@@ -15,6 +15,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+## [0.63.0] — 2026-11-29
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
 ### Fixed
 
 - **An Antigravity CLI session shows its own title on the roster** (work item 544). The roster showed an `agy`
