@@ -17,7 +17,7 @@ harnesses name them their own way ([the skills, by harness](../../agent/in-a-tea
 
 | Command | What it does |
 | --- | --- |
-| `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page to open in a browser ([See the board in a browser](#see-the-board-in-a-browser)) |
+| `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page and opens it in your browser ([See the board in a browser](#see-the-board-in-a-browser)) |
 | `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `comment <text>`, `tag <tags>`, `edit`, `close`, `reopen`, add one or change it |
 | `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
 | `/brigade:work-item-next` | says which work item to take next and why, read from the board and the team's roster: your own unfinished one in the list for work in progress first, then the unassigned ones; one another session holds is shown as taken; `tag <tag>` narrows it and a count lists that many; it changes nothing and ends with the command that starts the top one |
@@ -90,7 +90,7 @@ brigade work-item lists Backlog Doing Review Done   # names them anew: all of th
 brigade work-item rename-list doing 'In progress'   # another name for a list; its key and its work items stay
 brigade work-item hide-list hibernating      # leaves a list out of the listing; its work items stay in it
 brigade work-item unhide-list hibernating    # shows it in the listing again
-brigade work-item page                       # the whole board as one read-only page to open in a browser
+brigade work-item page                       # the whole board as one read-only page, opened in your browser
 ```
 
 Every verb runs inside a session, `page` in a terminal too, and every verb takes `--json`. A title, a description and a comment travel on stdin; the
@@ -179,12 +179,18 @@ under no roadmap item: 7 open work items that are not finished (brigade work-ite
 ```
 $ brigade work-item page
 wrote: file:///Users/you/.local/state/brigade/pages/board-6f0f2b41a3c5d7e9f1a2b3c4d5e6f708.html
-the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; open it in a browser, and run brigade work-item page again for later changes
+the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; the command asked your default browser to open it; run brigade work-item page again for later changes
 ```
 
+- **It opens in your browser.** The command writes the page and gives it to the default browser of your
+  machine. `--no-open` writes the page and opens nothing: use it in a script and on a machine with no desktop.
+  With `--out <file>` the command opens nothing. When no browser can be started, the command says so in one
+  line on stderr and the page is written: open the `wrote:` address yourself.
 - **One file, read-only.** Each list is a column. Each open work item is a card with its number, its whole
-  title, its assignee and its tags. A click on a card shows its description and its comments. Nothing on the
-  page changes the board: `brigade work-item` does that.
+  title, its assignee and its tags. A click on a card, or Enter or Space on it, opens the work item in a dialog
+  over the board: its description and its comments at the dialog's full width. A long text scrolls in the
+  dialog. Escape, Close or a click outside the dialog closes it. Nothing on the page changes the board:
+  `brigade work-item` does that.
 - **Filters.** Filter by assignee (or nobody), by tag and by list. Two switches add the lists the team hid and
   the closed work items. The filters stay in the page's address, so a reload keeps them.
 - **By roadmap item.** "Group by" turns the columns into the roadmap: one for each roadmap item, in order,
@@ -194,11 +200,11 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 - **No network.** The page carries its own style, script and data. Its Content-Security-Policy lets it load
   nothing else, so it opens with the backend down and the machine offline.
 - **A snapshot.** The page shows the board as this machine had it when the command ran. Its footer gives that
-  time and the time of the newest change in this machine's copy. For later changes, run the command again and
-  reload the page.
+  time and the time of the newest change in this machine's copy. For later changes, run the command again: it
+  opens the new page. With `--no-open` or `--out`, load the page again in the browser.
 - **Where it goes.** The page goes under `pages/` in Brigade's state directory, outside every checkout and
   outside the board folder. Only you can read it. `--out <file>` writes it elsewhere, but never into the board
-  folder. The page holds the whole board, with the comments. Give it only to a person who can see the board.
+  folder, and does not open it. The page holds the whole board, with the comments. Give it only to a person who can see the board.
 - **In a session or in a terminal.** In a terminal, run it in a checkout whose `.brigade.json` turns the board
   on. It reads the board folder that file sync keeps on this machine. It refuses when no session of the team
   has run on this machine yet.

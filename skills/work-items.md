@@ -4,8 +4,8 @@ description: >-
   Show the Brigade Board, the team's board of work items: `{{invoke "work-items"}}` runs `brigade work-item list` and prints its output
   unchanged: the open work items by list, with who each is assigned to. `{{invoke "work-items"}} mine` shows the user's
   own, `{{invoke "work-items"}} nobody` the unassigned, `{{invoke "work-items"}} closed` the closed ones, `{{invoke "work-items"}} all` every list's, `{{invoke "work-items"}} for <member>`
-  one member's, `{{invoke "work-items"}} tag <tag>` one tag's, `{{invoke "work-items"}} lists` the board's lists, `{{invoke "work-items"}} roadmap` its roadmap, `{{invoke "work-items"}} page` writes
-  it as a page for a browser, and any other words name one list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
+  one member's, `{{invoke "work-items"}} tag <tag>` one tag's, `{{invoke "work-items"}} lists` the board's lists, `{{invoke "work-items"}} roadmap` its roadmap, `{{invoke "work-items"}} page` shows
+  it as a page in a browser, and any other words name one list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
   board" or "the board"), so they see what the command
   printed rather than a retelling of it; reading, adding or changing one work item is `brigade:work-item`, and
   taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn the board
@@ -58,9 +58,14 @@ word only when the user asked for what it does, otherwise nothing. Either way th
    not, then how many open work items are under none, and last the closed roadmap items, which are off the
    roadmap; `the roadmap is empty` is a complete answer. `lists`
    prints each list's key, which
-   never changes, beside the name the team calls it by. `page` prints two lines:
-   `wrote:` and the page's `file:` URL, which the user opens in a browser, and a line that counts the work
-   items; the page is a snapshot, and the same command again brings it up to date.
+   never changes, beside the name the team calls it by. `page` writes the board as one page and opens it in
+   the user's default browser. It prints two lines: `wrote:` and the page's `file:` URL, and a line that
+   counts the work items and says what was done. When that line says that the command asked the browser
+   to open the page, the page is open. When it says `open it in a browser`, nothing was opened, and the
+   user opens the `file:` URL themselves: a Brigade from before the command opened the page says that
+   every time. A line that begins `brigade: work-item page wrote the page and did not open it` is part of
+   the output too: no browser could be started. The page is a snapshot, and the same command again brings
+   it up to date.
 3. If the command failed, print what it printed, verbatim, and stop. Do not run it again and do not offer
    another form of it. `config` with `no_board` means this team has not turned its board on, or file sync is
    off for this session: say in one line that `"board": true` in the `sync` member of the project's

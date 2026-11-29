@@ -42,8 +42,10 @@ type WorkItemOptions struct {
 	// ones too (work item 269).
 	All bool
 	// Out is the file `page` writes, in place of the one under Brigade's
-	// state directory (work item 353).
+	// state directory (work item 353). A page written there is not opened.
 	Out string
+	// NoOpen makes `page` write the page and open nothing (work item 548).
+	NoOpen bool
 	// NoDescription makes an `edit` whose stdin is a title alone remove
 	// the description; without it such an edit keeps it (work item 390).
 	NoDescription bool
@@ -204,7 +206,7 @@ const (
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
-		"close <number>, reopen <number>, lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>]; a <list> is a list's key or its name"
+		"close <number>, reopen <number>, lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -263,8 +265,9 @@ type workItemAsk struct {
 	tag    string
 	closed bool
 	all    bool
-	// out is page's --out, absolute.
-	out string
+	// out is page's --out, absolute; noOpen its --no-open.
+	out    string
+	noOpen bool
 	// noDescription is edit's --no-description; alone show's --description
 	// (or its --earlier, which asks for the same form) and earlier its
 	// --earlier.
@@ -1167,7 +1170,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			on   bool
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
-			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"all", opts.All}, {"out", opts.Out != ""},
+			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
 		for _, g := range given {
@@ -1335,9 +1338,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item page takes flags only; " + WorkItemUsage)
 		}
-		if err := uses("out"); err != nil {
+		if err := uses("out", "no-open"); err != nil {
 			return nil, err
 		}
+		ask.noOpen = opts.NoOpen
 		if opts.Out != "" {
 			out := opts.Out
 			if !filepath.IsAbs(out) {

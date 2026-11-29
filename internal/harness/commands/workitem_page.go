@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -25,13 +26,16 @@ import (
 )
 
 // `brigade work-item page` (work item 353): the Brigade Board as one HTML
-// page that a member opens in a browser on their own machine. The page is
+// page that a member reads in a browser on their own machine. The page is
 // read-only and needs no network: its style, its script and the board's
 // data are inside it, and its Content-Security-Policy lets it load
 // nothing else. It is written from the board folder on this machine, the
 // one every other verb reads, and from nothing else; the board is not
 // changed and no number is repaired. Unlike the other verbs it runs in a
-// terminal too, where the checkout's team file names the board.
+// terminal too, where the checkout's team file names the board. The
+// command opens the page it wrote in the default browser (work item 548,
+// ADR 0042; workitem_page_open.go), and a click on a card opens the work
+// item in a dialog over the board.
 
 // workItemPage is the verb.
 const workItemPage = "page"
@@ -41,6 +45,10 @@ const (
 	// WorkItemPageNote is the note of the --json result.
 	WorkItemPageNote = "the Brigade Board as one read-only page, written from the board folder on this machine; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
+	// WorkItemPageOpenIt ends the line of counts of a page the command did
+	// not open, and WorkItemPageOpened that of one it gave to the browser.
+	WorkItemPageOpenIt = "open it in a browser, and run brigade work-item page again for later changes"
+	WorkItemPageOpened = "the command asked your default browser to open it; run brigade work-item page again for later changes"
 	// WorkItemPageNoTeamFile is the `config` message of a terminal outside
 	// a checkout whose team file could name the board.
 	WorkItemPageNoTeamFile = "no " + teamfile.FileName + " here: outside a session, brigade work-item page reads the board of the team whose file is in this checkout"
@@ -81,6 +89,10 @@ type workItemPageResult struct {
 	// Path is the file written and URL the same as a file: URL.
 	Path string `json:"path"`
 	URL  string `json:"url"`
+	// Opened says that the command started the program that opens the
+	// page in the default browser. It is false with --out, with --no-open
+	// and when the program could not be started.
+	Opened bool `json:"opened"`
 	// Open and Closed count the work items on the page, and Lists the
 	// board's lists.
 	Open   int    `json:"open"`
@@ -142,13 +154,29 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 			res.Open++
 		}
 	}
+	// The page that --out names is the member's file: the command opens
+	// only the page it keeps itself, and not with --no-open.
+	if ask.out == "" && !ask.noOpen {
+		if err := inv.openPage(path); err != nil {
+			// One line, and the command succeeds: the page is written.
+			// A caller that gave no stderr gets no line.
+			if inv.Err != nil {
+				_, _ = io.WriteString(inv.Err, WorkItemPageNotOpened+oneLine(protocol.Sanitize(err.Error()))+"\n")
+			}
+		} else {
+			res.Opened = true
+		}
+	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
+	next := WorkItemPageOpenIt
+	if res.Opened {
+		next = WorkItemPageOpened
+	}
 	return writeLines(inv.Out,
 		"wrote: "+res.URL,
-		"the Brigade Board as one read-only page: "+itoa(res.Open)+" open and "+itoa(res.Closed)+" closed work items in "+itoa(res.Lists)+" lists; "+
-			"open it in a browser, and run brigade work-item page again for later changes")
+		"the Brigade Board as one read-only page: "+itoa(res.Open)+" open and "+itoa(res.Closed)+" closed work items in "+itoa(res.Lists)+" lists; "+next)
 }
 
 // pageBoardFolder is the board this call's page shows. Inside a session
@@ -542,7 +570,12 @@ const pageBody = `</style>
 <p id="summary" class="summary"></p>
 </header>
 <main id="board" class="board"></main>
-<footer><p id="generated"></p><p>This page is read-only. Change a work item with <code>brigade work-item</code>, then run <code>brigade work-item page</code> again and reload.</p></footer>
+<dialog id="detail" class="detail-dialog" aria-labelledby="d-title">
+<div class="d-head"><h2 id="d-title"></h2><button type="button" id="d-close">Close</button></div>
+<div id="d-meta"></div>
+<div id="d-body"></div>
+</dialog>
+<footer><p id="generated"></p><p>This page is read-only. Change a work item with <code>brigade work-item</code>, then write this page again with the command that wrote it, and load it again.</p></footer>
 <script id="board-data" type="application/json">`
 
 const pageStyle = `
@@ -564,18 +597,26 @@ h1 { margin: 0 0 8px; font-size: 20px; }
 .cards { display: flex; flex-direction: column; gap: 8px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; }
 .card.closed { opacity: 0.6; }
-.card summary { cursor: pointer; list-style: none; }
-.card summary::-webkit-details-marker { display: none; }
+.card.openable { cursor: pointer; }
+.card.openable:hover { border-color: var(--accent); }
+.card.openable:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
+.detail-dialog { width: min(760px, calc(100vw - 32px)); max-height: 85vh; padding: 0; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--fg); }
+.detail-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.d-head { position: sticky; top: 0; display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+.d-head h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.d-head button { flex: 0 0 auto; }
+#d-meta { padding: 8px 16px 0; }
+#d-body { padding: 8px 16px 16px; }
+.d-section { margin: 12px 0 4px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .num { color: var(--muted); margin-right: 4px; }
 .title { font-weight: 600; overflow-wrap: anywhere; }
 .meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; color: var(--muted); font-size: 12px; }
 .chip { background: var(--chip); border-radius: 10px; padding: 0 8px; }
 .who { margin-right: 4px; }
 .closed-flag, .kind-flag { color: var(--accent); }
-.detail { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
 .comment { margin-top: 8px; }
-.comment .by { color: var(--muted); font-size: 12px; }
+.by { color: var(--muted); font-size: 12px; }
 .empty { color: var(--muted); font-style: italic; }
 code { font-size: 13px; }
 `
@@ -710,43 +751,88 @@ const pageScript = `
     data.lists.forEach(function (l) { if (l.key === key) { name = l.name; } });
     return name;
   }
+  // meta: a work item's assignee, list, tags and flags, as a card and the
+  // dialog show them.
+  function meta(it, inList) {
+    var m = el("div", "meta");
+    m.appendChild(el("span", "who", it.assignee !== "" ? it.assignee : "nobody"));
+    if (inList) { m.appendChild(el("span", "chip", inList)); }
+    it.tags.forEach(function (t) { m.appendChild(el("span", "chip", t)); });
+    if (it.kind === "roadmap") { m.appendChild(el("span", "kind-flag", "roadmap item")); }
+    if (it.closed) { m.appendChild(el("span", "closed-flag", "closed")); }
+    return m;
+  }
   // card: one work item. inList is the name of its list, shown as a chip
-  // where the cards are not grouped by list.
+  // where the cards are not grouped by list. A card with more to read
+  // opens it in the dialog, over the board: a click, Enter or Space.
   function card(it, inList) {
     var c = el("article", "card" + (it.closed ? " closed" : ""));
-    var head = el("div");
     var line = el("div");
     line.appendChild(el("span", "num", "#" + it.number));
     line.appendChild(el("span", "title", it.title));
-    head.appendChild(line);
-    var meta = el("div", "meta");
-    meta.appendChild(el("span", "who", it.assignee !== "" ? it.assignee : "nobody"));
-    if (inList) { meta.appendChild(el("span", "chip", inList)); }
-    it.tags.forEach(function (t) { meta.appendChild(el("span", "chip", t)); });
-    if (it.kind === "roadmap") { meta.appendChild(el("span", "kind-flag", "roadmap item")); }
-    if (it.closed) { meta.appendChild(el("span", "closed-flag", "closed")); }
-    head.appendChild(meta);
-    if (it.description === "" && it.comments.length === 0) {
-      c.appendChild(head);
-      return c;
-    }
-    var d = el("details");
-    var s = el("summary");
-    s.appendChild(head);
-    d.appendChild(s);
-    var body = el("div", "detail");
-    if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }
-    it.comments.forEach(function (cm) {
-      var w = el("div", "comment");
-      w.appendChild(el("div", "by", cm.at + (cm.by ? " by " + cm.by : "") + (cm.session ? " (session " + cm.session + ")" : "")));
-      w.appendChild(el("p", "text", cm.text));
-      body.appendChild(w);
+    c.appendChild(line);
+    c.appendChild(meta(it, inList));
+    if (it.description === "" && it.comments.length === 0) { return c; }
+    c.className += " openable";
+    c.tabIndex = 0;
+    c.setAttribute("role", "button");
+    c.setAttribute("aria-haspopup", "dialog");
+    c.addEventListener("click", function () { openDetail(it, c); });
+    c.addEventListener("keydown", function (e) {
+      // A key with Alt, Ctrl or the command key is the browser's own.
+      if (e.altKey || e.ctrlKey || e.metaKey) { return; }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDetail(it, c); }
     });
-    body.appendChild(el("div", "by", "updated " + it.updated));
-    d.appendChild(body);
-    c.appendChild(d);
     return c;
   }
+  // openDetail: the work item whole in the dialog, at the dialog's full
+  // width: its description, then its comments. The dialog is a modal one,
+  // so the browser closes it on Escape; Close and a click outside it
+  // close it too. The card it came from then has the focus again.
+  var dialog = byId("detail");
+  var from = null, pressedOutside = false;
+  function openDetail(it, c) {
+    from = c;
+    byId("d-title").textContent = "#" + it.number + " " + it.title;
+    var m = byId("d-meta");
+    m.textContent = "";
+    m.appendChild(meta(it, listName(it.list)));
+    var body = byId("d-body");
+    body.textContent = "";
+    if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }
+    if (it.comments.length > 0) {
+      body.appendChild(el("h3", "d-section", "Comments"));
+      it.comments.forEach(function (cm) {
+        var w = el("div", "comment");
+        w.appendChild(el("div", "by", cm.at + (cm.by ? " by " + cm.by : "") + (cm.session ? " (session " + cm.session + ")" : "")));
+        w.appendChild(el("p", "text", cm.text));
+        body.appendChild(w);
+      });
+    }
+    body.appendChild(el("div", "by", "updated " + it.updated));
+    pressedOutside = false;
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    byId("d-close").focus();
+  }
+  byId("d-close").addEventListener("click", function () { dialog.close(); });
+  // A click outside the dialog is a click on its backdrop, which is the
+  // dialog element itself. The dialog is also the target of a click on
+  // its own scroll bar and on its border, so the pointer's place decides:
+  // outside is outside the dialog's box. The press must be there too: a
+  // selection of text that ends outside the dialog does not close it.
+  function outsideDialog(e) {
+    if (e.target !== dialog) { return false; }
+    var r = dialog.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  }
+  dialog.addEventListener("mousedown", function (e) { pressedOutside = outsideDialog(e); });
+  dialog.addEventListener("click", function (e) {
+    var out = pressedOutside && outsideDialog(e);
+    pressedOutside = false;
+    if (out) { dialog.close(); }
+  });
+  dialog.addEventListener("close", function () { if (from && from.focus) { from.focus(); } });
   // renderRoadmap: one column for each roadmap item, in order, headed by
   // its number, its title and how far it is, then one for the work items
   // under none.

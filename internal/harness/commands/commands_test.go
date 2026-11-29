@@ -33,6 +33,10 @@ import (
 var fakeAdapterBin string
 
 func TestMain(m *testing.M) {
+	// No test of this package starts a browser (work item 548): the
+	// opener of `work-item page` is a recorder for every test, also for
+	// one that sets no Deps.OpenPage.
+	openPage = testPageOpens.open
 	dir, err := os.MkdirTemp("", "commands-bins-")
 	if err != nil {
 		panic(err)

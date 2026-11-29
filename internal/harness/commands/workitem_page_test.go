@@ -28,7 +28,8 @@ import (
 // themselves run in the browser; these tests pin what the page carries:
 // the board's data, the filters' choices, the fixed markup with its
 // policy, and the board folder it is read from, in a session and in a
-// terminal.
+// terminal. The dialog a card opens (work item 548) is held at the end,
+// and the page's opener in workitem_page_open_test.go.
 
 // pageParts splits a written page into its JSON data, its style and its
 // script, and fails the test when the page is not the fixed markup.
@@ -352,8 +353,8 @@ func TestWorkItemPageInATerminal(t *testing.T) {
 	}
 }
 
-// TestWorkItemPageRefusals: page takes no words and no flag but --out,
-// and --out may name neither a file in the board folder, which file sync
+// TestWorkItemPageRefusals: page takes no words and no flag but --out
+// and --no-open, and --out may name neither a file in the board folder, which file sync
 // would share, nor one in a directory that does not exist. A relative
 // --out is the caller's directory's.
 func TestWorkItemPageRefusals(t *testing.T) {
@@ -752,5 +753,265 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 		if !reflect.DeepEqual(got[i], c.want) {
 			t.Errorf("%s: %+v\nwant %+v", c.name, got[i], c.want)
 		}
+	}
+}
+
+// TestWorkItemPageHasTheDialog holds the markup of the dialog (work item
+// 548): the page has one dialog element with a close control, the script
+// opens it as a modal dialog, which is what makes Escape close it, and a
+// card unfolds nothing in its column. A long text scrolls inside the
+// dialog. The page's policy is what it was: its own style and script by
+// their hashes, and nothing else.
+func TestWorkItemPageHasTheDialog(t *testing.T) {
+	t.Parallel()
+	raw, err := renderBoardPage(boardPageData{Lists: []boardPageList{}, Items: []boardPageItem{}, Assignees: []boardPageChoice{}, Tags: []boardPageChoice{}, Roadmap: []boardPageRoadmap{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(raw)
+	if strings.Count(page, "<dialog ") != 1 || !strings.Contains(page, `<dialog id="detail" class="detail-dialog" aria-labelledby="d-title">`) ||
+		!strings.Contains(page, `<button type="button" id="d-close">Close</button>`) {
+		t.Fatal("the page has not the one dialog with its close control")
+	}
+	if !strings.Contains(pageScript, "dialog.showModal()") {
+		t.Fatal("the script does not open the dialog as a modal dialog")
+	}
+	for _, old := range []string{`el("details"`, `el("summary"`, "<details", "<summary"} {
+		if strings.Contains(pageScript, old) || strings.Contains(page, old) {
+			t.Fatalf("the page still unfolds a card in its column: it has %s", old)
+		}
+	}
+	if strings.Contains(pageStyle, ".card summary") {
+		t.Fatal("the style still has the rules of a card that unfolds")
+	}
+	if !strings.Contains(pageStyle, ".detail-dialog { width: min(760px, calc(100vw - 32px)); max-height: 85vh;") {
+		t.Fatal("the dialog has no width of its own or no height limit to scroll in")
+	}
+	want := "default-src 'none'; style-src " + cspHash(pageStyle) + "; script-src " + cspHash(pageScript) + "; base-uri 'none'; form-action 'none'"
+	if pagePolicy != want || strings.Count(page, "Content-Security-Policy") != 1 || strings.Contains(pagePolicy, "unsafe") {
+		t.Fatalf("the page's policy = %q\nwant %q, one time", pagePolicy, want)
+	}
+	for _, loads := range []string{"<link", "<img", "<iframe", " src=", "@import", "url(", "fetch(", "XMLHttpRequest"} {
+		if strings.Contains(page, loads) {
+			t.Fatalf("the page has %q: it must load nothing", loads)
+		}
+	}
+}
+
+// dialogHarness runs the whole of the page's script under Node, with a
+// small document in place of a browser's: the elements the page's markup
+// names by id, and elements that keep their children, their attributes
+// and their listeners. It then does what a member does: a click on a
+// card, the keys, the close control, a click outside the dialog, and the
+// other view. A modal dialog's Escape is the browser's own and is not
+// played here.
+const dialogHarness = `
+const vm = require("vm");
+const fs = require("fs");
+const script = fs.readFileSync(process.argv[2], "utf8");
+const input = JSON.parse(fs.readFileSync(0, "utf8"));
+const made = {};
+function Element(tag) {
+  this.tag = tag; this.children = []; this.own = ""; this.className = ""; this.attrs = {}; this.listeners = {};
+  this.value = ""; this.checked = false; this.open = false; this.shown = 0;
+}
+Object.defineProperty(Element.prototype, "textContent", {
+  get: function () { return this.own + this.children.map(function (c) { return c.textContent; }).join(""); },
+  set: function (v) { this.own = String(v); this.children = []; },
+});
+Element.prototype.appendChild = function (c) { this.children.push(c); return c; };
+Element.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+Element.prototype.addEventListener = function (type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); };
+Element.prototype.fire = function (type, event) { (this.listeners[type] || []).forEach(function (fn) { fn(event); }); };
+Element.prototype.focus = function () { doc.activeElement = this; };
+Element.prototype.showModal = function () { this.open = true; this.shown += 1; };
+Element.prototype.close = function () { if (this.open) { this.open = false; this.fire("close", {}); } };
+// The dialog's box on the page: a pointer at 10,10 is on the backdrop, at
+// 300,300 in the text, and at 855,300 on the dialog's own scroll bar.
+Element.prototype.getBoundingClientRect = function () { return { left: 100, right: 860, top: 50, bottom: 650 }; };
+const outside = { clientX: 10, clientY: 10 }, inside = { clientX: 300, clientY: 300 }, onBar = { clientX: 855, clientY: 300 };
+function at(target, where) { return { target: target, clientX: where.clientX, clientY: where.clientY }; }
+const ids = {};
+input.markup.replace(/ id="([^"]+)"/g, function (_, id) { ids[id] = new Element("#" + id); return ""; });
+ids["board-data"].own = JSON.stringify(input.data);
+const doc = {
+  title: "", activeElement: null,
+  getElementById: function (id) { if (!ids[id]) { throw new Error("the markup has no element with the id " + id); } return ids[id]; },
+  createElement: function (tag) { made[tag] = true; return new Element(tag); },
+  createTextNode: function (text) { const e = new Element("#text"); e.own = text; return e; },
+};
+const sandbox = { document: doc, window: new Element("#window"), location: { hash: "", pathname: "/board.html" }, history: { replaceState: function () {} } };
+vm.runInNewContext(script, sandbox);
+
+function find(e, tag, out) { if (e.tag === tag) { out.push(e); } e.children.forEach(function (c) { find(c, tag, out); }); return out; }
+function cards() { return find(ids.board, "article", []); }
+function cardOf(title) { return cards().filter(function (c) { return c.children[0].children[1].textContent === title; })[0]; }
+const dialog = ids.detail, close = ids["d-close"];
+const out = { columns: find(ids.board, "section", []).length };
+const full = cardOf("With text"), plain = cardOf("Plain");
+out.full = { cls: full.className, role: full.attrs.role || "", popup: full.attrs["aria-haspopup"] || "", tab: full.tabIndex === 0 };
+out.plain = { cls: plain.className, role: plain.attrs.role || "", listeners: Object.keys(plain.listeners).length, tab: plain.tabIndex === undefined };
+const before = full.textContent;
+full.fire("click", {});
+out.click = { open: dialog.open, shown: dialog.shown, title: ids["d-title"].textContent, meta: ids["d-meta"].textContent, body: ids["d-body"].textContent,
+  focusOnClose: doc.activeElement === close, cardSame: full.textContent === before, boardHasText: ids.board.textContent.indexOf("A long description") >= 0 };
+close.fire("click", {});
+out.closeControl = { open: dialog.open, focusOnCard: doc.activeElement === full };
+function key(k) {
+  let prevented = false;
+  doc.activeElement = null;
+  full.fire("keydown", { key: k, preventDefault: function () { prevented = true; } });
+  const r = { open: dialog.open, prevented: prevented };
+  dialog.close();
+  return r;
+}
+out.enter = key("Enter"); out.space = key(" "); out.other = key("a");
+let withAlt = false;
+full.fire("keydown", { key: "Enter", altKey: true, preventDefault: function () { withAlt = true; } });
+out.modified = { open: dialog.open, prevented: withAlt };
+dialog.close();
+full.fire("click", {});
+dialog.fire("mousedown", at(ids["d-body"], inside)); dialog.fire("click", at(dialog, outside));
+out.selectionEndsOutside = dialog.open;
+dialog.fire("mousedown", at(dialog, outside)); dialog.fire("click", at(ids["d-body"], inside));
+out.clickInside = dialog.open;
+dialog.fire("mousedown", at(dialog, onBar)); dialog.fire("click", at(dialog, onBar));
+out.scrollBar = dialog.open;
+dialog.fire("mousedown", at(dialog, outside)); dialog.fire("click", at(dialog, onBar));
+out.pressOutsideEndOnBar = dialog.open;
+doc.activeElement = close;
+dialog.fire("mousedown", at(dialog, outside)); dialog.fire("click", at(dialog, outside));
+out.clickOutside = { open: dialog.open, focusOnCard: doc.activeElement === full };
+out.stopsEscape = (dialog.listeners.cancel || []).length + (dialog.listeners.keydown || []).length;
+cardOf("Closed one") ? out.closedShown = true : out.closedShown = false;
+ids["f-by"].value = "roadmap"; ids["f-closed"].checked = true;
+ids.filters.fire("change", {});
+out.roadmapColumns = find(ids.board, "section", []).length;
+const other = cardOf("Closed one");
+other.fire("click", {});
+out.second = { open: dialog.open, title: ids["d-title"].textContent, meta: ids["d-meta"].textContent, body: ids["d-body"].textContent };
+out.made = Object.keys(made).sort();
+process.stdout.write(JSON.stringify(out));
+`
+
+// TestWorkItemPageScriptDialog plays the page under Node (work item 548):
+// a click on a card that has a description or a comment opens the work
+// item in the dialog, with its number and title, its assignee, list and
+// tags, its description, its comments and when it was updated, and the
+// card and its column stay as they were. Enter and Space open it too.
+// The close control and a click outside the dialog close it, and the
+// card has the focus again; a selection of text that ends outside does
+// not close it, and a click on the dialog's own scroll bar does not. The
+// script does not stop Escape, and it leaves a key with Alt to the browser. A card with nothing
+// more to read opens nothing. The filters and the view by roadmap item
+// work as before, and a card of that view opens the same dialog. Node is
+// needed in CI on Linux; elsewhere the test is skipped without it.
+func TestWorkItemPageScriptDialog(t *testing.T) {
+	t.Parallel()
+	node := pageNode(t)
+	at := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	long := "A long description.\n" + strings.Repeat("One more line of it.\n", 200)
+	board := &workitem.Board{
+		Lists: []workitem.List{{Key: "todo", Name: "Todo"}, {Key: "done", Name: "Done"}},
+		Items: []*workitem.Item{
+			{ID: "a", Number: 1, Title: "With text", List: "todo", Assignee: "alice@example.com", Tags: []string{"web"}, Description: long, CreatedAt: at, UpdatedAt: at,
+				Comments: []workitem.Comment{{At: at, By: "bob@example.com", Session: "billing", Text: "Looked at it."}}},
+			{ID: "b", Number: 2, Title: "Plain", List: "todo", CreatedAt: at, UpdatedAt: at},
+			{ID: "c", Number: 3, Title: "Closed one", List: "done", Closed: true, Description: "It is over.", CreatedAt: at, UpdatedAt: at},
+		},
+	}
+	data := boardPageFrom(board, "ops", at)
+	input, err := json.Marshal(map[string]any{"data": data, "markup": pageBody})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type card struct {
+		Cls       string `json:"cls"`
+		Role      string `json:"role"`
+		Popup     string `json:"popup"`
+		Tab       bool   `json:"tab"`
+		Listeners int    `json:"listeners"`
+	}
+	type shown struct {
+		Open         bool   `json:"open"`
+		Shown        int    `json:"shown"`
+		Title        string `json:"title"`
+		Meta         string `json:"meta"`
+		Body         string `json:"body"`
+		FocusOnClose bool   `json:"focusOnClose"`
+		FocusOnCard  bool   `json:"focusOnCard"`
+		CardSame     bool   `json:"cardSame"`
+		BoardHasText bool   `json:"boardHasText"`
+		Prevented    bool   `json:"prevented"`
+	}
+	var got struct {
+		Columns              int      `json:"columns"`
+		Full                 card     `json:"full"`
+		Plain                card     `json:"plain"`
+		Click                shown    `json:"click"`
+		CloseControl         shown    `json:"closeControl"`
+		Enter                shown    `json:"enter"`
+		Space                shown    `json:"space"`
+		Other                shown    `json:"other"`
+		Modified             shown    `json:"modified"`
+		SelectionEndsOutside bool     `json:"selectionEndsOutside"`
+		ClickInside          bool     `json:"clickInside"`
+		ScrollBar            bool     `json:"scrollBar"`
+		PressOutsideEndOnBar bool     `json:"pressOutsideEndOnBar"`
+		ClickOutside         shown    `json:"clickOutside"`
+		StopsEscape          int      `json:"stopsEscape"`
+		ClosedShown          bool     `json:"closedShown"`
+		RoadmapColumns       int      `json:"roadmapColumns"`
+		Second               shown    `json:"second"`
+		Made                 []string `json:"made"`
+	}
+	raw := runPageScript(t, node, dialogHarness, input)
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("the harness's output: %v: %s", err, raw)
+	}
+	if got.Columns != 2 || got.ClosedShown {
+		t.Errorf("the view by list: %d columns, the closed work item shown %v; want 2 and false", got.Columns, got.ClosedShown)
+	}
+	if want := (card{Cls: "card openable", Role: "button", Popup: "dialog", Tab: true}); got.Full != want {
+		t.Errorf("a card with text = %+v, want %+v", got.Full, want)
+	}
+	if want := (card{Cls: "card", Tab: true}); got.Plain != want {
+		t.Errorf("a card with no text = %+v, want %+v: it opens nothing", got.Plain, want)
+	}
+	stamp := at.Format(pageStamp)
+	wantBody := long + "Comments" + stamp + " by bob@example.com (session billing)" + "Looked at it." + "updated " + stamp
+	c := got.Click
+	if !c.Open || c.Shown != 1 || c.Title != "#1 With text" || c.Meta != "alice@example.comTodoweb" || c.Body != wantBody {
+		t.Errorf("a click on a card: open %v, shown %d, title %q, meta %q, body of %d characters; want the whole work item in the dialog", c.Open, c.Shown, c.Title, c.Meta, len(c.Body))
+	}
+	if !c.FocusOnClose || !c.CardSame || c.BoardHasText {
+		t.Errorf("a click on a card: focus on the close control %v, the card as it was %v, the description in the board %v; want true, true, false", c.FocusOnClose, c.CardSame, c.BoardHasText)
+	}
+	if got.CloseControl.Open || !got.CloseControl.FocusOnCard {
+		t.Errorf("the close control: %+v, want the dialog closed and the focus on the card", got.CloseControl)
+	}
+	if !got.Enter.Open || !got.Enter.Prevented || !got.Space.Open || !got.Space.Prevented || got.Other.Open || got.Other.Prevented {
+		t.Errorf("the keys: Enter %+v, Space %+v, another %+v; want Enter and Space to open the dialog and no other key", got.Enter, got.Space, got.Other)
+	}
+	if !got.SelectionEndsOutside || !got.ClickInside {
+		t.Errorf("a selection that ends outside left the dialog open: %v; a click inside: %v; want true and true", got.SelectionEndsOutside, got.ClickInside)
+	}
+	if got.Modified.Open || got.Modified.Prevented {
+		t.Errorf("Enter with Alt: %+v, want the key left to the browser", got.Modified)
+	}
+	if !got.ScrollBar || !got.PressOutsideEndOnBar {
+		t.Errorf("a click on the dialog's own scroll bar left it open: %v; a press outside that ends on the bar: %v; want true and true", got.ScrollBar, got.PressOutsideEndOnBar)
+	}
+	if got.ClickOutside.Open || !got.ClickOutside.FocusOnCard {
+		t.Errorf("a click outside the dialog: %+v, want the dialog closed and the focus on the card", got.ClickOutside)
+	}
+	if got.StopsEscape != 0 {
+		t.Errorf("the script listens for the dialog's cancel or keys: Escape must stay the browser's own")
+	}
+	if got.RoadmapColumns != 1 || !got.Second.Open || got.Second.Title != "#3 Closed one" || got.Second.Meta != "nobodyDoneclosed" || got.Second.Body != "It is over.updated "+stamp {
+		t.Errorf("the view by roadmap item, with the closed work items: %d columns, %+v", got.RoadmapColumns, got.Second)
+	}
+	if slices.Contains(got.Made, "details") || slices.Contains(got.Made, "summary") {
+		t.Errorf("the script made %v: a card unfolds nothing in its column", got.Made)
 	}
 }

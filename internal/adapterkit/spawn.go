@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -411,6 +412,30 @@ func RunQuiet(ctx context.Context, spec QuietSpec) error {
 		cmd.WaitDelay = DefaultWaitDelay
 	}
 	return cmd.Run()
+}
+
+// StartDetached starts one child that outlives this process and is never
+// waited for: the program that gives a page to the member's browser
+// (work item 548, ADR 0042). Argv and Env follow SpawnSpec's rules: an
+// argv array run directly, never a shell, and an environment the caller
+// built from scratch (ChildEnv). The child gets the null device for its
+// three streams and the platform's detached start (procutil.DetachAttr).
+// A nil error says that the program started, not what it did after that.
+// WaitDelay has no meaning here.
+func StartDetached(spec QuietSpec) error {
+	if len(spec.Argv) == 0 {
+		return errors.New("adapterkit: StartDetached called with an empty argv")
+	}
+	// A context that is never cancelled: the child outlives this process.
+	//nolint:forbidigo // adapterkit/spawn.go IS the spawn seam the 7.3 forbidigo rule points callers at.
+	cmd := exec.CommandContext(context.Background(), spec.Argv[0], spec.Argv[1:]...)
+	// Never nil: a nil cmd.Env would inherit this process's environment.
+	cmd.Env = append(make([]string, 0, len(spec.Env)), spec.Env...)
+	cmd.SysProcAttr = procutil.DetachAttr()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }
 
 // CancelProcess is what a context cancel does to a long-running child

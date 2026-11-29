@@ -122,6 +122,11 @@ type Deps struct {
 	// move that holds this machine's lock before it goes on without it
 	// (work item 327); zero is the ten seconds a follow waits.
 	FollowLockWait time.Duration
+	// OpenPage gives a page `work-item page` wrote to the member's
+	// browser (work item 548); nil is the package's own opener, which
+	// starts the platform's program. A test injects a recorder: no test
+	// starts a browser.
+	OpenPage func(path string) error
 }
 
 // RetryPause is the pause before the single retry of `message send` on

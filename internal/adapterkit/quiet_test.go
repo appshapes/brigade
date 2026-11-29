@@ -4,7 +4,10 @@ package adapterkit_test
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,5 +59,76 @@ func TestRunQuiet(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("RunQuiet did not return after its context ended")
+	}
+}
+
+// TestStartDetached holds the detached start (work item 548): a program
+// that starts is a nil error and it runs with no wait from the caller, a
+// missing program is an error, and an empty argv is refused before
+// anything runs. The last wait is a hang catcher, never a performance
+// bound.
+func TestStartDetached(t *testing.T) {
+	t.Parallel()
+	touchPath, err := exec.LookPath("touch")
+	if err != nil {
+		t.Skip("no `touch` on PATH")
+	}
+	made := filepath.Join(t.TempDir(), "made")
+	if err := adapterkit.StartDetached(adapterkit.QuietSpec{Argv: []string{touchPath, made}}); err != nil {
+		t.Fatalf("touch: %v, want nil", err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		if _, err := os.Stat(made); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the detached child did not run")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := adapterkit.StartDetached(adapterkit.QuietSpec{Argv: []string{"/nonexistent/brigade-detached-test"}}); err == nil {
+		t.Error("a missing executable: nil error")
+	}
+	if err := adapterkit.StartDetached(adapterkit.QuietSpec{}); err == nil {
+		t.Error("an empty argv: nil error")
+	}
+}
+
+// TestStartDetachedEnvironment holds what the detached child gets from
+// its caller (work item 548): the entries of spec.Env and nothing of this
+// process's environment, also when spec.Env is nil. The child is a shell
+// script started as an argument array (`/bin/sh <script> <file>`), which
+// writes its environment to a file. The waits are hang catchers.
+func TestStartDetachedEnvironment(t *testing.T) {
+	t.Setenv("BRIGADE_DETACHED_PARENT", "from-the-parent")
+	dir := t.TempDir()
+	script := filepath.Join(dir, "env.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n/usr/bin/env > \"$1.tmp\" && /bin/mv \"$1.tmp\" \"$1\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string, env []string) string {
+		t.Helper()
+		out := filepath.Join(dir, name)
+		if err := adapterkit.StartDetached(adapterkit.QuietSpec{Argv: []string{"/bin/sh", script, out}, Env: env}); err != nil {
+			t.Fatalf("%s: %v, want nil", name, err)
+		}
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			if raw, err := os.ReadFile(out); err == nil {
+				return string(raw)
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the detached child did not write its environment", name)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if got := read("nil", nil); strings.Contains(got, "BRIGADE_DETACHED_PARENT") {
+		t.Errorf("a nil Env: the child has the parent's variable:\n%s", got)
+	}
+	got := read("one", []string{"BRIGADE_DETACHED_CHILD=from-the-spec"})
+	if !strings.Contains(got, "BRIGADE_DETACHED_CHILD=from-the-spec\n") || strings.Contains(got, "BRIGADE_DETACHED_PARENT") {
+		t.Errorf("an Env of one entry: the child has\n%s\nwant that entry and not the parent's variable", got)
 	}
 }

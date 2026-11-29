@@ -11,9 +11,24 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** nothing.
+- **Team Member:** with a script or a scheduled job that runs `brigade work-item page` without `--out`: after
+  the update, add `--no-open` to that command, or each run opens the page in your browser. Every other member:
+  nothing. The entry "The board's page opens in your browser, and a work item opens in a dialog" and
+  [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser)
+  have the detail.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
+
+### Changed
+
+- **The board's page opens in your browser, and a work item opens in a dialog** (work item 548, ADR 0042).
+  `brigade work-item page` now opens the page that it writes in the default browser of your machine.
+  `--no-open` writes the page and opens nothing, and a page that `--out` names is not opened. When no browser
+  can be started, the command says so in one line on stderr, and it still writes the page and succeeds. With
+  `--json`, the result's new `opened` member says whether the command started the browser's opener. On the
+  page, a click on a card opens the work item in a dialog over the board, with its description and its
+  comments at the dialog's full width; a long text scrolls in the dialog. Enter and Space open it from the
+  keyboard. Escape, Close or a click outside the dialog closes it. Before, the card unfolded in its column.
 
 ## [0.63.0] — 2026-11-29
 

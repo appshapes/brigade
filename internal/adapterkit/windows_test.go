@@ -145,3 +145,17 @@ func TestWindowsDirectoriesComeFromTheProfile(t *testing.T) {
 		}
 	}
 }
+
+// TestStartDetachedRefusesOnWindows holds the two refusals of the detached
+// start on Windows (work item 548): an empty argv, and a program that is
+// not there. Neither starts anything.
+func TestStartDetachedRefusesOnWindows(t *testing.T) {
+	t.Parallel()
+	if err := StartDetached(QuietSpec{}); err == nil {
+		t.Error("an empty argv: nil error")
+	}
+	missing := filepath.Join(t.TempDir(), "no-such-program.exe")
+	if err := StartDetached(QuietSpec{Argv: []string{missing}}); err == nil {
+		t.Error("a missing executable: nil error")
+	}
+}
