@@ -61,7 +61,8 @@ On a cold cache the first session downloads the 8 MB Brigade binary before the h
 `SessionStart` starts that download in the background and returns, and the line naming your team appears on a later prompt. It needs about
 185 kB/s; an attempt gives up after 45 s, your next prompt then shows one line beginning `Brigade: not installed:`,
 and `/clear` or a new session tries again. The download is one file, checked against the sha256 that ships inside
-the plugin, once per version per machine.
+the plugin, once per version per machine. It reads no `.curlrc` and no wgetrc: a proxy that your network
+needs goes in `https_proxy`, and a certificate file for `curl` in `CURL_CA_BUNDLE`.
 
 ## From a checkout
 

@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -488,7 +489,7 @@ func TestBootstrapDownload(t *testing.T) {
 	t.Run("no curl and no wget: exit 11 naming the URL, the sha256 and the target", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
-		f.path = toolPath(t, f.root, nil)
+		f.path = toolPath(t, f.root)
 		r := f.run("", "whoami")
 		wantCode(t, r, 11)
 		wantStderrContains(t, r,
@@ -502,17 +503,132 @@ func TestBootstrapDownload(t *testing.T) {
 	})
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// the downloader reads no configuration file (work item 549)
+
+// TestBootstrapDownloaderReadsNoConfiguration holds that the download is the one the launcher asked for,
+// whatever a configuration file holds. curl reads a .curlrc and GNU wget a wgetrc before their arguments, and
+// a line there can add a file to write, a proxy or a header. curl's -q stops that only as its FIRST argument,
+// so one case runs the real curl against a .curlrc and one reads the position from a stand-in's argv. GNU
+// wget takes --no-config; BusyBox wget (Alpine) reads no file and refuses an option it does not know, so the
+// launcher asks first, and the two stand-ins are those two answers. The first three cases fail on a launcher
+// without the flags; the fourth passes there too, and fails on one that gives every wget --no-config.
+func TestBootstrapDownloaderReadsNoConfiguration(t *testing.T) {
+	t.Parallel()
+
+	t.Run("curl: a .curlrc in the member's home changes nothing", func(t *testing.T) {
+		t.Parallel()
+		if _, err := exec.LookPath("curl"); err != nil {
+			t.Skipf("curl is not on PATH: %v", err)
+		}
+		f := newFixture(t)
+		planted := filepath.Join(f.root, "written-by-the-curlrc")
+		rc := "dump-header = \"" + planted + "\"\n"
+		// Every place a curl of some version looks in, given the HOME and XDG_CONFIG_HOME of the fixture.
+		for _, p := range []string{
+			filepath.Join(f.home, ".curlrc"),
+			filepath.Join(f.config, ".curlrc"),
+			filepath.Join(f.config, "curlrc"),
+		} {
+			if err := os.WriteFile(p, []byte(rc), 0o600); err != nil {
+				t.Fatalf("writing %s: %v", p, err)
+			}
+		}
+		r := f.run("", "whoami")
+		wantCode(t, r, 0)
+		wantArgv(t, r, "whoami")
+		wantRequests(t, f.srv, 1)
+		wantInstalled(t, f, f.data)
+		wantAbsent(t, planted, "the file the .curlrc told curl to write")
+	})
+
+	t.Run("curl: -q is the first argument", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.path = toolPath(t, f.root)
+		argv := downloaderStandIn(t, f, "curl", "-o", "")
+		r := f.run("", "whoami")
+		wantCode(t, r, 0)
+		wantInstalled(t, f, f.data)
+		if got := readArgv(t, argv); got[0] != "-q" {
+			t.Fatalf("curl's first argument is %q, want -q, the one place curl reads it: %q", got[0], got)
+		}
+	})
+
+	t.Run("wget that knows --no-config is given it", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.path = toolPath(t, f.root)
+		argv := downloaderStandIn(t, f, "wget", "-O",
+			`if [ "$1" = --no-config ] && [ "$2" = --version ] && [ "$#" -eq 2 ]; then exit 0; fi`)
+		r := f.run("", "whoami")
+		wantCode(t, r, 0)
+		wantInstalled(t, f, f.data)
+		if got := readArgv(t, argv); !slices.Contains(got, "--no-config") {
+			t.Fatalf("wget ran without --no-config: %q", got)
+		}
+	})
+
+	t.Run("wget that refuses --no-config, as BusyBox does, still downloads", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.path = toolPath(t, f.root)
+		argv := downloaderStandIn(t, f, "wget", "-O",
+			`for a in "$@"; do if [ "$a" = --no-config ]; then echo "wget: unrecognized option: no-config" >&2; exit 1; fi; done`)
+		r := f.run("", "whoami")
+		wantCode(t, r, 0)
+		wantInstalled(t, f, f.data)
+		if got := readArgv(t, argv); slices.Contains(got, "--no-config") {
+			t.Fatalf("wget was given --no-config after it refused it: %q", got)
+		}
+	})
+}
+
+// downloaderStandIn puts a stand-in for curl or wget into the fixture's restricted PATH directory, and returns
+// the file it writes its arguments to, one to a line. The stand-in runs first, which is how a case answers
+// the launcher's question to wget; then it records its arguments and writes the release to the file that
+// follows outFlag. It reaches no server.
+func downloaderStandIn(t *testing.T, f *fixture, name, outFlag, first string) (argv string) {
+	t.Helper()
+	asset := filepath.Join(f.root, "asset")
+	if err := os.WriteFile(asset, []byte(fakeRelease), 0o600); err != nil {
+		t.Fatalf("writing %s: %v", asset, err)
+	}
+	argv = filepath.Join(f.root, name+"-argv")
+	writeExecutable(t, filepath.Join(f.path, name), "#!/bin/sh\n"+
+		first+"\n"+
+		"for a in \"$@\"; do printf '%s\\n' \"$a\"; done > '"+argv+"'\n"+
+		"out=; prev=\n"+
+		"for a in \"$@\"; do if [ \"$prev\" = '"+outFlag+"' ]; then out=$a; fi; prev=$a; done\n"+
+		"[ -n \"$out\" ] || { echo 'stand-in: no "+outFlag+"' >&2; exit 98; }\n"+
+		"cat '"+asset+"' > \"$out\"\n")
+	return argv
+}
+
+// readArgv is the arguments of the stand-in's last run that recorded any.
+func readArgv(t *testing.T, path string) []string {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("the stand-in recorded no run: %v", err)
+	}
+	got := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+	if len(got) == 0 || got[0] == "" {
+		t.Fatalf("the stand-in recorded no argument: %q", body)
+	}
+	return got
+}
+
 // toolPath builds a PATH directory holding symlinks to exactly the tools the bootstrap is allowed to need —
 // and never curl or wget, so the "neither downloader is installed" branch can be reached on a host that has
-// both. extra names additional tools to link.
-func toolPath(t *testing.T, root string, extra []string) string {
+// both.
+func toolPath(t *testing.T, root string) string {
 	t.Helper()
 	dir := filepath.Join(root, "restricted-bin")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("mkdir %s: %v", dir, err)
 	}
 	want := []string{"sh", "uname", "awk", "mktemp", "mkdir", "chmod", "mv", "rm", "readlink", "cat", "shasum", "sha256sum"}
-	want = append(want, extra...)
 	linked := 0
 	for _, tool := range want {
 		src, err := exec.LookPath(tool)

@@ -130,10 +130,19 @@ url=$base/v$version/$asset
 if command -v shasum >/dev/null 2>&1; then sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 elif command -v sha256sum >/dev/null 2>&1; then sha() { sha256sum "$1" | awk '{print $1}'; }
 else fail 11 "shasum or sha256sum is required to verify the download"; fi
+# The downloader reads no configuration file (work item 549). curl reads a .curlrc, and GNU wget a wgetrc (the
+# system's, $WGETRC or ~/.wgetrc), before its arguments: a line there can add a file to write, a proxy or a
+# header to a download this script asked for. curl's -q stops that only as its FIRST argument. GNU wget takes
+# --no-config; BusyBox wget (Alpine) reads no such file and refuses an option it does not know, so wget is
+# asked first, inside fetch: a hook that leaves before any download starts no wget. A GNU wget too old to
+# know the option refuses it as BusyBox does, and reads its file as before.
 if command -v curl >/dev/null 2>&1; then
-  fetch() { curl -fsSL --proto "$proto" --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 --max-time 45 -o "$1" "$2" </dev/null; }
+  fetch() { curl -q -fsSL --proto "$proto" --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 --max-time 45 -o "$1" "$2" </dev/null; }
 elif command -v wget >/dev/null 2>&1; then
-  fetch() { wget -q -T 45 -O "$1" "$2" </dev/null; }
+  fetch() {
+    if wget --no-config --version >/dev/null 2>&1 </dev/null; then wget --no-config -q -T 45 -O "$1" "$2" </dev/null
+    else wget -q -T 45 -O "$1" "$2" </dev/null; fi
+  }
 else fail 11 "curl or wget is required to download $url; or download it yourself, verify sha256 $expected, and install it as $target"; fi
 
 # install <tmpfile>: verify, make executable, and rename into place. Prints nothing on success.

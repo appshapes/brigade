@@ -12,10 +12,17 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 **Who must act**
 
 - **Team Member:** with a script or a scheduled job that runs `brigade work-item page` without `--out`: after
-  the update, add `--no-open` to that command, or each run opens the page in your browser. Every other member:
-  nothing. The entry "The board's page opens in your browser, and a work item opens in a dialog" and
+  the update, add `--no-open` to that command, or each run opens the page in your browser. The entry "The
+  board's page opens in your browser, and a work item opens in a dialog" and
   [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser)
-  have the detail.
+  have the detail. On macOS or Linux, with a setting that your network needs for a download (a proxy, a
+  certificate file) in a `.curlrc`, or in a wgetrc where the machine has no `curl` (`~/.wgetrc`,
+  `/etc/wgetrc`, the file that `WGETRC` names): before the update, set the proxy in `https_proxy`, and the
+  certificate file for `curl` in `CURL_CA_BUNDLE`, or the download of the new binary fails. With `wget`
+  alone and a certificate file in a wgetrc: install `curl`, or put the binary in its place by hand, as the
+  launcher's message says. The entry "The launcher's download reads no configuration file" and
+  [What the first use does](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/claude-code.md#what-the-first-use-does)
+  have the detail. Every other member: nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
@@ -29,6 +36,19 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   page, a click on a card opens the work item in a dialog over the board, with its description and its
   comments at the dialog's full width; a long text scrolls in the dialog. Enter and Space open it from the
   keyboard. Escape, Close or a click outside the dialog closes it. Before, the card unfolded in its column.
+
+### Security
+
+- **The launcher's download reads no configuration file** (work item 549). After each update, the launcher
+  on macOS and Linux downloads the new binary one time, with `curl`, or with `wget` where `curl` is absent.
+  `curl` read the member's `.curlrc` before its arguments, and GNU `wget` a wgetrc (`/etc/wgetrc`, the file
+  that `WGETRC` names, or `~/.wgetrc`). A line in such a file could add a file to write, a proxy or a header
+  to that download. The launcher now starts `curl` with `-q` and GNU `wget` with `--no-config`, so neither
+  reads the file. BusyBox `wget`, as on Alpine, reads no such file and runs as before, and so does a GNU
+  `wget` that is too old to know `--no-config`. A proxy in `https_proxy` and a certificate file in
+  `CURL_CA_BUNDLE` are read as before. It was no remote fault: it needed a write in the member's own home
+  or in the system's files. The check of the file is the same as before: a download that does not match
+  the plugin's checksum never runs. The Windows launcher had its `curl.exe` read no such file already.
 
 ## [0.63.0] — 2026-11-29
 
