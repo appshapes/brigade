@@ -551,7 +551,8 @@ rule nor the deny rule sees them:
 **What Brigade did about it.** Brigade used to name that full path to the model itself, in the line it prints at
 session start. It no longer does. That line now names only the bare `brigade`, and ends
 ``Use `brigade sessions` and `brigade send`.`` On Muse Code, Codex CLI and Grok Build the line names the command
-by the package's own path, as the reminder does: a session's shell there has no `brigade` on PATH. The path moved
+by the package's own path, as the reminder does, and on Antigravity CLI too: a session's shell there has no
+`brigade` on PATH. The path moved
 to the human output of `brigade whoami`, on a line reading `terminal: <path>`, and deliberately not into
 `brigade whoami --json`, which is the form a model reads.
 

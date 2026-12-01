@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: work_item=<n> scripts/release-prep.sh <version> [branch]   (run by `make release version=0.1.0 work_item=<n> [branch=<name>]`)
-#        DRY_RUN=1 work_item=<n> scripts/release-prep.sh <version> [branch]   -- steps 1-3 for real, then stop and PRINT 4-5
+#        DRY_RUN=1 work_item=<n> scripts/release-prep.sh <version> [branch]   -- steps 1-3 for real, then stop and PRINT 4-6
 #        card=<n> is still accepted in place of work_item=<n>, with the same meaning
 #        release_over_ci=<run id | missing:<sha>> ...   -- the owner's override of one CI check (below)
 #
@@ -283,7 +283,7 @@ if [ -f "$agy_json" ]; then
   cp "$version_file" "$agy_bin/VERSION"
   cp plugin/bin/brigade "$agy_bin/brigade"
 fi
-say "1. pinned $version_file, $plugin_json, $muse_json and $codex_json to $v"
+say "1. pinned $version_file, $plugin_json, $muse_json, $codex_json, $grok_json and $agy_json to $v"
 
 # ---- 2. the reproducible build ---------------------------------------------------------------------------------
 make cross version="$v"

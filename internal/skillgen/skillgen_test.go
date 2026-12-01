@@ -62,7 +62,7 @@ func TestCopiesAreCurrent(t *testing.T) {
 	}
 	names, err := skillgen.Sources(root)
 	if err != nil || len(names) != 15 {
-		t.Fatalf("%d sources, %v; the four packages ship fifteen skills", len(names), err)
+		t.Fatalf("%d sources, %v; the five packages ship fifteen skills", len(names), err)
 	}
 }
 
