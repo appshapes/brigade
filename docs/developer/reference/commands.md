@@ -38,8 +38,8 @@ Commands:
                                               create, join, leave and administer a team, list its members, and move it to a Brigade server (`team move --to <server url> --secret-file <path>`) or record where it moved; `team join --label <label> --secret-file <path>` in a checkout that is joined corrects the label the team holds for you; `rotate-secret` and `revoke-member` say which backend they act on, and `--on` names it when this machine has joined the team on more than one
   inbox [release] [--session <id>] [--all | <message_id>…] | follow [--incarnation <token>] | read [--cursor <token>]
                                               show and release held messages; follow prints each team message as it lands (a native inbox monitor's command)
-  hook session-start|prompt|stop|session-end [--host codex|grok --plugin-root <dir>] | follow --checkout <dir> --config-dir <dir> --state-dir <dir> [--key <n>]
-                                              harness lifecycle hook entrypoint (Claude Code, Muse Code, Codex CLI); follow is the child a prompt hook starts to follow a team that moved
+  hook session-start|prompt|stop|session-end [--host codex|grok|antigravity --plugin-root <dir>] | follow --checkout <dir> --config-dir <dir> --state-dir <dir> [--key <n>]
+                                              harness lifecycle hook entrypoint (Claude Code, Muse Code, Codex CLI, Grok Build, Antigravity CLI); follow is the child a prompt hook starts to follow a team that moved
   watch [--sink <file> | --host codex]        detached inbound watcher for one session
   adapter <name> <group> <verb> [flags]       run a bundled adapter over the BAP/1 protocol on stdio
   sync-adapter <name> describe|attach|apply|status|detach
@@ -255,9 +255,9 @@ show and release held messages; follow prints each team message as it lands (a n
 ## brigade hook
 
 ```text
-Usage: brigade hook session-start|prompt|stop|session-end [--host codex|grok --plugin-root <dir>] | follow --checkout <dir> --config-dir <dir> --state-dir <dir> [--key <n>] [--json] [--log-level debug|info|warn|error]
+Usage: brigade hook session-start|prompt|stop|session-end [--host codex|grok|antigravity --plugin-root <dir>] | follow --checkout <dir> --config-dir <dir> --state-dir <dir> [--key <n>] [--json] [--log-level debug|info|warn|error]
 
-harness lifecycle hook entrypoint (Claude Code, Muse Code, Codex CLI); follow is the child a prompt hook starts to follow a team that moved
+harness lifecycle hook entrypoint (Claude Code, Muse Code, Codex CLI, Grok Build, Antigravity CLI); follow is the child a prompt hook starts to follow a team that moved
 
 This entrypoint is for hooks, the watcher, adapters and tests, not for humans.
 ```

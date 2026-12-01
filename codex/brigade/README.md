@@ -3,7 +3,7 @@
 Status: Supported, with known gaps. It works, and [its gaps are named](../../docs/team-member/install/codex.md#known-gaps).
 
 This directory is the Codex CLI package of Brigade: team messaging between the coding sessions of different people
-and machines, with a Codex session taking part beside Claude Code, Muse Code and Grok Build ones. It ships the same
+and machines, with a Codex session taking part beside Claude Code, Muse Code, Grok Build and Antigravity CLI ones. It ships the same
 bootstrap, version pin and checksums as the Claude Code package (`plugin/`), a native Codex manifest, a
 `hooks/hooks.json` whose three commands run that bootstrap, and the fifteen skills worded for Codex. The repository
 root's `.agents/plugins/marketplace.json` is the marketplace that names it, at the commit of the last published
