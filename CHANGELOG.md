@@ -36,6 +36,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   page, a click on a card opens the work item in a dialog over the board, with its description and its
   comments at the dialog's full width; a long text scrolls in the dialog. Enter and Space open it from the
   keyboard. Escape, Close or a click outside the dialog closes it. Before, the card unfolded in its column.
+- **The monthly dependency refresh** (work item 435). None of the five modules of the shipped binary moved:
+  each was at its latest release already. `golang.org/x/telemetry` of 2026-11-24, which the repository's own
+  tools `goimports` and `govulncheck` link, moved alone. The Windows launcher `bin\brigade.exe` is not
+  rebuilt. Nothing in Brigade's own code changed.
 
 ### Security
 
