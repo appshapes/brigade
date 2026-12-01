@@ -14,7 +14,7 @@ agy plugin install https://github.com/appshapes/brigade/tree/v<version>/antigrav
 ```
 
 `<version>` is a release number, without the `v`. The [Releases page](https://github.com/appshapes/brigade/releases)
-of the repository lists each release tag. The first release with this package is the release after 0.61.0.
+of the repository lists each release tag. The first release with this package is 0.62.0.
 
 `agy` clones the repository at that tag and installs the `antigravity/brigade` folder into
 `~/.gemini/config/plugins/brigade/`. `agy plugin list` shows the plugin. After the install, start a new `agy`
