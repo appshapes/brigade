@@ -282,9 +282,9 @@ Invoked by `make plugin-check` (which then runs `no-secrets.sh`) → `ci.yml`'s 
 same check on the real repository on a developer's machine, and leaves it to that step where `CI` is set.
 
 Needs `shellcheck` for check 9. Without it the check warns and skips locally, but **dies** when `CI` is set — the
-Ubuntu runner preinstalls it, so a missing shellcheck there is a real failure. CI's runner (Blacksmith's
-`blacksmith-4vcpu-ubuntu-2404` image since P5-17) has shellcheck 0.9.0 — printed by `ci.yml`'s `fast` job in its
-"Runner image inventory" step on every run; re-pin this paragraph and CLAUDE.md's when it changes — and a current
+Ubuntu runner preinstalls it, so a missing shellcheck there is a real failure. CI's runner (GitHub's
+`ubuntu-24.04` image since ADR 0043, Blacksmith's from P5-17 until then) has shellcheck 0.9.0 — printed by `ci.yml`'s `fast` job in its
+"Runner image inventory" step on every run; re-pin this paragraph and docs/agent/repository/gates.md's when it changes — and a current
 macOS `brew` has 0.11, and the two disagree; before pushing a change to any shell file run both:
 
 ```sh

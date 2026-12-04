@@ -92,7 +92,7 @@ concurrency:
 
 jobs:
   notes:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30         # not a p90: two bounded agent sessions, at most four, plus a build
     permissions:
       contents: read            # the boundary: nothing in this job, agent or shell, can write to the repository
@@ -482,7 +482,7 @@ jobs:
   # `needs: notes` is the gate: this job starts only when the draft was approved and lint-clean.
   publish:
     needs: notes
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10         # one download and two writes; not a p90, a floor
     permissions:
       contents: write           # `gh release edit --notes` is a contents write, and the checkout

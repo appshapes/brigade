@@ -74,15 +74,17 @@ concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
 
 jobs:
   fast:                                   # no Docker: typecheck, the tests, the guards and the package checks
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    # Above what a hung test costs (work item 400; the rule is in this file's header). It was 11, the earlier
-    # shape's bound (2x its 5m16s p90, with lint still in the job), which was UNDER the 15m `go test` ran with.
-    # Measured on the eight green runs before 2026-11-22, all on a warm cache: the test step began 10 s to 17 s
-    # into the job and took 186 s to 264 s whole, so with `go_test_timeout=5m` below a hang ends by
-    # 0.3 + 4.4 + 5 + 1 = 10.7 minutes. 15 leaves four minutes for a cold cache. The drill of that day (run
-    # 45021004506, a test that sleeps an hour in `scripts/ci`, the package that starts last) failed the job
-    # 6 min 21 s in, with the test named. Raise the timeout, or let the step grow, and this goes up with it.
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    # Above what a hung test costs (work item 400; the rule is in this file's header). On GitHub's own runner
+    # (ADR 0043; run 47369702877, 2026-12-04, a cache of the branch's first run) the test step began 50 s into
+    # the job and took 7 min 03 s, its last package starting 154 s in and `scripts/ci` taking 251 s; the job took
+    # 9 min 17 s to its last step and 12 min 10 s with setup-go's save of a new cache key, which a run whose key
+    # is saved already skips. With `go_test_timeout=10m` below a hang ends by 0.9 + 2.6 + 10 + 1 = 14.5 minutes,
+    # and 25 is twice the whole job with a save, which leaves room for a cold cache. On Blacksmith's runner it
+    # was 15, from 0.3 + 4.4 + 5 + 1 = 10.7 (the drill of 2026-11-22, run 45021004506, a test that sleeps an hour
+    # in `scripts/ci`, failed the job 6 min 21 s in, with the test named). Raise the timeout, or let the step
+    # grow, and this goes up with it.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with: {fetch-depth: 0}            # P1-8's checksums-check needs tags and the release listing
@@ -96,10 +98,10 @@ jobs:
       # (`make plugin-check` check 9, which DIES when CI is set), `curl` and `jq` (scripts/ci/keepalive.sh's preflight
       # -- keepalive.yml runs on the same label and has no CI coverage at all, so a missing tool there surfaces a
       # day later by e-mail), `docker` (the `supabase` and `e2e` jobs) and `gh` (checksums-check.sh rule (c),
-      # release.yml's Publish step). GitHub publishes its image's contents and Blacksmith says its images carry
-      # "the same dependencies supported by GitHub's official runner image" -- neither is a measurement of the
-      # runner that actually ran, and CLAUDE.md's shellcheck sentence rests on a version this repository has never
-      # printed (inferred from SC2317 vs SC2329 on run 33753678522, on the old GitHub-hosted runner). So print it.
+      # release.yml's Publish step). GitHub publishes its image's contents, which is not a measurement of the
+      # runner that actually ran, and the shellcheck sentence of docs/agent/repository/gates.md rests on the
+      # version printed here (0.9.0 on Blacksmith's image from P5-17 and on GitHub's `ubuntu-24.04` since ADR 0043,
+      # run 47369702877). So print it.
       # This step never gates: each tool's real gate is where it is used. `go version` is setup-go's toolchain,
       # not the image's.
       - name: Runner image inventory
@@ -126,15 +128,16 @@ jobs:
       # time on this 4 vCPU runner (card 245). At the Makefile's pin of 2 the `go test` line took 193 s for 283 s
       # of package time on run 42871717045, and it was the longest thing in this file; at 4 it took 98 s to 141 s
       # for 249 s to 330 s of package time on the four attempts of run 42890494351, every package green.
-      # `go_test_timeout=5m` (work item 400): a package whose tests run five minutes is ended by `go test`, which
+      # `go_test_timeout=10m` (work item 400): a package whose tests run ten minutes is ended by `go test`, which
       # prints the test still running and every goroutine. Under the Makefile's 15m, which was over this job's
-      # limit, a hang was cancelled by the job with no test named (run 43896319385, attempt 1). The slowest
-      # package took 97 s to 121 s on the runs measured, so 5m is a hang and not a slow day. It must stay UNDER
-      # the job's `timeout-minutes` by the sum the comment there gives.
+      # limit, a hang was cancelled by the job with no test named (run 43896319385, attempt 1). On Blacksmith's
+      # runner the slowest package took 97 s to 121 s and the bound was 5m; on GitHub's (ADR 0043) `scripts/ci`
+      # took 251 s warm and passed 300 s on a cold cache (run 47367674381, ended at 5m), so 10m is a hang and
+      # not a slow day. It must stay UNDER the job's `timeout-minutes` by the sum the comment there gives.
       # BRIGADE_PACKAGE_CHECKS_FOLLOW: the five package checks run on the real tree as steps of their own
       # below, so the tests that would run them here a first time leave it to those (work item 382;
       # scripts/ci/package_check_test.go). No other job and no agent sets it, and for them the tests are the check.
-      - run: make build test go_test_p=4 go_test_timeout=5m
+      - run: make build test go_test_p=4 go_test_timeout=10m
         env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1"}
       - run: go tool cover -func=cover.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - run: make vuln deps-check schema-check
@@ -168,7 +171,7 @@ jobs:
   # golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
   # inside it (card 245; 60 s to 84 s as a step of `fast` on runs 42871717045, 42864136414 and 42854679565).
   lint:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10                   # first runs: measure, then pin at 2x the p90 like the others. Loose until
                                           # then: no run has timed this job alone, or on a cold Go build cache
     steps:
@@ -184,7 +187,7 @@ jobs:
       - run: make lint
 
   # Native Windows (card 133, .context/plans/native-windows.md): the binary builds, vets and tests on a GitHub-hosted
-  # Windows runner (the Blacksmith fleet has no Windows image; a public repository's GitHub-hosted minutes are free).
+  # Windows runner, as every job in this file is a GitHub-hosted one (ADR 0043: a public repository's minutes are free).
   # `go test` here is the suite minus the files tagged `!windows` -- the POSIX-shell fixtures, the unix signals and
   # stats, the testscript suite -- plus the Windows-only tests of the platform files (adapterkit, procutil,
   # socketpost's named pipe, the launcher). No make: the image has no GNU make, and nothing here needs one.
@@ -230,7 +233,7 @@ jobs:
   # LONGEST job, and the adapter's live tests are why: `go test` reported 140 s to 173 s for the one package on
   # the four attempts of run 42890494351, with a warm cache on three of them.
   supabase:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # The earlier shape's bound and deliberately loose: this job pulls images over the network. It is also above
     # what a hung test costs (work item 400; the rule is in this file's header): the adapter's live tests run
     # under `-timeout 20m` (`make test-integration-adapter`) in a step that began 45 s to 48 s into the job on
@@ -292,7 +295,7 @@ jobs:
   # Docker, second half: the conformance suite and the no-LLM proof, each driving the BUILT bin/brigade against a
   # local stack of this job's own. Before card 245 these were the last two steps of `supabase`.
   e2e:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 27                   # `supabase`'s bound, for the same reason: the image pulls
     steps:
       - uses: actions/checkout@v7
@@ -348,7 +351,7 @@ jobs:
   # Required by the master ruleset since the first server release, 0.1.0 (the plan's section 10, ruling 5, as
   # the owner ruled it on 2026-11-12): a pull request that breaks the server or its contract does not merge.
   server:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 15                   # first runs: measure, then pin at 2x the p90 like the others. Loose until
                                           # then: one run has timed this job, 2m22s on a cold cargo cache
                                           # (run 43222730771, on 87df95b). Also above what a hung Go test
@@ -395,7 +398,7 @@ jobs:
     if: github.ref == 'refs/heads/master' && vars.BRIGADE_STAGING == 'true'
     needs: [fast, lint, supabase, e2e]
     environment: staging
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # No observed run: `vars.BRIGADE_STAGING` has never been set, so this job has only ever been skipped. The
     # bound is therefore NOT a measured p90; it is read across from the `supabase` job's own CLI steps
     # (supabase/setup-cli 7s, and three hosted `supabase` calls) on run 33942289055, with room for a hosted

@@ -40,7 +40,7 @@ jobs:
       github.event.review.user.login == 'claude[bot]' &&
       contains(join(github.event.pull_request.labels.*.name, ','), 'auto-merge') &&
       github.event.review.commit_id == github.event.pull_request.head.sha
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5          # one API call; not a p90, a floor. Raise it if the contingency below is adopted:
                                 # `gh pr checks --watch` blocks for the length of a CI matrix (under five
                                 # minutes since card 245, ~10 min p90 before it), so 20 is the right bound there.

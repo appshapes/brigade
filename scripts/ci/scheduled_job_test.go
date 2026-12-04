@@ -120,7 +120,7 @@ echo "gh: the stand-in does not know: $*" >&2; exit 1
 		"GIT_COMMITTER_NAME=ci-test", "GIT_COMMITTER_EMAIL=ci-test@example.invalid",
 		"RUNNER_TEMP="+filepath.Join(base, "tmp"), "FAKE_DIR="+filepath.Join(base, "gh"),
 		"SCHEDULED_JOB="+scheduledJobName, "SCHEDULED_DIR="+j.dir, "GITHUB_REPOSITORY="+scheduledRepo, "GITHUB_REF=refs/heads/master",
-		"SCHEDULED_GATE=docs-check test", "SCHEDULED_MAKE_VARS=go_test_p=4 go_test_timeout=5m")
+		"SCHEDULED_GATE=docs-check test", "SCHEDULED_MAKE_VARS=go_test_p=4 go_test_timeout=10m")
 	for i, kv := range j.env {
 		if strings.HasPrefix(kv, "PATH=") {
 			j.env[i] = "PATH=" + j.shims + string(os.PathListSeparator) + strings.TrimPrefix(kv, "PATH=")
@@ -273,7 +273,7 @@ var scheduledCases = []struct {
 		p.want(r.outputs["changed"] == "true", "changed=%q, want true", r.outputs["changed"])
 		p.want(r.outputs["head"] == j.rev(j.work, "HEAD"), "head=%q, want the checkout's", r.outputs["head"])
 		p.want(r.outputs["state"] != "", "no state was written for the verdict to compare")
-		p.want(j.makeLog() == "docs-check go_test_p=4 go_test_timeout=5m\ntest go_test_p=4 go_test_timeout=5m\n", "make was asked for: %q", j.makeLog())
+		p.want(j.makeLog() == "docs-check go_test_p=4 go_test_timeout=10m\ntest go_test_p=4 go_test_timeout=10m\n", "make was asked for: %q", j.makeLog())
 		p.want(strings.Contains(j.gate(), "ok: make docs-check") && strings.Contains(j.gate(), "ok: make test"), "gate.txt: %s", j.gate())
 		p.want(!strings.Contains(j.gate(), "FAIL:"), "a finding on a clean change: %s", j.gate())
 		return p

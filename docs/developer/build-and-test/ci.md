@@ -11,13 +11,13 @@
 
 [scripts/ci/README.md](../../../scripts/ci/README.md) is the reference: every workflow, every script under
 `scripts/ci/` and `scripts/`, what calls it, how to run it locally, the required GitHub configuration (secrets,
-variables, rulesets) and the fixtures. The runner is Blacksmith's `blacksmith-4vcpu-ubuntu-2404` image, whose
+variables, rulesets) and the fixtures. The runner is GitHub's own `ubuntu-24.04` image (ADR 0043), whose
 tool versions the `fast` job prints in its "Runner image inventory" step; shellcheck is 0.9.0 there. Every CI job
 sets `timeout-minutes`.
 
 A Go test that hangs is ended by `go test`, not by the job. `make test` gives each package `go_test_timeout`,
-15m on your machine; the `fast` job passes `go_test_timeout=5m`, under its own limit of 15 minutes. The job then
-fails, and its log has `panic: test timed out after 5m0s`, the test still running under `running tests:`, and
+15m on your machine; the `fast` job passes `go_test_timeout=10m`, under its own limit of 25 minutes. The job then
+fails, and its log has `panic: test timed out after 10m0s`, the test still running under `running tests:`, and
 every goroutine. A job that ends as cancelled at its limit names nothing, so the limit of each job that runs
 `go test` (`fast`, `windows`, `supabase`, `server`) stays above its test timeout by the sum the comment beside
 it in `ci.yml` gives. To end a hang sooner on your machine, pass a timeout above your slowest package:

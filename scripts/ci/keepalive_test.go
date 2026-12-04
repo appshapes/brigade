@@ -742,7 +742,7 @@ func TestKeepaliveWorkflowAndDocsAgree(t *testing.T) {
 		"name: keepalive",
 		"workflow_dispatch: {}",
 		"permissions: {contents: read}",
-		"runs-on: blacksmith-4vcpu-ubuntu-2404",
+		"runs-on: ubuntu-24.04",
 		"uses: actions/checkout@v7",
 		"run: "+keepaliveScriptRel,
 	)

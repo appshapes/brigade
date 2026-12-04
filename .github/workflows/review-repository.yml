@@ -84,7 +84,7 @@ concurrency:
 
 jobs:
   sweep:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5            # a handful of API calls; not a p90, a floor
     permissions:
       contents: write             # deletes the branch of an earlier run
@@ -101,13 +101,13 @@ jobs:
   work:
     needs: sweep
     if: needs.sweep.outputs.open_pr == ''
-    runs-on: blacksmith-4vcpu-ubuntu-2404       # the label ci.yml's `fast` job uses: docker, jq, gh, shellcheck 0.9.0
+    runs-on: ubuntu-24.04       # the label ci.yml's `fast` job uses: docker, jq, gh, shellcheck 0.9.0
     # Not a p90: no run in this form exists yet (2026-11-24). It is above the sum of the steps' own limits,
     # 60 (writer) + 25 (gate) + 20 (review) + 40 (fix) + 25 (gate) + 20 (review) = 190, with 20 for the setup
     # and the steps that carry no limit, so that the job's limit never ends a run its steps would have ended
     # with an artifact. That is also above what a job that runs `go test` needs (ci.yml's header, work item
     # 400): the second gate starts at most 5 + 60 + 25 + 20 + 40 = 150 minutes in, its tests a few minutes
-    # after that, and `go_test_timeout=5m` plus the minute `go test` waits ends a hung test by 165. Measure
+    # after that, and `go_test_timeout=10m` plus the minute `go test` waits ends a hung test by 170. Measure
     # the first ten runs and pin it as ci.yml's rule says.
     timeout-minutes: 210
     permissions:
@@ -241,8 +241,8 @@ jobs:
         timeout-minutes: 25
         env:
           # CI's own two (ci.yml's `fast` job): four packages at a time on this runner's four cores, and a
-          # package's tests ended by `go test` after five minutes, which names the test that hung.
-          SCHEDULED_MAKE_VARS: go_test_p=4 go_test_timeout=5m
+          # package's tests ended by `go test` after ten minutes, which names the test that hung (ADR 0043).
+          SCHEDULED_MAKE_VARS: go_test_p=4 go_test_timeout=10m
         run: |
           git show "$GITHUB_SHA:scripts/ci/scheduled-job.sh" > "$RUNNER_TEMP/scheduled-job.sh"
           sh "$RUNNER_TEMP/scheduled-job.sh" gate
@@ -414,7 +414,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 25
         env:
-          SCHEDULED_MAKE_VARS: go_test_p=4 go_test_timeout=5m
+          SCHEDULED_MAKE_VARS: go_test_p=4 go_test_timeout=10m
         run: |
           git show "$GITHUB_SHA:scripts/ci/scheduled-job.sh" > "$RUNNER_TEMP/scheduled-job.sh"
           sh "$RUNNER_TEMP/scheduled-job.sh" gate
@@ -546,7 +546,7 @@ jobs:
   land:
     needs: work
     if: needs.work.outputs.land == 'true'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 10           # one download, one push and two API calls; not a p90, a floor
     permissions:
       contents: write             # pushes the branch. The pull request is opened with GH_ACTIONS_TOKEN.

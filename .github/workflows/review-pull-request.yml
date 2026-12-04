@@ -68,7 +68,7 @@ jobs:
     if: |
       github.event.pull_request.head.repo.full_name == github.repository &&
       !startsWith(github.event.pull_request.head.ref, 'scheduled/')
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     # MEASURED 2026-09-16 — the P9-3 re-pin that §7.3 deferred to "the first ten real runs"; there were fifteen
     # that reached the agent (PRs #3, #7 and #8, 2026-09-10 to 2026-09-13): the longest job was 5m41s (run
     # 34778172505, 40 turns) and every one of the fifteen finished inside six minutes. The rule is ci.yml's — at

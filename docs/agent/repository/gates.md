@@ -7,12 +7,16 @@
   Run `make supabase-start supabase-env` once, then `make test-all`, before pushing anything that touches
   `supabase/` or `internal/adapters/supabase`.
 - **CI's shape** (card 245, owner rulings 2026-11-10). `ci.yml`'s `fast`, `lint`, `windows`, `supabase`, `e2e` and
-  `server` jobs run side by side, so a run is as long as its longest job: never make one of them wait on another, and keep
-  each under five minutes. The `master` ruleset (`master-pr-checks`) requires `fast`, `lint`, `supabase`, `e2e`
+  `server` jobs run side by side, so a run is as long as its longest job: never make one of them wait on another.
+  Every job runs on a runner of GitHub's own, never a Blacksmith one (ADR 0043, the owner's ruling of 2026-12-04:
+  they cost nothing on this public repository, and Blacksmith billed with no cap). The goal of keeping each job under
+  five minutes holds for every job but `fast`, which takes about nine there; whether to split it is the owner's word,
+  and until then nobody splits it, since a new job changes the ruleset below. The `master` ruleset (`master-pr-checks`) requires `fast`, `lint`, `supabase`, `e2e`
   and `server` by job name: a job added or renamed in `ci.yml` changes the ruleset in the same piece of work, or it gates
   nothing (or blocks every pull request). There is no macOS job and no cross-host `reproducibility` job; never
   add one back without the owner. The `fast` job passes `go_test_p=4` to `make test`; everywhere else the pin is 2.
-  It also passes `go_test_timeout=5m`, where the Makefile's pin is 15m (work item 400). A hung test must be ended
+  It also passes `go_test_timeout=10m` (5m until ADR 0043 moved it to GitHub's slower runner), where the Makefile's
+  pin is 15m (work item 400). A hung test must be ended
   by `go test`, which names it and prints its goroutines, and never by the job, which names nothing: the
   `timeout-minutes` of a job that runs `go test` stays above the start of its test step, plus the start of the
   last package in it, plus the `-timeout`, plus the minute `go test` waits before it kills a test binary, with
@@ -99,9 +103,9 @@
   packages share written once and each package's own rules in a file of its own. A new harness package gets an entry
   in `docs/harnesses.json`, its rules there (a test fails while the registry lists a harness the check has no rules
   for), a `make` target and a job step in `ci.yml`.
-- **shellcheck is pinned.** CI's Ubuntu runner (Blacksmith's `blacksmith-4vcpu-ubuntu-2404` image since P5-17)
-  has shellcheck **0.9.0**, printed by `ci.yml`'s `fast` job in its "Runner image inventory" step (run
-  33998830833); this machine has 0.11, and versions disagree (0.10 reported SC2317 for a trap-invoked function's
+- **shellcheck is pinned.** CI's Ubuntu runner (GitHub's `ubuntu-24.04` image since ADR 0043; Blacksmith's from P5-17
+  until then) has shellcheck **0.9.0**, printed by `ci.yml`'s `fast` job in its "Runner image inventory" step (run
+  47369702877); this machine has 0.11, and versions disagree (0.10 reported SC2317 for a trap-invoked function's
   body and SC2015 for `A && B || C`; 0.11 reports SC2329 for the same function). Before pushing a shell file run
   `docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.9.0 -s sh <file>` as well as the local one, and
   re-pin this sentence and `scripts/ci/README.md`'s copy whenever the inventory step prints a different version.
