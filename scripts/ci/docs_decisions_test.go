@@ -4,6 +4,12 @@
 // has landed keeps its text. docs_check_test.go plants its violations in a plain copy of the tree, which has no
 // history; this file makes the copy a repository, commits a planted ADR in it, and holds every kind of edit
 // against the gate: the ones it must refuse, and the ones it must let through, which are the controls.
+//
+// Each case runs the whole gate on the copy, so this file is most of this package's time: 316 s of 458 s on a
+// Mac, and on GitHub's runner the four minutes `ci.yml`'s `fast` job waited for after every other package
+// (work item 556, ADR 0044). That job skips it (docsHistoryElsewhereVar), and docs-history.yml runs it each
+// week, by hand, and on a push to master that changes the check. Everywhere else, `make test` on a developer's
+// machine and an agent's gate on a runner, it runs. docs_history_test.go holds the three together.
 package ci_test
 
 import (
@@ -24,6 +30,18 @@ const (
 	plantedDecision  = "We plant one ADR."
 	plantedCorrected = "- **Corrected:** 2026-11-14: the count was given as 4; it is 3\n"
 )
+
+// docsHistoryElsewhereVar is set by the one job that leaves this file to docs-history.yml: ci.yml's `fast`.
+const docsHistoryElsewhereVar = "BRIGADE_DOCS_HISTORY_ELSEWHERE"
+
+// historyElsewhere skips a test of this file where the job says another workflow runs it. Being in CI is not
+// enough, for the reason onceInCI gives: an agent's gate runs `make test` on a runner, and there it is the test.
+func historyElsewhere(t *testing.T) {
+	t.Helper()
+	if os.Getenv(docsHistoryElsewhereVar) != "" {
+		t.Skip("docs-history.yml runs this file's tests; this job leaves them to it (ADR 0044)")
+	}
+}
 
 // docsGit runs git in the copy with an environment built from scratch (baseEnv): its own identity, a home of its
 // own, no signing and no hooks, and nothing inherited that could point git at another repository.
@@ -116,6 +134,7 @@ func mustChange(t *testing.T, text, old, replacement string) string {
 // lets a landed ADR's Status line change, a fact be corrected under a dated Corrected entry and a link be
 // repointed, and refuses every other change to it while that change is still in the working tree.
 func TestDocsGateHoldsACommittedADR(t *testing.T) {
+	historyElsewhere(t)
 	t.Parallel()
 	root, home, _, _ := decisionsRepo(t)
 	committed := docsRead(t, root, plantedRel)
@@ -217,6 +236,7 @@ func TestDocsGateHoldsACommittedADR(t *testing.T) {
 // is; one that landed is held even after the edit to it is committed, which is how a pull request's CI and a
 // session with commits of its own see it; and putting the landed text back satisfies the gate again.
 func TestDocsGateHoldsWhatLanded(t *testing.T) {
+	historyElsewhere(t)
 	t.Parallel()
 	root, home, before, planted := decisionsRepo(t)
 	committed := docsRead(t, root, plantedRel)
@@ -275,6 +295,7 @@ func TestDocsGateHoldsWhatLanded(t *testing.T) {
 // landed ADR is renamed. The gate refuses the clash, lets one of the two take a number of its own with nothing
 // else changed, and still refuses a rename that changes anything else or that no clash calls for.
 func TestDocsGateLetsANumberClashBeRepaired(t *testing.T) {
+	historyElsewhere(t)
 	t.Parallel()
 	root, home, _, _ := decisionsRepo(t)
 	const twin = "9999-a-second-planted-decision.md"
@@ -328,6 +349,7 @@ func TestDocsGateLetsANumberClashBeRepaired(t *testing.T) {
 // TestDocsGateTakesAnADRsOwnWords: what looks like a heading or a Corrected entry inside a fenced block, and a
 // sentence that starts with the word, are an ADR's own words and no fault.
 func TestDocsGateTakesAnADRsOwnWords(t *testing.T) {
+	historyElsewhere(t)
 	t.Parallel()
 	root := copyDocsTree(t)
 	text := plantedADR("9999", "Accepted") +
@@ -340,6 +362,7 @@ func TestDocsGateTakesAnADRsOwnWords(t *testing.T) {
 // TestDocsGateSkipsHistoryInAPlainTree: a copy with no `.git` is no repository, and the gate says nothing about
 // history there: the tree's own rules still run.
 func TestDocsGateSkipsHistoryInAPlainTree(t *testing.T) {
+	historyElsewhere(t)
 	t.Parallel()
 	root := copyDocsTree(t)
 	if _, err := os.Lstat(filepath.Join(root, ".git")); err == nil {

@@ -1,0 +1,65 @@
+# Work item 556, ADR 0044 (the owner's ruling of 2026-12-07). The tests of the half of the documentation gate's
+# `decisions` check that reads git, scripts/ci/docs_decisions_test.go, run here and not in ci.yml's `fast` job:
+# each of their cases runs the whole gate on a copy of the tree, which made the file most of `scripts/ci`'s time,
+# and `scripts/ci` the four minutes `fast` waited for after every other package (run 47375170901: the test step
+# 411 s, `scripts/ci` 244 s of it, every other package done 154 s in). `fast` sets BRIGADE_DOCS_HISTORY_ELSEWHERE
+# and the file's tests skip; nowhere else sets it, so `make test` on a developer's machine, and an agent's gate on
+# a runner, still run them. `make docs-check` itself still runs on every commit, in `fast`: what moved is the
+# proof that the check's code refuses what it must, not the check.
+#
+# When: each Monday, by hand (`gh workflow run docs-history.yml`), and on a push to master that changes the
+# check's code or the tests' (the paths below: the check, `internal/adapterkit`, through which it runs git, the
+# file, the helpers of docs_check_test.go and checks_test.go it calls, `internal/testutil`, which finds the tree it
+# copies, the module's files, and this file), so a change to the check from a pull request an agent wrote is
+# held on the commit that lands it. `internal/cli`, which the gate imports for the command table, is not among
+# them: the history half reads nothing of it, and it changes with every command. The minute is not on the hour,
+# for the reason keepalive.yml gives. It is no required check: the `master` ruleset (`master-pr-checks`) names
+# ci.yml's jobs and none of this file's, and a pull request never waits on it. A red run is GitHub's mail of a
+# failed run to the owner; nothing else tells anyone.
+# GitHub disables a scheduled workflow after 60 days without activity in a public repository, and then nothing
+# runs it, a push included, until it is enabled again (`gh workflow enable docs-history.yml`): keepalive.yml's
+# header says the same of that one.
+#
+# docs_history_test.go holds this file to the tests: the `-run` pattern names every test of
+# docs_decisions_test.go and no other, each of them skips under the variable, the triggers above are here, and
+# `fast` is the one job that sets the variable.
+name: docs-history
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch: {}
+  push:
+    branches: [master]
+    paths:
+      - 'internal/docscheck/**'
+      - 'internal/adapterkit/**'
+      - 'internal/testutil/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/ci/docs_decisions_test.go'
+      - 'scripts/ci/docs_check_test.go'
+      - 'scripts/ci/checks_test.go'
+      - '.github/workflows/docs-history.yml'
+permissions: {contents: read}
+# A run in progress finishes: a later one waits for it rather than ending it unseen (a cancelled run mails no one).
+concurrency: {group: "docs-history-${{ github.ref }}", cancel-in-progress: false}
+
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    # Above what a hung test costs (work item 400; the rule is in ci.yml's header): the test step starts within a
+    # minute, the one package's build comes before its tests start (two minutes at most on a cold cache, by
+    # `fast`'s on the same runner), then the `-timeout` and the minute `go test` gives a test binary to end:
+    # 1 + 2 + 10 + 1 = 14, and 20 leaves room. Re-measure once ten runs give it a p90.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # A key of its own (ci.yml's header says why each job names a different set).
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/docs-history.yml
+      # The flags are the Makefile's `go_test_flags` with `fast`'s timeout, held to the one file's tests.
+      - run: go test -race -shuffle=on -count=1 -timeout 10m -run '^TestDocsGate(HoldsACommittedADR|HoldsWhatLanded|LetsANumberClashBeRepaired|TakesAnADRsOwnWords|SkipsHistoryInAPlainTree)$' -v ./scripts/ci/

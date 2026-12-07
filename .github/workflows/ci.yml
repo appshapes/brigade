@@ -26,6 +26,10 @@
 #       (checksums-check rule (c) on the release commit, release.yml's guard on the tag: both rebuild on Linux
 #       what `make release` pinned) rather than on every push. Bringing either job back is the owner's decision.
 #
+# One test file left `fast` (work item 556, ADR 0044, the owner's ruling of 2026-12-07): the docs gate's history
+# tests, scripts/ci/docs_decisions_test.go, run in docs-history.yml, each week, by hand and on a push that changes
+# the check, and in every `make test` but this job's. `make docs-check` still runs here on every push.
+#
 # Each Linux job's setup-go names a DIFFERENT `cache-dependency-path` set, on purpose. setup-go derives its
 # cache key from the runner and the hash of those files and nothing else, and a key is written once: the first
 # job to finish saves, every later save is refused. Jobs that run side by side on one key would leave the Go
@@ -137,8 +141,12 @@ jobs:
       # BRIGADE_PACKAGE_CHECKS_FOLLOW: the five package checks run on the real tree as steps of their own
       # below, so the tests that would run them here a first time leave it to those (work item 382;
       # scripts/ci/package_check_test.go). No other job and no agent sets it, and for them the tests are the check.
+      # BRIGADE_DOCS_HISTORY_ELSEWHERE: scripts/ci/docs_decisions_test.go, the proof that the docs gate's history
+      # half refuses what it must, runs in docs-history.yml (each week, by hand, and on a push that changes the
+      # check) and not here, where it was four minutes after every other package (work item 556, ADR 0044;
+      # scripts/ci/docs_history_test.go). Like the variable above, this job alone sets it.
       - run: make build test go_test_p=4 go_test_timeout=10m
-        env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1"}
+        env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1", BRIGADE_DOCS_HISTORY_ELSEWHERE: "1"}
       - run: go tool cover -func=cover.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - run: make vuln deps-check schema-check
       # `checksums-check` depends on `cross`, so all six targets are still rebuilt with the release flags and

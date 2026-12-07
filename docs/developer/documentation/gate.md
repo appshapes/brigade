@@ -10,7 +10,8 @@ The gate is `internal/docscheck`, offline, nothing outside the repository and th
 `internal/cli` for the command table, so it needs no built binary), a second or two. The one program it runs is
 `git`, to read the ADRs as the default branch has them for the `decisions` check. `scripts/ci/docs_check_test.go`
 runs it inside `make test` against the repository and against a copy of the tree with each violation planted
-(`scripts/ci/docs_decisions_test.go` does the same for an ADR's history, in a copy that is a git repository), so
+(`scripts/ci/docs_decisions_test.go` does the same for an ADR's history, in a copy that is a git repository;
+CI runs that file in `docs-history.yml` rather than in `fast`, ADR 0044), so
 the gate is proven able to fail; `make push` therefore runs it before every commit, CI's `fast` job runs it as a
 step, `scripts/release-prep.sh` runs it as a precondition, and `release.yml` runs it as a guard before the build.
 

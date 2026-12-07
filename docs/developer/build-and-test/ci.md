@@ -2,7 +2,8 @@
 
 | Workflow | When | Jobs |
 | --- | --- | --- |
-| `ci.yml` | every push and pull request | `fast` (Ubuntu: the gate without lint, `checksums-check`, `plugin-check`, `launcher-check`, `muse-plugin-check`, `codex-plugin-check`, `grok-plugin-check`, `antigravity-plugin-check`, `docs-check`, `functions-check`), `lint` (`make lint`), `windows` (the suite minus the files tagged `!windows`), `supabase` (pgTAP, the advisor lints and the adapter's live tests against a local stack), `e2e` (conformance(supabase) and `make e2e` against a local stack of its own), `server` (the Rust workspace under `server/`: `make server-check`, `make server-deps-check` and `make server-test`), `deploy-staging` (master, when `BRIGADE_STAGING` is set) |
+| `ci.yml` | every push and pull request | `fast` (Ubuntu: the gate without lint and without `scripts/ci/docs_decisions_test.go`, `checksums-check`, `plugin-check`, `launcher-check`, `muse-plugin-check`, `codex-plugin-check`, `grok-plugin-check`, `antigravity-plugin-check`, `docs-check`, `functions-check`), `lint` (`make lint`), `windows` (the suite minus the files tagged `!windows`), `supabase` (pgTAP, the advisor lints and the adapter's live tests against a local stack), `e2e` (conformance(supabase) and `make e2e` against a local stack of its own), `server` (the Rust workspace under `server/`: `make server-check`, `make server-deps-check` and `make server-test`), `deploy-staging` (master, when `BRIGADE_STAGING` is set) |
+| `docs-history.yml` | each Monday, on dispatch, and on a push to `master` that changes `internal/docscheck` or its tests | `history`: the tests of `scripts/ci/docs_decisions_test.go`, the docs gate's history half, which `fast` skips (ADR 0044) |
 | `release.yml` | a `v*` tag | guards that the plugin pins the tag, the five manifests agree, the documentation gate passes and the source reproduces the committed checksums; goreleaser builds a draft; the build is verified against the checksums; publish; dispatch the notes |
 | `send-release-notes.yml` | weekly, and on dispatch | the release-notes email ([Send the release notes](../release/release-notes.md)) |
 | `keepalive.yml` | daily | one job per hosted project ([Arm the keep-alive](../../project-owner/install/keep-alive.md)) |
@@ -19,13 +20,15 @@ A Go test that hangs is ended by `go test`, not by the job. `make test` gives ea
 15m on your machine; the `fast` job passes `go_test_timeout=10m`, under its own limit of 25 minutes. The job then
 fails, and its log has `panic: test timed out after 10m0s`, the test still running under `running tests:`, and
 every goroutine. A job that ends as cancelled at its limit names nothing, so the limit of each job that runs
-`go test` (`fast`, `windows`, `supabase`, `server`) stays above its test timeout by the sum the comment beside
-it in `ci.yml` gives. To end a hang sooner on your machine, pass a timeout above your slowest package:
+`go test` (`fast`, `windows`, `supabase`, `server`, and `docs-history.yml`'s `history`) stays above its test timeout by the sum the comment beside
+it in its workflow gives. To end a hang sooner on your machine, pass a timeout above your slowest package:
 `make test go_test_timeout=3m`.
 
 The first six jobs of `ci.yml` wait on nothing, so a run is as long as its longest job (card 245: under five
-minutes, from eleven). The `master` ruleset requires `fast`, `lint`, `supabase`, `e2e` and `server` by job name:
-add or rename a job and the ruleset together. `windows` is not required; `server` is, since the first server
+minutes, from eleven). `fast` leaves the docs gate's history tests to `docs-history.yml` by setting
+`BRIGADE_DOCS_HISTORY_ELSEWHERE` (ADR 0044): `make test` on your machine still runs them, and so does every
+`make push`. The `master` ruleset requires `fast`, `lint`, `supabase`, `e2e` and `server` by job name: add or
+rename a job and the ruleset together; `docs-history.yml`'s is not required. `windows` is not required; `server` is, since the first server
 release (work item 89). No job runs on macOS: a person's commit has passed `make push` on the
 developer's machine, a Mac today, before it reaches origin, and a release is where the Linux rebuild must
 reproduce the checksums `make release` pinned.

@@ -9,9 +9,13 @@
 - **CI's shape** (card 245, owner rulings 2026-11-10). `ci.yml`'s `fast`, `lint`, `windows`, `supabase`, `e2e` and
   `server` jobs run side by side, so a run is as long as its longest job: never make one of them wait on another.
   Every job runs on a runner of GitHub's own, never a Blacksmith one (ADR 0043, the owner's ruling of 2026-12-04:
-  they cost nothing on this public repository, and Blacksmith billed with no cap). The goal of keeping each job under
-  five minutes holds for every job but `fast`, which takes about nine there; whether to split it is the owner's word,
-  and until then nobody splits it, since a new job changes the ruleset below. The `master` ruleset (`master-pr-checks`) requires `fast`, `lint`, `supabase`, `e2e`
+  they cost nothing on this public repository, and Blacksmith billed with no cap). The goal is each job under five
+  minutes. `fast` took about nine there, four of them one test file's, so since work item 556 (ADR 0044, the owner's
+  ruling of 2026-12-07) its test step sets `BRIGADE_DOCS_HISTORY_ELSEWHERE` and the tests of
+  `scripts/ci/docs_decisions_test.go` skip: `docs-history.yml` runs them each Monday, by hand and on a push that
+  changes the check, and `make test` everywhere else, since no other job and no agent sets the variable
+  (`scripts/ci/docs_history_test.go` holds the three together). Never set it anywhere else. Splitting `fast` into
+  jobs is the owner's word, since a new job of `ci.yml` changes the ruleset below. The `master` ruleset (`master-pr-checks`) requires `fast`, `lint`, `supabase`, `e2e`
   and `server` by job name: a job added or renamed in `ci.yml` changes the ruleset in the same piece of work, or it gates
   nothing (or blocks every pull request). There is no macOS job and no cross-host `reproducibility` job; never
   add one back without the owner. The `fast` job passes `go_test_p=4` to `make test`; everywhere else the pin is 2.
