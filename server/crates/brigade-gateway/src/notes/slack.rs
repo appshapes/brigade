@@ -25,7 +25,7 @@ pub const DEFAULT_BOT_HANDLE: &str = "brigade";
 /// The workspace's name where the gateway's configuration names none.
 pub const DEFAULT_WORKSPACE: &str = "slack";
 /// The reaction the bot puts on a person's message once it is sent on.
-pub const REACTION: &str = "eyes";
+pub const REACTION: &str = "robot_face";
 /// The scope under which Slack delivers a channel thread's replies to the gateway without a mention.
 pub const CHANNEL_HISTORY_SCOPE: &str = "channels:history";
 /// The summary of the note that tells a session its message was not delivered.

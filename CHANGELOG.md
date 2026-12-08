@@ -28,6 +28,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **The Supabase Slack gateway marks a message it sent on with 🤖** (work item 558). When the gateway sends a
+  person's Slack message on to a session, it puts the reaction `robot_face` on that message. Before, the
+  reaction was `eyes`, which many people use, so the mark was not clear. A hosted gateway takes the new
+  reaction when it is deployed again
+  ([Slack](https://github.com/appshapes/brigade/blob/master/docs/project-owner/configure/slack-gateway.md#running-it-again)).
+  The Brigade server's gateway makes the same change in its own release.
 - **The board's page opens in your browser, and a work item opens in a dialog** (work item 548, ADR 0042).
   `brigade work-item page` now opens the page that it writes in the default browser of your machine.
   `--no-open` writes the page and opens nothing, and a page that `--out` names is not opened. When no browser

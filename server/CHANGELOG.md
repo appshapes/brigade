@@ -4,6 +4,21 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Changed
+
+- **The Slack gateway marks a message it sent on with 🤖** (work item 558). When the gateway sends a person's
+  Slack message on to a session, it puts the reaction `robot_face` on that message. Before, the reaction was
+  `eyes`, which many people use, so the mark was not clear. `robot_face` is a standard Slack emoji: no
+  workspace needs a custom emoji.
+
 ## [0.10.1] — 2026-12-07
 
 **Who must act**
