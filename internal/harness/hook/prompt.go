@@ -81,6 +81,20 @@ func (r *run) prompt() int {
 		defer r.emitPromptJSON(applied)
 	}
 	changed := false
+	hostChanged := false
+	if f.hostProcessPID > 0 && f.hostProcessPID != m.HostProcessPID {
+		// Work item 559: Antigravity CLI and Codex CLI key each session by
+		// conversation or thread and keep the host OS process in
+		// host_process_pid for watcher liveness. When a conversation is
+		// resumed in a new host process without SessionStart re-firing,
+		// refresh host_process_pid before ensureWatcher so the watcher
+		// monitors the live process instead of closing the session on the
+		// dead prior pid.
+		r.log.Info("prompt: host process pid updated", slog.Int("from", m.HostProcessPID), slog.Int("to", f.hostProcessPID))
+		m.HostProcessPID = f.hostProcessPID
+		changed = true
+		hostChanged = true
+	}
 	if name := r.currentName(f, in, applied); name != "" && name != m.SessionName {
 		// Card 164: the map follows a rename, so every map reader —
 		// `whoami` first — names the session as the roster does.
@@ -97,15 +111,27 @@ func (r *run) prompt() int {
 		changed = true
 	}
 	decidedBefore := m.InboundDecided
-	replaceWatcher := r.redecide(f, in, m)
-	if replaceWatcher || m.InboundDecided != decidedBefore {
+	policyChanged := r.redecide(f, in, m)
+	if policyChanged || m.InboundDecided != decidedBefore {
 		changed = true
 	}
 	if changed {
 		m.UpdatedAt = r.deps.Now()
 		if werr := store.WriteByPID(m); werr != nil {
 			r.log.Warn("prompt: session map not updated", log.Err(werr))
+			// The watcher reads host_process_pid from disk; respawning
+			// without persisting the new pid would monitor the old one.
+			hostChanged = false
 		}
+	}
+	replaceReason := ""
+	switch {
+	case hostChanged && policyChanged:
+		replaceReason = "host process and inbound policy changed"
+	case hostChanged:
+		replaceReason = "host process changed"
+	case policyChanged:
+		replaceReason = "inbound policy changed"
 	}
 	// A move this session's hook made and was stopped before saying: this
 	// prompt says it.
@@ -119,7 +145,7 @@ func (r *run) prompt() int {
 	if moved := r.moveSession(ctx, f, in, m); moved != nil {
 		m, spawned = moved, true
 	} else {
-		spawned = r.ensureWatcher(ctx, f, m, replaceWatcher)
+		spawned = r.ensureWatcher(ctx, f, m, replaceReason)
 	}
 	r.printNotice(f)
 	// Before the poll, not last: the poll can take receiveTimeout of the
@@ -518,11 +544,13 @@ func policyNowLine(p policy.Policy) string {
 // (6.6) and reports whether it did. A pidfile with a foreign start_token
 // is dead here and replaced by the watcher itself. Without a socket (and
 // no sink) there is nothing to inject into and nothing is spawned. With
-// replace set, a live watcher of this version is replaced too: the inbound
-// policy it was started under has changed (card 50). A live watcher that
-// serves another session than the map names is no watcher of this session:
-// the session's own is started beside it, and retires it (work item 327).
-func (r *run) ensureWatcher(ctx context.Context, f facts, m *sessionmap.ByPID, replace bool) bool {
+// replaceReason non-empty, a live watcher of this version is replaced too:
+// the inbound policy it was started under changed (card 50), or the
+// conversation's host process pid changed on resume (work item 559). A
+// live watcher that serves another session than the map names is no
+// watcher of this session: the session's own is started beside it, and
+// retires it (work item 327).
+func (r *run) ensureWatcher(ctx context.Context, f facts, m *sessionmap.ByPID, replaceReason string) bool {
 	if !r.canInject(f) {
 		r.log.Debug("prompt: no inbox socket; the watcher is not needed")
 		return false
@@ -543,19 +571,19 @@ func (r *run) ensureWatcher(ctx context.Context, f facts, m *sessionmap.ByPID, r
 		// hook that moves a session starts does, and neither is waited for.
 		r.log.Info("prompt: the live watcher serves another session; starting this session's", slog.Int("watcher_pid", v.Entry.PID))
 		return r.spawnWatcher(ctx, f, m, 0)
-	case v.Found && v.Alive && v.Entry.Version == buildinfo.String() && !replace:
+	case v.Found && v.Alive && v.Entry.Version == buildinfo.String() && replaceReason == "":
 		return false
 	case v.Found && v.Alive:
 		// A live watcher of another Brigade version — the plugin was
-		// updated under a running session — or of another inbound policy.
-		// Replace it here, at the next prompt, rather than when the
-		// session ends (the SessionStart path's respawnReason, applied to
-		// the coordinates it cannot have changed). Within the prompt
-		// budget: watcherStopWait plus promptPidfileWait leave room for
-		// the process to exit.
+		// updated under a running session — of another inbound policy, or
+		// of a previous host process pid. Replace it here, at the next
+		// prompt, rather than when the session ends (the SessionStart
+		// path's respawnReason, applied to the coordinates it cannot have
+		// changed). Within the prompt budget: watcherStopWait plus
+		// promptPidfileWait leave room for the process to exit.
 		reason := "version changed"
 		if v.Entry.Version == buildinfo.String() {
-			reason = "inbound policy changed"
+			reason = replaceReason
 		}
 		r.log.Info("prompt: watcher "+reason+"; respawning", slog.Int("watcher_pid", v.Entry.PID),
 			slog.String("watcher_version", v.Entry.Version))

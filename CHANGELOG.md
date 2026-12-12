@@ -47,6 +47,15 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   tools `goimports` and `govulncheck` link, moved alone. The Windows launcher `bin\brigade.exe` is not
   rebuilt. Nothing in Brigade's own code changed.
 
+### Fixed
+
+- **A resumed Antigravity CLI or Codex CLI session stays online** (work item 559). When an `agy` conversation
+  or a Codex thread was resumed in a new host process without `SessionStart` running again, `hook prompt` kept
+  the dead prior process's PID in the session map, so every respawned watcher saw that process was gone and
+  closed the session two seconds later. `hook prompt` now refreshes `host_process_pid` in the session map and
+  replaces any watcher watching the old process. Antigravity CLI's three hook commands also use `exec` so a
+  shell parent cannot stand in for the `agy` process.
+
 ### Security
 
 - **The launcher's download reads no configuration file** (work item 549). After each update, the launcher

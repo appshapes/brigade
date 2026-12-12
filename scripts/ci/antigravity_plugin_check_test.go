@@ -30,7 +30,7 @@ func TestAntigravityPackageSource(t *testing.T) {
 // check.
 func TestAntigravityPackageSourceRejectsDrift(t *testing.T) {
 	t.Parallel()
-	for _, mutation := range []string{"skill missing", "skill unreachable", "extra file", "symlink", "wrong hook host", "hook outside the package", "fourth hook", "long timeout", "mcp manifest", "bootstrap drift"} {
+	for _, mutation := range []string{"skill missing", "skill unreachable", "extra file", "symlink", "wrong hook host", "hook outside the package", "missing exec", "fourth hook", "long timeout", "mcp manifest", "bootstrap drift"} {
 		t.Run(mutation, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
@@ -73,9 +73,11 @@ func TestAntigravityPackageSourceRejectsDrift(t *testing.T) {
 			case "wrong hook host":
 				replace(hooks, "--host antigravity", "--host codex")
 			case "hook outside the package":
-				replace(hooks, `"./bin/brigade hook prompt`, `"brigade hook prompt`)
+				replace(hooks, `"exec ./bin/brigade hook prompt`, `"exec brigade hook prompt`)
+			case "missing exec":
+				replace(hooks, `"exec ./bin/brigade hook prompt`, `"./bin/brigade hook prompt`)
 			case "fourth hook":
-				replace(hooks, `"Stop": [`, `"PostInvocation": [{"type": "command", "command": "./bin/brigade hook prompt --host antigravity --plugin-root .", "timeout": 5}],
+				replace(hooks, `"Stop": [`, `"PostInvocation": [{"type": "command", "command": "exec ./bin/brigade hook prompt --host antigravity --plugin-root .", "timeout": 5}],
     "Stop": [`)
 			case "long timeout":
 				replace(hooks, `"timeout": 10`, `"timeout": 30`)

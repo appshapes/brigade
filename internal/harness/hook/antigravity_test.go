@@ -14,6 +14,7 @@ import (
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
+	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/testutil"
 )
 
@@ -476,5 +477,122 @@ func TestAntigravityRegistersUnderTheConversationsTitle(t *testing.T) {
 	}
 	if m := g.mustMap(); m.SessionName != "Brigade Sessions Command" {
 		t.Fatalf("a start with a title registers %q", m.SessionName)
+	}
+}
+
+// TestAntigravityPromptRefreshesHostProcessPIDOnResume: when an agy
+// conversation is resumed in a new agy process without SessionStart firing,
+// PreInvocation updates host_process_pid in the by-pid map before spawning
+// or replacing the watcher, so the watcher monitors the live agy process
+// instead of closing the session on the dead prior pid (work item 559).
+func TestAntigravityPromptRefreshesHostProcessPIDOnResume(t *testing.T) {
+	t.Parallel()
+	f := agyFixture(t)
+	firstHost := f.pid
+	if exit, out, errOut := agyRun(f, SubSessionStart, agyDoc(f, "SessionStart", nil)); exit != 0 {
+		t.Fatalf("start exit %d: %s %s", exit, out, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != firstHost {
+		t.Fatalf("initial host_process_pid %d, want %d", m.HostProcessPID, firstHost)
+	}
+
+	// Simulate the prior agy process and its watcher exiting, then resuming
+	// the same conversation in a new agy process without SessionStart.
+	if err := os.Remove(pidfile.Path(f.stateDir, conversationKey(f.nativeID))); err != nil {
+		t.Fatal(err)
+	}
+	secondHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return secondHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, out, errOut := agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0})); exit != 0 {
+		t.Fatalf("resumed prompt exit %d: %s %s", exit, out, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != secondHost || m.LivenessPID() != secondHost {
+		t.Fatalf("after resume without watcher: host_process_pid %d (liveness %d), want %d", m.HostProcessPID, m.LivenessPID(), secondHost)
+	}
+	if f.spawner.count() != 2 {
+		t.Fatalf("watcher spawns %d, want 2", f.spawner.count())
+	}
+	if seen := f.spawner.lastMap(t); seen.HostProcessPID != secondHost {
+		t.Fatalf("map on disk when replacement watcher spawned had host_process_pid %d, want %d", seen.HostProcessPID, secondHost)
+	}
+
+	// Even when a live watcher is still running for the prior host pid, a
+	// prompt from a newer host pid updates host_process_pid and replaces it.
+	thirdHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return thirdHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, out, errOut := agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0})); exit != 0 {
+		t.Fatalf("host change prompt exit %d: %s %s", exit, out, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != thirdHost || m.LivenessPID() != thirdHost {
+		t.Fatalf("after host change with live watcher: host_process_pid %d (liveness %d), want %d", m.HostProcessPID, m.LivenessPID(), thirdHost)
+	}
+	if f.spawner.count() != 3 {
+		t.Fatalf("watcher spawns %d, want 3 (old live watcher replaced)", f.spawner.count())
+	}
+	if seen := f.spawner.lastMap(t); seen.HostProcessPID != thirdHost {
+		t.Fatalf("map on disk when live replacement spawned had host_process_pid %d, want %d", seen.HostProcessPID, thirdHost)
+	}
+
+	// Steady state: another prompt from the same host pid does not respawn.
+	if exit, out, errOut := agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0})); exit != 0 {
+		t.Fatalf("steady prompt exit %d: %s %s", exit, out, errOut)
+	}
+	if f.spawner.count() != 3 {
+		t.Fatalf("steady-state prompt spawned again: %d, want 3", f.spawner.count())
+	}
+
+	// SessionStart continue path with a live watcher and a new host pid also
+	// updates host_process_pid on disk and replaces the watcher.
+	fourthHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return fourthHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, out, errOut := agyRun(f, SubSessionStart, agyDoc(f, "SessionStart", nil)); exit != 0 {
+		t.Fatalf("continue start exit %d: %s %s", exit, out, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != fourthHost || m.LivenessPID() != fourthHost {
+		t.Fatalf("after continue start: host_process_pid %d (liveness %d), want %d", m.HostProcessPID, m.LivenessPID(), fourthHost)
+	}
+	if f.spawner.count() != 4 {
+		t.Fatalf("watcher spawns after continue start %d, want 4", f.spawner.count())
+	}
+	if seen := f.spawner.lastMap(t); seen.HostProcessPID != fourthHost {
+		t.Fatalf("map on disk at continue respawn had host_process_pid %d, want %d", seen.HostProcessPID, fourthHost)
+	}
+}
+
+// TestAntigravityPromptDoesNotReplaceWatcherWhenMapWriteFails: if the by-pid
+// map cannot be written while a live watcher is running, prompt must not
+// churn the live watcher (which would only read the old host_process_pid
+// from disk; work item 559).
+func TestAntigravityPromptDoesNotReplaceWatcherWhenMapWriteFails(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory mode bits")
+	}
+	f := agyFixture(t)
+	firstHost := f.pid
+	if exit, out, errOut := agyRun(f, SubSessionStart, agyDoc(f, "SessionStart", nil)); exit != 0 {
+		t.Fatalf("start exit %d: %s %s", exit, out, errOut)
+	}
+	byPIDDir := f.store().ByPIDDir()
+	if err := os.Chmod(byPIDDir, 0o500); err != nil { //nolint:gosec // read-only dir test
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(byPIDDir, 0o700) }) //nolint:gosec // restore temp test dir
+	newHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return newHost }
+	if exit, out, errOut := agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0})); exit != 0 {
+		t.Fatalf("read-only map prompt exit %d: %s %s", exit, out, errOut)
+	}
+	if err := os.Chmod(byPIDDir, 0o700); err != nil { //nolint:gosec // restore temp test dir
+		t.Fatal(err)
+	}
+	if f.spawner.count() != 1 {
+		t.Fatalf("failed WriteByPID still replaced live watcher: spawns %d, want 1", f.spawner.count())
+	}
+	if m := f.mustMap(); m.HostProcessPID != firstHost {
+		t.Fatalf("read-only map unexpectedly changed to %d", m.HostProcessPID)
 	}
 }

@@ -150,7 +150,7 @@ func AntigravitySource(root string) error {
 			return fmt.Errorf("invalid %s handlers", event)
 		}
 		h := handlers[0]
-		want := "./bin/brigade hook " + sub + " --host antigravity --plugin-root ."
+		want := "exec ./bin/brigade hook " + sub + " --host antigravity --plugin-root ."
 		// A start registers under the shared start's 55-second budget, so
 		// its timeout is above that; the other two stay short.
 		limit := 15.0

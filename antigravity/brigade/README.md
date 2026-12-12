@@ -18,7 +18,7 @@ A member installs one release by its tag, in a terminal:
 
 - **`plugin.json`**, the native manifest: the name, the version and the description.
 - **`hooks.json`**: three hooks, SessionStart, PreInvocation and Stop. Each runs
-  `./bin/brigade hook <event> --host antigravity --plugin-root .`. Antigravity CLI runs a plugin's hook in the
+  `exec ./bin/brigade hook <event> --host antigravity --plugin-root .`. Antigravity CLI runs a plugin's hook in the
   plugin's folder, so the paths are relative.
 - **`bin/`**: copies of the bootstrap, `VERSION` and `checksums.txt` of `plugin/bin`. The release sequence keeps
   them equal, and `make antigravity-plugin-check` checks them.

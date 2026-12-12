@@ -332,6 +332,12 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 			// its intervals once, when it starts.
 			reason = "polling changed"
 		}
+		if reason == "" && f.hostProcessPID > 0 && f.hostProcessPID != existing.HostProcessPID {
+			// The watcher reads host_process_pid once, when it starts (work
+			// item 559): a conversation or thread continued in a new host
+			// process must replace a watcher still watching the prior pid.
+			reason = "host process changed"
+		}
 		watcherRuns := watcherLive
 		if reason != "" {
 			r.log.Info("watcher "+reason+"; respawning", slog.Int("watcher_pid", verdict.Entry.PID),
