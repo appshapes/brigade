@@ -58,6 +58,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Security
 
+- **The Go toolchain is 1.27.5** (work item 560). `govulncheck` found four advisories in the standard library
+  of Go 1.27.4 that Brigade's code reaches: GO-2026-7038 (memory use in JSON decoding, `encoding/json`),
+  GO-2026-7049 (an HTTP/2 connection through an HTTPS proxy that is pooled under the target's authority,
+  `net/http`), GO-2026-7051 (CPU use in IDNA processing, `net/http`) and GO-2026-7052 (CPU use in
+  `ReverseProxy` when it forwards many trailers, `net/http/httputil`). Go 1.27.5 fixes all four. `go.mod`
+  pins 1.27.5, and the committed Windows launcher is rebuilt with it. Nothing a member configures changes.
 - **The launcher's download reads no configuration file** (work item 549). After each update, the launcher
   on macOS and Linux downloads the new binary one time, with `curl`, or with `wget` where `curl` is absent.
   `curl` read the member's `.curlrc` before its arguments, and GNU `wget` a wgetrc (`/etc/wgetrc`, the file
