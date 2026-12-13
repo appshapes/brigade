@@ -102,7 +102,7 @@ jobs:
         (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') && (github.event.review.user.login != 'claude[bot]' || github.event.review.state == 'changes_requested')) ||
         (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'claude')
       )
-    runs-on: blacksmith-4vcpu-ubuntu-2404       # the same label ci.yml's `fast` job uses: docker, jq, gh, shellcheck 0.9.0
+    runs-on: ubuntu-24.04       # the same label ci.yml's `fast` job uses: docker, jq, gh, shellcheck 0.9.0
     # MEASURED 2026-09-17 over the seventeen agent runs to date (the P9-3 re-pin; the P14-5 row): fixer runs
     # 100–525 s and 13–58 turns; developer runs 440 s (59 turns), 1245 s (61, the old ceiling), ~14 min at 90
     # and 124 turns (parts A and B of card 24) and 14 min at the 120 ceiling twice (part C). Rule (ci.yml's):
@@ -318,9 +318,10 @@ jobs:
           # The three `env` values keep a long command in the FOREGROUND until it ends (work item 398,
           # 2026-11-22). The Bash tool gives a command two minutes unless the model asks for more, and Claude
           # Code moves a command that reaches its limit to the background instead of stopping it. `make test`
-          # takes about four minutes on this runner (222 s for `make build test go_test_p=4` in ci.yml's
-          # `fast` job, run 45015837326; an agent's bare `make test` runs two packages at a time and is
-          # slower). On 2026-11-22 the documenter (run 45013295630, issue #118, Claude Code 2.1.318) edited
+          # took about four minutes on Blacksmith's runner (222 s for `make build test go_test_p=4` in
+          # ci.yml's `fast` job, run 45015837326). On GitHub's (ADR 0043) that step took 7 min 03 s and the
+          # packages' own times add up to 587 s (run 47369702877), so an agent's bare `make test`, two
+          # packages at a time, is about ten minutes: under the fifteen below. On 2026-11-22 the documenter (run 45013295630, issue #118, Claude Code 2.1.318) edited
           # two pages, reached "Run make docs-check and make test", and its session ended in `success` two
           # minutes later with nothing committed. What ended it is not read from the session, which
           # `show_full_output: false` keeps out of the log; the timing fits a test run that was moved to the
@@ -417,7 +418,7 @@ jobs:
       github.event_name == 'pull_request_review_comment' ||
       github.event_name == 'issue_comment' ||
       github.event_name == 'pull_request'
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5          # a two-minute poll at most; not a p90, a floor
     permissions: {}             # the job token does nothing here: the approval authenticates with GH_ACTIONS_TOKEN
     steps:

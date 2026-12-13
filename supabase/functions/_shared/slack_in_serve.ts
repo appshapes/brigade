@@ -283,7 +283,7 @@ async function answer(req: Request, deps: SlackInDeps): Promise<Response> {
           kind: "slack",
           actor: m.user,
         });
-        if (m.ts) await api.addReaction(m.channel, m.ts, "eyes").catch(() => {});
+        if (m.ts) await api.addReaction(m.channel, m.ts, "robot_face").catch(() => {});
         // A person who named a member is told which of their sessions got the message, and which others could
         // have, so a wrong pick is corrected by resending to one of those; a person who named a session is not.
         const note = sentNote(r, teams.length > 1 ? r.teamName : null);

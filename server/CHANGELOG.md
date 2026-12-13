@@ -4,6 +4,43 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Changed
+
+- **The Slack gateway marks a message it sent on with 🤖** (work item 558). When the gateway sends a person's
+  Slack message on to a session, it puts the reaction `robot_face` on that message. Before, the reaction was
+  `eyes`, which many people use, so the mark was not clear. `robot_face` is a standard Slack emoji: no
+  workspace needs a custom emoji.
+
+## [0.10.1] — 2026-12-07
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** as the server's operator, update to this release once it is published, as always: stop the
+  server, replace the binary, and start it on the same data directory
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+  It carries the fix of two advisories in the JSON parser the server reads requests with ("The JSON parser is
+  one without two published faults", below).
+
+### Fixed
+
+- **The JSON parser is one without two published faults** (work item 557). The server parses JSON with
+  serde_json, and its members with `RawValue`. serde_json 1.0.154 has two faults, published as RustSec
+  advisories since the server's last green run of 2026-12-04: RUSTSEC-2026-0649, where a `RawValue` taken
+  from a parsed map can hold text that is not one valid JSON value, and RUSTSEC-2026-0650, where crafted
+  input can overflow the stack past the parser's nesting limit. The build now locks serde_json 1.0.157,
+  which fixes both, and pin-project-lite 0.2.19 in place of 0.2.17, which was yanked. Whether a request to a
+  running server reaches either fault was not measured.
+
 ## [0.10.0] — 2026-11-22
 
 **Who must act**

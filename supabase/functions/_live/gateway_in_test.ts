@@ -431,6 +431,7 @@ Deno.test("the marks: a delivery that outlived its claim does not take away the 
 /** Slack's API, stood in: what was posted, and a gate a test may hold a post at. */
 function slack() {
   const posted: { method: string; text: string }[] = [];
+  const reacted: string[] = [];
   let gate: Promise<void> | null = null;
   let arrived: (() => void) | null = null;
   const fetchFn = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -439,6 +440,7 @@ function slack() {
     if (method === "auth.test") said = { ok: true, user_id: "UBOT", team: "T1", url: "https://t.slack.com/" };
     if (method === "users.info") said = { ok: true, user: { id: "UPAT", name: "pat" } };
     if (method === "chat.getPermalink") said = { ok: true, permalink: "https://t.slack.com/archives/D1/p1" };
+    if (method === "reactions.add") reacted.push(String(JSON.parse(String(init?.body)).name));
     if (method === "chat.postMessage" || method === "chat.postEphemeral") {
       arrived?.();
       if (gate) await gate;
@@ -452,6 +454,7 @@ function slack() {
   }) as typeof fetch;
   return {
     posted,
+    reacted,
     fetchFn,
     hold() {
       let open = () => {};
@@ -503,6 +506,7 @@ Deno.test("slack-in: a team whose roster cannot be read is left out, and the oth
     assertEquals(held.length, 1);
     assertStringIncludes(held[0].body, "are you there?");
     assertEquals(await served.rows(`slack:${event}`), ["done"]);
+    assertEquals(s.reacted, ["robot_face"], "the person's message is marked as sent on");
     assertEquals(
       await answered(handle, await dm(event, `to: ${served.worker}\n\nare you there?`)),
       { status: 200, said: { duplicate: true } },

@@ -418,3 +418,40 @@ func TestCodexFlagNeverRelabelsAClaudeSession(t *testing.T) {
 		t.Fatal("a Claude session wrote a Codex pointer")
 	}
 }
+
+// TestCodexPromptRefreshesHostProcessPIDOnResume: a Codex thread resumed in
+// a new host process without SessionStart updates host_process_pid on prompt
+// and replaces any watcher still watching the previous host pid (work item 559).
+func TestCodexPromptRefreshesHostProcessPIDOnResume(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	firstHost := f.pid
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, _, errOut := f.run(SubSessionStart, f.codexDoc("SessionStart", "startup")); exit != 0 {
+		t.Fatalf("start exit %d: %s", exit, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != firstHost {
+		t.Fatalf("initial host_process_pid %d, want %d", m.HostProcessPID, firstHost)
+	}
+	secondHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return secondHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	if exit, _, errOut := f.run(SubPrompt, f.codexDoc("UserPromptSubmit", "")); exit != 0 {
+		t.Fatalf("prompt exit %d: %s", exit, errOut)
+	}
+	if m := f.mustMap(); m.HostProcessPID != secondHost || m.LivenessPID() != secondHost {
+		t.Fatalf("after host change: host_process_pid %d (liveness %d), want %d", m.HostProcessPID, m.LivenessPID(), secondHost)
+	}
+	if f.spawner.count() != 2 {
+		t.Fatalf("watcher spawns %d, want 2 (replaced for new host pid)", f.spawner.count())
+	}
+	if seen := f.spawner.lastMap(t); seen.HostProcessPID != secondHost {
+		t.Fatalf("map on disk when replacement watcher spawned had host_process_pid %d, want %d", seen.HostProcessPID, secondHost)
+	}
+	if exit, _, errOut := f.run(SubPrompt, f.codexDoc("UserPromptSubmit", "")); exit != 0 {
+		t.Fatalf("steady prompt exit %d: %s", exit, errOut)
+	}
+	if f.spawner.count() != 2 {
+		t.Fatalf("steady-state prompt spawned again: %d, want 2", f.spawner.count())
+	}
+}

@@ -28,6 +28,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **The Supabase Slack gateway marks a message it sent on with 🤖** (work item 558). When the gateway sends a
+  person's Slack message on to a session, it puts the reaction `robot_face` on that message. Before, the
+  reaction was `eyes`, which many people use, so the mark was not clear. A hosted gateway takes the new
+  reaction when it is deployed again
+  ([Slack](https://github.com/appshapes/brigade/blob/master/docs/project-owner/configure/slack-gateway.md#running-it-again)).
+  The Brigade server's gateway makes the same change in its own release.
 - **The board's page opens in your browser, and a work item opens in a dialog** (work item 548, ADR 0042).
   `brigade work-item page` now opens the page that it writes in the default browser of your machine.
   `--no-open` writes the page and opens nothing, and a page that `--out` names is not opened. When no browser
@@ -36,9 +42,28 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   page, a click on a card opens the work item in a dialog over the board, with its description and its
   comments at the dialog's full width; a long text scrolls in the dialog. Enter and Space open it from the
   keyboard. Escape, Close or a click outside the dialog closes it. Before, the card unfolded in its column.
+- **The monthly dependency refresh** (work item 435). None of the five modules of the shipped binary moved:
+  each was at its latest release already. `golang.org/x/telemetry` of 2026-11-24, which the repository's own
+  tools `goimports` and `govulncheck` link, moved alone. The Windows launcher `bin\brigade.exe` is not
+  rebuilt. Nothing in Brigade's own code changed.
+
+### Fixed
+
+- **A resumed Antigravity CLI or Codex CLI session stays online** (work item 559). When an `agy` conversation
+  or a Codex thread was resumed in a new host process without `SessionStart` running again, `hook prompt` kept
+  the dead prior process's PID in the session map, so every respawned watcher saw that process was gone and
+  closed the session two seconds later. `hook prompt` now refreshes `host_process_pid` in the session map and
+  replaces any watcher watching the old process. Antigravity CLI's three hook commands also use `exec` so a
+  shell parent cannot stand in for the `agy` process.
 
 ### Security
 
+- **The Go toolchain is 1.27.5** (work item 560). `govulncheck` found four advisories in the standard library
+  of Go 1.27.4 that Brigade's code reaches: GO-2026-7038 (memory use in JSON decoding, `encoding/json`),
+  GO-2026-7049 (an HTTP/2 connection through an HTTPS proxy that is pooled under the target's authority,
+  `net/http`), GO-2026-7051 (CPU use in IDNA processing, `net/http`) and GO-2026-7052 (CPU use in
+  `ReverseProxy` when it forwards many trailers, `net/http/httputil`). Go 1.27.5 fixes all four. `go.mod`
+  pins 1.27.5, and the committed Windows launcher is rebuilt with it. Nothing a member configures changes.
 - **The launcher's download reads no configuration file** (work item 549). After each update, the launcher
   on macOS and Linux downloads the new binary one time, with `curl`, or with `wget` where `curl` is absent.
   `curl` read the member's `.curlrc` before its arguments, and GNU `wget` a wgetrc (`/etc/wgetrc`, the file

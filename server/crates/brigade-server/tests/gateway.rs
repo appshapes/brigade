@@ -720,7 +720,7 @@ fn a_person_on_slack_reaches_a_session_and_its_answer_lands_in_their_thread() {
     );
     assert_eq!(
         named(&world.slack, "POST /api/reactions.add")[0].json(),
-        json!({"channel": "D0PERSON01", "timestamp": "1700000001.000100", "name": "eyes"})
+        json!({"channel": "D0PERSON01", "timestamp": "1700000001.000100", "name": "robot_face"})
     );
 
     // Slack delivers the event again: it is carried once.

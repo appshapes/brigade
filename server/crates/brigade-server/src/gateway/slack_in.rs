@@ -473,7 +473,7 @@ mod tests {
         );
         assert_eq!(
             named(&slack, "POST /api/reactions.add")[0].json(),
-            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "eyes"})
+            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "robot_face"})
         );
         // A person who answered in a thread named a session: the reaction is the whole of it.
         assert!(named(&slack, "POST /api/chat.postEphemeral").is_empty());

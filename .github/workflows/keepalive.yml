@@ -58,10 +58,10 @@ jobs:
     # member's session follows the move by asking this project for its record, which a paused project cannot
     # answer. Whether the project can then go is work item 330's question.
     #
-    # curl and jq are the script's only two dependencies. On the Blacksmith image curl is VERIFIED (run
-    # 33996821598, the `fast` job's `make setup-lint`); jq is verified by no run on it -- ci.yml's `fast`
-    # job prints both on every push from P5-17 on. keepalive.sh's own preflight dies loudly if either is gone.
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # curl and jq are the script's only two dependencies. GitHub's `ubuntu-24.04` image has both (curl 8.5.0,
+    # jq 1.7: run 47369702877, ci.yml's `fast` job, which prints both on every push; ADR 0043).
+    # keepalive.sh's own preflight dies loudly if either is gone.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5                   # four requests at --max-time 30 plus the health rung's retries
     env:                                 # each job maps its own pair onto the adapter's two names (P5-0 brief 3.1)
       BRIGADE_SUPABASE_URL: "${{ vars.BRIGADE_THINKTECH_SUPABASE_URL }}"
@@ -73,7 +73,7 @@ jobs:
   keepalive-aafp-board-review-team:
     # The AAFP Board Review team's project (sqaadyyhqwjsagxglyzn), deployed 2026-09-16. Its team spans two
     # other repositories; the keep-alive rides here for the same reason keepalive-thinktech does.
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
       BRIGADE_SUPABASE_URL: "${{ vars.BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_URL }}"

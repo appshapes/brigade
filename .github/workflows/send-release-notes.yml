@@ -107,7 +107,7 @@ concurrency:
 
 jobs:
   email:
-    runs-on: blacksmith-4vcpu-ubuntu-2404
+    runs-on: ubuntu-24.04
     timeout-minutes: 30         # not a p90: two bounded agent sessions, at most four, plus a build and one email
     permissions:
       contents: read            # the checkout and the releases. The boundary: nothing in this job, agent or shell, can write to the repository

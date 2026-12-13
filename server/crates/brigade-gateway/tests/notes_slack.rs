@@ -435,7 +435,7 @@ fn the_channels_name_is_asked_for_everywhere_but_in_a_direct_message() {
         ..mention()
     };
     assert_eq!(empty.posted_ts(), None);
-    assert_eq!(REACTION, "eyes");
+    assert_eq!(REACTION, "robot_face");
 }
 
 #[test]

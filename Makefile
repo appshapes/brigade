@@ -49,8 +49,8 @@ go_flags           := -trimpath -buildvcs=false
 # (work item 400): whatever runs `make test` under a limit of its own must be ended by `go test` first, or the
 # limit cancels the run and nothing is named. That happened on 2026-11-16 (run 43896319385, attempt 1): the
 # `fast` job, whose limit was 11 minutes, ran this line under 15m, printed its last package 19 s in and was
-# cancelled 10 min 36 s later with no test named. The job passes 5m now; `ci.yml` has the sum that keeps a job's
-# limit above its test timeout. Like `go_test_p` it is a `:=`, so only a command line changes it.
+# cancelled 10 min 36 s later with no test named. The job passes 10m now (5m until ADR 0043); `ci.yml` has the sum
+# that keeps a job's limit above its test timeout. Like `go_test_p` it is a `:=`, so only a command line changes it.
 go_test_flags       = -p $(go_test_p) -race -shuffle=on -count=1 -timeout $(go_test_timeout)
 go_test_p          := 2
 go_test_timeout    := 15m

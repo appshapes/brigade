@@ -720,8 +720,9 @@ type facts struct {
 	// its hooks from a daemon every Codex session shares.
 	pid int
 	// hostProcessPID is the process whose life is the session's when it is
-	// not the key (card 107): the Codex hook's parent — the TUI in embedded
-	// mode, the shared app-server daemon in daemon mode. 0 elsewhere.
+	// not the key (card 107; work item 532): the Codex hook's parent — the
+	// TUI in embedded mode, the shared app-server daemon in daemon mode —
+	// or the Antigravity hook's parent, the agy process. 0 elsewhere.
 	hostProcessPID  int
 	stateDir        string
 	claudeConfigDir string // "" when it cannot be resolved, and always on a pointed host (registry and user-settings scan skipped)

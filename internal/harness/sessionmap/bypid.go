@@ -270,13 +270,16 @@ type ByPID struct {
 	// frame's prose) on it.
 	Harness string `json:"harness,omitzero"`
 	// HostProcessPID is the process whose life is the session's when that
-	// process is NOT the map's key (card 107): a Codex CLI session is keyed
-	// by a number derived from its thread id, because Codex runs its hooks
-	// from the shared app-server daemon, whose pid every Codex session on
-	// the machine would otherwise share; the hook's parent — the TUI in
-	// embedded mode, the daemon in daemon mode — goes here, and the watcher
-	// polls it instead of the key. Absent (omitzero) for every other host,
-	// where the key is the process.
+	// process is NOT the map's key (card 107; work item 532): a Codex CLI
+	// session is keyed by a number derived from its thread id, because Codex
+	// runs its hooks from the shared app-server daemon, whose pid every
+	// Codex session on the machine would otherwise share; an Antigravity CLI
+	// session is keyed by a number derived from its conversation id, because
+	// one agy process can hold one conversation after another (/new). The
+	// hook's parent — the TUI in embedded mode or the daemon in daemon mode
+	// on Codex, and the agy process on Antigravity — goes here, and the
+	// watcher polls it instead of the key. Absent (omitzero) for every other
+	// host, where the key is the process.
 	HostProcessPID int `json:"host_process_pid,omitzero"`
 	// Model is the model the host named in the hook's stdin (Muse Code
 	// does; Claude Code's comes from the transcript instead), sanitised,
