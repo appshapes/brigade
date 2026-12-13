@@ -3,7 +3,9 @@
 # server-release workflow does the rest: the binaries, their checksums, the image and the GitHub release.
 #
 # It refuses unless the three places that name the version agree, the tree is clean and is origin/master's
-# head, the tag does not exist yet, and ci.yml's run on that head is green. It changes nothing but the tag.
+# head, the tag does not exist yet, and ci.yml's run on that head is green. It changes nothing but the tag. Its
+# last line is the step that follows the publication, printed and never run: whoever cut the release closes the
+# work items in Done that it carries (ADR 0046).
 #
 # The CI check (work item 399, ADR 0015; scripts/release-ci-check.sh does the looking): until 2026-11-22 this
 # script tagged whatever the head's run said, and the `server` job of ci.yml is the only test a server release
@@ -68,3 +70,5 @@ release_over_ci=$release_over_ci"
 git tag --annotate "$tag" --message "$tag_message" "$head"
 git push origin "$tag"
 echo "server-tag: pushed $tag; the server-release workflow publishes it"
+# ADR 0046: once it is published, the release closes the work items it carries. Printed, never run.
+echo "server-tag: by hand, once it is published: close the work items in Done tagged brigade whose work $tag carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"

@@ -53,8 +53,9 @@ answer is on it), and nothing on it is open. Then write the landing comment (whe
 how each done criterion was checked, what is still open and whose it is) and move the work item to Done, without
 being asked. When something is still open, say what it is and leave the work item where it is; never report one
 as finished without having moved it. Done is not closed: `brigade work-item close <n>` takes a work item off the
-board's lists, and closing is the owner's. The release that carries the work follows separately
-([Cut a release](../release/cut-a-release.md)).
+board's lists, and whoever cuts the release that carries the work does that, once it is published
+([Close the Done work items](../release/cut-a-release.md#close-the-done-work-items)). Outside a release,
+closing is the owner's.
 
 ## A typical cycle
 

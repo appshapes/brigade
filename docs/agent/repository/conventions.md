@@ -109,20 +109,32 @@
      toolchain bump under its own work item, told to the user. Brigade has no development environment: on
      `master` with CI green is deployed. What **Agree** settled to apply to a hosted project or a server is
      applied now.
-  6. **Land** it: one comment saying where the work landed (the commits), what changed, every existing file
-     touched and why, how each done criterion was checked, what was applied to a hosted project or a server, what
-     is still open and whose, and that the next release carries the work, or that nothing ships (a decision, a
-     repository skill). Over the comment cap (`too_long`), say it in fewer words and leave the long account to
-     the execution-log row, which the comment names. Then the move to Done below, never a close, whoever says the
-     work is finished: closing is the owner's. The checkout is left on `master`, up to date (`make pull` reports
-     nothing new) and clean.
+  6. **Land** it: one comment saying where the work landed (the commits), what changed, every existing file touched
+     and why, how each done criterion was checked, what was applied to a hosted project or a server, what is still
+     open and whose, and which release carries the work, the next plugin release or the next server release, or that
+     nothing ships (a decision, a repository skill). Over the comment cap (`too_long`), say it in fewer words and
+     leave the long account to the execution-log row, which the comment names. Then the move to Done below, never a
+     close, whoever says the work is finished: a release closes it, as the paragraph below says. The checkout is left
+     on `master`, up to date (`make pull` reports nothing new) and clean.
 
   A work item is finished when its done criteria are met, the work is on `master` with CI green (a research or
   decision work item: its answer is on it) and nothing on it is open; the release that carries the work is not
   the work item's (the owner's ruling of 2026-10-31 for `/trello-start`). Then write the landing comment and move
   it to Done without being asked (2026-11-13, work item 265: the done check of the removed `trello-done`). When
   something is still open, say what it is and leave the work item where it is; never report one as finished
-  without having moved it. Done is not closed: closing is the owner's word, as it was for work item 264.
+  without having moved it. Done is not closed: a work item stays open there until a release of this repository closes
+  it (the owner's ruling of 2026-12-13, work item 569, ADR 0046). Once a release is published, whoever cut it, by
+  `make release` or `make server-tag`, closes with `brigade work-item close <n>` each work item of this repository in
+  Done whose landing comment says that this release carries its work, or that nothing ships; one whose work waits for
+  the other release (a server change at a plugin release, or the reverse) stays until that release, and so does one
+  that also carries another repository's tag while part of its work waits on that repository's release. `brigade
+  work-item list --list done --tag brigade` shows them; one from before work item 289 carries no tag and is in
+  `brigade work-item list --list done` with none. `brigade roadmap` shows the roadmap items, which those listings
+  leave out, and `brigade work-item show <n>` a roadmap item's tags: one in Done tagged `brigade` closes when every
+  work item under it is closed, this pass's closes included (`brigade roadmap` counts an item in Done as finished, so
+  its count is not the test). Both commands print the step at their end and run none of it. A pre-release closes
+  nothing, and the standing work items 434 to 436 are closed already. Outside a release, closing is still the owner's
+  word.
 - **Decisions** (ADRs 0001 and 0002; the file's own rules are in [documentation.md](documentation.md)). An ADR is required
   for a change to the frozen protocol or the frozen REST contract, to what `docs/security.md` argues, to an
   invariant in [invariants.md](invariants.md), to a default that every team gets, and for a new module in the

@@ -406,6 +406,8 @@ The server is released apart from the plugin, by a tag of its own that `release.
    [`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md). The release does not wait
    on it. The first change that puts work under `## [Unreleased]` afterwards does: a test asks for the
    directory from then on.
+6. Once the release is published, close the work items in Done that it carries, as `make server-tag` reminds
+   you at its end ([Close the Done work items](../release/cut-a-release.md#close-the-done-work-items)).
 
 The `server-release` workflow then builds the Linux binaries on Debian 12, so that they start on glibc 2.36 and
 later, the macOS binary, and `server/Dockerfile` on a runner of each architecture; it publishes the binaries

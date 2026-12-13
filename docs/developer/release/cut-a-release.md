@@ -160,9 +160,37 @@ stops because a run had not ended in its three minutes, run the workflow's run a
 ## After
 
 Both Claude Code personas on a developer's machine update like any member's; the `make plugin-dev` pointer is
-unaffected. Comment the release's work item with the version; closing it is the owner's. When the changelog
+unaffected. Comment the release's work item with the version and move it to Done; the close below takes it with
+the others. When the changelog
 names a migration or a gateway change, the Project Owners apply it
 ([Apply a release](../../project-owner/update/apply-a-release.md)).
 
 A tree in which `make release` has not run carries the pre-release `0.0.0` and an empty checksums file, and its
 plugin has nothing to download.
+
+## Close the Done work items
+
+A work item stays open in Done until a release of this repository closes it (work item 569,
+[ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). Once the release is
+published, whoever cut it closes them. `make release` prints the step at its end (in `scripts/release-pin.sh`,
+which `make release-pin` also runs) and so does `make server-tag`; neither runs it, because which release
+carries a work item's work is read from its landing comment, and a runner has no board.
+
+```sh
+brigade work-item list --list done --tag brigade     # the work items in Done
+brigade work-item list --list done                   # also those with no tag: this repository's before 289
+brigade roadmap                                      # the roadmap items, which the listings leave out
+brigade work-item show <n>                           # a roadmap item's tags and its landing comment
+brigade work-item close <n>                          # one per work item
+```
+
+- Close each work item whose landing comment says that this release carries its work, or that nothing ships.
+- Leave one whose work waits for the other release: a server change at a plugin release, or a plugin change at
+  a server release. That release closes it.
+- A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
+  its work waits on a release of that repository; otherwise that repository's release closes it.
+- Close a roadmap item in Done tagged `brigade` once every work item under it is closed, the ones closed in this
+  pass included. `brigade roadmap` counts a work item in Done as finished, so its "N of N finished" is not the
+  test: one under it may wait for the other release.
+- A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
+- Outside a release, closing is the owner's word.

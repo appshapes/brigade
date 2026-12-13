@@ -22,6 +22,8 @@
 #   3  commit       make push message="<work item>: Point the Codex CLI and Grok Build packages at <version>"
 #                   (typecheck -> pull -> lint -> build -> test -> add -> commit -> push). When an earlier run
 #                   made the commit and origin refused its push, the tree is clean: make pull, then git push
+#   4  close        printed, never run: whoever cut the release closes the work items in Done that it carries
+#                   (ADR 0046, docs/developer/release/cut-a-release.md#close-the-done-work-items)
 #
 # The commit is an ordinary commit on `master`: it comes after the tag, changes no release pin, and ci.yml runs
 # on it as on any other. Nothing here makes, moves or reads a tag's message, and nothing here is the release
@@ -163,3 +165,6 @@ else
   git push origin master
 fi
 say "3. pushed: the Codex CLI and Grok Build packages are at v$v. A Codex CLI member gets it at a start of Codex, with one review of Brigade's hooks; a Grok Build member at their next update"
+# The release is out: close the work items it carries (ADR 0046). The step is printed, never run: which release
+# carries a work item is read from its landing comment.
+say "4. by hand now: close the work items in Done tagged brigade whose work v$v carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"
