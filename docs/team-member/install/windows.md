@@ -43,20 +43,21 @@ Unblock-File -Path "$env:LOCALAPPDATA\brigade\bin\brigade-*.exe"
 ```
 
 Then start a new session, or `/clear`. The first file is the plugin's launcher, one per installed version of the
-plugin; with `CLAUDE_CONFIG_DIR` set, its folder takes the place of `.claude`. The second is the Brigade binary the
-launcher downloads, one per release (`brigade-<version>-windows-amd64.exe` or `-arm64.exe`). On a machine that
+plugin; with `CLAUDE_CONFIG_DIR` set, its folder takes the place of `.claude`:
+`Unblock-File -Path "$env:CLAUDE_CONFIG_DIR\plugins\cache\brigade\brigade\*\bin\brigade.exe"`. The second is the
+Brigade binary the launcher downloads, one per release (`brigade-<version>-windows-amd64.exe` or `-arm64.exe`). On a machine that
 blocked the launcher before its first download, that file is not there yet: run the second command again once
 the next session has downloaded it, then `/clear`. A file that is not blocked is left as it was, so each command
 is safe to run again. Microsoft's page has the cmdlet:
 [Unblock-File](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/unblock-file).
 
-The same from File Explorer: right-click the file, choose **Properties**, and on the **General** tab, beside
-"This file came from another computer and might be blocked to help protect this computer", tick **Unblock**,
-then **Apply** and **OK**.
+The same from File Explorer: right-click the file and choose **Properties**. If the **General** tab shows an
+**Unblock** checkbox, beside "This file came from another computer and might be blocked to help protect this
+computer", tick it, then choose **Apply** and **OK**.
 
 Each update of the plugin brings both files new, so unblock them again after an update. If Windows still blocks
 Brigade afterwards, the remaining choice is the one Microsoft gives: turn Smart App Control off in Windows
-Security, under **App & browser control**.
+Security, under **App & browser control**, **Smart App Control settings**, **Off**.
 
 ## Where Brigade keeps its files
 

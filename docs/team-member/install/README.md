@@ -81,8 +81,8 @@ Details: [Install in Antigravity CLI](antigravity.md).
 3. If the project syncs folders: `winget install Syncthing.Syncthing`, or `syncthing.exe` from the zip on `PATH`.
 4. If Windows blocks Brigade (its executables are unsigned), in PowerShell, then a new session:
    `Unblock-File -Path "$env:USERPROFILE\.claude\plugins\cache\brigade\brigade\*\bin\brigade.exe"` and
-   `Unblock-File -Path "$env:LOCALAPPDATA\brigade\bin\brigade-*.exe"`; again after each update
-   ([when Windows blocks Brigade](windows.md#when-windows-blocks-brigade)).
+   `Unblock-File -Path "$env:LOCALAPPDATA\brigade\bin\brigade-*.exe"`; the second again once a session has
+   downloaded that binary, and both after each update ([when Windows blocks Brigade](windows.md#when-windows-blocks-brigade)).
 
 Details: [Install on Windows](windows.md).
 
