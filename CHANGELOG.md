@@ -28,6 +28,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **The security page says who can read a team's data, and how long it is kept, on a Brigade server as well as on
+  Supabase** (work item 536, ADR 0045). Section 2 of
+  [docs/security.md](https://github.com/appshapes/brigade/blob/master/docs/security.md#2-the-person-who-runs-the-backend-can-read-everything)
+  now gives the two backends as two cases. A server lets go of a message and a closed session by Supabase's
+  three figures, but only from what it answers and holds in memory: its log and its snapshots keep them on its
+  disk until later writing, stops and starts roll them away. It also keeps every account, each credential's
+  hash until the member ends it, each team until its operator removes it, and the labels of members who left.
+  Section 20's opening sentence points at section 2. Nothing in Brigade or the server changed.
 - **The Windows install page says what to do when Windows blocks Brigade** (work item 237). Brigade's Windows
   executables are unsigned, so Smart App Control or an organisation's application-control policy can block them.
   [When Windows blocks Brigade](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/windows.md#when-windows-blocks-brigade)

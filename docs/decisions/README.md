@@ -52,6 +52,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0042. Open the board's page in the member's browser, and show a work item in a dialog](0042-open-the-boards-page-in-the-members-browser-and-show-a-work-item-in-a-dialog.md)
 - [0043. Run every job on GitHub's own runners, and none on Blacksmith's](0043-run-every-job-on-githubs-own-runners-and-none-on-blacksmiths.md)
 - [0044. Run the docs gate's history tests weekly and when the check changes, not on every commit](0044-run-the-docs-gates-history-tests-weekly-and-when-the-check-changes.md)
+- [0045. Section 2 of the security page speaks for every backend, with each one's own retention](0045-section-2-of-the-security-page-speaks-for-every-backend.md)
 
 ## Record a decision
 

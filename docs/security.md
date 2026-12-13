@@ -115,14 +115,18 @@ use Brigade to find out whether a team exists. Database tests assert this.
 
 ## 2. The person who runs the backend can read everything
 
-Message bodies, summaries, names and labels are stored as plain text by the backend. So the administrator who
-owns the Supabase project can read them, and so can Supabase. Brigade does not encrypt them and does not plan to
-in this version.
+Message bodies, summaries, names and labels are stored as plain text by the backend. So whoever runs the backend
+can read them. On Supabase that is the administrator who owns the Supabase project, and Supabase. On a Brigade
+server it is the server's operator, and anyone who can read its data directory or a copy of it (section 20).
+Brigade does not encrypt them and does not plan to in this version.
 
-That is why the project must be **single-purpose**: create a Supabase project for Brigade and put nothing else in
-it. The administrator's own secret key, service-role key, database password and personal access token stay on
-their own machine. None of them is ever a repository variable and none of them ships in the plugin.
-[Project Owner › Install](project-owner/install/README.md) has the owner's procedure.
+That is why the backend must be **single-purpose**. On Supabase: create a Supabase project for Brigade and put
+nothing else in it. The administrator's own secret key, service-role key, database password and personal access
+token stay on their own machine. None of them is ever a repository variable and none of them ships in the plugin.
+[Project Owner › Install](project-owner/install/README.md) has the owner's procedure. On a Brigade server: its
+data directory belongs to a user of its own, on a machine the organisation controls, and holds nothing else; a
+copy of it is kept where only the operator can read it.
+[Project Owner › Server](project-owner/server/README.md) has the operator's procedure.
 
 **What is deliberately never sent.** Brigade does not send your Claude Code session id, your working directory,
 your hostname, your username, your transcript or the path to it. The one sentence below is not an exception:
@@ -132,20 +136,21 @@ home directory or a path.
 **One sentence your session's model writes.** From this version your session's model can publish one line — at
 most 160 characters — about what it is working on, with `brigade doing`, a command you can see in your transcript
 like any other; teammates read it on the `↳ ` line under that session's row in `brigade sessions`, and `brigade
-doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` and through a direct
-`SELECT` on `brigade.sessions`, whoever runs the backend (above), and anyone who obtains the join secret later.
+doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also through a direct
+`SELECT` on `brigade.sessions`; a Brigade server answers only the requests of its contract), whoever runs the
+backend (above), and anyone who obtains the join secret later.
 *How long:* until the model replaces it, and inside one conversation: it is blanked at `/clear` and at an
 in-process `/resume` (the session start those re-fire sends an empty value — except in a session that was
 already running when the plugin updated, whose `share_doing` setting has not been resolved: there a `/clear`
 leaves the line standing until a prompt has resolved it, section 5), a new session and a `claude --resume`
-start without one on the bundled adapters (the registration never carries it, and both bundled adapters write
+start without one on the bundled adapters (the registration never carries it, and every bundled adapter writes
 the registration's absent value over the stored sentence, on a fresh register and on a resume alike), while a
 `/compact` and a watcher restart — a plugin update, a lost lease; both invisible to the model — keep it: the
 restarted watcher reads the sentence back from the backend, cleans it as `brigade doing` would, and re-registers
 with it (where it cannot — the read fails, the record is missing, the sentence no longer passes the refusals —
 the restart re-registers without it and the line is blank); and a session that ends keeps its last sentence on
-the closed record for the adapter's retention — 7 days on the bundled adapters, a retention and not a protocol
-bound — with no way to retract it after the close. *How to stop it:* set the plugin option `share_doing` to
+the closed record for the backend's retention — 7 days on both, a retention and not a protocol bound, and
+longer on a Brigade server's disk (below) — with no way to retract it after the close. *How to stop it:* set the plugin option `share_doing` to
 `false` (at the next session start of any kind but `/compact` — a `/clear` included — the line is blanked and
 `brigade doing` then refuses to publish; `--clear` still works), run `brigade doing --clear` in the session, put
 an ask or deny rule on `brigade doing` in your settings (section 5), or answer No to Claude Code's permission
@@ -180,11 +185,37 @@ the team, through `session list`, and whoever runs the backend. It tells them wh
 and therefore which of Brigade's published fixes you do not have yet; that is the whole of what it says. Like the
 model string, it is a harness's word about itself: capped, sanitised, never taken as fact, and never compared.
 
-**How long the backend keeps a message.** An unacknowledged message is kept for at least **7 days**. An
-acknowledged one may be deleted **24 hours** after the acknowledgement. A closed or expired session is removed
-after **7 days**, with its messages. This was measured against a live project: a session that had been offline
-for **3 days** resumed and still received everything, and one offline for **8 days** did not. Separately, an
-anonymous account that never joined any team and is more than 7 days old is deleted automatically, in batches.
+**How long the backend keeps a message.** Both backends keep by the same three figures, a retention and not a
+protocol bound. An unacknowledged message is kept for at least **7 days**. An acknowledged one may be deleted
+**24 hours** after the acknowledgement. A closed or expired session is removed after **7 days**, with its
+messages.
+
+- **On Supabase** this was measured against a live project: a session that had been offline for **3 days**
+  resumed and still received everything, and one offline for **8 days** did not. Separately, an anonymous
+  account that never joined any team and is more than 7 days old is deleted automatically, in batches. A team
+  more than 7 days old that has at most one membership, and no session seen in 7 days, is deleted with
+  everything it holds. A team with more memberships is kept, with each member's label, for as long as the
+  project is. The mail and Slack gateways' records of a thread and of a received mail are deleted after
+  **90 days**, where the project runs pg_cron; where it does not, they are kept. What Supabase itself keeps of
+  a deleted row is Supabase's to say.
+- **On a Brigade server** the three figures are the server's rules. A session is let go of at its time: a
+  request is answered as if it were already gone. A message is let go of at the next write after its time,
+  which is a minute or two later while any session of the server is live and its heartbeats are written. The
+  rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
+  The server's log keeps the entry each message arrived in, and the newest three snapshots hold the state as it
+  was when each was written: a snapshot every 2,000 entries by default, at a stop after new entries, and at a
+  start that read entries back. With the Cavalry feed, the log of the released build, an entry is let go of only
+  once its part of the log has been rolled (at the first snapshot after that part reaches 16 MiB, by default), a
+  later part has been rolled as well, and the oldest snapshot kept stands after it. With `--log file` the log
+  keeps every entry. So how long a message stays on the disk depends on how much the server's teams write, and
+  on its stops and starts, not on time. On a quiet server it stays far longer than the rules' days, and a copy
+  of the data directory keeps it for as long as the copy is kept. The server also keeps, with no time limit,
+  four things a Supabase project deletes or bounds: every account (a principal is never deleted); each member's
+  credential, as a hash, until the member ends it with `brigade team reset` or
+  `brigade team revoke-credentials`; each team, until its operator removes it (section 20); and each member's
+  label, on a team the member has left or been revoked from. The gateways' records of a thread and of a
+  received mail are let go after **90 days**. These are read from the server's code and held by its tests under
+  a simulated clock. No server has been watched for a week to see them happen.
 
 ## 3. A message is untrusted text
 
@@ -1346,10 +1377,11 @@ rides on file sync, section 12).
 
 A team's backend can be a Brigade server, a program its organisation runs on a machine of its own, in place of a
 Supabase project (work item 89; [Project Owner › Server](project-owner/server/README.md)). Sections 1 to 19 hold
-for such a team as they are, with the server's operator where they say the project's owner. This section says
+for such a team as they are, with the server's operator where they say the project's owner; section 2 gives the
+server's own case, with who can read what and how long it keeps it. This section says
 what differs. The server is one instance with no standby yet; a standby on a second node is planned.
 
-- **Whoever runs the server can read everything**, as section 2 says of the project's owner, and so can anyone who
+- **Whoever runs the server can read everything**, as section 2 says, and so can anyone who
   can read its data directory. The log's entries are sealed under a key that sits in the same directory, and the
   snapshots are plain text: the seal is for the log as it will travel between a server's instances, not for the
   disk. So
