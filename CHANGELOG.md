@@ -15,6 +15,15 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Fixed
+
+- **A tag never holds a comma** (work item 570). `brigade work-item add --tag a,b` always gave two tags, but
+  `brigade work-item tag 41 "a, b"` stored one tag holding the comma. `show` and `list` print that tag exactly as
+  they print two, and `--tag a` does not find the work item. Now `tag` splits each word at its commas as
+  `add --tag` does, and so does a carry from another board. A tag already stored with a comma reads as the tags it
+  names, in `show`, in `list --tag` and on the board's page, with nothing for anyone to do. A teammate whose
+  Brigade is older still sees that tag as one until they update; the board itself is the same on every machine.
+
 ## [0.64.0] — 2026-12-13
 
 **Who must act**

@@ -79,7 +79,7 @@ Signing in from the invite link loops between the invite and the sign-in page.
 EOF
 brigade work-item move 41 Doing
 brigade work-item assign 41 --mine           # or --to <label>, or --nobody
-brigade work-item tag 41 bug web             # exactly these; with none, no tags
+brigade work-item tag 41 bug web             # exactly these (bug,web is the same two); with none, no tags
 brigade work-item comment 41 <<'EOF'
 Reproduced on staging with a fresh invite.
 EOF

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -764,6 +765,52 @@ func TestATeammatesTextIsCappedAndSanitised(t *testing.T) {
 	}
 	if it.Comments[0].Text != "hi there" || it.Comments[0].Session != "s1" {
 		t.Errorf("comment = %+v", it.Comments[0])
+	}
+}
+
+// TestATagStoredWithACommaReadsAsTheTagsItWasMeantToBe: before work item
+// 570, `work-item tag 7 "brigade, review-2026-11"` stored one tag with a
+// comma in it. A read splits it, drops the empty pieces and the repeats,
+// and keeps every other piece, past MaxTags as well: a read never fails
+// over what a board holds.
+func TestATagStoredWithACommaReadsAsTheTagsItWasMeantToBe(t *testing.T) {
+	folder := t.TempDir()
+	const id = "0123456789abcdef"
+	dir := filepath.Join(folder, ItemsDir, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stored := []string{`"brigade, review-2026-11"`, `"Brigade"`, `",,"`, `"bug,"`}
+	for i := range MaxTags - 5 { // twelve stored tags in all, nineteen once split
+		n := strconv.Itoa(i)
+		stored = append(stored, `"t`+n+`,u`+n+`"`)
+	}
+	tags := strings.Join(append(stored, `"x, y"`), ",")
+	doc := `{"v":1,"item":"` + id + `","seq":1,"at":"2026-11-11T09:00:00Z","by":"rjae",` +
+		`"set":{"number":7,"title":"A roadmap item","list":"done","tags":[` + tags + `]}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000001-1762851600000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := read(t, folder)
+	if len(b.Items) != 1 {
+		t.Fatalf("items = %d, skipped %d", len(b.Items), b.Skipped)
+	}
+	want := "brigade|review-2026-11|bug|t0|u0|t1|u1|t2|u2|t3|u3|t4|u4|t5|u5|t6|u6|x|y"
+	if got := strings.Join(b.Items[0].Tags, "|"); got != want {
+		t.Errorf("tags = %q, want %q", got, want)
+	}
+}
+
+func TestSplitTags(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{nil, []string{}},
+		{[]string{"bug"}, []string{"bug"}},
+		{[]string{"a, b", "c"}, []string{"a", " b", "c"}},
+		{[]string{"a,,", ""}, []string{"a", "", "", ""}},
+	} {
+		if got := SplitTags(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("SplitTags(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 

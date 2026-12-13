@@ -325,15 +325,20 @@ func Add(folder string, cards []Card, origin string, who workitem.Author) ([]Car
 			return nil, fmt.Errorf("card %d: the board has no list %q", c.Number, c.List)
 		}
 		tags := make([]string, 0, len(c.Tags))
-		for i, raw := range c.Tags {
+		for i, raw := range workitem.SplitTags(c.Tags) {
+			if strings.TrimSpace(raw) == "" {
+				continue // a piece a comma left empty, "a,,b" or "a,"
+			}
 			tag, reason := workitem.CleanLine(raw, workitem.MaxTagChars)
 			if reason != "" {
 				return nil, fmt.Errorf("card %d: its tag %d is refused (%s)", c.Number, i+1, reason)
 			}
-			tags = append(tags, tag)
+			if !slices.ContainsFunc(tags, func(t string) bool { return strings.EqualFold(t, tag) }) {
+				tags = append(tags, tag)
+			}
 		}
 		if len(tags) > workitem.MaxTags {
-			return nil, fmt.Errorf("card %d has %d tags; a work item has at most %d", c.Number, len(tags), workitem.MaxTags)
+			return nil, fmt.Errorf("card %d has %d tags once its tags are split at their commas; a work item has at most %d", c.Number, len(tags), workitem.MaxTags)
 		}
 		// Where the card is, or goes: under its number when the board has
 		// it free or has this very card there; under the number a run

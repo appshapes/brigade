@@ -225,6 +225,7 @@ const (
 	ReasonAssigneeNeeded   = "assignee_needed"
 	ReasonOneAssignee      = "one_assignee"
 	ReasonTooMany          = "too_many"
+	ReasonOneTag           = "one_tag"
 	ReasonDuplicate        = "duplicate"
 	ReasonNameTaken        = "name_taken"
 	ReasonBoardFull        = "board_full"
@@ -1232,6 +1233,11 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "closed", "all"), assignee(), list()); err != nil {
 			return nil, err
 		}
+		if strings.Contains(opts.Tag, ",") {
+			// No tag holds a comma (work item 570), so a --tag with one would
+			// find nothing and say nothing.
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "list --tag names one tag, and a tag holds no comma: name one, as --tag bug does", Details: map[string]string{"field": "tag", "reason": ReasonOneTag}}
+		}
 		if opts.Tag != "" {
 			tag, reason := workitem.CleanLine(opts.Tag, workitem.MaxTagChars, secret)
 			if reason != "" {
@@ -1257,7 +1263,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if err := cmp.Or(uses("list", "to", "mine", "tag"), assignee(), list()); err != nil {
 			return nil, err
 		}
-		tags, err := workItemTags(strings.Split(opts.Tag, ","), secret)
+		tags, err := workItemTags([]string{opts.Tag}, secret)
 		if err != nil {
 			return nil, err
 		}
@@ -1395,12 +1401,30 @@ func workItemNumber(word string) (int, error) {
 	return n, nil
 }
 
-// workItemTags cleans a work item's tags: each on one line within its
-// cap, the empty ones dropped, none twice (compared without case), at
-// most workitem.MaxTags. Never nil.
+// workItemTags cleans a work item's tags: split at commas, so that
+// `tag 12 "a, b"` and `add --tag a,b` both give two tags and no tag holds
+// a comma (work item 570), each on one line within its cap, the empty
+// ones dropped, none twice (compared without case), at most
+// workitem.MaxTags. A word is held against a credential's shape whole,
+// before it is split, and a word of commas alone names no tag and is
+// refused, where an empty word is no tag at all. Never nil.
 func workItemTags(words []string, secret string) ([]string, error) {
 	tags := []string{}
+	var pieces []string
 	for _, w := range words {
+		if strings.TrimSpace(w) == "" {
+			continue
+		}
+		if doing.CarriesCredential(w, secret) {
+			return nil, workItemWordError("tag", doing.ReasonSecretShaped, workitem.MaxTagChars)
+		}
+		split := workitem.SplitTags([]string{w})
+		if !slices.ContainsFunc(split, func(p string) bool { return strings.TrimSpace(p) != "" }) {
+			return nil, workItemWordError("tag", doing.ReasonEmpty, workitem.MaxTagChars)
+		}
+		pieces = append(pieces, split...)
+	}
+	for _, w := range pieces {
 		if strings.TrimSpace(w) == "" {
 			continue
 		}

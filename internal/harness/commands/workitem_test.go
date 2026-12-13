@@ -253,6 +253,73 @@ func TestWorkItemLists(t *testing.T) {
 	_ = wantCodeErr(t, err, protocol.CodeInvalidInput, ReasonNoSuchList)
 }
 
+// TestWorkItemTagsNeverHoldAComma: work item 570. `tag` splits each
+// argument at its commas as `add --tag` splits its value, so one quoted
+// argument with a comma gives the tags it names; and a tag stored with a
+// comma before that reads as those tags in show, in list --tag and in the
+// page's data.
+func TestWorkItemTagsNeverHoldAComma(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "One", "add")
+	f.workItem(t, WorkItemOptions{Tag: "web, api,"}, "Two", "add")
+
+	if got := f.workItem(t, WorkItemOptions{}, "", "tag", "1", "brigade, review-2026-11", "bug,,"); got != "tagged: 1 \"One\": brigade, review-2026-11, bug\n" {
+		t.Fatalf("tag = %q", got)
+	}
+	if got := f.workItem(t, WorkItemOptions{}, "", "tag", "1", "brigade", "review-2026-11,bug"); got != "unchanged: 1 \"One\" already carries brigade, review-2026-11, bug\n" {
+		t.Fatalf("the same tags again = %q", got)
+	}
+	b := readBoard(t, folder)
+	for n, want := range map[int]string{1: "brigade|review-2026-11|bug", 2: "web|api"} {
+		if got := strings.Join(b.ByNumber(n)[0].Tags, "|"); got != want {
+			t.Errorf("work item %d's stored tags = %q, want %q", n, got, want)
+		}
+	}
+
+	// A work item tagged before work item 570, by another member's binary:
+	// one stored tag with a comma in it.
+	const id = "0123456789abcdef"
+	dir := filepath.Join(folder, workitem.ItemsDir, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"v":1,"item":"` + id + `","seq":1,"at":"2026-11-23T09:00:00Z","by":"bob@example.com",` +
+		`"set":{"number":3,"title":"Tagged before","list":"doing","tags":["brigade, review-2026-11"]}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000001-1763888400000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.workItem(t, WorkItemOptions{}, "", "show", "3"); !strings.Contains(got, "\ntags: brigade, review-2026-11\n") {
+		t.Fatalf("show 3 =\n%s", got)
+	}
+	for _, tag := range []string{"brigade", "review-2026-11"} {
+		got := f.workItem(t, WorkItemOptions{Tag: tag}, "", "list")
+		if !strings.Contains(got, "Tagged before") || !strings.Contains(got, "One") {
+			t.Errorf("list --tag %s =\n%s", tag, got)
+		}
+	}
+	out := filepath.Join(f.dirs.Root, "board.html")
+	f.workItem(t, WorkItemOptions{Out: out}, "", "page")
+	page, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _, _ := pageParts(t, string(page))
+	for _, it := range data.Items {
+		if it.Number == 3 && strings.Join(it.Tags, "|") != "brigade|review-2026-11" {
+			t.Errorf("the page's tags of work item 3 = %q", it.Tags)
+		}
+	}
+	var names []string
+	for _, tag := range data.Tags {
+		names = append(names, tag.Name)
+	}
+	if strings.Contains(strings.Join(names, "|"), ",") {
+		t.Errorf("the page's tag filter offers %q", names)
+	}
+}
+
 // TestWorkItemListFilters: --list, --to, --mine, --nobody and --tag
 // each narrow the rows; the line of counts stays the whole board's.
 func TestWorkItemListFilters(t *testing.T) {
@@ -815,6 +882,11 @@ func TestWorkItemRefusals(t *testing.T) {
 		{name: "too many lists", args: many, code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "too many tags", args: append([]string{"tag", "1"}, strings.Fields("a b c d e f g h i j k l m")...), code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "the old word for a tag", args: []string{"label", "1", "bug"}, code: protocol.CodeUsage},
+		{name: "too many tags once split at commas", args: []string{"tag", "1", "a,b,c,d,e,f", "g, h, i, j, k, l", "m"}, code: protocol.CodeInvalidInput, reason: ReasonTooMany},
+		{name: "a tag of commas alone", args: []string{"tag", "1", "bug", " , ,"}, code: protocol.CodeInvalidInput, reason: doing.ReasonEmpty},
+		{name: "a credential in a tag, held whole", args: []string{"tag", "1", "x,ghp_0123456789abcdef"}, code: protocol.CodeInvalidInput, reason: doing.ReasonSecretShaped},
+		{name: "list --tag with a comma", opts: WorkItemOptions{Tag: "brigade, review-2026-11"}, args: []string{"list"}, code: protocol.CodeInvalidInput, reason: ReasonOneTag},
+		{name: "too many tags in --tag", opts: WorkItemOptions{Tag: "a,b,c,d,e,f,g,h,i,j,k,l,m"}, stdin: "T", args: []string{"add"}, code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "--no-description with a description", opts: WorkItemOptions{NoDescription: true}, stdin: "T\n\nA description.", args: []string{"edit", "1"}, code: protocol.CodeUsage},
 		{name: "--no-description with a verb that edits nothing", opts: WorkItemOptions{NoDescription: true}, args: []string{"show", "1"}, code: protocol.CodeUsage},
 		{name: "--description with a verb that shows nothing", opts: WorkItemOptions{Description: true}, stdin: "T", args: []string{"edit", "1"}, code: protocol.CodeUsage},

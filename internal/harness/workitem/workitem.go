@@ -540,7 +540,12 @@ func (c *Change) sanitize() {
 		s.Assignee = &a
 	}
 	if s.Tags != nil {
+		// The tags the board held before work item 570, then split, with
+		// no cap of their own: a read keeps what a board holds, and the
+		// cap is for what a command takes in.
 		l := cleanNames(*s.Tags, MaxTags, MaxTagChars)
+		split := SplitTags(l)
+		l = cleanNames(split, len(split), MaxTagChars)
 		s.Tags = &l
 	}
 	if s.Kind != nil && *s.Kind != "" && *s.Kind != KindRoadmap {
@@ -563,6 +568,23 @@ func Line(s string) string {
 // the blank lines and spaces around the whole.
 func Block(s string) string {
 	return strings.TrimSpace(protocol.Sanitize(s))
+}
+
+// SplitTags is tags with each one that holds a comma split at its
+// commas, in order, so that no tag holds a comma whichever road it came
+// by (work item 570): `work-item add --tag a,b` always split its value,
+// but `work-item tag` took each argument whole, and one quoted argument
+// with a comma in it became one tag that `show` and `list` print exactly
+// as they print two, and that `--tag` finds under neither name. A change
+// read from the folder goes through it too, so a tag stored that way
+// before reads as the tags it was meant to be. The pieces are not
+// cleaned: whoever cleans them drops the empty ones.
+func SplitTags(tags []string) []string {
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, strings.Split(t, ",")...)
+	}
+	return out
 }
 
 // cleanNames is a list of names — a work item's tags — each on one

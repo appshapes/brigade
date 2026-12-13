@@ -267,7 +267,7 @@ func TestCopyWritesNothingIntoABoardWithChangesOfItsOwn(t *testing.T) {
 // TestAddCarriesCardsUnderTheNumbersTheyHad: a card whose number the
 // board has free keeps it; one whose number is taken gets the next free
 // number above both sequences and says where it came from on the first
-// line of its description; the comments follow in order; a description
+// line of its description; its tags are split at commas; the comments follow in order; a description
 // longer than one holds goes on as comments; and a second run writes
 // nothing.
 func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
@@ -276,7 +276,7 @@ func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
 	line := strings.Repeat("a line of a long specification ", 4) + "\n"
 	long := strings.Repeat(line, workitem.MaxDescriptionChars/len(line)+10)
 	cards := []Card{
-		{Number: 281, Title: "The newest card", List: "Wanting", Tags: []string{"cavalry"}},
+		{Number: 281, Title: "The newest card", List: "Wanting", Tags: []string{"cavalry, review-2026-11", "ci,", "Cavalry"}},
 		{Number: 198, Title: "An old card", Description: "What the old card asks for.", List: "hibernating", Comments: []string{"dana, 2026-10-02:\nfirst", "erin, 2026-10-03:\nsecond"}},
 		{Number: 273, Title: "A card whose number is taken", Description: "Its own description."},
 		{Number: 265, Title: "Another whose number is taken", Description: long},
@@ -315,7 +315,10 @@ func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
 		len(old.Comments) != 2 || old.Comments[0].Text != "dana, 2026-10-02:\nfirst" || old.Comments[1].Text != "erin, 2026-10-03:\nsecond" {
 		t.Errorf("card 198 as carried = %+v", old)
 	}
-	if newest := b.ByNumber(281)[0]; newest.List != "wanting" || len(newest.Tags) != 1 || newest.Tags[0] != "cavalry" || newest.Description != "" {
+	// A tag with a comma is split at it, as every road onto the board does
+	// (work item 570); the piece a comma leaves empty is dropped, and so is
+	// a repeat, before the tags are counted.
+	if newest := b.ByNumber(281)[0]; newest.List != "wanting" || strings.Join(newest.Tags, "|") != "cavalry|review-2026-11|ci" || newest.Description != "" {
 		t.Errorf("card 281 as carried = %+v", newest)
 	}
 	if taken := b.ByNumber(283)[0]; taken.Description != "Trello card 273\n\nIts own description." || taken.List != "wanting" || taken.History[0].What != "created in Wanting" {
