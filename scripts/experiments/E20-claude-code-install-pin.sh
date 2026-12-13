@@ -190,7 +190,7 @@ commit_push "$pinned_branch" "the Claude Code entry pinned to v0.62.0's commit"
 say "A1. A fresh profile adds the marketplace at $pinned_branch, whose entry pins v0.62.0 and whose own plugin/ is master's, and installs."
 cc pA plugin marketplace add "appshapes/brigade#$pinned_branch"
 known pA
-t0=$(ms); trace=$scratch/trace-A1.log cc pA plugin install brigade@brigade; t1=$(ms)
+trace=$scratch/trace-A1.log; t0=$(ms); cc pA plugin install brigade@brigade; t1=$(ms); trace=
 echo "   install took $((t1 - t0)) ms; the git commands it ran:"
 clones "$scratch/trace-A1.log"
 state pA; same pA "$R62"
@@ -205,7 +205,7 @@ say "A3. The pin moves to v0.63.0's commit, as release-pin.sh would move it. An 
 pin_entry "$R63"
 commit_push "$pinned_branch" "the entry pinned to v0.63.0's commit"
 cc pA plugin marketplace update brigade
-t0=$(ms); trace=$scratch/trace-A3.log cc pA plugin update brigade@brigade; t1=$(ms)
+trace=$scratch/trace-A3.log; t0=$(ms); cc pA plugin update brigade@brigade; t1=$(ms); trace=
 echo "   update took $((t1 - t0)) ms"
 state pA; same pA "$R63"
 
@@ -225,7 +225,7 @@ git -C "$repo" push -q origin "HEAD:refs/heads/$relative_branch" 2>&1 | grep -v 
 say "B1. Three fresh profiles add the marketplace at $relative_branch, which is v0.62.0's own commit: today's entry, \"./plugin\"."
 for p in pB pS pOR; do cc "$p" plugin marketplace add "appshapes/brigade#$relative_branch"; done
 known pB
-t0=$(ms); trace=$scratch/trace-B1.log cc pB plugin install brigade@brigade; t1=$(ms)
+trace=$scratch/trace-B1.log; t0=$(ms); cc pB plugin install brigade@brigade; t1=$(ms); trace=
 echo "   install took $((t1 - t0)) ms; the git commands it ran:"
 clones "$scratch/trace-B1.log"
 state pB; same pB "$R62"
