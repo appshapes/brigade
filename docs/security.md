@@ -136,7 +136,8 @@ home directory or a path.
 **One sentence your session's model writes.** From this version your session's model can publish one line — at
 most 160 characters — about what it is working on, with `brigade doing`, a command you can see in your transcript
 like any other; teammates read it on the `↳ ` line under that session's row in `brigade sessions`, and `brigade
-doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also through a direct
+doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also
+through a direct
 `SELECT` on `brigade.sessions`; a Brigade server answers only the requests of its contract), whoever runs the
 backend (above), and anyone who obtains the join secret later.
 *How long:* until the model replaces it, and inside one conversation: it is blanked at `/clear` and at an
@@ -150,7 +151,8 @@ restarted watcher reads the sentence back from the backend, cleans it as `brigad
 with it (where it cannot — the read fails, the record is missing, the sentence no longer passes the refusals —
 the restart re-registers without it and the line is blank); and a session that ends keeps its last sentence on
 the closed record for the backend's retention — 7 days on both, a retention and not a protocol bound, and
-longer on a Brigade server's disk (below) — with no way to retract it after the close. *How to stop it:* set the plugin option `share_doing` to
+longer on a Brigade server's disk (below) — with no way to retract it after the close. *How to stop it:* set the plugin
+option `share_doing` to
 `false` (at the next session start of any kind but `/compact` — a `/clear` included — the line is blanked and
 `brigade doing` then refuses to publish; `--clear` still works), run `brigade doing --clear` in the session, put
 an ask or deny rule on `brigade doing` in your settings (section 5), or answer No to Claude Code's permission
