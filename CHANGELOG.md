@@ -11,6 +11,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+## [0.64.0] — 2026-12-13
+
+**Who must act**
+
 - **Team Member:** with a script or a scheduled job that runs `brigade work-item page` without `--out`: after
   the update, add `--no-open` to that command, or each run opens the page in your browser. The entry "The
   board's page opens in your browser, and a work item opens in a dialog" and
