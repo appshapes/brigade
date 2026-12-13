@@ -28,7 +28,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `.github/workflows/ci.yml` | push to `master`, and every pull request | Seven jobs, the first six side by side (card 245): `fast` (typecheck, unit + conformance(fs) + conformance(rest) tests, vuln, dependency and schema guards, `make checksums-check`, `make plugin-check` and the other package checks, `make docs-check`, `make functions-check`), `lint` (`make lint`), `windows` (build, vet and the suite minus the files tagged `!windows`), `supabase` (a local stack: pgTAP, advisor lints, the adapter's live tests, `make test-integration-adapter`, and the webhook gateway for a team on the stack, `make test-integration-gateway`), `e2e` (a local stack of its own: conformance(supabase), `make test-integration-conformance`, and `make e2e`), `server` (work item 89: the Rust workspace under `server/`, with Go set up beside Rust because its oracle is the conformance suite through `bin/brigade`'s `rest` adapter: `make server-check`, `make server-deps-check` with cargo-deny, `make server-test`), and `deploy-staging` (skipped until `BRIGADE_STAGING` is set). No job runs on macOS. |
 | `.github/workflows/docs-history.yml` | weekly cron (`41 6 * * 1` UTC), `workflow_dispatch`, and a push to `master` that changes `internal/docscheck/`, `internal/adapterkit/`, `internal/testutil/`, `go.mod`, `go.sum`, `scripts/ci/docs_decisions_test.go`, the helpers of `docs_check_test.go` and `checks_test.go` it calls, or the workflow | One job, `history`: `go test -race` of the five tests of `docs_decisions_test.go`, the docs gate's history half, which `ci.yml`'s `fast` job skips by setting `BRIGADE_DOCS_HISTORY_ELSEWHERE` (work item 556, ADR 0044). Runs no script of these two directories and is no required check. `docs_history_test.go` holds its `-run` pattern to the file's tests. |
 | `.github/workflows/release.yml` | a pushed `v*` tag | Asks with `release-guard.sh` that the tag's commit is on `master` and that `ci.yml` is green on it (work item 416), guards that `plugin/bin/VERSION` and `plugin/.claude-plugin/plugin.json` pin the tag and that `make cross` reproduces `plugin/bin/checksums.txt`, runs goreleaser into a draft release, verifies the built binaries against the committed checksums with `release-verify.sh`, then publishes the draft or discards it, and on a publish dispatches `release-notes.yml` — a `workflow_dispatch` run, the one event `claude-code-action` accepts from a tag push (measured on v0.5.0, run 34537045037). |
-| `.github/workflows/keepalive.yml` | daily cron (`37 10 * * *` UTC) and `workflow_dispatch` | Runs `keepalive.sh` **once per hosted project** — one job per project, each with its own variable pair — so every Free-plan project answers a few database requests a day and none is ever paused. Jobs: `keepalive-thinktech` (thinktech-brigade), `keepalive-aafp-board-review-team` (the AAFP Board Review team's project). |
+| `.github/workflows/keepalive.yml` | daily cron (`37 10 * * *` UTC) and `workflow_dispatch` | Runs `keepalive.sh` **once per hosted project** — one job per project, each with its own variable pair — so every Free-plan project answers a few database requests a day and none is ever paused. Jobs: `keepalive-aafp-board-review-team` (the AAFP Board Review team's project). |
 | `.github/workflows/claude.yml` | `pull_request` (labeled, and only the `claude` label's own event), `pull_request_review`, comment events on a pull request, `workflow_dispatch` | The agent a pull request can call: applies a reviewer's blockers on a PR branch, or does what a person's `@claude` on the pull request asks. An issue starts nothing here, by its label or by a comment on it (work item 433 removed the issue-driven loop, ADR 0032). Bounded by a derived fix cap (`MAX_ATTEMPTS 3`), actor filters and per-PR concurrency. It tells the reviewer agent's reviews and comments from everyone else's by the whole login `claude[bot]`, never by a prefix (work item 397). Every run of one pull request waits its turn in the concurrency group (`queue: max`, work item 398): without it a newer waiting run takes the place of an older one. The agent's commands run in the foreground, fifteen minutes by default and never in the background, so `make test` ends before the session does. Two jobs: `agent`, then `approve-fixer-runs` (`needs:`), the one that holds `GH_ACTIONS_TOKEN`. The agent's `gh` holds a token of the Claude GitHub App (contents, pull requests and issues at write on this repository alone), so its comments are `claude[bot]`'s. Its `git push` goes with the job's own token, as `github-actions[bot]`, which is why the job grants `contents: write`; the runs the push raises are held at `action_required` until `approve-fixer-runs` approves them (work item 438, ADR 0033). |
 | `.github/workflows/review-pull-request.yml` | `pull_request` (opened/synchronize/reopened), same-repo only, and never a branch that begins `scheduled/` (a scheduled job's pull request was reviewed in the run that opened it) | Deterministic guard (release pins, the `go` line, the protocol join) then the read-only reviewer agent; fails loudly if no review of `claude[bot]` lands at head, and comments on the PR when the guard trips. The agent's `gh` holds a token of the Claude GitHub App, because its review has to be `claude[bot]`'s, and its step asks for that token at `contents: read` and `issues: read` (`additional_permissions`): it can review and comment and cannot merge. That boundary is Anthropic's exchange honouring the wish, measured once, and not GitHub's `permissions:`. Its git presents the job's own token, which is `contents: read`: that one is GitHub's (work item 438, ADR 0033). |
 | `.github/workflows/auto-merge.yml` | `pull_request_review` (submitted) | Arms `gh pr merge --squash --auto` with `GH_ACTIONS_TOKEN` when the reviewer agent approved the current head of an `auto-merge`-labelled PR. The approval counts only from the login `claude[bot]`, compared whole: a prefix test would take the approval of any account whose login begins with `claude` (work item 397; `loop_login_test.go`). The `master` ruleset makes five CI checks required (`fast`, `lint`, `supabase`, `e2e` and `server`), which is what `--auto` waits for. |
@@ -98,9 +98,7 @@ Names only. No value of any of these appears in this repository, and none may be
 
 | Type | Name | Notes |
 | --- | --- | --- |
-| Var | `BRIGADE_THINKTECH_SUPABASE_URL` | The `thinktech-brigade` project's url, read by `keepalive.yml`'s `keepalive-thinktech` job. Public by design: it is one of the two values every member of a team receives. |
-| Var | `BRIGADE_THINKTECH_SUPABASE_PUBLISHABLE_KEY` | The `thinktech-brigade` project's publishable key, read by the same job. Public by design, for the same reason. |
-| Var | `BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_URL` | The AAFP Board Review team's project url, read by `keepalive.yml`'s `keepalive-aafp-board-review-team` job. Public by design, for the same reason. |
+| Var | `BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_URL` | The AAFP Board Review team's project url, read by `keepalive.yml`'s `keepalive-aafp-board-review-team` job. Public by design: it is one of the two values every member of a team receives. |
 | Var | `BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_PUBLISHABLE_KEY` | The AAFP Board Review team's project publishable key, read by the same job. Public by design, for the same reason. |
 | Var | `BRIGADE_STAGING` | Read by `ci.yml`. The `deploy-staging` job runs only when it is `true` on a push to `master`; otherwise the job is skipped. |
 | Secret | `SUPABASE_ACCESS_TOKEN` | `ci.yml`'s `deploy-staging` job: the Supabase CLI's personal access token. |
@@ -125,13 +123,15 @@ plugin or this repository.** `SUPABASE_ACCESS_TOKEN` above is scoped to the stag
 until an administrator opts a staging project in. `scripts/ci/no-secrets.sh` fails the build on a JWT-shaped
 string or an `sb_secret_` key anywhere in the tracked tree, in `plugin/`, or in a built binary.
 
-`BRIGADE_SUPABASE_URL` and `BRIGADE_SUPABASE_PUBLISHABLE_KEY` were set on this repository on 2026-09-05, and
-`keepalive.yml`'s first *green* run against the hosted project is run `33942302844`. It was not the first run:
-the three before it that day reached the project and were red — two on `anonymous_provider_disabled` (HTTP 422)
-until the owner enabled anonymous sign-ins, and one on the unexposed `brigade` schema's `406 PGRST106` until
-rung 3 was taught to warn rather than fail. Where the two variables are unset — any fork, and this repository
-before 2026-09-05 — every run is a green no-op that says so on the run page. `docs/project-owner/install/keep-alive.md` carries the
-administrator's procedure for setting them.
+The first keep-alive pair, `BRIGADE_SUPABASE_URL` and `BRIGADE_SUPABASE_PUBLISHABLE_KEY` (the appshapes-brigade
+project's), was set on this repository on 2026-09-05, and `keepalive.yml`'s first *green* run against a hosted
+project is run `33942302844`. It was not the first run: the three before it that day reached the project and were
+red — two on `anonymous_provider_disabled` (HTTP 422) until the owner enabled anonymous sign-ins, and one on the
+unexposed `brigade` schema's `406 PGRST106` until rung 3 was taught to warn rather than fail. That job went on
+2026-11-14 (work item 331) and its pair on 2026-12-13 (work item 330); thinktech-brigade's pair went on
+2026-12-12 and its job on 2026-12-13 (work item 330). Each job left reads its own pair, named in the table above; where a pair is unset (any fork),
+its job is a green no-op that says so on the run page. `docs/project-owner/install/keep-alive.md` carries the
+administrator's procedure for setting one.
 
 ## `scripts/proof.sh`
 
@@ -601,12 +601,7 @@ a runner's `ps` and the Actions debug log both see argv. No response body is eve
 ### Run locally
 
 ```sh
-# thinktech-brigade's pair
-BRIGADE_SUPABASE_URL="$(gh variable get BRIGADE_THINKTECH_SUPABASE_URL)" \
-BRIGADE_SUPABASE_PUBLISHABLE_KEY="$(gh variable get BRIGADE_THINKTECH_SUPABASE_PUBLISHABLE_KEY)" \
-scripts/ci/keepalive.sh
-
-# the AAFP Board Review team's: same script, the other pair
+# the AAFP Board Review team's pair
 BRIGADE_SUPABASE_URL="$(gh variable get BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_URL)" \
 BRIGADE_SUPABASE_PUBLISHABLE_KEY="$(gh variable get BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_PUBLISHABLE_KEY)" \
 scripts/ci/keepalive.sh

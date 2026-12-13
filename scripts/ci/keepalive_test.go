@@ -710,9 +710,9 @@ func checkKeepaliveDrift(r reporter, script, repoRoot string) {
 // well. Another project is another row here, another job in the workflow and another pair in
 // docs/project-owner/install/keep-alive.md, in one commit: the test fails on a job without a row and on a row
 // without a job. The row of appshapes-brigade (`keepalive`, 2026-09-05) went with its job on 2026-11-14 (work
-// item 331).
+// item 331), and the row of thinktech-brigade (`keepalive-thinktech`, 2026-09-10) with its job on 2026-12-13 (work
+// item 330).
 var keepaliveProjects = []struct{ job, prefix string }{
-	{"keepalive-thinktech", "BRIGADE_THINKTECH"},                           // thinktech-brigade, 2026-09-10
 	{"keepalive-aafp-board-review-team", "BRIGADE_AAFP_BOARD_REVIEW_TEAM"}, // the AAFP Board Review team's, 2026-09-17
 }
 

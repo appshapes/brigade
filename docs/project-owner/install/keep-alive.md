@@ -17,14 +17,10 @@ gh variable set BRIGADE_<PROJECT>_SUPABASE_URL --body https://<ref>.supabase.co
 gh variable set BRIGADE_<PROJECT>_SUPABASE_PUBLISHABLE_KEY --body sb_publishable_...
 ```
 
-The jobs this repository carries today, each with its pair; `scripts/ci/keepalive_test.go` pins every job name and
+The job this repository carries today, with its pair; `scripts/ci/keepalive_test.go` pins every job name and
 `vars.` expression against these lines:
 
 ```sh
-# thinktech-brigade, whose team lives in another repository
-gh variable set BRIGADE_THINKTECH_SUPABASE_URL --body https://<ref>.supabase.co
-gh variable set BRIGADE_THINKTECH_SUPABASE_PUBLISHABLE_KEY --body sb_publishable_...
-
 # the AAFP Board Review team's project, whose team spans two other repositories
 gh variable set BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_URL --body https://<ref>.supabase.co
 gh variable set BRIGADE_AAFP_BOARD_REVIEW_TEAM_SUPABASE_PUBLISHABLE_KEY --body sb_publishable_...
