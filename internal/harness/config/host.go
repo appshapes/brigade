@@ -377,7 +377,8 @@ func (h Host) Dialect() DialectKind { return h.row().dialect }
 
 // NamedByHook reports whether the host's hooks name it on their argv
 // (`brigade hook <event> --host <name>`): Codex CLI and Grok Build, whose
-// hooks are given no marker of their own.
+// hooks are given no marker of their own, and Antigravity CLI, whose hooks
+// must not take another host's marker that agy inherited.
 func (h Host) NamedByHook() bool { return h.row().hookNamed }
 
 // BindsReceiver reports whether a session of the host has a receiver its

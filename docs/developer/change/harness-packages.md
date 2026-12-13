@@ -6,8 +6,9 @@ while it is idle. Claude Code has an inbox socket; Muse Code has a monitor tool 
 command that queues a turn into a session from outside (`codex queue`); Antigravity CLI has a hook before each
 model call, which adds a message to the conversation but does not wake an idle session; a harness with none of
 these is a mailbox until its next prompt (`poll_on_prompt`). A harness whose hooks carry no marker of their own
-(Codex, Grok Build, Antigravity CLI) names itself
-on the hook's argv instead: `brigade hook <event> --host <name> --plugin-root <dir>`. The research question for a new harness is always
+(Codex, Grok Build) names itself
+on the hook's argv instead: `brigade hook <event> --host <name> --plugin-root <dir>`; Antigravity CLI's hooks carry
+one and name it there too, so that a marker `agy` inherited from another harness's shell cannot take them. The research question for a new harness is always
 the third: can anything outside the session wake it? Measure it first, as [the Muse live test](../../experiments/muse-participation.md)
 did, and record the answer under `docs/experiments/`.
 
@@ -44,7 +45,7 @@ no, is a column of one table, and `make lint` refuses a host's name anywhere els
   kind; one that is reached its own way adds a kind and an implementation.
 - **Its local facts**, a session's name, model and context size read from the harness's own history: the table
   names the kind of history (`config.HistoryKind`), and `internal/harness/watch` has one reader a kind, in a file
-  of its own (`hostfacts_codex.go`, `hostfacts_muse.go`, `grokname.go`), behind the `history` interface of
+  of its own (`hostfacts_codex.go`, `hostfacts_muse.go`, `grokname.go`, `agytitle.go`), behind the `history` interface of
   `hostfacts.go`. A harness that files its sessions as another does shares that kind and adds nothing; one that
   files them its own way adds a kind and a reader.
 - **Its hook's dialect**, what its hook is handed and may print and how its session is keyed: the table names the

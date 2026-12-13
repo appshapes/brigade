@@ -40,8 +40,8 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    ([The last step](#the-last-step)). A pre-release moves nothing.
 
 `release.yml` then checks the tag is not already published, asks the CI check again
-([The workflow asks again](#the-workflow-asks-again)), guards that the plugin pins this tag, the four
-manifests and the Muse catalog agree, the four `checksums.txt` are equal (`make grok-plugin-check` and
+([The workflow asks again](#the-workflow-asks-again)), guards that the plugin pins this tag, the five
+manifests and the Muse catalog agree, the five `checksums.txt` are equal (`make grok-plugin-check` and
 `make antigravity-plugin-check` hold the Grok and Antigravity packages' manifests and assets), the catalog's digest is the package digest of `muse/brigade/` at the tag
 (`brigade-muse-digest check`), `make docs-check` passes and `make cross` reproduces the committed
 checksums; goreleaser builds a draft; `scripts/ci/release-verify.sh` compares its checksums with the committed

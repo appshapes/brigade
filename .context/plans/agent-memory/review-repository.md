@@ -9,24 +9,25 @@ Agent memory lives here, under `.context/plans/agent-memory/`, and never under `
 denies writes there, which is the only reason the reference repository needs a `record-memory.yml` workflow at
 all.
 
-Date: 2026-11-24
-Commit: abaa4f3
-Scope: `git diff --name-only 33d6b80..abaa4f3`, 470 commits and 902 files, reviewed at abaa4f3 ("435: Update the
-Go modules, the tool modules and the action pins (#125)"), the first pass in the one-workflow form of work item
-433. The gate was green before any change. Checked by grep across the scope: every `make` target, backticked
-repository path, `brigade` command and subcommand, `pkg.Identifier` and the rule files' helper names resolve;
-the action pins, `ci.yml`'s jobs, the standing work items and the ADRs' Status and Supersedes lines agree.
-Two read-only sweeps compared the persona, developer and package pages with the code. Corrected: a stale Grok
-skill count (`scripts/ci/README.md`), the current release in `docs/adapter-authors.md`, the conformance case
-count in `docs/developer/change/adapters.md`, a dispatch `release.yml` never makes
-(`docs/developer/release/release-notes.md`), `"message_sound": true` in the Codex CLI and Muse Code option-file
-examples (the parser takes only `on`/`off`), the first `SessionStart` said to wait on the download
-(`docs/team-member/install/claude-code.md`), and the reason in two comments of `announce-release.sh` and its
-test that an issue's `claude` label starts an agent, which work item 433 ended. Left for a person, in the
-report: `reviewer.md` says only `test-integration-adapter` sets `BRIGADE_TEST_LIVE=1` (`.claude/**` is denied to
-this job); `status` is not an options-file key, so a Grok Build member cannot turn its Stop-hook ask off;
-`options.md` says a value Brigade cannot use falls back to the default, which only some options do;
-`scripts/ci/README.md`'s opening counts of scripts and workflows, stale before 33d6b80. In this run the edit
-tools wrote only under `.context/plans/`; other files were corrected with `sed -i`, which the job allows.
+Date: 2026-12-01
+Commit: ca4b923
+Scope: `git diff --name-only abaa4f3..ca4b923`, 48 commits and 227 files, reviewed at ca4b923 ("549: Start the
+launcher's curl with -q and GNU wget with --no-config, …"). The gate was green before any change. Three read-only
+sweeps: what work item 537's removal of 346 to 349 left behind (nothing: ADRs 0035 to 0038 superseded by 0040,
+no option, command, skill step or released changelog entry left); what the fifth package, Antigravity CLI (532,
+544), made stale; and the CI and automation prose against the workflows and scripts (433, 437, 438, 443).
+Corrected: the roster page's Antigravity name row (read from its annotation file since 544); the hook command's
+usage and summary, which named neither Grok Build nor Antigravity CLI (`make docs-generate`); Antigravity left
+out of `docs/security.md`'s list of hosts whose start line names the package's path, of the history readers and
+the hook-marker sentence of `harness-packages.md`, of `NamedByHook`'s comment, of `codex/brigade/README.md`, of what `release-prep.sh` runs
+(`scripts/ci/README.md`), and of three pages outside the scope that 532 made stale
+(`build-and-test/gates.md`, `agent/repository/README.md`, `documentation/structure.md`); "four" manifests and
+checksums in `cut-a-release.md`; in `scripts/ci/README.md` a `keepalive` job removed by work item 331, an
+"App-token push" that 438 disproved, the Windows experiment's read of `CLAUDE_CODE_OAUTH_TOKEN`; and
+`release-prep.sh`'s step-1 line and dry-run usage. Left for a person: two comments of
+`review-pull-request.yml` (workflows are denied to this job); the keepalive paragraph of
+`scripts/ci/README.md` on the removed job's variables; `skill_description_test.go` and `move_docs_test.go`
+cover four packages, not Antigravity; harness lists that left out Grok Build before this scope
+(`docs/team-member/README.md`, `install/terminal.md`, `the-frame.md`, `in-a-team/claude-code.md`).
 The marker records the commit that was reviewed, not the commit that fixed it, so the next run re-reads this
 pass's own diff.
