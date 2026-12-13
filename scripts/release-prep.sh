@@ -366,4 +366,7 @@ if [ -f "$codex_market" ] && [ "$pre_release" = 1 ]; then
 elif [ -f "$codex_market" ]; then
   work_item=$work_item sh "$pin_script" "$v" || die "v$v is tagged, and the Codex CLI and Grok Build packages are NOT moved to it: their members stay on the release before. Run 'make release-pin version=$v work_item=$work_item' once v$v is published"
   say "6. pointed the Codex CLI and Grok Build packages at v$v"
+  # ADR 0046: the release is out, and the close of the work items it carries is the last thing said, so that
+  # whoever cut it cannot miss it. release-pin.sh said it too; it is said again here because step 6's line follows.
+  say "7. by hand now: close the work items in Done tagged brigade whose work v$v carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"
 fi

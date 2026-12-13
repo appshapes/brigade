@@ -343,6 +343,11 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		r.stubGh(ciGreen, ciGreen, releasePublished) // the start, the release commit, the release
 		res := r.run(append([]string{"RELEASE_PIN_POLL_SECONDS=1"}, ciEnv...), "0.1.0")
 		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "6. pointed the Codex CLI and Grok Build packages at v0.1.0")
+		// ADR 0046: the close of the Done work items is the last line `make release` prints.
+		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
+		if last := lines[len(lines)-1]; !strings.Contains(last, "7. by hand now: close the work items in Done") {
+			t.Errorf("the last line make release prints is %q, want the close of the Done work items (ADR 0046)", last)
+		}
 		release := r.gitOut("rev-parse", "v0.1.0^{commit}")
 		wantPinnedAt(t, origin, release)
 		if got := r.gitOut("rev-parse", "HEAD~1"); got != release {
