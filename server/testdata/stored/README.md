@@ -91,3 +91,7 @@ directories stay as they are.
   `cargo build --release --locked`, on macOS, arm64, by one run of the writer. On the file log, 45 entries and
   three snapshots of format 3. On the feed: recordings 6 to 8 of nine with the last live, in the format of
   Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 20416.
+- `0.10.2`: written on 2026-12-13 by the server built from the tag `server-v0.10.2` (commit `3c0112b6`) with
+  `cargo build --release --locked`, on macOS, arm64, by one run of the writer. On the file log, 45 entries and
+  three snapshots of format 3. On the feed: recordings 6 to 8 of nine with the last live, in the format of
+  Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 20416.
