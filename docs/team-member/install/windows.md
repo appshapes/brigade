@@ -31,6 +31,33 @@ hooks and the Bash tool run the launcher, which on a cold cache downloads the Wi
 background and your next prompt attaches; a download that fails is reported once, on a later prompt, as a line
 beginning `Brigade: not installed:`, and `/clear` or a new session retries.
 
+## When Windows blocks Brigade
+
+Brigade's two Windows executables are not signed. On a machine where Smart App Control is on, or where an
+application-control policy of your organisation applies, Windows can block them: Brigade's hooks then fail, or a
+notification says that Smart App Control blocked it. Unblock both files, in PowerShell:
+
+```powershell
+Unblock-File -Path "$env:USERPROFILE\.claude\plugins\cache\brigade\brigade\*\bin\brigade.exe"
+Unblock-File -Path "$env:LOCALAPPDATA\brigade\bin\brigade-*.exe"
+```
+
+Then start a new session, or `/clear`. The first file is the plugin's launcher, one per installed version of the
+plugin; with `CLAUDE_CONFIG_DIR` set, its folder takes the place of `.claude`. The second is the Brigade binary the
+launcher downloads, one per release (`brigade-<version>-windows-amd64.exe` or `-arm64.exe`). On a machine that
+blocked the launcher before its first download, that file is not there yet: run the second command again once
+the next session has downloaded it, then `/clear`. A file that is not blocked is left as it was, so each command
+is safe to run again. Microsoft's page has the cmdlet:
+[Unblock-File](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.utility/unblock-file).
+
+The same from File Explorer: right-click the file, choose **Properties**, and on the **General** tab, beside
+"This file came from another computer and might be blocked to help protect this computer", tick **Unblock**,
+then **Apply** and **OK**.
+
+Each update of the plugin brings both files new, so unblock them again after an update. If Windows still blocks
+Brigade afterwards, the remaining choice is the one Microsoft gives: turn Smart App Control off in Windows
+Security, under **App & browser control**.
+
 ## Where Brigade keeps its files
 
 | What | macOS and Linux | Windows |

@@ -28,6 +28,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **The Windows install page says what to do when Windows blocks Brigade** (work item 237). Brigade's Windows
+  executables are unsigned, so Smart App Control or an organisation's application-control policy can block them.
+  [When Windows blocks Brigade](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/windows.md#when-windows-blocks-brigade)
+  gives PowerShell's `Unblock-File` for the plugin's launcher and the downloaded binary, the same step in a file's
+  Properties, that both files are new at each update, and turning Smart App Control off when Windows still blocks
+  Brigade. The binaries stay unsigned.
 - **The Supabase Slack gateway marks a message it sent on with 🤖** (work item 558). When the gateway sends a
   person's Slack message on to a session, it puts the reaction `robot_face` on that message. Before, the
   reaction was `eyes`, which many people use, so the mark was not clear. A hosted gateway takes the new
