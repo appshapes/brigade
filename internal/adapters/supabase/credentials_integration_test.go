@@ -27,10 +27,12 @@ import (
 
 // liveRig is a rig whose profile points at the real stack. It is the gate
 // for most of this package's live tests: RequireSupabase skips them all
-// without the BRIGADE_TEST_LIVE opt-in.
+// without the BRIGADE_TEST_LIVE opt-in. The first one also holds that Realtime
+// has today's partition of realtime.messages (realtime_ready_integration_test.go).
 func liveRig(t *testing.T) *rig {
 	t.Helper()
 	env := testutil.RequireSupabase(t)
+	requireRealtimePartitions(t)
 	r := newRig(t)
 	r.now = time.Now()
 	r.ok("profile", "init", "--url", env.URL, "--key", env.PublishableKey)
@@ -258,7 +260,7 @@ func TestIntegrationRealtimeForeignTopicRefused(t *testing.T) {
 	// it: a socket this test never heartbeats is closed by the server 60 s
 	// after the dial, so a wait that outlives its own window used to
 	// surface as that EOF a minute later instead of as this failure.
-	f := mustAwaitFrame(t, frames, "phx_reply to the foreign join", topic, 15*time.Second,
+	f := mustAwaitFrame(t, frames, "phx_reply to the foreign join", topic, hangCatcher,
 		func(f phxFrame) bool { return f.Event == phxEventReply })
 	var reply phxReply
 	if err := json.Unmarshal(f.Payload, &reply); err != nil {

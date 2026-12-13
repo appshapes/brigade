@@ -44,7 +44,7 @@ func liveDB(t *testing.T) *sql.DB {
 	// One connection is enough and a pool that outlives the test would
 	// hold the stack open across a restart test.
 	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), hangCatcher)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
 		t.Skipf("the local stack's database does not answer: %v", redactDSN(err, dsn))
@@ -64,7 +64,7 @@ func redactDSN(err error, dsn string) string {
 // execSQL runs one fixture statement and fails the test on error.
 func execSQL(t *testing.T, db *sql.DB, query string, args ...any) int64 {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), hangCatcher)
 	defer cancel()
 	res, err := db.ExecContext(ctx, query, args...)
 	if err != nil {
@@ -80,7 +80,7 @@ func execSQL(t *testing.T, db *sql.DB, query string, args ...any) int64 {
 // queryRow reads one row into dest.
 func queryRow(t *testing.T, db *sql.DB, query string, args []any, dest ...any) error {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), hangCatcher)
 	defer cancel()
 	return db.QueryRowContext(ctx, query, args...).Scan(dest...)
 }
