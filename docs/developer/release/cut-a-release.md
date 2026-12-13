@@ -174,7 +174,9 @@ A work item stays open in Done until a release of this repository closes it (wor
 [ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). Once the release is
 published, whoever cut it closes them. `make release` prints the step at its end (in `scripts/release-pin.sh`,
 which `make release-pin` also runs) and so does `make server-tag`; neither runs it, because which release
-carries a work item's work is read from its landing comment, and a runner has no board.
+carries a work item's work is read from its landing comment, and a runner has no board. It is the last line
+each prints. A `make release-pin` run again after the pin is already on `master` says so and ends without it:
+the run that pushed the pin printed it.
 
 ```sh
 brigade work-item list --list done --tag brigade     # the work items in Done
