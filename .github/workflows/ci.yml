@@ -74,7 +74,15 @@ on:
   push: {branches: [master]}
   pull_request: {}
 permissions: {contents: read}
-concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+# Runs on master never cancel one another (work item 449, the owner's ruling of 2026-11-24): each push keeps its
+# own run to the end, because a release starts only from a commit whose own run is green
+# (scripts/release-ci-check.sh) and a cancelled run is red. So a run on master has a group of its own, named by
+# its run id. `cancel-in-progress: false` on one group for master would not do it: a group holds one waiting run
+# at most, and a third push cancels the waiting one. A pull request's runs share its ref's group, where a newer
+# push cancels the older run, which it has made pointless. scripts/ci/ci_concurrency_test.go holds both.
+concurrency:
+  group: "ci-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}"
+  cancel-in-progress: true
 
 jobs:
   fast:                                   # no Docker: typecheck, the tests, the guards and the package checks
