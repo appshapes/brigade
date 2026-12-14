@@ -1,14 +1,12 @@
-# Arms a merge when — and only when — the reviewer agent approved the CURRENT head of a PR that was labelled for
-# auto-merge at creation time. It does not merge: `--auto` hands the PR to GitHub, which merges it when the
-# branch ruleset's required checks (fast, lint, supabase, e2e, server) pass. The ruleset is what makes the
-# word "auto" mean "when green" instead of "now" — see the brief's §1.2 blocker 3.
+# Merges a pull request labelled `auto-merge` when the reviewer agent approved its CURRENT head, at that commit and
+# no other, once the base branch's required checks are green on it (work item 574, ADR 0052). The body is
+# scripts/ci/auto-merge.sh, read from the default branch, never from the pull request.
 #
-# READ §1.2 BLOCKER 3 BEFORE TRUSTING THAT SENTENCE. The merging identity here is GH_ACTIONS_TOKEN, a classic
-# PAT of Rjae's account, and Rjae is a repository admin — an actor the master ruleset lets bypass. So the wait
-# does not rest on the ruleset REFUSING this merger; it rests on `gh pr merge --auto` choosing to wait for the
-# required checks anyway. That is the one thing this brief checks deliberately before relying on the gate
-# (§5 (c)), and it can be answered first by looking at thinktech-api, which runs the same PAT-based loop today.
-# If the answer is no, the contingency is written out at the bottom of this file — swap two lines, no redesign.
+# The merging identity is GH_ACTIONS_TOKEN, a classic token of the owner's account, and the owner is a repository
+# admin, an actor the `master` ruleset lets bypass its required checks. So nothing on GitHub's side waits for
+# green: the script's wait is the gate. Until work item 574 this job armed GitHub's auto-merge (`--auto`), which
+# merges whatever the head is when the checks pass, so a push after the approval could merge without its own
+# review. The script merges with `--match-head-commit` on the approved commit, and waits on that commit's checks.
 name: auto merge
 
 on:
@@ -22,7 +20,10 @@ jobs:
     # arm a merge for commits it never reviewed.
     #
     # The label clause is the policy switch: whoever opens a pull request puts `auto-merge` on it, or leaves
-    # it off and merges by hand. The three scheduled jobs no longer come this way (work item 433, ADR 0032):
+    # it off and merges by hand. It compares each label's whole name (`contains` over the list of names): until
+    # work item 574 it searched the names joined by commas, so any label whose name held the text armed it.
+    #
+    # The three scheduled jobs no longer come this way (work item 433, ADR 0032):
     # each is reviewed inside its own run, which arms the merge itself for documentation and dependencies and
     # leaves the repository review's pull request to Rjae (his standing decision 5, a permanent policy), and
     # review-pull-request.yml skips their branches, so no review of theirs reaches this job.
@@ -38,57 +39,35 @@ jobs:
     if: |
       github.event.review.state == 'approved' &&
       github.event.review.user.login == 'claude[bot]' &&
-      contains(join(github.event.pull_request.labels.*.name, ','), 'auto-merge') &&
+      contains(github.event.pull_request.labels.*.name, 'auto-merge') &&
       github.event.review.commit_id == github.event.pull_request.head.sha
     runs-on: ubuntu-24.04
-    timeout-minutes: 5          # one API call; not a p90, a floor. Raise it if the contingency below is adopted:
-                                # `gh pr checks --watch` blocks for the length of a CI matrix (under five
-                                # minutes since card 245, ~10 min p90 before it), so 20 is the right bound there.
+    timeout-minutes: 35         # the script waits at most 30 minutes (AUTO_MERGE_WAIT_SECONDS) for the required
+                                # checks, the longest of which, `supabase` and `e2e`, may run 27; and a minute to merge.
     # The job's own GITHUB_TOKEN does nothing here: the merge authenticates with GH_ACTIONS_TOKEN below.
-    # Declaring an empty block rather than inheriting the default is the point — the reference's
-    # `contents: write` on this job is vestigial and misleading.
+    # Declaring an empty block rather than inheriting the default is the point.
     permissions: {}
     steps:
       # --squash: the merge commit's subject must read `<work item>: <Imperative summary>` (CLAUDE.md). That subject
-      # comes from the PR TITLE because the repository is configured with squash_merge_commit_title=PR_TITLE
-      # (§4.10); GitHub's default, COMMIT_OR_PR_TITLE, would use the single commit's own subject on a one-commit PR
-      # and the rule would hold only by luck. The title is the author's to write with the work item's number.
+      # comes from the PR TITLE because the repository is configured with squash_merge_commit_title=PR_TITLE;
+      # GitHub's default, COMMIT_OR_PR_TITLE, would use the single commit's own subject on a one-commit PR and the
+      # rule would hold only by luck. The title is the author's to write with the work item's number.
       #
-      # The `||` fallback is not defensive noise, it is the COMMON path. `--auto` calls GitHub's
-      # enablePullRequestAutoMerge mutation, which ERRORS with "Pull request is in clean status" when the PR is
-      # already mergeable — and here it usually is: ci.yml's jobs run side by side and the run ends in under five
-      # minutes (card 245), while a reviewer session runs longer than that, so by the time the approval lands all
-      # five required checks are green. Without the fallback the everyday case is a red auto-merge job and a PR
-      # that never merges, while §5 (c)'s red-CI half passes and proves nothing about it. With it: arm if the PR is
-      # still waiting, merge outright if it is already green — the checks have been satisfied either way.
-      # The fallback is GUARDED by `gh pr checks --required`: the PAT is a ruleset bypass actor, so a bare
-      # plain merge would land past the five required checks on ANY `--auto` error — the one gate §1.2
-      # blocker 3 rests on. The guard costs nothing on the already-green path and refuses every other.
-      - name: Merge when green
+      # The script is read from the default branch through the API, and this job checks nothing out. This file
+      # itself is the pull request's copy, as for every pull request event (ADR 0052 accepts it).
+      #
+      # A required check that fails ends the job with nothing merged, and a re-run of the check starts nothing:
+      # such a pull request is merged by hand, or after a push that is reviewed again.
+      - name: Merge the approved commit once its required checks are green
         env:
-          # Rjae's classic PAT. This job runs NO agent, which is the only reason the token may appear in it
-          # (§1.1.1 (iii)). It is also, unavoidably, an admin identity — see the CONTINGENCY below.
+          # The owner's classic token. This job runs NO agent, which is the only reason the token may appear in it.
           GH_TOKEN: ${{ secrets.GH_ACTIONS_TOKEN }}
           PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: gh pr merge "$PR" --squash --auto --repo "$REPO" || { gh pr checks "$PR" --required --repo "$REPO" && gh pr merge "$PR" --squash --repo "$REPO"; }
-
-      # ---------------------------------------------------------------- CONTINGENCY, deterministic
-      # ADOPT THIS ONLY IF §5 (c) SHOWS `--auto` DOES NOT WAIT under an admin PAT's ruleset bypass. It is
-      # written out here, now, so that finding costs a two-line swap rather than a redesign at the worst moment.
-      #
-      # Replace the whole `run:` line above with the two commands below, in this order, and raise this job's
-      # `timeout-minutes` to 20 (a full CI matrix is now inside the job):
-      #
-      #   run: |
-      #     set -euo pipefail
-      #     # Blocks until every REQUIRED check reports, and exits non-zero the moment one fails. `--required`
-      #     # is what confines the wait to the ruleset's five contexts; `--fail-fast` is what stops a red PR
-      #     # from being merged by the next line rather than merely delaying it.
-      #     gh pr checks "$PR" --required --watch --fail-fast --repo "$REPO"
-      #     gh pr merge "$PR" --squash --repo "$REPO"
-      #
-      # What that trades: the gate becomes "we do not ASK to merge until the checks are green" rather than
-      # "GitHub declines to merge" — a weaker guarantee, because it lives in this file rather than in the
-      # ruleset, but a deterministic one, and it is the same five checks either way. The `--auto` form is
-      # preferred while it works precisely because the waiting is GitHub's job and not ours.
+          APPROVED_SHA: ${{ github.event.review.commit_id }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+          gh api "repos/$GITHUB_REPOSITORY/contents/scripts/ci/auto-merge.sh?ref=$DEFAULT_BRANCH" \
+            -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/auto-merge.sh"
+          sh "$RUNNER_TEMP/auto-merge.sh" "$PR" "$APPROVED_SHA" "$BASE"

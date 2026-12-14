@@ -59,6 +59,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0049. Ask for the fixer's Claude App token with only issues at write](0049-ask-for-the-fixers-claude-app-token-with-only-issues-at-write.md)
 - [0050. Keep the fixer's Claude App token at pull requests: write](0050-keep-the-fixers-claude-app-token-at-pull-requests-write.md)
 - [0051. Let a Codex or Muse hook be its own inside another harness's session](0051-let-a-codex-or-muse-hook-be-its-own-inside-another-harnesss-session.md)
+- [0052. Merge a labelled pull request at the commit the reviewer approved, and accept the agents' other reach](0052-merge-a-labelled-pull-request-at-the-commit-the-reviewer-approved.md)
 
 ## Record a decision
 
