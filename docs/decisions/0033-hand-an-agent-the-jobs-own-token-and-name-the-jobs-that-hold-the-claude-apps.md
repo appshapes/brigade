@@ -1,6 +1,6 @@
 # 0033. Hand an agent the job's own token, and name the jobs that hold the Claude App's
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0049
 - **Date:** 2026-11-24
 - **Supersedes:** none
 - **Corrected:** 2026-11-24: the Context said that the session's `gh` and git both hold the Claude App's token, and the Consequences that the fixer's push is that token's. That was read from the action's source and not run, and it is wrong for git. The checkout keeps its own credential, the job's token, and git presents it before it would ask for the App's: on pull request #130 the fixer's push was refused as `github-actions[bot]` while its job had `contents: read` (run 45502056649), and went through with `contents: write` back (run 45507085498). The ADR now says that the App's token is the agent's `gh`'s, that an agent's `git push` goes with its job's own token, that the fixer's job grants `contents: write` for that, and that the reviewer's git is bounded by its job's `contents: read`, which is GitHub's. The Decision's reason for the fixer, its push, is therefore not what its exception rests on: what the App's token gives the fixer is that its comments on a pull request are `claude[bot]`'s, and whether it needs that token at write is left to the owner.

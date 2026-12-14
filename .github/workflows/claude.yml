@@ -117,13 +117,20 @@ jobs:
     # and by acceptance: CLAUDE_CODE_OAUTH_TOKEN and TWO tokens of GitHub's (work item 438, ADR 0033).
     #
     # The agent's `gh` holds a token of the Claude GitHub App. The agent step is handed no `github_token`, so
-    # the action exchanges the job's identity for one. What it can do was measured on 2026-11-24 (run
-    # 45476572377 of the work item's throwaway workflow, on a token minted with no wish): contents, pull
-    # requests and issues at write, on this repository alone (another repository of the organisation answers
-    # 404), and nothing of Actions at write, check runs, the repository's settings or its webhooks. The step's
-    # own wish adds `actions: read`. That reach is set by Anthropic's exchange and not by the block below.
-    # Not measured: whether it could write a workflow file; the denies of the agent's settings are what keep
-    # it from one.
+    # the action exchanges the job's identity for one. Minted with no wish, it can write contents, pull
+    # requests and issues, on this repository alone (another repository of the organisation answers 404), and
+    # nothing of Actions at write, check runs, the repository's settings or its webhooks (measured on
+    # 2026-11-24, run 45476572377 of work item 438's throwaway workflow). Since work item 450 (ADR 0049) the
+    # step's wish asks for it at `contents: read` and `pull_requests: read`, beside `actions: read`: nothing
+    # the agent does through `gh` writes contents, its pushes go with this job's own token (below), and its
+    # comments, the action's tracking comment and `gh pr comment`, are issue comments, which `issues: write`
+    # keeps. A token that cannot write pull requests cannot approve one either, and auto-merge.yml merges on
+    # an approval by `claude[bot]`. It can still label one, since labels are the issue API's (reasoned from
+    # GitHub's permissions, not measured), so the `auto-merge` label is not the opener's alone; the
+    # reviewer's approval of the head is still what arms the merge. The same exchange honoured the
+    # reviewer's `contents: read` (that run: a push refused for the permission). That reach is set by
+    # Anthropic's exchange and not by the block below. Not measured: whether it could write a workflow file;
+    # the denies of the agent's settings are what keep it from one.
     #
     # The agent's `git push` goes with THIS JOB'S OWN token, which the block below bounds. The checkout step
     # keeps its credential (`persist-credentials`, on by default: an `extraheader` in a file git includes for
@@ -275,9 +282,17 @@ jobs:
           claude_args: "--model claude-opus-5-5 --effort xhigh --max-turns 200"
           # Public repository: run logs are world-readable. Keep the full agent output out of them.
           show_full_output: false
-          # Lets the agent read its own workflow run logs when a gate fails in CI rather than locally.
+          # The wish the action lays over its own (`contents`, `pull_requests` and `issues` at write, spelt as
+          # the action spells them: `pull-requests` would be another key, and the write would stand).
+          # `actions: read` lets the agent read its own workflow run logs when a gate fails in CI rather than
+          # locally. `contents: read` and `pull_requests: read` leave its `gh` only what its comments need,
+          # `issues` at write (work item 450, ADR 0049): its push goes with the job's own token, not this one,
+          # and a token that cannot write pull requests cannot approve one, which auto-merge.yml would take for
+          # the reviewer's approval. scripts/ci/agent_token_test.go holds the three lines.
           additional_permissions: |
             actions: read
+            contents: read
+            pull_requests: read
           settings: |
             {
               "env": {
@@ -367,6 +382,31 @@ jobs:
           # .context/plans/**. The corollary matters for the reviewer in §4.2: withholding Write from an
           # `allow` list withholds nothing, so a read-only agent needs an explicit `deny` plus a token that
           # cannot write contents (the reviewer's `additional_permissions`, ADR 0033).
+
+      # ---------------------------------------------------------------- what the agent was denied
+      # `show_full_output: false` keeps the session out of this public log, and with it the name of a tool
+      # the agent's settings refused: on 2026-11-24 a fixer called by a comment ended with `is_error: true`
+      # and `permission_denials_count: 1` and nothing that said which (run 45506515840; work item 450). This
+      # step prints the NAMES only, never an input: each cut to the characters a tool's name has and to 80 of
+      # them, at most 20, from the result message of the execution file the action writes. It runs when the
+      # agent step failed too, never changes the job's outcome, holds no token and no secret, and uploads
+      # nothing. The script is here and not in a file, so that a pull request's checkout cannot change it.
+      # scripts/ci/denied_tools_test.go runs it against a made-up execution file.
+      - name: Name the tools the agent was denied
+        if: ${{ !cancelled() && (steps.claude.outcome == 'success' || steps.claude.outcome == 'failure') }}
+        continue-on-error: true
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          if [ -z "${EXECUTION_FILE:-}" ] || [ ! -f "$EXECUTION_FILE" ]; then
+            echo "no execution file: no denied tool to name"
+            exit 0
+          fi
+          jq -r '[.[]? | objects | select(.type == "result") | .permission_denials[]?] as $d
+            | "tools denied in this session: \($d | length)",
+              ([$d[] | .tool_name? | strings | gsub("[^A-Za-z0-9_.:-]"; "") | .[0:80] | select(length > 0)]
+                | .[0:20][] | "denied: \(.)")' "$EXECUTION_FILE" ||
+            echo "the execution file is not what the action writes: no denied tool named"
 
       # ---------------------------------------------------------------- fail-loud verifier 1
       # The fixer can end green without its push landing: a narrated-only fix, or a remote rejection. No push

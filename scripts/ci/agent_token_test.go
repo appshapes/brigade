@@ -58,16 +58,17 @@ type agentAppTokenJob struct {
 // says what one costs.
 var agentAppTokenJobs = map[string]agentAppTokenJob{
 	// The fixer and a person's `@claude`: the agent's `gh` holds the App's token, so what it writes on a pull
-	// request, its progress comment first, is `claude[bot]`'s; the wish keeps the action's three at write and
-	// adds the read of its own run's logs. Its `git push` does NOT go with that token: git presents the
-	// checkout's credential, the job's own token, which is why that job, alone among the jobs that run an
-	// agent, grants `contents: write`, and
-	// the runs the push raises are held until `approve-fixer-runs` approves them (shown on pull request #130:
-	// run 45502056649, refused at `contents: read`; run 45507085498, pushed at `write`). Whether the fixer
-	// needs the App's token at write at all is a question this work item left to the owner.
+	// request, its progress comment first, is `claude[bot]`'s; the wish adds the read of its own run's logs and
+	// lowers contents and pull requests to read, keeping issues at write for its comments (work item 450, ADR
+	// 0049): nothing it does through `gh` writes contents, and a token that cannot write pull requests cannot
+	// approve one for auto-merge.yml. Its `git push` does NOT go with that token: git
+	// presents the checkout's credential, the job's own token, which is why that job, alone among the jobs that
+	// run an agent, grants `contents: write`, and the runs the push raises are held until `approve-fixer-runs`
+	// approves them (shown on pull request #130: run 45502056649, refused at `contents: read`; run
+	// 45507085498, pushed at `write`).
 	"claude.yml/agent": {
 		"its `gh` and its comments on a pull request are `claude[bot]`'s",
-		[]string{"actions: read"},
+		[]string{"actions: read", "contents: read", "pull_requests: read"},
 		map[string]string{"contents": "write", "pull-requests": "write", "issues": "write", "id-token": "write", "actions": "read"},
 	},
 	// The reviewer: its review has to approve, which this repository's settings forbid a job's token, and to
@@ -373,6 +374,21 @@ var agentTokenMutations = []struct {
 		"the action by its tag",
 		replacePinInFile(agentHubRel, "claude-code-action@v1"),
 		"a tag can be moved under an agent",
+	},
+	{
+		"the fixer's `gh` writes contents again",
+		replaceInFile(agentHubRel, "            actions: read\n            contents: read\n", "            actions: read\n"),
+		"nothing the fixer does through `gh` writes contents, so its wish asks for them at read (work item 450, ADR 0049)",
+	},
+	{
+		"the fixer's `gh` can approve a pull request again",
+		replaceInFile(agentHubRel, "            contents: read\n            pull_requests: read\n", "            contents: read\n"),
+		"auto-merge.yml merges on an approval by `claude[bot]`, so the fixer's token may not write pull requests (work item 450, ADR 0049)",
+	},
+	{
+		"the fixer's wish spells the key as GitHub's permissions block does",
+		replaceInFile(agentHubRel, "            pull_requests: read\n", "            pull-requests: read\n"),
+		"the action knows the key as `pull_requests`: another spelling is a key of its own, and the default write stands",
 	},
 	{
 		"a job with no agent grants the identity",
