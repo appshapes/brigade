@@ -1,4 +1,4 @@
-# 0052. Let a command's nearest host ancestor decide its session
+# 0053. Let a command's nearest host ancestor decide its session
 
 - **Status:** Accepted
 - **Date:** 2026-12-14

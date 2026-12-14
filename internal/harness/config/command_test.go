@@ -267,7 +267,7 @@ func TestTheWinnerResolvesItsOwnSession(t *testing.T) {
 	}
 }
 
-// TestAHostsNameNeverNamesASession holds what ADR 0052 lets a kernel name
+// TestAHostsNameNeverNamesASession holds what ADR 0053 lets a kernel name
 // do: say that a session of its host is there, never which. A Codex
 // session is registered, but the command's nearest host ancestor is
 // another codex process, which no registered session keeps: the command
@@ -291,7 +291,7 @@ func TestAHostsNameNeverNamesASession(t *testing.T) {
 // model's commands find no Grok session; procutil's pinned names for its
 // TUI still tell that one is there. The pinned names are the hook
 // parent's, measured; that the TUI is also above a model's command is not
-// measured (ADR 0052).
+// measured (ADR 0053).
 func TestAnUnregisteredGrokInsideClaudeCodeIsNotClaudeCodes(t *testing.T) {
 	t.Parallel()
 	environ := []string{"HOME=" + t.TempDir(), "CLAUDE_PID=17840", "GROK_SESSION_ID=" + grokID}
@@ -316,7 +316,7 @@ func TestANameCountsOnlyForAPresentMarker(t *testing.T) {
 	}
 }
 
-// TestTheGapOfAHostWhoseNamesAreNotMeasured pins the gap ADR 0052 leaves
+// TestTheGapOfAHostWhoseNamesAreNotMeasured pins the gap ADR 0053 leaves
 // open: Muse Code's and Antigravity CLI's kernel names are not measured,
 // so an unregistered session of either inside Claude Code is not seen, and
 // its model's commands act as the Claude Code session, as they did before

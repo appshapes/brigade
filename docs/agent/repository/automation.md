@@ -37,7 +37,8 @@
 - **The agents on a pull request.** A pull request from a branch of the repository is reviewed by the reviewer
   agent (`review-pull-request.yml`, `.claude/agents/reviewer.md`); its request for changes, or a person's
   `@claude` on the pull request, starts the fixer on the branch (`claude.yml`, `.claude/agents/developer.md`);
-  `auto-merge.yml` merges a pull request labelled `auto-merge` once the reviewer approved its head. A pull
+  `auto-merge.yml` merges a pull request labelled `auto-merge` at the head the reviewer approved, once the
+  required checks passed on that commit, and never a later one (work item 574, ADR 0052). A pull
   request whose branch begins `scheduled/` is a scheduled job's and gets none of the three. Agents commit with
   plain `git` and never run `make commit`, `make push` or `make release`. A PR labelled `maintenance` is exempt
   from the execution-log-row rule (owner ruling, 2026-09-09); its squash-merge title,

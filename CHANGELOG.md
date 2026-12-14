@@ -59,7 +59,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `add --tag` does, and so does a carry from another board. A tag already stored with a comma reads as the tags it
   names, in `show`, in `list --tag` and on the board's page, with nothing for anyone to do. A teammate whose
   Brigade is older still sees that tag as one until they update; the board itself is the same on every machine.
-- **A command run inside a nested session acts for that session** (work item 539, ADR 0052). A `brigade` command
+- **A command run inside a nested session acts for that session** (work item 539, ADR 0053). A `brigade` command
   run by the model of a Codex CLI session started from a Claude Code session acted as the Claude Code session: it
   sent under its name and read its inbox. A command that carries two harnesses' session markers now belongs to
   the session whose harness process it runs under. Inside a Codex CLI or Grok Build session that is not

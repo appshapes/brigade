@@ -20,7 +20,7 @@ type ProcessOf func(pid int) (command string, parent int, ok bool)
 
 // CommandEnviron decides which session a command belongs to when its
 // environment carries the markers of two or more hosts (Rjae's ruling of
-// 2026-12-14, work item 539, C3; ADR 0052): a harness started from
+// 2026-12-14, work item 539, C3; ADR 0053): a harness started from
 // another's terminal tool passes both markers to its model's commands.
 // The command's nearest ancestor that is a host process decides:
 //

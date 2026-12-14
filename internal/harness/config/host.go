@@ -184,7 +184,7 @@ type hostRow struct {
 	argvDecides bool
 	// processName: the kernel names a process of this host is known by,
 	// where they are measured or pinned, nil where they are not (Muse
-	// Code and Antigravity CLI, work item 539, ADR 0052). A command whose
+	// Code and Antigravity CLI, work item 539, ADR 0053). A command whose
 	// nearest host ancestor carries one of them, and is no registered
 	// session's process, belongs to that host's session, which is not
 	// registered: a name never tells which session, only that one is
@@ -423,7 +423,7 @@ func (h Host) KnownProcess(command string) bool {
 // codexProcessName: Codex CLI 0.166.0's TUI, its app-server and `codex
 // exec` all run as `codex`, measured on macOS (2026-12-14, work item 539).
 // Linux and Windows are not measured; a name they give otherwise is not
-// recognised, which leaves such a command as it was before ADR 0052.
+// recognised, which leaves such a command as it was before ADR 0053.
 func codexProcessName(command string) bool { return command == "codex" }
 
 // grokProcessName: the names procutil pins for Grok Build's TUI, the
