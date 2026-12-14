@@ -46,8 +46,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **The setup scripts read no .curlrc** (work item 550). Every `curl` call of the scripts that
   `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` and
   `make slack-gateway-install` run, and of the keep-alive and release-notes jobs, now starts with `-q`. curl then
-  reads no `.curlrc` of whoever runs it, where a `verbose`, `trace-ascii` or `dump-header` line printed the
-  token the call sends from a header file, and a `proxy` line sent it through another host. The launcher's
+  reads no `.curlrc` of whoever runs it, where a `verbose` or `trace-ascii` line printed the token the call
+  sends from a header file, and a `proxy` line sent the request through another host. The launcher's
   download has done so since work item 549. A proxy the network needs goes in `https_proxy`, which curl still
   reads.
 

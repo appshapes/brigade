@@ -95,6 +95,12 @@ func stale(m pageMark, want string) bool {
 	return m.state != want || m.format < pageFormat
 }
 
+// refreshStep is called at two moments of RefreshBoardPage, "lock" before
+// the lock is taken and "write" before the page is written, so that a test
+// can put another writer or the member's delete there. It does nothing
+// outside the tests that set it, which are not parallel.
+var refreshStep = func(string) {}
+
 // RefreshBoardPage writes the page of the board in folder again when it
 // exists and is stale. It returns whether it wrote. With no page it does
 // nothing at all: a member who never made the page pays one stat. With a
@@ -107,12 +113,6 @@ func stale(m pageMark, want string) bool {
 // writes at the same moment carries the state it was written from, so
 // whichever rename lands last, the next call finds it current or writes it
 // once more.
-// refreshStep is called at two moments of RefreshBoardPage, "lock" before
-// the lock is taken and "write" before the page is written, so that a test
-// can put another writer or the member's delete there. It does nothing
-// outside the tests that set it, which are not parallel.
-var refreshStep = func(string) {}
-
 func RefreshBoardPage(stateDir, folder, team string, now time.Time) (bool, error) {
 	path := BoardPagePath(stateDir, folder)
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
