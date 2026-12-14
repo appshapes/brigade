@@ -114,7 +114,7 @@ func TestWorkItemPageOpensThePage(t *testing.T) {
 		t.Fatalf("the opener's calls = %q, want one with %s", calls, path)
 	}
 	want := "wrote: " + fileURL(path) + "\n" +
-		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; the command asked your default browser to open it; run brigade work-item page again for later changes\n"
+		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; the command asked your default browser to open it; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself\n"
 	if out != want || errOut != "" {
 		t.Fatalf("page =\n%s\nwant\n%s\nstderr %q, want none", out, want, errOut)
 	}
@@ -138,11 +138,17 @@ func TestWorkItemPageDoesNotOpen(t *testing.T) {
 		{"--out", WorkItemOptions{Out: "board.html"}},
 		{"--out and --no-open", WorkItemOptions{Out: "board.html", NoOpen: true}},
 	} {
+		// The page under the state directory is written again by a session's
+		// watcher (ADR 0047); a page --out named only by the command.
+		next := WorkItemPageOutIt
+		if c.opts.Out == "" {
+			next = WorkItemPageOpenIt
+		}
 		out, errOut, calls, _ := pageRun(t, c.opts, false, nil)
 		if len(calls) != 0 {
 			t.Errorf("%s: the opener's calls = %q, want none", c.name, calls)
 		}
-		if !strings.HasPrefix(out, "wrote: file:") || !strings.HasSuffix(out, "; open it in a browser, and run brigade work-item page again for later changes\n") || errOut != "" {
+		if !strings.HasPrefix(out, "wrote: file:") || !strings.HasSuffix(out, "; "+next+"\n") || errOut != "" {
 			t.Errorf("%s: page = %q, stderr %q", c.name, out, errOut)
 		}
 		out, _, calls, _ = pageRun(t, c.opts, true, nil)
@@ -166,7 +172,7 @@ func TestWorkItemPageOpenerFails(t *testing.T) {
 		t.Fatalf("stderr = %q, want %q", errOut, want)
 	}
 	want := "wrote: " + fileURL(path) + "\n" +
-		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; open it in a browser, and run brigade work-item page again for later changes\n"
+		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; open it in a browser; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself\n"
 	if out != want {
 		t.Fatalf("page =\n%s\nwant\n%s", out, want)
 	}

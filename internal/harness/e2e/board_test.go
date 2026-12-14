@@ -263,6 +263,36 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 	})
 	t.Logf("alice's work item, added in the web repository, was on bob's board in the api repository %s later", time.Since(wrote).Round(time.Millisecond))
 
+	// alice makes the board's page once (work item 501, ADR 0047); bob
+	// never does. From here on alice runs no command: her page must come
+	// to hold bob's changes through file sync and her watcher's heartbeat.
+	pageOut := r.mustRun(b.env(alice), "", "work-item", "page", "--no-open").stdout
+	alicePage := filepath.Join(r.stateDirOf(alice), "pages", "board-"+filepath.Base(boards["alice"])+".html")
+	if !strings.Contains(pageOut, "wrote: file:") || !strings.Contains(pageOut, "writes it again at its heartbeat when the board changes") {
+		t.Fatalf("alice's page: %s", pageOut)
+	}
+	if out := os.Getenv("BRIGADE_TEST_PAGE_PATH_OUT"); out != "" {
+		// For a browser held open on the page while the test runs.
+		if err := os.WriteFile(out, []byte(alicePage), 0o600); err != nil { //nolint:gosec // G703: a path the person running the test names
+			t.Fatal(err)
+		}
+	}
+	pageHolds := func(texts ...string) bool {
+		raw, err := os.ReadFile(alicePage)
+		if err != nil {
+			return false
+		}
+		for _, text := range texts {
+			if !strings.Contains(string(raw), text) {
+				return false
+			}
+		}
+		return true
+	}
+	if pageHolds("Under way") {
+		t.Fatal("alice's page holds bob's rename before he made it")
+	}
+
 	if moved := board(bob, "", "move", "1", "Doing"); !moved.Changed || moved.Item.List != "doing" {
 		t.Fatalf("bob's move: %+v", moved.Item)
 	}
@@ -291,6 +321,13 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 		t.Fatalf("bob's comment as alice reads it: %+v", seen.Comments[0])
 	}
 	t.Logf("bob's move, comment, rename of the list and hiding of another reached alice %s later; the history reads %v", time.Since(wrote).Round(time.Millisecond), seen.History)
+	testutil.Eventually(t, waitFile, pollSync, func() bool {
+		return pageHolds("Under way", "Reproduced with a fresh invite.")
+	})
+	t.Logf("alice's page held bob's changes %s after he made them, with no command run on her side", time.Since(wrote).Round(time.Millisecond))
+	if _, err := os.Stat(filepath.Join(r.stateDirOf(bob), "pages")); !os.IsNotExist(err) {
+		t.Fatalf("bob never made the page, and has a pages directory: %v", err)
+	}
 
 	// --- 4. two machines take one number, and the next command puts it right ----
 	clash := time.Now()

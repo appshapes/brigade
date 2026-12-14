@@ -1,6 +1,6 @@
 # 0012. Show the board in a browser from a page on the member's own machine
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0047
 - **Date:** 2026-11-16
 - **Supersedes:** none
 

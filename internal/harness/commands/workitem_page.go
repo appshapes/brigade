@@ -47,8 +47,11 @@ const (
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
 	// WorkItemPageOpenIt ends the line of counts of a page the command did
 	// not open, and WorkItemPageOpened that of one it gave to the browser.
-	WorkItemPageOpenIt = "open it in a browser, and run brigade work-item page again for later changes"
-	WorkItemPageOpened = "the command asked your default browser to open it; run brigade work-item page again for later changes"
+	// WorkItemPageOutIt ends it for a page --out named, which only the
+	// command writes (ADR 0047).
+	WorkItemPageOutIt  = "open it in a browser, and run brigade work-item page again for later changes"
+	WorkItemPageOpenIt = "open it in a browser; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
+	WorkItemPageOpened = "the command asked your default browser to open it; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
 	// WorkItemPageNoTeamFile is the `config` message of a terminal outside
 	// a checkout whose team file could name the board.
 	WorkItemPageNoTeamFile = "no " + teamfile.FileName + " here: outside a session, brigade work-item page reads the board of the team whose file is in this checkout"
@@ -113,6 +116,13 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	if err != nil {
 		return err
 	}
+	// The state is taken before the board is read: a change that lands
+	// between the two makes the page's state older than its words, and
+	// the next heartbeat writes it again, never the other way round.
+	state, err := workitem.State(where.folder)
+	if err != nil {
+		return workItemReadError(inv, err)
+	}
 	board, err := workitem.Read(where.folder)
 	if err != nil {
 		return workItemReadError(inv, err)
@@ -126,19 +136,20 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 		if err != nil {
 			return err
 		}
-		dir := filepath.Join(stateDir, PagesDir)
+		path = BoardPagePath(stateDir, where.folder)
+		dir := filepath.Dir(path)
 		// Chmod too: MkdirAll leaves the mode of a directory that was there.
 		//nolint:gosec // G302: a directory needs its search bit; 0700 is its owner alone
 		if err := cmp.Or(os.MkdirAll(dir, 0o700), os.Chmod(dir, 0o700)); err != nil {
 			inv.logger().Warn("work-item page: the pages directory could not be made", log.Err(err))
 			return &protocol.Error{Code: protocol.CodeInternal, Message: "the directory for the page could not be made; nothing was written"}
 		}
-		path = filepath.Join(dir, "board-"+filepath.Base(where.folder)+".html")
 	} else if err := pageOutAllowed(path, where.folder); err != nil {
 		return err
 	}
 	data := boardPageFrom(board, where.team, inv.Deps.now())
-	page, err := renderBoardPage(data)
+	data.Reload = ask.out == ""
+	page, err := renderBoardPage(data, pageState(state, where.team))
 	if err != nil {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the page could not be made; nothing was written"}
 	}
@@ -171,7 +182,10 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 		return writeJSON(inv.Out, res)
 	}
 	next := WorkItemPageOpenIt
-	if res.Opened {
+	switch {
+	case ask.out != "":
+		next = WorkItemPageOutIt
+	case res.Opened:
 		next = WorkItemPageOpened
 	}
 	return writeLines(inv.Out,
@@ -287,6 +301,11 @@ func fileURL(path string) string {
 type boardPageData struct {
 	Team      string `json:"team"`
 	Generated string `json:"generated"`
+	// Reload turns on the page's reload of itself (ADR 0047): only the page
+	// under the state directory, which a session's watcher writes again. A
+	// page --out named is the member's file, never written again, and stays
+	// a snapshot wherever it is sent.
+	Reload bool `json:"reload"`
 	// Latest is the time of the newest change this machine's copy of the
 	// board holds, "" for a board with no work item: a copy that file sync
 	// has not brought up to date shows an old one.
@@ -524,13 +543,18 @@ var pagePolicy = "default-src 'none'; style-src " + cspHash(pageStyle) + "; scri
 // renderBoardPage is the whole page. The markup is fixed: the board's
 // words travel only in the JSON element, and the script puts each one in
 // the page as text, never as markup.
-func renderBoardPage(data boardPageData) ([]byte, error) {
+func renderBoardPage(data boardPageData, state string) ([]byte, error) {
 	body, err := pageJSON(data)
 	if err != nil {
 		return nil, err
 	}
 	var b strings.Builder
 	b.WriteString(pageHead)
+	b.WriteString(pageStateMeta)
+	b.WriteString(state)
+	b.WriteString(pageFormatMeta)
+	b.WriteString(itoa(pageFormat))
+	b.WriteString(pageAfterState)
 	b.WriteString(pagePolicy)
 	b.WriteString(pageAfterPolicy)
 	b.WriteString(pageStyle)
@@ -546,6 +570,25 @@ const pageHead = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+`
+
+// pageStateMeta and pageFormatMeta frame the page's state (pageState)
+// and its format (pageFormat), within the first bytes of the file, where
+// a watcher reads them.
+const (
+	pageStateMeta  = `<meta name="brigade-board-state" content="`
+	pageFormatMeta = `">
+<meta name="brigade-page-format" content="`
+)
+
+// pageFormat is the page's format: it rises by one whenever the script,
+// the style or the markup changes, and TestPageFormatRisesWithThePage
+// fails until it does. A watcher writes a page again for its format alone
+// only when the page's number is lower than its own, so two binaries on
+// one machine never rewrite each other's page while the board is quiet.
+const pageFormat = 1
+
+const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="`
@@ -575,7 +618,7 @@ const pageBody = `</style>
 <div id="d-meta"></div>
 <div id="d-body"></div>
 </dialog>
-<footer><p id="generated"></p><p>This page is read-only. Change a work item with <code>brigade work-item</code>, then write this page again with the command that wrote it, and load it again.</p></footer>
+<footer><p id="generated"></p><p id="footnote">This page is read-only. Change a work item with <code>brigade work-item</code>, then write this page again with the command that wrote it, and load it again.</p></footer>
 <script id="board-data" type="application/json">`
 
 const pageStyle = `
@@ -870,10 +913,13 @@ const pageScript = `
     if (v.left > 0) { text += "; in hidden lists not shown: " + v.left; }
     byId("summary").textContent = text;
   }
+  // hashLost: this browser refused to put the filters in the address, so
+  // a reload would lose them; the page's own reload then waits.
+  var hashLost = false;
   function render() {
     var f = filters();
     var hash = toHash(f);
-    try { history.replaceState(null, "", hash || location.pathname); } catch (e) { /* a browser that refuses it for a file: page keeps the filters until a reload */ }
+    try { history.replaceState(null, "", hash || location.pathname); } catch (e) { hashLost = true; /* a browser that refuses it for a file: page keeps the filters until a reload */ }
     if (f.by === "roadmap") { renderRoadmap(f); return; }
     var v = view(data, f);
     var board = byId("board");
@@ -907,5 +953,62 @@ const pageScript = `
   window.addEventListener("hashchange", function () { restore(); render(); });
   restore();
   render();
+
+  // The page that a session's watcher writes again reloads itself (work
+  // item 501, ADR 0047): the page cannot read the board, its policy
+  // refusing every fetch, so it loads its own file again. A page --out
+  // named has no reload and keeps a snapshot's footer.
+  if (!data.reload) { return; }
+  var foot = byId("footnote");
+  foot.textContent = "This page is read-only. Change a work item with ";
+  foot.appendChild(el("code", null, "brigade work-item"));
+  foot.appendChild(document.createTextNode(". A session of this team on this machine writes this page again at its heartbeat when the board changes, and the page reloads itself."));
+  var every = 30000, loadedAt = Date.now(), timer = null;
+  // The scroll position survives a reload through sessionStorage, keyed by
+  // the page's path (every file: page may share one storage origin) and
+  // holding numbers only. A browser that refuses the storage still
+  // reloads; only the position is lost.
+  var spot = "brigade-board-page-scroll:" + location.pathname;
+  function storage() { try { return window.sessionStorage; } catch (e) { return null; } }
+  (function () {
+    var s = storage(), v = null;
+    try { v = s && JSON.parse(s.getItem(spot) || "null"); if (s) { s.removeItem(spot); } } catch (e) { v = null; }
+    if (!v || typeof v.x !== "number" || typeof v.y !== "number" || typeof v.bx !== "number") { return; }
+    window.scrollTo(v.x, v.y);
+    byId("board").scrollLeft = v.bx;
+  })();
+  // busy: a moment the member is in the middle of something, which a
+  // reload would undo: the dialog open, a filter with the focus that was
+  // used lately (a select keeps the focus after a choice, so the focus
+  // alone would stop the reload for good), text selected, or filters the
+  // address could not take.
+  var filterUsed = 0;
+  ["pointerdown", "keydown", "change", "focusin"].forEach(function (type) {
+    byId("filters").addEventListener(type, function () { filterUsed = Date.now(); });
+  });
+  function busy() {
+    if (dialog.open) { return true; }
+    var a = document.activeElement;
+    if (a && a !== document.body && byId("filters").contains(a) && Date.now() - filterUsed < 2 * every) { return true; }
+    if (hashLost && toHash(filters()) !== location.hash) { return true; }
+    var sel = window.getSelection ? window.getSelection() : null;
+    return !!(sel && !sel.isCollapsed && String(sel) !== "");
+  }
+  function reload() {
+    if (busy()) { return; }
+    var s = storage();
+    try { if (s) { s.setItem(spot, JSON.stringify({ x: window.scrollX, y: window.scrollY, bx: byId("board").scrollLeft })); } } catch (e) { /* the position is lost, the reload is not */ }
+    location.reload();
+  }
+  // The timer runs only while the tab is visible. A tab that becomes
+  // visible again reloads at once when the page is older than the interval.
+  function arm() {
+    if (timer !== null) { clearInterval(timer); timer = null; }
+    if (document.visibilityState !== "visible") { return; }
+    if (Date.now() - loadedAt >= every) { reload(); }
+    timer = setInterval(reload, every);
+  }
+  document.addEventListener("visibilitychange", arm);
+  arm();
 })(this);
 `

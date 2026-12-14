@@ -379,6 +379,8 @@ func (w *watcher) commandLoop(ctx context.Context, s *session) {
 		if s.stdinCommands {
 			outstanding, sentAt = true, time.Now()
 		}
+		// The board's page, beside the heartbeat and never on this writer.
+		w.page.due(w.deps.Clock(), w.heartbeatInterval(s), w.log, nil)
 	}
 	for {
 		// The close wins over anything else that is ready.

@@ -179,7 +179,7 @@ under no roadmap item: 7 open work items that are not finished (brigade work-ite
 ```
 $ brigade work-item page
 wrote: file:///Users/you/.local/state/brigade/pages/board-6f0f2b41a3c5d7e9f1a2b3c4d5e6f708.html
-the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; the command asked your default browser to open it; run brigade work-item page again for later changes
+the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; the command asked your default browser to open it; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself
 ```
 
 - **It opens in your browser.** The command writes the page and gives it to the default browser of your
@@ -199,9 +199,23 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   closed roadmap item is a column only with the closed work items switched on.
 - **No network.** The page carries its own style, script and data. Its Content-Security-Policy lets it load
   nothing else, so it opens with the backend down and the machine offline.
-- **A snapshot.** The page shows the board as this machine had it when the command ran. Its footer gives that
-  time and the time of the newest change in this machine's copy. For later changes, run the command again: it
-  opens the new page. With `--no-open` or `--out`, load the page again in the browser.
+- **It keeps up by itself.** Once you have made the page, every session of the team on this machine writes it
+  again at its heartbeat when the board has changed: a change made here or one file sync brought from a
+  teammate. The open page reloads itself about every 30 seconds while its tab is visible, and at once when you
+  come back to a tab older than that. It waits while a work item's dialog is open, while you are choosing a
+  filter (for a minute after you last touched one) or while text is selected, and it keeps the filters and where you had scrolled to. Keep one bookmark. The rewrite
+  opens nothing and prints nothing. With no session running, the page waits: the next session that starts
+  writes it at its first heartbeat. Its footer gives the time it was written and the time of the newest change
+  in this machine's copy.
+- **Stop it by deleting the page.** Delete the file the `wrote:` line names, and nothing writes it again;
+  `brigade work-item page` makes it again and starts the rewrites. A member who never made the page has none
+  written. While the page exists, each change to the board costs one rewrite of the whole page at a heartbeat:
+  on a board of 333 work items, 2.9 MB and 0.2 seconds; a quiet heartbeat costs about 13 milliseconds.
+- **A page `--out` names is a snapshot.** It is your file: nothing writes it again and it does not reload
+  itself, so you can send it to someone. Run the command again for later changes.
+- **Two versions on one machine.** A page that an older Brigade wrote, from another profile on this machine,
+  has no reload: an open tab stops reloading until a newer session writes the page again and you reload it
+  once. The same holds for a tab you kept open across an update.
 - **Where it goes.** The page goes under `pages/` in Brigade's state directory, outside every checkout and
   outside the board folder. Only you can read it. `--out <file>` writes it elsewhere, but never into the board
   folder, and does not open it. The page holds the whole board, with the comments. Give it only to a person who can see the board.

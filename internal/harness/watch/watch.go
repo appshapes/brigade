@@ -621,6 +621,10 @@ func logPath(stateDir string, claudePID int) string {
 
 // A watcher is one running `brigade watch`.
 type watcher struct {
+	// page is the board's page this watcher writes again at its heartbeat
+	// when the board changed (ADR 0047); nil for a team with no board.
+	page *boardPage
+
 	deps    Deps
 	rc      runConfig
 	environ []string
@@ -864,6 +868,7 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 		startedAt:   d.Clock(),
 		idleClose:   m.IdleClose(),
 	}
+	w.page = newBoardPage(rc.env.StateDir, m.BoardFolder, m.TeamName)
 	w.sound = newSoundAnnouncer(w)
 	w.banner = newBannerAnnouncer(w)
 	w.sound.apply(m.MessageSound, m.Interval())

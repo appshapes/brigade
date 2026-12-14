@@ -65,8 +65,8 @@ where your PATH has it.
    to open the page, the page is open. When it says `open it in a browser`, nothing was opened, and the
    user opens the `file:` URL themselves: a Brigade from before the command opened the page says that
    every time. A line that begins `brigade: work-item page wrote the page and did not open it` is part of
-   the output too: no browser could be started. The page is a snapshot, and the same command again brings
-   it up to date.
+   the output too: no browser could be started. The same command again always brings the page up to date;
+   when the line says that a session writes it again and it reloads itself, it also keeps up by itself.
 3. If the command failed, print what it printed, verbatim, and stop. Do not run it again and do not offer
    another form of it. `config` with `no_board` means this team has not turned its board on, or file sync is
    off for this session: say in one line that `"board": true` in the `sync` member of the project's

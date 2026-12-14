@@ -11,9 +11,25 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** nothing.
+- **Team Member:** a member who has made the board's page with `brigade work-item page`, in any harness:
+  nothing to do. After the update, the sessions on that machine write the page again when the board changes,
+  and an open tab of it reloads itself. To stop it, delete the page; see "The board's page keeps up by itself"
+  below.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
+
+### Changed
+
+- **The board's page keeps up by itself** (work item 501, ADR 0047). Once a member has made the page with
+  `brigade work-item page`, every session of the team on that machine writes it again at its heartbeat when the
+  board has changed, whether the change was made there or file sync brought it from a teammate. The open page
+  reloads itself about every 30 seconds while its tab is visible, keeping its filters and where it was scrolled
+  to, and waits while a work item is open, a filter is being chosen or text is selected. Keep one bookmark. The
+  rewrite opens nothing and prints nothing. A member who never made the page has none written; deleting it stops
+  the rewrites, and the command starts them again. A page `--out` names stays a snapshot. A page that an older
+  Brigade wrote, or a tab kept open across the update, stops reloading until a newer session has written the
+  page and the member reloads it once.
+  [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
 
 ### Fixed
 

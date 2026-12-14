@@ -121,6 +121,10 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 		}
 	}
 	data, _, _ := pageParts(t, string(page))
+	// A page --out named is the member's file and stays a snapshot (ADR 0047).
+	if data.Reload {
+		t.Fatal("a page --out named reloads itself")
+	}
 
 	if data.Team != fixtureTeamName || data.Generated != fixtureNow.UTC().Format(pageStamp) || data.Latest != fixtureNow.UTC().Format(pageStamp) {
 		t.Fatalf("team %q generated %q latest %q", data.Team, data.Generated, data.Latest)
@@ -185,8 +189,28 @@ func TestWorkItemPageDefaultPathAndJSON(t *testing.T) {
 		res.Verb != "page" || res.SelfSessionID != selfSessionID || res.Note != WorkItemPageNote {
 		t.Fatalf("result = %+v\nwant the path %s", res, want)
 	}
-	if _, err := os.Stat(want); err != nil {
+	raw, err := os.ReadFile(want)
+	if err != nil {
 		t.Fatalf("the page was not written: %v", err)
+	}
+	// The page under the state directory reloads itself, and carries the
+	// board's state and the page's format, which a watcher reads (ADR 0047).
+	if data, _, _ := pageParts(t, string(raw)); !data.Reload {
+		t.Fatal("the page under the state directory does not reload itself")
+	}
+	m, err := pageMarkOf(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err := workitem.State(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.state != pageState(board, fixtureTeamName) || m.format != pageFormat {
+		t.Fatalf("the page's mark = %+v, want the board's state and format %d", m, pageFormat)
+	}
+	if wrote, err := RefreshBoardPage(f.stateDir, folder, fixtureTeamName, fixtureNow); err != nil || wrote {
+		t.Fatalf("a watcher after the command: wrote %v, %v; want the page current", wrote, err)
 	}
 	if runtime.GOOS != "windows" {
 		// A pages directory made open before is made private again.
@@ -237,7 +261,7 @@ func TestWorkItemPageMarkupIsFixed(t *testing.T) {
 		Assignees: []boardPageChoice{},
 		Tags:      []boardPageChoice{{Name: "<b>", Key: "<b>"}},
 	}
-	raw, err := renderBoardPage(data)
+	raw, err := renderBoardPage(data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -764,7 +788,7 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 // their hashes, and nothing else.
 func TestWorkItemPageHasTheDialog(t *testing.T) {
 	t.Parallel()
-	raw, err := renderBoardPage(boardPageData{Lists: []boardPageList{}, Items: []boardPageItem{}, Assignees: []boardPageChoice{}, Tags: []boardPageChoice{}, Roadmap: []boardPageRoadmap{}})
+	raw, err := renderBoardPage(boardPageData{Lists: []boardPageList{}, Items: []boardPageItem{}, Assignees: []boardPageChoice{}, Tags: []boardPageChoice{}, Roadmap: []boardPageRoadmap{}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -444,7 +444,7 @@ func readChanges(dir, id string) (changes []*Change, skipped int, err error) {
 			skipped += len(entries) - i
 			break
 		}
-		if d.IsDir() || !changePattern.MatchString(d.Name()) {
+		if !isChangeName(d) {
 			skipped++
 			continue
 		}
@@ -461,6 +461,14 @@ func readChanges(dir, id string) (changes []*Change, skipped int, err error) {
 		return cmp.Or(cmp.Compare(x.Seq, y.Seq), x.At.Compare(y.At), strings.Compare(x.name, y.name))
 	})
 	return changes, skipped, nil
+}
+
+// isChangeName is the reader's rule for an entry that may hold a
+// change: no directory, and a change's name. Anything else in a synced
+// folder (file sync's own marker, a file still arriving under a temporary
+// name) is no change, here and in State.
+func isChangeName(d os.DirEntry) bool {
+	return !d.IsDir() && changePattern.MatchString(d.Name())
 }
 
 // readChange reads one file as a change, within the rules every read of
