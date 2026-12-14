@@ -3,8 +3,9 @@
 package ci_test
 
 // The curl calls of Brigade's own scripts start with -q (work item 550). Without it curl reads the .curlrc of
-// whoever runs the script, and a line there (`verbose`, `trace-ascii`, `dump-header`, a proxy) prints a
-// credential the script sends from a header file, or sends the request through another host. curl takes -q
+// whoever runs the script, and a line there (`verbose`, `trace-ascii`) prints a credential the script sends
+// from a header file, or (a proxy) sends the request through another host. `dump-header` writes only the
+// headers curl receives, so it printed none of them. curl takes -q
 // only as its first argument. Three things hold it: every script under scripts/ and scripts/ci/ that calls
 // curl puts -q first (read from the scripts), every call the curl stand-ins of the script tests record starts
 // with -q (curlCallsStartWithQ, called by those tests), and the real curl, given a .curlrc with trace lines,
@@ -110,8 +111,8 @@ func curlCallsStartWithQ(r reporter, record string) {
 }
 
 // TestACurlrcPrintsNoCredential runs keepalive.sh, which sends a bearer from a header file, with the real curl
-// and a .curlrc that asks for a trace of every request, verbose output and a dump of the headers. The token is
-// in none of them. The same .curlrc read by a curl call without -q writes the header into the trace: the
+// and a .curlrc that asks for a trace of every request, verbose output and a dump of the headers it receives.
+// None of them is written, and the token is in no output. The same .curlrc read by a curl call without -q writes the header into the trace: the
 // control that shows the .curlrc is read where it was put.
 func TestACurlrcPrintsNoCredential(t *testing.T) {
 	t.Parallel()
