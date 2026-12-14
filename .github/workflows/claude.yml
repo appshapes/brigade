@@ -126,7 +126,11 @@ jobs:
     # at write, because its comments on a pull request need them: with `pull_requests: read` the action's
     # tracking comment was refused, 403 "Resource not accessible by integration" (run 49204289826). So the
     # token can approve a pull request as `claude[bot]`, the approval auto-merge.yml waits for; how
-    # auto-merge.yml tells the reviewer's approval from another is the owner's. The same exchange honoured
+    # auto-merge.yml tells the reviewer's approval from another is the owner's. Measured on pull request
+    # #139, 2026-12-14: under this wish the agent's `gh api` blob write was refused, 403 "Resource not
+    # accessible by integration" (run 49207296272), its comments went through, and its push (run
+    # 49212498064) raised `ci` and `review pr`, held and then approved by the job below, as on #130.
+    # The same exchange honoured
     # the reviewer's `contents: read` (that run: a push refused for the permission). That reach is set by
     # Anthropic's exchange and not by the block below. Not measured: whether it could write a workflow file;
     # the denies of the agent's settings are what keep it from one.
