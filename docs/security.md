@@ -309,6 +309,8 @@ for what it is: the command notices it is inside a session by the environment Cl
 matches no `Bash(brigade:*)` rule, so in the default mode it raises the ask dialog; in `bypassPermissions` nothing
 stands between the model and the verb, the same as for every other command in that mode.
 
+A command belongs to the session whose host process is its nearest ancestor among the markers it carries; where the ancestry cannot say, a command with two markers is refused and says so.
+
 The three commands that handle the join secret — `brigade team create`, `brigade team join` and
 `brigade team rotate-secret` — used to refuse as well, so that the secret could never pass through the chat. They
 run inside a session since P7-11, because on every path the secret now travels in a file outside the repository
@@ -1250,9 +1252,9 @@ differs from the environment's, and a workspace that does not agree with the wor
 environment. Such a session registers, the log and the notice at its start say what was found, and the member's
 option `grok_strict`, set to `on`, refuses each of them again. Grok 1.0.67's installer binary truncates to the kernel name
 `grok-1.0.67-maco` on macOS (measured 2026-10-23); that name, and the same versioned truncation on Linux,
-is a direct TUI, as `grok-macos-aarch` was on 1.0.62. `GROK_SESSION_ID` is LAST in the host precedence, after `CLAUDE_PID`,
+is a direct TUI, as `grok-macos-aarch` was on 1.0.62. For a hook, `GROK_SESSION_ID` is LAST in the host precedence, after `CLAUDE_PID`,
 `MUSE_SESSION_ID`, `CODEX_THREAD_ID` and `ANTIGRAVITY_CONVERSATION_ID`: a Grok terminal tool exports it, so a session of an older host started
-from one inherits it, and relabelling that session would leave it unregistered and silent. The Grok direction of
+from one inherits it, and relabelling that session would leave it unregistered and silent; a command belongs to the session whose host process is its nearest ancestor (section 4). The Grok direction of
 the same leak is refused rather than resolved, with one visible line and no registration.
 Only the exact current private by-host/map binding can inject or follow.
 The watcher checks actual TUI death/PID reuse independently of the short end hook; old cleanup leaves a

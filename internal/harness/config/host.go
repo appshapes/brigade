@@ -5,6 +5,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/procutil"
 )
 
 // A Host is the coding harness a session runs in: the value the
@@ -181,6 +182,14 @@ type hostRow struct {
 	// marker claims nothing beyond CLAUDE_PID. Grok Build and Antigravity
 	// CLI refuse beside another marker instead, as part of their proof.
 	argvDecides bool
+	// processName: the kernel names a process of this host is known by,
+	// where they are measured or pinned, nil where they are not (Muse
+	// Code and Antigravity CLI, work item 539, ADR 0053). A command whose
+	// nearest host ancestor carries one of them, and is no registered
+	// session's process, belongs to that host's session, which is not
+	// registered: a name never tells which session, only that one is
+	// there.
+	processName func(command string) bool
 	// rename: the host can be told a session's name from inside it.
 	rename bool
 	// stop: the host runs a Stop hook, so the prompt hook need not carry
@@ -241,6 +250,7 @@ var hosts = []struct {
 		dialect:        DialectThread,
 		hookNamed:      true,
 		argvDecides:    true,
+		processName:    codexProcessName,
 	}},
 	{HostAntigravity, hostRow{
 		name:           "Antigravity CLI",
@@ -282,6 +292,7 @@ var hosts = []struct {
 		stop:            true,
 		promptDiscarded: true,
 		staysOnMove:     true,
+		processName:     grokProcessName,
 	}},
 }
 
@@ -398,6 +409,28 @@ func (h Host) NamedByHook() bool { return h.row().hookNamed }
 // 539): Codex CLI and Muse Code. Such a hook resolves nothing from the
 // other markers: WithoutOtherMarkers drops them first.
 func (h Host) ArgvDecides() bool { return h.row().argvDecides }
+
+// KnownProcess reports whether command, a process's kernel name, is one
+// this host's processes are known by (the processName column): false for
+// every name of a host whose names are not measured.
+func (h Host) KnownProcess(command string) bool {
+	if known := h.row().processName; known != nil {
+		return known(command)
+	}
+	return false
+}
+
+// codexProcessName: Codex CLI 0.166.0's TUI, its app-server and `codex
+// exec` all run as `codex`, measured on macOS (2026-12-14, work item 539).
+// Linux and Windows are not measured; a name they give otherwise is not
+// recognised, which leaves such a command as it was before ADR 0053.
+func codexProcessName(command string) bool { return command == "codex" }
+
+// grokProcessName: the names procutil pins for Grok Build's TUI, the
+// parent of its hooks (work items 131 and 377).
+func grokProcessName(command string) bool {
+	return procutil.GrokName(procutil.Info{Command: command})
+}
 
 // WithoutOtherMarkers is environ with the marker of every host but h
 // taken out, for a hook whose argv names h where h's argv decides: a Codex

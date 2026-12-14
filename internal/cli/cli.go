@@ -95,6 +95,15 @@ func (cx *Context) Int(name string) int {
 // Dispatch runs one `brigade` invocation and returns its exit status. args
 // excludes the program name.
 func Dispatch(args []string, s Streams, environ []string) int {
+	return DispatchIn(args, s, environ, nil)
+}
+
+// DispatchIn is Dispatch for an invocation whose session the caller has
+// already tried to decide (config.CommandEnviron, work item 539): environ
+// is what the command is handed, and a non-nil refusal is reported, with
+// its code, by every command that may read a session, in place of running
+// it. A command that reads none (NoSession: help, version) runs as usual.
+func DispatchIn(args []string, s Streams, environ []string, refusal error) int {
 	// The poison scan runs before any parsing, so that a join secret on
 	// argv cannot reach an error message through a route the flag sets do
 	// not cover — after a `--` separator, for instance (4.5.14, C-05).
@@ -138,6 +147,10 @@ func Dispatch(args []string, s Streams, environ []string) int {
 		// the stream for this one error is chosen by a literal scan.
 		jsonMode := g.json || argvJSON
 		return report(s, jsonMode, usagef("", "unknown command "+strconv.Quote(name)+"; run `"+Program+" help` for the command list"))
+	}
+
+	if refusal != nil && !cmd.NoSession {
+		return report(s, g.json || argvJSON, asError(name, refusal))
 	}
 
 	if cmd.Raw {

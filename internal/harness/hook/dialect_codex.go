@@ -34,9 +34,12 @@ func (thread) adopt(r *run, in input) error {
 	return nil
 }
 
-// key: measured on 0.163.0 with the hooks trusted, the hook's parent is
-// the shared app-server daemon, not the TUI, so the key is the thread's
-// and the parent is kept for liveness only.
+// key: the hook's parent is the process that also runs the model's
+// commands, the shared app-server in daemon mode (0.163.0 and 0.166.0,
+// the hooks trusted) and the TUI in embedded mode, which any command-line
+// override forces (0.166.0, work item 539). Several threads can share it,
+// so the key is the thread's, and the parent is kept as the host process:
+// for liveness, and for deciding a command's session.
 func (thread) key(nativeID string, parent int) (pid, hostProcess int) {
 	return codexKey(nativeID), parent
 }
