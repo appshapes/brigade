@@ -267,6 +267,23 @@ func TestPluginCheck(t *testing.T) {
 		wantPass(t, r, "all checks passed", "skip:", "(P3-1)")
 	})
 
+	// Check 12 holds the pin itself (work item 543, ADR 0048): with Claude Code's entry back on the default
+	// branch, the Claude Code check fails on its own, though the other two files are still pinned.
+	t.Run("a Claude Code entry that names ./plugin fails check 12", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t)
+		tr.pluginTree()
+		const rel = ".claude-plugin/marketplace.json"
+		pinned := tr.read(rel)
+		start, end := strings.Index(pinned, `"source": {`), strings.Index(pinned, `"description": "Team`)
+		if start < 0 || end < start {
+			t.Fatalf("%s is not in the pinned form this case rewrites:\n%s", rel, pinned)
+		}
+		tr.write(rel, pinned[:start]+`"source": "./plugin",`+"\n      "+pinned[end:])
+		r := runPackageCheck(t, "claude-code", tr.root, tr.env())
+		wantFail(t, r, rel, "does not name the package at a release's commit")
+	})
+
 	t.Run("a stray file under plugin/ fails", func(t *testing.T) {
 		t.Parallel()
 		tr := newTree(t)
