@@ -59,6 +59,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0049. Ask for the fixer's Claude App token with only issues at write](0049-ask-for-the-fixers-claude-app-token-with-only-issues-at-write.md)
 - [0050. Keep the fixer's Claude App token at pull requests: write](0050-keep-the-fixers-claude-app-token-at-pull-requests-write.md)
 - [0051. Let a Codex or Muse hook be its own inside another harness's session](0051-let-a-codex-or-muse-hook-be-its-own-inside-another-harnesss-session.md)
+- [0052. Let a command's nearest host ancestor decide its session](0052-let-a-commands-nearest-host-ancestor-decide-its-session.md)
 
 ## Record a decision
 

@@ -276,10 +276,13 @@ type ByPID struct {
 	// Codex session on the machine would otherwise share; an Antigravity CLI
 	// session is keyed by a number derived from its conversation id, because
 	// one agy process can hold one conversation after another (/new). The
-	// hook's parent — the TUI in embedded mode or the daemon in daemon mode
-	// on Codex, and the agy process on Antigravity — goes here, and the
-	// watcher polls it instead of the key. Absent (omitzero) for every other
-	// host, where the key is the process.
+	// hook's parent goes here, and the watcher polls it instead of the key:
+	// on Codex the process that also runs the model's commands (measured on
+	// 0.166.0, work item 539: the `codex exec` process, the TUI in embedded
+	// mode, the app-server in daemon mode), and the agy process on
+	// Antigravity. A command's session is decided by it (config.
+	// CommandEnviron). Absent (omitzero) for every other host, where the key
+	// is the process.
 	HostProcessPID int `json:"host_process_pid,omitzero"`
 	// Model is the model the host named in the hook's stdin (Muse Code
 	// does; Claude Code's comes from the transcript instead), sanitised,

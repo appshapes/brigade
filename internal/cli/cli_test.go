@@ -964,3 +964,56 @@ func TestReferenceViewMatchesHelp(t *testing.T) {
 		t.Errorf("team.OwnFlags() = %+v, want none: a Raw command's grammar is its own", flags)
 	}
 }
+
+// TestARefusedSessionStopsEveryCommandButHelpAndVersion pins DispatchIn
+// (work item 539, C3): when which session the invocation belongs to could
+// not be told, a command that may read a session is refused with the
+// refusal's code and message and never runs; help and version, which read
+// none, run as usual, and so does an unknown command's usage error.
+func TestARefusedSessionStopsEveryCommandButHelpAndVersion(t *testing.T) {
+	refusal := &protocol.Error{
+		Code:    protocol.CodeConfig,
+		Message: "which session it belongs to cannot be told; refusing to choose one",
+		Details: map[string]string{"reason": "ambiguous_host"},
+	}
+	ran := false
+	restore := commands
+	commands = append(append([]Command{}, commands...), Command{
+		Name:    probeCommandName,
+		Summary: "test-only: a command that would read a session",
+		Hidden:  true,
+		Run: func(*Context, []string) error {
+			ran = true
+			return nil
+		},
+	})
+	t.Cleanup(func() { commands = restore })
+
+	in := func(args ...string) result {
+		var out, errb bytes.Buffer
+		exit := DispatchIn(args, Streams{In: strings.NewReader(""), Out: &out, Err: &errb}, nil, refusal)
+		return result{exit: exit, stdout: out.String(), stderr: errb.String()}
+	}
+	r := in(probeCommandName)
+	if ran {
+		t.Fatal("a command ran over the refusal")
+	}
+	if r.exit != CodeConfig.Exit() || !strings.Contains(r.stderr, "refusing to choose one") {
+		t.Fatalf("exit %d, stderr %q: want the refusal with exit %d", r.exit, r.stderr, CodeConfig.Exit())
+	}
+	r = in("--json", probeCommandName)
+	if r.exit != CodeConfig.Exit() || !strings.Contains(r.stdout, "ambiguous_host") {
+		t.Fatalf("--json: exit %d, stdout %q: want the refusal's envelope", r.exit, r.stdout)
+	}
+	for _, args := range [][]string{{"version"}, {"help"}, {"help", "send"}} {
+		if r := in(args...); r.exit != ExitOK {
+			t.Errorf("%q: exit %d, stderr %q: a command that reads no session was refused", args, r.exit, r.stderr)
+		}
+	}
+	if r := in(probeCommandName); ran || r.exit == ExitOK {
+		t.Fatal("the refusal was lost between calls")
+	}
+	if r := DispatchIn([]string{probeCommandName}, Streams{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}, nil, nil); r != ExitOK || !ran {
+		t.Fatalf("with no refusal the command did not run: exit %d", r)
+	}
+}

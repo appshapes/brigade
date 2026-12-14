@@ -31,6 +31,10 @@ type Command struct {
 	// Flags registers the command's own flags. The global flags are added
 	// separately, so a command must not register --json or --log-level.
 	Flags func(fs *flag.FlagSet)
+	// NoSession marks a command that reads no session, so it runs even
+	// when which session the invocation belongs to could not be told
+	// (DispatchIn's refusal): `help` and `version`.
+	NoSession bool
 	// Raw hands Run everything after the command word verbatim instead of
 	// parsing it: the terminal pass-through commands (`team`, `profile`)
 	// forward adapter flags the harness has never heard of, so their
@@ -58,16 +62,18 @@ var commands []Command
 func init() {
 	commands = []Command{
 		{
-			Name:    "version",
-			Summary: "print the version of this binary",
-			Run:     runVersion,
+			Name:      "version",
+			Summary:   "print the version of this binary",
+			NoSession: true,
+			Run:       runVersion,
 		},
 		{
-			Name:    "help",
-			Args:    "[command] [--all]",
-			Summary: "print usage for the binary or for one command",
-			Flags:   func(fs *flag.FlagSet) { fs.Bool("all", false, "include hidden commands") },
-			Run:     runHelp,
+			Name:      "help",
+			Args:      "[command] [--all]",
+			Summary:   "print usage for the binary or for one command",
+			Flags:     func(fs *flag.FlagSet) { fs.Bool("all", false, "include hidden commands") },
+			NoSession: true,
+			Run:       runHelp,
 		},
 		{
 			Name:    "sessions",
