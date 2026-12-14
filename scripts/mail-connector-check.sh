@@ -48,9 +48,11 @@ fails=0
 post() {
   name=$1; want=$2; body=$3; auth=${4:-}
   if [ -n "$auth" ]; then
-    got=$(curl -sS -o "$work/out" -w '%{http_code}' -X POST "$send_url" -H @"$work/auth.h" -H 'Content-Type: application/json' -d "$body" || echo 000)
+    # Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+    # would print a credential (work item 550); curl takes -q only as its first argument.
+    got=$(curl -q -sS -o "$work/out" -w '%{http_code}' -X POST "$send_url" -H @"$work/auth.h" -H 'Content-Type: application/json' -d "$body" || echo 000)
   else
-    got=$(curl -sS -o "$work/out" -w '%{http_code}' -X POST "$send_url" -H 'Content-Type: application/json' -d "$body" || echo 000)
+    got=$(curl -q -sS -o "$work/out" -w '%{http_code}' -X POST "$send_url" -H 'Content-Type: application/json' -d "$body" || echo 000)
   fi
   if [ "$got" = "$want" ]; then
     printf 'PASS  %-44s %s\n' "$name" "$got"

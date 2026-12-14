@@ -337,6 +337,8 @@ func gatewayInstallNoCredentials(t *testing.T, run gatewayInstallRun) {
 			}
 		}
 	}
+	// And no call read the runner's .curlrc (work item 550).
+	curlCallsStartWithQ(t, run.argv)
 }
 
 // gatewayInstallStoppedAtTheInbox asserts a failed inbox step left everything after it untouched: no gateway

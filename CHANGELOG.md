@@ -16,7 +16,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   and an open tab of it reloads itself. To stop it, delete the page; see "The board's page keeps up by itself"
   below.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Project Owner:** one whose network needs a proxy that only their `.curlrc` names: before the next
+  `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` or
+  `make slack-gateway-install`, set `https_proxy` in the environment instead; see "The setup scripts read no
+  .curlrc" below.
 
 ### Changed
 
@@ -30,6 +33,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Brigade wrote, or a tab kept open across the update, stops reloading until a newer session has written the
   page and the member reloads it once.
   [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
+
+### Security
+
+- **The setup scripts read no .curlrc** (work item 550). Every `curl` call of the scripts that
+  `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` and
+  `make slack-gateway-install` run, and of the keep-alive and release-notes jobs, now starts with `-q`. curl then
+  reads no `.curlrc` of whoever runs it, where a `verbose`, `trace-ascii` or `dump-header` line printed the
+  token the call sends from a header file, and a `proxy` line sent it through another host. The launcher's
+  download has done so since work item 549. A proxy the network needs goes in `https_proxy`, which curl still
+  reads.
 
 ### Fixed
 
