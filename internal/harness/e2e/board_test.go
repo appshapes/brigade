@@ -170,11 +170,16 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 		t.Helper()
 		return jsonResult[syncStatus](t, r.mustRun(b.env(s), "", "sync", "status", "--json").stdout)
 	}
-	// The engine a watcher has just started answers `unavailable` until it
-	// has written its configuration: wait for each to answer once.
+	// Wait for each engine to run. Before the watcher has started it,
+	// status answers exit 0 with running false; while it starts, until its
+	// configuration carries the API key, `unavailable`; then running true.
+	// A wait for the first exit 0 could end in the first state and meet the
+	// second at the next call (traced 2026-12-13, work item 448: 448 ms,
+	// 487 ms, 1.18 s on one machine, and a failure here in QA's run).
 	for _, s := range []session{alice, bob} {
 		testutil.Eventually(t, waitLong, pollSync, func() bool {
-			return r.run(b.env(s), "", "sync", "status", "--json").exit == 0
+			res := r.run(b.env(s), "", "sync", "status", "--json")
+			return res.exit == 0 && jsonResult[syncStatus](t, res.stdout).Running
 		})
 	}
 	boardID := foldersync.BoardFolder(r.teamRef, "").ID

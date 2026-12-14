@@ -897,7 +897,9 @@ func stopDaemon(t *testing.T, home string) {
 		return
 	}
 	_ = syscall.Kill(pid, syscall.SIGTERM)
-	deadline := time.Now().Add(10 * time.Second)
+	// The hang catcher, not a bound on how fast Syncthing exits under load
+	// (work item 448).
+	deadline := time.Now().Add(waitLong)
 	for alive(pid) {
 		if time.Now().After(deadline) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
