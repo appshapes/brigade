@@ -241,6 +241,12 @@ jobs:
           # 0.6 + 1.7 + 10 + 1 = 13.3 minutes, with more than six to spare; under 15m it was less than two.
           go test -shuffle=on -count=1 -timeout 10m ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Work item 539: print what a command's ancestry walk costs on Windows into this log, where it can be read
+          # (the line also goes to the step summary, which needs a sign-in to read). One test of a package the line
+          # above built; its 1m -timeout and go test's minute after it bring the sum to 13.3 + 2 = 15.3 minutes,
+          # still under this job's 20.
+          go test -count=1 -run '^TestTheAncestryWalkReadsTheRealParents$' -v -timeout 1m ./internal/app/
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   # Docker, first half: the database's own tests and the adapter's live tests, on a local stack this job starts
   # and no other job shares -- the fault tests stop the realtime container and restart the whole stack. In the

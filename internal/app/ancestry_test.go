@@ -16,10 +16,11 @@ import (
 // with processOf, as config.CommandEnviron does for a command that carries
 // two hosts' markers (work item 539, C3), on every platform CI runs:
 // the first parent read is the one the runtime reports, and the walk ends.
-// What a full walk costs is the ruling's fourth measurement: CI's windows
-// job runs no -v, so where GITHUB_STEP_SUMMARY names a file (every job of
-// a GitHub Actions run) the line goes there too, and shows on the run's
-// page. It is recorded, never bounded: a slow runner is no fault.
+// What a full walk costs is the ruling's fourth measurement. The windows
+// job runs this one test again with -v, so the line is in its log; where
+// GITHUB_STEP_SUMMARY names a file (every job of a GitHub Actions run) it
+// goes there too, which shows on the run's page to a signed-in reader. It
+// is recorded, never bounded: a slow runner is no fault.
 func TestTheAncestryWalkReadsTheRealParents(t *testing.T) {
 	t.Parallel()
 	self := os.Getpid()
