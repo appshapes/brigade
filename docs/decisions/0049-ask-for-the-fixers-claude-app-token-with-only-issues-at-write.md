@@ -1,6 +1,6 @@
 # 0049. Ask for the fixer's Claude App token with only issues at write
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0050
 - **Date:** 2026-12-14
 - **Supersedes:** 0033, in part: the fixer's wish
 

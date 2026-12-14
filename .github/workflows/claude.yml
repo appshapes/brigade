@@ -120,15 +120,14 @@ jobs:
     # the action exchanges the job's identity for one. Minted with no wish, it can write contents, pull
     # requests and issues, on this repository alone (another repository of the organisation answers 404), and
     # nothing of Actions at write, check runs, the repository's settings or its webhooks (measured on
-    # 2026-11-24, run 45476572377 of work item 438's throwaway workflow). Since work item 450 (ADR 0049) the
-    # step's wish asks for it at `contents: read` and `pull_requests: read`, beside `actions: read`: nothing
-    # the agent does through `gh` writes contents, its pushes go with this job's own token (below), and its
-    # comments, the action's tracking comment and `gh pr comment`, are issue comments, which `issues: write`
-    # keeps. A token that cannot write pull requests cannot approve one either, and auto-merge.yml merges on
-    # an approval by `claude[bot]`. It can still label one, since labels are the issue API's (reasoned from
-    # GitHub's permissions, not measured), so the `auto-merge` label is not the opener's alone; the
-    # reviewer's approval of the head is still what arms the merge. The same exchange honoured the
-    # reviewer's `contents: read` (that run: a push refused for the permission). That reach is set by
+    # 2026-11-24, run 45476572377 of work item 438's throwaway workflow). Since work item 450 (ADRs 0049 and
+    # 0050) the step's wish asks for it at `contents: read`, beside `actions: read`: nothing the agent does
+    # through `gh` writes contents, and its pushes go with this job's own token (below). Pull requests stay
+    # at write, because its comments on a pull request need them: with `pull_requests: read` the action's
+    # tracking comment was refused, 403 "Resource not accessible by integration" (run 49204289826). So the
+    # token can approve a pull request as `claude[bot]`, the approval auto-merge.yml waits for; how
+    # auto-merge.yml tells the reviewer's approval from another is the owner's. The same exchange honoured
+    # the reviewer's `contents: read` (that run: a push refused for the permission). That reach is set by
     # Anthropic's exchange and not by the block below. Not measured: whether it could write a workflow file;
     # the denies of the agent's settings are what keep it from one.
     #
@@ -282,17 +281,15 @@ jobs:
           claude_args: "--model claude-opus-5-5 --effort xhigh --max-turns 200"
           # Public repository: run logs are world-readable. Keep the full agent output out of them.
           show_full_output: false
-          # The wish the action lays over its own (`contents`, `pull_requests` and `issues` at write, spelt as
-          # the action spells them: `pull-requests` would be another key, and the write would stand).
+          # The wish the action lays over its own (`contents`, `pull_requests` and `issues` at write).
           # `actions: read` lets the agent read its own workflow run logs when a gate fails in CI rather than
-          # locally. `contents: read` and `pull_requests: read` leave its `gh` only what its comments need,
-          # `issues` at write (work item 450, ADR 0049): its push goes with the job's own token, not this one,
-          # and a token that cannot write pull requests cannot approve one, which auto-merge.yml would take for
-          # the reviewer's approval. scripts/ci/agent_token_test.go holds the three lines.
+          # locally. `contents: read` keeps its `gh` from writing contents: its push goes with the job's own
+          # token, not this one (work item 450, ADRs 0049 and 0050). Pull requests stay at write: with them at
+          # read the action's own comment on the pull request was refused, 403 "Resource not accessible by
+          # integration" (run 49204289826). scripts/ci/agent_token_test.go holds the two lines.
           additional_permissions: |
             actions: read
             contents: read
-            pull_requests: read
           settings: |
             {
               "env": {

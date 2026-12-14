@@ -57,6 +57,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0047. Write the board's page again at the heartbeat, and let it reload itself](0047-write-the-boards-page-again-at-the-heartbeat-and-let-it-reload-itself.md)
 - [0048. Pin the Claude Code plugin to the last release in its marketplace file](0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)
 - [0049. Ask for the fixer's Claude App token with only issues at write](0049-ask-for-the-fixers-claude-app-token-with-only-issues-at-write.md)
+- [0050. Keep the fixer's Claude App token at pull requests: write](0050-keep-the-fixers-claude-app-token-at-pull-requests-write.md)
 
 ## Record a decision
 
