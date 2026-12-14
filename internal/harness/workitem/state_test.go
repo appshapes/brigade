@@ -48,6 +48,17 @@ func TestStateMovesWithEveryChange(t *testing.T) {
 		step("comment", func(b *Board) error { return s.Change(b.ByID(id), nil, "comment "+strconv.Itoa(i), Author{}) })
 	}
 	step("lists", func(b *Board) error { return s.RenameList(b, List{Key: "wanting", Name: "Later"}, Author{}) })
+	// The roadmap's order is a change file of its own, under roadmap/.
+	var road string
+	step("roadmap item", func(b *Board) error {
+		var err error
+		road, err = s.Add(b, Fields{Title: ptr("a goal"), List: ptr("wanting"), Kind: ptr(KindRoadmap)}, Author{})
+		return err
+	})
+	step("roadmap order", func(b *Board) error { return s.SetOrder(b, []string{road}, Author{}) })
+	if names, err := os.ReadDir(filepath.Join(folder, RoadmapDir)); err != nil || len(names) != 1 {
+		t.Fatalf("the roadmap's order: %d files, %v; want one", len(names), err)
+	}
 
 	// Every change is a file of its own: none was written over another.
 	files, err := os.ReadDir(filepath.Join(folder, ItemsDir, id))
