@@ -775,6 +775,8 @@ func TestSendReleaseNotesKeepsTheTokenOffArgv(t *testing.T) {
 	if strings.Contains(run.shim, notesEmailFakeToken) {
 		t.Errorf("the token is on curl's argv:\n%s", run.shim)
 	}
+	// And no call read the runner's .curlrc (work item 550).
+	curlCallsStartWithQ(t, run.shim)
 	modes := keepaliveHeaderFileModes(run.shim)
 	if len(modes) == 0 {
 		t.Fatalf("no header file was passed to curl:\n%s", run.shim)

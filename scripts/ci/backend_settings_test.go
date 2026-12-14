@@ -265,6 +265,8 @@ func backendSettingsNoCredentials(r reporter, run backendSettingsRun) {
 			r.Errorf("the access token is on curl's argv, which `ps` can read:\n%s", line)
 		}
 	}
+	// And no call read the runner's .curlrc (work item 550).
+	curlCallsStartWithQ(r, run.shim)
 }
 
 func backendSettingsPass(r reporter, run backendSettingsRun, mentions ...string) {
