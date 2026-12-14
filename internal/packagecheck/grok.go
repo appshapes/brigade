@@ -133,7 +133,7 @@ func GrokSource(root string) error {
 	// The catalog names the package at the commit of a release (work item
 	// 424, pin.go); that the commit is Codex CLI's too, and a release's, is
 	// the whole check's to hold, which has git to ask.
-	if _, err := pins[1].commitIn(root); err != nil {
+	if _, err := pinOf(GrokMarketplace).commitIn(root); err != nil {
 		return fmt.Errorf("catalog does not name the distinct Grok package: %w", err)
 	}
 	data, err = read(pkg + "/hooks/hooks.json")

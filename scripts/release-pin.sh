@@ -2,24 +2,24 @@
 # usage: work_item=<n> scripts/release-pin.sh <version>   (run by `make release-pin version=0.60.0 work_item=<n>`,
 #        and by scripts/release-prep.sh as the last step of `make release`)
 #
-# Points the Codex CLI and the Grok Build package at a published release (work item 424, ADR 0030). Both
-# harnesses read their marketplace file from `master`: .agents/plugins/marketplace.json and
-# .grok-plugin/marketplace.json name the package at one commit, the commit of the last published release, and
-# this script is the only thing that moves it. Until it has run for a release, the members of the two harnesses
-# stay on the release before, which is safe: a release that stops before this step, or whose step fails, has
+# Points the Claude Code, Codex CLI and Grok Build packages at a published release (work items 424 and 543, ADRs
+# 0030 and 0048). The three harnesses read their marketplace file from `master`: .claude-plugin/marketplace.json,
+# .agents/plugins/marketplace.json and .grok-plugin/marketplace.json name the package at one commit, the commit
+# of the last published release, and this script is the only thing that moves it. Until it has run for a
+# release, the members of the three harnesses stay on the release before, which is safe: a release that stops before this step, or whose step fails, has
 # changed nothing for them. Run by itself it finishes such a release.
 #
 #   preconditions   a version token and a work item's number, the repository root, `master`, a tree with no
 #                   change but this script's own, gh, the tag v<version> on origin, and <version> the release
 #                   origin/master's plugin/bin/VERSION pins: the pin never goes back to an older release
 #   a pre-release   (a version with a `-`) moves nothing: exit 0
-#   already there   origin/master names the tag's commit in both files: said, exit 0
+#   already there   origin/master names the tag's commit in the three files: said, exit 0
 #   1  the release is published   waited for: release.yml publishes its draft as its last step. A run of
 #                                 release.yml that ended any other way than in success stops the wait at once,
 #                                 and so does a gh that cannot ask (logged out, no network), with its words
 #   2  write        go run ./cmd/brigade-packages pin <the tag's commit>, which refuses a commit that is not a
 #                   release tag's or that holds no package
-#   3  commit       make push message="<work item>: Point the Codex CLI and Grok Build packages at <version>"
+#   3  commit       make push message="<work item>: Point the Claude Code, Codex CLI and Grok Build packages at <version>"
 #                   (typecheck -> pull -> lint -> build -> test -> add -> commit -> push). When an earlier run
 #                   made the commit and origin refused its push, the tree is clean: make pull, then git push
 #   4  close        printed, never run: whoever cut the release closes the work items in Done that it carries
@@ -38,6 +38,7 @@ set -eu
 die() { printf 'release-pin: %s\n' "$1" >&2; exit 1; }
 say() { printf 'release-pin: %s\n' "$1"; }
 
+claude_market=.claude-plugin/marketplace.json
 codex_market=.agents/plugins/marketplace.json
 grok_market=.grok-plugin/marketplace.json
 
@@ -55,7 +56,7 @@ case $v in
   *)                    die "not a MAJOR.MINOR.PATCH version: '$v'" ;;
 esac
 case $work_item in
-  '')        die "usage: make release-pin version=X.Y.Z work_item=<n>: work_item is the number of the release's work item on the team's Brigade Board (the commit reads '<work item>: Point the Codex CLI and Grok Build packages at X.Y.Z')" ;;
+  '')        die "usage: make release-pin version=X.Y.Z work_item=<n>: work_item is the number of the release's work item on the team's Brigade Board (the commit reads '<work item>: Point the Claude Code, Codex CLI and Grok Build packages at X.Y.Z')" ;;
   *[!0-9]*)  die "work_item must be a work item's number (got '$work_item')" ;;
 esac
 for n in "$limit" "$poll"; do
@@ -65,23 +66,23 @@ for n in "$limit" "$poll"; do
 done
 [ "$poll" -ge 1 ] || die "RELEASE_PIN_POLL_SECONDS is at least 1"
 
-if [ ! -f go.mod ] || [ ! -f "$codex_market" ] || [ ! -f "$grok_market" ]; then
-  die "run this from the repository root (no go.mod, $codex_market or $grok_market here)"
+if [ ! -f go.mod ] || [ ! -f "$claude_market" ] || [ ! -f "$codex_market" ] || [ ! -f "$grok_market" ]; then
+  die "run this from the repository root (no go.mod, $claude_market, $codex_market or $grok_market here)"
 fi
 git rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository"
 
 case $v in
-  *-*) say "v$v is a pre-release: the Codex CLI and Grok Build packages stay at the last release"; exit 0 ;;
+  *-*) say "v$v is a pre-release: the Claude Code, Codex CLI and Grok Build packages stay at the last release"; exit 0 ;;
 esac
 
 branch=$(git branch --show-current)
-[ "$branch" = master ] || die "the pin is moved on master, not on '$branch': the two harnesses read the marketplace files from the default branch"
+[ "$branch" = master ] || die "the pin is moved on master, not on '$branch': the three harnesses read the marketplace files from the default branch"
 
 # Step 3's `make push` stages every change in the checkout, so nothing may be there but what an earlier run of
-# this script left: the two files, written and not yet committed. Asked here, and again just before step 3,
+# this script left: the three files, written and not yet committed. Asked here, and again just before step 3,
 # because step 1 can wait for minutes in a checkout another session shares.
 only_the_pin() {
-  other=$(git status --porcelain --untracked-files=normal | grep -v -x -F -e " M $codex_market" -e " M $grok_market" || true)
+  other=$(git status --porcelain --untracked-files=normal | grep -v -x -F -e " M $claude_market" -e " M $codex_market" -e " M $grok_market" || true)
   if [ -n "$other" ]; then
     printf '%s\n' "$other" >&2
     die "tree not clean: commit or discard these changes first (step 3's 'make push' runs 'git add :/ .')$1"
@@ -100,10 +101,10 @@ pinned_version=$(git show origin/master:plugin/bin/VERSION 2>/dev/null | head -n
 [ "$pinned_version" = "$v" ] || die "origin/master's plugin/bin/VERSION pins '$pinned_version', not $v: the packages are pointed at the release master pins, never back at an older one"
 
 # ---- already there ---------------------------------------------------------------------------------------------
-stay="the Codex CLI and Grok Build packages stay at the release before"
+stay="the Claude Code, Codex CLI and Grok Build packages stay at the release before"
 origin_pins() { git show "origin/master:$1" 2>/dev/null | grep -q -F "\"sha\": \"$commit\""; }
-if origin_pins "$codex_market" && origin_pins "$grok_market"; then
-  say "origin/master points the Codex CLI and Grok Build packages at v$v ($commit) already: nothing to do"
+if origin_pins "$claude_market" && origin_pins "$codex_market" && origin_pins "$grok_market"; then
+  say "origin/master points the Claude Code, Codex CLI and Grok Build packages at v$v ($commit) already: nothing to do"
   exit 0
 fi
 
@@ -150,21 +151,21 @@ EOF
 done
 say "1. v$v is published"
 
-# ---- 2. write the commit into both files -------------------------------------------------------------------------
+# ---- 2. write the commit into the three files -------------------------------------------------------------------------
 go run ./cmd/brigade-packages pin "$commit" || die "the pin was not written: $stay"
-say "2. wrote $commit into $codex_market and $grok_market"
+say "2. wrote $commit into $claude_market, $codex_market and $grok_market"
 
 # ---- 3. commit and push --------------------------------------------------------------------------------------------
-only_the_pin ". The two marketplace files are written and not committed: run 'make release-pin version=$v work_item=$work_item' again when the tree holds nothing else"
+only_the_pin ". The three marketplace files are written and not committed: run 'make release-pin version=$v work_item=$work_item' again when the tree holds nothing else"
 if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
-  make push message="$work_item: Point the Codex CLI and Grok Build packages at $v"     # typecheck -> pull -> lint -> build -> test -> add -> commit -> push
+  make push message="$work_item: Point the Claude Code, Codex CLI and Grok Build packages at $v"     # typecheck -> pull -> lint -> build -> test -> add -> commit -> push
 else
   # Nothing to commit, and origin does not have the pin: an earlier run made the commit and its push was
   # refused, because origin had moved under the chain.
   make pull
   git push origin master
 fi
-say "3. pushed: the Codex CLI and Grok Build packages are at v$v. A Codex CLI member gets it at a start of Codex, with one review of Brigade's hooks; a Grok Build member at their next update"
+say "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v$v. A Claude Code member gets it at their next update (Claude Code's own, after a session's first message, or /brigade:update); a Codex CLI member at a start of Codex, with one review of Brigade's hooks; a Grok Build member at their next update"
 # The release is out: close the work items it carries (ADR 0046). The step is printed, never run: which release
 # carries a work item is read from its landing comment.
 say "4. by hand now: close the work items in Done tagged brigade whose work v$v carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"

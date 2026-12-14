@@ -199,7 +199,16 @@ func (tr *tree) pluginTree() {
 	tr.write("plugin/bin/brigade", string(body))
 	tr.write("plugin/bin/VERSION", "0.0.0\n")
 	tr.write("plugin/bin/checksums.txt", "")
-	tr.git("add", "plugin")
+	// The three marketplace files the pin reads (check 12, work item 543): the repository's own, which name one
+	// release's commit; the fixture has no release tags, so the check reads the form and the one commit.
+	for _, rel := range []string{".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".grok-plugin/marketplace.json"} {
+		market, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tr.t), filepath.FromSlash(rel)))
+		if err != nil {
+			tr.t.Fatalf("reading %s: %v", rel, err)
+		}
+		tr.write(rel, string(market))
+	}
+	tr.git("add", "plugin", ".claude-plugin", ".agents", ".grok-plugin")
 	tr.git("update-index", "--add", "--chmod=+x", "plugin/bin/brigade")
 	//nolint:gosec // G302: the bootstrap fixture must be executable for plugin-check's own -x assertion
 	if err := os.Chmod(filepath.Join(tr.root, "plugin", "bin", "brigade"), 0o700); err != nil {

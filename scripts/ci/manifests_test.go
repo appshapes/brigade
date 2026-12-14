@@ -366,8 +366,11 @@ func checkMarketplace(r reporter, root string) {
 		r.Errorf("%s: no plugins entry named %q", marketplaceRel, "brigade")
 		return
 	}
-	if source, ok := stringField(r, marketplaceRel, entry, "source"); ok && source != "./plugin" {
-		r.Errorf("%s: the brigade entry's source is %q, want %q", marketplaceRel, source, "./plugin")
+	// The source is the plugin's directory at a release's commit (work item 543): the form and the commit are
+	// the pin's to hold (internal/packagecheck/pin.go, make plugin-check); here only that the entry names the
+	// tree plugin-check verifies.
+	if source, ok := entry["source"].(map[string]any); !ok || source["path"] != "plugin" {
+		r.Errorf("%s: the brigade entry's source is %#v, want the pinned form naming the path %q", marketplaceRel, entry["source"], "plugin")
 	}
 	// No version on the entry: the validator checks it against plugin.json, and `make release` bumps only
 	// plugin.json and plugin/bin/VERSION, so a marketplace version would drift on the first release.
@@ -834,6 +837,17 @@ var manifestMutations = []struct {
 			}
 		}),
 		"make release bumps only plugin.json and VERSION, so a marketplace version drifts on the first release",
+	},
+	{
+		"f_marketplace_entry_names_another_directory", checkMarketplace,
+		editManifest(marketplaceRel, true, func(m map[string]any) {
+			if plugins, ok := m["plugins"].([]any); ok && len(plugins) == 1 {
+				if entry, ok := plugins[0].(map[string]any); ok {
+					entry["source"] = "./plugin"
+				}
+			}
+		}),
+		"the entry names the plugin's directory at a release's commit (work item 543), not the default branch's",
 	},
 	{
 		"f_marketplace_loses_the_brigade_entry", checkMarketplace,

@@ -6,7 +6,7 @@
 // The script runs for real in the release fixture (release_prep_test.go), whose `origin` is a bare repository
 // beside it, with the stand-in `gh` of release_ci_check_test.go answering whether the release is published and
 // how release.yml's run stands, a `make` whose `push` commits and pushes, and a `go` that does what
-// `brigade-packages pin <commit>` does to the two files (internal/packagecheck's tests hold the real writer).
+// `brigade-packages pin <commit>` does to the three files (internal/packagecheck's tests hold the real writer).
 // What is held: the pin moves only for a published release, a stop leaves both files as they were, each way a
 // run can stop is finished by the same command again, and `make release` runs the step after its tag.
 package ci_test
@@ -21,30 +21,31 @@ import (
 	"github.com/appshapes/brigade/internal/testutil"
 )
 
-// pinnedBefore is the commit the fixture's two marketplace files name before the step runs.
+// pinnedBefore is the commit the fixture's three marketplace files name before the step runs.
 var pinnedBefore = strings.Repeat("0", 40)
 
 const (
-	fixtureCodexMarket = ".agents/plugins/marketplace.json"
-	fixtureGrokMarket  = ".grok-plugin/marketplace.json"
+	fixtureClaudeMarket = ".claude-plugin/marketplace.json"
+	fixtureCodexMarket  = ".agents/plugins/marketplace.json"
+	fixtureGrokMarket   = ".grok-plugin/marketplace.json"
 	// What the stand-in `gh` answers `gh release view --jq .isDraft` with.
 	releasePublished = "false"
 	releaseIsADraft  = "true"
-	pointerMessage   = "20: Point the Codex CLI and Grok Build packages at 0.1.0"
+	pointerMessage   = "20: Point the Claude Code, Codex CLI and Grok Build packages at 0.1.0"
 )
 
-// pinFiles adds the two marketplace files to the fixture, committed, and the `go` that writes a commit into
+// pinFiles adds the three marketplace files to the fixture, committed, and the `go` that writes a commit into
 // them.
 func (r *repo) pinFiles() {
 	r.t.Helper()
-	for _, rel := range []string{fixtureCodexMarket, fixtureGrokMarket} {
+	for _, rel := range []string{fixtureClaudeMarket, fixtureCodexMarket, fixtureGrokMarket} {
 		r.write(rel, "{\n  \"source\": {\n    \"sha\": \""+pinnedBefore+"\"\n  }\n}\n", 0o600)
 	}
 	r.git("add", "-A")
-	r.git("commit", "-qm", "the two marketplace files")
+	r.git("commit", "-qm", "the three marketplace files")
 	r.writeAbs(filepath.Join(r.stubBin, "go"), `#!/bin/sh
 if [ "${1:-}" = run ] && [ "${2:-}" = ./cmd/brigade-packages ] && [ "${3:-}" = pin ] && [ -n "${4:-}" ]; then
-  for f in `+fixtureCodexMarket+` `+fixtureGrokMarket+`; do
+  for f in `+fixtureClaudeMarket+` `+fixtureCodexMarket+` `+fixtureGrokMarket+`; do
     sed -i.bak -E "s/(\"sha\": \")[0-9a-f]{40}/\1$4/" "$f" && rm -f "$f.bak"
   done
   exit 0
@@ -65,7 +66,7 @@ func (r *repo) released() string {
 	return r.gitOut("rev-parse", "HEAD")
 }
 
-// pinFixture is a fixture ready for the step: the two files, an origin, a `make` that pushes and a published
+// pinFixture is a fixture ready for the step: the three files, an origin, a `make` that pushes and a published
 // v0.1.0 on its head.
 func pinFixture(t *testing.T) (r *repo, origin, release string) {
 	t.Helper()
@@ -128,11 +129,11 @@ func originFile(t *testing.T, origin, rel string) string {
 	return string(out)
 }
 
-// wantPinnedAt holds that origin's two files name the commit, in a commit of the pointer's message whose
+// wantPinnedAt holds that origin's three files name the commit, in a commit of the pointer's message whose
 // parent is the release commit when the release is the fixture's head.
 func wantPinnedAt(t *testing.T, origin, commit string) {
 	t.Helper()
-	for _, rel := range []string{fixtureCodexMarket, fixtureGrokMarket} {
+	for _, rel := range []string{fixtureClaudeMarket, fixtureCodexMarket, fixtureGrokMarket} {
 		if got := originFile(t, origin, rel); !strings.Contains(got, `"sha": "`+commit+`"`) {
 			t.Fatalf("origin's %s does not name %s:\n%s", rel, commit, got)
 		}
@@ -142,13 +143,13 @@ func wantPinnedAt(t *testing.T, origin, commit string) {
 	}
 }
 
-// wantNotMoved holds that nothing reached origin and that the fixture's two files are as they were.
+// wantNotMoved holds that nothing reached origin and that the fixture's three files are as they were.
 func wantNotMoved(t *testing.T, r *repo, origin, head string) {
 	t.Helper()
 	if sha, message := originHead(t, origin); sha != head {
 		t.Fatalf("origin's head moved to %s (%q)", sha, message)
 	}
-	for _, rel := range []string{fixtureCodexMarket, fixtureGrokMarket} {
+	for _, rel := range []string{fixtureClaudeMarket, fixtureCodexMarket, fixtureGrokMarket} {
 		if got := r.read(rel); !strings.Contains(got, pinnedBefore) {
 			t.Fatalf("%s was changed:\n%s", rel, got)
 		}
@@ -162,7 +163,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		t.Parallel()
 		r, origin, release := pinFixture(t)
 		res := r.runPin(pinEnv, "0.1.0")
-		wantPass(t, res, "1. v0.1.0 is published", "2. wrote "+release, "3. pushed: the Codex CLI and Grok Build packages are at v0.1.0")
+		wantPass(t, res, "1. v0.1.0 is published", "2. wrote "+release, "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v0.1.0")
 		wantPinnedAt(t, origin, release)
 		if got := r.gitOut("rev-parse", "v0.1.0^{commit}"); got != release {
 			t.Fatalf("the tag moved to %s", got)
@@ -175,7 +176,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		head, _ := originHead(t, origin)
 		r.stubGh(releaseIsADraft)
 		again := r.runPin(pinEnv, "0.1.0")
-		wantPass(t, again, "origin/master points the Codex CLI and Grok Build packages at v0.1.0 ("+release+") already")
+		wantPass(t, again, "origin/master points the Claude Code, Codex CLI and Grok Build packages at v0.1.0 ("+release+") already")
 		if sha, _ := originHead(t, origin); sha != head || r.ghLog() != "" {
 			t.Fatalf("the second run moved origin to %s or asked gh:\n%s", sha, r.ghLog())
 		}
@@ -200,7 +201,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		res := r.runPin(pinEnv, "0.1.0")
 		wantFail(t, res,
 			"release.yml ended in failure on v0.1.0 (run 7, ",
-			"the Codex CLI and Grok Build packages stay at the release before",
+			"the Claude Code, Codex CLI and Grok Build packages stay at the release before",
 			"make release-pin version=0.1.0 work_item=20",
 		)
 		wantNotMoved(t, r, origin, release)
@@ -234,7 +235,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		// session's edit would while it waits for the publication.
 		r.writeAbs(filepath.Join(r.stubBin, "go"), strings.Replace(r.read(".stub-bin/go"), "  exit 0\n", "  echo x > stray.txt\n  exit 0\n", 1), 0o700)
 		res := r.runPin(pinEnv, "0.1.0")
-		wantFail(t, res, "stray.txt", "tree not clean", "The two marketplace files are written and not committed")
+		wantFail(t, res, "stray.txt", "tree not clean", "The three marketplace files are written and not committed")
 		if sha, _ := originHead(t, origin); sha != release {
 			t.Fatalf("origin moved to %s", sha)
 		}
@@ -247,7 +248,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 		t.Parallel()
 		r, origin, release := pinFixture(t)
 		res := r.runPin(pinEnv, "0.2.0-rc1")
-		wantPass(t, res, "v0.2.0-rc1 is a pre-release: the Codex CLI and Grok Build packages stay at the last release")
+		wantPass(t, res, "v0.2.0-rc1 is a pre-release: the Claude Code, Codex CLI and Grok Build packages stay at the last release")
 		wantNotMoved(t, r, origin, release)
 		if r.ghLog() != "" {
 			t.Fatalf("gh was asked:\n%s", r.ghLog())
@@ -258,7 +259,7 @@ func TestReleasePinMovesThePinOnceTheReleaseIsPublished(t *testing.T) {
 func TestReleasePinFinishesARunThatStopped(t *testing.T) {
 	t.Parallel()
 
-	t.Run("a push chain that failed before it staged: the two files are written, and the next run commits them", func(t *testing.T) {
+	t.Run("a push chain that failed before it staged: the three files are written, and the next run commits them", func(t *testing.T) {
 		t.Parallel()
 		r, origin, release := pinFixture(t)
 		good := r.read(".stub-bin/make")
@@ -311,6 +312,7 @@ func TestReleasePinRefusals(t *testing.T) {
 		{"another branch", func(r *repo) { r.git("checkout", "-q", "-b", "side") }, pinEnv, "0.1.0", "the pin is moved on master, not on 'side'"},
 		{"a change that is not the step's own", func(r *repo) { r.write("stray.txt", "x\n", 0o600) }, pinEnv, "0.1.0", "tree not clean"},
 		{"a tree that is not the repository's root", func(r *repo) { r.remove(fixtureGrokMarket) }, pinEnv, "0.1.0", "run this from the repository root"},
+		{"a tree without Claude Code's file", func(r *repo) { r.remove(fixtureClaudeMarket) }, pinEnv, "0.1.0", "run this from the repository root (no go.mod, .claude-plugin/marketplace.json"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -342,7 +344,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		r.stubMakeThatPushes()
 		r.stubGh(ciGreen, ciGreen, releasePublished) // the start, the release commit, the release
 		res := r.run(append([]string{"RELEASE_PIN_POLL_SECONDS=1"}, ciEnv...), "0.1.0")
-		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "6. pointed the Codex CLI and Grok Build packages at v0.1.0")
+		wantPass(t, res, "5. pushed v0.1.0", "release-pin: 1. v0.1.0 is published", "6. pointed the Claude Code, Codex CLI and Grok Build packages at v0.1.0")
 		// ADR 0046: the close of the Done work items is the last line `make release` prints.
 		lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 		if last := lines[len(lines)-1]; !strings.Contains(last, "7. by hand now: close the work items in Done") {
@@ -372,7 +374,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		wantFail(t, res,
 			"5. pushed v0.1.0",
 			"release.yml ended in failure on v0.1.0",
-			"v0.1.0 is tagged, and the Codex CLI and Grok Build packages are NOT moved to it: their members stay on the release before",
+			"v0.1.0 is tagged, and the Claude Code, Codex CLI and Grok Build packages are NOT moved to it: their members stay on the release before",
 			"make release-pin version=0.1.0 work_item=20",
 		)
 		if got := originTags(t, origin); got != "v0.1.0" {
@@ -393,7 +395,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		r.stubMakeThatPushes()
 		r.stubGh(ciGreen, ciGreen)
 		res := r.run(ciEnv, "0.2.0-rc1")
-		wantPass(t, res, "5. pushed v0.2.0-rc1", "6. v0.2.0-rc1 is a pre-release: the Codex CLI and Grok Build packages stay at the last release")
+		wantPass(t, res, "5. pushed v0.2.0-rc1", "6. v0.2.0-rc1 is a pre-release: the Claude Code, Codex CLI and Grok Build packages stay at the last release")
 		if strings.Contains(res.all(), "6. pointed") || strings.Contains(res.all(), "release-pin:") {
 			t.Fatalf("a pre-release ran the step or said it moved the pin:\n%s", res.all())
 		}
@@ -402,7 +404,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		}
 	})
 
-	t.Run("the dry run names the step and leaves the two files", func(t *testing.T) {
+	t.Run("the dry run names the step and leaves the three files", func(t *testing.T) {
 		t.Parallel()
 		r := newRepo(t)
 		r.pinFiles()
@@ -413,7 +415,7 @@ func TestReleasePrepPointsThePackagesAtTheReleaseAfterItsTag(t *testing.T) {
 		}
 	})
 
-	t.Run("a fixture without the two files has no step 6", func(t *testing.T) {
+	t.Run("a fixture without the three files has no step 6", func(t *testing.T) {
 		t.Parallel()
 		r := newRepo(t)
 		res := r.run([]string{"DRY_RUN=1", "work_item=20"}, "0.1.0")

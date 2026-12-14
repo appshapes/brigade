@@ -33,7 +33,8 @@ var (
 // 5 exec-form hooks whose commands exist, 6 hook subcommands the binary
 // has, 8 the shells the bootstrap parses under, 9 shellcheck, 10 no skill
 // that declares disable-model-invocation, 11 no skill whose description is
-// longer than a loader accepts (work item 306). There is no 7: it was
+// longer than a loader accepts (work item 306), 12 the marketplace file's
+// pin to a release (work item 543). There is no 7: it was
 // retired on 2026-09-08 (a README's wording is not CI's business).
 func (c *checker) claude() {
 	const (
@@ -235,6 +236,11 @@ func (c *checker) claude() {
 	} else {
 		c.skip("no skill's description is over %d characters", DescriptionLimit)
 	}
+	// 12. The marketplace file names the plugin at the commit of a release,
+	// the one the Codex CLI and Grok Build files name (work item 543,
+	// pin.go).
+	c.pin()
+
 	c.say("plugin-check: all checks passed")
 }
 

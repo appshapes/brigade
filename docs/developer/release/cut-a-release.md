@@ -33,10 +33,11 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    documentation gate, commit, push).
 5. **The release commit's CI, then the tag**: it waits for `ci.yml`'s run on the commit step 4 pushed, about as
    long as CI takes, and only over a green one runs `git tag -a v<v> <that commit> && git push origin v<v>`.
-6. **The Codex CLI and Grok Build packages**: `scripts/release-pin.sh <v>` waits until `release.yml` has
-   published the release, writes the tag's commit into `.agents/plugins/marketplace.json` and
-   `.grok-plugin/marketplace.json` (`go run ./cmd/brigade-packages pin <commit>`), and pushes that through the
-   same chain as `<work item>: Point the Codex CLI and Grok Build packages at <v>`
+6. **The Claude Code, Codex CLI and Grok Build packages**: `scripts/release-pin.sh <v>` waits until
+   `release.yml` has published the release, writes the tag's commit into `.claude-plugin/marketplace.json`,
+   `.agents/plugins/marketplace.json` and `.grok-plugin/marketplace.json` (`go run ./cmd/brigade-packages pin
+   <commit>`), and pushes that through the same chain as `<work item>: Point the Claude Code, Codex CLI and Grok
+   Build packages at <v>`
    ([The last step](#the-last-step)). A pre-release moves nothing.
 
 `release.yml` then checks the tag is not already published, asks the CI check again
@@ -58,11 +59,14 @@ the ones that need an answer. `scripts/ci/announce-release.sh plan` shows what i
 
 ## The last step
 
-Codex CLI and Grok Build read their marketplace file from `master`, and each file names its package at one
-commit: the commit of the last published release (work item 424,
-[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md)).
+Claude Code, Codex CLI and Grok Build read their marketplace file from `master`, and each file names its
+package at one commit: the commit of the last published release (work items 424 and 543,
+[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md),
+[ADR 0048](../../decisions/0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)).
 So a push changes nothing for their members, and neither do steps 1 to 5. Step 6's commit is what gives them
 the release, and it comes after the publication because the package's bootstrap downloads the release's binary.
+A Claude Code member gets it at their next update: Claude Code's own, after a session's first message, or
+`/brigade:update`.
 
 The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 `make release-pin version=<v> work_item=<n>`:
@@ -70,19 +74,19 @@ The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 | What it finds | What it does |
 | --- | --- |
 | a version that is not the one `origin/master`'s `plugin/bin/VERSION` pins | refuses: the pin never goes back to an older release |
-| `origin/master` names the tag's commit in both files | says so and ends |
+| `origin/master` names the tag's commit in the three files | says so and ends |
 | the release is a draft, or not there yet | waits for it, 15 minutes at most |
 | `release.yml`'s run on the tag's commit ended in anything but success | stops at once |
 | `gh` cannot ask (logged out, no network) | stops at once, with `gh`'s words |
 | the release is published | writes the commit, then `make push`, unless the tree took another change meanwhile |
-| the two files written and not committed, from a run whose chain failed | commits and pushes them |
+| the three files written and not committed, from a run whose chain failed | commits and pushes them |
 | the commit made and not pushed, because origin refused it | `make pull`, then `git push` |
 
-A stop in it, or a release whose step 6 never ran, leaves the release published and the members of the two
+A stop in it, or a release whose step 6 never ran, leaves the release published and the members of the three
 harnesses on the release before. `make release` ends with a line that says so, the package checks print
 `behind:` and the two versions on every run without failing, the next `make release` prints the same line
 when it starts, and `make release-pin` finishes it. Never write the commit by hand: the package checks refuse a
-commit that is not a release tag's, and two files that name two commits.
+commit that is not a release tag's, and files that name two commits.
 
 The pointer commit is an ordinary commit: `ci.yml` runs on it, it changes no release pin, and nothing in the
 release workflows waits for it. Ask the other sessions to hold their pushes until it is on `master`, as for

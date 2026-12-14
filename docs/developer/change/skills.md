@@ -67,10 +67,11 @@ Claude Code alone. The table is `Harnesses` in `internal/skillgen/skillgen.go`.
 
 ## What a change costs members
 
-A changed copy is a changed package, and it reaches every member with the next release and not before: Grok
-Build and Codex CLI take their package at the commit of the last published release, which the release
-sequence's last step moves (work item 424,
-[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md)).
+A changed copy is a changed package, and it reaches every member with the next release and not before: Claude
+Code, Grok Build and Codex CLI take their package at the commit of the last published release, which the
+release sequence's last step moves (work items 424 and 543,
+[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md),
+[ADR 0048](../../decisions/0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)).
 Codex CLI asks its members to review Brigade's hooks again once for that release, whatever changed in its
 package, and a release's "Who must act" says so. An Antigravity CLI member gets a changed copy when they install
 the newer release by its tag.

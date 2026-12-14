@@ -33,6 +33,13 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Brigade wrote, or a tab kept open across the update, stops reloading until a newer session has written the
   page and the member reloads it once.
   [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
+- **A Claude Code install is the last release, whole** (work item 543, ADR 0048). The marketplace entry names
+  the plugin at the commit of the last published release, as the Codex CLI and Grok Build entries do, and the
+  release's last step moves it with theirs. An install or an update no longer copies `plugin/` from `master` as
+  it stands that day, so a skill that waits for the next release's binary no longer reaches members before that
+  binary. The marketplace members add and every update command stay as they were; an install made before moves
+  to the pin at its next update. Each install and each update check makes one small clone from GitHub over
+  https. [Update in Claude Code](https://github.com/appshapes/brigade/blob/master/docs/team-member/update/claude-code.md).
 
 ### Security
 

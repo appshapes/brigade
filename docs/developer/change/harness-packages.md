@@ -76,9 +76,11 @@ with the rule's message: add the column, or, when it is more than a value, add a
 - A harness that installs from a catalog carries it at the repository root (`.claude-plugin/marketplace.json`,
   `.agents/plugins/marketplace.json`, `.grok-plugin/marketplace.json`, `marketplace.json` for Muse). A harness
   that reads the catalog from the default branch and takes the package's files as they are there would give its
-  members every push: Codex CLI's and Grok Build's catalogs therefore name the package at the commit of the last
-  published release, which the release sequence's last step moves and the package checks hold (work item 424,
-  [ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md)).
+  members every push: Claude Code's, Codex CLI's and Grok Build's catalogs therefore name the package at the
+  commit of the last published release, which the release sequence's last step moves and the package checks hold
+  (work items 424 and 543,
+  [ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md),
+  [ADR 0048](../../decisions/0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)).
   Antigravity CLI has no catalog: a member installs the package folder at a release tag, so it needs no pin
   ([ADR 0039](../../decisions/0039-take-antigravity-cli-in-as-a-harness-that-gets-a-message-at-its-next-model-call.md)).
   A new harness of that kind is pinned the same way, in `internal/packagecheck/pin.go`. When the harness pins a package digest, as Muse

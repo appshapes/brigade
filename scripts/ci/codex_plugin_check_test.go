@@ -18,8 +18,9 @@ import (
 // codexTree lays out the Codex CLI package of card 107 in the throwaway
 // tree: the real codex/brigade/ files (manifest, hooks.json, skills, README),
 // the real bootstrap under both bin/ directories with the pre-release pins,
-// and the repository root's marketplace file with Grok Build's, which names
-// the same commit (work item 424), every executable recorded 100755 as the
+// and the repository root's marketplace file with Grok Build's and Claude
+// Code's, which name the same commit (work items 424 and 543), with the
+// Claude Code plugin's manifest that a pinned release holds, every executable recorded 100755 as the
 // repository records it.
 func (tr *tree) codexTree() {
 	tr.t.Helper()
@@ -39,6 +40,7 @@ func (tr *tree) codexTree() {
 	tr.write("codex/brigade/bin/checksums.txt", "")
 	for _, rel := range []string{
 		"codex/brigade/hooks/hooks.json", "codex/brigade/README.md", ".agents/plugins/marketplace.json", ".grok-plugin/marketplace.json",
+		".claude-plugin/marketplace.json", "plugin/.claude-plugin/plugin.json",
 		"codex/brigade/skills/team-messaging/SKILL.md", "codex/brigade/skills/sessions/SKILL.md",
 		"codex/brigade/skills/setup/SKILL.md", "codex/brigade/skills/join/SKILL.md", "codex/brigade/skills/update/SKILL.md",
 		"codex/brigade/skills/email/SKILL.md", "codex/brigade/skills/slack/SKILL.md", "codex/brigade/skills/quiet/SKILL.md", "codex/brigade/skills/subscribe/SKILL.md",
@@ -52,7 +54,7 @@ func (tr *tree) codexTree() {
 		tr.t.Fatalf("reading the manifest: %v", err)
 	}
 	tr.write("codex/brigade/.codex-plugin/plugin.json", replaceVersion(string(manifest), "0.0.0"))
-	tr.git("add", "plugin", "codex", ".agents", ".grok-plugin")
+	tr.git("add", "plugin", "codex", ".agents", ".grok-plugin", ".claude-plugin")
 	for _, exe := range []string{"plugin/bin/brigade", "codex/brigade/bin/brigade"} {
 		tr.git("update-index", "--add", "--chmod=+x", exe)
 		//nolint:gosec // G302: the fixtures must be executable for the check's own -x assertion
@@ -77,7 +79,7 @@ func TestCodexPluginCheck(t *testing.T) {
 		root := testutil.RepoRoot(t)
 		r := runPackageCheck(t, "codex", root, baseEnv(t, t.TempDir()))
 		// The pin's line has three forms, by where a release stands (packages_pin_test.go): what they share.
-		wantPass(t, r, "all checks passed", "exact command form", "the Codex CLI and Grok Build packages are ")
+		wantPass(t, r, "all checks passed", "exact command form", "the Claude Code, Codex CLI and Grok Build packages are ")
 	})
 
 	t.Run("the pre-release fixture passes", func(t *testing.T) {

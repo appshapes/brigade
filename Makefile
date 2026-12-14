@@ -473,7 +473,7 @@ advisor-lints: ## Security Advisor lint mirrors, run with the psql inside the lo
 # cmd/brigade-packages for the harness's id in docs/harnesses.json. They were four shell scripts under scripts/ci/.
 # `go run ./cmd/brigade-packages check` with no id holds every package the registry lists.
 .PHONY: plugin-check
-plugin-check: ## Static checks of plugin/: exec-form hooks, no .mcp.json, VERSION == plugin.json, shellcheck, no secrets (CI)
+plugin-check: ## Static checks of plugin/: exec-form hooks, no .mcp.json, VERSION == plugin.json, shellcheck, no secrets, the marketplace file's pin to a release (CI)
 	go run ./cmd/brigade-packages check claude-code
 	scripts/ci/no-secrets.sh
 
@@ -612,7 +612,7 @@ release: ## Pin the plugin to $(version), commit through the push chain as `$(wo
 	release_over_ci='$(release_over_ci)' work_item='$(work_item)' card='$(card)' scripts/release-prep.sh $(version) $(branch)
 
 .PHONY: release-pin
-release-pin: ## Point the Codex CLI and Grok Build packages at the published release v$(version) with one commit through the push chain: the last step of `make release`, run by itself after a release that stopped before it (usage: make release-pin version=0.60.0 work_item=<n>; work item 424)
+release-pin: ## Point the Claude Code, Codex CLI and Grok Build packages at the published release v$(version) with one commit through the push chain: the last step of `make release`, run by itself after a release that stopped before it (usage: make release-pin version=0.60.0 work_item=<n>; work items 424 and 543)
 	@test -n "$(version)" && test -n "$(work_item)" || { echo "usage: make release-pin version=X.Y.Z work_item=<n>"; exit 1; }
 	work_item='$(work_item)' scripts/release-pin.sh $(version)
 

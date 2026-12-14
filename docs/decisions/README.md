@@ -55,6 +55,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0045. Section 2 of the security page speaks for every backend, with each one's own retention](0045-section-2-of-the-security-page-speaks-for-every-backend.md)
 - [0046. A release closes the Done work items it carries](0046-a-release-closes-the-done-work-items-it-carries.md)
 - [0047. Write the board's page again at the heartbeat, and let it reload itself](0047-write-the-boards-page-again-at-the-heartbeat-and-let-it-reload-itself.md)
+- [0048. Pin the Claude Code plugin to the last release in its marketplace file](0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)
 
 ## Record a decision
 
