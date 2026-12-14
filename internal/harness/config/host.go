@@ -184,7 +184,7 @@ type hostRow struct {
 	argvDecides bool
 	// processName: the kernel names a process of this host is known by,
 	// where they are measured or pinned, nil where they are not (Muse
-	// Code and Antigravity CLI, work item 539, ADR 0053). A command whose
+	// Code, work item 539, ADR 0053). A command whose
 	// nearest host ancestor carries one of them, and is no registered
 	// session's process, belongs to that host's session, which is not
 	// registered: a name never tells which session, only that one is
@@ -270,6 +270,7 @@ var hosts = []struct {
 		dialect:        DialectInjectSteps,
 		hookNamed:      true,
 		stop:           true,
+		processName:    antigravityProcessName,
 	}},
 	{HostGrok, hostRow{
 		name:            "Grok Build",
@@ -425,6 +426,13 @@ func (h Host) KnownProcess(command string) bool {
 // Linux and Windows are not measured; a name they give otherwise is not
 // recognised, which leaves such a command as it was before ADR 0053.
 func codexProcessName(command string) bool { return command == "codex" }
+
+// antigravityProcessName: Antigravity CLI 1.5.30 runs as `agy`, the
+// direct parent of its run_command shell and its map's host_process_pid,
+// on macOS arm64 under Rosetta. Reported by a teammate's Antigravity
+// session from its own machine on 2026-12-14 (work item 539), not yet
+// measured on another; a name only ever leads to "not registered".
+func antigravityProcessName(command string) bool { return command == "agy" }
 
 // grokProcessName: the names procutil pins for Grok Build's TUI, the
 // parent of its hooks (work items 131 and 377).

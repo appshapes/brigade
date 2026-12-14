@@ -62,10 +62,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **A command run inside a nested session acts for that session** (work item 539, ADR 0053). A `brigade` command
   run by the model of a Codex CLI session started from a Claude Code session acted as the Claude Code session: it
   sent under its name and read its inbox. A command that carries two harnesses' session markers now belongs to
-  the session whose harness process it runs under. Inside a Codex CLI or Grok Build session that is not
-  registered with Brigade, such a command is refused as not registered, rather than acting as the outer session.
-  Where neither can be told, it is refused with a message that says so. `brigade help` and `brigade version`
-  always run.
+  the session whose harness process it runs under. Inside a Codex CLI, Grok Build or Antigravity CLI session
+  that is not registered with Brigade, such a command is refused as not registered, rather than acting as the
+  outer session. Where neither can be told, it is refused with a message that says so. `brigade help` and
+  `brigade version` always run.
 - **A Codex CLI session started inside another harness's session is its own** (work item 539, ADR 0051). A Codex
   CLI started from a command of a Claude Code session took that Claude Code session's place: it rewrote the
   session's record, so the roster-line reminder and the end-of-turn ask stopped there, and it never joined as

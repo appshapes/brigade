@@ -316,23 +316,33 @@ func TestANameCountsOnlyForAPresentMarker(t *testing.T) {
 	}
 }
 
+// TestAnUnregisteredAntigravityInsideClaudeCodeIsNotClaudeCodes:
+// Antigravity CLI refuses to register beside another host's marker (ruling
+// H-c); its `agy` process, reported as its shell's parent, tells that a
+// session of it is there.
+func TestAnUnregisteredAntigravityInsideClaudeCodeIsNotClaudeCodes(t *testing.T) {
+	t.Parallel()
+	environ := []string{"HOME=" + t.TempDir(), "CLAUDE_PID=17840", "ANTIGRAVITY_CONVERSATION_ID=" + codexID}
+	_, err := config.CommandEnviron(environ, 500,
+		tree{500: 900, 900: 17840, 17840: 1}.processOf(names{900: "agy", 17840: "claude"}))
+	refusedFor(t, err, config.ReasonNotRegistered, "Antigravity CLI")
+}
+
 // TestTheGapOfAHostWhoseNamesAreNotMeasured pins the gap ADR 0053 leaves
-// open: Muse Code's and Antigravity CLI's kernel names are not measured,
-// so an unregistered session of either inside Claude Code is not seen, and
-// its model's commands act as the Claude Code session, as they did before
-// the ADR. Measuring a name and adding it to the host table closes it for
-// that host, and turns this test's expectation around.
+// open for Muse Code: its kernel names are not measured, so an
+// unregistered Muse session inside Claude Code is not seen, and its
+// model's commands act as the Claude Code session, as they did before the
+// ADR. Measuring its name and adding it to the host table closes it, and
+// turns this test's expectation around.
 func TestTheGapOfAHostWhoseNamesAreNotMeasured(t *testing.T) {
 	t.Parallel()
-	for _, marker := range []string{"MUSE_SESSION_ID=" + museID, "ANTIGRAVITY_CONVERSATION_ID=" + codexID} {
-		environ := []string{"HOME=" + t.TempDir(), "CLAUDE_PID=17840", marker}
-		got, err := config.CommandEnviron(environ, 500,
-			tree{500: 499, 499: 900, 900: 17840, 17840: 1}.processOf(names{900: "muse", 17840: "claude"}))
-		if err != nil {
-			t.Fatalf("%s: %v", marker, err)
-		}
-		if host := config.HostOf(got); host != config.HostClaude {
-			t.Fatalf("%s: the command is %q's, want Claude Code's (the gap)", marker, host)
-		}
+	environ := []string{"HOME=" + t.TempDir(), "CLAUDE_PID=17840", "MUSE_SESSION_ID=" + museID}
+	got, err := config.CommandEnviron(environ, 500,
+		tree{500: 499, 499: 900, 900: 17840, 17840: 1}.processOf(names{900: "muse", 17840: "claude"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if host := config.HostOf(got); host != config.HostClaude {
+		t.Fatalf("the command is %q's, want Claude Code's (the gap)", host)
 	}
 }
