@@ -36,7 +36,7 @@ Details: [Decisions](../../decisions/README.md).
 ## Use the repository's agents
 
 1. Open a pull request from a branch of the repository, titled `<work item>: <Imperative summary>`: the reviewer agent reviews it, and its request for changes starts the fixer on the branch.
-2. Label it `auto-merge` to have it merged once the reviewer approved its head and the required checks are green.
+2. Label it `auto-merge` to have it merged at the commit the reviewer approved, once the required checks are green on that commit.
 3. `gh workflow run update-documentation.yml` (or `update-dependencies.yml`, `review-repository.yml`) starts a scheduled job by hand: one run writes, reviews and opens the pull request.
 
 Details: [Use the repository's agents](repository-agents.md).
