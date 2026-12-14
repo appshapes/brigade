@@ -330,12 +330,22 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 	}
 
 	// --- 4. two machines take one number, and the next command puts it right ----
-	clash := time.Now()
+	// The two machines are kept apart while each adds, so that neither can
+	// carry the other's add across first, however long the two commands
+	// take (work item 448: this held the adds under 5 s apart, a bound on
+	// this machine's speed).
+	pauseDevice(t, homes["alice"], devB, true)
+	pauseDevice(t, homes["bob"], devA, true)
+	testutil.Eventually(t, waitLong, pollSync, func() bool {
+		_, ca := connected(alice, devB)
+		_, cb := connected(bob, devA)
+		return !ca && !cb
+	})
 	a2 := board(alice, "Alice's second\n", "add")
 	b2 := board(bob, "Bob's second\n", "add")
-	if gap := time.Since(clash); gap >= 5*time.Second {
-		t.Fatalf("the two adds were %s apart: the engine may have carried the first across", gap)
-	}
+	pauseDevice(t, homes["alice"], devB, false)
+	pauseDevice(t, homes["bob"], devA, false)
+	joined := time.Now()
 	if a2.Item.Number != 2 || b2.Item.Number != 2 {
 		t.Fatalf("the two adds took %d and %d, want 2 and 2: each machine had only its own", a2.Item.Number, b2.Item.Number)
 	}
@@ -365,7 +375,7 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 		}
 		return title(settled[0], 2) == title(settled[1], 2) && title(settled[0], 3) == title(settled[1], 3)
 	})
-	t.Logf("two work items numbered 2 on two machines were 2 and 3 on both %s after the adds: %+v", time.Since(clash).Round(time.Millisecond), settled[0].Items)
+	t.Logf("two work items numbered 2 on two machines were 2 and 3 on both %s after the machines were joined again: %+v", time.Since(joined).Round(time.Millisecond), settled[0].Items)
 	// The one renumbered says so in its history, on both machines.
 	for name, s := range map[string]session{"alice": alice, "bob": bob} {
 		var item *boardItem

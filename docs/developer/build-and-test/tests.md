@@ -14,6 +14,11 @@ test-db` runs the pgTAP tests in
 `supabase/tests`; `make advisor-lints` mirrors Supabase's Security Advisor lints with the database container's
 `psql`.
 
+A local stack left running for more than three days has no partition of `realtime.messages` for today, because
+Realtime makes them from yesterday to three days ahead when it starts (what its janitor does later on a local stack
+is not established), and Realtime then refuses every private channel's join. So the adapter's live tests restart
+Realtime once for it before the first test, where `BRIGADE_TEST_DOCKER=1` gives them docker (work item 448).
+
 ## The real Syncthing
 
 The Syncthing adapter's tests use a fake REST server and a fake `syncthing` script launched as `/bin/sh <script>`.

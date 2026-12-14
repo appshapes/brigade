@@ -774,11 +774,31 @@ func reachOnLoopback(t *testing.T, home, device, otherHome string) {
 		}
 		return strings.TrimSpace(string(raw))
 	}
-	body, err := json.Marshal(map[string]any{"addresses": []string{"tcp://127.0.0.1:" + read(filepath.Join(otherHome, "listen-port"))}})
+	patchDevice(t, home, device, map[string]any{"addresses": []string{"tcp://127.0.0.1:" + read(filepath.Join(otherHome, "listen-port"))}})
+}
+
+// pauseDevice pauses or resumes the connection of the instance at home to
+// device, by Syncthing's own API: while it is paused, nothing that either
+// machine writes reaches the other. The bundled adapter never posts a
+// device it holds again, so the pause stays until the test lifts it.
+func pauseDevice(t *testing.T, home, device string, paused bool) {
+	t.Helper()
+	patchDevice(t, home, device, map[string]any{"paused": paused})
+}
+
+// patchDevice PATCHes members of a device's configuration in the instance
+// at home, leaving its other members as they are.
+func patchDevice(t *testing.T, home, device string, members map[string]any) {
+	t.Helper()
+	port, err := os.ReadFile(filepath.Join(home, "port")) //nolint:gosec // G304: the instance's own file under the test's tree
 	if err != nil {
 		t.Fatal(err)
 	}
-	url := "http://127.0.0.1:" + read(filepath.Join(home, "port")) + "/rest/config/devices/" + device
+	body, err := json.Marshal(members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://127.0.0.1:" + strings.TrimSpace(string(port)) + "/rest/config/devices/" + device
 	ctx, cancel := context.WithTimeout(t.Context(), waitLong)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPatch, url, bytes.NewReader(body))
@@ -790,11 +810,11 @@ func reachOnLoopback(t *testing.T, home, device, otherHome string) {
 	client := &http.Client{Transport: &http.Transport{Proxy: nil}}
 	resp, err := client.Do(req)
 	if err != nil {
-		t.Fatalf("set a device's address: %v", err)
+		t.Fatalf("patch a device: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("set a device's address: HTTP %d", resp.StatusCode)
+		t.Fatalf("patch a device: HTTP %d", resp.StatusCode)
 	}
 }
 

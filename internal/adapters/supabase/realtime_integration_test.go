@@ -190,7 +190,7 @@ func TestIntegrationRealtimeClientBroadcastIsDropped(t *testing.T) {
 
 	// Control: the database's own broadcast still reaches this socket.
 	sendLive(t, a, `{"sender_session_id":"`+sa+`","recipient_session_id":"`+sb+`","body":"the database may broadcast"}`)
-	if got := s.broadcasts(topic, 10*time.Second); got == 0 {
+	if _, got := awaitFrame(s.frames, hangCatcher, func(f phxFrame) bool { return hintFor(f, topic) }); got != frameFound {
 		t.Fatalf("no broadcast after a real send: the socket was not listening, so the drop above proves nothing")
 	}
 }
