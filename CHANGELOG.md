@@ -59,6 +59,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `add --tag` does, and so does a carry from another board. A tag already stored with a comma reads as the tags it
   names, in `show`, in `list --tag` and on the board's page, with nothing for anyone to do. A teammate whose
   Brigade is older still sees that tag as one until they update; the board itself is the same on every machine.
+- **A Codex CLI session started inside another harness's session is its own** (work item 539, ADR 0051). A Codex
+  CLI started from a command of a Claude Code session took that Claude Code session's place: it rewrote the
+  session's record, so the roster-line reminder and the end-of-turn ask stopped there, and it never joined as
+  itself. A Codex CLI started from Grok Build's terminal tool joined no team. Each now joins as itself, and the
+  session it was started from is left as it was. A Grok Build or Antigravity CLI session started inside another's
+  still has no Brigade and says so once, as before.
 
 ## [0.64.0] — 2026-12-13
 

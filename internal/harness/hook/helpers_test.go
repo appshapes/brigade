@@ -857,11 +857,15 @@ func (f *fixture) runFollow(spec SpawnSpec) {
 }
 
 // hookArgs is the hook's argv for this fixture's host: the subcommand
-// alone, or — as the Codex package's hooks.json writes it (card 107) — with
-// the host and the package root.
+// alone on Claude Code; with the host and the package root as the Codex
+// package's hooks.json writes it (card 107); with the host as the Muse
+// package's wrappers write it (work item 539).
 func (f *fixture) hookArgs(sub string) []string {
-	if f.codex() {
+	switch {
+	case f.codex():
 		return []string{sub, "--host", "codex", "--plugin-root", f.dirs.PluginRoot}
+	case f.muse():
+		return []string{sub, "--host", "muse"}
 	}
 	return []string{sub}
 }

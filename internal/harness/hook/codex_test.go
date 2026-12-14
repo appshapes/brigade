@@ -3,7 +3,6 @@
 package hook
 
 import (
-	"bytes"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -394,28 +392,6 @@ func TestCodexOptionsFileReachesTheHook(t *testing.T) {
 	}
 	if m := f.mustMap(); m.Inbound != "hold" {
 		t.Fatalf("the options file did not reach the hook: inbound %q (stdout %q)", m.Inbound, out)
-	}
-}
-
-// TestCodexFlagNeverRelabelsAClaudeSession: with CLAUDE_PID in the
-// environment the `--host codex` flag changes nothing — CLAUDE_PID wins in
-// HostOf, the session registers as Claude Code, and no pointer is written.
-func TestCodexFlagNeverRelabelsAClaudeSession(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	f.spawner.watcherPID = testutil.NewSleeper(t)
-	f.writeScript()
-	var out, errOut bytes.Buffer
-	args := []string{SubSessionStart, "--host", "codex", "--plugin-root", f.dirs.PluginRoot}
-	exit := Run(args, cli.Streams{In: strings.NewReader(f.startDoc("startup")), Out: &out, Err: &errOut}, f.env(), f.deps)
-	if exit != 0 {
-		t.Fatalf("exit %d: %s", exit, errOut.String())
-	}
-	if m := f.mustMap(); m.Harness != "" {
-		t.Fatalf("a Claude session registered as %q", m.Harness)
-	}
-	if _, err := f.store().ReadByHost(string(config.HostCodex), f.nativeID); err == nil {
-		t.Fatal("a Claude session wrote a Codex pointer")
 	}
 }
 

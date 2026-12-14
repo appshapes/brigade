@@ -1170,8 +1170,10 @@ Claude Code one, with these differences in what stands between a teammate's mess
   variable at all, so the package's `hooks.json` passes `--host codex` and the hook adopts the document's
   `session_id`. Brigade keys the session's map by a number derived from the thread id (every Codex session on a
   machine shares one daemon, so a pid would not do), keeps the hook's parent beside it for liveness, and points
-  the UUID at the key. It is as strong as `CLAUDE_PID` and no stronger. `/new` opens a new thread, which is a new
-  Brigade session; the old thread's session stands until Codex ends that thread.
+  the UUID at the key. It is as strong as `CLAUDE_PID` and no stronger. A hook of this package names its host on
+  argv; inside another harness's session it is this host's session, and the other's marker is ignored for it.
+  `/new` opens a new thread, which is a new Brigade session; the old thread's session stands until Codex ends
+  that thread.
 - **The hooks see no Claude settings.** The native-settings scan, the `crossSessionInbound` parity rule and the one
   write Brigade makes under `~/.claude` (section 6) do not run for a Codex session; the inbound option
   (`team_inbound` in `codex-options.json`) is the one knob, accept by default.

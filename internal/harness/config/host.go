@@ -170,9 +170,17 @@ type hostRow struct {
 	delivery DeliveryKind
 	// dialect is what the host's hook is handed and may print.
 	dialect DialectKind
-	// hookNamed: the host's hooks name it on their argv (`--host`),
-	// because they carry no marker the environment could be told by.
+	// hookNamed: the host's hooks name it on their argv (`--host`):
+	// because they carry no marker the environment could be told by, or
+	// because the argv decides whose hook it is (argvDecides).
 	hookNamed bool
+	// argvDecides: a hook whose argv names this host is this host's
+	// whatever other host's marker the environment carries; the other
+	// markers are dropped before anything resolves (Rjae's ruling of
+	// 2026-12-14, work item 539, H-c): Codex CLI and Muse Code, whose own
+	// marker claims nothing beyond CLAUDE_PID. Grok Build and Antigravity
+	// CLI refuse beside another marker instead, as part of their proof.
+	argvDecides bool
 	// rename: the host can be told a session's name from inside it.
 	rename bool
 	// stop: the host runs a Stop hook, so the prompt hook need not carry
@@ -215,6 +223,8 @@ var hosts = []struct {
 		history:       HistoryDatedStore,
 		delivery:      DeliverFollowedSink,
 		dialect:       DialectMonitor,
+		hookNamed:     true,
+		argvDecides:   true,
 	}},
 	{HostCodex, hostRow{
 		name:           "Codex CLI",
@@ -230,6 +240,7 @@ var hosts = []struct {
 		delivery:       DeliverQueue,
 		dialect:        DialectThread,
 		hookNamed:      true,
+		argvDecides:    true,
 	}},
 	{HostAntigravity, hostRow{
 		name:           "Antigravity CLI",
@@ -377,9 +388,45 @@ func (h Host) Dialect() DialectKind { return h.row().dialect }
 
 // NamedByHook reports whether the host's hooks name it on their argv
 // (`brigade hook <event> --host <name>`): Codex CLI and Grok Build, whose
-// hooks are given no marker of their own, and Antigravity CLI, whose hooks
-// must not take another host's marker that agy inherited.
+// hooks are given no marker of their own, Antigravity CLI, whose hooks
+// must not take another host's marker that agy inherited, and Muse Code,
+// whose hooks are its own beside another's marker (work item 539).
 func (h Host) NamedByHook() bool { return h.row().hookNamed }
+
+// ArgvDecides reports whether a hook whose argv names the host is the
+// host's whatever other host's marker the environment carries (work item
+// 539): Codex CLI and Muse Code. Such a hook resolves nothing from the
+// other markers: WithoutOtherMarkers drops them first.
+func (h Host) ArgvDecides() bool { return h.row().argvDecides }
+
+// WithoutOtherMarkers is environ with the marker of every host but h
+// taken out, for a hook whose argv names h where h's argv decides: a Codex
+// CLI or Muse Code session started from another harness's session
+// inherits that harness's marker, and its hook must neither speak that
+// harness's protocol nor take that harness's session (work item 539).
+// environ itself is not changed.
+func WithoutOtherMarkers(h Host, environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		if markerOfAnotherHost(h, kv) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// markerOfAnotherHost reports whether the one entry kv sets the marker of
+// a host other than h, by the name rule Getenv keeps (case-blind on
+// Windows).
+func markerOfAnotherHost(h Host, kv string) bool {
+	for i := range hosts {
+		if hosts[i].host != h && adapterkit.Getenv([]string{kv}, hosts[i].row.marker) != "" {
+			return true
+		}
+	}
+	return false
+}
 
 // BindsReceiver reports whether a session of the host has a receiver its
 // map must bind: one incarnation of one process, which the hook claims at
@@ -455,6 +502,9 @@ func (h Host) NamedInWhoami() bool { return !h.row().unnamed }
 // Antigravity CLI is refused the same way (work item 532): an agy started
 // from another host's shell inherits that host's marker, and its hook,
 // which names --host antigravity, must not take that host's session.
+// A hook of Codex CLI or Muse Code never reaches this order with another
+// host's marker: its argv decides, and the other markers are dropped
+// first (WithoutOtherMarkers, work item 539).
 // The order is the table's.
 func HostOf(environ []string) Host {
 	for i := range hosts {
