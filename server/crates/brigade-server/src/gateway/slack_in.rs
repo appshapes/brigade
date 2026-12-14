@@ -62,6 +62,26 @@ fn new_trigger() -> String {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread began to read a body: the tests hold that an unsigned one is never read,
+    /// by this count and not by how long its refusal took (work item 451).
+    static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts one reading of a body, in the tests; it is nothing in the server.
+#[inline]
+fn reading() {
+    #[cfg(test)]
+    READ.with(|count| count.set(count.get() + 1));
+}
+
+/// A body read as JSON: the one way this endpoint reads a body that is not yet known to be Slack's.
+fn parsed(raw: &str) -> Option<serde_json::Value> {
+    reading();
+    serde_json::from_str(raw).ok()
+}
+
 /// The challenge of Slack's check of the request URL, when a small body is one. It is read with a parser
 /// that takes time in proportion to what it reads, and nothing else is ever read of a body that is not
 /// signed.
@@ -69,7 +89,7 @@ fn handshake(content_type: &str, raw: &str) -> Option<String> {
     if raw.len() > HANDSHAKE_BYTES || !content_type.contains("application/json") {
         return None;
     }
-    let request: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let request = parsed(raw)?;
     if request.get("type")?.as_str()? != "url_verification" {
         return None;
     }
@@ -108,6 +128,7 @@ pub async fn answer(gateways: &Gateways, slack: &SlackSide, received: &Received,
     // 4. The bot's own user id, from auth.test; any failure is "not known".
     let bot = slack.bot_user(gateways).await;
     // 5. What the request is.
+    reading();
     let message = match ns::parse_request(&content_type, raw, bot.as_deref(), new_trigger) {
         ParsedRequest::UrlVerification { challenge } => return ns::answer_challenge(&challenge),
         ParsedRequest::Ignore { reason } => return ns::answer_ignored(&reason),
@@ -335,7 +356,6 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
 
     use brigade_gateway::slack::sign_slack;
     use serde_json::{Value, json};
@@ -1155,16 +1175,19 @@ mod tests {
         flood.push_str("\"type\":\"url_verification\",\"challenge\":\"c\"}");
         let mut forged = signed("application/json", &flood);
         forged.headers[2].1 = sign_slack("another-apps-secret", &forged.headers[1].1, &flood).unwrap();
-        let began = Instant::now();
+        // Not read is counted, and not timed (work item 451): neither request began a reading of its body.
+        // It ends as Slack's check of the request URL does, so a gateway that read it whole and still
+        // looked at nothing else would answer the challenge.
+        READ.with(|count| count.set(0));
         assert_eq!(
             asked(&world, &unsigned("application/json", &flood)).await,
             refused
         );
         assert_eq!(asked(&world, &forged).await, refused);
-        assert!(
-            began.elapsed() < Duration::from_millis(500),
-            "{:?}",
-            began.elapsed()
+        assert_eq!(
+            READ.with(std::cell::Cell::get),
+            0,
+            "an unsigned megabyte was read"
         );
 
         // A handshake is a few hundred bytes. One that is longer than a handshake is, or that does not

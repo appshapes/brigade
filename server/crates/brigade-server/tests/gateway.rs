@@ -669,7 +669,11 @@ fn a_person_on_slack_reaches_a_session_and_its_answer_lands_in_their_thread() {
     );
     assert!(world.inbox(0).is_empty());
     // A megabyte of names, each once, which a parser that is careless with them takes seconds over, is
-    // not read at all before it is known to be Slack's: unsigned, it is refused in no time.
+    // not read at all before it is known to be Slack's: unsigned, it is refused, through the whole server.
+    // That none of it is read is counted where a count can be kept, in slack_in.rs's
+    // `nothing_of_an_unsigned_request_is_read_but_a_handshake_small_enough_to_be_one`, and not timed here
+    // (work item 451). It ends as Slack's check of the request URL does, so a gateway that took it for one
+    // would answer its challenge.
     let mut flood = String::from("{");
     for name in 0.. {
         if flood.len() > (1 << 20) - 64 {
@@ -677,11 +681,9 @@ fn a_person_on_slack_reaches_a_session_and_its_answer_lands_in_their_thread() {
         }
         flood.push_str(&format!("\"{name}\":0,"));
     }
-    flood.push_str("\"type\":\"event_callback\"}");
-    let began = Instant::now();
+    flood.push_str("\"type\":\"url_verification\",\"challenge\":\"read\"}");
     assert!(flood.len() > 1_000_000 && flood.len() <= 1 << 20);
     assert_eq!(world.post("/gateway/slack", &flood, &[]).0, 401);
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
 
     // The same message, signed, reaches the session its first line names.
     let (status, carried) = world.slack_event("Ev0001", &hello);
@@ -945,8 +947,9 @@ fn more_requests_than_the_gateways_answer_at_once_are_told_to_come_again() {
             .collect();
         // Every place is taken once each of them waits for Slack.
         asked(&world.slack, "GET /api/users.info", AT_ONCE);
-        // One more is answered at once, with a fixed text and a status that Slack takes for "again".
-        let began = Instant::now();
+        // One more is answered at once, with a fixed text and a status that Slack takes for "again". At
+        // once is the order: the sixty-four still hold every place, and are let go only below, so a gateway
+        // that waited for a place would answer this one 200, after Slack's minute (work item 451).
         assert_eq!(
             world.slack_event("Ev9999", &message(99)),
             (
@@ -954,7 +957,6 @@ fn more_requests_than_the_gateways_answer_at_once_are_told_to_come_again() {
                 json!({"error": "the gateways are busy; deliver the request again"})
             )
         );
-        assert!(began.elapsed() < Duration::from_secs(5));
         // What the contract serves is none of the gateways' business, and is served.
         let (status, _) = world.server.post(None, "/v1/info", &json!({}));
         assert_eq!(status, 200);
@@ -1002,9 +1004,9 @@ fn mail_reaches_a_session_through_postmark_and_a_session_reaches_a_person() {
     let announced = format!(
         "POST /gateway/mail/postmark HTTP/1.1\r\nHost: {authority}\r\nContent-Type: application/json\r\nContent-Length: 8388608\r\n\r\n"
     );
-    let asked_at = Instant::now();
+    // A server that waited for the body would answer 408 at its read timeout, and not this refusal: the
+    // answer is what says the body was not waited for (work item 451).
     assert_eq!(world.raw(announced.as_bytes()), refused);
-    assert!(asked_at.elapsed() < Duration::from_secs(10));
     // The four refusals are one line of the server's: a stranger cannot fill them.
     let said = world.said();
     assert_eq!(

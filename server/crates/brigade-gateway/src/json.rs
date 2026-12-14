@@ -28,6 +28,20 @@ use crate::js;
 /// object a provider sends is smaller, and needs no table.
 const LOOKED_THROUGH: usize = 16;
 
+#[cfg(test)]
+thread_local! {
+    /// How many names this thread has compared while looking through an object's members: the step that
+    /// would grow with the square of an object's length if the table were not made (work item 451).
+    static COMPARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts one comparison of names, in the tests; it is nothing in the server.
+#[inline]
+fn compared() {
+    #[cfg(test)]
+    COMPARED.with(|count| count.set(count.get() + 1));
+}
+
 /// One JSON value.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Json {
@@ -186,7 +200,10 @@ impl<'de> Deserialize<'de> for Json {
                     let value = map.next_value()?;
                     let seen = match &places {
                         Some(places) => places.get(&name).copied(),
-                        None => members.iter().position(|(key, _)| *key == name),
+                        None => members.iter().position(|(key, _)| {
+                            compared();
+                            *key == name
+                        }),
                     };
                     match seen {
                         // A name that comes again keeps its first place and takes the later value.
@@ -218,7 +235,7 @@ impl<'de> Deserialize<'de> for Json {
 
 #[cfg(test)]
 mod tests {
-    use super::{Json, filled, text_of};
+    use super::{COMPARED, Json, LOOKED_THROUGH, filled, text_of};
 
     #[test]
     fn an_object_keeps_the_documents_order_and_the_last_value_of_a_repeated_name() {
@@ -232,13 +249,26 @@ mod tests {
         );
     }
 
+    /// Parses raw and says how many names were compared on the way. Work, counted, and not time: a parser
+    /// that looks through every member for each new name compares about n²/2 names over n members, where
+    /// one with the table compares none past LOOKED_THROUGH, so at most LOOKED_THROUGH for each member read.
+    fn parsed_counting(raw: &str, members_read: usize) -> Json {
+        COMPARED.with(|count| count.set(0));
+        let document = Json::parse(raw).unwrap();
+        let compared = COMPARED.with(std::cell::Cell::get);
+        assert!(
+            compared <= LOOKED_THROUGH * members_read,
+            "{compared} names compared over {members_read} members: the look-through grows with the object"
+        );
+        document
+    }
+
     #[test]
-    fn an_object_of_very_many_members_is_read_in_time_that_grows_with_its_length() {
+    fn an_object_of_very_many_members_is_read_in_work_that_grows_with_its_length() {
         // Two hundred thousand names, each once: what a parser that looks through the members it has for
         // every new one takes minutes over.
         let distinct: Vec<String> = (0..200_000).map(|at| format!("\"{at}\":{at}")).collect();
-        let began = std::time::Instant::now();
-        let document = Json::parse(&format!("{{{}}}", distinct.join(","))).unwrap();
+        let document = parsed_counting(&format!("{{{}}}", distinct.join(",")), 200_000);
         let members = document.entries();
         assert_eq!(members.len(), 200_000);
         assert_eq!(members[0], ("0".to_owned(), Json::Number(0.0)));
@@ -251,7 +281,7 @@ mod tests {
         let repeated: Vec<String> = (0..200_000)
             .map(|at| format!("\"n{}\":{at}", at % 1000))
             .collect();
-        let document = Json::parse(&format!("{{{}}}", repeated.join(","))).unwrap();
+        let document = parsed_counting(&format!("{{{}}}", repeated.join(",")), 200_000);
         let members = document.entries();
         assert_eq!(members.len(), 1000);
         for (at, (name, value)) in members.iter().enumerate() {
@@ -260,13 +290,8 @@ mod tests {
         }
         // One name alone, two hundred thousand times, is one member with the last value.
         let one = vec!["\"same\":1"; 199_999].join(",");
-        let document = Json::parse(&format!("{{{one},\"same\":2}}")).unwrap();
+        let document = parsed_counting(&format!("{{{one},\"same\":2}}"), 200_000);
         assert_eq!(document.entries(), [("same".to_owned(), Json::Number(2.0))]);
-        assert!(
-            began.elapsed() < std::time::Duration::from_secs(5),
-            "{:?}",
-            began.elapsed()
-        );
     }
 
     #[test]
