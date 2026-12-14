@@ -11,6 +11,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+## [0.65.0] — 2026-12-14
+
+**Who must act**
+
 - **Team Member:** a member who has made the board's page with `brigade work-item page`, in any harness:
   nothing to do. After the update, the sessions on that machine write the page again when the board changes,
   and an open tab of it reloads itself. To stop it, delete the page; see "The board's page keeps up by itself"
