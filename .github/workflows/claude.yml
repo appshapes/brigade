@@ -131,7 +131,7 @@ jobs:
     # accessible by integration" (run 49207296272), its comments went through, and its push (run
     # 49212498064) raised `ci` and `review pr`, held and then approved by the job below, as on #130.
     # The same exchange honoured
-    # the reviewer's `contents: read` (that run: a push refused for the permission). That reach is set by
+    # the reviewer's `contents: read` (run 45476572377: a push refused for the permission). That reach is set by
     # Anthropic's exchange and not by the block below. Not measured: whether it could write a workflow file;
     # the denies of the agent's settings are what keep it from one.
     #
