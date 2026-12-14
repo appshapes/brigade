@@ -1127,7 +1127,8 @@ Claude Code one, with these differences in what stands between a teammate's mess
 - **Identity.** `MUSE_SESSION_ID` is a UUID Muse sets in hooks, in the shell tool and in monitors; Brigade keys
   the session's map by the hook's parent pid and points the UUID at it. It is as strong as `CLAUDE_PID` and no
   stronger — an environment variable a model can unset or set — and section 4's rule holds unchanged: the
-  marker is parity with the host, the host's approval policy is the gate.
+  marker is parity with the host, the host's approval policy is the gate. A hook of this package names its host
+  on argv; inside another harness's session it is this host's session, and the other's marker is ignored for it.
 - **The hooks see no Claude settings.** The native-settings scan, the `crossSessionInbound` parity rule and the
   one write Brigade makes under `~/.claude` (section 6) do not run for a Muse session; the inbound option
   (`team_inbound` in `muse-options.json`) is the one knob, accept by default.

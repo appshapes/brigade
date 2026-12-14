@@ -20,7 +20,7 @@ var (
 	museForeignRE    = re(`"(args|userConfig|mcpServers|channels)"_:`)
 	museCommandRE    = re(`"command"_:_\[([^\]\n]*)\]`)
 	museRestRE       = regexp.MustCompile(`^` + sp + `*"[^"]*"` + sp + `*(.*)$`)
-	museWrapperEndRE = regexp.MustCompile(`(?m)^exec "\$dir/\.\./bin/brigade" hook ([a-z-]+) "\$@"$`)
+	museWrapperEndRE = regexp.MustCompile(`(?m)^exec "\$dir/\.\./bin/brigade" hook ([a-z-]+) --host muse "\$@"$`)
 	museSkillPathRE  = re(`"path"_:_"(skills/[^"]*)"`)
 	museSkillEntryRE = re(`"id"_:_"([^"]*)"_,_"path"_:_"skills/([^/"]*)/SKILL\.md"`)
 	catalogNameRE    = re(`^_"name":_"brigade"`)
@@ -107,7 +107,9 @@ func (c *checker) muse() {
 	c.ok("no symlink under muse/")
 
 	// 6. Three hooks, each its own wrapper, which execs the bootstrap with
-	// a subcommand the binary has.
+	// a subcommand the binary has and names its host, so that a Muse Code
+	// session started from another harness's session is Muse's (work
+	// item 539).
 	known := strings.Join(PointedHookSubcommands, " ")
 	cmds := museCommandRE.FindAllStringSubmatch(text, -1)
 	if len(cmds) == 0 {
@@ -153,7 +155,7 @@ func (c *checker) muse() {
 		}
 		sub := strings.Join(subs, "\n")
 		if sub == "" {
-			c.die("%s does not end in exec \"$dir/../bin/brigade\" hook <subcommand> \"$@\"", wrapper)
+			c.die("%s does not end in exec \"$dir/../bin/brigade\" hook <subcommand> --host muse \"$@\"", wrapper)
 		}
 		if !oneOf(sub, PointedHookSubcommands...) {
 			c.die("%s names the hook subcommand '%s', which the binary does not implement (known: %s)", wrapper, sub, known)

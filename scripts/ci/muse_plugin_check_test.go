@@ -170,9 +170,18 @@ func TestMusePluginCheck(t *testing.T) {
 		t.Parallel()
 		tr := newTree(t)
 		tr.museTree()
-		tr.write("muse/brigade/hooks/prompt.sh", "#!/bin/sh\nset -u\ncase $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac\nexec \"$dir/../bin/brigade\" hook start \"$@\"\n")
+		tr.write("muse/brigade/hooks/prompt.sh", "#!/bin/sh\nset -u\ncase $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac\nexec \"$dir/../bin/brigade\" hook start --host muse \"$@\"\n")
 		r := runPackageCheck(t, "muse-code", tr.root, tr.env())
 		wantFail(t, r, "'start'", "does not implement")
+	})
+
+	t.Run("a wrapper that does not name its host fails", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t)
+		tr.museTree()
+		tr.write("muse/brigade/hooks/prompt.sh", "#!/bin/sh\nset -u\ncase $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac\nexec \"$dir/../bin/brigade\" hook prompt \"$@\"\n")
+		r := runPackageCheck(t, "muse-code", tr.root, tr.env())
+		wantFail(t, r, "--host muse")
 	})
 
 	t.Run("a symlink under muse/ fails", func(t *testing.T) {

@@ -136,7 +136,7 @@ func TestThePackageCheckIsAsStrictAsTheScriptsWere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tr.write(wrapper, string(body)+"exec \"$dir/../bin/brigade\" hook session-end \"$@\"\n")
+		tr.write(wrapper, string(body)+"exec \"$dir/../bin/brigade\" hook session-end --host muse \"$@\"\n")
 		//nolint:gosec // G302: the wrapper fixture must stay executable for the check's own -x assertion
 		if err := os.Chmod(filepath.Join(tr.root, wrapper), 0o700); err != nil {
 			t.Fatal(err)

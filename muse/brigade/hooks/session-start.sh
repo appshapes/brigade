@@ -5,4 +5,4 @@
 # POSIX sh only (dash-clean; sh -n, bash -n, zsh -n). $0 is the installed wrapper's path: Muse rewrites it.
 set -u
 case $0 in */*) dir=${0%/*} ;; *) dir=. ;; esac
-exec "$dir/../bin/brigade" hook session-start "$@"
+exec "$dir/../bin/brigade" hook session-start --host muse "$@"
