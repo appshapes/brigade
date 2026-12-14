@@ -61,6 +61,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0051. Let a Codex or Muse hook be its own inside another harness's session](0051-let-a-codex-or-muse-hook-be-its-own-inside-another-harnesss-session.md)
 - [0052. Merge a labelled pull request at the commit the reviewer approved, and accept the agents' other reach](0052-merge-a-labelled-pull-request-at-the-commit-the-reviewer-approved.md)
 - [0053. Let a command's nearest host ancestor decide its session](0053-let-a-commands-nearest-host-ancestor-decide-its-session.md)
+- [0054. Know Antigravity CLI by its agy process](0054-know-antigravity-cli-by-its-agy-process.md)
 
 ## Record a decision
 

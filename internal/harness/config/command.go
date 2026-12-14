@@ -94,7 +94,7 @@ func CommandEnviron(environ []string, self int, processOf ProcessOf) ([]string, 
 // unregisteredInner is the refusal of a command whose nearest host
 // ancestor is a process of host that no registered session keeps.
 func unregisteredInner(host Host) *protocol.Error {
-	return notRegistered("this command runs inside a " + host.Name() + " session, which is not registered with Brigade: " +
+	return notRegistered("this command runs inside a session of " + host.Name() + ", which is not registered with Brigade: " +
 		"its hooks did not run there (the package is not installed or its hooks are not trusted, or the host refuses to register inside another harness's session); " +
 		"the other session markers it carries are not used for it")
 }

@@ -1,8 +1,9 @@
 # 0053. Let a command's nearest host ancestor decide its session
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0054
 - **Date:** 2026-12-14
 - **Supersedes:** none
+- **Corrected:** 2026-12-14: its Consequences said that a host whose model's commands run outside the process its hook runs under has them "refused beside another marker". That was measured only where such a process is reparented to pid 1 (Codex CLI's daemon, on macOS). On Linux a subreaper in the outer session's chain (`PR_SET_CHILD_SUBREAPER`) would adopt it instead, and the walk would reach the outer host and act as it; that is reasoned, not measured. The ADR now says, in its Evidence and Consequences, that it holds where such a process is reparented to pid 1, and that the subreaper case is not measured.
 
 ## Context
 
@@ -51,7 +52,7 @@ All measured on 2026-12-14, Codex CLI 0.166.0 on macOS 26.6 arm64, on a throwawa
 
 Not measured, because on a throwaway HOME both rigs need the keychain or a sign-in, which this work's live runs may not use:
 
-- **Muse Code's and Grok Build's shell ancestry.** For a hook, their host process is the hook's parent: the Muse process, and the Grok TUI (`docs/experiments/grok-participation-contract.md`). No report measured whether their model's commands descend from it. If they do not, such a command beside another marker is refused (Consequences).
+- **Muse Code's and Grok Build's shell ancestry.** For a hook, their host process is the hook's parent: the Muse process, and the Grok TUI (`docs/experiments/grok-participation-contract.md`). No report measured whether their model's commands descend from it. If they do not, such a command beside another marker is refused where its process is reparented to pid 1 (Consequences).
 - **Grok Build's name above a model's command.** `procutil.GrokName`'s names were measured for the hook's parent (1.0.62 and 1.0.67 on macOS, work items 131 and 377), not yet seen above a model's command.
 - **Muse Code's and Antigravity CLI's kernel names.** Muse's launcher is a script that fetches its binary, so its name cannot be read from the install; Antigravity CLI was not run.
 
@@ -62,7 +63,7 @@ Not measured, because on a throwaway HOME both rigs need the keychain or a sign-
 - **Open: an unregistered Muse Code or Antigravity CLI session inside another session.** Their names are not known, so the walk passes over them, and their model's commands still act as the outer session, as before this ADR. Antigravity CLI refuses to register beside another marker, so its commands there always do. Measuring each host's kernel name, and its model's commands' ancestry, and adding the name to the host table closes it for that host (`TestTheGapOfAHostWhoseNamesAreNotMeasured` pins the gap and turns around then).
 - Every command with two markers reads its ancestry once. The cost is a fraction of a millisecond here, and the windows job records Windows's.
 - The walk sees only the ancestors it can read. A sandbox that runs a command in a PID namespace of its own (bubblewrap's `--unshare-pid` on Linux, for one) ends it at the namespace's pid 1, so such a command with two markers is refused even where its session is registered: the ruling's refusal where the ancestry cannot say, and the message says that only the readable ancestors were searched. Whether Claude Code's or Codex CLI's Linux sandbox does this is not measured; a command with one marker is not affected.
-- If a host ever runs the model's commands outside the process its hook runs under, its commands are refused beside another marker, and this rule must be measured again for it.
+- If a host ever runs the model's commands outside the process its hook runs under, its commands are refused beside another marker where that process is reparented to pid 1, as Codex CLI's daemon was on macOS. Under a subreaper in the outer session's chain (Linux), the walk would reach the outer host and act as it: reasoned, not measured. Either way, this rule must be measured again for that host.
 
 ## References
 
