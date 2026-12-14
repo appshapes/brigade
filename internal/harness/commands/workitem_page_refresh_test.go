@@ -87,11 +87,11 @@ func refresh(t *testing.T, stateDir, folder string) bool {
 func TestRefreshBoardPageWritesOnlyWhatChanged(t *testing.T) {
 	t.Parallel()
 
-	t.Run("no page: nothing written, the board not read", func(t *testing.T) {
+	t.Run("no page: nothing written, nothing made", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
-		// A board folder that cannot even be listed: a call that read it
-		// would fail.
+		// That the board is not read is TestRefreshBoardPageWithNoPageReadsNothing's:
+		// a missing folder reads as the empty board.
 		if refresh(t, filepath.Join(root, "state"), filepath.Join(root, "no", "such", "board")) {
 			t.Fatal("wrote a page nobody made")
 		}
@@ -336,5 +336,75 @@ func TestPageFormatRisesWithThePage(t *testing.T) {
 		if w[k] != v {
 			t.Errorf("the page's %s changed (%s, pinned %s): raise pageFormat to %d and pin %v", k, v, w[k], pageFormat+1, got)
 		}
+	}
+}
+
+// No page means nothing read (the owner's rule: a feature someone did not
+// ask for costs them nothing). The board's items directory cannot be
+// listed, so any read of the board would fail: with no page the call
+// returns before it.
+func TestRefreshBoardPageWithNoPageReadsNothing(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner cannot list")
+	}
+	stateDir, folder, _ := refreshBoard(t)
+	items := filepath.Join(folder, workitem.ItemsDir)
+	if err := os.Chmod(items, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(items, 0o700) }) //nolint:gosec // G302: a directory, given back the mode the store made it with
+	if _, err := workitem.State(folder); err == nil {
+		t.Fatal("the board can still be read: the test would prove nothing")
+	}
+	if wrote, err := RefreshBoardPage(stateDir, folder, "the team", fixtureNow); err != nil || wrote {
+		t.Fatalf("with no page: wrote %v, %v; want false and no read of the board", wrote, err)
+	}
+}
+
+// setRefreshStep sets the step hook for one test, which is not parallel.
+func setRefreshStep(t *testing.T, step func(string)) {
+	t.Helper()
+	refreshStep = step
+	t.Cleanup(func() { refreshStep = func(string) {} })
+}
+
+// The second look under the lock: another writer that wrote the page
+// between this one's first look and its lock leaves it nothing to write.
+//
+//nolint:paralleltest // it sets refreshStep, which every refresh reads
+func TestRefreshBoardPageLooksAgainUnderTheLock(t *testing.T) {
+	stateDir, folder, store := refreshBoard(t)
+	writePage(t, stateDir, folder, pageFormat)
+	addItem(t, store, "second")
+	setRefreshStep(t, func(at string) {
+		if at == "lock" {
+			writePage(t, stateDir, folder, pageFormat) // the other writer, done first
+		}
+	})
+	if refresh(t, stateDir, folder) {
+		t.Fatal("wrote a page another writer had just made current")
+	}
+}
+
+// A page the member deletes while it is being written stays deleted.
+//
+//nolint:paralleltest // it sets refreshStep, which every refresh reads
+func TestRefreshBoardPageDeletedWhileWrittenStaysDeleted(t *testing.T) {
+	stateDir, folder, store := refreshBoard(t)
+	path := writePage(t, stateDir, folder, pageFormat)
+	addItem(t, store, "second")
+	setRefreshStep(t, func(at string) {
+		if at == "write" {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if refresh(t, stateDir, folder) {
+		t.Fatal("wrote a page the member deleted")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the deleted page is back: %v", err)
 	}
 }

@@ -4,6 +4,9 @@
 - **Date:** 2026-12-13
 - **Supersedes:** ADR 0012, in part: the last sentence of its Decision point 3, and its consequence "The page is a
   snapshot".
+- **Corrected:** 2026-12-14: the Consequences said that a newer page under an older watcher is written again only
+  when the board changes; that is so of an older watcher that has the rewrite, and a watcher of 0.64.0 or before
+  never writes the page. It now says so.
 
 ## Context
 
@@ -83,7 +86,8 @@ silicon laptop:
   board changed (above). Deleting the page ends it.
 - Two binaries on one machine: a page written by an older Brigade's command has no reload, and its open tab stops
   reloading until a newer watcher writes the page again and the member reloads once; the same holds for a tab
-  open across an update. A newer page under an older watcher is written again only when the board changes.
+  open across an update. A newer page under an older watcher that has the rewrite is written again only when the
+  board changes; a watcher of 0.64.0 or before never writes the page.
 - A change to the page's script, style or markup raises its format (a test holds them to it), and the first
   heartbeat of every machine then writes the page again once.
 - Revisit this when the page is too large to rewrite at a heartbeat, or when work item 345 hosts the page on the

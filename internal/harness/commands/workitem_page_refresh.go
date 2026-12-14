@@ -107,6 +107,12 @@ func stale(m pageMark, want string) bool {
 // writes at the same moment carries the state it was written from, so
 // whichever rename lands last, the next call finds it current or writes it
 // once more.
+// refreshStep is called at two moments of RefreshBoardPage, "lock" before
+// the lock is taken and "write" before the page is written, so that a test
+// can put another writer or the member's delete there. It does nothing
+// outside the tests that set it, which are not parallel.
+var refreshStep = func(string) {}
+
 func RefreshBoardPage(stateDir, folder, team string, now time.Time) (bool, error) {
 	path := BoardPagePath(stateDir, folder)
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
@@ -132,6 +138,7 @@ func RefreshBoardPage(stateDir, folder, team string, now time.Time) (bool, error
 	if _, write, err := check(); err != nil || !write {
 		return false, err
 	}
+	refreshStep("lock")
 	//nolint:gosec // G304: the lock beside the page, under Brigade's own state directory
 	lockFile, err := os.OpenFile(filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".lock"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
@@ -160,6 +167,7 @@ func RefreshBoardPage(stateDir, folder, team string, now time.Time) (bool, error
 	}
 	// The member may have deleted the page while the board was read, to
 	// stop the rewrites: then it stays deleted.
+	refreshStep("write")
 	if _, err := os.Lstat(path); err != nil {
 		return false, nil //nolint:nilerr // a page gone is no failure
 	}
