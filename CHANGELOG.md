@@ -20,8 +20,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **A Muse Code session started inside another harness's session is its own** (work item 539, ADR 0051). A Muse
   Code started from a command of a Claude Code session took that Claude Code session's place, as a Codex CLI did
   before 0.65.0. The Muse package's hooks now name their host, and the 0.65.0 binary they start takes it, so the
-  Muse session joins as itself and the session it was started from is left as it was. Muse Code installs the
-  package from `master`, so this reached Muse Code members on 2026-12-14, after 0.65.0.
+  Muse session joins as itself and the session it was started from is left as it was. It is on `master` since
+  2026-12-14, after 0.65.0; a Muse Code member gets it by updating the package (see
+  [Update in Muse Code](docs/team-member/update/muse-code.md)).
 
 ## [0.65.0] — 2026-12-14
 
