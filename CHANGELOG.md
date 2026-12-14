@@ -14,7 +14,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Member:** a member who has made the board's page with `brigade work-item page`, in any harness:
   nothing to do. After the update, the sessions on that machine write the page again when the board changes,
   and an open tab of it reloads itself. To stop it, delete the page; see "The board's page keeps up by itself"
-  below.
+  below. A Codex CLI member whose Brigade hooks are not trusted: trust them when Codex asks. Until then, a
+  `brigade` command of a Codex CLI session started from inside another harness's session is refused as not
+  registered, where before it acted as the outer session; see "A command run inside a nested session acts for
+  that session" below.
 - **Team Admin:** nothing.
 - **Project Owner:** one whose network needs a proxy that only their `.curlrc` names: before the next
   `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` or
