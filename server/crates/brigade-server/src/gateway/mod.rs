@@ -564,12 +564,19 @@ mod tests {
         held.pop();
         assert!(!gateways.full());
         held.push(gateways.place().expect("the place that was left"));
-        // A stop waits for the requests that are being answered, and for no longer than they take.
-        let waited = tokio::time::timeout(std::time::Duration::from_millis(50), gateways.idle()).await;
-        assert!(waited.is_err());
-        drop(held);
-        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), gateways.idle()).await;
-        assert!(waited.is_ok());
+        // A stop waits for the requests that are being answered, and for no longer than they take. Held by
+        // the order of events and not by a clock (work item 451): the stop is not over while a place is
+        // held, and it is over at the next look once the last is let go.
+        {
+            use std::future::Future;
+            use std::task::{Context, Poll, Waker};
+            let mut look = Context::from_waker(Waker::noop());
+            let mut idle = std::pin::pin!(gateways.idle());
+            assert!(idle.as_mut().poll(&mut look).is_pending());
+            assert!(idle.as_mut().poll(&mut look).is_pending());
+            drop(held);
+            assert_eq!(idle.as_mut().poll(&mut look), Poll::Ready(()));
+        }
         assert!(gateways.place().is_some());
 
         // A delivery is carried by one request at a time, and is free to be carried again once that one

@@ -50,8 +50,9 @@
   jobs hold the App's token, each named in `scripts/ci/agent_token_test.go` with its reason and the wish its
   step sends: the reviewer (`review-pull-request.yml`), whose step asks for it at `contents: read` and
   `issues: read`, so that it reviews as `claude[bot]` and cannot push or merge; and the fixer (`claude.yml`),
-  whose step asks for it at `contents: read`, `pull_requests: read` and `actions: read`, so that its `gh`
-  and comments are `claude[bot]`'s, write no contents and approve no pull request (work item 450, ADR 0049).
+  whose step asks for it at `contents: read` and `actions: read`, so that its `gh` and comments are
+  `claude[bot]`'s and write no contents; its pull requests stay at write, which its comments need (work
+  item 450, ADRs 0049 and 0050).
   That token is the agent's `gh`'s: an
   agent's `git push` goes with the job's own token, the checkout's credential, which is why the fixer's job is
   the one job with an agent that grants `contents: write`, and why the reviewer's `contents: read` keeps its
