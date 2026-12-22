@@ -17,6 +17,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Fixed
 
+- **A download that wrote nothing is reported as a failed download on macOS 27.3** (work item 578). The launcher gets the
+  binary with curl at first use and after an update. The curl 8.14.1 that macOS 27.3 has exits with 0 after a
+  transfer that failed, a 404 or a refused connection, when it is given `--retry`, so the launcher went on,
+  refused the empty file and said `checksum mismatch ... refusing to install` (exit 11). Nothing wrong was ever
+  installed. The launcher now takes an empty file as a failed download and says `download failed`, with its
+  advice about the network and the proxy (exit 9), whatever curl's exit code is. A transfer that such a curl
+  cuts part way is still refused as a checksum mismatch. A newer curl (8.22.0 was measured) exits correctly and
+  was never affected. It reaches a member with the next release.
 - **A Muse Code session started inside another harness's session is its own** (work item 539, ADR 0051). A Muse
   Code started from a command of a Claude Code session took that Claude Code session's place, as a Codex CLI did
   before 0.65.0. The Muse package's hooks now name their host, and the 0.65.0 binary they start takes it, so the
