@@ -51,11 +51,14 @@ brigade board confirm --move-done     # the first list, and the team has moved i
   `brigade team members` says when they joined and which join secret they used.
 - **After a move**, a label ties nobody until you say `--move-done`, whoever comes first. Members arrive one at a time,
   so confirm what is there, and again when more have come. Say `--move-done` once everybody has.
-- A line `<person> is <person>, as the board that moved in says` is a join made on the old server. Any member could have
-  written it, so it waits here for your word, and it cannot be undone.
+- A line `<person> is <person>, by the label they both have or as the board that moved in says` comes from one of two things:
+  a member with somebody's label signed in to the board's app, and is a person of their own until you say otherwise; or
+  it is a join made on the old server. Any member could have made either, so it waits here for your word, and it cannot be
+  undone.
 - The names in the list are what the board says, and any member can write to the board. Where a person has other labels too,
   the line names them (`who also goes by`): when they do not belong together, ask before you confirm.
-- What you confirm decides more than a name: a confirmed installation is that person to the server.
+- What you confirm decides more than a name: a confirmed installation is that person to the server, and whoever signs in to
+  the board's app from it is let in as them ([Say who opens the board in a browser](app.md)).
 
 ## Join two persons, or part one
 

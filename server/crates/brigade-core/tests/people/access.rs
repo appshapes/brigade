@@ -1,0 +1,919 @@
+//! Who may open the board in a browser: the links, whom an account is, and everything that ends either. Every test
+//! also holds that the log alone gives the same state.
+
+use brigade_core::access::{Act, Identity, Invitation, MAX_LINKS, SignIn, act, look, refuse, sign_in};
+use brigade_core::{Outcome, remove_team, take_back};
+
+use super::*;
+
+/// What the server keeps of a link: a member's command is given the whole of it, and an act of the app's its secret.
+fn secret_of(answer: &Value) -> String {
+    match answer.get("link").and_then(Value::as_str) {
+        Some(link) => sha256_hex(
+            link.strip_prefix("https://brigade.example.com/app/join#")
+                .unwrap(),
+        ),
+        None => sha256_hex(&text(answer, "link_secret")),
+    }
+}
+
+fn reason(error: &Error) -> &str {
+    error.details.get("reason").map_or("", String::as_str)
+}
+
+impl Rig {
+    fn of_member(&mut self, who: &Member, path: &str, mut body: Value) -> Result<Value, Error> {
+        body["team_ref"] = json!(self.team);
+        self.call(Some(&who.credential), path, &body)
+    }
+
+    fn took(&mut self, outcome: Outcome) -> Value {
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
+        outcome.result
+    }
+
+    /// The installation's own link, as its hash; none when it needs none.
+    fn open(&mut self, who: &Member) -> Option<String> {
+        let answer = self.of_member(who, "/v1/board/open", json!({})).unwrap();
+        answer.get("link").map(|_| secret_of(&answer))
+    }
+
+    fn invite(&mut self, who: &Member, name: &str) -> String {
+        let answer = self.of_member(who, "/v1/board/invite", json!({"name": name}));
+        secret_of(&answer.unwrap())
+    }
+
+    /// Signs an account of that name in, in a browser of the same name.
+    fn sign_in(&mut self, account: &str, link: Option<&str>) -> Result<Value, Error> {
+        self.signs(account, link, None)
+    }
+
+    fn signs(&mut self, account: &str, link: Option<&str>, added_to: Option<&str>) -> Result<Value, Error> {
+        let who = SignIn {
+            identity: Identity::new("google", account, account, &format!("{account}@example.com")),
+            link: link.map(str::to_owned),
+            added_to: added_to.map(str::to_owned),
+            had: None,
+            browser: format!("browser of {account}"),
+        };
+        let now = self.now();
+        let outcome = sign_in(&mut self.state, &who, now, &mut self.entropy)?;
+        Ok(self.took(outcome))
+    }
+
+    fn act(&mut self, account: &str, what: &Act) -> Result<Value, Error> {
+        let (now, browser) = (self.now(), format!("browser of {account}"));
+        let outcome = act(&mut self.state, Some(&browser), what, now, &mut self.entropy)?;
+        Ok(self.took(outcome))
+    }
+
+    /// The person an account is in the team, when it is let in.
+    fn person_of(&mut self, account: &str) -> Option<String> {
+        let me = self.act(account, &Act::Me).ok()?;
+        let teams = me["teams"].as_array().unwrap();
+        teams.first().map(|team| text(team, "person_id"))
+    }
+
+    fn invite_by(&mut self, account: &str, name: &str) -> String {
+        let asked = Invitation {
+            name: name.to_owned(),
+            person_id: String::new(),
+        };
+        let answer = self.act(account, &Act::Invite(self.team.clone(), asked));
+        secret_of(&answer.unwrap())
+    }
+
+    /// Lets a new person in, invited by a member.
+    fn lets_in(&mut self, who: &Member, name: &str) -> String {
+        let link = self.invite(who, name);
+        self.sign_in(name, Some(&link)).unwrap();
+        self.person_of(name).unwrap()
+    }
+
+    fn revoke(&mut self, owner: &Member, what: Value) -> Value {
+        self.of_member(owner, "/v1/team/revoke-member", what).unwrap()
+    }
+
+    fn rotate(&mut self, owner: &Member) {
+        let rotated = self.of_member(owner, "/v1/team/rotate-secret", json!({}));
+        self.secret = text(&rotated.unwrap(), "join_secret");
+    }
+
+    fn is_dead(&self, link: &str) -> bool {
+        match look(&self.state, link, self.now()) {
+            Ok(_) => false,
+            Err(error) => {
+                assert_eq!((error.code, reason(&error)), (Code::Conflict, "link_ended"));
+                true
+            }
+        }
+    }
+
+    /// One person of the owner's list.
+    fn listed(&mut self, owner: &Member, person_id: &str) -> Value {
+        let people = self.people(owner);
+        let mut people = people["people"].as_array().unwrap().iter();
+        people
+            .find(|person| person["person_id"] == person_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+}
+
+/// A team that began here with its board, whose owner is Dana, and Sam beside her.
+fn with_a_board() -> (Rig, Member, Member) {
+    let (mut rig, dana) = Rig::new("dana");
+    let sam = rig.join("sam");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "dana", None, Some("sam"))]);
+    rig.clock = 300;
+    (rig, dana, sam)
+}
+
+#[test]
+fn an_invitation_lets_one_new_person_in_once() {
+    let (mut rig, dana, sam) = with_a_board();
+    let link = rig.invite(&sam, "Kim Lee");
+    let page = look(&rig.state, &link, rig.now()).unwrap();
+    assert_eq!(
+        (&page["name"], &page["by"]["name"]),
+        (&json!("Kim Lee"), &json!("sam"))
+    );
+    assert_eq!(page.get("installation"), None);
+    // An account nobody knows is let in by the link and by nothing else.
+    let error = rig.sign_in("kim", None).unwrap_err();
+    assert_eq!(reason(&error), "unknown_account");
+    assert!(rig.state.browsers.is_empty());
+    let entries = rig.log.len();
+    assert_eq!(rig.sign_in("kim", Some(&link)).unwrap()["let_in"], true);
+    assert_eq!(rig.log.len(), entries + 1, "a sign-in is one entry");
+    let kim = rig.person_of("kim").unwrap();
+    // The board knows her by her name, and by nothing of the account.
+    assert_eq!(rig.board().people.now(&kim).unwrap().name, "Kim Lee");
+    assert!(rig.files().iter().all(|file| !file.content.contains("kim@")));
+    // The link is spent, for her and for anyone.
+    assert!(rig.is_dead(&link));
+    for account in ["kim", "somebody"] {
+        assert_eq!(
+            reason(&rig.sign_in(account, Some(&link)).unwrap_err()),
+            "link_ended"
+        );
+    }
+    // She signs in again with no link.
+    assert_eq!(rig.sign_in("kim", None).unwrap()["let_in"], false);
+    let listed = rig.listed(&dana, &kim);
+    let account = &listed["accounts"][0];
+    assert_eq!(
+        (&account["address"], &account["invited_by"]["name"]),
+        (&json!("kim@example.com"), &json!("sam"))
+    );
+    rig.done();
+}
+
+#[test]
+fn a_link_ends_by_its_time_and_by_its_makers_or_the_owners_word() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.join("kim");
+    let own = rig.open(&sam).unwrap();
+    let link = rig.invite(&sam, "Lee");
+    rig.clock += 5 * 60;
+    assert!(rig.is_dead(&own));
+    assert_eq!(reason(&rig.sign_in("sam", Some(&own)).unwrap_err()), "link_ended");
+    rig.clock += 7 * 24 * 60 * 60 - 5 * 60 - 1;
+    assert!(!rig.is_dead(&link));
+    rig.clock += 1;
+    assert!(rig.is_dead(&link));
+    assert_eq!(
+        reason(&rig.sign_in("lee", Some(&link)).unwrap_err()),
+        "link_ended"
+    );
+    // Withdrawn by whoever made it, by the owner, and by nobody else.
+    let (first, second) = (rig.invite(&sam, "Lee"), rig.invite(&sam, "Max"));
+    let named = |link: &str| json!({"invitation_id": &link[..8]});
+    let refused = rig.of_member(&kim, "/v1/board/withdraw", named(&first));
+    assert_eq!(refused.unwrap_err().code, Code::InvalidInput);
+    let shown = rig.people(&dana);
+    assert_eq!(shown["invitations"].as_array().unwrap().len(), 2);
+    rig.of_member(&sam, "/v1/board/withdraw", named(&first)).unwrap();
+    rig.of_member(&dana, "/v1/board/withdraw", named(&second))
+        .unwrap();
+    assert!(rig.is_dead(&first) && rig.is_dead(&second));
+    assert_eq!(rig.people(&dana).get("invitations"), None);
+    // An installation has one own link at a time.
+    let (first, second) = (rig.open(&sam).unwrap(), rig.open(&sam).unwrap());
+    assert!(rig.is_dead(&first) && !rig.is_dead(&second));
+    rig.done();
+}
+
+#[test]
+fn a_members_own_link_names_the_installation_and_a_no_spends_it() {
+    let (mut rig, _, sam) = with_a_board();
+    let link = rig.open(&sam).unwrap();
+    let page = look(&rig.state, &link, rig.now()).unwrap();
+    assert_eq!(page["installation"]["human_label"], "sam");
+    assert_eq!(
+        page["installation"]["joined_at"],
+        Timestamp((DAY + 100) * 1_000_000_000).rfc3339()
+    );
+    // The colleague it was sent to says that it is not theirs.
+    let now = rig.now();
+    let outcome = refuse(&mut rig.state, &link, now).unwrap();
+    rig.took(outcome);
+    assert!(rig.is_dead(&link));
+    assert_eq!(
+        reason(&rig.sign_in("colleague", Some(&link)).unwrap_err()),
+        "link_ended"
+    );
+    assert!(!rig.state.teams[&rig.team].people.ties[&sam.principal].confirmed);
+    // And she needs no other once hers was opened.
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("sam"), rig.person(&sam));
+    assert!(rig.state.teams[&rig.team].people.ties[&sam.principal].confirmed);
+    assert_eq!(rig.open(&sam), None);
+    rig.done();
+}
+
+#[test]
+fn of_two_people_with_one_label_the_owner_parts_the_one_who_signed_in_first() {
+    let (mut rig, owner) = Rig::new("owner");
+    let (wrong, dana) = (rig.join("dana"), rig.join("dana"));
+    rig.clock = 200;
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    let id = rig.person(&dana).unwrap();
+    assert_eq!(rig.person(&wrong).as_ref(), Some(&id));
+    rig.clock = 300;
+    let link = rig.open(&wrong).unwrap();
+    rig.sign_in("wrong", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("wrong").as_ref(), Some(&id));
+    // The second one is somebody else, and gets in at once.
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let second = rig.person_of("dana").unwrap();
+    assert_ne!(second, id);
+    assert_eq!(rig.person(&dana).as_ref(), Some(&second));
+    // What the label does from now on is nobody's in particular.
+    rig.push(&owner, vec![item(2, 350, "dana", None, None)]);
+    assert_eq!(found(&rig.board(), 2).created_by_id, "");
+    // The owner parts the first: the account goes with the installation, and so does the browser.
+    rig.clock = 400;
+    let body = json!({"principal_ref": wrong.principal});
+    let parted = rig.of_member(&owner, "/v1/board/part", body).unwrap();
+    assert_eq!(rig.person_of("wrong"), Some(text(&parted, "person_id")));
+    assert_eq!(rig.listed(&owner, &id).get("accounts"), None);
+    // And joins the second to the person she is, with all there was before.
+    let body = json!({"into": id, "person_id": second});
+    rig.of_member(&owner, "/v1/board/join", body).unwrap();
+    assert_eq!(rig.person_of("dana").as_ref(), Some(&id));
+    rig.done();
+}
+
+#[test]
+fn one_human_with_two_labels_becomes_one_person_by_signing_in_on_both_machines() {
+    let (mut rig, dana) = Rig::new("dana");
+    let (laptop, desktop) = (rig.join("sam"), rig.join("sam@desk"));
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "sam@desk", None, None)]);
+    let (sam, other) = (rig.person(&laptop).unwrap(), rig.person(&desktop).unwrap());
+    let link = rig.open(&laptop).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    let link = rig.open(&desktop).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.person(&desktop).as_ref(), Some(&sam));
+    let board = rig.board();
+    assert_eq!(found(&board, 1).created_by_id, sam, "what {other} did is hers");
+    // One that has an account of its own is joined by the owner alone.
+    let phone = rig.join("sam@phone");
+    let link = rig.open(&phone).unwrap();
+    rig.sign_in("other", Some(&link)).unwrap();
+    let error = rig.signs("sam", None, Some("browser of other")).unwrap_err();
+    assert_eq!(reason(&error), "account_taken");
+    let (into, person_id) = (sam.clone(), rig.person_of("other").unwrap());
+    let body = json!({"into": into, "person_id": person_id});
+    rig.of_member(&dana, "/v1/board/join", body).unwrap();
+    assert_eq!(rig.person_of("other"), Some(sam));
+    rig.done();
+}
+
+#[test]
+fn a_label_taken_from_somebody_gives_neither_their_account_nor_their_past() {
+    for leaves in [false, true] {
+        let (mut rig, owner) = Rig::new("owner");
+        let (dana, mallory) = (rig.join("dana"), rig.join("mallory"));
+        rig.clock = 200;
+        rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+        let (danas, mallorys) = (rig.person(&dana).unwrap(), rig.person(&mallory).unwrap());
+        rig.clock = 300;
+        if leaves {
+            rig.leave(&dana);
+        }
+        rig.join_again(&mallory, "dana");
+        let link = rig.open(&mallory).unwrap();
+        rig.sign_in("mallory", Some(&link)).unwrap();
+        assert_eq!(rig.person_of("mallory"), Some(mallorys));
+        assert_eq!(found(&rig.board(), 1).created_by_id, danas);
+        if leaves {
+            rig.done();
+            continue;
+        }
+        let link = rig.open(&dana).unwrap();
+        rig.sign_in("dana", Some(&link)).unwrap();
+        assert_eq!(rig.person_of("dana"), Some(danas));
+        rig.done();
+    }
+}
+
+#[test]
+fn a_new_installation_with_a_label_somebody_gave_up_signs_in_as_a_new_person() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    rig.join_again(&sam, "samuel");
+    let new = rig.join("sam");
+    assert_eq!(rig.person(&new), None);
+    let link = rig.open(&new).unwrap();
+    rig.sign_in("new", Some(&link)).unwrap();
+    let person = rig.person_of("new").unwrap();
+    assert_ne!(person, sams);
+    // The owner is asked whether it is who the label says, by itself; and the word makes them one.
+    let lines = waiting(&rig.people(&dana));
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (&lines[0]["person_id"], &lines[0]["into"], &lines[0]["apart"]),
+        (&json!(person), &json!(sams), &json!(true))
+    );
+    rig.confirm(&dana, json!({"all": true}));
+    assert_eq!(rig.person_of("new"), Some(person));
+    rig.confirm(&dana, json!({"lines": [lines[0]["line"]]}));
+    assert_eq!(rig.person_of("new"), Some(sams));
+    rig.done();
+}
+
+#[test]
+fn the_first_to_arrive_in_a_team_that_moved_in_signs_in_as_a_new_person() {
+    let mut rig = Rig::moving();
+    let first = rig.join("mallory");
+    rig.clock = 200;
+    rig.push(&first, vec![item(1, 150, "dana", None, None)]);
+    let second = rig.join("dana");
+    let link = rig.open(&second).unwrap();
+    rig.sign_in("second", Some(&link)).unwrap();
+    let person = rig.person_of("second").unwrap();
+    let danas = id_of_label(&rig.team, "dana");
+    assert_ne!(person, danas);
+    assert_eq!(found(&rig.board(), 1).created_by_id, danas);
+    let lines = waiting(&rig.people(&first));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["person_id"] == *person && line["into"] == *danas)
+    );
+    rig.done();
+}
+
+#[test]
+fn two_members_with_no_label_are_two_persons_with_an_account_each() {
+    let (mut rig, dana, _) = with_a_board();
+    let (first, second) = (rig.join(""), rig.join(""));
+    for (who, account) in [(&first, "first"), (&second, "second")] {
+        let link = rig.open(who).unwrap();
+        rig.sign_in(account, Some(&link)).unwrap();
+        assert_eq!(rig.person_of(account), rig.person(who));
+    }
+    assert_ne!(rig.person_of("first"), rig.person_of("second"));
+    assert_eq!(rig.people(&dana)["people"].as_array().unwrap().len(), 4);
+    rig.done();
+}
+
+#[test]
+fn an_address_is_shown_and_decides_nothing() {
+    let (mut rig, dana, _) = with_a_board();
+    let kim = rig.lets_in(&dana, "kim");
+    let mut who = SignIn {
+        identity: Identity::new("google", "kim", "Kim Lee", "kim.lee@example.org"),
+        browser: "another".to_owned(),
+        had: Some("browser of kim".to_owned()),
+        ..SignIn::default()
+    };
+    let now = rig.now();
+    let outcome = sign_in(&mut rig.state, &who, now, &mut rig.entropy).unwrap();
+    rig.took(outcome);
+    let account = &rig.listed(&dana, &kim)["accounts"][0];
+    assert_eq!(account["address"], "kim.lee@example.org");
+    assert_eq!(
+        rig.state.browsers.len(),
+        1,
+        "the browser has its new cookie alone"
+    );
+    // Somebody else with that address, and the same key at another provider, are nobody.
+    for (provider, key) in [("google", "somebody"), ("microsoft", "kim")] {
+        who.identity = Identity::new(provider, key, "Kim Lee", "kim.lee@example.org");
+        let error = sign_in(&mut rig.state, &who, now, &mut rig.entropy).unwrap_err();
+        assert_eq!(reason(&error), "unknown_account");
+    }
+    rig.done();
+}
+
+#[test]
+fn a_link_is_dead_after_each_act_that_ends_its_makers_membership() {
+    type Ends = fn(&mut Rig, &Member, &Member);
+    let acts: [(&str, Ends); 8] = [
+        ("they leave", |rig, _, sam| rig.leave(sam)),
+        ("the owner revokes them", |rig, dana, sam| {
+            rig.revoke(dana, json!({"principal_ref": sam.principal}));
+        }),
+        ("the owner bans them", |rig, dana, sam| {
+            rig.revoke(dana, json!({"principal_ref": sam.principal, "ban": true}));
+        }),
+        ("the owner sweeps their secret", |rig, dana, _| {
+            rig.rotate(dana);
+            rig.revoke(dana, json!({"joined_secret_version_lte": 1}));
+        }),
+        ("the owner removes the person", |rig, dana, sam| {
+            let person_id = rig.person(sam).unwrap();
+            let removed = rig.of_member(dana, "/v1/board/remove", json!({"person_id": person_id}));
+            assert_eq!(
+                removed.unwrap()["installations"][0]["principal_ref"],
+                *sam.principal
+            );
+        }),
+        ("the operator takes the team back", |rig, _, _| {
+            let now = rig.now();
+            let outcome = take_back(&mut rig.state, &rig.team, now, &mut rig.entropy).unwrap();
+            rig.took(outcome);
+        }),
+        ("the operator removes the team", |rig, _, _| {
+            let now = rig.now();
+            let outcome = remove_team(&mut rig.state, &rig.team, now).unwrap();
+            rig.took(outcome);
+        }),
+        ("their credential is revoked", |rig, _, sam| {
+            rig.ask(Some(&sam.credential), "/v1/credential/revoke", json!({}));
+        }),
+    ];
+    for (what, ends) in acts {
+        let (mut rig, dana, sam) = with_a_board();
+        let link = rig.open(&sam).unwrap();
+        rig.sign_in("sam", Some(&link)).unwrap();
+        let by_the_command = rig.invite(&sam, "Kim");
+        let in_the_app = rig.invite_by("sam", "Lee");
+        rig.clock += 10;
+        ends(&mut rig, &dana, &sam);
+        assert!(rig.is_dead(&by_the_command), "{what}");
+        // A credential is not a membership: whoever signed in is in still.
+        let is_in = what == "their credential is revoked";
+        assert_eq!(rig.person_of("sam").is_some(), is_in, "{what}");
+        assert_eq!(rig.is_dead(&in_the_app), !is_in, "{what}");
+        assert_eq!(rig.state.browsers.is_empty(), !is_in, "{what}");
+        rig.done();
+    }
+}
+
+#[test]
+fn a_member_who_comes_back_brings_no_link_from_before() {
+    let (mut rig, dana, sam) = with_a_board();
+    let link = rig.invite(&sam, "Kim");
+    rig.revoke(&dana, json!({"principal_ref": sam.principal}));
+    rig.join_again(&sam, "sam");
+    assert!(rig.is_dead(&link));
+    rig.done();
+}
+
+#[test]
+fn a_chain_of_invitations_is_swept_by_the_secret_it_began_with_and_the_owners_is_not() {
+    let (mut rig, dana, sam) = with_a_board();
+    // Dana's chain, and Sam's: three people deep each, and a link nobody opened at the end.
+    let mut open = Vec::new();
+    for (who, names) in [(&dana, ["d1", "d2", "d3"]), (&sam, ["s1", "s2", "s3"])] {
+        rig.lets_in(who, names[0]);
+        for pair in names.windows(2) {
+            let link = rig.invite_by(pair[0], pair[1]);
+            rig.sign_in(pair[1], Some(&link)).unwrap();
+        }
+        open.push(rig.invite_by(names[2], "nobody yet"));
+    }
+    // The end of Sam's chain has Brigade too by now, with the new secret.
+    rig.rotate(&dana);
+    let late = rig.join("s3");
+    let link = rig.open(&late).unwrap();
+    rig.sign_in("s3", Some(&link)).unwrap();
+    let newer = rig.invite_by("s3", "later");
+    let swept = rig.revoke(&dana, json!({"joined_secret_version_lte": 1}));
+    assert_eq!(swept["revoked"], 1);
+    let out: Vec<(String, String)> = swept["let_out"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| (text(line, "name"), text(&line["invited_by"], "name")))
+        .collect();
+    assert_eq!(out.len(), 2, "{out:?}");
+    for pair in [("s1", "sam"), ("s2", "s1")] {
+        assert!(out.contains(&(pair.0.to_owned(), pair.1.to_owned())), "{out:?}");
+    }
+    for account in ["d1", "d2", "d3", "s3"] {
+        assert!(rig.person_of(account).is_some(), "{account} is in");
+    }
+    for account in ["s1", "s2"] {
+        assert_eq!(rig.person_of(account), None, "{account} is out");
+    }
+    assert!(!rig.is_dead(&open[0]));
+    assert!(rig.is_dead(&open[1]) && !rig.is_dead(&newer));
+    // The sweep reaches an invited person after everyone who came in with the secret has left.
+    let kim = rig.join("kim");
+    rig.lets_in(&kim, "k1");
+    rig.leave(&kim);
+    assert!(
+        rig.person_of("k1").is_some(),
+        "whom a member invited stays when they leave"
+    );
+    rig.leave(&late);
+    let swept = rig.revoke(&dana, json!({"joined_secret_version_lte": 2}));
+    assert_eq!(
+        (&swept["revoked"], &swept["let_out"][0]["name"]),
+        (&json!(0), &json!("k1"))
+    );
+    rig.done();
+}
+
+#[test]
+fn an_account_goes_with_the_last_installation_and_not_before() {
+    let (mut rig, dana, sam) = with_a_board();
+    let second = rig.join("sam@desk");
+    for who in [&sam, &second] {
+        let link = rig.open(who).unwrap();
+        rig.sign_in("sam", Some(&link)).unwrap();
+    }
+    rig.lets_in(&sam, "kim");
+    let revoked = rig.revoke(&dana, json!({"principal_ref": sam.principal}));
+    assert_eq!(revoked.get("let_out"), None);
+    assert!(rig.person_of("sam").is_some());
+    let revoked = rig.revoke(&dana, json!({"principal_ref": second.principal}));
+    assert_eq!(revoked["let_out"][0]["name"], "sam");
+    assert_eq!(rig.person_of("sam"), None);
+    assert_eq!(reason(&rig.sign_in("sam", None).unwrap_err()), "unknown_account");
+    // Whom she invited stays, and the owner still reads who that was.
+    let kim = rig.person_of("kim").unwrap();
+    assert_eq!(
+        rig.listed(&dana, &kim)["accounts"][0]["invited_by"]["name"],
+        "sam"
+    );
+    rig.done();
+}
+
+#[test]
+fn a_machine_that_only_has_the_label_keeps_nobody_in() {
+    let (mut rig, dana) = Rig::new("dana");
+    let (first, second) = (rig.join("sam"), rig.join("sam"));
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "sam", None, None)]);
+    let sam = rig.person(&second);
+    let link = rig.open(&first).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    rig.revoke(&dana, json!({"principal_ref": first.principal}));
+    assert_eq!(rig.person_of("sam"), None);
+    // The other machine opens the app for the same person again.
+    let link = rig.open(&second).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("sam"), sam);
+    rig.done();
+}
+
+#[test]
+fn whom_the_owner_removed_is_out_until_the_owner_lets_them_in_again() {
+    let (mut rig, dana, sam) = with_a_board();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    let sams = rig.person(&sam).unwrap();
+    let kim = rig.lets_in(&sam, "kim");
+    // Nobody but the owner removes anyone, and not the owner themself.
+    let body = json!({"person_id": sams});
+    assert_eq!(
+        rig.of_member(&sam, "/v1/board/remove", body.clone())
+            .unwrap_err()
+            .code,
+        Code::Unauthorized
+    );
+    let act = Act::Remove(rig.team.clone(), kim.clone());
+    assert_eq!(rig.act("sam", &act).unwrap_err().code, Code::Unauthorized);
+    let own = json!({"person_id": rig.person(&dana)});
+    let error = rig.of_member(&dana, "/v1/board/remove", own).unwrap_err();
+    assert_eq!(refused(&error), (Code::InvalidInput, "person_id"));
+    rig.of_member(&dana, "/v1/board/remove", body.clone()).unwrap();
+    assert_eq!(rig.person_of("sam"), None);
+    assert!(rig.person_of("kim").is_some(), "whom they invited stays");
+    assert_eq!(rig.listed(&dana, &sams)["removed"], true);
+    // Their installation is a member still, and makes no link for anyone.
+    assert_eq!(
+        reason(&rig.of_member(&sam, "/v1/board/open", json!({})).unwrap_err()),
+        "person_removed"
+    );
+    let invited = rig.of_member(&sam, "/v1/board/invite", json!({"name": "Lee"}));
+    assert_eq!(reason(&invited.unwrap_err()), "person_removed");
+    // Being joined to somebody else does not let them in.
+    let entries = rig.log.len();
+    assert_eq!(
+        rig.of_member(&dana, "/v1/board/remove", body.clone()).unwrap()["changed"],
+        false
+    );
+    assert_eq!(rig.log.len(), entries);
+    rig.of_member(&dana, "/v1/board/join", json!({"into": kim, "person_id": sams}))
+        .unwrap();
+    assert_eq!(rig.person_of("kim"), None);
+    // The owner's link for the person does, and nobody else makes one.
+    let named = json!({"person_id": kim});
+    let refused = rig.of_member(&sam, "/v1/board/invite", named.clone());
+    assert_eq!(reason(&refused.unwrap_err()), "person_removed");
+    let link = secret_of(&rig.of_member(&dana, "/v1/board/invite", named.clone()).unwrap());
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("sam"), Some(kim));
+    assert!(rig.open(&sam).is_none());
+    let error = rig.of_member(&dana, "/v1/board/invite", named).unwrap_err();
+    assert_eq!(reason(&error), "has_account");
+    rig.done();
+}
+
+#[test]
+fn only_the_owner_makes_a_link_for_a_person_the_board_names() {
+    let (mut rig, dana, sam) = with_a_board();
+    rig.push(&dana, vec![item(2, 250, "kim", None, None)]);
+    let kim = json!({"person_id": id_of_label(&rig.team, "kim")});
+    let refused = rig.of_member(&sam, "/v1/board/invite", kim.clone());
+    assert_eq!(refused.unwrap_err().code, Code::Unauthorized);
+    let link = secret_of(&rig.of_member(&dana, "/v1/board/invite", kim).unwrap());
+    assert_eq!(look(&rig.state, &link, rig.now()).unwrap()["name"], "kim");
+    // It is the owner's word, so it ends when somebody else owns the team.
+    let other = secret_of(
+        &rig.of_member(&dana, "/v1/board/invite", json!({"name": "Lee"}))
+            .unwrap(),
+    );
+    let to = json!({"principal_ref": sam.principal});
+    rig.of_member(&dana, "/v1/team/transfer", to).unwrap();
+    assert!(rig.is_dead(&link) && !rig.is_dead(&other));
+    rig.done();
+}
+
+#[test]
+fn somebody_who_is_in_already_spends_nobodys_link() {
+    let (mut rig, dana, sam) = with_a_board();
+    rig.lets_in(&dana, "kim");
+    let link = rig.invite(&sam, "Lee");
+    let answer = rig.sign_in("kim", Some(&link)).unwrap();
+    assert_eq!(
+        (&answer["let_in"], &answer["already_in"]),
+        (&json!(false), &json!(true))
+    );
+    assert!(!rig.is_dead(&link));
+    rig.done();
+}
+
+#[test]
+fn a_second_account_is_the_same_person_in_every_team() {
+    let (mut rig, dana, _) = with_a_board();
+    let kim = rig.lets_in(&dana, "kim");
+    assert_eq!(
+        rig.signs("kim@work", None, Some("browser of kim")).unwrap()["added"],
+        true
+    );
+    assert_eq!(rig.sign_in("kim@work", None).unwrap()["let_in"], false);
+    assert_eq!(rig.person_of("kim@work"), Some(kim.clone()));
+    // It came by the same invitation, so it ends with it.
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": kim}))
+        .unwrap();
+    assert!(rig.state.browsers.is_empty());
+    // A browser that is not signed in adds nothing.
+    let error = rig.signs("lee", None, Some("browser of kim")).unwrap_err();
+    assert_eq!(error.code, Code::Unauthenticated);
+    rig.done();
+}
+
+#[test]
+fn a_browser_is_signed_in_for_thirty_days_or_until_it_signs_out() {
+    let (mut rig, dana, _) = with_a_board();
+    rig.lets_in(&dana, "kim");
+    let who = |browser: &str| SignIn {
+        identity: Identity::new("google", "kim", "", ""),
+        browser: browser.to_owned(),
+        ..SignIn::default()
+    };
+    for browser in ["second", "third"] {
+        let now = rig.now();
+        let outcome = sign_in(&mut rig.state, &who(browser), now, &mut rig.entropy).unwrap();
+        rig.took(outcome);
+    }
+    rig.act("kim", &Act::SignOut { everywhere: false }).unwrap();
+    assert_eq!(rig.state.browsers.len(), 2);
+    assert!(rig.act("kim", &Act::Me).is_err());
+    rig.sign_in("kim", None).unwrap();
+    rig.act("kim", &Act::SignOut { everywhere: true }).unwrap();
+    assert!(rig.state.browsers.is_empty());
+    rig.sign_in("kim", None).unwrap();
+    rig.clock += 30 * 24 * 60 * 60 - 1;
+    assert!(rig.act("kim", &Act::Me).is_ok());
+    rig.clock += 1;
+    assert_eq!(rig.act("kim", &Act::Me).unwrap_err().code, Code::Unauthenticated);
+    rig.done();
+}
+
+#[test]
+fn the_owner_in_the_app_is_whom_the_owners_installation_is_tied_to_for_certain() {
+    let (mut rig, dana) = Rig::new("dana");
+    let same_label = rig.join("dana");
+    let sam = rig.join("sam");
+    rig.clock = 200;
+    rig.push(&dana, vec![item(1, 150, "dana", None, None)]);
+    let link = rig.open(&same_label).unwrap();
+    rig.sign_in("other dana", Some(&link)).unwrap();
+    let is_owner = |rig: &mut Rig, account: &str| {
+        let me = rig.act(account, &Act::Me).unwrap();
+        me["teams"][0]["owner"] == true
+    };
+    assert!(!is_owner(&mut rig, "other dana"));
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    assert!(is_owner(&mut rig, "dana") && !is_owner(&mut rig, "other dana"));
+    let act = Act::Remove(rig.team.clone(), rig.person(&sam).unwrap());
+    assert!(rig.act("other dana", &act).is_err());
+    assert_eq!(rig.act("dana", &act).unwrap()["changed"], true);
+    rig.done();
+}
+
+#[test]
+fn a_team_with_no_board_here_makes_no_link() {
+    let (mut rig, dana) = Rig::new("dana");
+    let opened = rig.of_member(&dana, "/v1/board/open", json!({}));
+    let invited = rig.of_member(&dana, "/v1/board/invite", json!({"name": "Lee"}));
+    for refused in [opened, invited] {
+        assert_eq!(reason(&refused.unwrap_err()), "no_board");
+    }
+    rig.done();
+}
+
+fn invites_as(rig: &mut Rig, owner: &Member, person_id: &str) -> String {
+    let answer = rig.of_member(owner, "/v1/board/invite", json!({"person_id": person_id}));
+    secret_of(&answer.unwrap())
+}
+
+#[test]
+fn a_link_for_a_person_is_worth_nothing_once_they_have_an_account_or_are_removed() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    // Two links for one person let one account in.
+    let (one, two) = (
+        invites_as(&mut rig, &dana, &sams),
+        invites_as(&mut rig, &dana, &sams),
+    );
+    rig.sign_in("sam", Some(&one)).unwrap();
+    assert!(rig.is_dead(&two));
+    let error = rig.sign_in("mallory", Some(&two)).unwrap_err();
+    assert_eq!(reason(&error), "link_ended");
+    assert_eq!(rig.people(&dana).get("invitations"), None);
+    // One that was made and not opened does not outlive the removal either, nor a second one.
+    let body = json!({"person_id": sams});
+    rig.of_member(&dana, "/v1/board/remove", body.clone()).unwrap();
+    let link = invites_as(&mut rig, &dana, &sams);
+    let again = rig.of_member(&dana, "/v1/board/remove", body).unwrap();
+    assert_eq!(again["changed"], true);
+    assert!(rig.is_dead(&link));
+    assert_eq!(rig.listed(&dana, &sams)["removed"], true);
+    rig.done();
+}
+
+#[test]
+fn a_team_that_is_taken_back_when_everybody_left_lets_nobody_stay_in_the_app() {
+    let (mut rig, dana, sam) = with_a_board();
+    rig.lets_in(&sam, "kim");
+    let (theirs, kims) = (rig.invite(&dana, "Lee"), rig.invite_by("kim", "Max"));
+    rig.leave(&sam);
+    rig.leave(&dana);
+    assert!(rig.person_of("kim").is_some());
+    let (now, team) = (rig.now(), rig.team.clone());
+    let outcome = brigade_core::take_back(&mut rig.state, &team, now, &mut rig.entropy).unwrap();
+    assert_eq!(rig.took(outcome)["revoked"], 0);
+    assert_eq!(rig.person_of("kim"), None);
+    assert!(rig.is_dead(&theirs) && rig.is_dead(&kims));
+    assert!(rig.state.browsers.is_empty());
+    rig.done();
+}
+
+#[test]
+fn a_sign_in_that_writes_a_joined_person_again_is_kept() {
+    let (mut rig, owner) = Rig::new("owner");
+    let (first, _) = (rig.join("dana"), rig.join("dana"));
+    rig.clock = 200;
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    let danas = rig.person(&first).unwrap();
+    rig.clock = 300;
+    let third = rig.join("dana");
+    let link = rig.open(&third).unwrap();
+    rig.sign_in("third", Some(&link)).unwrap();
+    let body = json!({"into": danas, "person_id": rig.person_of("third")});
+    rig.of_member(&owner, "/v1/board/join", body).unwrap();
+    rig.clock = 400;
+    let link = rig.open(&first).unwrap();
+    assert_eq!(rig.sign_in("first", Some(&link)).unwrap()["let_in"], true);
+    assert!(rig.person_of("first").is_some());
+    assert_eq!(rig.person_of("first"), rig.person(&first));
+    rig.done();
+}
+
+#[test]
+fn whoever_owns_the_team_is_not_out() {
+    // The owner turns out to be somebody they removed.
+    let (mut rig, dana, sam) = with_a_board();
+    let (danas, sams) = (rig.person(&dana).unwrap(), rig.person(&sam).unwrap());
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": sams}))
+        .unwrap();
+    rig.of_member(&dana, "/v1/board/join", json!({"into": danas, "person_id": sams}))
+        .unwrap();
+    assert_eq!(rig.person_of("dana"), Some(danas));
+    rig.invite(&dana, "Lee");
+    rig.done();
+    // And somebody who was removed becomes the owner.
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": sams}))
+        .unwrap();
+    rig.of_member(
+        &dana,
+        "/v1/team/transfer",
+        json!({"principal_ref": sam.principal}),
+    )
+    .unwrap();
+    assert!(rig.open(&sam).is_some());
+    rig.done();
+}
+
+#[test]
+fn a_machine_that_is_parted_takes_no_account_that_came_by_another_too() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    let desk = rig.join("sam@desk");
+    for machine in [&sam, &desk] {
+        let link = rig.open(machine).unwrap();
+        rig.sign_in("sam", Some(&link)).unwrap();
+    }
+    rig.revoke(&dana, json!({"principal_ref": sam.principal}));
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": sam.principal}))
+        .unwrap();
+    assert_eq!(rig.person_of("sam"), Some(sams));
+    // Somebody who was invited is that still when a machine of theirs came later.
+    let kim = rig.lets_in(&dana, "kim");
+    let kims = rig.join("kim@desk");
+    let link = rig.open(&kims).unwrap();
+    rig.sign_in("kim", Some(&link)).unwrap();
+    rig.leave(&kims);
+    assert_eq!(rig.person_of("kim"), Some(kim));
+    rig.done();
+}
+
+#[test]
+fn what_others_invite_keeps_no_member_out() {
+    let (mut rig, dana, sam) = with_a_board();
+    for n in 0..MAX_LINKS {
+        rig.invite(&sam, &format!("n{n}"));
+    }
+    let refused = rig.of_member(&dana, "/v1/board/invite", json!({"name": "Lee"}));
+    assert_eq!(reason(&refused.unwrap_err()), "too_many_links");
+    assert!(rig.open(&dana).is_some());
+    rig.done();
+}
+
+fn person_file(id: &str, at: i64, name: &str, labels: &[&str]) -> Change {
+    let time = Timestamp((DAY + at) * 1_000_000_000).rfc3339();
+    let labels: Vec<Value> = labels.iter().map(|label| json!({"label": label})).collect();
+    let content = json!({"v": 1, "item": id, "seq": 50, "at": time, "by": "mallory",
+                         "person": {"name": name, "labels": labels}});
+    Change {
+        path: format!("people/{id}/000000050-{:013}-00000050.json", (DAY + at) * 1000),
+        content: content.to_string(),
+    }
+}
+
+#[test]
+fn a_file_says_nothing_of_a_person_who_is_let_in() {
+    let mut rig = Rig::moving();
+    let (owner, mallory) = (rig.join("dana"), rig.join("mallory"));
+    let danas = id_of_label(&rig.team, "dana");
+    rig.clock = 200;
+    // The arriving board knows Dana by a second label, so the owner waits as anybody does.
+    let old = person_file(&danas, 150, "dana", &["dana", "dana@old"]);
+    rig.push(&owner, vec![old, item(1, 150, "dana", None, None)]);
+    assert_eq!(rig.person(&owner), None);
+    let leader = rig.lets_in(&owner, "Lee");
+    let second = rig.lets_in(&mallory, "m");
+    rig.clock = 300;
+    // Mallory names the leader anew, and gives their own second account the label the owner takes next.
+    let forged = vec![
+        person_file(&leader, 290, "Puppet", &[]),
+        person_file(&second, 290, "Dana Reed", &["Dana Reed"]),
+    ];
+    rig.push(&mallory, forged);
+    assert_eq!(rig.listed(&owner, &leader)["name"], "Lee");
+    assert_eq!(rig.board().people.now(&leader).unwrap().name, "Lee");
+    rig.clock = 400;
+    rig.join_again(&owner, "Dana Reed");
+    assert_ne!(rig.person(&owner).as_ref(), Some(&second));
+    assert_eq!(rig.act("m", &Act::Me).unwrap()["teams"][0]["owner"], false);
+    rig.done();
+}

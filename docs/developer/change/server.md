@@ -401,6 +401,21 @@ a secret its members do not hold. The contract does not change, and no request r
   and are still configured, and the stranger's case with the real team's gateways configured; `turns.rs` has
   that case with the turns in the test's hands, for the minute a process test would have to wait.
 
+## The app
+
+From 0.11.0 people open a team's board in a browser (work item 586, [ADR 0060](../../decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)),
+off until `--app-config` names whom they sign in with.
+
+- **Who is let in is `brigade-core/src/access.rs`**, whose head has the rules: links, accounts, browsers, and what ends
+  each. An act that ends a membership needs no line of its own there: `Team::prune_access` runs when its record is
+  applied. The tests are `brigade-core/tests/people/access.rs`.
+- **`brigade-server/src/app/` carries it**: `config.rs` reads the file, `provider.rs` speaks to Google and Microsoft and
+  checks their tokens, `mod.rs` answers `/app/` and holds nothing about a sign-in that has begun, and `pages/` is built into
+  the binary. The app's requests are under `/app/api/` and outside the contract.
+- **A provider is one entry of `Kind`** in `provider.rs`: its addresses, its issuer and what an account's key is made of.
+- **The tests' provider is a stand-in** on this machine (`tests/app.rs`, `testdata/app/`), which a configuration names with
+  `stand_in`. A real sign-in is by hand: change `provider.rs`, and make one with each provider before a release.
+
 ## The gateways
 
 From 0.2.0 the mail and Slack gateways are part of the server (the plan's section 4.6), off until

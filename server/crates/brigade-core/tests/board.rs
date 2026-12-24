@@ -37,6 +37,7 @@ impl Rig {
             caller: caller.as_deref(),
             may_create: true,
             may_own: true,
+            app: Some("https://brigade.example.com"),
             path,
             body: body.as_bytes(),
         };
@@ -59,6 +60,7 @@ impl Rig {
                 caller: caller.as_deref(),
                 may_create: false,
                 may_own: true,
+                app: Some("https://brigade.example.com"),
                 path,
                 body,
             },

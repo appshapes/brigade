@@ -133,8 +133,8 @@ func startServer(t *testing.T, bin string) restBackend {
 }
 
 // startServerOn is startServer on a directory the caller made: the server's data are in its `data`, so a team
-// taken in there before the start is served by it.
-func startServerOn(t *testing.T, bin, dir string) restBackend {
+// taken in there before the start is served by it. more is further arguments of the server's.
+func startServerOn(t *testing.T, bin, dir string, more ...string) restBackend {
 	t.Helper()
 	data, addressFile := filepath.Join(dir, "data"), filepath.Join(dir, "address")
 	log, err := os.Create(filepath.Join(dir, "server.log"))
@@ -145,8 +145,9 @@ func startServerOn(t *testing.T, bin, dir string) restBackend {
 	// The file log: what is under test here is the member's side and the
 	// listener, and the server's own tests hold the Cavalry feed.
 	//nolint:gosec // G204: the server binary the caller named; no shell is involved
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), bin, "--data", data, "--listen", "127.0.0.1:0", "--log", "file",
-		"--tls-self-signed", "--address-file", addressFile)
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), bin, append([]string{
+		"--data", data, "--listen", "127.0.0.1:0", "--log", "file", "--tls-self-signed", "--address-file", addressFile,
+	}, more...)...)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("%s: %v", bin, err)

@@ -8,6 +8,12 @@
       "labels": ["dana", "dana@example.com"],
       "installations": [
         {"principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11", "human_label": "dana", "active": true, "confirmed": false}
+      ],
+      "accounts": [
+        {
+          "provider": "google", "name": "Dana Li", "address": "dana@example.com", "since": "2026-12-24T09:00:00Z",
+          "invited_by": {"person_id": "fedcba9876543210", "name": "sam"}
+        }
       ]
     }
   ],
@@ -26,6 +32,14 @@
       "human_label": "dana",
       "before": "2026-11-13T09:00:00Z",
       "apart": false
+    }
+  ],
+  "invitations": [
+    {
+      "invitation_id": "9c41d07e",
+      "name": "Kim Ortiz",
+      "by": {"person_id": "0123456789abcdef", "name": "dana"},
+      "ends_at": "2026-12-31T09:00:00Z"
     }
   ]
 }

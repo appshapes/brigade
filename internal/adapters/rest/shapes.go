@@ -166,6 +166,23 @@ type boardPartBody struct {
 	protocol.BoardPart
 }
 
+// The bodies of section 3f, but for a member's own link, which is a
+// teamRequest.
+type boardInviteBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardInvite
+}
+
+type boardWithdrawBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardWithdraw
+}
+
+type boardRemoveBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardRemove
+}
+
 // ackBody is the body of `message ack`.
 type ackBody struct {
 	SessionID  string   `json:"session_id"`

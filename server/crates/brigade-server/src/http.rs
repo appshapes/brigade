@@ -4,6 +4,8 @@
 //! engine and writes the envelope back with the status the contract pairs with it. The one thing it does of
 //! its own is hold a receive that asked to wait (the contract's section 4).
 //!
+//! The board's app is on the same listener, under `/app/`, where the operator set it up (`app`).
+//!
 //! The gateways' endpoints are on the same listener and outside the contract: a request under `/gateway/`
 //! that a configured gateway takes is handed to it, and answered with the status and the JSON it gives.
 
@@ -14,7 +16,7 @@ use std::time::Duration;
 
 use brigade_core::hash::{same, sha256_hex};
 use brigade_core::limits::MAX_REQUEST_BYTES;
-use brigade_core::{CAPABILITIES, Code, Command, Error, board, envelope_error, envelope_ok};
+use brigade_core::{Code, Command, Error, board, capabilities, envelope_error, envelope_ok};
 use brigade_gateway::Answer;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -30,6 +32,7 @@ use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
+use crate::app::App;
 use crate::engine::Client;
 use crate::gateway::Gateways;
 use crate::gateway::endpoint::{self, Received, Route};
@@ -98,15 +101,18 @@ pub struct Shared {
     pub long_bodies: Semaphore,
     /// The Slack and mail gateways, when the operator configured any.
     pub gateways: Option<Arc<Gateways>>,
+    /// The board's app, when the operator set up who signs in to it.
+    pub app: Option<Arc<App>>,
 }
 
 /// The result of `/v1/info`. `capabilities` names what the server carries beyond the contract's required
 /// surface. The adapter asks for each here before it sends a command of that kind.
-fn info() -> Value {
+fn info(app: Option<&App>) -> Value {
+    let address = app.map(|app| app.address.as_str());
     json!({
         "contract_version": "1",
         "server": {"name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION")},
-        "capabilities": CAPABILITIES,
+        "capabilities": capabilities(address),
     })
 }
 
@@ -178,7 +184,7 @@ async fn body_within(request: Request<Incoming>, most: usize) -> Result<Bytes, U
 }
 
 /// Reads a request's body, up to `most` bytes: the contract's megabyte, and more on one path (section 3d).
-async fn body_of(request: Request<Incoming>, most: usize) -> Result<Bytes, Error> {
+pub async fn body_of(request: Request<Incoming>, most: usize) -> Result<Bytes, Error> {
     body_within(request, most).await.map_err(|unread| match unread {
         Unread::Broken => Error::malformed_json(),
         Unread::Late => Error::unavailable("the request's body did not arrive in time"),
@@ -286,7 +292,7 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
     };
     let body = body_of(request, most).await?;
     if path == INFO_PATH {
-        return Ok(info());
+        return Ok(info(shared.app.as_deref()));
     }
     // A request that comes over HTTP is a member's own, and may make it the owner of a team: by a join of
     // one the operator took in, which has none yet, or by taking one in itself. A gateway joins inside
@@ -426,7 +432,7 @@ async fn gateway_reply(gateways: Arc<Gateways>, route: Route, request: Request<I
 }
 
 /// Writes an envelope with the status the contract's section 1 pairs with it.
-fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
+pub fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
     let (status, envelope) = match outcome {
         Ok(result) => (200, envelope_ok(result)),
         Err(error) => (error.code.http_status(), envelope_error(&error)),
@@ -437,7 +443,7 @@ fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
 }
 
 /// One answer: a status and a JSON body, on a connection that closes after it.
-fn response(status: u16, body: String) -> Response<Full<Bytes>> {
+pub fn response(status: u16, body: String) -> Response<Full<Bytes>> {
     let mut response = Response::new(Full::new(Bytes::from(body)));
     *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     response.headers_mut().insert(
@@ -466,6 +472,10 @@ where
         async move {
             let response = match gateway_route(&shared, &request) {
                 Some((gateways, route)) => gateway_answer(gateways, route, request).await,
+                None if shared.app.is_some() && App::takes(request.uri().path()) => match &shared.app {
+                    Some(app) => app.answer(&shared.engine, request).await,
+                    None => respond(Err(Error::no_such_endpoint())),
+                },
                 None => {
                     let kept = keeps_the_connection(request.uri().path());
                     let mut response = respond(answer(&shared, request).await);
@@ -604,6 +614,7 @@ mod tests {
                 driver_dir: None,
                 snapshot_every: 1000,
                 feed_roll_bytes: 0,
+                app: None,
             })
             .unwrap();
             let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -615,6 +626,7 @@ mod tests {
                 times,
                 long_bodies: Semaphore::new(LONG_BODIES),
                 gateways: None,
+                app: None,
             });
             let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
             let address = listener.local_addr().unwrap();

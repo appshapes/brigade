@@ -45,9 +45,10 @@
 //     no command that takes a team in, so the stub writes the team's
 //     record through fs.TakeIn, joins the caller to it, and keeps the
 //     owner and the move ticket in memory.
-//   - The people of a board (the contract's section 3e) are left out, as a
-//     server may: their rules are brigade-server's, whose own run of the
-//     conformance suite has the case (C-58).
+//   - The people of a board and who opens it in a browser (the contract's
+//     sections 3e and 3f) are left out, as a server may: their rules are
+//     brigade-server's, whose own run of the conformance suite has the
+//     cases (C-58, C-59).
 //   - A team's board is the stub's own too (board.go), in memory: the fs
 //     adapter knows of none.
 package stub

@@ -5,6 +5,7 @@
 //! of `brigade-log`, and this crate's HTTP layer, snapshots and wiring. The plan is
 //! `.context/plans/brigade-server.md` (work item 89).
 
+mod app;
 mod boards;
 mod engine;
 mod gateway;
@@ -117,7 +118,7 @@ fn lock(options: &Options) -> Result<File, String> {
 
 /// Starts the engine on the data directory: its log opened, its newest snapshot read and the records after
 /// it applied.
-fn open(options: &Options) -> Result<engine::Started, String> {
+fn open(options: &Options, app: Option<String>) -> Result<engine::Started, String> {
     if options.log == LogKind::File {
         note(
             "the log is one file, which is for tests: a server that holds a team's messages runs on the Cavalry feed",
@@ -131,6 +132,7 @@ fn open(options: &Options) -> Result<engine::Started, String> {
         driver_dir: options.driver_dir.clone(),
         snapshot_every: options.snapshot_every,
         feed_roll_bytes: options.feed_roll_bytes,
+        app,
     })?;
     if started.replayed > 0 {
         note(&format!(
@@ -152,7 +154,7 @@ fn alone(
     ask: impl FnOnce(&tokio::runtime::Runtime, &engine::Client) -> Result<String, String>,
 ) -> Result<(), String> {
     let _lock = lock(options)?;
-    let started = open(options)?;
+    let started = open(options, None)?;
     // One question and its answer need no more than this thread.
     let said = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -510,7 +512,11 @@ fn run(options: &Options) -> Result<(), String> {
         }
         None => None,
     };
-    let started = open(options)?;
+    let app = match &options.app_config {
+        Some(path) => Some(Arc::new(app::App::new(app::config::read(path)?)?)),
+        None => None,
+    };
+    let started = open(options, app.as_ref().map(|app| app.address.clone()))?;
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -525,6 +531,7 @@ fn run(options: &Options) -> Result<(), String> {
         times: http::Times::SERVED,
         long_bodies: tokio::sync::Semaphore::new(http::LONG_BODIES),
         gateways,
+        app,
     });
     let served = runtime.block_on(async {
         // A stop is listened for before anything says that the server is up. The address file and the
@@ -583,6 +590,15 @@ fn run(options: &Options) -> Result<(), String> {
             (None, false) => " (plain HTTP on loopback)".to_owned(),
         };
         note(&format!("listening on {base}{how}"));
+        if let Some(app) = &shared.app {
+            note(&format!(
+                "the board's app is at {}/app/, and people sign in to it with {}",
+                app.address,
+                app.with_whom()
+            ));
+            let (app, stopping) = (Arc::clone(app), shared.stopping.clone());
+            tokio::spawn(async move { app.watch(stopping).await });
+        }
 
         let acceptor = tls.map(|tls| tls.acceptor);
         let serving = tokio::spawn(http::serve(listener, acceptor, Arc::clone(&shared), DRAIN));

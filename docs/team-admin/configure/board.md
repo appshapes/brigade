@@ -30,6 +30,8 @@ the board.
 - **There the server knows people, not only labels**, from the same two versions on: each person has an id, so a
   changed label loses nobody their work, and you say who is who where a label cannot
   ([Say who is who on the board](../members/people.md)).
+- **There it can be opened in a browser**, once the server's operator has set up sign-in: by members, and by people without a
+  session whom a member invited ([Say who opens the board in a browser](../members/app.md)).
 - **Nothing to apply to the backend.** No migration and no table: a server that keeps boards says so by itself, and any
   other backend is asked nothing.
 

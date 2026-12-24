@@ -11,6 +11,9 @@ use brigade_core::{
 };
 use serde_json::{Value, json};
 
+#[path = "people/access.rs"]
+mod access;
+
 struct Counter(u64);
 
 impl Entropy for Counter {
@@ -93,6 +96,7 @@ impl Rig {
             caller: caller.as_deref(),
             may_create: true,
             may_own: true,
+            app: Some("https://brigade.example.com"),
             path,
             body: body.as_bytes(),
         };

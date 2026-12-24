@@ -16,6 +16,7 @@ with one command, in a terminal or a session, while the server's operator and yo
 | hand the team to another member | [Transfer the team](#transfer-the-team) |
 | move the team to a Brigade server, from a Supabase project or from another server: one command, and your members run none | [Move the team to a server](#move-the-team-to-a-server) |
 | say which member is which person on the board, two machines with one label among them | [Say who is who on the board](#say-who-is-who-on-the-board) |
+| let somebody without a session open the board in a browser, and let them in no more | [Say who opens the board in a browser](#say-who-opens-the-board-in-a-browser) |
 | know what the creator's credential is, and what losing it costs | [Know where the authority lives](#know-where-the-authority-lives) |
 
 ## Revoke or ban a member
@@ -68,6 +69,17 @@ Details: [Move the team to a server](move-the-team.md).
 4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two.
 
 Details: [Say who is who on the board](people.md).
+
+## Say who opens the board in a browser
+
+1. On a Brigade server whose operator has set up sign-in: `brigade board invite 'Dana Li'` makes a link that lets one
+   person in, once, for 7 days. Any member can.
+2. `brigade board people` shows who signs in, with which account, and who invited them.
+3. `brigade board withdraw <invitation>` ends a link nobody has opened.
+4. `brigade board remove <person>`, in your own terminal, lets somebody in no more, and prints how to end their membership
+   too.
+
+Details: [Say who opens the board in a browser](app.md).
 
 ## Know where the authority lives
 

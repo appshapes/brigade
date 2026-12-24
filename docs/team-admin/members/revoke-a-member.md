@@ -28,6 +28,9 @@ brigade team revoke-member --principal <ref> --ban      # also blocks that princ
   is lost, the recovery is a secret rotation plus a fresh principal on the member's side (`brigade team reset`,
   then `brigade team join`).
 - You cannot revoke or ban yourself; leaving is `brigade team leave`, reversible by a rejoin.
+- **On a Brigade server with the board's app** a revoke ends what stood on that member: the invitations they made that
+  nobody opened, and their own access to the app with their last installation. The answer names in `let_out` whom it let
+  out ([Say who opens the board in a browser](app.md#what-ends-by-itself)).
 - **On a Brigade server the gateways are members too**, listed as `slack-gateway` and `mail-gateway`. A gateway
   you revoke is back within a minute, because it joins again with the secret the server holds for it. One you
   ban stays out until you lift the ban.

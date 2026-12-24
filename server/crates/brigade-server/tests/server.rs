@@ -3949,7 +3949,27 @@ fn conformance(log: &str, slow: bool) {
         "BRIGADE_BIN_DIR names the directory of brigade and brigade-conformance; make server-test sets it",
     );
     let scratch = Scratch::new(&format!("conformance-{log}"));
-    let server = Server::start(&scratch, &log_arguments(log, &scratch));
+    // Case C-59 needs a server where people can sign in. It asks for links and opens none, so no provider is asked.
+    std::fs::write(scratch.path("secret"), "a-secret-of-no-provider").unwrap();
+    std::fs::write(
+        scratch.path("app.json"),
+        json!({
+            "address": "https://brigade.example.com",
+            "providers": [{
+                "name": "google",
+                "client_id": "a-client-of-no-provider",
+                "client_secret_file": scratch.path("secret"),
+            }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let mut arguments = log_arguments(log, &scratch);
+    arguments.extend([
+        "--app-config".to_owned(),
+        scratch.path("app.json").display().to_string(),
+    ]);
+    let server = Server::start(&scratch, &arguments);
     let mut suite = Command::new(bin.join("brigade-conformance"));
     if slow {
         suite.arg("--slow");

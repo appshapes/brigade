@@ -15,7 +15,9 @@ import (
 // of the contract's section 3d, and what `message watch` does once it is
 // told to follow the board. And its people (4.4.12): `board people`,
 // `board confirm`, `board join` and `board part`, one request each of
-// section 3e, which the server answers the team's owner alone.
+// section 3e, which the server answers the team's owner alone. And who
+// opens it in a browser (4.4.13): `board open`, `board invite`, `board
+// withdraw` and `board remove`, one request each of section 3f.
 
 // boardCommand dispatches the `board *` convention group.
 func (c *command) boardCommand() (any, error) {
@@ -45,33 +47,59 @@ func (c *command) boardCommand() (any, error) {
 		if err := c.authenticate(true); err != nil {
 			return nil, err
 		}
-		return c.boardPeople(pathBoardPeople, &teamRequest{TeamRef: c.profile.TeamRef}, &protocol.BoardPeopleResult{})
+		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardPeople, &teamRequest{TeamRef: c.profile.TeamRef}, &protocol.BoardPeopleResult{})
 	case "confirm":
 		in := &protocol.BoardConfirm{}
 		if err := c.readBoardInput(in); err != nil {
 			return nil, err
 		}
-		return c.boardPeople(pathBoardConfirm, &boardConfirmBody{TeamRef: c.profile.TeamRef, BoardConfirm: *in}, &protocol.BoardConfirmResult{})
+		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardConfirm, &boardConfirmBody{TeamRef: c.profile.TeamRef, BoardConfirm: *in}, &protocol.BoardConfirmResult{})
 	case "join":
 		in := &protocol.BoardJoin{}
 		if err := c.readBoardInput(in); err != nil {
 			return nil, err
 		}
-		return c.boardPeople(pathBoardJoin, &boardJoinBody{TeamRef: c.profile.TeamRef, BoardJoin: *in}, &protocol.BoardJoinResult{})
+		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardJoin, &boardJoinBody{TeamRef: c.profile.TeamRef, BoardJoin: *in}, &protocol.BoardJoinResult{})
 	case "part":
 		in := &protocol.BoardPart{}
 		if err := c.readBoardInput(in); err != nil {
 			return nil, err
 		}
-		return c.boardPeople(pathBoardPart, &boardPartBody{TeamRef: c.profile.TeamRef, BoardPart: *in}, &protocol.BoardPartResult{})
+		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardPart, &boardPartBody{TeamRef: c.profile.TeamRef, BoardPart: *in}, &protocol.BoardPartResult{})
+	case "open":
+		if err := c.parse(newFlags()); err != nil {
+			return nil, err
+		}
+		if err := c.authenticate(true); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardApp, pathBoardOpen, &teamRequest{TeamRef: c.profile.TeamRef}, &protocol.BoardOpenResult{})
+	case "invite":
+		in := &protocol.BoardInvite{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardApp, pathBoardInvite, &boardInviteBody{TeamRef: c.profile.TeamRef, BoardInvite: *in}, &protocol.BoardInviteResult{})
+	case "withdraw":
+		in := &protocol.BoardWithdraw{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardApp, pathBoardWithdraw, &boardWithdrawBody{TeamRef: c.profile.TeamRef, BoardWithdraw: *in}, &protocol.BoardWithdrawResult{})
+	case "remove":
+		in := &protocol.BoardRemove{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardApp, pathBoardRemove, &boardRemoveBody{TeamRef: c.profile.TeamRef, BoardRemove: *in}, &protocol.BoardRemoveResult{})
 	default:
 		return nil, errUsage("unknown board verb")
 	}
 }
 
-// boardPeople is one request of section 3e.
-func (c *command) boardPeople(path string, body any, out protocol.Validator) (any, error) {
-	if err := boardRefusal(protocol.CapabilityBoardPeople, c.call(path, body, out)); err != nil {
+// boardAsk is one request of section 3e or 3f, by the capability it is of.
+func (c *command) boardAsk(capability, path string, body any, out protocol.Validator) (any, error) {
+	if err := boardRefusal(capability, c.call(path, body, out)); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -99,14 +127,24 @@ func (c *command) boardChanges(ctx context.Context, in *protocol.BoardChangesReq
 	return out, nil
 }
 
-// boardRefusal reads the `not_found` of a server that leaves section 3d or
-// 3e out, whose paths are unknown to it: no answer of their requests is
+// boardRefusal reads the `not_found` of a server that leaves section 3d, 3e
+// or 3f out, whose paths are unknown to it: no answer of their requests is
 // `not_found` otherwise. A harness exchanges the board only with a server
-// that names the capability, so nothing is asked beforehand.
+// that names the capability, so nothing is asked beforehand. A server with
+// section 3f and nobody to sign in with says that itself.
 func boardRefusal(capability string, err error) error {
 	var perr *protocol.Error
-	if errors.As(err, &perr) && perr.Code == protocol.CodeNotFound {
-		if capability == protocol.CapabilityBoardPeople {
+	if !errors.As(err, &perr) {
+		return err
+	}
+	if perr.Details["reason"] == protocol.ReasonAppNotSetUp {
+		return errConfig("nobody can sign in to the app of the team's server: whoever runs the server sets that up", protocol.ReasonAppNotSetUp)
+	}
+	if perr.Code == protocol.CodeNotFound {
+		switch capability {
+		case protocol.CapabilityBoardApp:
+			return errConfig("the team's server has no app for the board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksApp)
+		case protocol.CapabilityBoardPeople:
 			return errConfig("the team's server does not know the people of a board; it needs a newer Brigade server", protocol.ReasonServerLacksPeople)
 		}
 		return errConfig("the team's server does not keep boards; it needs a newer Brigade server", reasonServerLacksBoard)

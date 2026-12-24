@@ -54,6 +54,9 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --gateway-config <file>      the Slack and mail gateways, as one JSON file that names each secret by the
                                path of the file that holds it; without it the server has no gateway and
                                answers nothing under /gateway/
+  --app-config <file>          the board's app in a browser: the server's public address and whom people sign
+                               in with, as one JSON file that names each secret by the path of the file that
+                               holds it; without it the server has no app and answers nothing under /app/
   --log cavalry|file           the ordered log: a Cavalry feed (default) or one file (for tests)
   --feed-control <ip:port>     the UDP address of the Cavalry feed (default 127.0.0.1:8744)
   --feed-self <ip:port>        the UDP address the server reads its own feed on (default 127.0.0.1:8745)
@@ -139,6 +142,8 @@ pub struct Options {
     pub address_file: Option<PathBuf>,
     /// The file that configures the Slack and mail gateways, when the server has any.
     pub gateway_config: Option<PathBuf>,
+    /// The file that sets up who signs in to the board's app, when anyone does.
+    pub app_config: Option<PathBuf>,
     /// The ordered log.
     pub log: LogKind,
     /// The UDP address of the Cavalry feed.
@@ -263,7 +268,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
     let mut arguments = arguments.into_iter();
     let (mut data, mut listen, mut tls_cert, mut tls_key) = (None, None, None, None);
     let (mut create_token_file, mut address_file, mut driver_dir) = (None, None, None);
-    let mut gateway_config = None;
+    let (mut gateway_config, mut app_config) = (None, None);
     let (mut feed_control, mut feed_self, mut log, mut snapshot_every) = (None, None, None, None);
     let mut feed_roll_bytes = None;
     let (mut import_team, mut join_secret_file) = (None, None);
@@ -288,6 +293,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             "--create-token-file" => create_token_file = Some(PathBuf::from(value("--create-token-file")?)),
             "--address-file" => address_file = Some(PathBuf::from(value("--address-file")?)),
             "--gateway-config" => gateway_config = Some(PathBuf::from(value("--gateway-config")?)),
+            "--app-config" => app_config = Some(PathBuf::from(value("--app-config")?)),
             "--driver-dir" => driver_dir = Some(PathBuf::from(value("--driver-dir")?)),
             "--feed-control" => feed_control = Some(value("--feed-control")?),
             "--feed-self" => feed_self = Some(value("--feed-self")?),
@@ -379,6 +385,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             ("--create-token-file", create_token_file.is_some()),
             ("--address-file", address_file.is_some()),
             ("--gateway-config", gateway_config.is_some()),
+            ("--app-config", app_config.is_some()),
         ];
         if let Some((option, _)) = serving.iter().find(|(_, given)| *given) {
             return Err(format!(
@@ -449,6 +456,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         create_token_file,
         address_file,
         gateway_config,
+        app_config,
         log,
         feed_control: feed_control.unwrap_or_else(|| DEFAULT_FEED_CONTROL.to_owned()),
         feed_self: feed_self.unwrap_or_else(|| DEFAULT_FEED_SELF.to_owned()),
@@ -682,6 +690,7 @@ mod tests {
             (&["--create-token-file", "token"][..], "--create-token-file"),
             (&["--address-file", "address"][..], "--address-file"),
             (&["--gateway-config", "gateways.json"][..], "--gateway-config"),
+            (&["--app-config", "app.json"][..], "--app-config"),
         ] {
             let refused = with(others).unwrap_err();
             assert_eq!(
@@ -779,6 +788,7 @@ mod tests {
             (&["--create-token-file", "token"][..], "--create-token-file"),
             (&["--address-file", "address"][..], "--address-file"),
             (&["--gateway-config", "gateways.json"][..], "--gateway-config"),
+            (&["--app-config", "app.json"][..], "--app-config"),
         ] {
             assert_eq!(
                 with(others).unwrap_err(),
@@ -879,6 +889,7 @@ mod tests {
             (&["--create-token-file", "token"][..], "--create-token-file"),
             (&["--address-file", "address"][..], "--address-file"),
             (&["--gateway-config", "gateways.json"][..], "--gateway-config"),
+            (&["--app-config", "app.json"][..], "--app-config"),
         ] {
             assert_eq!(
                 with(others).unwrap_err(),
@@ -1043,6 +1054,7 @@ mod tests {
                 (&["--create-token-file", "token"][..], "--create-token-file"),
                 (&["--address-file", "address"][..], "--address-file"),
                 (&["--gateway-config", "gateways.json"][..], "--gateway-config"),
+                (&["--app-config", "app.json"][..], "--app-config"),
             ] {
                 assert_eq!(
                     with(others).unwrap_err(),
@@ -1201,6 +1213,7 @@ mod tests {
             (&["--create-token-file", "token"][..], "--create-token-file"),
             (&["--address-file", "address"][..], "--address-file"),
             (&["--gateway-config", "gateways.json"][..], "--gateway-config"),
+            (&["--app-config", "app.json"][..], "--app-config"),
         ] {
             assert_eq!(
                 with(others).unwrap_err(),

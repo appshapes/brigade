@@ -95,8 +95,8 @@ Omit it without penalty.
 ## Run the conformance suite
 
 The suite is the definition of "works with Brigade". It runs your adapter as three principals in two teams, using
-protocol commands only, and checks every rule of the protocol document that a black-box test can see: 60 cases,
-`C-01`..`C-57` plus `C-03b`, `C-19b` and `C-29b` (there is no C-09).
+protocol commands only, and checks every rule of the protocol document that a black-box test can see: 61 cases,
+`C-01`..`C-59` plus `C-03b`, `C-19b` and `C-29b` (there is no C-09).
 
 ```text
 $ bin/brigade-conformance -h
@@ -354,7 +354,7 @@ case-insensitively.
   C-07,C-28,C-40` reports "1 passed, 0 failed, 2 skipped". C-04, C-07 and C-08 have their own fallbacks and keep
   running as long as `team.create` is advertised. Count all of it before you pick a provisioning route: `--setup`
   with neither team capability costs you C-03, C-03b, C-04 and C-08 to the `cap:` tags **and** C-28 and C-40 to
-  this rule — six of the 60, on a run that still exits 0.
+  this rule — six of the 61, on a run that still exits 0.
 - The three team administration cases, C-48, C-49 and C-50, carry `cap:team.admin` and skip the same way at run
   time when they cannot make a team. Each rotates a secret, revokes a member or moves the ownership, which would
   fail every later case if it were done to the fixture's teams, so each creates a team of its own and joins a
@@ -406,10 +406,10 @@ C-43   PASS   0.05s  4.2 team members
 before C-44 — 4.4.2 `model` and `context_used_tokens` — C-45 — 4.4.2 `human_label` — C-46 — 4.4.2
 `brigade_version` — C-47 — 4.4.2 `sync_peer` — C-48 to C-50 — 4.4.10's three team administration commands — and
 C-51 and C-52 — its two commands of a team's move — and C-53 to C-55 — its three commands of the backend a team
-moves to —, C-56 and C-57 — 4.4.11's board commands — and C-58 — 4.4.12's people of the board — joined the suite; a run today selects 60 and prints `C-44`
-through `C-58` after `C-43`, with C-48 to C-50 as `SKIP … capability not advertised: team.admin`, C-53 to C-55 as
+moves to —, C-56 and C-57 — 4.4.11's board commands —, C-58 — 4.4.12's people of the board — and C-59 — 4.4.13's app — joined the suite; a run today selects 61 and prints `C-44`
+through `C-59` after `C-43`, with C-48 to C-50 as `SKIP … capability not advertised: team.admin`, C-53 to C-55 as
 `SKIP … capability not advertised: team.take_in`, C-56 and C-57 as `SKIP … capability not advertised:
-board.exchange` and C-58 as `SKIP … capability not advertised: board.people` for the fs adapter.) The human table always goes to **stderr**, in
+board.exchange`, C-58 as `SKIP … capability not advertised: board.people` and C-59 as `SKIP … capability not advertised: board.app` for the fs adapter.) The human table always goes to **stderr**, in
 every mode. With `--json` the machine-readable report goes to **stdout** and nothing else does, so
 `brigade-conformance --json … > report.json` gives you a clean document — with one caveat worth knowing before
 you wire this into CI: a launcher error raised *before* the first case (adapter not found, `describe` not ok
@@ -962,6 +962,7 @@ first-class answer, not a failure.
 | `team.take_in` | `team take-in` / `team open-move` / `team close-move` (a team taken in at the backend it goes to, and its move ticket; shapes in 4.4.10) |
 | `board.exchange` | `board push` / `board changes`, the `board_follow` command and the `board` event of `message watch` (the change files of a team's board; shapes in 4.4.11). It owes one thing more: a registration's answer lists `board.exchange` in `server_capabilities` when the backend it reached keeps boards, and that list is what a harness goes by (C-56) |
 | `board.people` | `board people` / `board confirm` / `board join` / `board part` (who each installation is; the team's owner only; shapes in 4.4.12), and `person_id` in a registration's result. A backend with it has `board.exchange` too, and writes the people into the board itself (C-58) |
+| `board.app` | `board open` / `board invite` / `board withdraw` / `board remove` (who opens the board in a browser; shapes in 4.4.13). A backend with it has `board.people` too, and is the app itself: the pages, the sign-in and the rules by which an account is let in are its own. Name it in `server_capabilities` only where people can sign in (C-59) |
 | **`message.receive`** | `message receive` — **required in v1 and still advertised** (C-18) |
 | `message.watch.push` | events arrive without polling: `ready.mode` is `push` and a message is expected within 5 s. Omit it and you **must** send `ready.mode = "polling"`. 4.4.9 relaxes live delivery to "within two poll intervals" for a polling adapter, but `describe` carries no poll-interval member, so **the suite applies the same 5 s deadline either way** (C-35; C-40's catch-up deadline is 10 s). Poll fast enough to clear both |
 | `message.watch.stdin_commands` | NDJSON commands on `message watch` stdin |
@@ -1374,6 +1375,7 @@ in `docs/protocol-v1.md` beside this file and in the schema generated from the s
 | `team take-in`, `team open-move`, `team close-move` and their results (capability `team.take_in`) | 4.4.10, *Taking a team in* |
 | `board push`, `board changes`, `board_follow` and the `board` event (capability `board.exchange`) | 4.4.11 and 4.4.9 |
 | `board people`, `board confirm`, `board join`, `board part` and their results (capability `board.people`) | 4.4.12 |
+| `board open`, `board invite`, `board withdraw`, `board remove` and their results (capability `board.app`) | 4.4.13 |
 | every member's type, requiredness and cap, machine-readable | `docs/protocol-v1.schema.json` (`make schema` regenerates it from the same Go types the reference adapter uses; JSON convention 6: where the schema and `Validate()` disagree, `Validate()` wins) |
 
 Three decisions in that territory are genuinely yours, and inventing an answer is the right thing to do:
@@ -1440,7 +1442,7 @@ is asked to replace a ticket that could then not be kept.
 
 One thing in that territory is *not* optional: `message watch` is core (4.2). Every adapter writes the NDJSON stream,
 starting with one `ready` event whose `mode` is `polling` unless you advertise `message.watch.push` (4.4.9, 4.7), and
-nine of the 60 cases (C-33..C-41) are about it.
+nine of the 61 cases (C-33..C-41) are about it.
 
 ## The environment your adapter runs in
 

@@ -16,6 +16,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   For a team that keeps its board on the server: once its members' sessions have started again, say once who is who, with
   `brigade board people` and `brigade board confirm --move-done`; until then the board shows the labels, as before
   ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
+  Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
+  one label, the first to sign in is that person
+  ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
 - **Project Owner:** as the server's operator, copy the data directory before the first start of this release: once a
   member has pushed a change of a board, an earlier server does not start on the directory, and the copy is the way back
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
@@ -38,6 +41,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   [the contract](../docs/backend-rest-v1.md)). For a team that moved in, and for one that was on the server before this
   release, a label ties nobody until its owner has confirmed the list. A team whose board is not on the server has none
   of this. `/v1/info` and the answer to a registration name it: `board.people`.
+- **People can sign in to a team's board in a browser, with a Google or a Microsoft account** (work item 586, ADR 0060). It
+  is off until you set it up: a client at one provider or both, a JSON file that names the server's address and each secret's
+  file, and `--app-config <file>`
+  ([Let people sign in to the board](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)).
+  Nobody gets in by an address: each person needs a link that a member made for them, once. The app is under `/app/` and
+  shows who you are so far. Four requests are new, `/v1/board/open`, `invite`, `withdraw` and `remove` (section 3f of
+  [the contract](../docs/backend-rest-v1.md)), and `board.app` is named where people can sign in. It needs a certificate that
+  browsers trust.
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

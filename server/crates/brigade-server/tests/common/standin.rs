@@ -41,6 +41,15 @@ impl Asked {
             .map(|(_, value)| value.as_str())
     }
 
+    /// The body as it came.
+    #[allow(
+        dead_code,
+        reason = "the gateways are asked in JSON, and the app's providers in a form"
+    )]
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+
     /// The body, as JSON; `null` when it is not JSON.
     pub fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or(Value::Null)

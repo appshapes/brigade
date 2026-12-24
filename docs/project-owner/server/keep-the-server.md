@@ -73,6 +73,7 @@ choose, or place them again after a loss:
 | The certificate and its key | `--tls-cert`, `--tls-key` | The same files, or a new certificate for the same name. A certificate made by `--tls-self-signed` is in the data directory and returns with the copy. |
 | The creation token | `--create-token-file` | Any new value, given again to whoever creates teams. |
 | The gateways' configuration | `--gateway-config` | Written again ([Open the gateways](gateways.md)). |
+| The sign-in's configuration and its client secrets | `--app-config` | Written again, with a new secret made at the provider ([Let people sign in to the board](sign-in.md)). |
 | Each team's join secret | `join_secret_file` | The file the Team Admin has. |
 | Slack's bot token and signing secret | `bot_token_file`, `signing_secret_file` | Copied again from the Slack app's pages. |
 | The mail provider's key | `api_key_file` | A key from the provider. |

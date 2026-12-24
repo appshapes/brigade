@@ -1,0 +1,109 @@
+# Say who opens the board in a browser
+
+On a Brigade server whose operator has set up sign-in, a team's board can be opened in a browser. A member opens it with a
+command. Somebody without a session, such as the team's leader, opens it with a link that a member made for them. Either
+way they sign in with a Google or a Microsoft account. It needs server 0.11.0 or later, a plugin newer than 0.65.0, and a
+team whose board is on. On any other team these commands say in one sentence what is missing.
+
+**Before your members begin to sign in**, look at `brigade board people` once. Two members who had one label when the server
+made the persons are one person there, `by its label`, and the first of them to sign in is that person. Part the one who is
+not: `brigade board part <installation>` ([Say who is who on the board](people.md)).
+
+## Invite somebody
+
+Any member can, in a terminal or in a session:
+
+```sh
+brigade board invite 'Dana Li'
+```
+
+```text
+invited: Dana Li, until 2026-12-31 09:00 UTC; the link lets one person in, once, so give it to them alone
+https://brigade.example.com/app/join#…
+`brigade board withdraw 9c41d07e` ends it while nobody has opened it
+```
+
+- **The link lets in whoever opens it first and signs in**, for 7 days. Send it to that person alone, and look at who came
+  in: `brigade board people` shows the name and the address of the account.
+- **In a session the link is not printed**, because what a command prints there stays in the transcript. It is in a file
+  that only your user can read, and the command prints the file's path. Or have the team's gateway send it:
+  `brigade board invite 'Dana Li' --email dana@example.com`, or `--slack dana`. The gateway holds it then as it holds
+  any message.
+- `brigade board withdraw <invitation>` ends it before somebody opens it. Whoever made it can, and so can you.
+- **For somebody the board has already**, a member who is to sign in without their own machine for one:
+  `brigade board invite --person <person>`, in your own terminal. Whoever opens that link has that person's past, so
+  only the team's owner makes one. A new name that somebody on the board has is refused to you, so that nobody becomes two
+  people by accident.
+
+A member needs no invitation: they run `brigade board open`
+([Open the board in a browser](../../team-member/use/board-in-a-browser.md)).
+
+## See who is in
+
+```sh
+brigade board people
+```
+
+Below the persons it lists who signs in with which account, since when, and who invited them; whom you removed; and the
+invitations nobody has opened. The name and the address are what the provider said at the last sign-in. They are shown,
+and decide nothing. **Look twice at a Microsoft one**: whoever runs an organization there writes its members' names, so an
+address you do not expect, or under a domain you do not know, is worth a question to whoever invited the person.
+
+When a member whose label somebody else has signs in, they are let in as a person of their own, with none of what was
+done under the label. A line then waits for you: `<person> is <person>`. Confirm it when the two are one
+([Say who is who on the board](people.md)).
+
+## Let somebody in no more
+
+```sh
+brigade board remove <person>          # in your own terminal; you own the team
+```
+
+They are out of this team's board at once, in every browser, and the links they made that nobody opened let nobody in.
+A link you made for them ends too. People they invited stay,
+and **anybody in the app can invite them again**, as a new person with none of their past: `brigade board people` shows who
+did. It ends no membership: the command prints each installation of theirs with the command that ends
+it. **It also prints those that wait for your word and may be theirs**, by their label for one. To the server such an
+installation is nobody's, so whoever has it can sign in with it as a new person: end it when it is theirs. To keep out
+somebody who has the join secret, do all three:
+
+1. `brigade board remove <person>`;
+2. `brigade team revoke-member --principal <ref> --ban` for each installation of theirs it prints, those that wait included;
+3. `brigade team rotate-secret --secret-file <path>`, and give the new secret to whoever stays.
+
+`brigade board invite --person <person>` lets them in again.
+
+## What ends by itself
+
+| What happens | What ends in the app |
+| --- | --- |
+| a member leaves, or you revoke one of their installations | nothing while another installation of theirs, confirmed as theirs, is in the team; with the last one their access to the app, unless they were invited too |
+| the same, for an invitation they made | it ends when nobody opened it yet; whoever it let in stays |
+| `team revoke-member --max-version <n>` after a rotation | everyone let in by an invitation that a secret of that version or a lower one stands behind, through any number of others; not those whom your own installation invited |
+| a member revokes the credential of a machine (`team revoke-credentials`) | the links made there; their access to the app stays until the membership ends |
+| 30 days in one browser | that browser signs in again |
+
+`team revoke-member` names in `let_out` whom it let out of the app and who had invited each, so that you can invite them
+again.
+
+An account that is closed at Google or Microsoft stays signed in until its 30 days are over. When somebody leaves, remove
+them here too.
+
+## The refusals
+
+| The refusal | What it means |
+| --- | --- |
+| `config`, `server_lacks_board_app` | the team is on another backend, or on a server before 0.11.0 |
+| `config`, `app_not_set_up` | the server's operator has not set up sign-in: [Let people sign in to the board](../../project-owner/server/sign-in.md) |
+| `config`, `no_board` | the team's board is off: [Turn on the Brigade Board](../configure/board.md) |
+| `conflict`, `no_board` | the board is on, and nothing of it has reached the server yet: a session of the team brings it |
+| `conflict`, `has_account` | that person signs in already |
+| `conflict`, `person_removed` | you removed the person who asks, or whose installation asks |
+| `conflict`, `too_many_links` | the team has 500 invitations nobody has opened: withdraw some |
+| `config`, `not_joined` | this machine has not joined the team |
+| `config`, `no_gateway` | the team has no mail or Slack gateway running, whichever was asked for |
+| `invalid_input` | somebody on the board has that name already, or the person or invitation you named is none; the message says which |
+| `unauthorized` | only the team's owner does this |
+| `usage` | `remove` or `invite --person` in a session, `--email` or `--slack` in a terminal, or words that are none |
+
+The security discussion: [Security, section 23](../../security.md#23-the-board-in-a-browser).

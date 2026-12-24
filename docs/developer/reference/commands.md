@@ -32,8 +32,8 @@ Commands:
                                               read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag, comment on, close or reopen one, and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout
   roadmap [add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…]
                                               read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are finished and the ones that are not; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item
-  board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation>
-                                              for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. confirm and join run in a terminal only
+  board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>
+                                              for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. confirm, join, remove and invite --person run in a terminal only
   inbound [accept|hold|refuse]                show this session's inbound policy, or hold or refuse team messages for this session alone (accept returns to its own policy)
   sync status                                 show the folders this project syncs, the sync engine and the teammates' peers
   team create|join|leave|members|status|reset|revoke-credentials|list|rotate-secret|revoke-member|transfer|move [--team <ref-or-name>] [--on <url-or-host>] [adapter flags]
@@ -218,14 +218,18 @@ read and change the roadmap of the Brigade Board: alone it prints the roadmap it
 ## brigade board
 
 ```text
-Usage: brigade board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> [--json] [--log-level debug|info|warn|error]
+Usage: brigade board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person> [--json] [--log-level debug|info|warn|error]
 
-for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. confirm and join run in a terminal only
+for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. confirm, join, remove and invite --person run in a terminal only
 ```
 
 | Flag | What it does |
 | --- | --- |
+| `--email <value>` | invite: have the team's mail gateway send the link to this address (in a session only) |
 | `--move-done` | confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once |
+| `--no-open` | open: do not start the browser; a terminal prints the address, a session the file that leads to it |
+| `--person <value>` | invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past |
+| `--slack <value>` | invite: have the team's Slack gateway send the link to this person (in a session only) |
 | `--team <value>` | the team, by its reference or its name (terminal only; the team of this checkout when unset) |
 
 ## brigade inbound

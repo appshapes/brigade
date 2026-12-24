@@ -1719,3 +1719,65 @@ An Antigravity CLI session (`agy`, work items 531 and 532, [the live test](exper
 - **The hooks see no Claude settings.** The settings scan and the `crossSessionInbound` rule (section 6) do not run. The inbound option (`team_inbound` in `antigravity-options.json`) is the one control, accept by default. An Antigravity session ignores inherited `BRIGADE_*` and `XDG_*` variables and inherited Claude Code plugin options.
 - **The package runs from its install folder.** `agy plugin install` copies the package of one release tag into `~/.gemini/config/plugins/brigade/`, and its hooks run `./bin/brigade` from there. Whoever can write that folder can run code in your sessions, as with any plugin (section 10).
 - **There is no session-end hook.** The session ends when the watcher sees the `agy` process gone.
+
+## 23. The board in a browser
+
+On a Brigade server whose operator has set up sign-in (`--app-config`, work item 586,
+[ADR 0060](decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)), people open a team's board in a browser.
+It is a second way to read what the team writes, beside the join secret. A server without that option has none of it: no
+page, no request and no command that lets anyone in.
+
+- **Who gets in: whoever opens a link first, and signs in.** No email address, domain or label lets anyone in, and
+  neither the address nor the name that a provider gives decides anything: both can change, and Microsoft says of its own
+  that it may be wrong. So the owner is shown the name a Microsoft account signs in with, whose domain its organization had
+  to prove, and its email address only when it has no such name. A link lets one person in, once. What it proves is that somebody had it. The one who made it
+  sends it to the right person, and the owner sees afterwards, in `brigade board people`, with which account they came.
+- **Any member can invite, and so can anyone who was invited.** A member could always hand the join secret on, which lets
+  in more. An invitation lets one person into the app, is listed with who made it, and ends after 7 days when nobody opens it.
+- **A link is a secret until it is used.** Its secret stands after a `#`, so no request for the page has it, and the
+  page takes it out of the address before anything else. The server keeps its hash. In a terminal the link is printed
+  once. In a session it never is, because what a command prints there is in the transcript: it is in a file of mode 0600
+  under Brigade's state directory, or in a message to the team's mail or Slack gateway, which then holds it as it holds
+  any message, as the server does, until retention takes it. No command line has it, the browser's included: the browser
+  is given a local page that goes on to it.
+- **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,
+  and the page names the installation and asks whether it is theirs, because a member can be talked into sending one. A
+  colleague who says yes to a question about somebody else's machine is not held off by it.
+- **A label taken later gives nobody an account.** Somebody who joins under a colleague's label and signs in is a new
+  person, with nothing of the colleague's, and the owner alone says that the two are one. The gap that section 19 names
+  is here too: of two members who had one label already when the server made the persons, the one who signs in first is
+  that person, until the owner parts the two. `brigade board people` marks such an installation `by its label`, so an owner
+  looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
+  of somebody who is let in, was invited or was removed, in a team that is moving in too.
+- **`brigade board remove` and `brigade board invite --person` refuse inside a session**, as `confirm` and `join` do and for
+  the reason in section 19. `open`, `invite` and `withdraw` run there. So a message can talk a session into making an
+  invitation, but the link stays on this machine or goes to the address the command names, which the transcript shows. The
+  file that `open` writes there holds the member's own link for 5 minutes. A session that is talked into sending its content
+  gives that member's place in the app away, as one that sends the member's credential file gives their membership: the
+  session can read both, and what holds it back is its own judgement (section 3) and its permission mode.
+- **What ends, ends at once.** Every request asks again whether its account is let in. Removing a person puts
+  them out of the team's board in every browser and ends the links they made. An installation that waits for the owner is
+  nobody's to the server: the command prints those that may be the removed person's, and the owner ends them. And anybody who is in can invite the
+  same human again, as a new person with nothing of their past, which the owner's list shows. A removal takes a person out;
+  that nobody lets them in again is the team's to keep. A membership that ends takes with it what stood on it. After a leaked secret, a
+  revocation by version ends everyone whom a holder of it let in, however long the chain, and leaves out only those whom
+  the owner's own installation invited ([Say who opens the board in a browser](team-admin/members/app.md#what-ends-by-itself)).
+- **What does not:** an account that its provider closed stays signed in here until its 30 days are over, and what
+  somebody has read or copied is theirs. Remove a person who leaves.
+- **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
+  the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
+  Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
+- **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is at
+  the provider a second one, sealed by the server, for 10 minutes. A request that does
+  anything must also come from the app's own address with the app's own header, so no other page can make one. The pages
+  load nothing from anywhere else, may not be framed, and show what people wrote as text.
+- **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number; of a
+  browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages (section
+  20), and in no log line and no file of the board. Every member's machine has the names of invited people, since they
+  are persons of the board; only the owner is shown an address.
+- **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
+  server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
+  only. Whoever runs the server can let in anyone, as they can read everything (section 20).
+- **Not measured.** The sign-in is held by tests against a stand-in provider. The real ones, a personal Microsoft account
+  among them, are signed in with before the first release that has this; until a personal account has been, the server
+  refuses those unless its operator says otherwise.

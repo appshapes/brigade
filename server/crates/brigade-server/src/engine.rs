@@ -22,6 +22,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_core::access::{self, Act, SignIn};
 use brigade_core::board::BoardRequest;
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
@@ -71,6 +72,25 @@ pub struct Settings {
     pub snapshot_every: u64,
     /// How many bytes a recording of the feed holds before it is rolled.
     pub feed_roll_bytes: u64,
+    /// The address of the server's app, where people sign in to one.
+    pub app: Option<String>,
+}
+
+/// What the app asks for a browser: `brigade_core::access` has the rules.
+pub enum AppAsk {
+    /// What a link's page says, by the hash of its secret.
+    Look(String),
+    /// To spend a link that its reader says is not theirs.
+    Refuse(String),
+    /// To sign in whom a provider vouched for.
+    SignIn(Box<SignIn>),
+    /// What somebody who is signed in asks for.
+    Act {
+        /// The hash of the browser's cookie.
+        browser: Option<String>,
+        /// What.
+        act: Act,
+    },
 }
 
 /// What the engine is asked to do.
@@ -87,6 +107,8 @@ enum Work {
         path: String,
         body: Bytes,
     },
+    /// To answer the app.
+    App(AppAsk),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -187,6 +209,14 @@ impl Client {
             body,
         };
         self.hand(request).await
+    }
+
+    /// Has the engine answer the app.
+    ///
+    /// # Errors
+    /// The failure the rules answer with; `unavailable` when the server is stopping.
+    pub async fn app(&self, ask: AppAsk) -> Result<Value, Error> {
+        self.hand(Work::App(ask)).await
     }
 
     /// Has the engine take in a team that exists elsewhere, under `team_name`, keeping `join_secret`. The
@@ -369,6 +399,8 @@ struct Engine {
     entropy: SystemEntropy,
     /// The joins each principal failed lately: counted in memory, because a refusal makes no record.
     join_failures: JoinFailures,
+    /// The address of the server's app.
+    app: Option<String>,
     snapshots: PathBuf,
     snapshot_every: u64,
     /// The position after the last record applied.
@@ -546,6 +578,7 @@ impl Engine {
             sealer,
             entropy: SystemEntropy(SystemRandom::new()),
             join_failures: JoinFailures::new(),
+            app: settings.app.clone(),
             snapshots,
             snapshot_every: settings.snapshot_every,
             position: end,
@@ -674,6 +707,22 @@ impl Engine {
         }
     }
 
+    fn asked_by_app(&mut self, ask: &AppAsk, now: Timestamp) -> Result<Outcome, Error> {
+        let (state, entropy) = (&mut self.state, &mut self.entropy);
+        match ask {
+            AppAsk::Look(link) => access::look(state, link, now).map(Outcome::read),
+            AppAsk::Refuse(link) => access::refuse(state, link, now),
+            AppAsk::SignIn(who) => access::sign_in(state, who, now, entropy),
+            AppAsk::Act { browser, act } => {
+                let mut outcome = access::act(state, browser.as_deref(), act, now, entropy)?;
+                if let Some(address) = &self.app {
+                    access::say_link(&mut outcome.result, address);
+                }
+                Ok(outcome)
+            }
+        }
+    }
+
     /// The time to stamp a request with: the machine's clock, and never earlier than a record before it,
     /// whatever the clock did while the server ran or was down.
     fn now(&self) -> Timestamp {
@@ -712,22 +761,25 @@ impl Engine {
                             caller: caller.as_deref(),
                             may_create: *may_create,
                             may_own: *may_own,
+                            app: None,
                             path,
                             body,
                         };
                         if board::known_path(path) {
                             self.board(request, now)
                         } else {
+                            let app = self.app.as_deref();
                             answer(
                                 &mut self.state,
                                 &mut self.join_failures,
-                                request,
+                                Request { app, ..request },
                                 now,
                                 &mut self.entropy,
                             )
                             .map(one)
                         }
                     }
+                    Work::App(ask) => self.asked_by_app(ask, now).map(one),
                     Work::Import {
                         team_name,
                         join_secret,
@@ -748,7 +800,7 @@ impl Engine {
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
-                let members_own = matches!(&job.work, Work::Request { may_own: true, .. });
+                let members_own = matches!(&job.work, Work::Request { may_own: true, .. } | Work::App(_));
                 answers.push(outcome.map(|(result, entries)| {
                     // The records of one request are one entry: the log holds all of them or none. A push of a
                     // board's changes alone may be several, and each holds changes that stand by themselves,
@@ -874,6 +926,7 @@ mod tests {
             driver_dir: None,
             snapshot_every,
             feed_roll_bytes: 0,
+            app: None,
         })
     }
 

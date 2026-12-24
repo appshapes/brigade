@@ -5,6 +5,7 @@
 //! status: nothing a gateway answered with is repeated, because some of it comes from the request. No line
 //! carries a credential, a join secret, a token or a message's text (work item 313).
 
+use brigade_core::access::Maker;
 use brigade_core::record::Event;
 use brigade_core::{Entry, State};
 
@@ -38,12 +39,21 @@ fn owner(state: &State, team_ref: &str) -> String {
     }
 }
 
+/// Who made a link, as a line names them: the member, or somebody in the app, of whom no line says who.
+fn maker(maker: &Maker) -> String {
+    match maker {
+        Maker::Installation(principal_ref) => format!("member {}", plain(principal_ref)),
+        Maker::Account(_) => "a person in the app".to_owned(),
+    }
+}
+
 /// The lines for the records of one request, read against the state those records were applied to: a team
 /// that a member created or took in from another backend, a member who joined, with the team's move ticket
 /// when that is what let it in, a take-in that its member made again with the key it kept, a team's new
 /// owner, a move that the team's owner opened, a move that its owner or a rotation of the team's join
-/// secret closed, the record of where a team went, made or cleared by its owner, and what the owner said of who
-/// is who on the team's board. Every other record has none.
+/// secret closed, the record of where a team went, made or cleared by its owner, what the owner said of who
+/// is who on the team's board, an invitation to it, an account that was let in, and a person who was removed. Every
+/// other record has none, and no line has an account, an address, a name or a link.
 #[must_use]
 pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
     // One request alone makes a credential unknown and issues another in the same entry: a take-in made
@@ -110,6 +120,31 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
                     team(state, team_ref)
                 ))
             }
+            Event::LinkMade { team_ref, link, .. } if link.installation.is_empty() => Some(format!(
+                "{} invited somebody to the board of {}",
+                maker(&link.maker),
+                team(state, team_ref)
+            )),
+            // An account that was let in before is recorded again when its provider says something new of it.
+            Event::AccountLetIn {
+                team_ref, access, ..
+            } if access.since == record.at => Some(match &access.invited {
+                Some(invited) => format!(
+                    "a person signed in to the board of {}, invited by {}",
+                    team(state, team_ref),
+                    maker(&invited.by)
+                ),
+                None => format!(
+                    "a person signed in to the board of {}, as member {}",
+                    team(state, team_ref),
+                    plain(&access.through)
+                ),
+            }),
+            Event::PersonRemoved { team_ref, .. } => Some(format!(
+                "{} removed a person from the app of {}",
+                owner(state, team_ref),
+                team(state, team_ref)
+            )),
             Event::MemberJoined {
                 team_ref,
                 principal_ref,
@@ -258,6 +293,7 @@ mod tests {
             board: None,
             settled: false,
             people: People::default(),
+            access: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };

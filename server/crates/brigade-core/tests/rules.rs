@@ -3,6 +3,7 @@
 //! The conformance suite is the oracle for a running server; these tests are the same rules at the size of
 //! one function call, with the clock in the test's hands.
 
+use brigade_core::access::Maker;
 use brigade_core::error::Code;
 use brigade_core::hash::sha256_hex;
 use brigade_core::record::Event;
@@ -76,6 +77,7 @@ impl Rig {
             caller: hash.as_deref(),
             may_create: self.may_create,
             may_own: self.may_own,
+            app: Some("https://brigade.example.com"),
             path,
             body,
         };
@@ -4444,6 +4446,10 @@ enum Asks {
     BoardConfirm,
     BoardJoin,
     BoardPart,
+    BoardOpen,
+    BoardInvite,
+    BoardWithdraw,
+    BoardRemove,
     SessionRegister,
     SessionHeartbeat,
     SessionList,
@@ -4474,6 +4480,10 @@ fn asks(command: &Command) -> Asks {
         Command::BoardConfirm(..) => Asks::BoardConfirm,
         Command::BoardJoin { .. } => Asks::BoardJoin,
         Command::BoardPart { .. } => Asks::BoardPart,
+        Command::BoardOpen(_) => Asks::BoardOpen,
+        Command::BoardInvite(..) => Asks::BoardInvite,
+        Command::BoardWithdraw { .. } => Asks::BoardWithdraw,
+        Command::BoardRemove { .. } => Asks::BoardRemove,
         Command::SessionRegister(_) => Asks::SessionRegister,
         Command::SessionHeartbeat(_) => Asks::SessionHeartbeat,
         Command::SessionList(_) => Asks::SessionList,
@@ -4521,7 +4531,7 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
     // and is refused.
     use Leaves::{ARecord, ARefusal, Nothing};
     let secret = secret_of(ELSEWHERE, "kept-from-the-other-backend");
-    let requests: [OwnersAsk; 38] = [
+    let requests: [OwnersAsk; 42] = [
         (
             "/v1/team/create",
             |_, _, _, _| json!({"team_name": "second"}),
@@ -4705,6 +4715,31 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
         (
             "/v1/board/part",
             |_, _, _, _| json!({"team_ref": ELSEWHERE, "principal_ref": "nobody"}),
+            ARefusal,
+            false,
+        ),
+        // The team has no board here, so nobody opens it in a browser.
+        (
+            "/v1/board/open",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/invite",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "name": "Dana"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/withdraw",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "invitation_id": "00000000"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/remove",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb"}),
             ARefusal,
             false,
         ),
@@ -5887,6 +5922,11 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         Event::TeamMoveRecorded { team_ref: of, .. } => (of == team_ref).then_some("team.move_recorded"),
         Event::TeamMoveCleared { team_ref: of } => (of == team_ref).then_some("team.move_cleared"),
         Event::PeopleSettled { team_ref: of, .. } => (of == team_ref).then_some("people.settled"),
+        // The owner's word about the board's app, which the walk asks nothing of: no team of it has a board.
+        Event::PersonRemoved { team_ref: of, .. } => (of == team_ref).then_some("person.removed"),
+        Event::LinkMade { link, .. } => {
+            (link.maker == Maker::Installation(kept_for.to_owned())).then_some("link.made")
+        }
         // Another owner, and another secret.
         Event::TeamOwnerChanged {
             team_ref: of,
@@ -5900,6 +5940,11 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         | Event::PersonNumbered { .. }
         | Event::PersonTied { .. }
         | Event::PeopleMade { .. } => None,
+        // They come behind a record that ends it, or from a browser.
+        Event::LinkEnded { .. }
+        | Event::AccountLetIn { .. }
+        | Event::BrowserSignedIn { .. }
+        | Event::BrowserSignedOut { .. } => None,
         // The operator's removal of a team is nobody's own request, so it is in no entry that this is
         // asked about. The key a removed team kept goes with the team, which the walk holds where a team
         // is gone, and `a_removed_team_keeps_no_retry_key_and_leaves_no_way_back_to_one` holds it alone.

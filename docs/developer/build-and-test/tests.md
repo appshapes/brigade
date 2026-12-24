@@ -45,7 +45,7 @@ BRIGADE_TEST_SYNCTHING=1 BRIGADE_E2E_SERVER=$PWD/server/target/debug/brigade-ser
 
 ## The conformance suite
 
-`brigade-conformance` is the arbiter for an adapter: 60 cases, three principals in two teams, an environment built
+`brigade-conformance` is the arbiter for an adapter: 61 cases, three principals in two teams, an environment built
 from scratch. `make test` runs it against the fs adapter and, through `bin/brigade-rest-stub` (a stand-in server
 for [the backend REST contract](../../backend-rest-v1.md) that runs the fs adapter in-process), against the
 bundled `rest` adapter. The three team administration cases (C-48 to C-50) run in the second: the fs adapter does

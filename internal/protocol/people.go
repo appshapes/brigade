@@ -40,6 +40,8 @@ type BoardPeopleResult struct {
 	Waiting []BoardLine `json:"waiting"`
 	// More says that more waits than an answer carries.
 	More bool `json:"more,omitzero"`
+	// Invitations are the links to the app that nobody has opened (4.4.13).
+	Invitations []BoardInvitation `json:"invitations,omitzero"`
 }
 
 // A BoardPerson is one person of the team. One that turned out to be
@@ -49,6 +51,10 @@ type BoardPerson struct {
 	Name          string              `json:"name"`
 	Labels        []string            `json:"labels"`
 	Installations []BoardInstallation `json:"installations"`
+	// Accounts are what they sign in to the board's app with, and Removed
+	// says that the owner lets them in no more (4.4.13).
+	Accounts []BoardAccount `json:"accounts,omitzero"`
+	Removed  bool           `json:"removed,omitzero"`
 }
 
 // A BoardInstallation is an installation that is a person: a principal, one
@@ -99,6 +105,11 @@ func (r *BoardPeopleResult) Validate() error {
 			if err := requireString("people", in.PrincipalRef); err != nil {
 				return err
 			}
+		}
+	}
+	for i := range r.Invitations {
+		if err := requireInvitationID(r.Invitations[i].InvitationID); err != nil {
+			return err
 		}
 	}
 	return validBoardLines("waiting", r.Waiting)
@@ -163,11 +174,13 @@ type BoardConfirmResult struct {
 	Waiting   []BoardLine   `json:"waiting"`
 	More      bool          `json:"more,omitzero"`
 	Confirmed []BoardLine   `json:"confirmed"`
+	// Invitations are those of BoardPeopleResult.
+	Invitations []BoardInvitation `json:"invitations,omitzero"`
 }
 
 // Validate implements Validator.
 func (r *BoardConfirmResult) Validate() error {
-	list := BoardPeopleResult{TeamRef: r.TeamRef, MoveDone: r.MoveDone, People: r.People, Waiting: r.Waiting}
+	list := BoardPeopleResult{TeamRef: r.TeamRef, MoveDone: r.MoveDone, People: r.People, Waiting: r.Waiting, Invitations: r.Invitations}
 	if err := list.Validate(); err != nil {
 		return err
 	}

@@ -107,19 +107,68 @@ func TestTheBoardsCommandsAreOneRequestEach(t *testing.T) {
 // C-58 runs against the server itself.
 func TestThePeopleOfABoard(t *testing.T) {
 	t.Parallel()
-	b := newBackend(t)
-	p := newPair(t, b)
-	teamRef := str(t, p.alice.ok("", "session", "list"), "team_ref")
 	const (
 		id   = "0123456789abcdef"
 		list = `"team_ref":"t","move_done":true,"people":[],"waiting":[]`
 	)
-	for _, c := range []struct{ verb, path, input, result, broken string }{
+	oneBoardRequestEach(t, protocol.ReasonServerLacksPeople, []boardRequest{
 		{"people", pathBoardPeople, "", `{` + list + `}`, ""},
 		{"confirm", pathBoardConfirm, `{"all":true,"move_done":true}`, `{` + list + `,"confirmed":[]}`, `{}`},
 		{"join", pathBoardJoin, `{"into":"` + id + `","person_id":"fedcba9876543210"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"into":"` + id + `","person_id":"x"}`},
 		{"part", pathBoardPart, `{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, `{}`},
-	} {
+	})
+}
+
+// TestWhoOpensABoard: the same of the four commands of 4.4.13 and the
+// contract's section 3f. A server that has the app and nobody to sign in
+// with says so, and the commands give its reason on; an answer whose link is
+// no address a browser may be sent to is no answer.
+func TestWhoOpensABoard(t *testing.T) {
+	t.Parallel()
+	const (
+		id   = "0123456789abcdef"
+		link = `"link":"https://b.example/app/join#s","ends_at":"2026-12-24T09:05:00Z"`
+	)
+	oneBoardRequestEach(t, protocol.ReasonServerLacksApp, []boardRequest{
+		{"open", pathBoardOpen, "", `{"team_ref":"t","app_url":"https://b.example/app/",` + link + `}`, ""},
+		{"invite", pathBoardInvite, `{"name":"Dana Li"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"Dana Li",` + link + `}`, `{"name":"Dana Li","person_id":"` + id + `"}`},
+		{"withdraw", pathBoardWithdraw, `{"invitation_id":"9c41d07e"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"Dana Li"}`, `{"invitation_id":"9C41D07E"}`},
+		{"remove", pathBoardRemove, `{"person_id":"` + id + `"}`, `{"team_ref":"t","person_id":"` + id + `","name":"dana","changed":true,"installations":[]}`, `{}`},
+	})
+
+	b := newBackend(t)
+	p := newPair(t, b)
+	answer := func(status int, body string) {
+		b.answerWith(func(r *seenRequest) *canned {
+			if r.Path != pathBoardOpen {
+				return nil
+			}
+			return &canned{status: status, body: body}
+		})
+	}
+	answer(http.StatusConflict, `{"ok":false,"protocol_version":"`+protocol.ProtocolVersion+`","error":{"code":"conflict","message":"m","retryable":false,"details":{"reason":"app_not_set_up"}}}`)
+	if got := p.alice.fails(protocol.CodeConfig, "", "board", "open"); details(t, got.stdout)["reason"] != protocol.ReasonAppNotSetUp {
+		t.Errorf("board open where nobody can sign in: %s", got.stdout)
+	}
+	for _, address := range []string{"http://b.example/app/", "javascript:alert(1)", "https://b.example/ app/", "file:///etc/passwd"} {
+		answer(http.StatusOK, `{"ok":true,"protocol_version":"`+protocol.ProtocolVersion+`","result":{"team_ref":"t","app_url":"`+address+`"}}`)
+		p.alice.fails(protocol.CodeInternal, "", "board", "open")
+	}
+}
+
+// A boardRequest is one command of the board, the request it is, and an
+// input that is none.
+type boardRequest struct{ verb, path, input, result, broken string }
+
+// oneBoardRequestEach runs each command against the stand-in, which does
+// not know its path and so is a server without the section, and against a
+// canned answer.
+func oneBoardRequestEach(t *testing.T, lacks string, requests []boardRequest) {
+	t.Helper()
+	b := newBackend(t)
+	p := newPair(t, b)
+	teamRef := str(t, p.alice.ok("", "session", "list"), "team_ref")
+	for _, c := range requests {
 		if c.broken != "" {
 			b.forget()
 			p.alice.fails(protocol.CodeInvalidInput, c.broken, "board", c.verb)
@@ -128,8 +177,8 @@ func TestThePeopleOfABoard(t *testing.T) {
 			}
 		}
 		// The stand-in, which does not know the path.
-		if got := p.alice.fails(protocol.CodeConfig, c.input, "board", c.verb); details(t, got.stdout)["reason"] != protocol.ReasonServerLacksPeople {
-			t.Errorf("board %s at a server without the people: %s", c.verb, got.stdout)
+		if got := p.alice.fails(protocol.CodeConfig, c.input, "board", c.verb); details(t, got.stdout)["reason"] != lacks {
+			t.Errorf("board %s at a server without the section: %s", c.verb, got.stdout)
 		}
 		b.answerWith(func(r *seenRequest) *canned {
 			if r.Path != c.path {

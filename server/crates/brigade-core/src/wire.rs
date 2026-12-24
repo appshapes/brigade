@@ -3,6 +3,7 @@
 //! The checks are BAP/1's `Validate` rules, in its order, with its `details`: the bundled adapter runs them
 //! before it sends, and the contract says a server never relies on that.
 
+use crate::access::Invitation;
 use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
@@ -482,6 +483,24 @@ pub enum Command {
         /// The person that turns out to be that one.
         person_id: String,
     },
+    /// `/v1/board/open`, with the team.
+    BoardOpen(String),
+    /// `/v1/board/invite`, with the team.
+    BoardInvite(String, Invitation),
+    /// `/v1/board/withdraw`.
+    BoardWithdraw {
+        /// The team.
+        team_ref: String,
+        /// The invitation.
+        invitation_id: String,
+    },
+    /// `/v1/board/remove`.
+    BoardRemove {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+    },
     /// `/v1/board/part`.
     BoardPart {
         /// The team.
@@ -565,6 +584,19 @@ impl Command {
                 into: document.named_required_text("into")?,
                 person_id: document.named_required_text("person_id")?,
             }),
+            "/v1/board/open" => Ok(Self::BoardOpen(document.named_required_text("team_ref")?)),
+            "/v1/board/invite" => Ok(Self::BoardInvite(
+                document.named_required_text("team_ref")?,
+                Invitation::read(document)?,
+            )),
+            "/v1/board/withdraw" => Ok(Self::BoardWithdraw {
+                team_ref: document.named_required_text("team_ref")?,
+                invitation_id: document.named_required_text("invitation_id")?,
+            }),
+            "/v1/board/remove" => Ok(Self::BoardRemove {
+                team_ref: document.named_required_text("team_ref")?,
+                person_id: document.named_required_text("person_id")?,
+            }),
             "/v1/board/part" => Ok(Self::BoardPart {
                 team_ref: document.named_required_text("team_ref")?,
                 principal_ref: document.named_required_text("principal_ref")?,
@@ -602,6 +634,10 @@ impl Command {
                 | "/v1/board/confirm"
                 | "/v1/board/join"
                 | "/v1/board/part"
+                | "/v1/board/open"
+                | "/v1/board/invite"
+                | "/v1/board/withdraw"
+                | "/v1/board/remove"
                 | "/v1/session/register"
                 | "/v1/session/heartbeat"
                 | "/v1/session/list"
@@ -610,6 +646,16 @@ impl Command {
                 | "/v1/message/receive"
                 | "/v1/message/ack"
                 | "/v1/credential/revoke"
+        )
+    }
+
+    /// Whether the request at `path` is one of the app's (the contract's section 3f): a server where nobody can sign
+    /// in to an app says so to a member.
+    #[must_use]
+    pub fn app_path(path: &str) -> bool {
+        matches!(
+            path,
+            "/v1/board/open" | "/v1/board/invite" | "/v1/board/withdraw" | "/v1/board/remove"
         )
     }
 
@@ -635,7 +681,13 @@ impl Command {
     pub fn team_scoped_path(path: &str) -> bool {
         matches!(
             path,
-            "/v1/team/members" | "/v1/team/moved" | "/v1/session/register" | "/v1/session/list"
+            "/v1/team/members"
+                | "/v1/team/moved"
+                | "/v1/board/open"
+                | "/v1/board/invite"
+                | "/v1/board/withdraw"
+                | "/v1/session/register"
+                | "/v1/session/list"
         )
     }
 
@@ -659,6 +711,7 @@ impl Command {
                 | "/v1/board/confirm"
                 | "/v1/board/join"
                 | "/v1/board/part"
+                | "/v1/board/remove"
         )
     }
 }

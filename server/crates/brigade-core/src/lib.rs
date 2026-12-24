@@ -11,6 +11,7 @@
 //! - [`answer`] answers it against the [`state::State`] and makes its [`record::Entry`] of records.
 //! - [`board`] reads the two requests of a team's board and makes the records of a push. The board's changes
 //!   are the caller's to keep: the state holds how far they go.
+//! - [`access`] says who may open a team's board in a browser: the links, the accounts and the sign-ins.
 //! - [`JoinFailures`] is the one count no record holds, a principal's failed joins: [`answer`] is handed it
 //!   beside the state.
 //! - [`import_team`] takes in a team that exists elsewhere, [`set_owner`] names a team's owner,
@@ -21,6 +22,7 @@
 //!   removes one.
 //! - [`state::State::apply`] is what a restart and a standby run over the same records.
 
+pub mod access;
 pub mod attempts;
 pub mod board;
 pub mod error;
@@ -37,7 +39,7 @@ pub mod wire;
 pub use attempts::JoinFailures;
 pub use error::{Code, Error, envelope_error, envelope_ok};
 pub use execute::{
-    CAPABILITIES, MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS, Outcome, Request, answer, close_move,
+    MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS, Outcome, Request, answer, capabilities, close_move,
     execute, import_team, open_move, remove_team, set_owner, take_back,
 };
 pub use hash::Entropy;

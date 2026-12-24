@@ -161,6 +161,13 @@ impl Server {
         self.child.wait().unwrap();
     }
 
+    /// The same, for a server that something else holds and another one follows.
+    #[allow(dead_code, reason = "the app's tests alone start a server again in its place")]
+    pub fn kill_in_place(&mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+
     /// Asks the server to stop and waits until it has.
     pub fn stop(mut self) {
         let status = Command::new("kill")

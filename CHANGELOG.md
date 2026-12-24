@@ -23,6 +23,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `brigade board people`, then `brigade board confirm --move-done` in your own terminal, once, to say who is who. There is
   no date for it, and until then the board shows the labels, as before
   ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
+  Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
+  one label, the first to sign in is that person
+  ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.
 
@@ -47,6 +50,20 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **`brigade board people`, `confirm`, `join` and `part`** (work item 585): the team's owner says who is who where a label
   is not enough: a second machine, a label somebody had before, a team that moved
   ([Say who is who on the board](docs/team-admin/members/people.md)). `confirm` and `join` refuse inside a session.
+- **The board of a team on a Brigade server can be opened in a browser, by a link and a Google or Microsoft account** (work
+  item 586, ADR 0060). `brigade board open` opens the app for a member, who signs in once and is known from then on.
+  `brigade board invite 'Dana Li'` makes a link that lets one person without a session in, once, within 7 days; in a session
+  the link goes to a file that only the user can read, or to the person with `--email` or `--slack` through the team's
+  gateway, and is never printed. `brigade board withdraw` ends an invitation, and `brigade board remove`, for the team's
+  owner in a terminal, lets a person in no more and names how to end their membership too. `brigade board people` shows
+  who signs in. It needs server 0.11.0 or later whose operator has set up sign-in, and a team whose board is on; any other
+  team is told by `open` and `invite` what is missing, and by nothing else. The app shows who you are so far
+  ([Open the board in a browser](docs/team-member/use/board-in-a-browser.md),
+  [Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **The protocol can carry who opens a board** (work item 586): four commands behind the capability `board.app`, `accounts`,
+  `removed` and `invitations` in the answer of `board people`, and `let_out` in that of `team revoke-member`
+  ([BAP/1](docs/protocol-v1.md), section 4.4.13), all of which an adapter may leave out. The conformance suite has one case
+  more, C-59.
 - **The protocol can carry the people of a board** (work item 585): four commands behind the capability `board.people`,
   and `person_id` in the answer to `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.12), all of which an
   adapter may leave out. The conformance suite has one case more, C-58.

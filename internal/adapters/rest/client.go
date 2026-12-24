@@ -73,6 +73,10 @@ const (
 	pathBoardConfirm     = "/v1/board/confirm"
 	pathBoardJoin        = "/v1/board/join"
 	pathBoardPart        = "/v1/board/part"
+	pathBoardOpen        = "/v1/board/open"
+	pathBoardInvite      = "/v1/board/invite"
+	pathBoardWithdraw    = "/v1/board/withdraw"
+	pathBoardRemove      = "/v1/board/remove"
 	pathInfo             = "/v1/info"
 )
 

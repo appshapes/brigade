@@ -1,15 +1,15 @@
 ---
 name: work-items
 description: >-
-  Show the Brigade Board, the team's board of work items: `brigade:work-items` runs `brigade work-item list` and prints its output
+  Show the Brigade Board, the team's board of work items: `brigade:work-items` prints `brigade work-item list`
   unchanged: the open work items by list, with who each is assigned to. `brigade:work-items mine` shows the user's
   own, `brigade:work-items nobody` the unassigned, `brigade:work-items closed` the closed ones, `brigade:work-items all` every list's, `brigade:work-items for <member>`
   one member's, `brigade:work-items tag <tag>` one tag's, `brigade:work-items lists` the board's lists, `brigade:work-items roadmap` its roadmap, `brigade:work-items page` shows
-  it as a page in a browser, and any other words name one list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
+  it as a page in a browser, and other words name a list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
   board" or "the board"), so they see what the command
-  printed rather than a retelling of it; reading, adding or changing one work item is `brigade:work-item`, and
-  taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn the board
-  on has none.
+  printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
+  taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
+  on has none. Also to open the board's app or invite someone.
 user-invocable: true
 argument-hint: "[mine | nobody | closed | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
 ---
@@ -25,6 +25,9 @@ word only when the user asked for what it does, otherwise nothing. Either way th
 Here `brigade` is this package's own command, run by its absolute path. This skill's file is
 `<package>/skills/work-items/SKILL.md`, and the command is `<package>/bin/brigade`. The bare word works only
 where your PATH has it.
+
+When the user asked to open the board's app, or to invite somebody to it, run `brigade board open` or `brigade board invite '<name>'`, print
+what it printed verbatim, and stop: the steps below are for showing the board.
 
 1. Build the command from `$ARGUMENTS`, ignoring surrounding whitespace. These are the only forms:
 

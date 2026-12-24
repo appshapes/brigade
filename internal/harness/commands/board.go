@@ -22,13 +22,22 @@ const (
 	boardConfirm = "confirm"
 	boardJoin    = "join"
 	boardPart    = "part"
+	// Who opens the board in a browser (board_app.go).
+	boardOpen     = "open"
+	boardInvite   = "invite"
+	boardWithdraw = "withdraw"
+	boardRemove   = "remove"
 )
 
-var boardVerbs = []string{boardPeople, boardConfirm, boardJoin, boardPart}
+var (
+	boardVerbs    = []string{boardPeople, boardConfirm, boardJoin, boardPart, boardOpen, boardInvite, boardWithdraw, boardRemove}
+	boardAppVerbs = boardVerbs[4:]
+)
 
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
-	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>. " +
+	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>; " +
+		"open [--no-open]; invite <name> [--email <address> | --slack <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
 	// RefusalBoardInSession is the whole message of the `usage` refusal of
 	// `board confirm` and `board join` inside a session: they decide who may
@@ -58,6 +67,14 @@ type BoardOptions struct {
 	Team string
 	// MoveDone is confirm's: everyone has moved in.
 	MoveDone bool
+	// NoOpen is open's: no browser is started.
+	NoOpen bool
+	// Person is invite's: somebody the board has already, in place of a new
+	// person's name.
+	Person string
+	// Email and Slack are invite's: whom one of the team's gateways gives
+	// the link to.
+	Email, Slack string
 }
 
 // The --json results: the adapter's, with the note.
@@ -78,25 +95,63 @@ type (
 	}
 )
 
-// Board implements `brigade board people|confirm|join|part`. `confirm` and
-// `join` refuse to run inside a session, before anything is asked.
+// boardWordsFit says whether a verb has the words and the flags it takes.
+func boardWordsFit(verb string, args []string, opts BoardOptions) bool {
+	words, most := 1, 1
+	switch verb {
+	case boardPeople, boardOpen:
+		words, most = 0, 0
+	case boardConfirm:
+		words, most = 0, len(args)
+	case boardJoin:
+		words, most = 2, 2
+	case boardInvite:
+		if opts.Person != "" {
+			words, most = 0, 0
+		}
+	}
+	return len(args) >= words && len(args) <= most &&
+		(!opts.MoveDone || verb == boardConfirm) &&
+		(!opts.NoOpen || verb == boardOpen) &&
+		(opts.Person+opts.Email+opts.Slack == "" || verb == boardInvite) &&
+		(opts.Email == "" || opts.Slack == "")
+}
+
+// Board implements `brigade board`. What says who somebody is, or lets
+// somebody in as a person the board has, refuses to run inside a session,
+// before anything is asked.
 func Board(inv Invocation, opts BoardOptions) error {
 	if len(inv.Args) == 0 || !slices.Contains(boardVerbs, inv.Args[0]) {
 		return usage(BoardUsage)
 	}
 	verb, args := inv.Args[0], inv.Args[1:]
 	switch {
-	case opts.MoveDone && verb != boardConfirm,
-		verb == boardPeople && len(args) > 0,
-		verb == boardJoin && len(args) != 2,
-		verb == boardPart && len(args) != 1:
+	case !boardWordsFit(verb, args, opts):
 		return usage(BoardUsage)
 	case (verb == boardConfirm || verb == boardJoin) && inv.inSession():
 		return inSessionRefusal(RefusalBoardInSession)
+	case (verb == boardRemove || opts.Person != "") && inv.inSession():
+		return inSessionRefusal(RefusalBoardPersonInSession)
+	case opts.Email+opts.Slack != "" && !inv.inSession():
+		return usage(RefusalBoardGateway)
 	}
 	t, err := inv.resolveSession(opts.Team)
 	if err != nil {
 		return err
+	}
+	// What a team's backend has is known once this machine has joined it.
+	needs := protocol.CapabilityBoardPeople
+	if slices.Contains(boardAppVerbs, verb) {
+		needs = protocol.CapabilityBoardApp
+	}
+	if t.describe.Profile.State != protocol.ProfileStateJoined && !slices.Contains(t.describe.Capabilities, needs) {
+		return &protocol.Error{Code: protocol.CodeConfig, Message: BoardNotJoined, Details: map[string]string{"reason": "not_joined"}}
+	}
+	if slices.Contains(boardAppVerbs, verb) {
+		if !slices.Contains(t.describe.Capabilities, protocol.CapabilityBoardApp) {
+			return &protocol.Error{Code: protocol.CodeConfig, Message: BoardAppOtherBackend, Details: map[string]string{"reason": protocol.ReasonServerLacksApp}}
+		}
+		return inv.boardApp(t, verb, args, opts)
 	}
 	if !slices.Contains(t.describe.Capabilities, protocol.CapabilityBoardPeople) {
 		return &protocol.Error{
@@ -111,6 +166,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 	}
 	list.TeamRef = sanitizeID(list.TeamRef)
 	cleanBoardPeople(list.People, list.Waiting)
+	cleanInvitations(list.Invitations)
 	switch verb {
 	case boardConfirm:
 		return inv.confirmPeople(t.client, list, args, opts.MoveDone)
@@ -137,10 +193,25 @@ func cleanBoardPeople(people []protocol.BoardPerson, lines []protocol.BoardLine)
 			in := &p.Installations[j]
 			in.PrincipalRef, in.HumanLabel = sanitizeID(in.PrincipalRef), protocol.SanitizeLabel(in.HumanLabel)
 		}
+		for j := range p.Accounts {
+			a := &p.Accounts[j]
+			a.Provider, a.Name, a.Address = protocol.SanitizeLabel(a.Provider), protocol.SanitizeLabel(a.Name), protocol.SanitizeLabel(a.Address)
+			if a.InvitedBy != nil {
+				a.InvitedBy.PersonID, a.InvitedBy.Name = sanitizeID(a.InvitedBy.PersonID), protocol.SanitizeLabel(a.InvitedBy.Name)
+			}
+		}
 	}
 	for i := range lines {
 		l := &lines[i]
 		l.PrincipalRef, l.HumanLabel = sanitizeID(l.PrincipalRef), protocol.SanitizeLabel(l.HumanLabel)
+	}
+}
+
+func cleanInvitations(invitations []protocol.BoardInvitation) {
+	for i := range invitations {
+		v := &invitations[i]
+		v.Name, v.By.Name = protocol.SanitizeLabel(v.Name), protocol.SanitizeLabel(v.By.Name)
+		v.PersonID, v.By.PersonID = sanitizeID(v.PersonID), sanitizeID(v.By.PersonID)
 	}
 }
 
@@ -161,7 +232,7 @@ func personLine(people []protocol.BoardPerson, id string) string {
 	if p := personOf(people, id); p != nil {
 		name = boardWord(p.Name)
 	}
-	return name + " (" + id[:8] + ")"
+	return name + " (" + neutralizeCell(id[:min(8, len(id))]) + ")"
 }
 
 func personOf(people []protocol.BoardPerson, id string) *protocol.BoardPerson {
@@ -215,7 +286,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return personLine(people, l.PersonID) + " is " + personLine(people, l.Into) + ", as the board that moved in says; it cannot be undone"
+		return personLine(people, l.PersonID) + " is " + personLine(people, l.Into) + ", by the label they both have or as the board that moved in says; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }
@@ -245,7 +316,7 @@ func (inv Invocation) peopleLines(list *protocol.BoardPeopleResult) []string {
 	for _, row := range padTable(rows) {
 		out = append(out, tableRow(row))
 	}
-	return append(out, inv.waitingLines(list)...)
+	return append(append(out, appLines(list)...), inv.waitingLines(list)...)
 }
 
 func dashed(words []string) string {
@@ -319,6 +390,7 @@ func (inv Invocation) confirmPeople(c *adapterclient.Client, list *protocol.Boar
 	}
 	res.TeamRef = sanitizeID(res.TeamRef)
 	cleanBoardPeople(res.People, res.Waiting)
+	cleanInvitations(res.Invitations)
 	cleanBoardPeople(nil, res.Confirmed)
 	if inv.JSON {
 		return writeJSON(inv.Out, boardConfirmResult{BoardConfirmResult: *res, Note: BoardPeopleNote})

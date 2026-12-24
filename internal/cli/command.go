@@ -184,11 +184,15 @@ func init() {
 		},
 		{
 			Name:    "board",
-			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation>",
-			Summary: "for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. confirm and join run in a terminal only",
+			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
+			Summary: "for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. confirm, join, remove and invite --person run in a terminal only",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("team", "", "the team, by its reference or its name (terminal only; the team of this checkout when unset)")
 				fs.Bool("move-done", false, "confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once")
+				fs.Bool("no-open", false, "open: do not start the browser; a terminal prints the address, a session the file that leads to it")
+				fs.String("person", "", "invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past")
+				fs.String("email", "", "invite: have the team's mail gateway send the link to this address (in a session only)")
+				fs.String("slack", "", "invite: have the team's Slack gateway send the link to this person (in a session only)")
 			},
 			Run: runBoard,
 		},
@@ -470,7 +474,10 @@ func runRoadmap(cx *Context, args []string) error {
 // runBoard is the table's Run for `board` (work item 585; the verb and its
 // words are positional arguments).
 func runBoard(cx *Context, args []string) error {
-	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done")})
+	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{
+		Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done"), NoOpen: cx.Bool("no-open"),
+		Person: stringFlag(cx, "person"), Email: stringFlag(cx, "email"), Slack: stringFlag(cx, "slack"),
+	})
 }
 
 // runInbound is the table's Run for `inbound` (card 126; the one optional

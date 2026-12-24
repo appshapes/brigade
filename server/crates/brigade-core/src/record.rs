@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::access::{Account, Link};
 use crate::board::Change;
 use crate::people::{Person, Tie};
 use crate::time::Timestamp;
@@ -443,6 +444,65 @@ pub enum Event {
         /// Whether the owner said that everyone has moved in.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         move_done: bool,
+    },
+    /// A link that lets somebody in to the board's app was made.
+    #[serde(rename = "link.made")]
+    LinkMade {
+        /// The team.
+        team_ref: String,
+        /// The SHA-256 of the link's secret.
+        link_hash: String,
+        /// The link.
+        link: Link,
+    },
+    /// A link was used, withdrawn or refused, or another took its place.
+    #[serde(rename = "link.ended")]
+    LinkEnded {
+        /// The team.
+        team_ref: String,
+        /// The SHA-256 of the link's secret.
+        link_hash: String,
+    },
+    /// An account is let in to a team's board as this from now on. A person the owner had removed is back with it.
+    #[serde(rename = "account.let_in")]
+    AccountLetIn {
+        /// The team.
+        team_ref: String,
+        /// The account's hash.
+        account: String,
+        /// What it is.
+        access: Account,
+    },
+    /// The team's owner removed a person from the board's app.
+    #[serde(rename = "person.removed")]
+    PersonRemoved {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+    },
+    /// A browser is signed in.
+    #[serde(rename = "browser.signed_in")]
+    BrowserSignedIn {
+        /// The SHA-256 of its cookie.
+        browser_hash: String,
+        /// The account's hash.
+        account: String,
+        /// When it has to sign in again.
+        ends_at: Timestamp,
+        /// The SHA-256 of the cookie it had, which ends.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        had: String,
+    },
+    /// A browser is signed out, or every one of an account.
+    #[serde(rename = "browser.signed_out")]
+    BrowserSignedOut {
+        /// The SHA-256 of its cookie.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        browser_hash: String,
+        /// The account's hash, for every one of it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        account: String,
     },
     /// Changes of a team's board, each whole. Their positions follow the last one's, in this order.
     #[serde(rename = "board.changed")]

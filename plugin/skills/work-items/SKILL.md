@@ -1,18 +1,18 @@
 ---
 name: work-items
 description: >-
-  Show the Brigade Board, the team's board of work items: `/brigade:work-items` runs `brigade work-item list` and prints its output
+  Show the Brigade Board, the team's board of work items: `/brigade:work-items` prints `brigade work-item list`
   unchanged: the open work items by list, with who each is assigned to. `/brigade:work-items mine` shows the user's
   own, `/brigade:work-items nobody` the unassigned, `/brigade:work-items closed` the closed ones, `/brigade:work-items all` every list's, `/brigade:work-items for <member>`
   one member's, `/brigade:work-items tag <tag>` one tag's, `/brigade:work-items lists` the board's lists, `/brigade:work-items roadmap` its roadmap, `/brigade:work-items page` shows
-  it as a page in a browser, and any other words name one list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
+  it as a page in a browser, and other words name a list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
   board" or "the board"), so they see what the command
-  printed rather than a retelling of it; reading, adding or changing one work item is `brigade:work-item`, and
-  taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn the board
-  on has none.
+  printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
+  taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
+  on has none. Also to open the board's app or invite someone.
 user-invocable: true
 argument-hint: "[mine | nobody | closed | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
-allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap)
+allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap), Bash(brigade board open), Bash(brigade board invite:*)
 ---
 
 # Show the Brigade Board
@@ -22,6 +22,9 @@ team's board" or "the board". A team that turned its board on keeps its work in 
 lists, in a folder shared with every teammate's machine whatever repository their session is in.
 `$ARGUMENTS` is what came after the command name, `/brigade:work-items`: typed by the user, or passed by you when you loaded this skill to show the board: a
 word only when the user asked for what it does, otherwise nothing. Either way the steps below are the whole of it.
+
+When the user asked to open the board's app, or to invite somebody to it, run `brigade board open` or `brigade board invite '<name>'`, print
+what it printed verbatim, and stop: the steps below are for showing the board.
 
 1. Build the command from `$ARGUMENTS`, ignoring surrounding whitespace. These are the only forms:
 

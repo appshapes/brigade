@@ -254,7 +254,7 @@ func TestBoardForgedLabels(t *testing.T) {
 	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"mallory"`, 1)+`,"waiting":[`+forged+`,`+strings.Replace(apartLine, "Alice", "mallory", 1)+`]}`))
 	got, err := f.board(BoardOptions{}, "people")
 	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"bob","into":"a11ce00000000001","apart":true}],"more":true}`))
-	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), as the board that moved in says; it cannot be undone\n"+boardMore+"\n") {
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), by the label they both have or as the board that moved in says; it cannot be undone\n"+boardMore+"\n") {
 		t.Errorf("a person that is another: %v\n%s", err, got)
 	}
 	for _, want := range []string{
@@ -293,7 +293,7 @@ func TestBoardPart(t *testing.T) {
 func TestBoardRefusals(t *testing.T) {
 	t.Parallel()
 	f := boardFixture(t)
-	for _, args := range [][]string{nil, {"persons"}, {"people", "x"}, {"join", "a"}, {"join", "a", "b", "c"}, {"part"}} {
+	for _, args := range [][]string{nil, {"persons"}, {"people", "x"}, {"join", "a"}, {"join", "a", "b", "c"}, {"part"}, {"open", "x"}, {"invite"}, {"invite", "a", "b"}, {"withdraw"}, {"remove"}} {
 		_, err := f.board(BoardOptions{}, args...)
 		wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
 	}
@@ -309,7 +309,7 @@ func TestBoardRefusals(t *testing.T) {
 		wantBoardError(t, err, protocol.CodeUnauthorized, "")
 	}
 	f = boardFixture(t)
-	f.rec.on("describe", okAnswer(string(fakeadapter.DescribeJSON(protocol.ProtocolVersion, "team.roster"))))
+	f.rec.on("describe", okAnswer(describedTeam("team.roster")))
 	_, err = f.board(BoardOptions{}, "people")
 	wantBoardError(t, err, protocol.CodeConfig, "this team is on another backend")
 	if n := len(f.rec.specsOf("board people")); n != 0 {

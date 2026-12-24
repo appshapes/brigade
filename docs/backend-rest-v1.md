@@ -92,6 +92,10 @@ unless this table adds a member.
 | `board confirm` | `/v1/board/confirm` | `{"team_ref": <team>, "lines"?, "all"?, "move_done"?}` | 4.4.12 (§3e) |
 | `board join` | `/v1/board/join` | `{"team_ref": <team>, "into", "person_id"}` | 4.4.12 (§3e) |
 | `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` | 4.4.12 (§3e) |
+| `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
+| `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
+| `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
+| `board remove` | `/v1/board/remove` | `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -410,6 +414,49 @@ tied to nobody and while the team has no persons.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
 
+## 3f. Who opens a team's board in a browser
+
+Added on 2026-12-24 (work item 586, [ADR 0060](decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)).
+A server may leave this section out (§5); one that has it has §3e too.
+
+A server with this section can have an **app**: pages under one address, where a person signs in with an **account** at a
+provider. The pages and their own requests are no part of this contract, because an app and its server are one release.
+This section is what an installation asks for, and the rules by which an account is let in.
+
+**`/v1/board/open`**, **`/v1/board/invite`**, **`/v1/board/withdraw`** and **`/v1/board/remove`** are BAP/1's 4.4.13. A
+**link** is an address of the app with a secret after its `#`, so that no request for the page carries it. The server
+keeps the secret's hash. Its name, `invitation_id`, is the first 8 characters of that hash.
+
+- **An installation's own link** lives 5 minutes, and the next one ends it. It confirms the tie of §3e: whoever signs in
+  with it is the installation's person. The app names the installation first, by its label and the time it joined, and
+  signs in nobody who has not said that it is theirs. For an installation that waits for the owner, the account becomes a
+  new person with it, and when one person alone goes by its label a line `into` waits for the owner. No `link` is in the
+  answer when the tie is confirmed and the person has an account.
+- **An invitation** lives 7 days and is for a new person, by the name it gives, or for a person of the team, which only
+  the owner makes. Opened by an account that is in the team already it lets nobody in, and is not used up.
+- **A link is used up** when the sign-in completes, not when it is opened. It opens nothing once its maker is let in no
+  more, or was removed.
+- **One person, one way in.** A link for a person who has an account by now opens nothing.
+- A team has at most 500 invitations that nobody has opened: `conflict` with `reason` `too_many_links`. An installation's
+  own link is not counted.
+
+**An account is let in** for as long as the invitation it came by stands, or its person has an active installation whose
+tie is confirmed. A tie that a label made lets nobody in. The name and the address that a provider gives are shown and
+decide nothing.
+
+**What ends it.** `remove` ends the person's accounts, their browsers, the links they made and every link for them; their installations then
+make none until that person signs in with an invitation of the owner's. If a person who was removed is joined to another, the removal holds for the
+one they are, unless that is the owner, who is never out. A file of the board says nothing of a person who is let in, was
+invited or was removed (§3e). A revocation, a ban, a leave and the operator's taking a team back (§3a) end what stood on the memberships
+they end. An invitation carries the `joined_secret_version` of the installation its chain began at, through any number of
+invitations, so a revocation by version ends every one that a secret of that version or a lower one let in, except those
+whose chain began at the owner's installation. `/v1/team/revoke-member` answers `let_out` with whom it let out.
+
+**`/v1/board/people`** and **`/v1/board/confirm`** then have `accounts` and `removed` of a person, and `invitations`.
+
+**`"board.app"`** is in the two lists of capabilities only where people can sign in. A server that has this section and
+whose operator has not set the sign-in up answers its four paths, to a member, `conflict` with `reason` `app_not_set_up`.
+
 ## 4. Receiving and watching
 
 `/v1/message/receive` is BAP/1's `message receive` with two additions that make a watch cheap.
@@ -480,6 +527,10 @@ Section 3e is a fifth addition, left out in the same way: a server that carries 
 does not answers its four paths `not_found` and sends no `person_id`. The adapter then answers `config` with
 `details.reason = "server_lacks_board_people"`. Every `brigade-server` before 0.11.0 is such a server.
 
+Section 3f is a sixth addition, left out in the same way: a server that does not carry it answers its four paths
+`not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_app"`. At a server that
+answers `app_not_set_up` it is `config` with that reason. Every `brigade-server` before 0.11.0 leaves it out.
+
 ## 6. Proving a server
 
 Run Brigade's conformance suite through the bundled adapter against the server:
@@ -491,7 +542,8 @@ bin/brigade-conformance --env BRIGADE_REST_URL=<base> --adapter bin/brigade -- a
 A server is correct when the suite is green, `--slow` included. The suite makes its own teams, so the server
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
-leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3e adds `--skip C-58`, as the stand-in
-server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58`. The first two of those
+leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3f, or
+has nobody to sign in with, adds `--skip C-59`, one that leaves out §3e adds `--skip C-58,C-59`, as the stand-in
+server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59`. The first two of those
 cases see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

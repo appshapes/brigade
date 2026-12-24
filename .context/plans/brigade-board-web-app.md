@@ -510,6 +510,44 @@ board all the same.
 - **What it does not catch:** an account closed at Google or Microsoft keeps its session until the 30 days are over.
   When someone leaves, the owner removes them here too.
 
+**As built** (work item 586, ADR 0060; the contract's section 3f and the protocol's 4.4.13 have the shapes). What differs
+from the text above, or was left open in it, the advisor session having confirmed the choices on 2026-12-24:
+
+- **An account stays let in** while its invitation stands, or while its person has an active installation whose tie is
+  confirmed. A tie that a label alone made keeps nobody in, and a sign-in by an installation's own link confirms its tie.
+- **A member who waits for the owner is a new person at once** when they sign in, and a line that says who they may be waits
+  for the owner, to be confirmed by itself.
+- **A link opened by somebody who is in the team already is not spent**, and lets nobody in.
+- **A removal holds for a joined person**: when one of two persons who are joined was removed, both are out until the owner
+  invites them.
+- **Personal Microsoft accounts are refused** until the operator's file says `"personal_accounts": true`, because what `oid`
+  is for one is not measured (5.2).
+- **In a session** `open`, `invite` and `withdraw` run, and `remove` and `invite --person` refuse, as `confirm` and `join`
+  do. It is the advisor's ruling, for the owner to overrule.
+- **`--email` and `--slack` need a session**, since a gateway takes a message from one. An invitation whose message did not
+  go out is withdrawn.
+- **An account's number is kept as a hash.** The name and the address are in the server's state and in no log line.
+- **A sign-in that has begun is a sealed cookie** in the browser, for 10 minutes, and nothing at the server. A restart ends
+  those that have begun. The state's key is made at each start.
+- **The client secret is read at each sign-in**, so a new one needs no restart.
+- **A server without `--app-config` answers the four requests `app_not_set_up`**, so that the command can say who sets it up;
+  an older one answers `not_found`, which the adapter calls `server_lacks_board_app`.
+- **A team has at most 500 invitations that nobody has opened.** An own link is not counted, so nobody can fill the list and
+  keep the others out.
+- **A link for a person who has an account opens nothing**, and `remove` ends every link for the person.
+- **Whoever owns the team is never out**: a removed person who becomes the owner, or turns out to be them, is let in.
+- **Somebody who was removed can be invited again by anybody in the app**, as a new person; the owner's list shows it.
+- **No file of the board says anything of a person who has an account, is invited or was removed**: the review found that one
+  could else make an invited account the team's owner, in a team that is moving in.
+- **Of a Microsoft account the name it signs in with is shown**, and not its email address, which its organization can write
+  as it likes.
+- **The app is one plain page** that says who is signed in and in which teams, with `me`, `invite`, `withdraw`, `remove`,
+  `sign-in` and `sign-out`. `invite`, `withdraw` and `remove` have no button yet. The board itself is work item 587's and
+  591's, and the owner's list in the app 588's.
+- **The stand-in server leaves section 3f out**, so C-59 and the test of the app run against the server itself.
+- **Open: a real sign-in with each provider**, and with a personal Microsoft account, on a test server that the owner
+  registers.
+
 ## 6. The app
 
 ### 6.1 Its requests

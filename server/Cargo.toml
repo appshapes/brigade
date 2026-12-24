@@ -26,6 +26,8 @@ all = { level = "deny", priority = -1 }
 
 # Every crate the server links is named in deny.toml. A new one is added there in the same change.
 [workspace.dependencies]
+# The parts of a provider's token, and the app's cookies.
+base64 = "0.23"
 brigade-board = { path = "crates/brigade-board" }
 brigade-core = { path = "crates/brigade-core" }
 brigade-gateway = { path = "crates/brigade-gateway" }

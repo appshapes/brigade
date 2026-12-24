@@ -146,6 +146,26 @@ func (c *Client) BoardPart(ctx context.Context, req *protocol.BoardPart) (*proto
 	return boardCall(ctx, c, "part", req, &protocol.BoardPartResult{})
 }
 
+// BoardOpen runs `board open` (4.4.13).
+func (c *Client) BoardOpen(ctx context.Context) (*protocol.BoardOpenResult, error) {
+	return boardCall(ctx, c, "open", nil, &protocol.BoardOpenResult{})
+}
+
+// BoardInvite runs `board invite`.
+func (c *Client) BoardInvite(ctx context.Context, req *protocol.BoardInvite) (*protocol.BoardInviteResult, error) {
+	return boardCall(ctx, c, "invite", req, &protocol.BoardInviteResult{})
+}
+
+// BoardWithdraw runs `board withdraw`.
+func (c *Client) BoardWithdraw(ctx context.Context, req *protocol.BoardWithdraw) (*protocol.BoardWithdrawResult, error) {
+	return boardCall(ctx, c, "withdraw", req, &protocol.BoardWithdrawResult{})
+}
+
+// BoardRemove runs `board remove`.
+func (c *Client) BoardRemove(ctx context.Context, req *protocol.BoardRemove) (*protocol.BoardRemoveResult, error) {
+	return boardCall(ctx, c, "remove", req, &protocol.BoardRemoveResult{})
+}
+
 // boardCall runs one command of the board with its bounds.
 func boardCall[T protocol.Validator](ctx context.Context, c *Client, verb string, req any, out T) (T, error) {
 	var none T

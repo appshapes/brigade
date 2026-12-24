@@ -17,6 +17,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | give a Team Admin what they need, and nothing more | [Hand over the values](#hand-over-the-values) |
 | back it up, restore it, update it, move it, watch it, replace its certificate | [Keep the server](#keep-the-server) |
 | let people write to the team by email or from Slack | [Open the gateways](#open-the-gateways) |
+| let people open their team's board in a browser, with a Google or a Microsoft account | [Let people sign in to the board](#let-people-sign-in-to-the-board) |
 | have a team move here from a Supabase project: one command, which its Team Admin runs, and none of yours | [Move a team from Supabase](#move-a-team-from-supabase) |
 | have a team move from one server to another, or change a server's URL without a join on every machine | [Move a team to another server](#move-a-team-to-another-server) |
 | take a team in yourself: on a server older than 0.7.0, or before its Team Admin acts | [Take in a team that exists](#take-in-a-team-that-exists) |
@@ -90,6 +91,18 @@ Details: [Keep the server](keep-the-server.md).
    `https://<host>/gateway/mail/resend` or `/gateway/mail/postmark`.
 
 Details: [Open the gateways](gateways.md).
+
+## Let people sign in to the board
+
+1. The server needs a public name with a certificate that browsers trust, and to reach the provider over HTTPS.
+2. Make a client at Google, at Microsoft or at both, each with its one redirect address:
+   `https://<server>/app/signed-in/google` and `https://<server>/app/signed-in/microsoft`.
+3. Put each client secret in a file of its own, name them in one JSON file with the server's address, and start the
+   server with `--app-config <file>`.
+4. Check it: sign in at `https://<server>/app/` once with each provider. "This account is in no team here" is the right
+   answer. Then a member of a team whose board is on runs `brigade board open`.
+
+Details: [Let people sign in to the board](sign-in.md).
 
 ## Move a team from Supabase
 

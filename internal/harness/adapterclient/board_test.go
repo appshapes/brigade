@@ -105,6 +105,36 @@ func TestThePeoplesCommands(t *testing.T) {
 			}
 			return r.PersonID, nil
 		}},
+		"invite": {`{"person_id":"` + id + `"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"n","person_id":"` + id + `","link":"https://b.example/#s","ends_at":"2026-12-31T09:00:00Z"}`, func() (string, error) {
+			r, err := c.BoardInvite(t.Context(), &protocol.BoardInvite{PersonID: id})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
+		"remove": {`{"person_id":"` + id + `"}`, `{"team_ref":"t","person_id":"` + id + `","name":"n","changed":true,"installations":[]}`, func() (string, error) {
+			r, err := c.BoardRemove(t.Context(), &protocol.BoardRemove{PersonID: id})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
+		// These two answer no person: the id is the team here, and what is none
+		// is the address and the invitation.
+		"open": {"", `{"team_ref":"` + id + `","app_url":"https://b.example/"}`, func() (string, error) {
+			r, err := c.BoardOpen(t.Context())
+			if err != nil {
+				return "", err
+			}
+			return r.TeamRef, nil
+		}},
+		"withdraw": {`{"invitation_id":"9c41d07e"}`, `{"team_ref":"` + id + `","invitation_id":"9c41d07e","name":"n"}`, func() (string, error) {
+			r, err := c.BoardWithdraw(t.Context(), &protocol.BoardWithdraw{InvitationID: "9c41d07e"})
+			if err != nil {
+				return "", err
+			}
+			return r.TeamRef, nil
+		}},
 	} {
 		var spec adapterkit.SpawnSpec
 		c.Spawn = envelopeOf(&spec, tc.result)
@@ -115,7 +145,11 @@ func TestThePeoplesCommands(t *testing.T) {
 		if n := len(spec.Argv); spec.Argv[n-2] != "board" || spec.Argv[n-1] != verb || string(spec.Stdin) != tc.stdin {
 			t.Errorf("board %s: argv %v, stdin %q", verb, spec.Argv, spec.Stdin)
 		}
-		c.Spawn = envelopeOf(&spec, strings.ReplaceAll(tc.result, id, "../../etc/passwd"))
+		none := map[string][2]string{"open": {"https:", "javascript:"}, "withdraw": {"9c41d07e", "x"}}[verb]
+		if none[0] == "" {
+			none = [2]string{id, "../../etc/passwd"}
+		}
+		c.Spawn = envelopeOf(&spec, strings.ReplaceAll(tc.result, none[0], none[1]))
 		var perr *protocol.Error
 		if _, err := tc.call(); !errors.As(err, &perr) || perr.Code != protocol.CodeInternal {
 			t.Errorf("board %s with an id that is none: %v, want internal", verb, err)

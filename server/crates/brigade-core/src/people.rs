@@ -80,7 +80,8 @@ pub struct Person {
     /// The person this one turned out to be.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub into: String,
-    /// The person a file of a team that moved in says this one turned out to be: a claim, which waits for the owner.
+    /// The person this one may turn out to be, which waits for the owner: whom a file of a team that moved in says it
+    /// is, or who goes by the label of an installation that signed in before the owner said whose it is.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said: String,
     /// The number of the last file of the person on the board.
@@ -470,7 +471,7 @@ impl<'a> Work<'a> {
     fn is_only(&self, id: &str, key: &str) -> bool {
         let person = &self.people.persons[id];
         let labels = matches!(&person.labels[..], [label] if label.is(key) && label.shared_from.is_none());
-        labels && without_case(&person.name) == key && person.said.is_empty() && !self.is_tied(id)
+        labels && without_case(&person.name) == key && person.said.is_empty() && !self.is_somebody(id)
     }
 
     /// Whether some installation is that person.
@@ -479,14 +480,24 @@ impl<'a> Work<'a> {
         ties.any(|tie| self.people.now(&tie.person_id) == id)
     }
 
-    /// Takes over what the files of a team that is moving in say of a person: all of it where nobody is tied to the
-    /// person, and else the claim alone.
+    /// Whether the server knows by itself that somebody is that person, or who is to be: by an installation, an
+    /// account, a link that lets them in, or the owner's word that they are out. No file says another thing of them.
+    fn is_somebody(&self, id: &str) -> bool {
+        let access = &self.team.access;
+        let accounts = access.accounts.values().map(|account| &account.person_id);
+        let links = access.links.values().map(|link| &link.person_id);
+        let mut known = accounts.chain(links).chain(&access.removed);
+        self.is_tied(id) || known.any(|of| self.people.now(of) == id)
+    }
+
+    /// Takes over what the files of a team that is moving in say of a person: all of it where the person is nobody
+    /// the server knows, and else the claim alone.
     fn bring(&mut self, id: &str, sequence: i64, brought: &board::Person) {
         let room = self.people.persons.len() < MOST_FROM_THE_BOARD;
         if self.people.now(id) != id || !room && !self.people.persons.contains_key(id) {
             return;
         }
-        let tied = self.is_tied(id);
+        let known = self.is_somebody(id);
         if !self.people.persons.contains_key(id) {
             let sequence = self.people.numbers.remove(id).unwrap_or_default();
             let person = Person {
@@ -503,7 +514,7 @@ impl<'a> Work<'a> {
         if later {
             person.said.clone_from(&brought.into);
         }
-        if tied {
+        if known {
             return;
         }
         if later || person.name.is_empty() {
@@ -678,6 +689,42 @@ impl<'a> Work<'a> {
             events.push(Event::PeopleMade { team_ref });
         }
         events
+    }
+
+    /// Makes a new person of an installation, with its label and none of the past.
+    fn new_person_of(&mut self, principal_ref: &str, entropy: &mut dyn Entropy) -> Result<String, Error> {
+        let Some(of) = self.installations.get(principal_ref) else {
+            return Err(Error::refused_value(
+                "principal_ref",
+                "an installation of the team",
+            ));
+        };
+        let (label, key) = (of.label.clone(), of.key.clone());
+        // One that waits had the label to itself from the time the label was anybody's.
+        let persons = self.people.persons.values();
+        let shared = persons.filter_map(|person| person.label(&key));
+        let since = shared.filter_map(|label| label.shared_from).min();
+        let since = since
+            .filter(|_| !self.people.ties.contains_key(principal_ref))
+            .unwrap_or(self.now);
+        self.share(&key, since);
+        let mut person = Person {
+            name: label.clone(),
+            labels: vec![Label {
+                label,
+                from: Some(since),
+                shared_from: Some(since),
+                first: None,
+            }],
+            ..Person::default()
+        };
+        if key.is_empty() {
+            person.name = principal_ref.chars().take(SHORT_REFERENCE).collect();
+            person.labels.clear();
+        }
+        let id = self.add(String::new(), person, entropy).ok_or_else(full)?;
+        self.tie(principal_ref, &id, true);
+        Ok(id)
     }
 
     /// Makes one person another, in all it did and with all its installations.
@@ -891,6 +938,103 @@ pub fn push(team: &Team, seen: &Seen, now: Timestamp, entropy: &mut dyn Entropy)
     work.events("", entropy)
 }
 
+/// A person that somebody invited: a name, and nothing done yet. The other half of the answer is their id.
+///
+/// # Errors
+/// `conflict` when the team can have no more persons.
+pub fn invited(
+    team: &Team,
+    name: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<(Vec<Event>, String), Error> {
+    let mut work = Work::new(team, now);
+    let person = Person {
+        name: name.to_owned(),
+        ..Person::default()
+    };
+    let id = work.add(String::new(), person, entropy).ok_or_else(full)?;
+    Ok((work.events("", entropy), id))
+}
+
+/// A sign-in says for certain that an installation is a person. The person that only its label made of it is them
+/// too, when it is given as `alone` and has no other installation.
+#[must_use]
+pub fn signed_in(
+    team: &Team,
+    principal_ref: &str,
+    person_id: &str,
+    alone: Option<&str>,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Vec<Event> {
+    let mut work = Work::new(team, now);
+    let Some(of) = work.installations.get(principal_ref) else {
+        return Vec::new();
+    };
+    let (label, key, joined_at) = (of.label.clone(), of.key.clone(), of.joined_at);
+    work.tie(principal_ref, person_id, true);
+    let mut keys = BTreeSet::from([key.clone()]);
+    if let Some(alone) = alone.filter(|alone| !work.is_tied(alone)) {
+        let labels = work.people.persons[alone].labels.iter();
+        keys.extend(labels.map(|label| without_case(&label.label)));
+        work.join(person_id, alone);
+    }
+    let called = work.called(&key);
+    if !key.is_empty() && !called.contains(person_id) {
+        let shared_from = (!called.is_empty()).then_some(joined_at);
+        if shared_from.is_some() {
+            work.share(&key, joined_at);
+        }
+        if let Some(person) = work.people.persons.get_mut(person_id)
+            && person.labels.len() < board::MAX_PERSON_LABELS
+        {
+            person.labels.push(Label {
+                label: label.clone(),
+                from: Some(joined_at),
+                shared_from,
+                first: None,
+            });
+            work.holds(person_id, &label);
+        }
+    }
+    for key in keys.iter().filter(|key| !key.is_empty()) {
+        work.settle(key);
+    }
+    work.events("", entropy)
+}
+
+/// A sign-in says that an installation is nobody the team knows: a new person, with its label and none of the past.
+/// One that waited for the owner is shown to them as the one person who goes by its label, until they say so.
+///
+/// # Errors
+/// `conflict` when the team can have no more persons.
+pub fn stands_alone(
+    team: &Team,
+    principal_ref: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<(Vec<Event>, String), Error> {
+    let mut work = Work::new(team, now);
+    let key = work
+        .installations
+        .get(principal_ref)
+        .map_or_else(String::new, |of| of.key.clone());
+    let waited = !team.people.ties.contains_key(principal_ref);
+    let called: Vec<String> = work.called(&key).into_iter().collect();
+    let id = work.new_person_of(principal_ref, entropy)?;
+    if let ([said], true) = (&called[..], waited)
+        && let Some(person) = work.people.persons.get_mut(&id)
+    {
+        person.said.clone_from(said);
+    }
+    Ok((work.events("", entropy), id))
+}
+
+fn full() -> Error {
+    Error::conflict("the team has as many people as one may have", "people")
+}
+
 fn acted(team: &Team, by: &str, move_done: bool) -> Event {
     Event::PeopleSettled {
         team_ref: team.team_ref.clone(),
@@ -1028,42 +1172,7 @@ pub fn part(
     entropy: &mut dyn Entropy,
 ) -> Result<(Vec<Event>, String), Error> {
     let mut work = Work::new(team, now);
-    let Some(of) = work.installations.get(principal_ref) else {
-        return Err(Error::refused_value(
-            "principal_ref",
-            "an installation of the team",
-        ));
-    };
-    let (label, key) = (of.label.clone(), of.key.clone());
-    // One that waits had the label to itself from the time the label was anybody's.
-    let shared = team
-        .people
-        .persons
-        .values()
-        .filter_map(|person| person.label(&key));
-    let since = shared.filter_map(|label| label.shared_from).min();
-    let since = since
-        .filter(|_| !team.people.ties.contains_key(principal_ref))
-        .unwrap_or(now);
-    work.share(&key, since);
-    let mut person = Person {
-        name: label.clone(),
-        labels: vec![Label {
-            label,
-            from: Some(since),
-            shared_from: Some(since),
-            first: None,
-        }],
-        ..Person::default()
-    };
-    if key.is_empty() {
-        person.name = principal_ref.chars().take(SHORT_REFERENCE).collect();
-        person.labels.clear();
-    }
-    let id = work
-        .add(String::new(), person, entropy)
-        .ok_or_else(|| Error::conflict("the team has as many people as one may have", "people"))?;
-    work.tie(principal_ref, &id, true);
+    let id = work.new_person_of(principal_ref, entropy)?;
     let mut events = vec![acted(team, by, false)];
     events.extend(work.events(by, entropy));
     Ok((events, id))
@@ -1101,17 +1210,26 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
             }
         }
     }
+    let mut accounts = team.accounts_shown();
+    let removed = team.removed_persons();
     let everyone: Vec<Value> = people
         .persons
         .iter()
         .filter(|(id, _)| people.now(id) == id.as_str())
         .map(|(id, person)| {
-            json!({
+            let mut shown = json!({
                 "person_id": id,
                 "name": person.name,
                 "labels": labels.remove(id.as_str()).unwrap_or_default(),
                 "installations": installations.remove(id.as_str()).unwrap_or_default(),
-            })
+            });
+            if let Some(accounts) = accounts.remove(id.as_str()) {
+                shown["accounts"] = json!(accounts);
+            }
+            if removed.contains(id.as_str()) {
+                shown["removed"] = json!(true);
+            }
+            shown
         })
         .collect();
     let mut result = Map::new();
@@ -1125,6 +1243,10 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
     );
     if lines.len() > MAX_LINES {
         result.insert("more".into(), json!(true));
+    }
+    let invitations = team.invitations_shown(now);
+    if !invitations.is_empty() {
+        result.insert("invitations".into(), json!(invitations));
     }
     result
 }
