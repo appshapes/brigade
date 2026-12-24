@@ -215,6 +215,10 @@ installation, and a label can change, so a person gets an id.
 - **The person a label stands for.** The server makes one for each different label, letter case aside: the labels of the
   team's members, and those the board's changes carry. That person's id is made from the label, so making it twice, on
   half a board or on another server, gives the same person. Every other person has a random id.
+- **A label that was once a person's stays that person's**, also when they have changed it or left. So their old changes
+  go on reading as theirs, and no second person ever gets the id made from it.
+- **An installation with no label** (the plugin's `label: none`) has a person of its own, with a random id, shown as the
+  roster shows it. No two share one because both labels are empty.
 
 ### 4.2 What a change carries
 
@@ -257,8 +261,14 @@ What follows from it:
   are opened with the same account.
 - **Any other own link** lets its member in at once as a new person, with the same label if that is theirs, unless the
   sign-in is with an account that a person already has: then the installation is confirmed as that person's.
-- **A new installation** makes a new person when nobody has its label. When someone has, it is tied to nobody until its
-  member signs in or the owner says who it is.
+- **A new installation** makes a new person when nobody has, or ever had, its label. Otherwise it is tied to nobody
+  until its member signs in, as a new person, or the owner says who it is. Whether someone had the label is read from
+  the server's record of members, those who left included, and from the board.
+- **A label that the board brings later**, when an installation is already tied to that label's person: changes from
+  before that installation joined are not counted as that person's past. They show the label, and wait for the owner.
+  Until then a filter by that label's person still finds them, "mine" included, so nobody loses sight of a work item.
+  This is the ordinary case and not a rare one: our own board has changes from before 2026-11-13, when our installations
+  joined the server. They wait in the owner's one list (4.5), confirmed in the same act.
 - **A changed label** changes what the installation's own person is called, and moves nothing.
 - **When an installation leaves,** its person keeps the past, and no label brings that person another installation.
 - **The owner settles the rest**, in the app or with a command: join two persons, or part an installation from one. That
@@ -282,9 +292,21 @@ alone.
 
 The ids go with the board, in `people/`, so names and history survive. Accounts do not: they belong to the server that
 saw the sign-in. At the new server the members' installations join as they do today, and leaders are invited again.
-The new server made none of the persons that come with the board, so it ties nobody to them (4.4): the owner gets one
-list, each installation with the person its label names, and confirms it whole or line by line. The page about moving
-says so.
+
+**Every team that moves in is settled by its owner**, from another server or from Supabase, with `people/` files in its
+board or without. Its members arrive one at a time, each under a label its own machine sends, so who comes first says
+nothing. So, in such a team:
+
+- a label ties nobody: every installation waits in one list, with the person its label names;
+- the owner confirms the list whole or line by line, by a command or in the app, and adds to it who arrives later, until
+  they say that the move is done. From then on the rules of 4.4 hold;
+- the app puts the list before the owner at their first sign-in, filled in, so that one act confirms it all. The changes
+  that wait by 4.4 stand in the same list, in a team that did not move too;
+- until a line is confirmed, that installation gives the label's person no account and gets none of its past. Its member
+  can sign in at once all the same, as a new person, and the owner's word joins the two;
+- the owner's own installation needs nobody's word: the server knows it.
+
+The page about moving says so.
 
 ## 5. Letting a leader in
 
@@ -314,6 +336,9 @@ says so.
   - never in a log, on the board, in the digest, in `describe` or on a command line.
 - **How long:** 7 days, one use. It is used up when the sign-in completes, not when the link is fetched, so a mail
   scanner that opens it spends nothing. The maker and the owner can withdraw it before that.
+- **A member's own link asks first.** It also confirms an installation as someone's, and a member could send theirs to a
+  colleague. So before the sign-in completes the page names the installation, by its label and the time it joined, and
+  asks whether it is theirs. Without a yes nothing is tied and the link is spent.
 - **Whose word it stands on:** the maker's. When the link is opened, and again when the sign-in completes, the server
   checks that the maker is still let in, by an installation in the team or by their own access to the app, and that
   their secret version has not been swept (5.4). So whatever ends the maker's access ends the links they made.
@@ -623,19 +648,24 @@ sections 2, 19 and 20, the pages, "Who must act" and the ADRs are in.
 **4. Give each person of a team an id.** Section 4, without accounts. Done when: the board of today reads with a
 person for each label and no old file changed; new changes carry the ids, and an older plugin still reads them; a
 label changed by joining again leaves the person the same; a team moved between two servers keeps its ids; a session
-whose label two people share writes its own id; ADR 5 is in.
+whose label two people share writes its own id; a team moved in from Supabase, its members arriving in any order, has
+nobody tied by a label until the owner confirms; a new member with a label that someone gave up or left behind gets
+neither that person nor their past; two members with no label are two persons; a change from before its writer's
+installation joined shows its label and is found by a filter by that person and by "mine", before and after the owner
+confirms; ADR 5 is in.
 
 **5. Let a person in by a link and a Google or Microsoft account.** Section 5. Done when: against a stand-in provider,
 tests cover a link used twice, a link that ended, a token for another audience, a wrong nonce, a wrong issuer, an
 unknown account, two people with one label, one human with two labels, a member who joined earlier, takes someone
-else's label and signs in first, the same after the other has left, and a changed email; a link is dead after each act
-that ends its maker's membership; the owner joins two persons and parts an installation; a chain of three invitations
-is swept by the secret version it starts at, and the owner's own chain is not; revoking one of two installations, the
-last one, and by secret version each does what section 5.4 says; a link made inside a session is not in what the
-command prints; a real sign-in with each provider, and with a personal Microsoft account, has been made on a test
-server; each of section 8's sentences is shown to the team it is for; no address, account id or secret is in a log or
-in a file of the board; the operator's page is followed once by someone who did not write it; the security section and
-the ADR are in.
+else's label and signs in first, the same after the other has left, the first to arrive in a team that moved in, a
+member with a label that was given up, two members with no label, a member's own link opened by a colleague, and a
+changed email; a link is dead after each act that ends its maker's membership; the owner joins two persons and parts
+an installation; a chain of three invitations is swept by the secret version it starts at, and the owner's own chain
+is not; revoking one of two installations, the last one, and by secret version each does what section 5.4 says; a link
+made inside a session is not in what the command prints; a real sign-in with each provider, and with a personal
+Microsoft account, has been made on a test server; each of section 8's sentences is shown to the team it is for; no
+address, account id or secret is in a log or in a file of the board; the operator's page is followed once by someone
+who did not write it; the security section and the ADR are in.
 
 **6. Serve the app and let it read the board.**
 Sections 6.1 to 6.3. Done when: a signed-in person sees the board, a work item, the roadmap and search in Chrome, Safari
