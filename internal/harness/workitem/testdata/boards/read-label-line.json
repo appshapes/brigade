@@ -1,0 +1,52 @@
+{
+  "rule": "A writer's label and an assignee are on one line.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\" Dana \\n Smith \",\"set\":{\"number\":1,\"title\":\"Plain title\",\"list\":\"todo\",\"assignee\":\"Sam\\t\\n Lee\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000aa",
+        "number": 1,
+        "title": "Plain title",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Sam Lee",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "Dana Smith",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "Dana Smith",
+            "what": "created in Todo; assigned to Sam Lee"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done"
+  }
+}

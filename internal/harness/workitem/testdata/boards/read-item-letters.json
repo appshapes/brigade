@@ -1,0 +1,57 @@
+{
+  "rule": "A work item's directory is sixteen small hexadecimal digits, and one with any other letter is no work item.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":1,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000g/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000g\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/zzzzzzzzzzzzzzzz/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"zzzzzzzzzzzzzzzz\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":3,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000aa",
+        "number": 1,
+        "title": "Plain title",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 2,
+    "next_number": 2,
+    "finished_list": "done"
+  }
+}

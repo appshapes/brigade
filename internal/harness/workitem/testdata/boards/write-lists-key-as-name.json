@@ -1,0 +1,49 @@
+{
+  "rule": "A new list's key is not the name of another list, whatever the case of its letters.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"rename\":{\"key\":\"todo\",\"name\":\"Later\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "Later",
+        "later!"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"todo\",\"name\":\"Later\"},{\"key\":\"later-2\",\"name\":\"later!\"}]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Later"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

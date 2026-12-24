@@ -1,0 +1,42 @@
+{
+  "rule": "The word that names a list to rename is read on one line.",
+  "files": [],
+  "acts": [
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "  doing ",
+      "name": "Under way",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000001-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"doing\",\"name\":\"Under way\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}
