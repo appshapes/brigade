@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Supersedes:** none
+- **Corrected:** 2026-12-23: the Consequences said that Go has no text for a work item with a time outside the years 0 to 9999; it has, with the offset the time came with. They also gave the cost of nesting, about 5 ms, as that of any
+  1 MiB change; the slowest one measured since takes 121 ms
 
 ## Context
 
@@ -42,8 +44,8 @@ Measured on 2026-12-23, on the working tree that this ADR lands with.
 
 - A change of the board's rules costs a second one, in Rust, and a run of `make board-cases`. So does a change of `protocol.Sanitize` or of `doing.CarriesCredential`, which the rules stand on.
 - A new version of Unicode in the Go toolchain needs `make board-cases` and a `unicode-normalization` that has the same version. Until both are there the tests fail.
-- The files come from any member's machine, so the crate's cost has to follow their size, which the Go side, on a member's own machine, need not mind. A 1 MiB change takes about 5 ms however deep it nests, and what lies past a reader's cap is kept by its name alone.
-- Three things are in no case. Go refuses a comment that is not UTF-8, and Rust cannot be handed one. A time whose offset takes it outside the years 0 to 9999 is folded alike by both, but Go then has no text for the work item, and Rust writes the nearest time that RFC 3339 can say. A file named `lists`, `roadmap` or `items` where the directory belongs counts as skipped in Go; the crate is handed files below those directories and passes over any other.
+- The files come from any member's machine, so the crate's cost has to follow their size, which the Go side, on a member's own machine, need not mind. A 1 MiB change takes about 5 ms however deep it nests, other hostile ones measured took 13 to 121 ms, the slowest being one with 250,000 tags, and what lies past a reader's cap is kept by its name alone.
+- Three things are in no case. Go refuses a comment that is not UTF-8, and Rust cannot be handed one. A time whose offset takes it outside the years 0 to 9999 is folded alike by both; Go writes it with the offset it came with, and Rust, which writes every time in UTC, writes the nearest time that RFC 3339 can say there. A file named `lists`, `roadmap` or `items` where the directory belongs counts as skipped in Go; the crate is handed files below those directories and passes over any other.
 - We would revisit this if the rules began to change often, or if the server could run the Go code without a second program.
 
 ## References

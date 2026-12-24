@@ -299,6 +299,16 @@ fn differences(text: &str) -> Vec<String> {
         if grown != board {
             found.push("the files taken one at a time, the last first, make another board".to_owned());
         }
+    } else {
+        // Those arrive in three parts, each with every third file, the last first.
+        let mut grown = Board::of([]);
+        for part in 0..3 {
+            let some = files.iter().rev().skip(part).step_by(3);
+            grown.put(some.map(|(path, bytes)| (path.as_str(), bytes.as_slice())));
+        }
+        if grown != board {
+            found.push("the files taken in three parts make another board".to_owned());
+        }
     }
     found
         .into_iter()

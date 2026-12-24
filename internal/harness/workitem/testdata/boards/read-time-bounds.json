@@ -1,0 +1,73 @@
+{
+  "rule": "A change dated on a day its month does not have, in no month, or at a sixtieth minute, is not read.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":1,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000aa/000000002-1767225600002-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":2,\"at\":\"2026-11-31T00:00:00Z\",\"comment\":\"c\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000003-1767225600003-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":3,\"at\":\"2026-11-30T00:60:00Z\",\"comment\":\"c\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000004-1767225600004-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":4,\"at\":\"2026-04-31T00:00:00Z\",\"comment\":\"c\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000005-1767225600005-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":5,\"at\":\"2026-06-31T00:00:00Z\",\"comment\":\"c\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000006-1767225600006-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":6,\"at\":\"2026-09-31T00:00:00Z\",\"comment\":\"c\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000007-1767225600007-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":7,\"at\":\"2026-00-10T00:00:00Z\",\"comment\":\"c\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000aa",
+        "number": 1,
+        "title": "Plain title",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 6,
+    "next_number": 2,
+    "finished_list": "done"
+  }
+}

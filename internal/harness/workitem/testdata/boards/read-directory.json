@@ -1,0 +1,57 @@
+{
+  "rule": "A path below what has a change's name is no change, and counts as skipped.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":1,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "lists/000000001-1767225600001-00000001.json/x",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"rename\":{\"key\":\"todo\",\"name\":\"N\"}}"
+    },
+    {
+      "path": "roadmap/000000001-1767225600001-00000001.json/x",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"order\":[\"00000000000000aa\"]}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000aa",
+        "number": 1,
+        "title": "Plain title",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 2,
+    "next_number": 2,
+    "finished_list": "done"
+  }
+}
