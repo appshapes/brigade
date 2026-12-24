@@ -194,12 +194,12 @@ func mustRFC3339(t *testing.T, where, member string, v any) {
 func compositeChecks(t *testing.T) map[string]func(t *testing.T, where string, raw []byte) {
 	t.Helper()
 	recordMembers := wireMembers(protocol.SessionRecord{})
-	registerMembers := append(append([]string{}, recordMembers...), "resumed", "lease_seconds", "server_time")
+	registerMembers := append(append([]string{}, recordMembers...), "resumed", "lease_seconds", "server_time", "server_capabilities")
 	sort.Strings(registerMembers)
 
 	return map[string]func(t *testing.T, where string, raw []byte){
 		// session register result (4.4.2): a SessionRecord plus resumed,
-		// lease_seconds and server_time.
+		// lease_seconds, server_time and server_capabilities.
 		strings.Join(registerMembers, ","): func(t *testing.T, where string, raw []byte) {
 			t.Helper()
 			validateTyped(t, where+" (as SessionRecord)", raw, "SessionRecord", &protocol.SessionRecord{})

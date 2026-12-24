@@ -10,7 +10,8 @@ in `codex-options.json` in Codex CLI, or on the command line:
 claude --settings '{"pluginConfigs":{"brigade@brigade":{"options":{"sync":"off"}}}}'
 ```
 
-From the next session start that session syncs nothing and starts no Syncthing. `on` is the default. Any other
+From the next session start that session syncs nothing and starts no Syncthing. The team's Brigade Board still comes
+where a Brigade server keeps it: only `sync.board` in the team file turns that off. `on` is the default. Any other
 value is off, with one line:
 
 ```

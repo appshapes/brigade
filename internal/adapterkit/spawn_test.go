@@ -491,6 +491,24 @@ func TestSpawnStdoutCapBoundary(t *testing.T) {
 			t.Fatalf("mapping = %q/%v, want internal/stdout_overflow", perr.Code, perr.Details)
 		}
 	})
+
+	t.Run("a spec with a cap of its own", func(t *testing.T) {
+		t.Parallel()
+		payload := filepath.Join(t.TempDir(), "payload")
+		if err := os.WriteFile(payload, append([]byte(exact), ' '), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		script := writeChildScript(t, `cat "$1"`)
+		spec := adapterkit.SpawnSpec{Argv: childArgv(script, payload), Env: []string{childPATH}, MaxStdout: 2 * adapterkit.MaxAdapterStdout}
+		if _, err := adapterkit.Spawn(t.Context(), spec); err != nil {
+			t.Fatalf("a stdout within the spec's cap was refused: %v", err)
+		}
+		spec.MaxStdout = 1 << 20
+		_, err := adapterkit.Spawn(t.Context(), spec)
+		if perr := mustProtocolError(t, err); perr.Details["reason"] != "stdout_overflow" || !strings.Contains(perr.Message, "the 1 MiB cap") {
+			t.Fatalf("past the spec's cap: %v", perr)
+		}
+	})
 }
 
 func TestSpawnWaitDelayGrandchildResultStands(t *testing.T) {

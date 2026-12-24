@@ -12,7 +12,7 @@ is a new major version, not an edit to this one.
 
 - **Normative words.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as RFC 2119 defines them. Everything else
   is description.
-- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 54 cases: `C-01`..`C-52` plus `C-03b`,
+- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 59 cases: `C-01`..`C-57` plus `C-03b`,
   `C-19b` and `C-29b` (the numbering skips 09). A MUST that no case checks yet is marked `[no case: B-n]` and listed in
   Appendix B, which is an input to the suite's implementation (P1-6). No citation here names a case that does not
   exist; Appendix A is the index.
@@ -80,9 +80,9 @@ object, every NDJSON event and command.
 `["<command>", "<fixed arg>", …]` (D26). Third-party adapters are real executables (a script needs a shebang line);
 there is no shell form and no Windows form (D33).
 
-**Grammar.** `<group> <verb> [flags]`. The groups are `describe` (which takes no verb), `team`, `session`, `message`
-and `profile`. `describe`, `session *` and `message *` are the **frozen core**; `team *` and `profile *` are
-**conventions** (4.2). On a core command the flags are exactly:
+**Grammar.** `<group> <verb> [flags]`. The groups are `describe` (which takes no verb), `team`, `session`, `message`,
+`board` and `profile`. `describe`, `session *` and `message *` are the **frozen core**; `team *`, `board *` and
+`profile *` are **conventions** (4.2). On a core command the flags are exactly:
 
 | Flag | Applies to | Default |
 | --- | --- | --- |
@@ -100,8 +100,8 @@ refused with `usage` on every adapter (C-05). The convention flags are `team cre
 `--prompt` asks on a TTY, the secret without echo); the Supabase adapter's extras (`profile init --url <https-url>
 --key <publishable-key> [--force]`) are that adapter's own.
 
-**stdin.** One UTF-8 JSON document terminated by EOF (a trailing newline is allowed), at most 1 MiB; a longer stdin
-MUST be refused with `invalid_input` (C-02), an empty stdin on a command that takes input is `invalid_input`, and a
+**stdin.** One UTF-8 JSON document terminated by EOF (a trailing newline is allowed), at most 1 MiB (8 MiB for the two
+commands of 4.4.11); a longer stdin MUST be refused with `invalid_input` (C-02), an empty stdin on a command that takes input is `invalid_input`, and a
 malformed document is `invalid_input` (C-02). A command that takes no input MUST NOT read stdin at all — the harness
 spawns such commands with stdin ignored (the null device), and a read would block forever when a human runs the
 adapter by hand (C-01). For `message watch`, stdin is a stream of NDJSON commands (4.4.9) when the adapter
@@ -137,13 +137,13 @@ a result is never truncated by an early exit.
 
 ## 4.2 Command surface
 
-Only `describe`, `session *` and `message *` are the frozen core. `team *` and `profile *` are conventions: named here
+Only `describe`, `session *` and `message *` are the frozen core. `team *`, `board *` and `profile *` are conventions: named here
 so that every adapter uses the same words, gated by capability, and permitted extra flags under the rule of 4.1.
 
 | Command | stdin | stdout `result` | Required |
 | --- | --- | --- | --- |
 | `describe` | none | `DescribeResult` (4.4.1) | **core.** MUST work offline, without credentials, and MUST NOT create a principal or touch the network (C-01, C-07) |
-| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
+| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time`, `server_capabilities?` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
 | `session heartbeat --session <id>` | `HeartbeatRequest` (4.4.4) | `{session_id, state, lease_until, server_time}` | **core** (C-13) |
 | `session list [--session <id>] [--include-offline]` | none | `{team_ref, team_name, server_time, sessions: SessionRecord[], truncated}` | **core.** Only the profile's team; offline sessions omitted without the flag; `is_self` set when `--session` is given (C-12) |
 | `session close --session <id>` | none | `{session_id, state: "offline"}` | **core.** Idempotent (C-15) |
@@ -163,6 +163,8 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `team take-in [--secret-file <path>] [--name <team_name>] [--label <human_label>]` | `{join_secret, team_name, human_label?, backend?}` (or the flags) | `{team_ref, team_name, principal_ref, taken_in, owner}` | convention, capability `team.take_in`; takes in a team that lives on another backend, under the `team_ref` inside its join secret, and makes the caller its owner; a team that is here under that secret is joined; binds the profile; exit 7 `conflict` with `details.reason = "other_join_secret"` when the backend holds that `team_ref` under another secret (4.4.10, C-53) |
 | `team open-move --ticket-file <path> [--ticket-days <n>]` | none | `{team_ref, team_name, ends_at, replaced, ticket_file}` | convention, capability `team.take_in`; the team's owner only; opens the team's move at this backend: a move ticket, written to the file with mode 0600 and to no output, admits a `team join` until `ends_at` (4.4.10, C-54) |
 | `team close-move` | none | `{team_ref, team_name, closed}` | convention, capability `team.take_in`; the team's owner only; the move ticket admits nobody from then on (4.4.10, C-55) |
+| `board push` | `{changes: [{path, content}]}` | `{accepted, known, differs, refused}` | convention, capability `board.exchange`; every active member; gives the backend change files of the team's board (4.4.11, C-56) |
+| `board changes` | `{after?, limit?}` | `{changes: [{path, content}], cursor, more, reset}` | convention, capability `board.exchange`; every active member; what the backend has after a cursor (4.4.11, C-56) |
 | `profile init` / `profile status` / `profile reset` / `profile revoke-credentials` | adapter-specific | adapter-specific, never a secret | convention, adapter-defined; `profile reset` invalidates the credential at the backend when the adapter can (best effort) and deletes the local credential and profile; `profile revoke-credentials` only invalidates the credential (so a leaked copy of the credential file stops working) and leaves the profile in place for a rejoin; `profile init` on a configured profile is `conflict` unless the adapter's own `--force` is given |
 
 Result objects that have a Go type in `internal/protocol` are named in the table; the composite results of
@@ -347,7 +349,10 @@ who chose a label keeps it forever (C-45).
 
 **Result** of `session register`: the `SessionRecord` of 4.4.3 with three more members — `resumed` (boolean, `true`
 when `resume.session_id` was honoured, C-10, C-19), `lease_seconds` (integer, the lease actually granted) and
-`server_time` (timestamp, the adapter's clock):
+`server_time` (timestamp, the adapter's clock) — and an optional fourth, `server_capabilities`: a list of strings, what
+the backend itself can do beyond what every backend of this adapter can. `describe` cannot say it, because it never asks
+the backend. A harness that finds `board.exchange` there exchanges the team's board (4.4.11, C-56); a string it does not
+know it ignores:
 
 ```json
 {
@@ -358,7 +363,7 @@ when `resume.session_id` was honoured, C-10, C-19), `lease_seconds` (integer, th
   "harness": "claude-code", "harness_version": "2.1.251", "workspace_label": null,
   "model": "claude-opus-5[1m]", "context_used_tokens": 189681, "brigade_version": "0.10.0", "sync_peer": "syncthing:MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD",
   "created_at": "2026-08-30T11:55:00Z", "is_self": false,
-  "resumed": false, "lease_seconds": 90, "server_time": "2026-08-30T12:00:00Z"
+  "resumed": false, "lease_seconds": 90, "server_time": "2026-08-30T12:00:00Z", "server_capabilities": ["board.exchange"]
 }
 ```
 
@@ -576,6 +581,10 @@ event carries an `event` discriminator.
 {"event": "error", "error": {"code": "unauthenticated", "message": "…", "retryable": false}}
 ```
 
+```json
+{"event": "board", "changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}], "cursor": "b.13", "more": false, "reset": false}
+```
+
 | Event | Members | Meaning |
 | --- | --- | --- |
 | `ready` | `protocol_version`, `session_id`, `mode` (all required) | emitted exactly once, first, when the initial catch-up starts (C-33). `mode` is `push` or `polling`: an adapter that advertises `message.watch.push` sends `push`; an adapter that omits that capability MUST send `polling` (C-33) |
@@ -584,6 +593,7 @@ event carries an `event` discriminator.
 | `acked` | `message_ids`, `unknown` (both always present, `[]` when empty) | the answer to a stdin `ack` command (C-41) |
 | `heartbeat_ok` | `session_id`, `state`, `lease_until`, `server_time` (all required; `state` is `active`, `idle` or `offline`) | the answer to a stdin `heartbeat` command (C-41) |
 | `error` | `error` (the 4.3 error object, `retryable` included) | a failure; an `error` with `retryable: false` is followed by process exit with the matching 4.6 status (C-37) |
+| `board` | `changes`, `more`, `reset` (always present), `cursor` | only after a `board_follow` command: what the board has after the cursor the watch follows from, as `board changes` answers it (4.4.11, C-57). Its line is at most 512 KiB; what does not fit comes as no changes, `more` `true` and the cursor as it was, absent for the beginning. The same line ends a following that cannot go on, as when the backend refuses the board for good: after `more` nothing comes until the next `board_follow` |
 
 **Commands on stdin** (only with `message.watch.stdin_commands`; each is one NDJSON line with a `type`
 discriminator):
@@ -600,11 +610,19 @@ discriminator):
 {"type": "close"}
 ```
 
+```json
+{"type": "board_follow", "after": "b.12"}
+```
+
 `ack` (`message_ids` required, non-empty) → an `acked` event; `heartbeat` (`activity`, `session_name`, `inbound`,
 `lease_seconds`, `model`, `context_used_tokens`, `brigade_version`, `sync_peer`, each optional with the 4.4.4 rules —
 absent means unchanged; there is
 no `session_description` on this command) → a `heartbeat_ok` event (C-41, C-44); `close` → the session is closed as
-by `session close`, then the process exits 0 (C-41).
+by `session close`, then the process exits 0 (C-41). `board_follow` (capability `board.exchange`; `after` optional) → a
+`board` event as soon as the board has a change after `after`, and one for every change from then on; without `after`,
+one at once with what the board has, though that be nothing. After an event whose `more` is `true` no other comes until
+the next `board_follow`: the harness asks for the rest itself and says from where to go on. A board the adapter cannot
+read never ends a watch and never holds up a message (C-57).
 
 **Rules.**
 
@@ -895,6 +913,62 @@ All three members are required.
 
 **`profile init`** on a configured profile is `conflict` unless the adapter's own `--force` is given.
 
+### 4.4.11 Board commands
+
+A team's Brigade Board is a set of **change files**, each a path and a content that never change. A backend with the
+capability `board.exchange` keeps every file it is given and hands each on to the team's members. What the files add up
+to is the harness's affair: an adapter and a backend neither read a content nor refuse one for what it says.
+
+A **path** is one or two directories and a file's name, with `/` between them. A directory is 1 to 32 characters of
+`a-z`, `0-9` and `-`, and none of `con`, `prn`, `aux`, `nul`, or `com` or `lpt` with one digit. The file's name is nine
+digits, `-`, thirteen digits, `-`, eight characters of `0-9a-f`, and `.json`. A **content** is one whole JSON document of
+any shape, at most 1 MiB.
+
+The stdin and the stdout of the two commands are at most 8 MiB, where every other command's stdin is at most 1 MiB (4.1).
+
+**`board push`** gives the backend files: 1 to 500 of them, with at most 1 MiB of content together when they are two or
+more. One may have 1 MiB alone.
+
+```json
+{"changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}]}
+```
+
+Result (C-56):
+
+```json
+{"accepted": ["items/0123456789abcdef/000000001-1767225600000-0000000a.json"], "known": [], "differs": [], "refused": []}
+```
+
+All four lists are always present. `accepted` has the paths that are new, durably stored; `known` those the backend has
+with the same content, so that a push made twice does no harm; `differs` the changes it has under a path with another
+content, each with the content it has, which the caller takes for its own; `refused` each path it does not take, with
+`reason` `path`, `not_json` or `too_long`. A path in none of the lists did not fit in the answer, and is pushed again. A
+backend may bound what one principal pushes in an hour: over it the whole push is `rate_limited` with
+`details.reason = "board_bytes"`.
+
+**`board changes`** answers what the backend has after a cursor, in the order it got it. `after` and `limit` (1 to 500,
+default 500) are optional; without `after` the answer begins at the beginning.
+
+```json
+{"after": "b.12", "limit": 500}
+```
+
+Result (C-56):
+
+```json
+{"changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}], "cursor": "b.13", "more": false, "reset": false}
+```
+
+All four members are required. `changes` has as many as fit in 1 MiB, and at least one when there is one. `cursor` is
+opaque, at most 256 characters, and stands for everything up to the last of `changes`. `more` says that there is more
+already. `reset` is `true` when the backend does not know `after`: the changes then begin at the beginning, and the
+caller forgets what it believed the backend has. What it believes is what these answers gave it, up to its cursor, and
+nothing else: neither `accepted` nor `known`. A content here replaces the caller's own under the same path.
+
+Both answer every active member, and `unauthorized` to anyone else (4.5.7, C-56). An adapter that advertises
+`board.exchange` for a backend that does not have it answers `config` with
+`details.reason = "server_lacks_board_exchange"`.
+
 ## 4.5 Semantics
 
 1. **Durable acceptance.** `message send` MUST return `ok: true` only after the message is persisted such that a
@@ -980,7 +1054,7 @@ All three members are required.
 | 0 | (none) | | success |
 | 1 | `internal` | `false` | unclassified failure (a bug); stack on stderr at debug |
 | 2 | `usage` | `false` | bad argv: unknown group, verb or flag; a secret on argv |
-| 3 | `invalid_input` | `false` | stdin missing, empty, over 1 MiB or failing the shape; oversize body, summary, name, label or description; a caller-supplied sender member; a malformed join secret; `details.field` names the member (4.3.1) |
+| 3 | `invalid_input` | `false` | stdin missing, empty, over 1 MiB (8 MiB for the two commands of 4.4.11) or failing the shape; oversize body, summary, name, label or description; a caller-supplied sender member; a malformed join secret; `details.field` names the member (4.3.1) |
 | 4 | `unauthenticated` | `false` | no usable local credential, or the credential was revoked; run `team join` again |
 | 5 | `unauthorized` | `false` | authenticated but not an active member of the team (including a revoked membership); watch join refused; join secret rejected (identical text for a wrong secret, an unknown team and a banned principal) |
 | 6 | `not_found` | `false` | unknown, foreign or not-owned session or message id (uniform text) |
@@ -1009,7 +1083,7 @@ itself caused rather than the deadline); and a **missing executable** to `unavai
 "adapter_not_found"`, detected with `errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound)` — the second
 half is not optional: `exec.ErrNotFound`, which a PATH search returns for a bare command name, does not wrap
 `fs.ErrNotExist` (measured on go1.27.0), so the `ErrNotExist` predicate alone catches only an absolute-path miss and
-would send an adapter that is merely not on `PATH` to `internal`. Stdout past 4 MiB (the child is cancelled), stdout
+would send an adapter that is merely not on `PATH` to `internal`. Stdout past 4 MiB (8 MiB for the two commands of 4.4.11; the child is cancelled), stdout
 that is not one JSON document, and stdout that is not a valid 4.3 envelope all map to `internal` (`details.reason`
 `stdout_overflow`, `stdout_not_json`, `stdout_invalid_envelope`). The harness never cross-checks an adapter's exit
 status against its envelope's code: an adapter that exits with its own 4.6 status and a well-formed error envelope is
@@ -1036,6 +1110,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `team.admin` | `team rotate-secret`, `team revoke-member`, `team transfer` | the team's owner only (4.4.10); `team members` then carries `joined_secret_version` where the backend answers it |
 | `team.move` | `team move`, `team moved` | the team's owner records where the team went and its move ticket; every active member reads the record (4.4.10) |
 | `team.take_in` | `team take-in`, `team open-move`, `team close-move` | the holder of a team's join secret takes the team in at this backend and owns it; the owner opens and closes the move whose ticket admits a `team join` (4.4.10) |
+| `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |
 | `message.watch.stdin_commands` | NDJSON commands on `message watch` stdin (4.4.9) | without it the adapter ignores stdin's content and exits on its EOF |
@@ -1059,7 +1134,7 @@ section 12), which this document neither designs, stubs nor reserves beyond a me
 
 - task assignment;
 - broadcast messaging (one recipient per message; `delivery_state` is the only member that would change);
-- attachments or file transfer;
+- attachments or file transfer (the change files of 4.4.11 are the board's and nothing else's);
 - typing indicators;
 - threads or rich conversations (`reply_to` and `hop_count` exist only for reply addressing and loop control);
 - total message ordering;
@@ -1096,7 +1171,7 @@ The logical plan's ten freeze items and where this document freezes each; nothin
 
 ## Appendix A. Conformance case index
 
-Every case of plan 9.2 and the sections of this document that cite it. Every one of the 57 ids appears at least
+Every case of plan 9.2 and the sections of this document that cite it. Every one of the 59 ids appears at least
 once.
 
 | Case | Rule (9.2) | Cited in |
@@ -1158,6 +1233,8 @@ once.
 | C-53 | 4.4.10 team take-in (cap `team.take_in`) | 4.2 `team take-in`; 4.4.10 `team take-in` |
 | C-54 | 4.4.10 team open-move (cap `team.take_in`) | 4.2 `team open-move`; 4.4.10 `team open-move` |
 | C-55 | 4.4.10 team close-move (cap `team.take_in`) | 4.2 `team close-move`; 4.4.10 `team close-move` |
+| C-56 | 4.4.11 board push and board changes (cap `board.exchange`) | 4.2 `board push`, `board changes`; 4.4.2 result; 4.4.11 |
+| C-57 | 4.4.9 board events (caps `board.exchange`, `message.watch.stdin_commands`) | 4.4.9 `board`, `board_follow` |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)
 

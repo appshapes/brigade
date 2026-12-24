@@ -54,6 +54,133 @@
         "version"
       ]
     },
+    "BoardChange": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path",
+        "content"
+      ]
+    },
+    "BoardChangesRequest": {
+      "properties": {
+        "after": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BoardChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "changes",
+        "cursor",
+        "more",
+        "reset"
+      ]
+    },
+    "BoardPush": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "changes"
+      ]
+    },
+    "BoardPushResult": {
+      "properties": {
+        "accepted": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "known": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "differs": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "refused": {
+          "items": {
+            "$ref": "#/$defs/BoardRefused"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "accepted",
+        "known",
+        "differs",
+        "refused"
+      ]
+    },
+    "BoardRefused": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path",
+        "reason"
+      ]
+    },
     "DeliveryInfo": {
       "properties": {
         "guarantee": {
@@ -1299,6 +1426,36 @@
         "unknown"
       ]
     },
+    "WatchBoard": {
+      "properties": {
+        "event": {
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "event",
+        "changes",
+        "more",
+        "reset"
+      ]
+    },
     "WatchCommand": {
       "properties": {
         "type": {
@@ -1396,6 +1553,10 @@
               "type": "null"
             }
           ]
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 256
         }
       },
       "type": "object",

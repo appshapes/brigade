@@ -90,6 +90,7 @@ type session struct {
 	hbReq      chan struct{} // a heartbeat is due (capacity 1)
 	hbAnswered chan struct{} // the child answered a stdin heartbeat (capacity 1)
 	closeReq   chan struct{} // the exit path asked for the close (capacity 1)
+	boardReq   chan string   // the cursor to follow the team's board from (capacity 1, the newest)
 	done       chan struct{} // closed when the writer returns
 	// heartbeatsStopped is set by the exit path BEFORE the close is
 	// requested (U-21): a heartbeat already queued is dropped, not sent.
@@ -100,7 +101,7 @@ func newSession(wt *adapterclient.Watch, cancel context.CancelFunc, stdinCommand
 	return &session{
 		watch: wt, cancel: cancel, stdinCommands: stdinCommands, descriptionCapable: descriptionCapable, lease: lease,
 		hbReq: make(chan struct{}, 1), hbAnswered: make(chan struct{}, 1),
-		closeReq: make(chan struct{}, 1), done: make(chan struct{}),
+		closeReq: make(chan struct{}, 1), boardReq: make(chan string, 1), done: make(chan struct{}),
 	}
 }
 
@@ -117,6 +118,20 @@ func (s *session) heartbeatAnswered() {
 func (s *session) requestHeartbeat() {
 	select {
 	case s.hbReq <- struct{}{}:
+	default:
+	}
+}
+
+// followBoard asks the writer to have the child follow the team's board
+// from cursor, "" for the beginning, without blocking: a later cursor takes
+// the place of one not written yet. The board's goroutine alone calls it.
+func (s *session) followBoard(cursor string) {
+	select {
+	case <-s.boardReq:
+	default:
+	}
+	select {
+	case s.boardReq <- cursor:
 	default:
 	}
 }
@@ -166,6 +181,7 @@ func (w *watcher) attempt() attemptResult {
 	w.injector.signalPendingAcks()
 
 	w.eventLoop(s, &r)
+	w.board.tell(boardTask{ended: s})
 
 	wcancel()
 	r.exitCode, r.waitErr = wt.Wait()
@@ -278,8 +294,11 @@ func (w *watcher) handleEvent(s *session, r *attemptResult, ev adapterclient.Eve
 		// applied at once for the same reason.
 		s.requestHeartbeat()
 		w.applyRelease()
+		w.board.tell(boardTask{ready: s})
 	case adapterclient.KindMessage:
 		w.offer(*ev.Message)
+	case adapterclient.KindBoard:
+		w.board.tell(boardTask{event: ev.Board})
 	case adapterclient.KindStatus:
 		w.log.Info("watch status", slog.String("state", ev.Status.State), slog.String("detail", ev.Status.Detail))
 	case adapterclient.KindAcked:
@@ -381,6 +400,8 @@ func (w *watcher) commandLoop(ctx context.Context, s *session) {
 		}
 		// The board's page, beside the heartbeat and never on this writer.
 		w.page.due(w.deps.Clock(), w.heartbeatInterval(s), w.log, nil)
+		// And the board itself, exchanged with the team's server.
+		w.board.due()
 	}
 	for {
 		// The close wins over anything else that is ready.
@@ -398,6 +419,10 @@ func (w *watcher) commandLoop(ctx context.Context, s *session) {
 			return
 		case <-w.injector.ackReady:
 			w.sendAcks(s)
+		case cursor := <-s.boardReq:
+			if err := s.watch.BoardFollow(cursor); err != nil {
+				w.log.Debug("board_follow not written", adlog.Err(err))
+			}
 		case <-s.hbAnswered:
 			outstanding = false
 			if wanted {

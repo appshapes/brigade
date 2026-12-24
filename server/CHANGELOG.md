@@ -9,7 +9,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 **Who must act**
 
 - **Team Member:** nothing.
-- **Team Admin:** nothing.
+- **Team Admin:** of a team whose `.brigade.json` has `"board": true`: once the server runs this release, the sessions of
+  members whose plugin is newer than 0.65.0 keep the whole board on it, and whoever runs the server can read it. A team
+  that does not want that sets `sync.board` to `false`, in every repository, before the server is updated
+  ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
 - **Project Owner:** as the server's operator, copy the data directory before the first start of this release: once a
   member has pushed a change of a board, an earlier server does not start on the directory, and the copy is the way back
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).

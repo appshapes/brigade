@@ -86,8 +86,8 @@ unless this table adds a member.
 | `message send` | `/v1/message/send` | `SendRequest` (4.4.6) | `SendResponse` (4.4.7) |
 | `message receive` | `/v1/message/receive` | `{"session_id": <session>, "limit"?, "after"?, "wait_seconds"?, "board_after"?}` | `{"messages": MessageEnvelope[], "cursor", "board_moved"?}` (§4, §3d) |
 | `message ack` | `/v1/message/ack` | `{"session_id": <session>, "message_ids": […]}` | `{"acked", "unknown"}` (4.4.8) |
-| (none yet) | `/v1/board/push` | `{"team_ref": <team>, "changes": [{"path", "content"}]}` | `{"accepted", "known", "differs", "refused"}` (§3d) |
-| (none yet) | `/v1/board/changes` | `{"team_ref": <team>, "after"?, "limit"?, "wait_seconds"?}` | `{"changes", "cursor", "more", "reset"}` (§3d) |
+| `board push` | `/v1/board/push` | `{"team_ref": <team>, "changes": [{"path", "content"}]}` | `{"accepted", "known", "differs", "refused"}` (§3d) |
+| `board changes` | `/v1/board/changes` | `{"team_ref": <team>, "after"?, "limit"?, "wait_seconds"?}` | `{"changes", "cursor", "more", "reset"}` (§3d) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -289,7 +289,7 @@ follow its team on the word of the backend the member joined it on.
 ## 3d. A team's board
 
 Added on 2026-12-23 (work item 583, [ADR 0056](decisions/0056-exchange-the-board-as-a-union-of-change-files-by-position.md)).
-A server may leave this section out (§5). No adapter asks for it yet, and until one does the section may still change.
+A server may leave this section out (§5). The `rest` adapter asks for it since work item 584 (BAP/1 4.4.11).
 
 A team's board is a set of **change files**, each a path and a content that never change. A server keeps every file it
 is given and hands each on to whoever lacks it. What the files add up to is for their readers: a server need not read
@@ -405,7 +405,9 @@ BAP/1 has a backend that cannot say whether a team moved answer that it did not 
 then does what it does for a team that did not move. Every `brigade-server` before 0.8.0 is such a server.
 
 Section 3d is a fourth addition a server may leave out: a server that carries it lists `board.exchange`, and one that
-does not answers its two paths `not_found`, sends no `server_capabilities` that names it, and ignores `board_after`.
+does not answers its two paths `not_found`, sends no `server_capabilities` that names it, and ignores `board_after`. The
+adapter asks nothing beforehand: a harness goes by the registration's `server_capabilities`, and a board command at such
+a server is `config` with `details.reason = "server_lacks_board_exchange"`.
 Every `brigade-server` before 0.11.0 is such a server.
 
 ## 6. Proving a server
@@ -419,6 +421,6 @@ bin/brigade-conformance --env BRIGADE_REST_URL=<base> --adapter bin/brigade -- a
 A server is correct when the suite is green, `--slow` included. The suite makes its own teams, so the server
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
-leaves out the endpoints of §3c adds `--skip C-51,C-52`. The suite asks nothing of §3d yet: `TestTheBoardsRequests`
-(`internal/adapters/rest/stub/board_test.go`) holds it, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a
-server's binary, on that one.
+leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3d adds `--skip C-56,C-57`. Those two
+cases see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
+the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

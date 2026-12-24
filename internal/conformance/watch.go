@@ -36,6 +36,7 @@ type Event struct {
 	Acked       *protocol.WatchAcked
 	HeartbeatOK *protocol.WatchHeartbeatOK
 	Error       *protocol.WatchError
+	Board       *protocol.WatchBoard
 }
 
 // A WatchProc is one running `message watch --session <id>`: stdin is a
@@ -166,13 +167,16 @@ func parseEvent(t *T, line []byte) (Event, bool) {
 	case protocol.EventError:
 		ev.Error = &protocol.WatchError{}
 		typed = ev.Error
+	case protocol.EventBoard:
+		ev.Board = &protocol.WatchBoard{}
+		typed = ev.Board
 	default:
 		t.Logf("watch: unknown event kind %q ignored (4.4.9)", kind)
 		return ev, true
 	}
 	if err := protocol.Decode(line, typed); err != nil {
 		t.Errorf("watch `%s` event does not validate: %v", kind, err)
-		ev.Ready, ev.Message, ev.Status, ev.Acked, ev.HeartbeatOK, ev.Error = nil, nil, nil, nil, nil, nil
+		ev.Ready, ev.Message, ev.Status, ev.Acked, ev.HeartbeatOK, ev.Error, ev.Board = nil, nil, nil, nil, nil, nil, nil
 	}
 	return ev, true
 }

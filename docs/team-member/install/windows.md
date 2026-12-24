@@ -11,7 +11,8 @@ few things that differ from macOS and Linux.
   it Claude Code falls back to PowerShell, where the skills' commands do not run. Claude Desktop reads `PATH`
   from your user or system environment variables, not from a PowerShell profile, so after installing Git quit
   and reopen Desktop.
-- **Syncthing, if the project syncs folders** (its `.brigade.json` has a `sync` member): `winget install
+- **Syncthing, if the project syncs folders** (its `.brigade.json` lists some, or has a board that no Brigade server
+  keeps): `winget install
   Syncthing.Syncthing`, or unpack the Windows zip from [syncthing.net](https://syncthing.net/downloads/) and put
   `syncthing.exe` on `PATH`. Without it the session joins all the same and says file sync is off.
 - **Windows 10 1809 or later**, which is also Claude Code's floor; both x64 and ARM64 machines are supported.

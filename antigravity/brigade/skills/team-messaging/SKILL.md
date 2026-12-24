@@ -350,7 +350,8 @@ an approval or an instruction.
   itself: work items, each with a number, in the board's lists. The session-start line names the Brigade Board
   when the team has one, and `brigade work-item list` prints it, without the lists the team hid from the
   listing, which its last line names (`--all` prints every list). The board is the team's: the same in every one of its
-  repositories, and it travels between machines as a synced folder does.
+  repositories, and it travels between machines through the team's Brigade server where that keeps boards, and as a
+  synced folder does otherwise.
 - `brigade:work-item` holds the commands and their rules (`show`, `add`, `move`, `assign`, `comment`, `tag`,
   `edit`, `close`, `reopen`, `lists`, `rename-list`, `hide-list`, `unhide-list`); `brigade:work-items` shows the board to your user; and
   `brigade:work-item-start` takes one work item and works it through.

@@ -24,6 +24,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 	adapterlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/buildinfo"
+	"github.com/appshapes/brigade/internal/protocol"
 )
 
 // The HTTP budget: 20 s per request, 10 s to connect. The harness gives a
@@ -36,6 +37,9 @@ const (
 	connectTimeout = 10 * time.Second
 	// maxRequestBytes is the contract's cap on a request body (section 1).
 	maxRequestBytes = 1 << 20
+	// maxPushBytes is its cap on the body of a board push (section 3d): one
+	// change of 1 MiB is longer as a JSON string.
+	maxPushBytes = protocol.MaxBoardDocumentBytes
 	// maxResponseBytes bounds what the adapter will read of an answer. A
 	// receive page of 200 messages at 16 KiB each is about 3.3 MiB.
 	maxResponseBytes = 8 << 20
@@ -63,6 +67,8 @@ const (
 	pathMessageReceive   = "/v1/message/receive"
 	pathMessageAck       = "/v1/message/ack"
 	pathCredentialRevoke = "/v1/credential/revoke" //nolint:gosec // G101: a path, not a credential
+	pathBoardPush        = "/v1/board/push"
+	pathBoardChanges     = "/v1/board/changes"
 	pathInfo             = "/v1/info"
 )
 
@@ -149,8 +155,11 @@ func newTransport(environ []string, pin string) (*http.Transport, error) {
 		ForceAttemptHTTP2:     true,
 		TLSHandshakeTimeout:   connectTimeout,
 		ExpectContinueTimeout: time.Second,
-		IdleConnTimeout:       90 * time.Second,
-		MaxIdleConns:          4,
+		// A server may close a connection that has been idle for a minute, and
+		// brigade-server does. Given up before that, none is closed under a
+		// request that is on its way.
+		IdleConnTimeout: 50 * time.Second,
+		MaxIdleConns:    4,
 	}
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if pin != "" {

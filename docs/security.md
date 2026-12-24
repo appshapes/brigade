@@ -117,7 +117,9 @@ use Brigade to find out whether a team exists. Database tests assert this.
 
 Message bodies, summaries, names and labels are stored as plain text by the backend. So whoever runs the backend
 can read them. On Supabase that is the administrator who owns the Supabase project, and Supabase. On a Brigade
-server it is the server's operator, and anyone who can read its data directory or a copy of it (section 20).
+server it is the server's operator, and anyone who can read its data directory or a copy of it (section 20); there
+the same holds for every work item of the team's board, from plugin releases newer than 0.65.0 and server 0.11.0
+(section 19).
 Brigade does not encrypt them and does not plan to in this version.
 
 That is why the backend must be **single-purpose**. On Supabase: create a Supabase project for Brigade and put
@@ -204,6 +206,8 @@ messages.
   request is answered as if it were already gone. A message is let go of at the next write after its time,
   which is a minute or two later while any session of the server is live and its heartbeats are written. The
   rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
+  A team's board has no time at all: from server 0.11.0 every change of it is kept until the server's operator
+  removes the team (section 19).
   The server's log keeps the entry each message arrived in, and the newest three snapshots hold the state as it
   was when each was written: a snapshot every 2,000 entries by default, at a stop after new entries, and at a
   start that read entries back. With the Cavalry feed, the log of the released build, an entry is let go of only
@@ -955,7 +959,7 @@ option `sync: off` is the one switch, and it acts from the next session start.
   repositories apart; neither keeps a member out.
 - **What the backend sees.** One string per session, `sync_peer`: `syncthing:` and the machine's device id. No
   file, no file name and no folder name. The person who runs the backend (section 2) learns which sessions sync and
-  from which device.
+  from which device. The team's board on a Brigade server is the exception: section 19 says what goes there.
 - **What the network sees.** Syncthing's defaults, of which Brigade changes one: device-to-device TLS, each device
   identified by its certificate; global discovery, so Syncthing's public discovery servers learn each device's id
   and addresses; relays when no direct connection is possible, which forward the encrypted stream; listening for
@@ -1194,7 +1198,8 @@ Every item below is a known limit that this version ships with, on purpose.
 - A state entry, a note, a decision and the digest's marker in a project's state folder are any teammate's text: nothing
   signs them, and a member who holds the join secret can write or delete any of them (section 18).
 
-- No end-to-end encryption. The person who runs the backend project can read every message.
+- No end-to-end encryption. The person who runs the backend project can read every message, and on a Brigade server
+  that keeps the team's board every work item too.
 - No verified human identity. Names and labels are free text. A message marks its sender's label `(unverified)`
   for the model that receives it, and the team-messaging skill and the note of `brigade sessions --json` say so of
   the session roster; what a person reads (the roster table, a command's member lines, a Slack message, a mail)
@@ -1348,21 +1353,29 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
 A team can keep its work in Brigade itself (`sync.board`, card 263; [Turn on the
 board](team-admin/configure/board.md)): work items in the lists of one board, read and changed with
 `brigade work-item`. This section says what that opens; it adds no control beyond the `sync` option (the board
-rides on file sync, section 12).
+rides on file sync, section 12) and, on a Brigade server that keeps boards, beyond `sync.board` itself.
 
 - **Where the board is, and to whom it goes.** One folder per team on each member's machine, under `boards/` in
   Brigade's state directory and named after the team's reference, outside every checkout. File sync shares it with the machine of **every
   teammate's session, whatever repository that session is in**: the repository match of section 12 keeps a
   project's listed folders apart and does not apply to the board, so a member who works in one of the team's
-  repositories holds the work items of all of them. Nothing of it goes to the backend, which sees the `sync_peer`
-  it already saw, and nothing goes to a gateway.
+  repositories holds the work items of all of them. On Supabase, and on any other backend but the one below, nothing
+  of it goes to the backend, which sees the `sync_peer` it already saw, and nowhere does any of it go to a gateway.
+- **On a Brigade server all of it goes to the server** (work item 584,
+  [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin
+  releases newer than 0.65.0. A team whose board is on has every change of it on the server, those made before included,
+  as plain text, and whoever runs the server can read it (sections 2 and 20). There is no switch for that alone: a team
+  that does not want it turns `sync.board` off, before its members update. The server hands a change to every active
+  member of the team who asks, and to nobody else.
 - **What a work item carries.** What a member or their session wrote on purpose: a title, a description,
   comments, tags, a list, an assignee's roster label, and with every change the writer's label, their session's
   name and the time. The command refuses a text that carries a credential's shape and asks nothing else of it: a
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
-  nothing signs it. A forged change can retitle, move, assign, close or renumber any work item, put it under another roadmap
+  nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What the
+  server does hold is a change's content: the first one it got under a name stays, so a file overwritten or deleted on
+  one machine is put back from the server and reaches nobody through it. A forged change can retitle, move, assign, close or renumber any work item, put it under another roadmap
   item, reorder the roadmap, or add a comment
   under any name. The readers take only files with a change's name, size and shape, follow no symlink (a
   change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),
@@ -1375,8 +1388,14 @@ rides on file sync, section 12).
   test set has not been run against work items.
 - **Nothing is removed.** A work item is what its changes add up to, a closed one stays in the folder, and no
   verb deletes: what was once written to the board stays on every machine that received it, a member's who has
-  since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing.
-- **Turning it off.** With `sync: off` a member's sessions share no board and `brigade work-item` refuses. A
+  since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing. A Brigade
+  server keeps every change too, with no time limit, until its operator removes the team (section 20), so a change
+  that should not have been written, a password for one, is on its disk and in each copy of its data directory: the
+  secret is changed, because the text cannot be taken back.
+- **Turning it off.** With `sync: off` a member's sessions share no board and `brigade work-item` refuses, except on a
+  Brigade server that keeps the team's board: that option says that no sync engine starts and no connection to a
+  teammate's machine opens, both stay true, and the member has the board through the server. What stops a session there
+  from exchanging it is `sync.board` in the team file; what the server has by then stays on it. A
   project that drops `board` from its team file has sessions that no longer ask for the folder; an engine that
   already shares it goes on carrying it while it runs for another folder, and the files stay where they are.
 
@@ -1521,7 +1540,11 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   such a record with everything else the owner held. From 0.9.0 a third command of the operator's removes a
   team with everything it holds: the bullet "What a take-in by request opens" says what it is for and what
   follows from it.
-- **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy.
+- **The boards.** From 0.11.0 the server keeps the Brigade Board of every team that has one (section 19), each in a
+  file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
+  a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it.
+- **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy, except of
+  the board, which is also on the machine of every member whose session has exchanged it.
 
 ## 21. A team that moves to another backend
 
@@ -1568,7 +1591,10 @@ for it, with that server where it says the old backend or the project.
 - **What is sent, and where.** One question goes to the backend you already joined, with the session you hold
   there. Nothing goes to the new address until the old backend has named it. Then one join goes there, carrying
   the ticket and your label, under the certificate the record named or the machine's authorities. Your session on
-  the old backend, and its credential, never leave your machine: the server is not shown them.
+  the old backend, and its credential, never leave your machine: the server is not shown them. Where the team's
+  board is on and the new server keeps boards (section 19), your first session there then hands it the whole board
+  this machine holds, every earlier change included. Whoever runs that server can read it, and moving back does not
+  take it away.
 - **The ticket.** It is a second join secret of the team at the server, with an end date: 30 days unless
   whoever opened the move chose otherwise.
   The server keeps only its hash. The old backend keeps the ticket itself, because your

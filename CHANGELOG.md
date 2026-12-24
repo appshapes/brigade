@@ -11,9 +11,34 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** nothing.
-- **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Team Member:** nothing to do. On a team on a Brigade server that keeps boards (server 0.11.0 or later), a session
+  that was running before the update exchanges the board with the server only from the next session on; until then its
+  board travels as it did. See "The board of a team on a Brigade server comes through the server" below.
+- **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
+  board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
+  does not want that sets `sync.board` to `false`, in every repository, before its members update
+  ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
+- **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
+  teams until it is updated.
+
+### Added
+
+- **The board of a team on a Brigade server comes through the server** (work item 584, ADR 0058). Every session of such a
+  team exchanges the Brigade Board with the team's server: a change is on every teammate's machine that runs a session in
+  well under a second (275 ms, measured at a simulated round trip of 58 ms), and one made while a machine was off
+  arrives when its next session starts, with nobody online at the same time. It needs no `syncthing`, and a member whose
+  `sync` option is `off` has the board too. Without a connection a member goes on working, and what was changed on both
+  sides meets when it is back; a number that two took is mended as before. A `brigade work-item` command waits two
+  seconds at most for the server, and once a machine has the board its change is made either way. A file of the board that somebody deleted comes
+  back. The line at session start says where the board comes from. File sync goes on beside it where it is on. It needs
+  server 0.11.0 or later; a team on Supabase, on an older server or with no board sends nothing it did not send before.
+- **The protocol can carry a board** (work item 584): `board push` and `board changes`, the `board_follow` command and
+  the `board` event of `message watch`, the capability `board.exchange`, and `server_capabilities` in the answer to
+  `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.11). All of it is an addition that an adapter may leave
+  out, and the bundled `rest` adapter has it. The conformance suite has two cases more, C-56 and C-57.
+- **`brigade work-item` can refuse with `unavailable`, `board_arriving`**: this machine has nothing of the board yet, and
+  it is still on its way from the team's server, or the server could not be reached. Nothing was read or changed, and
+  the command is run again.
 
 ### Fixed
 

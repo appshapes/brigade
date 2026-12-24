@@ -1,0 +1,115 @@
+package adapterclient
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/protocol"
+	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
+)
+
+const aBoardPath = "items/00000000000000aa/000000001-1767225600000-00000001.json"
+
+// envelopeOf is a spawn seam that records the spec and answers result.
+func envelopeOf(spec *adapterkit.SpawnSpec, result string) func(context.Context, adapterkit.SpawnSpec) (*adapterkit.SpawnResult, error) {
+	return func(_ context.Context, s adapterkit.SpawnSpec) (*adapterkit.SpawnResult, error) {
+		*spec = s
+		return &adapterkit.SpawnResult{Envelope: &protocol.Envelope{OK: true, ProtocolVersion: protocol.ProtocolVersion, Result: []byte(result)}}, nil
+	}
+}
+
+// TestTheBoardsCommands: each is one child with the document on stdin and
+// room for 8 MiB, and a result that would lead a file out of the board's
+// folder is no result.
+func TestTheBoardsCommands(t *testing.T) {
+	t.Parallel()
+	c := fakeClient(t, "unused")
+	var spec adapterkit.SpawnSpec
+
+	c.Spawn = envelopeOf(&spec, `{"accepted":["`+aBoardPath+`"],"known":[],"differs":[],"refused":[]}`)
+	pushed, err := c.BoardPush(t.Context(), &protocol.BoardPush{Changes: []protocol.BoardChange{{Path: aBoardPath, Content: "{}"}}})
+	if err != nil || !slices.Equal(pushed.Accepted, []string{aBoardPath}) {
+		t.Fatalf("board push: %+v, %v", pushed, err)
+	}
+	if n := len(spec.Argv); spec.Argv[n-2] != "board" || spec.Argv[n-1] != "push" || spec.MaxStdout != protocol.MaxBoardDocumentBytes || !strings.Contains(string(spec.Stdin), aBoardPath) {
+		t.Errorf("board push: argv %v, room for %d, stdin %s", spec.Argv, spec.MaxStdout, spec.Stdin)
+	}
+
+	c.Spawn = envelopeOf(&spec, `{"changes":[],"cursor":"c","more":false,"reset":true}`)
+	read, err := c.BoardChanges(t.Context(), &protocol.BoardChangesRequest{After: "b"})
+	if err != nil || !read.Reset || read.Cursor != "c" {
+		t.Fatalf("board changes: %+v, %v", read, err)
+	}
+	if n := len(spec.Argv); spec.Argv[n-1] != "changes" || spec.MaxStdout != protocol.MaxBoardDocumentBytes || string(spec.Stdin) != `{"after":"b"}` {
+		t.Errorf("board changes: argv %v, room for %d, stdin %s", spec.Argv, spec.MaxStdout, spec.Stdin)
+	}
+
+	outside := `{"path":"../../x","content":"{}"}`
+	c.Spawn = envelopeOf(&spec, `{"changes":[`+outside+`],"cursor":"c","more":false,"reset":false}`)
+	_, readErr := c.BoardChanges(t.Context(), &protocol.BoardChangesRequest{})
+	c.Spawn = envelopeOf(&spec, `{"accepted":[],"known":[],"differs":[`+outside+`],"refused":[]}`)
+	_, pushErr := c.BoardPush(t.Context(), &protocol.BoardPush{})
+	for _, err := range []error{readErr, pushErr} {
+		var perr *protocol.Error
+		if !errors.As(err, &perr) || perr.Code != protocol.CodeInternal {
+			t.Errorf("a path outside the folder: %v, want internal", err)
+		}
+	}
+	// Every other command keeps the 4 MiB.
+	c.Spawn = envelopeOf(&spec, `{"session_id":"s","state":"offline"}`)
+	if _, err := c.Close(t.Context(), "s"); err != nil || spec.MaxStdout != 0 {
+		t.Errorf("session close: %v, room for %d", err, spec.MaxStdout)
+	}
+}
+
+// TestKeepsBoards: only a registration whose backend names board.exchange
+// has its board exchanged.
+func TestKeepsBoards(t *testing.T) {
+	t.Parallel()
+	for _, capabilities := range [][]string{nil, {}, {"team.admin"}, {"board"}} {
+		if (&RegisterResult{ServerCapabilities: capabilities}).KeepsBoards() {
+			t.Errorf("%v keeps boards", capabilities)
+		}
+	}
+	if !(&RegisterResult{ServerCapabilities: []string{"team.admin", "board.exchange"}}).KeepsBoards() {
+		t.Error("board.exchange keeps none")
+	}
+}
+
+// TestWatchHandsOnTheBoard: a `board` event reaches the reader, one that
+// leads outside the folder does not.
+func TestWatchHandsOnTheBoard(t *testing.T) {
+	t.Parallel()
+	event := func(path string) fakeadapter.WatchLine {
+		return fakeadapter.WatchLine{Raw: rawLine(t, &protocol.WatchBoard{
+			Event: protocol.EventBoard, Changes: []protocol.BoardChange{{Path: path, Content: "{}"}}, Cursor: "c",
+		})}
+	}
+	c := fakeClient(t, writeFakeScript(t, fakeadapter.Script{Watch: &fakeadapter.WatchScript{
+		Lines: []fakeadapter.WatchLine{event("../outside"), event(aBoardPath)},
+	}}))
+	w, err := c.StartWatch(t.Context(), "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.BoardFollow("b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var got []Event
+	for e := range w.Events() {
+		got = append(got, e)
+	}
+	if _, err := w.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Kind != KindBoard || got[0].Board.Changes[0].Path != aBoardPath {
+		t.Fatalf("events: %+v", got)
+	}
+}

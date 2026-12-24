@@ -41,7 +41,8 @@ A folder's state is Syncthing's own word, or `not shared yet` before the first r
 
 A team with a Brigade Board ([Keep the team's work on the Brigade Board](work-items.md)) has one more row, `team board`, and its
 session-start line names it: ``file sync on: 2 folder(s) and the team's Brigade Board of work items (`brigade work-item list`)
-through syncthing.`` The board is a folder under Brigade's state directory, not in your checkout.
+through syncthing.`` The board is a folder under Brigade's state directory, not in your checkout. A Brigade server that
+keeps boards brings it without file sync as well, and the line says so.
 
 ## What is written in your checkout
 

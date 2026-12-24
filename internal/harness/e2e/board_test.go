@@ -126,7 +126,7 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 	alice := r.newSession("alice", "", "alice-web", fakesock.New(t).Path(), tokenA)
 	bob := r.newSession("bob", "", "bob-api", fakesock.New(t).Path(), tokenB)
 	bob.cwd = bobCheckout
-	r.ownStateHome(&bob, "xdg-state-bob")
+	r.ownStateHome(&bob)
 	for _, s := range []*session{&alice, &bob} {
 		s.extraEnv = []string{"PATH=" + r.emptyPath + string(os.PathListSeparator) + pathDir}
 	}

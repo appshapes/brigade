@@ -162,7 +162,8 @@ Either way the secret never reaches your scrollback, your shell history or a cha
 - A second checkout of the same project on this machine needs `team join` once too, but no secret. One team can
   span several repositories: commit the same `.brigade.json` in each and join each checkout once; a different
   `.brigade.json` is a different team. Either way, `cd` between checkouts — nothing is shared or switched.
-- A project that syncs folders (its `.brigade.json` has a `sync` member) needs Syncthing on your `PATH`:
+- A project whose `.brigade.json` lists folders to sync, or has a board that no Brigade server keeps, needs
+  Syncthing on your `PATH`:
   `brew install syncthing` on macOS, `sudo apt install syncthing` on Debian or Ubuntu, `winget install
   Syncthing.Syncthing` on Windows. Without it the session joins all the same and says file sync is off.
 - On Windows, Brigade runs natively in Claude Desktop's Code tab and in Claude Code, with Git for Windows

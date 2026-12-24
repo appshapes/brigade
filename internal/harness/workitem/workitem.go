@@ -4,7 +4,9 @@
 // board is one folder per team per machine, under Brigade's state
 // directory and outside every checkout, which the sync adapter shares
 // with every teammate's machine whatever repository their session is in
-// (foldersync.BoardFolder). Nothing here reaches the backend.
+// (foldersync.BoardFolder), and which package boardexchange exchanges with
+// the team's Brigade server where that keeps boards. This package reads and
+// writes the folder, and nothing here reaches the backend.
 //
 // The folder holds CHANGES, never a work item as a file. A change is one
 // small JSON file, written once under a name no other writer can pick

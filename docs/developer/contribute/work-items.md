@@ -7,8 +7,8 @@ and one number sequence. A work item's number is the commit prefix ([Commit and 
 
 ## What you need
 
-The Brigade plugin, this machine joined to the team, and `syncthing` on `PATH`, because file sync carries the
-board ([Install](../../team-member/install/README.md), [Join](../../team-member/join/README.md)). A session started
+The Brigade plugin, this machine joined to the team, and, as long as the team's server is older than 0.11.0,
+`syncthing` on `PATH`, because file sync carries the board until then ([Install](../../team-member/install/README.md), [Join](../../team-member/join/README.md)). A session started
 in the checkout then has the board.
 
 ## Read, add and change a work item

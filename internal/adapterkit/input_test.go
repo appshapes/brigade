@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
@@ -185,5 +186,20 @@ func TestReadInputFromWrappedReader(t *testing.T) {
 	}
 	if !bytes.Equal(got, doc) {
 		t.Fatalf("got %q, want %q", got, doc)
+	}
+}
+
+// TestReadInputWithinAnotherCap: the two board commands read 8 MiB where
+// every other command reads 1.
+func TestReadInputWithinAnotherCap(t *testing.T) {
+	t.Parallel()
+	const limit = adapterkit.MaxInputBytes + 5
+	if got, err := adapterkit.ReadInputWithin(strings.NewReader(strings.Repeat("x", limit)), limit); err != nil || len(got) != limit {
+		t.Fatalf("a document at the cap: %d bytes, %v", len(got), err)
+	}
+	_, err := adapterkit.ReadInputWithin(strings.NewReader(strings.Repeat("x", limit+1)), limit)
+	var perr *protocol.Error
+	if !errors.As(err, &perr) || perr.Code != protocol.CodeInvalidInput || perr.Details["limit"] != strconv.Itoa(limit) {
+		t.Fatalf("a document past it: %v", err)
 	}
 }

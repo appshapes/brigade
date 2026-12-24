@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -71,6 +72,10 @@ type SpawnSpec struct {
 	// A nil Stderr discards it. Stdout is never the caller's to redirect:
 	// it is the protocol channel and Spawn owns it.
 	Stderr io.Writer
+	// MaxStdout caps the child's stdout for a command whose result may be
+	// longer than [MaxAdapterStdout] (the two board commands, 4.4.11).
+	// Zero or negative means MaxAdapterStdout.
+	MaxStdout int
 	// WaitDelay bounds how long the child may outlive its context cancel
 	// (SIGTERM) or its own exit with the stdout pipe still open, before
 	// SIGKILL and forced pipe closure. Zero or negative means
@@ -111,7 +116,7 @@ type SpawnResult struct {
 //     SIGTERM death the cancel itself caused, plan 4.6 [verified, A.7]);
 //   - a child killed by a signal with the context still live →
 //     `unavailable`, details.signal naming the signal;
-//   - stdout past [MaxAdapterStdout] → the context is cancelled (SIGTERM,
+//   - stdout past [MaxAdapterStdout], or the spec's own cap → the context is cancelled (SIGTERM,
 //     then SIGKILL after WaitDelay) and the mapping is `internal`,
 //     details.reason "stdout_overflow";
 //   - stdout that is not one valid 4.3 envelope → `internal`.
@@ -144,7 +149,11 @@ func Spawn(ctx context.Context, spec SpawnSpec) (*SpawnResult, error) {
 	if spec.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(spec.Stdin)
 	}
-	out := &cappedStdout{limit: MaxAdapterStdout, cancel: cancel}
+	limit := spec.MaxStdout
+	if limit <= 0 {
+		limit = MaxAdapterStdout
+	}
+	out := &cappedStdout{limit: limit, cancel: cancel}
 	cmd.Stdout = out
 	if spec.Stderr != nil {
 		cmd.Stderr = spec.Stderr
@@ -173,7 +182,7 @@ func Spawn(ctx context.Context, spec SpawnSpec) (*SpawnResult, error) {
 	if out.truncated {
 		return nil, &protocol.Error{
 			Code:    protocol.CodeInternal,
-			Message: "adapter stdout exceeded the 4 MiB cap; the child was cancelled",
+			Message: "adapter stdout exceeded the " + strconv.Itoa(limit>>20) + " MiB cap; the child was cancelled",
 			Details: map[string]string{spawnDetailReasonKey: spawnReasonOverflow},
 		}
 	}

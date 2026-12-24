@@ -40,6 +40,9 @@ var expectedDefs = []string{
 	"TeamMoveRequest", "TeamMoveResult",
 	// 4.4.10 taking a team in
 	"TeamTakeInRequest", "TeamTakeInResult", "TeamOpenMoveResult", "TeamCloseMoveResult",
+	// 4.4.11 the board, and its event
+	"BoardPush", "BoardPushResult", "BoardChange", "BoardRefused",
+	"BoardChangesRequest", "BoardChangesResult", "WatchBoard",
 }
 
 // TestDocumentStable pins the byte-stability acceptance criterion of

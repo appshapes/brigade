@@ -36,26 +36,27 @@ var conformanceSeed = flag.Int64("conformance-seed", 0,
 // session.sync_peer; C-51 and C-52 included: it advertises team.move);
 // C-14 is a skip (it is tagged slow) and so are C-48,
 // C-49 and C-50 (the fs adapter has no team administration) and C-53,
-// C-54 and C-55 (it takes no team in), the two capabilities of fsLacks;
+// C-54 and C-55 (it takes no team in), and C-56 and C-57 (it keeps no
+// board), the three capabilities of fsLacks;
 // nothing fails.
 const (
 	wholeRunPass = 50
 	wholeRunFail = 0
-	wholeRunSkip = 7
+	wholeRunSkip = 9
 )
 
 // fsLacks is the capabilities a case needs that the fs adapter does not
-// advertise: team.admin, the three administration commands of 4.4.10, and
-// team.take_in, the three that take a team in and open and close its
-// move. They are left out on purpose (the adapter is the minimal second
+// advertise: team.admin, the three administration commands of 4.4.10,
+// team.take_in, the three that take a team in and open and close its move,
+// and board.exchange, the team's board of 4.4.11. They are left out on purpose (the adapter is the minimal second
 // implementation, and the stand-in server of internal/adapters/rest/stub
 // is where the suite runs those cases without a backend), so C-48, C-49
-// and C-50, and C-53, C-54 and C-55, are reported SKIP against it and
+// and C-50, C-53, C-54 and C-55, and C-56 and C-57, are reported SKIP against it and
 // nothing else is.
-var fsLacks = []string{"team.admin", "team.take_in"}
+var fsLacks = []string{"team.admin", "team.take_in", "board.exchange"}
 
 // lackedByFS is the capability of fsLacks that c needs, or "" for a case
-// the fs adapter has every capability for. No case needs both.
+// the fs adapter has every capability for. No case needs two.
 func lackedByFS(c conformance.Case) string {
 	for _, capability := range c.RequiredCapabilities() {
 		if slices.Contains(fsLacks, capability) {
@@ -90,7 +91,7 @@ func runSuite(tb testing.TB, adapter string, opts conformance.Options) (int, con
 // per case in its own run directory. A skip is a failure here: the fs
 // adapter advertises every capability the cases need but fsLacks, and the
 // slow cases run unless -short. A case that needs one of fsLacks must be
-// reported SKIP for exactly that reason, so the six of them are pinned
+// reported SKIP for exactly that reason, so the eight of them are pinned
 // too.
 func TestConformanceFS(t *testing.T) {
 	t.Parallel()
@@ -114,8 +115,9 @@ func TestConformanceFS(t *testing.T) {
 		})
 	}
 	for capability, want := range map[string][]string{
-		"team.admin":   {"C-48", "C-49", "C-50"},
-		"team.take_in": {"C-53", "C-54", "C-55"},
+		"team.admin":     {"C-48", "C-49", "C-50"},
+		"team.take_in":   {"C-53", "C-54", "C-55"},
+		"board.exchange": {"C-56", "C-57"},
 	} {
 		if got := lacking[capability]; !slices.Equal(got, want) {
 			t.Errorf("the cases that need %s are %v, want exactly %v", capability, got, want)

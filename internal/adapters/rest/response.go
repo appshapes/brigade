@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"log/slog"
+	"strconv"
 
 	adapterlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -101,8 +102,16 @@ func (c *command) call(path string, in any, out protocol.Validator) error {
 	return c.do(ctx, &request{path: path, in: in, out: out})
 }
 
+// bodyLimit is the contract's cap on the body of a request to path.
+func bodyLimit(path string) int {
+	if path == pathBoardPush {
+		return maxPushBytes
+	}
+	return maxRequestBytes
+}
+
 // do is the one place a request is made and its answer read: the body is
-// encoded and held to the contract's 1 MiB, the credential rides as a
+// encoded and held to the contract's cap, the credential rides as a
 // bearer token, the response is read as section 1 says, and the result is
 // decoded into the command's typed shape and validated before anything is
 // printed, so a server that answers a malformed result is `internal` and
@@ -122,8 +131,8 @@ func (c *command) do(ctx context.Context, r *request) error {
 		}
 		body = encoded
 	}
-	if len(body) > maxRequestBytes {
-		return errInvalidField("stdin", "too_long", "the request exceeds the 1 MiB a backend accepts")
+	if limit := bodyLimit(r.path); len(body) > limit {
+		return errInvalidField("stdin", "too_long", "the request exceeds the "+strconv.Itoa(limit>>20)+" MiB a backend accepts")
 	}
 	for attempt := 0; ; attempt++ {
 		bearer := c.bearer()

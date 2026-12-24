@@ -133,6 +133,20 @@ type receiveBody struct {
 	Limit       int    `json:"limit,omitzero"`
 	After       string `json:"after,omitzero"`
 	WaitSeconds int    `json:"wait_seconds,omitzero"`
+	// BoardAfter is the board's cursor (section 3d), sent while the watch
+	// follows the board.
+	BoardAfter string `json:"board_after,omitzero"`
+}
+
+// boardPushBody and boardChangesBody are the bodies of section 3d.
+type boardPushBody struct {
+	TeamRef string                 `json:"team_ref"`
+	Changes []protocol.BoardChange `json:"changes"`
+}
+
+type boardChangesBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardChangesRequest
 }
 
 // ackBody is the body of `message ack`.
@@ -323,12 +337,15 @@ func (i *serverInfo) Validate() error {
 }
 
 // sessionRegisterResult is the `session register` result: the 4.4.3
-// SessionRecord plus the three members 4.4.2 adds, one flat object.
+// SessionRecord plus the four members 4.4.2 adds, one flat object.
 type sessionRegisterResult struct {
 	protocol.SessionRecord
 	Resumed      bool      `json:"resumed"`
 	LeaseSeconds int       `json:"lease_seconds"`
 	ServerTime   time.Time `json:"server_time"`
+	// ServerCapabilities is what the server lists in `/v1/info`, absent from
+	// one that does not say it here.
+	ServerCapabilities []string `json:"server_capabilities,omitzero"`
 }
 
 // Validate implements protocol.Validator.
@@ -387,6 +404,8 @@ const maxCursorChars = 256
 type receiveAnswer struct {
 	Messages []protocol.MessageEnvelope `json:"messages"`
 	Cursor   string                     `json:"cursor"`
+	// BoardMoved answers a board_after: the board has a change after it.
+	BoardMoved bool `json:"board_moved,omitzero"`
 }
 
 // Validate implements protocol.Validator.

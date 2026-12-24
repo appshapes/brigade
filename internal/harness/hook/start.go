@@ -148,6 +148,10 @@ type resolved struct {
 	// line, "" when there is nothing to say.
 	sync     frozenSync
 	syncLine string
+	// boardPath is this machine's folder for the team's board, whatever
+	// the member's `sync` option says, "" for a team whose file does not
+	// turn the board on (work item 584).
+	boardPath string
 	// polling is the team file's `polling` member as the map freezes it
 	// (card 53), zero for the defaults.
 	polling frozenPolling
@@ -316,6 +320,10 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		// the doing line is decided HERE, where the document and the
 		// existing map are both in view, and handed to heartbeat.
 		res.doingMode = continuedDoingMode(existing.DoingMode, res.opts, res.doingRules)
+		// The same for the board (work item 584): whether the server keeps
+		// it is what the registration was answered, and this start makes
+		// none.
+		res.exchangeBoard(existing.BoardExchange, r.commandName(f))
 		blank := blankDoingLine(in, existing, res.doingMode)
 		reason := respawnReason(verdict.Entry, f)
 		if !watcherLive {
@@ -467,6 +475,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		failed("session-start: register", err, r.joinIn(f, notConnectedFor(err)))
 		return
 	}
+	res.exchangeBoard(result.KeepsBoards(), r.commandName(f))
 	m := r.buildMap(f, in, res, result.SessionID, desc.Profile.TeamRef, desc.Profile.TeamName, now, now)
 	if existing != nil && existing.BrigadeSessionID == m.BrigadeSessionID && !existing.RegisteredAt.IsZero() {
 		m.RegisteredAt = existing.RegisteredAt
@@ -683,6 +692,7 @@ func (r *run) resolve(ctx context.Context, f facts, in input) (resolved, bool) {
 	return resolved{
 		sync:                sync,
 		syncLine:            syncLine,
+		boardPath:           boardPathOf(tf, foldersync.BoardPath(f.stateDir, tf.TeamRef)),
 		polling:             polling,
 		messageSound:        messageSound,
 		soundLine:           soundLine,
@@ -900,6 +910,10 @@ type frozenSync struct {
 	// machine (card 263), "" when the team file's `sync.board` is not
 	// true.
 	boardFolder string
+	// boardExchange says that the board is exchanged with the team's
+	// Brigade server (work item 584): settled by exchangeBoard once the
+	// session's registration has said whether the server keeps boards.
+	boardExchange bool
 }
 
 // frozenIn reports whether m already carries exactly this configuration:
@@ -907,7 +921,7 @@ type frozenSync struct {
 // watcher reads these members once, when it starts its sync goroutine.
 func (s frozenSync) frozenIn(m *sessionmap.ByPID) bool {
 	return m.SyncAdapter == s.adapter && m.SyncRoot == s.root && m.SyncScope == s.scope &&
-		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && slices.Equal(m.SyncFolders, s.folders)
+		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && m.BoardExchange == s.boardExchange && slices.Equal(m.SyncFolders, s.folders)
 }
 
 // frozenPolling is the team file's `polling` member as SessionStart
@@ -1023,6 +1037,40 @@ func (r *run) resolveSync(opts config.Options, tf *teamfile.File, cwd, boardPath
 	return sync, syncOnLine(len(tf.Sync.Folders), sync.boardFolder != "", tf.Sync.Adapter, command)
 }
 
+// boardPathOf is the path of a board the team file turns on, "" for a team
+// without one and for a path the map would refuse.
+func boardPathOf(tf *teamfile.File, path string) string {
+	if tf == nil || tf.Sync == nil || !tf.Sync.Board || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return ""
+	}
+	return path
+}
+
+// exchangeBoard settles whether the session exchanges the team's board with
+// the team's server: the team file turns the board on and the server keeps
+// boards (plan 1.5). Then the session has the board's folder with the `sync`
+// option off and with no folder that could be resolved as well, because no
+// sync engine is what brings it, and the sync line says so.
+func (res *resolved) exchangeBoard(serverKeepsBoards bool, command string) {
+	if !serverKeepsBoards || res.boardPath == "" {
+		return
+	}
+	res.sync.boardFolder, res.sync.boardExchange = res.boardPath, true
+	res.syncLine = servedBoardLine(res.syncLine, command)
+}
+
+// servedBoardLine is the sync line of a session whose board comes through
+// the team's server: a line that says file sync is on names the board
+// already, and one that says it is off names it here, with the command that
+// lists its work items.
+func servedBoardLine(line, command string) string {
+	line = strings.TrimSuffix(line, ".")
+	if strings.HasPrefix(line, syncOnWords) {
+		return line + "; the board comes through the team's Brigade server too."
+	}
+	return line + "; " + syncBoardWords(command) + " comes through the team's Brigade server."
+}
+
 // syncScope is the repository's name for the folder ids (card 42):
 // teamfile.RepoName of the toplevel cwd is in, the value the roster's
 // REPO column shows by default. It is derived, never the
@@ -1073,8 +1121,11 @@ func syncOnLine(folders int, board bool, adapter, command string) string {
 	case board:
 		what += " and " + syncBoardWords(command)
 	}
-	return "Brigade: file sync on: " + what + " through " + attr(adapter) + "."
+	return syncOnWords + what + " through " + attr(adapter) + "."
 }
+
+// syncOnWords is how the line of a session that syncs begins.
+const syncOnWords = "Brigade: file sync on: "
 
 // syncBoardWords is how the sync line names the team's board: by the
 // feature's name, Brigade Board (work item 268), so a session whose user
@@ -1621,6 +1672,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		SyncScope:              res.sync.scope,
 		StateFolder:            res.sync.stateFolder,
 		BoardFolder:            res.sync.boardFolder,
+		BoardExchange:          res.sync.boardExchange,
 		MessageSound:           res.messageSound,
 		MessageNotification:    res.messageNotification,
 		MessageIntervalSeconds: int(res.opts.MessageInterval / time.Second),
@@ -1677,6 +1729,9 @@ func (r *run) finish(ctx context.Context, f facts, in input, res resolved, m *se
 			line = syncOffLine(syncOffNoWatcher)
 			if !r.canInject(f) {
 				line = syncOffLine(syncOffNoSocket)
+			}
+			if res.sync.boardExchange {
+				line = servedBoardLine(line, r.commandName(f))
 			}
 		}
 		r.say(line)

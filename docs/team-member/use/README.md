@@ -83,7 +83,8 @@ Details: [Record notes and ask for decisions](notes-and-decisions.md).
 4. `/brigade:work-items roadmap` prints the roadmap: the team's goals in order, each with the work items under
    it. `brigade roadmap add` adds a roadmap item, `brigade roadmap put <work item> <roadmap item>` puts a work
    item under one, and `brigade roadmap order <numbers>` orders them.
-5. A team has a board when its `.brigade.json` turns it on; it travels while both machines run a session.
+5. A team has a board when its `.brigade.json` turns it on. A Brigade server that keeps boards hands it to every
+   machine; elsewhere it travels by file sync, while both machines run a session.
 
 Details: [Keep the team's work on the Brigade Board](work-items.md).
 

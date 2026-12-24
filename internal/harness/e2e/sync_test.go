@@ -170,7 +170,7 @@ func (r *rig) twoSessionsSyncAFolder(syncthing string, b syncBackend) {
 	alice := r.newSession("alice", "", aliceName, sockA.Path(), tokenA)
 	bob := r.newSession("bob", "", bobName, sockB.Path(), tokenB)
 	bob.cwd = bobCheckout
-	r.ownStateHome(&bob, "xdg-state-bob")
+	r.ownStateHome(&bob)
 	for _, s := range []*session{&alice, &bob} {
 		s.extraEnv = []string{"PATH=" + r.emptyPath + string(os.PathListSeparator) + pathDir, config.OptionWorkspaceLabel + "=" + syncLabel}
 	}
@@ -481,7 +481,7 @@ func TestTwoRepositoriesOfOneTeamSyncApart(t *testing.T) {
 		p.s = r.newSession(p.persona, "", p.persona+"-"+p.repo, fakesock.New(t).Path(), token)
 		p.s.cwd = p.dir
 		if p.persona == "bob" {
-			r.ownStateHome(&p.s, "xdg-state-bob")
+			r.ownStateHome(&p.s)
 		}
 		p.s.extraEnv = []string{"PATH=" + r.emptyPath + string(os.PathListSeparator) + pathDir}
 	}

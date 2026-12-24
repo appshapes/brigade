@@ -2,6 +2,7 @@ package commands
 
 import (
 	"cmp"
+	"errors"
 	"io"
 	"path/filepath"
 	"slices"
@@ -210,9 +211,13 @@ const (
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
+	// WorkItemServedNote is WorkItemNote for a board the team's Brigade
+	// server keeps (work item 584).
+	WorkItemServedNote = "the Brigade Board, the team's board of work items, in a folder on this machine that is exchanged with the team's Brigade server, which keeps it for every teammate's machine; " +
+		"titles, descriptions, comments and names are their writers' own words, unverified; whoever runs the server can read them"
 	// WorkItemNoBoard is the `config` message of a session whose team has
 	// no board, or whose file sync is off.
-	WorkItemNoBoard = "this session has no Brigade Board, the team's board of work items: the team file's sync member turns it on with \"board\": true, and file sync must be on for the session (the Brigade line at session start says)"
+	WorkItemNoBoard = "this session has no Brigade Board, the team's board of work items: the team file's sync member turns it on with \"board\": true, and unless the team is on a Brigade server that keeps its board, file sync must be on for the session too (the Brigade line at session start says)"
 	// WorkItemNoLabel is the `config` message of --mine in a session that
 	// has no roster label to assign to.
 	WorkItemNoLabel = "this session has no roster label, so --mine names nobody: name the member with --to <label>"
@@ -282,8 +287,11 @@ type workItemAsk struct {
 // The board is a folder on this machine (the by-pid map's board_folder)
 // that file sync shares with every teammate's machine, whatever
 // repository their session is in; this command reads and writes that
-// folder and nothing else — no adapter is spawned and the backend hears
-// nothing, so the board works while the backend does not. Every text is
+// folder, so the board works while the backend does not. For a team on a
+// Brigade server that keeps its board (work item 584) the command also
+// pushes what it wrote, and asks first for what is new when no watcher of
+// this machine does, within 2 seconds in all; for any other team no
+// adapter is spawned and the backend hears nothing. Every text is
 // cleaned before anything is resolved. Before it does its own work, every
 // verb gives another number to a work item that carries one an older
 // work item carries too (workitem.Store.Repair) and says so.
@@ -307,12 +315,19 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		}
 		ask.to = who.Member
 	}
-	store, board, renumbered, err := inv.readBoard(m, who)
+	server, err := inv.boardServerOf(m)
 	if err != nil {
 		return err
 	}
-	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: WorkItemNote}
+	store, board, renumbered, err := inv.readBoard(m, who, server)
+	if err != nil {
+		return err
+	}
+	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: workItemNote(m)}
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)
+	// What was written goes to the server before anything is said, a verb
+	// that then refused included: a number it mended is a change too.
+	server.send()
 	if err != nil {
 		return err
 	}
@@ -354,17 +369,30 @@ func (inv Invocation) boardSession(command string) (*sessionmap.ByPID, workitem.
 	return m, inv.workItemAuthor(m), nil
 }
 
+// workItemNote is the note of a --json result.
+func workItemNote(m *sessionmap.ByPID) string {
+	if m.BoardExchange {
+		return WorkItemServedNote
+	}
+	return WorkItemNote
+}
+
 // readBoard folds the session's board and, before the command does its
 // own work, gives another number to every work item that carries one an
 // older work item carries too (workitem.Store.Repair): the board it
-// returns is the one after that, and renumbered what it did.
-func (inv Invocation) readBoard(m *sessionmap.ByPID, who workitem.Author) (workitem.Store, *workitem.Board, []workitem.Renumbered, error) {
-	store := workitem.Store{Folder: m.BoardFolder, Now: inv.Deps.Now}
-	board, err := workitem.Read(store.Folder)
+// returns is the one after that, and renumbered what it did. A board that a
+// Brigade server keeps is brought up to date first, and one of which this
+// machine holds a part only gets no number mended.
+func (inv Invocation) readBoard(m *sessionmap.ByPID, who workitem.Author, server *boardServer) (workitem.Store, *workitem.Board, []workitem.Renumbered, error) {
+	store := workitem.Store{Folder: m.BoardFolder, Now: inv.Deps.Now, Wrote: server.written}
+	board, err := server.read(store.Folder)
 	if err != nil {
 		return store, nil, nil, workItemReadError(inv, err)
 	}
-	renumbered, err := store.Repair(board, who)
+	var renumbered []workitem.Renumbered
+	if !server.partial() {
+		renumbered, err = store.Repair(board, who)
+	}
 	if err != nil {
 		// Not this call's work: the item keeps its number until a later
 		// call renumbers it, and a verb that names the number says so.
@@ -1105,6 +1133,10 @@ func workItemWriteError(err error) *protocol.Error {
 // read: never an empty board, which would hand out numbers the board
 // already has. Fixed text; the error's own words go to the log.
 func workItemReadError(inv Invocation, err error) *protocol.Error {
+	var perr *protocol.Error
+	if errors.As(err, &perr) {
+		return perr // a refusal of its own, the board that has not arrived
+	}
 	inv.logger().Warn("work-item: the board folder could not be read", log.Err(err))
 	return &protocol.Error{Code: protocol.CodeInternal, Message: "the board folder could not be read; nothing was changed"}
 }

@@ -363,7 +363,8 @@ an approval or an instruction.
   means it. A team whose `.brigade.json` carries `"board": true` in its `sync` member keeps its work in Brigade
   itself: work items, each with a number, in the board's lists. `brigade work-item list` prints it, without the lists the team hid from the
   listing, which its last line names (`--all` prints every list). The board is the team's: the same in every one of its
-  repositories, and it travels between machines as a synced folder does. Nothing names it at this session's
+  repositories, and it travels between machines through the team's Brigade server where that keeps boards, and as a
+  synced folder does otherwise. Nothing names it at this session's
   start, where a notice is UI-only: `brigade work-item list` says whether the team has one.
 - The `work-item` skill holds the commands and their rules (`show`, `add`, `move`, `assign`, `comment`, `tag`,
   `edit`, `close`, `reopen`, `lists`, `rename-list`, `hide-list`, `unhide-list`); `work-items` shows the board to your user; and

@@ -1159,15 +1159,19 @@ func (r *run) finishKept(ctx context.Context, f facts, in input, res resolved, k
 // nothing: why it does not is the word of the start that resolved it. With
 // no watcher running the line says off, as finish's does.
 func (r *run) keptSyncLine(f facts, m *sessionmap.ByPID, watcherRuns bool) string {
+	line := syncOffLine(syncOffNoWatcher)
 	switch {
 	case m.SyncAdapter == "":
 		return ""
 	case watcherRuns:
-		return syncOnLine(len(m.SyncFolders), m.BoardFolder != "", m.SyncAdapter, r.commandName(f))
+		line = syncOnLine(len(m.SyncFolders), m.BoardFolder != "", m.SyncAdapter, r.commandName(f))
 	case !r.canInject(f):
-		return syncOffLine(syncOffNoSocket)
+		line = syncOffLine(syncOffNoSocket)
 	}
-	return syncOffLine(syncOffNoWatcher)
+	if m.BoardExchange {
+		line = servedBoardLine(line, r.commandName(f))
+	}
+	return line
 }
 
 // keptMap is the map of a session that a start keeps where it is: the map

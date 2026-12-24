@@ -362,3 +362,29 @@ func TestMkdirPrivate(t *testing.T) {
 		}
 	}
 }
+
+// TestWriteUnsynced: the same file as WriteAtomic writes, private and with
+// no temporary one left; only a crash of the machine tells them apart.
+func TestWriteUnsynced(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f")
+	for _, content := range []string{"one", "two"} {
+		if err := adapterkit.WriteUnsynced(path, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || string(got) != content {
+			t.Fatalf("read %q, %v", got, err)
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil || !adapterkit.IsPrivate(info) {
+		t.Fatalf("the file is not private: %v, %v", info, err)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Fatalf("left in the directory: %v, %v", left, err)
+	}
+	if err := adapterkit.WriteUnsynced(filepath.Join(dir, "none", "f"), nil); err == nil {
+		t.Fatal("written into a directory that is not there")
+	}
+}

@@ -91,7 +91,8 @@ Details: [Be told when a message arrives](notifications.md).
 
 ## Switch file sync off
 
-1. Set `sync` to `off`. From the next session start that session syncs nothing and starts no Syncthing.
+1. Set `sync` to `off`. From the next session start that session syncs nothing and starts no Syncthing; a Brigade
+   Board that a Brigade server keeps still comes.
 
 Details: [Switch file sync off](sync-off.md).
 

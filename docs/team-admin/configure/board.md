@@ -20,17 +20,23 @@ the board.
 - **Every member's plugin must be newer than 0.49.0.** An older one ignores the member, says so at session start
   (`.brigade.json carries members this version does not define (sync.board); ignored`), syncs the listed folders
   as before and has no board; with no listed folder it says `file sync off (no folders listed)`.
-- **Each machine needs `syncthing` on its PATH**, as for any synced folder
-  ([Set the folders to sync](sync-folders.md)). A member whose `sync` option is off has no board.
-- **Nothing to apply to the backend.** The board asks nothing of the message adapter: no migration, no table,
-  no capability.
+- **On a Brigade server of 0.11.0 or later the server carries the board**, for every member whose plugin is newer than
+  0.65.0. No machine needs `syncthing` for it, and a member whose `sync` option is off has it too. There is no switch
+  for this: the whole board is then kept on the server as well, and whoever runs the server can read it
+  ([Security, section 19](../../security.md#19-the-board-and-its-work-items)). A team that does not want that turns
+  the board off before its members update.
+- **On every other backend each machine needs `syncthing` on its PATH**, as for any synced folder
+  ([Set the folders to sync](sync-folders.md)), and a member whose `sync` option is off has no board.
+- **Nothing to apply to the backend.** No migration and no table: a server that keeps boards says so by itself, and any
+  other backend is asked nothing.
 
 ## Where it is
 
 The board is one folder per team on each member's machine, under `boards/` in Brigade's state directory
 (`~/.local/state/brigade` on macOS and Linux, `%LOCALAPPDATA%\brigade` on Windows) and named after the team's
 reference, outside every checkout: the sessions of every repository of the team on one machine read and write
-the one folder, and it stays where it is when the team file is pointed at another backend URL. Its sync folder id is
+the one folder, and it stays where it is when the team file is pointed at another backend URL. When that is a Brigade
+server, the first session of each member there hands the server what the member's machine has. The board's sync folder id is
 derived from the team alone, so every machine arrives at it without exchanging anything:
 
 ```
@@ -78,12 +84,15 @@ conflict copy. Nothing is ever removed: a closed work item stays in the folder, 
 
 ## When it travels
 
-Two machines exchange work items only while both run a session at the same time, as for any synced folder. A
+On a Brigade server that keeps boards, a change is at the server as soon as it is made and on every machine that runs a
+session within a second; a machine that was off has it after its next session starts. By file sync, on every other
+backend, two machines exchange work items only while both run a session at the same time, as for any synced folder. A
 team whose members are never online together converges through a machine that overlaps them: one that keeps a
 session open, in any checkout of the team, is the always-on node.
 
 ## Turning it off
 
 Remove the member, or set `"board": false`, and commit. Sessions started afterwards have no board and
-`brigade work-item` refuses (`config`, `no_board`). The folder and its files stay on every machine, and a sync
+`brigade work-item` refuses (`config`, `no_board`). The folder and its files stay on every machine, and what a Brigade
+server has of the board stays on the server until its operator removes the team. A sync
 engine that already shares the folder goes on carrying it while it runs for another folder.

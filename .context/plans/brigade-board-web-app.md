@@ -132,6 +132,28 @@ connection to a teammate's machine opens; both stay true. Today the same option 
 file sync was its only road. More widely: **on a Brigade server the board needs no sync engine at all**, so a machine
 with no `syncthing` has it too.
 
+**As built** (work item 584, ADR 0058; the protocol's section 4.4.11 has the shapes). What differs from what sections 1.3
+to 1.5 say, or was left open in them, the advisor session having confirmed the choices:
+
+- **A command's 2 seconds are for its reading and its push together**, and not for the push alone; the last 0.7 of them are
+  the push's. The first requests of an exchange are small and double in size, so that a slow line gets somewhere.
+- **The bulk write ends with no sync at all.** A file lost in a crash is found by the check that reads every file, when a
+  watcher takes the lock and once an hour, and is read from the server again. More than 20 files in one answer, or a
+  first reading, are written so.
+- **A command whose push did not get through leaves word** for the watcher, which looks once a second, so the change does
+  not wait for the heartbeat.
+- **Reading again from the start waits longer each time**, from 30 seconds to an hour, so that something that deletes a
+  file again and again does not have the whole board read at each heartbeat.
+- **A file whose content is not the server's is not pushed**: the server's is written over it.
+- **A session that ran before the plugin's update exchanges nothing** until a new session starts, because it makes no new
+  registration.
+- **A watcher gives the lock up while its own watch of the server is down**, so that commands read for themselves then.
+- **`page` in a plain terminal asks the server only when a session on that machine has exchanged the board before**; a
+  terminal has no registration to say whether the server keeps boards.
+- **The notice that the sync engine is missing goes to the log alone** when the board was all there was to sync and the
+  server brings it.
+- **A command and the watcher can push the same file.** The second push is `known`, and nothing comes of it.
+
 ## 2. Where the server keeps it
 
 - **The changes are the truth.** They are kept in one file for each team, appended to, under the server's data

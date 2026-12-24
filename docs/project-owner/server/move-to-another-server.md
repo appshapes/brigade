@@ -138,7 +138,8 @@ A fresh server holds only what the move puts there: the team, its owner, and eac
 | Sessions | They register anew on the new server, under the names they had, with new ids. |
 | Messages that were waiting | No. They stay on the old server until their retention ends: move at a quiet moment. |
 | The gateways | No: [above](#a-team-with-gateways-on-the-server-it-leaves). |
-| The board and synced folders | They are not on a server: they stay as they are, because the team's reference does not change. |
+| The Brigade Board | Yes, when the new server is 0.11.0 or later: each member's first session there gives it what their machine has. The old server keeps its copy until its operator removes the team. On an older server the board stays on the members' machines, where file sync carries it. |
+| Synced folders | They are not on a server: they stay as they are, because the team's reference does not change. |
 
 ## A member who missed a move
 

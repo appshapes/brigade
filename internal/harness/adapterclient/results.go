@@ -2,6 +2,7 @@ package adapterclient
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -21,6 +22,16 @@ type RegisterResult struct {
 	Resumed      bool      `json:"resumed"`
 	LeaseSeconds int       `json:"lease_seconds"`
 	ServerTime   time.Time `json:"server_time"`
+	// ServerCapabilities is what the backend the session registered with
+	// does beyond protocol v1, for an adapter whose backends differ
+	// (4.4.2); absent from any other.
+	ServerCapabilities []string `json:"server_capabilities,omitzero"`
+}
+
+// KeepsBoards reports whether the backend keeps the board of its teams
+// (4.4.11): only then is either board command run.
+func (r *RegisterResult) KeepsBoards() bool {
+	return slices.Contains(r.ServerCapabilities, protocol.CapabilityBoardExchange)
 }
 
 // ListResult is the `session list` result (4.4.3).
@@ -96,6 +107,38 @@ func (c *Client) Heartbeat(ctx context.Context, sessionID string, hb *protocol.H
 	}
 	if verr := out.Validate(); verr != nil {
 		return nil, resultInvalid("session heartbeat")
+	}
+	return &out, nil
+}
+
+// BoardPush runs `board push` (4.4.11).
+func (c *Client) BoardPush(ctx context.Context, req *protocol.BoardPush) (*protocol.BoardPushResult, error) {
+	env, err := c.callWithin(ctx, protocol.MaxBoardDocumentBytes, "board", "push", nil, req)
+	if err != nil {
+		return nil, err
+	}
+	var out protocol.BoardPushResult
+	if derr := decodeResult(env, &out); derr != nil {
+		return nil, derr
+	}
+	if verr := out.Validate(); verr != nil {
+		return nil, resultInvalid("board push")
+	}
+	return &out, nil
+}
+
+// BoardChanges runs `board changes` (4.4.11).
+func (c *Client) BoardChanges(ctx context.Context, req *protocol.BoardChangesRequest) (*protocol.BoardChangesResult, error) {
+	env, err := c.callWithin(ctx, protocol.MaxBoardDocumentBytes, "board", "changes", nil, req)
+	if err != nil {
+		return nil, err
+	}
+	var out protocol.BoardChangesResult
+	if derr := decodeResult(env, &out); derr != nil {
+		return nil, derr
+	}
+	if verr := out.Validate(); verr != nil {
+		return nil, resultInvalid("board changes")
 	}
 	return &out, nil
 }

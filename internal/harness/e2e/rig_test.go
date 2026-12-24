@@ -273,13 +273,13 @@ func (r *rig) env(s session) []string {
 	return append(env, s.extraEnv...)
 }
 
-// ownStateHome gives s a state dir of its own under name: the by-pid map,
+// ownStateHome gives s, always bob's session, a state dir of its own: the by-pid map,
 // the pidfile, the watcher log and everything the watcher's children keep
 // under the state dir (a sync engine's home) live there instead of in the
 // rig's, as they would on a second machine.
-func (r *rig) ownStateHome(s *session, name string) {
+func (r *rig) ownStateHome(s *session) {
 	r.t.Helper()
-	s.stateHome = filepath.Join(r.dirs.Root, name)
+	s.stateHome = filepath.Join(r.dirs.Root, "xdg-state-bob")
 	if err := os.MkdirAll(s.stateHome, 0o700); err != nil {
 		r.t.Fatal(err)
 	}

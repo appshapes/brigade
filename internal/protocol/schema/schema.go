@@ -97,6 +97,11 @@ func rootTypes() []any {
 		protocol.TeamTakeInResult{},          // 4.4.10, team.take_in
 		protocol.TeamOpenMoveResult{},        // 4.4.10, team.take_in
 		protocol.TeamCloseMoveResult{},       // 4.4.10, team.take_in
+		protocol.BoardPush{},                 // 4.4.11, board.exchange
+		protocol.BoardPushResult{},           // 4.4.11, board.exchange
+		protocol.BoardChangesRequest{},       // 4.4.11, board.exchange
+		protocol.BoardChangesResult{},        // 4.4.11, board.exchange
+		protocol.WatchBoard{},                // 4.4.9, board.exchange
 	}
 }
 
@@ -261,6 +266,10 @@ func patchDefinitions(defs jsonschema.Definitions) error {
 		{"TeamTakeInResult", "team_name", protocol.MaxTeamNameCodepoints},
 		{"TeamOpenMoveResult", "team_name", protocol.MaxTeamNameCodepoints},
 		{"TeamCloseMoveResult", "team_name", protocol.MaxTeamNameCodepoints},
+		{"BoardChangesRequest", "after", protocol.MaxBoardCursorChars},
+		{"BoardChangesResult", "cursor", protocol.MaxBoardCursorChars},
+		{"WatchBoard", "cursor", protocol.MaxBoardCursorChars},
+		{"WatchCommand", "after", protocol.MaxBoardCursorChars},
 		{"ProfileInfo", "team_name", protocol.MaxTeamNameCodepoints},
 		{"ProfileInfo", "human_label", protocol.MaxHumanLabelChars},
 	} {
@@ -300,6 +309,7 @@ func patchDefinitions(defs jsonschema.Definitions) error {
 		{"TeamRevokeMemberResult", "sessions_closed", 0, -1},
 		{"TeamRevokeByVersionResult", "revoked", 0, -1},
 		{"TeamRevokeByVersionResult", "sessions_closed", 0, -1},
+		{"BoardChangesRequest", "limit", 1, protocol.MaxBoardChanges},
 	} {
 		minimum := jsonv1.Number(strconv.Itoa(c.min))
 		var maximum jsonv1.Number

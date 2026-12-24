@@ -20,16 +20,6 @@ import (
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
 )
 
-// rawLine marshals a watch event to a compact NDJSON line for a script.
-func rawLine(t *testing.T, v any) jsontext.Value {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatalf("marshal watch line: %v", err)
-	}
-	return b
-}
-
 // fakeMessage builds a valid MessageEnvelope for a watch `message` event.
 func fakeMessage(id, body string) protocol.MessageEnvelope {
 	return protocol.MessageEnvelope{

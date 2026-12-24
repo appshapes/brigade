@@ -338,6 +338,12 @@ step leaves it, with and without what a power cut could take of the files; `test
 both logs. `internal/adapters/rest/stub/board_test.go` asks the stand-in and, in `make server-test`, the server the same
 list of questions: a change of section 3d changes both and that list.
 
+**The members' side** is Go: `internal/harness/boardexchange` compares the folder with what the server has, and keeps
+that list and the cursor under `board-exchange/` in the state directory, once for each server and team; the watcher's
+`board.go` does the exchange for a machine, one watcher at a time; `commands/workitem_exchange.go` is a command's two
+seconds. `internal/harness/e2e/rest_board_test.go` runs all of it as processes, on the stand-in and in
+`make server-test` on the server, and `scripts/experiments/E21-board-exchange.py` measures how long a change takes.
+
 **Connections** are kept after a receive and the board's two requests, and closed after every other
 (`keeps_the_connection` in `http.rs`). A request on a connection that is just being closed fails with no answer, so a
 client sends on a kept one only what does no harm when it is made twice. An unused one ends after 60 seconds. A body over

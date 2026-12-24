@@ -37,6 +37,8 @@ func wireTypes() []any {
 		protocol.TeamMoveRequest{}, protocol.TeamMoveResult{},
 		protocol.TeamTakeInRequest{}, protocol.TeamTakeInResult{},
 		protocol.TeamOpenMoveResult{}, protocol.TeamCloseMoveResult{},
+		protocol.BoardPush{}, protocol.BoardPushResult{},
+		protocol.BoardChangesRequest{}, protocol.BoardChangesResult{}, protocol.WatchBoard{},
 	}
 }
 
@@ -168,6 +170,9 @@ func TestRequiredPinsDecisions2And5(t *testing.T) {
 		{"Limits", "max_model_chars"},           // C-44: its own limits member, on decision 1's footing
 		{"WatchReady", "mode"},                  // decision 4
 		{"WatchStatus", "state"},                // decision 4
+		{"BoardPushResult", "differs"},          // decision 5
+		{"BoardChangesResult", "cursor"},
+		{"WatchBoard", "more"},
 	} {
 		if !has(c.def, c.member) {
 			t.Errorf("$defs/%s does not require %q", c.def, c.member)
@@ -187,6 +192,8 @@ func TestRequiredPinsDecisions2And5(t *testing.T) {
 		{"SessionRecord", "sync_peer"},
 		{"HeartbeatRequest", "sync_peer"},
 		{"WatchCommand", "sync_peer"},
+		{"WatchBoard", "cursor"}, // absent for the beginning
+		{"WatchCommand", "after"},
 		{"WatchStatus", "detail"},
 		{"ErrorObject", "details"},
 		{"ErrorObject", "retry_after_ms"},

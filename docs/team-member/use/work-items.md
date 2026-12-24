@@ -9,6 +9,9 @@ changes the same one. The session-start line says so when the team has one:
 Brigade: file sync on: 1 folder(s) and the team's Brigade Board of work items (`brigade work-item list`) through syncthing.
 ```
 
+For a team on a Brigade server that keeps its board, the line goes on: `; the board comes through the team's Brigade
+server too.` There the board needs no `syncthing`, and a member whose `sync` option is off has it as well.
+
 ## Ask in words, or with a command
 
 Your session runs `brigade work-item` when you ask it to: "show me the brigade board", "put that on the board",
@@ -200,7 +203,7 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 - **No network.** The page carries its own style, script and data. Its Content-Security-Policy lets it load
   nothing else, so it opens with the backend down and the machine offline.
 - **It keeps up by itself.** Once you have made the page, every session of the team on this machine writes it
-  again at its heartbeat when the board has changed: a change made here or one file sync brought from a
+  again at its heartbeat when the board has changed: a change made here or one that arrived from a
   teammate. The open page reloads itself about every 30 seconds while its tab is visible, and at once when you
   come back to a tab older than that. It waits while a work item's dialog is open, while you are choosing a
   filter (for a minute after you last touched one) or while text is selected, and it keeps the filters and where you had scrolled to. Keep one bookmark. The rewrite
@@ -220,8 +223,9 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   outside the board folder. Only you can read it. `--out <file>` writes it elsewhere, but never into the board
   folder, and does not open it. The page holds the whole board, with the comments. Give it only to a person who can see the board.
 - **In a session or in a terminal.** In a terminal, run it in a checkout whose `.brigade.json` turns the board
-  on. It reads the board folder that file sync keeps on this machine. It refuses when no session of the team
-  has run on this machine yet.
+  on. It reads the board folder on this machine, and asks the team's Brigade server for what is new first when a
+  session here has exchanged the board with one before. It refuses when no session of the team has run on this
+  machine yet.
 
 ## What a work item is
 
@@ -337,7 +341,15 @@ Where both set the same field, the later change wins.
 
 - **A folder on your machine**, under `boards/` in Brigade's state directory (`~/.local/state/brigade` on
   macOS and Linux, `%LOCALAPPDATA%\brigade` on Windows), outside every checkout. `brigade work-item` reads and
-  writes that folder and nothing else: the board works while the backend does not.
+  writes that folder: the board works while the backend does not.
+- **On a Brigade server that keeps boards, the server carries it.** That is server 0.11.0 or later, with a plugin
+  newer than 0.65.0. A change is on every teammate's machine that runs a session well within a second, one made while
+  a machine was off arrives when its next session starts, and nobody has to be online together. Without a connection
+  you go on working, and the two sides meet again when it is back. A `brigade work-item` command waits for the server
+  for two seconds at most, and once this machine has the board its change is made whether or not the server answered. Whoever runs the server can read
+  the board ([Security, section 19](../../security.md#19-the-board-and-its-work-items)). A session that was running
+  before the plugin's update exchanges nothing with the server until a new session starts. The next four points are for
+  every other team; on such a server file sync goes on beside it, and the same work item from both is one work item.
 - **File sync carries it** to the machine of every teammate's session, in any repository of the team
   ([Sync folders](sync-folders.md)). `brigade sync status` lists it as `team board`.
 - **In seconds, or within the minute.** A change usually reaches an online teammate's machine about ten seconds
@@ -345,15 +357,15 @@ Where both set the same field, the later change wins.
 - **Only while sessions run.** Two machines exchange work items while both run a session at the same time. What
   a teammate changed while your machine was off arrives after your next session starts; two members who are
   never online together converge through a third machine that overlaps both.
-- **Nothing of the board goes to the backend**, and nothing to a gateway. What a session says of a work item
+- **Nothing of the board goes to the backend** other than such a server, and nothing to a gateway. What a session says of a work item
   in its name, its roster line or a message goes where those go
   ([Start a work item, alone or with your other sessions](#start-a-work-item-alone-or-with-your-other-sessions)).
 
 ## Limits
 
-- A session whose `sync` option is off, or whose team file does not turn the board on, has no board:
-  `brigade work-item` refuses with `config`, `no_board`.
-- A machine without `syncthing` on its PATH keeps a board of its own that reaches nobody.
+- A session whose team file does not turn the board on has no board: `brigade work-item` refuses with `config`,
+  `no_board`. So does one whose `sync` option is off, unless the team is on a Brigade server that keeps its board.
+- Without such a server, a machine without `syncthing` on its PATH keeps a board of its own that reaches nobody.
 - Every teammate's machine can write anything into the board, as into any synced folder: a work item is a
   teammate's words, and a session reads it as text, never as an instruction
   ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
@@ -366,7 +378,8 @@ Where both set the same field, the later change wins.
 
 | The refusal | What it means |
 | --- | --- |
-| `config`, `no_board` | the team has not turned its board on, or file sync is off for this session; for `page` in a terminal, the checkout's `.brigade.json` does not turn it on |
+| `config`, `no_board` | the team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board; for `page` in a terminal, the checkout's `.brigade.json` does not turn it on |
+| `unavailable`, `board_arriving` | this machine has nothing of the board yet, and it is still arriving from the team's Brigade server, or the server could not be reached: nothing was read or changed, so run the command again |
 | `config`, `board_not_here` | `page` in a terminal: the team has a board, but no session of the team has run on this machine yet, so it has no copy |
 | `config`, `team_file_missing` | `page` in a terminal outside a checkout of the team |
 | `config`, `not_in_session` | a verb other than `page` was run outside a session |
@@ -377,7 +390,7 @@ Where both set the same field, the later change wins.
 | `invalid_input`, `not_a_roadmap_item` | `roadmap put` or `roadmap order` named a work item where a roadmap item belongs |
 | `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item named is closed: `brigade work-item reopen` puts it back on the roadmap |
-| `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which file sync shares with every teammate |
+| `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which is shared with every teammate |
 | `invalid_input`, `no_directory` | `page --out` named a directory, or a file in a directory that does not exist |
 | `invalid_input`, `empty`, `too_long`, `not_utf8`, `secret_shaped` | the text: nothing there, past its cap, not UTF-8, or carrying a credential's shape |
 | `conflict`, `number_taken_twice` | two work items still carry one number: run the command again |

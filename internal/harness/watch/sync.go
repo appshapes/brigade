@@ -59,6 +59,9 @@ type syncSetup struct {
 	// (card 263), "" for a team with none: a folder of the team's, not of
 	// this repository, shared with every teammate's peer.
 	board string
+	// served says that the board comes through the team's Brigade server
+	// (work item 584), so a machine with no engine has it all the same.
+	served bool
 	// configDir is this member's store, where the team of the checkout
 	// the folders are in is on record (leftOver); "" in a map that does
 	// not carry it, and the question is then not asked.
@@ -482,6 +485,11 @@ func (w *watcher) syncUnavailable(ctx context.Context, err error) {
 	}
 	w.log.Warn("sync adapter unavailable; file sync is off for this session",
 		slog.String("sync_adapter", w.sync.adapter), slog.String("code", string(codeOf(err))), adlog.Err(err))
+	if w.sync.served && len(w.sync.folders) == 0 {
+		// The board was all there was to sync, and it comes without an
+		// engine: nothing is missing that anyone would act on.
+		return
+	}
 	w.writeNotice(notice.TopicSync, syncUnavailableNotice(w.sync.adapter, err))
 }
 

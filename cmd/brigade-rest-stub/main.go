@@ -10,6 +10,9 @@
 //	    serves on 127.0.0.1, on a port the system picks, prints the base
 //	    url on one line and serves until it is interrupted.
 //
+//	brigade-rest-stub --without-board [-- <command> [args…]]
+//	    is a server that keeps no boards, as one before 0.11.0.
+//
 //	brigade-rest-stub -- <command> [args…]
 //	    serves the same way, runs the command with every `{url}` in its
 //	    arguments replaced by the base url, and exits with the command's
@@ -42,11 +45,15 @@ const progName = "brigade-rest-stub"
 // belongs.
 const urlPlaceholder = "{url}"
 
-const usage = `Usage: ` + progName + ` [-- <command> [args...]]
+// withoutBoardFlag leaves out the contract's section 3d.
+const withoutBoardFlag = "--without-board"
+
+const usage = `Usage: ` + progName + ` [--without-board] [-- <command> [args...]]
 
 Without a command: print the stand-in server's base url on one line and
 serve until interrupted. With one: run it with every {url} in its
 arguments replaced by the base url, and exit with its status.
+--without-board: keep no boards, as a server before 0.11.0.
 `
 
 // The exit statuses of the binary's own failures; a command's status is
@@ -69,6 +76,10 @@ func main() {
 // after `--`. It returns the process exit status.
 func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, environ []string) int {
 	var command []string
+	withoutBoard := len(args) > 0 && args[0] == withoutBoardFlag
+	if withoutBoard {
+		args = args[1:]
+	}
 	switch {
 	case len(args) == 0:
 	case args[0] == "--" && len(args) > 1:
@@ -83,7 +94,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return fail(stderr, "temporary directory", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	server, err := stub.New(dir, stub.Options{})
+	server, err := stub.New(dir, stub.Options{WithoutBoard: withoutBoard})
 	if err != nil {
 		return fail(stderr, "server", err)
 	}

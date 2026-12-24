@@ -35,8 +35,8 @@ Details: [Set up the digests](digests.md).
 
 1. Add `"board": true` to the `sync` member of `.brigade.json`, in every repository of the team, and commit it:
    `"sync": { "board": true }` is enough for a project that syncs nothing else.
-2. Every member's plugin must be newer than 0.49.0, and each machine needs `syncthing` on its PATH. Nothing is
-   applied to the backend.
+2. Every member's plugin must be newer than 0.49.0, and each machine needs `syncthing` on its PATH, except on a
+   Brigade server that keeps boards (0.11.0). Nothing is applied to the backend.
 3. `brigade work-item lists Backlog Doing Done` names the board's lists; it starts with `Todo`, `Doing`, `Done`.
    `brigade work-item hide-list <list>` leaves one out of the listing.
 

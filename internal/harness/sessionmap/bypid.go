@@ -223,6 +223,14 @@ type ByPID struct {
 	// and in a map from before it existed. The watcher reads it once,
 	// when it starts; `brigade work-item` reads it at every call.
 	BoardFolder string `json:"board_folder,omitzero"`
+	// BoardExchange says that the board is exchanged with the team's
+	// Brigade server (work item 584, ADR 0058): the server this session
+	// registered with keeps its teams' boards (server_capabilities, 4.4.2),
+	// and the team's board is on. The board folder then stands without a
+	// sync adapter: with sync off and with no engine too. Absent (omitzero)
+	// for every other team, in a map from before it existed, and so in a
+	// session that registered before the server took boards.
+	BoardExchange bool `json:"board_exchange,omitzero"`
 	// MessageSound is the `message_sound` option as the hook resolved it
 	// (card 35): true when this session's watcher plays one quiet sound
 	// as a message arrives. The watcher re-reads it on every liveness
@@ -425,11 +433,18 @@ var syncAdapterName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 // one folder, each a clean relative path that stays under the root, or
 // the team's board (card 263), or both — a scope that is absent or a
 // repository name, and a state folder and a board folder that are each
-// absent or a clean absolute path (cards 162, 263). Only what the watcher
+// absent or a clean absolute path (cards 162, 263); a board exchanged with
+// the team's server stands alone too. Only what the watcher
 // needs to build a folder path and id it can hand an adapter: the team
 // file's parser applied its own rules before the hook froze these.
 func (m *ByPID) validateSync() error {
-	if m.SyncAdapter == "" && len(m.SyncFolders) == 0 && m.SyncRoot == "" && m.SyncScope == "" && m.StateFolder == "" && m.BoardFolder == "" {
+	if m.BoardExchange && m.BoardFolder == "" {
+		return errInvalid("board_exchange")
+	}
+	if m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder) {
+		return errInvalid("board_folder")
+	}
+	if m.SyncAdapter == "" && len(m.SyncFolders) == 0 && m.SyncRoot == "" && m.SyncScope == "" && m.StateFolder == "" && (m.BoardFolder == "" || m.BoardExchange) {
 		return nil
 	}
 	switch {
@@ -443,8 +458,6 @@ func (m *ByPID) validateSync() error {
 		return errInvalid("sync_scope")
 	case m.StateFolder != "" && (!filepath.IsAbs(m.StateFolder) || filepath.Clean(m.StateFolder) != m.StateFolder):
 		return errInvalid("state_folder")
-	case m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder):
-		return errInvalid("board_folder")
 	}
 	// The folder rule is the team file's (internal/harness/teamfile/sync.go
 	// checkFolder) and nothing more: relative, path.Clean-unchanged, not ".".

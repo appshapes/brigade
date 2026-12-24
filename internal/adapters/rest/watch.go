@@ -24,9 +24,12 @@ import (
 //     adapter advertises message.watch.push and says mode push in `ready`;
 //   - a periodic drain: a receive without `after` every timing.drain, after
 //     which every message that is still unacknowledged is emitted again,
-//     once (4.4.9). Between two drains an id is emitted once.
+//     once (4.4.9). Between two drains an id is emitted once;
+//   - the board, once `board_follow` asks for it: each receive then carries
+//     its cursor and is answered when the board moves too, and the changes
+//     are a request beside it (board.go).
 //
-// One request is in flight at a time and it runs beside the loop, so a
+// One receive is in flight at a time and it runs beside the loop, so a
 // stdin command is answered while a long poll waits. The stdin commands
 // ack, heartbeat and close are each their own request; a rejected command
 // is an `error` event with retryable true and the watch goes on; stdin
@@ -56,6 +59,11 @@ type timing struct {
 	// is what keeps a server that answers at once, with nothing or with
 	// what was already emitted, from being asked in a tight loop.
 	pace time.Duration
+	// beside is how long the loop waits for the board's changes before it
+	// asks for messages while that request runs on. Most answers come
+	// sooner, and the next receive then carries the board's new cursor and
+	// goes on the same connection.
+	beside time.Duration
 	// profileLock is how long a command that writes a profile waits for
 	// another one of the same profile to end (lockProfile): two seconds,
 	// which is taken off the budget its caller gives the whole command.
@@ -79,6 +87,7 @@ func defaultTiming() timing {
 		drain:        30 * time.Second,
 		slack:        15 * time.Second,
 		pace:         time.Second,
+		beside:       time.Second,
 		backoff:      []time.Duration{time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second},
 		outage:       30 * time.Minute,
 		closeTimeout: 4 * time.Second,
@@ -114,7 +123,7 @@ func (c *command) watch() int {
 	w := &watcher{
 		c: c, ctx: ctx, events: events, id: id,
 		emitted: map[string]bool{}, acked: map[string]bool{},
-		answers: make(chan pollAnswer, 1),
+		answers: make(chan pollAnswer, 1), boards: make(chan boardAnswer),
 	}
 	return w.run()
 }
@@ -138,6 +147,19 @@ type watcher struct {
 	// answer with, because it was asked before the acknowledgement: 4.5.3
 	// forbids emitting an acknowledged message again.
 	acked map[string]bool
+
+	// board is what `board_follow` asked for; nil until it does.
+	board        *following
+	boards       chan boardAnswer   // the request for the board's changes answers here
+	boardCancel  context.CancelFunc // of that request; nil when there is none
+	boardStarted time.Time          // when it, or the last one, was started
+	boardRest    time.Time          // no following's first request before this
+	// forBoard says that the retry timer waits for the board's answer, and
+	// for nothing else.
+	forBoard bool
+	// interrupted says that the request in flight was given up to be asked
+	// again, so that its failure is none.
+	interrupted bool
 
 	answers  chan pollAnswer    // the request in flight answers here
 	cancel   context.CancelFunc // of the request in flight; nil when there is none
@@ -200,6 +222,10 @@ func (w *watcher) run() int {
 			if code, done := w.handleAnswer(a); done {
 				return w.finish(code)
 			}
+		case a := <-w.boards:
+			if code, done := w.handleBoard(a); done {
+				return w.finish(code)
+			}
 		case <-w.retry.C:
 			w.next()
 		}
@@ -209,6 +235,7 @@ func (w *watcher) run() int {
 // finish cancels the request in flight, waits for it to end (bounded) and
 // returns code.
 func (w *watcher) finish(code int) int {
+	w.dropBoard()
 	if w.cancel != nil {
 		w.cancel()
 		w.cancel = nil
@@ -233,14 +260,30 @@ func (w *watcher) emit(event any) bool {
 
 // next starts the loop's next request: the periodic drain when it is due,
 // else a long poll behind the cursor that waits no longer than the time
-// left before the drain.
+// left before the drain. What the board has new is asked for first, and
+// this waits for its answer for a moment only.
 func (w *watcher) next() {
 	now := time.Now()
+	w.forBoard = false
+	if w.board.due(now) {
+		w.fetchBoard(now)
+		w.forBoard = true
+		w.retry.Reset(w.c.timing.beside)
+		return
+	}
 	drain := !now.Before(w.drainAt)
 	body := &receiveBody{SessionID: w.id, Limit: receiveMaxLimit}
+	if w.board != nil && !w.board.fetch {
+		body.BoardAfter = w.board.after
+	}
 	budget := requestTimeout
 	if !drain {
 		wait := min(w.c.timing.wait, w.drainAt.Sub(now))
+		if w.board != nil && w.board.fetch && !w.board.asking {
+			// A board that could not be read is asked for when its backoff
+			// ends, and this request waits no longer than that.
+			wait = min(wait, w.board.until.Sub(now))
+		}
 		seconds := int((wait + time.Second - 1) / time.Second)
 		body.After, body.WaitSeconds = w.cursor, seconds
 		budget = time.Duration(seconds)*time.Second + w.c.timing.slack
@@ -258,8 +301,17 @@ func (w *watcher) next() {
 func (w *watcher) handleAnswer(a pollAnswer) (int, bool) {
 	w.cancel()
 	w.cancel = nil
+	interrupted := w.interrupted
+	w.interrupted = false
+	if interrupted && a.err != nil && w.ctx.Err() == nil {
+		w.next()
+		return protocol.ExitOK, false
+	}
 	if a.err != nil {
 		return w.failed(a.err)
+	}
+	if w.board != nil && a.answer.BoardMoved {
+		w.board.fetch = true
 	}
 	if !w.outage.IsZero() {
 		w.c.log.Info("backend answering again")
@@ -276,12 +328,22 @@ func (w *watcher) handleAnswer(a pollAnswer) (int, bool) {
 	if !written {
 		return protocol.CodeInternal.Exit(), true
 	}
-	if rest := w.c.timing.pace - time.Since(w.started); fresh == 0 && rest > 0 {
+	if fresh == 0 && !w.board.due(time.Now()) {
+		w.paced()
+	} else {
+		w.next()
+	}
+	return protocol.ExitOK, false
+}
+
+// paced starts the next request after one that brought nothing new, no
+// sooner than timing.pace after that one's start.
+func (w *watcher) paced() {
+	if rest := w.c.timing.pace - time.Since(w.started); rest > 0 {
 		w.retry.Reset(rest)
-		return protocol.ExitOK, false
+		return
 	}
 	w.next()
-	return protocol.ExitOK, false
 }
 
 // drained takes the answer of a receive without `after`, the catch-up and
@@ -367,8 +429,12 @@ func (w *watcher) failed(err error) (int, bool) {
 // `rate_limited` answer's own retry_after_ms is honoured up to a minute.
 func (w *watcher) backoff(perr *protocol.Error) time.Duration {
 	w.failures++
-	steps := w.c.timing.backoff
-	d := steps[min(w.failures, len(steps))-1]
+	return w.c.timing.step(w.failures, perr)
+}
+
+// step is the wait after the given count of failures in a row.
+func (t *timing) step(failures int, perr *protocol.Error) time.Duration {
+	d := t.backoff[min(failures, len(t.backoff))-1]
 	if after := time.Duration(perr.RetryAfterMS) * time.Millisecond; after > d {
 		d = min(after, maxRetryAfter)
 	}
@@ -429,6 +495,9 @@ func (w *watcher) handleCommand(cmd *protocol.WatchCommand) (int, bool) {
 		return w.ack(cmd.MessageIDs)
 	case protocol.CommandHeartbeat:
 		return w.heartbeat(cmd)
+	case protocol.CommandBoardFollow:
+		w.follow(cmd.After)
+		return protocol.ExitOK, false
 	default:
 		return w.close()
 	}

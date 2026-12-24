@@ -35,6 +35,10 @@ The VERSION column of `brigade sessions` shows each session's plugin version. Th
 - **Before a project turns its board on** (`sync.board`), every member's plugin must be newer than 0.49.0: an
   older one ignores the member, syncs the listed folders as before and has no board
   ([Turn on the Brigade Board](../../team-admin/configure/board.md)).
+- **On a team on a Brigade server that keeps boards** (server 0.11.0 or later), a plugin newer than 0.65.0 exchanges the
+  team's board with the server, and an older one goes on with file sync alone. The two meet: a member on the new one
+  hands on to the server what file sync brought them. A session that was running before the update exchanges nothing
+  with the server until a new session starts.
 - **Around 0.16.0**, which changed how a synced folder's id is made: members on either side of it do not exchange
   files until the last one has updated ([Sync folders](../use/sync-folders.md)).
 - **Before a team moves to a Brigade server**, a member's plugin must be 0.55.0 or later for their next session

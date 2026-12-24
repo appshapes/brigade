@@ -20,8 +20,9 @@ allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap:*)
 The **Brigade Board** is a team's board of work items, and what a user means by "the brigade board", "the
 team's board" or "the board". A team that turned its board on keeps its work in Brigade itself: work items, each with a number, a title, a
 description, a list, an assignee, tags and comments. The board is a folder on this machine that file sync
-shares with every teammate's machine, whatever repository their session is in. `brigade work-item` reads and
-writes that folder: nothing goes to the backend, and the board works while the backend does not.
+shares with every teammate's machine, whatever repository their session is in; a team's Brigade server that keeps
+boards hands it on as well, and then file sync can be off. `brigade work-item` reads and writes that folder, so the
+board works while the backend does not.
 {{if notin "claude"}}
 {{commandAt}}
 {{end}}
@@ -168,17 +169,19 @@ what to do with it. Never guess a number.
   lists, only
   when your user asks. The roadmap is the team's plan: add a roadmap item, put a work item under one or take it
   off, and order the roadmap, only when your user asks.
-- **The board travels while sessions run.** Two machines exchange work items only while both run a session at
-  the same time; what a teammate changed while this machine was off arrives after the next session starts.
+- **The board travels while sessions run.** What a teammate changed while this machine was off arrives after the
+  next session starts. On a team whose Brigade server keeps its board nobody has to be online together; by file
+  sync, two machines exchange work items only while both run a session at the same time.
   `brigade sync status` shows the `team board` folder and the peers.
 
 ## Refusals
 
-Print a refusal once and stop; never retry with another form.
+Print a refusal once and stop; never retry with another form, nor at all but where the table says so.
 
 | The refusal | What it means |
 | --- | --- |
-| `config`, `no_board` | this team has not turned its board on, or file sync is off for this session: `"board": true` in the `sync` member of the project's `.brigade.json` turns it on, the team administrator's to add |
+| `unavailable`, `board_arriving` | this machine has nothing of the board yet: nothing was read or changed. The one refusal to run again: once, a moment later |
+| `config`, `no_board` | this team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board: `"board": true` in the `sync` member of the project's `.brigade.json` turns it on, the team administrator's to add |
 | `not_found`, `no_such_work_item` | no work item carries that number: `brigade work-item list` shows the open ones, `--closed` the closed |
 | `not_found`, `no_earlier_description` | the work item has not had that many descriptions before the one it has; the message says how many it has had |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |

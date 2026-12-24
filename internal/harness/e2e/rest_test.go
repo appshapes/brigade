@@ -92,10 +92,10 @@ func startRestBackend(t *testing.T) restBackend {
 
 // startStub runs the stand-in server, which prints its base url on one
 // line and serves until it is interrupted.
-func startStub(t *testing.T) restBackend {
+func startStub(t *testing.T, flags ...string) restBackend {
 	t.Helper()
 	//nolint:gosec // G204: a binary this test built; no shell is involved
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), testutil.Build(t, "./cmd/brigade-rest-stub"))
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), testutil.Build(t, "./cmd/brigade-rest-stub"), flags...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "TMPDIR=" + t.TempDir()}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

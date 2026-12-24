@@ -54,7 +54,7 @@ One `brigade` command per call. The board is the team's **Brigade Board**; its c
   every candidate first.
 
 A refusal is final: print it and stop, without running it again in another form. `config` with `no_board` means
-this team has not turned its board on, or file sync is off for this session: say in one line that
+this team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board: say in one line that
 `"board": true` in the `sync` member of the project's `.brigade.json` turns it on, which is the team
 administrator's to add, and stop. When `brigade sessions` fails, say so and go on: no work item is then known to
 be held by a session.

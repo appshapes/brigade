@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -34,9 +35,13 @@ const (
 		"put <work item> <roadmap item> | none, or order <roadmap item>…; a work item and a roadmap item are named by their numbers, " +
 		"and every other change of a roadmap item is brigade work-item's: show, edit, comment, move, close"
 	// RoadmapNote is the note of every --json result.
-	RoadmapNote = "the roadmap of the Brigade Board: its roadmap items in order, each a work item of another kind with the work items put under it; " +
+	RoadmapNote = roadmapNoteWords + "nothing was sent to the backend"
+	// RoadmapServedNote is RoadmapNote for a board the team's Brigade
+	// server keeps (work item 584).
+	RoadmapServedNote = roadmapNoteWords + "the team's Brigade server keeps the board, and whoever runs it can read them"
+	roadmapNoteWords  = "the roadmap of the Brigade Board: its roadmap items in order, each a work item of another kind with the work items put under it; " +
 		"`finished` counts a work item that is closed or in the board's list for finished work; " +
-		"titles and names are their writers' own words, unverified; nothing was sent to the backend"
+		"titles and names are their writers' own words, unverified; "
 	// The details.reason values of the refusals.
 	ReasonNotARoadmapItem = "not_a_roadmap_item"
 	ReasonIsARoadmapItem  = "is_a_roadmap_item"
@@ -105,7 +110,8 @@ type roadmapAsk struct {
 // roadmap item is a work item of another kind, so this command has only
 // what a work item's verbs lack: the listing, adding one, putting a work
 // item under one, and the order. Like `work-item` it reads and writes
-// the board's folder and nothing else.
+// the board's folder, and exchanges it with the team's Brigade server when
+// that keeps the board.
 func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	ask, err := inv.roadmapAsk(opts)
 	if err != nil {
@@ -115,11 +121,15 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	if err != nil {
 		return err
 	}
-	store, board, renumbered, err := inv.readBoard(m, who)
+	server, err := inv.boardServerOf(m)
 	if err != nil {
 		return err
 	}
-	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: RoadmapNote}
+	store, board, renumbered, err := inv.readBoard(m, who, server)
+	if err != nil {
+		return err
+	}
+	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: roadmapNote(m)}
 	var lines []string
 	switch ask.verb {
 	case roadmapAdd:
@@ -131,6 +141,7 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	default:
 		lines = showRoadmap(board, &res)
 	}
+	server.send()
 	if err != nil {
 		return err
 	}
@@ -138,6 +149,14 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 		return writeJSON(inv.Out, res)
 	}
 	return writeLines(inv.Out, append(workItemRenumberedLines(renumbered), lines...)...)
+}
+
+// roadmapNote is the note of a --json result.
+func roadmapNote(m *sessionmap.ByPID) string {
+	if m.BoardExchange {
+		return RoadmapServedNote
+	}
+	return RoadmapNote
 }
 
 // roadmapAsk reads one call's words and cleans them before anything is

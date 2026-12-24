@@ -45,7 +45,7 @@ BRIGADE_TEST_SYNCTHING=1 BRIGADE_E2E_SERVER=$PWD/server/target/debug/brigade-ser
 
 ## The conformance suite
 
-`brigade-conformance` is the arbiter for an adapter: 57 cases, three principals in two teams, an environment built
+`brigade-conformance` is the arbiter for an adapter: 59 cases, three principals in two teams, an environment built
 from scratch. `make test` runs it against the fs adapter and, through `bin/brigade-rest-stub` (a stand-in server
 for [the backend REST contract](../../backend-rest-v1.md) that runs the fs adapter in-process), against the
 bundled `rest` adapter. The three team administration cases (C-48 to C-50) run in the second: the fs adapter does
@@ -55,7 +55,9 @@ server 0.8.0 the `rest` adapter advertises `team.move` too, because a server kee
 (work item 341, ADR 0010), and the server's own test names the two cases so that a run which skipped them would
 fail. The three cases of the backend a team goes to (C-53 to C-55: `team
 take-in`, `team open-move` and `team close-move`) run in the second and in `make server-test`, against the stand-in
-and against the built server: only the `rest` adapter advertises `team.take_in`. The move itself, a member's session following its team with no
+and against the built server: only the `rest` adapter advertises `team.take_in`. The two cases of the team's board
+(C-56 and C-57: `board push`, `board changes` and a watch that follows the board) run in the same two, for the same
+reason: only the `rest` adapter advertises `board.exchange`. The move itself, a member's session following its team with no
 command run, is proven end to end from the fs adapter in `make server-test`, and from the local Supabase stack by
 `make test-move-live`, which needs the stack and a Rust toolchain together and so is run by a developer and by no
 CI job. The move by one command, `brigade team move --to` (work item 328), is proven the same way in

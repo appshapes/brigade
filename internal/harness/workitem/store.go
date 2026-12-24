@@ -14,6 +14,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -35,6 +37,10 @@ type Store struct {
 	Folder string
 	Now    func() time.Time
 	Rand   io.Reader
+	// Wrote, when set, is told each change file written: its path in the
+	// folder, with "/" between its parts, which is the change's name on the
+	// team's server too (work item 584).
+	Wrote func(rel string)
 }
 
 // ErrFull is a board at a cap: a work item, or the lists, with MaxChanges
@@ -228,7 +234,13 @@ func (s Store) write(c *Change, parts ...string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return adapterkit.WriteAtomic(filepath.Join(dir, name), data)
+	if err := adapterkit.WriteAtomic(filepath.Join(dir, name), data); err != nil {
+		return err
+	}
+	if s.Wrote != nil {
+		s.Wrote(strings.Join(append(slices.Clone(parts), name), "/"))
+	}
+	return nil
 }
 
 func (s Store) random() io.Reader {

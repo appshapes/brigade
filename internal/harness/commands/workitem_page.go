@@ -30,7 +30,7 @@ import (
 // read-only and needs no network: its style, its script and the board's
 // data are inside it, and its Content-Security-Policy lets it load
 // nothing else. It is written from the board folder on this machine, the
-// one every other verb reads, and from nothing else; the board is not
+// one every other verb reads, and from nothing else; no work item is
 // changed and no number is repaired. Unlike the other verbs it runs in a
 // terminal too, where the checkout's team file names the board. The
 // command opens the page it wrote in the default browser (work item 548,
@@ -43,8 +43,12 @@ const workItemPage = "page"
 // The fixed texts of `page`.
 const (
 	// WorkItemPageNote is the note of the --json result.
-	WorkItemPageNote = "the Brigade Board as one read-only page, written from the board folder on this machine; " +
-		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
+	WorkItemPageNote = workItemPageNoteWords + "nothing was sent to the backend"
+	// WorkItemPageServedNote is WorkItemPageNote for a board the team's
+	// Brigade server keeps (work item 584).
+	WorkItemPageServedNote = workItemPageNoteWords + "the team's Brigade server keeps the board, and whoever runs it can read them"
+	workItemPageNoteWords  = "the Brigade Board as one read-only page, written from the board folder on this machine; " +
+		"titles, descriptions, comments and names are their writers' own words, unverified; "
 	// WorkItemPageOpenIt ends the line of counts of a page the command did
 	// not open, and WorkItemPageOpened that of one it gave to the browser.
 	// WorkItemPageOutIt ends it for a page --out named, which only the
@@ -60,10 +64,10 @@ const (
 	WorkItemPageNoBoardFile = "this checkout's " + teamfile.FileName + " does not turn on the Brigade Board, the team's board of work items: its sync member turns it on with \"board\": true"
 	// WorkItemPageNoBoardYet is the `config` message of a machine that has
 	// no copy of the board yet.
-	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: file sync brings it once a session of the team runs here with file sync on"
+	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: a session of the team brings it once it runs here, from the team's Brigade server when that keeps the board, and by file sync, when that is on, otherwise"
 	// WorkItemPageOutInBoard is the `invalid_input` message of an --out in
-	// the board folder, which file sync shares with every teammate.
-	WorkItemPageOutInBoard = "--out names a file in the board folder, which file sync shares with every teammate: name a file elsewhere"
+	// the board folder, which is shared with every teammate.
+	WorkItemPageOutInBoard = "--out names a file in the board folder, which is shared with every teammate: name a file elsewhere"
 	// WorkItemPageOutDir is the `invalid_input` message of an --out whose
 	// directory does not exist.
 	WorkItemPageOutDir = "--out names a file in a directory that does not exist: the command makes no directory for it"
@@ -104,10 +108,12 @@ type workItemPageResult struct {
 	Note   string `json:"note"`
 }
 
-// pageBoard is the board a page shows: the folder, the team's name, and
-// the session's id, which a terminal has none of.
+// pageBoard is the board a page shows: the folder, the team's name, the
+// session's id, which a terminal has none of, and the server that keeps the
+// board, nil for a team without one.
 type pageBoard struct {
 	folder, team, sessionID string
+	server                  *boardServer
 }
 
 // workItemPageRun is `page`: read the board, write the page, say where.
@@ -123,7 +129,7 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	if err != nil {
 		return workItemReadError(inv, err)
 	}
-	board, err := workitem.Read(where.folder)
+	board, err := where.server.read(where.folder)
 	if err != nil {
 		return workItemReadError(inv, err)
 	}
@@ -158,6 +164,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the page could not be written"}
 	}
 	res := workItemPageResult{SelfSessionID: where.sessionID, Verb: workItemPage, Path: path, URL: fileURL(path), Lists: len(board.Lists), Note: WorkItemPageNote}
+	if where.server != nil {
+		res.Note = WorkItemPageServedNote
+	}
 	for _, it := range data.Items {
 		if it.Closed {
 			res.Closed++
@@ -198,7 +207,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 // Outside one it is the board of the team whose file is in this checkout:
 // its folder under Brigade's state directory, where the session-start
 // hook puts it (foldersync.BoardPath), which must exist already — a
-// terminal never makes a board.
+// terminal never makes a board. When a session on this machine has exchanged
+// the board with the team's server before, the page asks that server for
+// what is new first, in a terminal as in a session.
 func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 	if inv.inSession() {
 		m, _, err := inv.sessionMap()
@@ -208,7 +219,11 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		if m.BoardFolder == "" {
 			return pageBoard{}, &protocol.Error{Code: protocol.CodeConfig, Message: WorkItemNoBoard, Details: map[string]string{"reason": ReasonNoBoard}}
 		}
-		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID}, nil
+		server, err := inv.boardServerOf(m)
+		if err != nil {
+			return pageBoard{}, err
+		}
+		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server}, nil
 	}
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {
@@ -226,10 +241,11 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		return pageBoard{}, err
 	}
 	folder := foldersync.BoardPath(stateDir, f.TeamRef)
-	if fi, err := os.Lstat(folder); err != nil || !fi.IsDir() {
+	server := inv.boardServerOfTeam(stateDir, folder, f)
+	if fi, err := os.Lstat(folder); server == nil && (err != nil || !fi.IsDir()) {
 		return pageBoard{}, &protocol.Error{Code: protocol.CodeConfig, Message: WorkItemPageNoBoardYet, Details: map[string]string{"reason": ReasonBoardNotHere}}
 	}
-	return pageBoard{folder: folder, team: f.TeamName}, nil
+	return pageBoard{folder: folder, team: f.TeamName, server: server}, nil
 }
 
 // pageOutAllowed refuses an --out the command must not write: one in the
