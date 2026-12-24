@@ -74,6 +74,27 @@ func TestWorkItemPlace(t *testing.T) {
 	}
 }
 
+// TestWorkItemListComparesOneText: the point and the id are one text, so a
+// longer point can come before a shorter one that it begins with (ADR 0064).
+func TestWorkItemListComparesOneText(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	for _, title := range []string{"One", "Two", "Three"} {
+		f.workItem(t, WorkItemOptions{}, title, "add")
+	}
+	board := readBoard(t, folder)
+	for number, at := range map[int]string{2: "4zzzzzzzzz", 3: "4zzzzzzzzz000000"} {
+		set := workitem.Fields{Place: &workitem.Place{List: "todo", At: at}}
+		if err := (workitem.Store{Folder: folder}).Change(board.Items[number-1], &set, "", workitem.Author{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := numbersListed(f.workItem(t, WorkItemOptions{}, "", "list")); got != "3 2 1" {
+		t.Errorf("the list is %s, want 3 2 1", got)
+	}
+}
+
 // TestWorkItemPlaceWithNoRoom: the refusal names the work item that
 // stands at the full gap, and what it says to do makes room.
 func TestWorkItemPlaceWithNoRoom(t *testing.T) {
