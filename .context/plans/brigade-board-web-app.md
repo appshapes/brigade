@@ -271,7 +271,8 @@ What follows from it:
   joined the server. They wait in the owner's one list (4.5), confirmed in the same act.
 - **A changed label** changes what the installation's own person is called, and moves nothing.
 - **When an installation leaves,** its person keeps the past, and no label brings that person another installation.
-- **The owner settles the rest**, in the app or with a command: join two persons, or part an installation from one. That
+- **The owner settles the rest**, in the app or with a command: join two persons (`brigade board join`), or part an
+  installation from one (`brigade board part`). That
   is for a member whose old machines are gone, and for a name that only the board's past knows.
 
 So a member who joined long before Dana, takes her label and opens a link before she does gets in as a second Dana with
@@ -298,10 +299,13 @@ board or without. Its members arrive one at a time, each under a label its own m
 nothing. So, in such a team:
 
 - a label ties nobody: every installation waits in one list, with the person its label names;
-- the owner confirms the list whole or line by line, by a command or in the app, and adds to it who arrives later, until
+- the owner confirms the list whole or line by line, in the app or with `brigade board people`, which prints it, and
+  `brigade board confirm [<line>…] [--move-done]`, and adds to it who arrives later, until
   they say that the move is done. From then on the rules of 4.4 hold;
 - the app puts the list before the owner at their first sign-in, filled in, so that one act confirms it all. The changes
   that wait by 4.4 stand in the same list, in a team that did not move too;
+- lines whose label two or more installations have stand apart from the rest, and confirming the whole list leaves
+  them out: each is confirmed by itself, so that no wrong one passes unseen;
 - until a line is confirmed, that installation gives the label's person no account and gets none of its past. Its member
   can sign in at once all the same, as a new person, and the owner's word joins the two;
 - the owner's own installation needs nobody's word: the server knows it.
@@ -382,8 +386,8 @@ published keys, the audience, the expiry, the nonce, and the issuer. For Microso
 too: "Applications using the v2.0 tenant-independent metadata need to validate the signing key issuer"
 ([access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)).
 
-**Not settled by those pages:** what `oid` is for a personal Microsoft account. Work item 5 signs in with one for real
-before the server accepts them.
+**Not settled by those pages:** what `oid` is for a personal Microsoft account. Item 5 of section 10 signs in with one
+for real before the server accepts them.
 
 Not read: Microsoft's page on moving away from the email claim. Its address returned another page on 2026-12-23. The
 two pages above say what this design needs.
@@ -457,7 +461,8 @@ same release.
   are not written a third time.
 - `act`: one change: add, edit, move, assign, tag, comment, close, reopen, lists, roadmap. The server writes the
   change file with the Rust writer. Each act carries an id, so one sent twice is done once.
-- `people`, `invite`, `withdraw`, `remove`, `join-persons`, `part-installation`, `sign-out`.
+- `people`, `invite`, `withdraw`, `remove`, `join-persons`, `part-installation`, `confirm-list` (lines, or
+  all of it, and that the move is done), `sign-out`.
 
 A title or a description that someone else changed since the browser read it is not overwritten: the answer is a
 conflict, and the app shows both texts. Every other field is last writer wins, as on the board today.
@@ -471,7 +476,7 @@ asks for what it missed.
 **Many tabs.** A server that ends TLS itself speaks HTTP/1.1, and a browser opens about six connections to one host. If
 each tab held a waiting request, the sixth would leave no connection for anything else. So one tab waits for all of
 them and hands the changes to the others inside the browser; when it closes, another takes over. Any number of tabs then
-costs one waiting request. Work item 8 tests it with ten.
+costs one waiting request. Item 8 of section 10 tests it with ten.
 
 The page reloads itself when the server's release has changed, and never over a text being written.
 
@@ -525,18 +530,19 @@ sessions act on what they are sent.
 
 A fourth addition that a server may leave out, as sections 3a to 3c are: `/v1/board/push`, `/v1/board/changes`,
 `board_after` on `receive`, and `/v1/person/list`, `/v1/person/invite`, `/v1/person/withdraw`, `/v1/person/remove`,
-`/v1/person/join` and `/v1/person/part` for the commands. In `/v1/info` and in the answer to `session register`:
-`board.exchange`, and `board.app` with the app's address when sign-in is set up. The latter answer also has the
-member's own person id. Section 1's "at most 1 MiB" gets its one exception.
+`/v1/person/join`, `/v1/person/part` and `/v1/person/confirm` for the commands; the last takes the lines the owner
+confirms, or all of them as the owner saw them, and that the move is done. In `/v1/info` and in the answer to `session
+register`: `board.exchange`, and `board.app` with the app's address when sign-in is set up. The latter answer also has
+the member's own person id. Section 1's "at most 1 MiB" gets its one exception.
 
 ### 7.2 The protocol
 
 The harness speaks to a server only through an adapter, so BAP/1 gains: `board push`, `board changes`, `person list`,
-`person invite`, `person withdraw`, `person remove`, `person join` and `person part`; a `board` event and a
-`board_follow` command of `message watch`; the capabilities `board.exchange` and `board.app`. BAP/1 already has a
-receiver ignore an event or a command it does not know. Two caps change for the two board commands: the 1 MiB of a
-command's stdin (4.1) and the harness's 4 MiB of an adapter's output, both to 8 MiB. The cap of 1 MiB on a line of
-`message watch` stays, and a `board` event keeps under it at 512 KiB. The answer to `session register` gains
+`person invite`, `person withdraw`, `person remove`, `person join`, `person part` and `person confirm`; a `board`
+event and a `board_follow` command of `message watch`; the capabilities `board.exchange` and `board.app`. BAP/1
+already has a receiver ignore an event or a command it does not know. Two caps change for the two board commands: the
+1 MiB of a command's stdin (4.1) and the harness's 4 MiB of an adapter's output, both to 8 MiB. The cap of 1 MiB on a
+line of `message watch` stays, and a `board` event keeps under it at 512 KiB. The answer to `session register` gains
 `server_capabilities` and `person_id`. The Go types, the schema, the conformance suite and both adapters change in one
 commit, as the invariant says; the Supabase adapter advertises neither capability and answers the commands as it
 answers any it does not have.
@@ -616,9 +622,11 @@ median, then the 90th percentile, in ms.
 
 ## 10. The work items
 
-In this order. Each is assigned to the owner (rjae@appshapes.com) when it is added, his ruling 8 on 580, and goes
-under roadmap item 580. **None has been added.** Items 1 to 9 each need the one
-before. Item 10 can start at once, beside them.
+**On the board since 2026-12-24**, under roadmap item 580 and assigned to the owner (his word 8 there): items 1 to 9
+are work items 582 to 590, in that order, and item 10 is work item 591. The work items hold the current text; what
+follows is the design's. The first set, by the owner's word 15: 582, 583 and 584 in one checkout, and 591 in a second.
+
+Items 1 to 9 each need the one before. Item 10 can start at once, beside them.
 
 Item 3 is the first that a team notices, and item 7 the first that gives a leader what 580 asks for.
 
@@ -677,7 +685,9 @@ another host; opening our board takes under a second at a 58 ms round trip, meas
 Section 6.1's acts. Done when: every act is made in the app and read back by `brigade work-item show`; an act sent twice
 is done once; a refused act is taken back and says why; two people editing one description both see it; a person
 invites, withdraws a link and removes a person as section 5 allows, and an invited leader
-invites another.
+invites another; the owner meets the list of 4.5 at the first sign-in, confirms it in one act but for the lines that
+share a label, and says that a move is
+done.
 
 **8. Bring the app to Linear's bar.** Section 6.4's first version. Done when: every act is reachable from the
 keyboard; the speeds hold with 5,000 work items, by a test; ten tabs stay live; it works at a phone's width and with a
