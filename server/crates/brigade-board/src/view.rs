@@ -12,6 +12,7 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
+use crate::stands::{MAX_WAIT, MAX_WAITS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
 
@@ -26,6 +27,8 @@ pub struct Limits {
     pub tags: usize,
     pub tag: usize,
     pub roadmap: usize,
+    pub waits: usize,
+    pub wait: usize,
 }
 
 pub const LIMITS: Limits = Limits {
@@ -37,6 +40,8 @@ pub const LIMITS: Limits = Limits {
     tags: MAX_TAGS,
     tag: MAX_TAG,
     roadmap: MAX_ROADMAP,
+    waits: MAX_WAITS,
+    wait: MAX_WAIT,
 };
 
 /// A work item without its texts, its comments counted.
@@ -57,6 +62,12 @@ pub struct Row<'a> {
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub assignee_may_be: &'a [String],
     pub tags: &'a [String],
+    /// What was said of it last, and how it stands.
+    pub state: &'a str,
+    pub stands: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub waits_on: &'a [Wait],
+    /// Whether it ended: for the app, until it reads the two above.
     pub closed: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub kind: &'a str,
@@ -65,38 +76,6 @@ pub struct Row<'a> {
     pub created_at: Instant,
     pub updated_at: Instant,
     pub comments: usize,
-}
-
-impl Item {
-    #[must_use]
-    pub fn row(&self) -> Row<'_> {
-        Row {
-            id: &self.id,
-            number: self.number,
-            former_numbers: &self.former_numbers,
-            title: &self.title,
-            list: &self.list,
-            place: self.standing(),
-            assignee: &self.assignee,
-            assignee_id: &self.assignee_id,
-            assignee_may_be: &self.assignee_may_be,
-            tags: &self.tags,
-            closed: self.closed,
-            kind: &self.kind,
-            roadmap: &self.roadmap,
-            created_at: self.created_at,
-            updated_at: self.updated_at,
-            comments: self.comments.len(),
-        }
-    }
-
-    /// The work item with its texts, its place as [`Row::place`] has it.
-    #[must_use]
-    pub fn whole(&self) -> Value {
-        let mut whole = json!(self);
-        whole["place"] = self.standing().into();
-        whole
-    }
 }
 
 /// Somebody a work item can be assigned to.
@@ -167,6 +146,41 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
 }
 
 impl Board {
+    #[must_use]
+    pub fn row<'a>(&self, item: &'a Item) -> Row<'a> {
+        Row {
+            id: &item.id,
+            number: item.number,
+            former_numbers: &item.former_numbers,
+            title: &item.title,
+            list: &item.list,
+            place: item.standing(),
+            assignee: &item.assignee,
+            assignee_id: &item.assignee_id,
+            assignee_may_be: &item.assignee_may_be,
+            tags: &item.tags,
+            state: &item.state,
+            stands: self.stands(item),
+            waits_on: &item.waits_on,
+            closed: item.ended(),
+            kind: &item.kind,
+            roadmap: &item.roadmap,
+            created_at: item.created_at,
+            updated_at: item.updated_at,
+            comments: item.comments.len(),
+        }
+    }
+
+    /// The work item with its texts, and its place, how it stands and whether it ended as its [`Row`] has them.
+    #[must_use]
+    pub fn whole(&self, item: &Item) -> Value {
+        let mut whole = json!(item);
+        whole["place"] = item.standing().into();
+        whole["stands"] = self.stands(item).into();
+        whole["closed"] = item.ended().into();
+        whole
+    }
+
     /// Everything but the work items.
     #[must_use]
     pub fn frame(&self) -> Frame<'_> {

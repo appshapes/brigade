@@ -20,6 +20,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   session that was running before the update exchanges the board with the server only from the next session on; until
   then its board travels as it did, and its changes carry its member's label alone. See "The board of a team on a
   Brigade server comes through the server" and "A person of a team has an id" below.
+  On a team with a board: update on the day your administrator names, and start every session again. `brigade work-item
+  close` needs a word from now on, `done` or `dropped`, in a script of yours too
+  ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)). See "A work item says how it ended" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
@@ -31,11 +34,27 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
   one label, the first to sign in is that person
   ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+  Of any team with a board: have all members update on one day. An older Brigade shows as open what a newer one ended or put
+  off, and may offer it as the next work item. `brigade sessions --all` shows each session's version; once none is older,
+  say of what was closed before how it ended. See "A work item says how it ended" below.
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.
 
 ### Added
 
+- **A work item says how it ended, and what is put off is not closed** (work item 609, ADR 0068). `brigade work-item close
+  <number> done` or `dropped` says which, with `--comment` for why, and a close with neither is refused (`how_needed`).
+  `brigade work-item later <number>` puts one off: the listing leaves it out and counts it, `list --later` shows it, and
+  `reopen` or a move takes it up again. A roadmap item that is put off takes its open work with it, but for what is in
+  progress. The roadmap and the page count in words, `2 done, 10 later, 0 on the lists`, where they said `12 of 12
+  finished` of work that was closed for any reason. What was closed before reads as done in the list for finished work and
+  as `ended, not said how` elsewhere, until `close` with a word says it. What is open in a hidden list stands as put
+  off. In `--json`, `state` and `stands` take the place of `closed`, and a roadmap item has `counts` and `on_the_lists` in
+  place of `finished` and `open`.
+- **A work item says what it waits on** (work item 609). `brigade work-item waits <number> <number>…`, with `--to <label>` for
+  a member and what for on stdin, `none` to end it. A wait on a work item is over by itself once that one is done; when it was
+  dropped the board asks whether it is still needed. The listing and `show` say it, `list --waiting` lists what waits, and
+  `work-item-next` passes over it.
 - **The board of a team on a Brigade server comes through the server** (work item 584, ADR 0058). Every session of such a
   team exchanges the Brigade Board with the team's server: a change is on every teammate's machine that runs a session in
   well under a second (275 ms, measured at a simulated round trip of 58 ms), and one made while a machine was off

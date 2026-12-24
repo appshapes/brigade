@@ -69,7 +69,7 @@
         "list": "doing",
         "list_name": "Doing",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "5000000003i"
@@ -95,7 +95,8 @@
             "what": "moved to Doing"
           }
         ],
-        "finished": false,
+        "stands": "lists",
+        "in_progress": true,
         "standing": "50000000010000000000000001"
       },
       {
@@ -105,7 +106,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "doing",
           "at": "4zzzzzzzzz"
@@ -126,7 +127,7 @@
             "what": "placed in Doing"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000020000000000000002"
       },
       {
@@ -136,7 +137,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "4zzzzzzzzz"
@@ -167,7 +168,7 @@
             "what": "moved to Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "4zzzzzzzzz0000000000000003"
       },
       {
@@ -177,7 +178,7 @@
         "list": "doing",
         "list_name": "Doing",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "doing",
           "at": "4zzzzzzzzz"
@@ -198,7 +199,8 @@
             "what": "moved to Doing"
           }
         ],
-        "finished": false,
+        "stands": "lists",
+        "in_progress": true,
         "standing": "4zzzzzzzzz0000000000000004"
       }
     ],

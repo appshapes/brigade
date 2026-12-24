@@ -188,7 +188,7 @@ func TestAddedItemsTakeTheNextNumber(t *testing.T) {
 	if one.Number != 1 || two.Number != 2 {
 		t.Errorf("numbers = %d, %d", one.Number, two.Number)
 	}
-	if one.Title != "Fix the login redirect" || one.List != "todo" || one.ListName != "Todo" || one.Closed || one.CreatedBy != alice.Member {
+	if one.Title != "Fix the login redirect" || one.List != "todo" || one.ListName != "Todo" || one.State != StateOpen || one.CreatedBy != alice.Member {
 		t.Errorf("item = %+v", one)
 	}
 	if len(one.History) != 1 || one.History[0].What != "created in Todo" || one.History[0].Session != "alice-web" {
@@ -209,7 +209,7 @@ func TestTheLastChangeOfAFieldWins(t *testing.T) {
 	change(t, s, id, &Fields{Closed: ptr(true)}, "", alice)
 
 	it := read(t, s.Folder).ByID(id)
-	if it.List != "doing" || it.Assignee != "bob@example.com" || !it.Closed {
+	if it.List != "doing" || it.Assignee != "bob@example.com" || it.State != StateEnded {
 		t.Errorf("item = %+v", it)
 	}
 	if it.Title != "Fix the login redirect loop" || it.Description != "Steps:\n1. Sign out\n2. Sign in" {
@@ -1140,7 +1140,7 @@ func TestAListIsHiddenByItsLatestHideChange(t *testing.T) {
 		if got := hiddenKeys(board.Lists); got != "hibernating,done" {
 			t.Errorf("%s: hidden = %q", folder, got)
 		}
-		if it := board.ByID(id); it == nil || it.List != "hibernating" || it.ListName != "Parked" || it.Closed {
+		if it := board.ByID(id); it == nil || it.List != "hibernating" || it.ListName != "Parked" || it.State != StateOpen {
 			t.Errorf("%s: the work item in the hidden list = %+v", folder, it)
 		}
 	}

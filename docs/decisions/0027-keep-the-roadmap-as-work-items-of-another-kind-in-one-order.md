@@ -1,6 +1,6 @@
 # 0027. Keep the roadmap as work items of another kind, in one order
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0068
 - **Date:** 2026-11-23
 - **Supersedes:** none
 

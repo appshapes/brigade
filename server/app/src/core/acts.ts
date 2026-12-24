@@ -123,8 +123,8 @@ export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen
 export function added(act: ActOn<"add">, id: string, frame: Frame, at: string, place: string): Item {
   const list = act.list ?? frame.lists.find(({ hidden }) => !hidden)?.key ?? frame.lists[0]?.key ?? "";
   return {
-    id, number: 0, title: act.title, list, place, tags: act.tags ?? [], closed: false, created_at: at, updated_at: at,
-    comments: 0,
+    id, number: 0, title: act.title, list, place, tags: act.tags ?? [], state: "open", stands: "lists", closed: false,
+    created_at: at, updated_at: at, comments: 0,
     ...(act.kind ? { kind: act.kind } : {}),
     ...(act.roadmap ? { roadmap: act.roadmap } : {}),
     ...assigned(act.assignee ?? null, frame),

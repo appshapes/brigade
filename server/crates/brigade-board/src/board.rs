@@ -370,10 +370,10 @@ impl Board {
             .unwrap_or_default()
     }
 
-    /// The open roadmap items: those the order names, as it names them, then the others by number.
+    /// The roadmap items that have not ended: those the order names, as it names them, then the others by number.
     #[must_use]
     pub fn roadmap(&self) -> Vec<&Item> {
-        let open = |item: &&Item| item.is_roadmap() && !item.closed;
+        let open = |item: &&Item| item.is_roadmap() && !item.ended();
         let mut items: Vec<&Item> = self
             .order
             .iter()
@@ -403,11 +403,5 @@ impl Board {
     pub fn finished_list(&self) -> Option<&List> {
         let lists = &self.lists.current;
         crate::lists::by_key(lists, "done").or_else(|| lists.iter().rev().find(|list| !list.hidden))
-    }
-
-    /// Whether a work item is finished: closed, or in the list for finished work.
-    #[must_use]
-    pub fn finished(&self, item: &Item) -> bool {
-        item.closed || self.finished_list().is_some_and(|list| list.key == item.list)
     }
 }

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::json::{Malformed, Members};
 use crate::people::Person;
 use crate::place::{Place, valid_point};
+use crate::stands::{Wait, clean_waits, settable};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
 
@@ -64,6 +65,11 @@ pub struct Fields {
     pub assignee_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits_on: Option<Vec<Wait>>,
+    /// What a change from before `state` says in its place; the app writes it until it says how a work item ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -167,6 +173,23 @@ fn list_name(members: &Members<'_>) -> Result<ListName, Malformed> {
     })
 }
 
+/// What a change says its item waits on; `None` when it says nothing of it.
+fn waits(members: &Members<'_>) -> Result<Option<Vec<Wait>>, Malformed> {
+    if !members.has("waits_on") {
+        return Ok(None);
+    }
+    let waits = members.objects("waits_on")?;
+    let read = waits.iter().map(|wait| {
+        Ok(Wait {
+            item: wait.text("item")?,
+            member: wait.text("member")?,
+            member_id: wait.text("member_id")?,
+            r#for: wait.text("for")?,
+        })
+    });
+    read.collect::<Result<_, _>>().map(Some)
+}
+
 impl Fields {
     fn read(members: &Members<'_>) -> Result<Self, Malformed> {
         Ok(Self {
@@ -177,6 +200,8 @@ impl Fields {
             assignee: members.get("assignee")?,
             assignee_id: members.get("assignee_id")?,
             tags: members.texts("tags")?,
+            state: members.get("state")?,
+            waits_on: waits(members)?,
             closed: members.get("closed")?,
             kind: members.get("kind")?,
             roadmap: members.get("roadmap")?,
@@ -207,6 +232,8 @@ impl Fields {
         self.assignee = self.assignee.take().map(|label| clean_label(&label));
         self.assignee_id = self.assignee_id.take().filter(|id| valid_id(id));
         self.tags = self.tags.take().map(|tags| clean_tags(&tags));
+        self.state = self.state.take().filter(|state| settable(state));
+        self.waits_on = self.waits_on.take().map(clean_waits);
         self.kind = self.kind.take().filter(|kind| kind.is_empty() || kind == ROADMAP);
         self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
         self.place = self

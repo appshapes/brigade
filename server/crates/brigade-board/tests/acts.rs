@@ -174,10 +174,50 @@ fn what_only_the_app_can_ask() {
             field: "act_id"
         })
     );
+    // The app sends every wait there is, each as it read it: one on a member stays as it is, whoever goes by that name
+    // by now, and a new one names a person by the id.
+    let waits = |on: Value| json!({"do": "waits", "id": "00000000000000ba", "on": on});
+    let (on, yes) = (
+        json!({"item": "00000000000000b4"}),
+        json!({"member": "alice@example.com", "member_id": "00000000000000c1", "for": "her yes"}),
+    );
+    assert_eq!(told(self::made(&board, &waits(json!([on, yes])))), json!({}));
+    let bob = json!({"member_id": "00000000000000c2", "for": " a\nword "});
+    let set = &told(self::made(&board, &waits(json!([yes, bob]))))["change"]["set"];
+    let named = json!({"member": "bob@example.com", "member_id": "00000000000000c2", "for": "a word"});
+    assert_eq!(set["waits_on"], json!([yes, named]));
+    let wait_refused = |on: Value| self::made(&board, &waits(on)).unwrap_err();
+    assert_eq!(
+        wait_refused(json!([{"member_id": "00000000000000ff", "for": "x"}])).reason,
+        Reason::NoSuchPerson
+    );
+    assert_eq!(wait_refused(json!([{}])).reason, Reason::Empty);
+    let thirteen = vec![json!({"item": "00000000000000b4"}); 13];
+    assert_eq!(wait_refused(json!(thirteen)).reason, Reason::TooMany);
+    // The app says an end with no word until it asks for one, as the commands did before: it changes nothing over
+    // what ended, and opens whatever ended or not.
+    let closed = |what: &str, id: &str| {
+        let told = told(self::made(&board, &json!({"do": what, "id": id})));
+        told["change"]["set"].clone()
+    };
+    for (id, close, reopen) in [
+        ("00000000000000b1", json!({"closed": true}), Value::Null),
+        ("00000000000000b3", Value::Null, json!({"closed": false})),
+        ("00000000000000b9", Value::Null, json!({"closed": false})),
+        ("00000000000000b8", json!({"closed": true}), Value::Null),
+    ] {
+        assert_eq!(
+            (closed("close", id), closed("reopen", id)),
+            (close, reopen),
+            "{id}"
+        );
+    }
     // Whom a work item goes to, and what it goes under, is said even when it is nobody and nothing.
     for act in [
         json!({"do": "assign", "id": "00000000000000b1"}),
         json!({"do": "put", "id": "00000000000000b1"}),
+        json!({"do": "state", "id": "00000000000000b1", "is": "ended"}),
+        json!({"do": "waits", "id": "00000000000000b1"}),
     ] {
         assert!(serde_json::from_value::<Act>(act).is_err());
     }

@@ -40,7 +40,7 @@ func TestRoadmapLifecycle(t *testing.T) {
 	folder := f.withBoard(t)
 
 	want := "the roadmap is empty: brigade roadmap add adds a roadmap item (its title, a blank line and its description on stdin)\n" +
-		"under no roadmap item: 0 open work items that are not finished (brigade work-item list shows the board)\n"
+		"under no roadmap item: 0 on the lists (brigade work-item list shows the board)\n"
 	if got := f.roadmap(t, RoadmapOptions{}, ""); got != want {
 		t.Fatalf("an empty roadmap =\n%s", got)
 	}
@@ -64,8 +64,8 @@ func TestRoadmapLifecycle(t *testing.T) {
 		{[]string{"put", "#1", "#4"}, "unchanged: 1 \"Fix the login redirect\" is already under roadmap item 4 \"Sign-in works everywhere\"\n"},
 		{[]string{"put", "2", "4"}, "put: 2 \"Add the reset mail\" is under roadmap item 4 \"Sign-in works everywhere\"\n"},
 		{[]string{"put", "3", "none"}, "unchanged: 3 \"Bump the toolchain\" is under no roadmap item\n"},
-		{[]string{"order", "5"}, "ordered: the roadmap is now\n1. 5 \"Billing by seat\" (Doing): no work items under it\n2. 4 \"Sign-in works everywhere\" (Todo): 0 of 2 finished\n"},
-		{[]string{"order", "5", "4"}, "unchanged: the roadmap is already in this order\n1. 5 \"Billing by seat\" (Doing): no work items under it\n2. 4 \"Sign-in works everywhere\" (Todo): 0 of 2 finished\n"},
+		{[]string{"order", "5"}, "ordered: the roadmap is now\n1. 5 \"Billing by seat\" (Doing): no work items under it\n2. 4 \"Sign-in works everywhere\" (Todo): 0 done, 2 on the lists\n"},
+		{[]string{"order", "5", "4"}, "unchanged: the roadmap is already in this order\n1. 5 \"Billing by seat\" (Doing): no work items under it\n2. 4 \"Sign-in works everywhere\" (Todo): 0 done, 2 on the lists\n"},
 	} {
 		if got := f.roadmap(t, RoadmapOptions{}, "", step.args...); got != step.want {
 			t.Fatalf("roadmap %v =\n%s\nwant\n%s", step.args, got, step.want)
@@ -73,10 +73,10 @@ func TestRoadmapLifecycle(t *testing.T) {
 	}
 	f.workItem(t, WorkItemOptions{}, "", "move", "1", "done")
 	want = "1. 5 \"Billing by seat\" (Doing): no work items under it\n" +
-		"2. 4 \"Sign-in works everywhere\" (Todo): 1 of 2 finished\n" +
+		"2. 4 \"Sign-in works everywhere\" (Todo): 1 done, 1 on the lists\n" +
 		"     NUMBER  LIST  ASSIGNED           TITLE\n" +
 		"     2       Todo  alice@example.com  Add the reset mail\n" +
-		"under no roadmap item: 1 open work item that is not finished (brigade work-item list shows the board)\n"
+		"under no roadmap item: 1 on the lists (brigade work-item list shows the board)\n"
 	if got := f.roadmap(t, RoadmapOptions{}, ""); got != want {
 		t.Fatalf("the roadmap =\n%s\nwant\n%s", got, want)
 	}
@@ -96,17 +96,17 @@ func TestRoadmapLifecycle(t *testing.T) {
 		t.Error("the kinds on the board are not a roadmap item's and a work item's")
 	}
 
-	// A closed roadmap item is off the roadmap and named in its last line,
+	// An ended roadmap item is off the roadmap and named in its last line,
 	// so the number `reopen` needs is always in reach; what was under it is
-	// under none; and a work item in a list the team hid is counted apart.
+	// under none; and a work item in a list the team hid is counted as put off.
 	f.roadmap(t, RoadmapOptions{}, "", "put", "2", "5")
-	f.workItem(t, WorkItemOptions{}, "", "close", "5")
+	f.workItem(t, WorkItemOptions{}, "", "close", "5", "done")
 	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Doing", "Done", "Parked")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "parked")
 	f.workItem(t, WorkItemOptions{}, "", "move", "3", "parked")
-	want = "1. 4 \"Sign-in works everywhere\" (Todo): 1 of 1 finished\n" +
-		"under no roadmap item: 1 open work item that is not finished (brigade work-item list shows the board), and 1 more in the lists the team hid (brigade work-item list --all shows them)\n" +
-		"closed, and off the roadmap: 5 \"Billing by seat\"; brigade work-item reopen <number> puts one back, and the work items under it with it\n"
+	want = "1. 4 \"Sign-in works everywhere\" (Todo): 1 done, 0 on the lists; nothing of it is left on the lists: has it ended? (brigade work-item close 4 done | dropped, or later 4)\n" +
+		"under no roadmap item: 1 on the lists (brigade work-item list shows the board), and 1 later (brigade work-item list --later shows them)\n" +
+		"ended, and off the roadmap: 5 \"Billing by seat\" (done); brigade work-item reopen <number> puts one back, and the work items under it with it\n"
 	if got := f.roadmap(t, RoadmapOptions{}, ""); got != want {
 		t.Fatalf("the roadmap with a closed roadmap item =\n%s\nwant\n%s", got, want)
 	}
@@ -115,7 +115,7 @@ func TestRoadmapLifecycle(t *testing.T) {
 		t.Fatalf("the closed listing =\n%s\nwant\n%s", got, want)
 	}
 	f.workItem(t, WorkItemOptions{}, "", "reopen", "5")
-	if got := f.roadmap(t, RoadmapOptions{}, ""); !strings.HasPrefix(got, "1. 5 \"Billing by seat\" (Doing): 0 of 1 finished\n") || strings.Contains(got, "closed, and off") {
+	if got := f.roadmap(t, RoadmapOptions{}, ""); !strings.HasPrefix(got, "1. 5 \"Billing by seat\" (Doing): 0 done, 1 on the lists\n") || strings.Contains(got, "ended, and off") {
 		t.Fatalf("after the reopen =\n%s", got)
 	}
 }
@@ -131,7 +131,7 @@ func TestWorkItemKnowsARoadmapItem(t *testing.T) {
 	f.roadmap(t, RoadmapOptions{}, "Sign-in works everywhere", "add")
 	f.roadmap(t, RoadmapOptions{}, "", "put", "1", "3")
 	f.roadmap(t, RoadmapOptions{}, "", "put", "2", "3")
-	f.workItem(t, WorkItemOptions{}, "", "close", "2")
+	f.workItem(t, WorkItemOptions{}, "", "close", "2", "done")
 
 	want := "LIST  NUMBER  TITLE                   ASSIGNED  TAGS\n" +
 		"Todo  1       Fix the login redirect  -         -\n" +
@@ -146,7 +146,7 @@ func TestWorkItemKnowsARoadmapItem(t *testing.T) {
 	got := f.workItem(t, WorkItemOptions{}, "", "show", "3")
 	for _, line := range []string{
 		"roadmap item 3: Sign-in works everywhere\n",
-		"roadmap: 1 of 2 work items under it finished\n  1 (Todo) Fix the login redirect\n  2 (Todo, closed) Add the reset mail\n",
+		"roadmap: of the work items under it, 1 done, 1 on the lists\n  1 (Todo) Fix the login redirect\n  2 (Todo, done) Add the reset mail\n",
 		": created in Todo as a roadmap item\n",
 	} {
 		if !strings.Contains(got, line) {
@@ -199,8 +199,8 @@ func TestWorkItemKnowsARoadmapItem(t *testing.T) {
 		t.Fatalf("roadmap --json has %d entries", len(entries))
 	}
 	e := entries[0].(map[string]any)
-	open := e["open"].([]any)
-	if e["place"] != float64(1) || e["number"] != float64(3) || e["total"] != float64(2) || e["finished"] != float64(1) ||
+	open := e["on_the_lists"].([]any)
+	if e["place"] != float64(1) || e["number"] != float64(3) || e["total"] != float64(2) || e["counts"].(map[string]any)["done"] != float64(1) ||
 		len(open) != 1 || open[0].(map[string]any)["number"] != float64(1) || open[0].(map[string]any)["roadmap"] != float64(3) {
 		t.Errorf("the entry = %v", e)
 	}
@@ -213,7 +213,7 @@ func TestRoadmapRefusals(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "Fix the login redirect", "add")
 	f.roadmap(t, RoadmapOptions{}, "Sign-in works everywhere", "add")
 	f.roadmap(t, RoadmapOptions{}, "Billing by seat", "add")
-	f.workItem(t, WorkItemOptions{}, "", "close", "3")
+	f.workItem(t, WorkItemOptions{}, "", "close", "3", "done")
 	before := len(readBoard(t, folder).Items)
 
 	for _, c := range []struct {

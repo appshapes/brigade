@@ -41,7 +41,7 @@
         "list": "doing",
         "list_name": "Doing",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:03Z",
         "updated_at": "2026-01-01T00:00:03Z",
         "comments": [],
@@ -51,7 +51,8 @@
             "what": "created in Doing"
           }
         ],
-        "finished": false
+        "stands": "lists",
+        "in_progress": true
       }
     ],
     "skipped": 0,

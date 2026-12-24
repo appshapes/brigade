@@ -97,12 +97,12 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	for i, want := range src.Items {
 		it := got.Items[i]
 		if it.ID != want.ID || it.Number != want.Number || it.Title != want.Title || it.Description != want.Description || it.List != want.List ||
-			it.Closed != want.Closed || !it.CreatedAt.Equal(want.CreatedAt) || len(it.Comments) != len(want.Comments) || len(it.History) != len(want.History) {
+			it.State != want.State || !it.CreatedAt.Equal(want.CreatedAt) || len(it.Comments) != len(want.Comments) || len(it.History) != len(want.History) {
 			t.Errorf("work item %d as carried = %+v, want %+v", want.Number, it, want)
 		}
 	}
 	closed := got.ByNumber(274)[0]
-	if !closed.Closed || closed.List != "done" || len(closed.Comments) != 1 || closed.Comments[0].Text != "Landed on master." || closed.CreatedBy != alice.Member || len(closed.History) != 3 {
+	if closed.State != workitem.StateEnded || closed.List != "done" || len(closed.Comments) != 1 || closed.Comments[0].Text != "Landed on master." || closed.CreatedBy != alice.Member || len(closed.History) != 3 {
 		t.Errorf("work item 274 as carried = %+v", closed)
 	}
 	if len(got.Lists) != 4 || !got.Lists[0].Hidden || got.Lists[1].Name != "Wanting" {

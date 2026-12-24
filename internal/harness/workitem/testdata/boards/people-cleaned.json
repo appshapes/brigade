@@ -54,7 +54,7 @@
         "list_name": "Todo",
         "assignee": "l31",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:05Z",
         "created_by": "nameless",
         "created_by_id": "00000000000000c3",
@@ -81,7 +81,7 @@
             "what": "commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

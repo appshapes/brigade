@@ -30,15 +30,21 @@ type WorkItemOptions struct {
 	// roster label, this session's own member, nobody — for `add` (the
 	// new item's), `assign` (the item's) and `list` (only the items
 	// assigned so).
-	To     string
+	To string
+	// Each is every --to in the order given: `waits` takes several, and no
+	// other verb does. With none, To is the one.
+	Each   []string
 	Mine   bool
 	Nobody bool
 	// Tag is a new work item's tags, separated by commas, or the one tag
 	// a listing shows.
 	Tag string
-	// Closed makes a listing show the closed work items instead of the
-	// open ones.
-	Closed bool
+	// Closed makes a listing show the work items that ended instead of the
+	// open ones, Later those put off, and Waiting those that wait.
+	Closed, Later, Waiting bool
+	// Comment makes `close` and `later` take a comment on stdin, written in
+	// the same change.
+	Comment bool
 	// All makes a listing show the work items of every list, the hidden
 	// ones too (work item 269).
 	All bool
@@ -74,6 +80,16 @@ type workItemResult struct {
 	// history; Item the one work item every other verb acted on, whole.
 	Items []workItemRow  `json:"items,omitzero"`
 	Item  *workitem.Item `json:"item,omitzero"`
+	// WaitsOn is what the work item waits on now, and WaitedOnBy the open
+	// ones that wait on it, of `show`.
+	WaitsOn    []workItemWait `json:"waits_on,omitzero"`
+	WaitedOnBy []workItemRow  `json:"waited_on_by,omitzero"`
+	// LaterItems is how many work items a listing left out because they are
+	// put off, of those its filters take.
+	LaterItems int `json:"later_items,omitzero"`
+	// Stands is how the item stands after the verb: what every listing goes
+	// by.
+	Stands string `json:"stands,omitzero"`
 	// RoadmapItems is how many roadmap items a listing left out: they are
 	// work items of another kind, and `brigade roadmap` shows them (work
 	// item 404). Under is the roadmap item the work item `show` printed is
@@ -159,14 +175,19 @@ type workItemRow struct {
 	Title  string `json:"title"`
 	// List is the key of the item's list and ListName its name now, ""
 	// for a list the board no longer has.
-	List      string    `json:"list"`
-	ListName  string    `json:"list_name,omitzero"`
-	Assignee  string    `json:"assignee,omitzero"`
-	Tags      []string  `json:"tags"`
-	Closed    bool      `json:"closed"`
-	Comments  int       `json:"comments"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	List     string   `json:"list"`
+	ListName string   `json:"list_name,omitzero"`
+	Assignee string   `json:"assignee,omitzero"`
+	Tags     []string `json:"tags"`
+	// State is what was said of it last, and Stands how it stands: lists,
+	// later, done, dropped, or ended for one that ended and nobody said how.
+	State  string `json:"state"`
+	Stands string `json:"stands"`
+	// WaitsOn is what it waits on now.
+	WaitsOn   []workItemWait `json:"waits_on,omitzero"`
+	Comments  int            `json:"comments"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
 	// Roadmap is the number of the roadmap item the work item is under,
 	// absent for one under none (work item 404).
 	Roadmap int `json:"roadmap,omitzero"`
@@ -174,10 +195,10 @@ type workItemRow struct {
 
 // workItemRowOf is the row of one work item; roadmap is the number of the
 // roadmap item it is under, 0 for none.
-func workItemRowOf(it *workitem.Item, roadmap int) workItemRow {
+func workItemRowOf(board *workitem.Board, it *workitem.Item, roadmap int) workItemRow {
 	return workItemRow{
 		ID: it.ID, Number: it.Number, Title: it.Title, List: it.List, ListName: it.ListName, Assignee: it.Assignee, Tags: it.Tags,
-		Closed: it.Closed, Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
+		State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
 	}
 }
 
@@ -204,11 +225,12 @@ const (
 const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
-	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all], show <number> [--description | --earlier <n>], " +
+	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n>], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
-		"close <number>, reopen <number>, lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
+		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
+		"waits <number> <number>… [--to <label>]… | none (what it waits on; with --to, what for on stdin, one line for each), lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -284,6 +306,13 @@ type workItemAsk struct {
 	// out is page's --out, absolute; noOpen its --no-open.
 	out    string
 	noOpen bool
+	// state is what close, later and reopen say; on and from what waits
+	// names: work items, and members with what is waited for from each.
+	state string
+	on    []int
+	from  []workitem.Wait
+	// later and waiting are the listing's --later and --waiting.
+	later, waiting bool
 	// noDescription is edit's --no-description; alone show's --description
 	// (or its --earlier, which asks for the same form) and earlier its
 	// --earlier.
@@ -590,7 +619,13 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if it.IsRoadmap() {
 			res.Carries = []workItemRow{}
 			for _, w := range board.Under(it.ID) {
-				res.Carries = append(res.Carries, workItemRowOf(w, it.Number))
+				res.Carries = append(res.Carries, workItemRowOf(board, w, it.Number))
+			}
+		}
+		res.Stands, res.WaitsOn = board.Stands(it), workItemWaitsOf(board, it)
+		for _, w := range board.Items {
+			if slices.ContainsFunc(board.Waits(w), func(on workitem.Wait) bool { return on.Item == it.ID }) {
+				res.WaitedOnBy = append(res.WaitedOnBy, workItemRowOf(board, w, 0))
 			}
 		}
 		return showWorkItem(it, board), nil
@@ -632,7 +667,16 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if list.Key != it.List {
 			set = &workitem.Fields{List: &list.Key}
 		}
-		done = "moved: " + name + " to " + workItemText(list.Name)
+		taken := ""
+		if it.State == workitem.StateLater {
+			// Whoever moves what was put off takes it up.
+			if set == nil {
+				set = &workitem.Fields{}
+			}
+			set.State = ptrTo(workitem.StateOpen)
+			taken = workItemTakenUp
+		}
+		done = "moved: " + name + " to " + workItemText(list.Name) + taken
 		same = "unchanged: " + name + " is already in " + workItemText(list.Name)
 	case workItemPlace:
 		place, err := workItemPlaceAsked(ask, board, it)
@@ -674,32 +718,88 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	case workItemComment:
 		comment = ask.comment
 		done = "commented: " + name
-	case workItemClose, workItemReopen:
-		closed := ask.verb == workItemClose
-		if closed != it.Closed {
-			set = &workitem.Fields{Closed: &closed}
+	case workItemClose, workItemLater, workItemReopen:
+		set, done, same = workItemEndAsked(ask, it, name)
+		if comment = ask.comment; comment != "" && set == nil {
+			word := ask.state
+			if word == workitem.StateLater {
+				word = "put off"
+			}
+			done = "commented: " + name + ", which is already " + word
 		}
-		if closed {
-			done, same = "closed: "+name, "unchanged: "+name+" is already closed"
-		} else {
-			done, same = "reopened: "+name+" in "+workItemText(it.ListShown()), "unchanged: "+name+" is already open"
+	case workItemWaits:
+		waits, err := workItemWaitsAsked(ask, board, it)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Equal(waits, it.WaitsOn) {
+			set = &workitem.Fields{WaitsOn: &waits}
+		}
+		was := *it
+		it.WaitsOn = waits
+		words := workItemWaitWords(workItemWaitsOf(board, it))
+		if words == "" {
+			words = "waits on nothing"
+		}
+		var gone, over []string
+		for _, w := range was.WaitsOn {
+			if !slices.Contains(waits, w) {
+				gone = append(gone, workItemWaitName(board, w))
+			}
+		}
+		for _, w := range waits {
+			if on := board.ByID(w.Item); on != nil && board.Stands(on) == workitem.StateDone {
+				over = append(over, itoa(on.Number))
+			}
+		}
+		*it = was
+		done, same = "waits: "+name+" "+words, "unchanged: "+name+" "+words
+		if len(gone) > 0 {
+			more = append(more, "no longer waited on: "+strings.Join(gone, ", "))
+		}
+		if len(over) > 0 {
+			more = append(more, "done already, so that wait is over: "+strings.Join(over, ", "))
+		}
+		if it.Ended() && len(waits) > 0 {
+			more = append(more, itoa(it.Number)+" is "+workItemEndedWord(it)+": what ended waits on nothing until it is reopened")
 		}
 	}
 	if set == nil && comment == "" {
-		res.Item = it
+		res.Item, res.Stands = it, board.Stands(it)
 		return append([]string{same}, more...), nil
 	}
 	if err := store.Change(it, set, comment, who); err != nil {
 		return nil, workItemWriteError(err)
 	}
 	res.Changed, res.Shorter = true, shorter
+	was, stood := it, board.Stands(it)
 	// The item as the folder holds it now — this change and any that
 	// arrived while the command ran — read alone, not with the board.
 	if after, err := board.ReadItem(store.Folder, it.ID); err == nil && after != nil {
 		it = after
+		board.Has(it)
 	}
-	res.Item = it
-	return append([]string{done}, more...), nil
+	res.Item, res.Stands = it, board.Stands(it)
+	if res.Stands == workitem.StateLater {
+		done = strings.TrimSuffix(done, workItemTakenUp)
+	}
+	return append(append([]string{done}, more...), workItemAfter(board, was, it, stood)...), nil
+}
+
+// workItemTakenUp ends the line of a move that took up what was put off.
+const workItemTakenUp = ", and no longer put off"
+
+func ptrTo[T any](v T) *T { return &v }
+
+// workItemWaitName is one thing a work item waited on.
+func workItemWaitName(board *workitem.Board, w workitem.Wait) string {
+	if w.Member != "" {
+		return labelLine(w.Member)
+	}
+	if on := board.ByID(w.Item); on != nil {
+		return itoa(on.Number)
+	}
+	return "a work item this machine does not have"
 }
 
 // workItemPlaceAsked is the place `place` asks for, in the list the work
@@ -871,7 +971,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	// withheld[i] how many of its work items the filters match.
 	leftOut := make([]bool, len(board.Lists)+1)
 	for i, l := range board.Lists {
-		leftOut[i] = l.Hidden && !ask.all && !ask.closed && only == ""
+		leftOut[i] = l.Hidden && !ask.all && !ask.closed && !ask.later && !ask.waiting && only == ""
 	}
 	withheld := make([]int, len(board.Lists))
 	filtered := ask.nobody || ask.to != "" || ask.tag != ""
@@ -885,7 +985,8 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	counts := make([]int, len(board.Lists))
 	elsewhere := map[string]int{}
 	for _, it := range board.Items {
-		if it.Closed != ask.closed {
+		stands := board.Stands(it)
+		if it.Ended() != ask.closed || ask.later && stands != workitem.StateLater || ask.waiting && len(board.Waits(it)) == 0 {
 			continue
 		}
 		// passes is whether the listing's own filters take the item.
@@ -903,6 +1004,14 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 			continue
 		}
 		at := rank(it.List)
+		// What is put off is no part of the board's lists. A hidden list says
+		// for itself what it holds.
+		if stands == workitem.StateLater && !ask.later && !ask.all && !ask.waiting && (at == len(board.Lists) || !board.Lists[at].Hidden) {
+			if passes {
+				res.LaterItems++
+			}
+			continue
+		}
 		if at < len(counts) {
 			counts[at]++
 		} else {
@@ -918,13 +1027,18 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	}
 	slices.SortFunc(shown, workItemOrder(rank))
 	res.Lists, res.Items = board.Lists, make([]workItemRow, 0, len(shown))
-	rows := [][]string{{"LIST", "NUMBER", "TITLE", "ASSIGNED", "TAGS"}}
+	head := []string{"LIST", "NUMBER", "TITLE", "ASSIGNED", "TAGS"}
+	if ask.closed {
+		head = slices.Insert(head, 2, "ENDED")
+	}
+	rows := [][]string{head}
+	waits := map[int]string{}
 	for _, it := range shown {
 		under := 0
-		if r := board.RoadmapOf(it); r != nil && !r.Closed {
+		if r := board.RoadmapOf(it); r != nil && !r.Ended() {
 			under = r.Number
 		}
-		res.Items = append(res.Items, workItemRowOf(it, under))
+		res.Items = append(res.Items, workItemRowOf(board, it, under))
 		assigned, tags := "-", "-"
 		if it.Assignee != "" {
 			assigned = labelLine(it.Assignee)
@@ -933,11 +1047,32 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 			tags = workItemNames(it.Tags)
 		}
 		// A list's name; its key for a list the board no longer has.
-		rows = append(rows, []string{workItemText(it.ListShown()), itoa(it.Number), protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell), assigned, tags})
+		row := []string{workItemText(it.ListShown()), itoa(it.Number), protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell), assigned, tags}
+		if ask.closed {
+			how := board.Stands(it)
+			if how == workitem.StateEnded {
+				how = "not said how"
+			}
+			row = slices.Insert(row, 2, how)
+		}
+		rows = append(rows, row)
+		words := workItemWaitWords(workItemWaitsOf(board, it))
+		if off := workItemStandsWords(board, it); ask.all && !ask.later && board.Stands(it) == workitem.StateLater {
+			// The one listing where what is put off stands among the rest.
+			words = strings.TrimSuffix(off+"; "+words, "; ")
+		}
+		if words != "" {
+			waits[len(rows)-1] = words
+		}
 	}
 	kind := "open"
-	if ask.closed {
+	switch {
+	case ask.closed:
 		kind = "closed"
+	case ask.later:
+		kind = "later"
+	case ask.waiting:
+		kind = "waiting"
 	}
 	// The lists this listing counted in, and the hidden ones it left out:
 	// each with its work items of this kind and, under a filter, how many
@@ -969,8 +1104,11 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		}
 		out = append(out, none)
 	} else {
-		for _, row := range padTable(rows) {
+		for i, row := range padTable(rows) {
 			out = append(out, tableRow(row))
+			if waits[i] != "" {
+				out = append(out, "  ↳ "+waits[i])
+			}
 		}
 	}
 	line := kind + " by list: " + strings.Join(tally, ", ")
@@ -991,6 +1129,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	}
 	if len(hidden) > 0 {
 		line += "; not shown: " + strings.Join(hidden, ", ") + "; --all shows them"
+	}
+	if res.LaterItems > 0 {
+		line += "; later: " + itoa(res.LaterItems) + " (--later shows them)"
 	}
 	switch {
 	case res.RoadmapItems > 0 && ask.closed:
@@ -1030,10 +1171,22 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	if it.ListName != "" {
 		state = workItemText(it.ListName) + " (" + it.List + ")"
 	}
-	if it.Closed {
-		state += ", closed"
+	if words := workItemStandsWords(board, it); words != "" {
+		state += ", " + words
 	}
 	out = append(out, "list: "+state)
+	if words := workItemWaitWords(workItemWaitsOf(board, it)); words != "" {
+		out = append(out, "waits: "+words)
+	}
+	var waiters []string
+	for _, w := range board.Items {
+		if slices.ContainsFunc(board.Waits(w), func(on workitem.Wait) bool { return on.Item == it.ID }) {
+			waiters = append(waiters, itoa(w.Number))
+		}
+	}
+	if len(waiters) > 0 {
+		out = append(out, "waited on by: "+strings.Join(waiters, ", "))
+	}
 	if it.Assignee != "" {
 		out = append(out, "assigned: "+labelLine(it.Assignee))
 	} else {
@@ -1044,28 +1197,22 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	}
 	if r := board.RoadmapOf(it); r != nil {
 		under := "roadmap: under " + itoa(r.Number) + " " + strconv.Quote(workItemText(r.Title))
-		if r.Closed {
-			under += " (closed)"
+		if words := workItemStandsWords(board, r); words != "" {
+			under += " (" + words + ")"
 		}
 		out = append(out, under)
 	}
 	if it.IsRoadmap() {
 		carries := board.Under(it.ID)
-		finished := 0
-		for _, w := range carries {
-			if board.Finished(w) {
-				finished++
-			}
-		}
 		line := "roadmap: no work items under it (brigade roadmap put <work item> " + itoa(it.Number) + " puts one)"
 		if len(carries) > 0 {
-			line = "roadmap: " + itoa(finished) + " of " + itoa(len(carries)) + " work items under it finished"
+			line = "roadmap: of the work items under it, " + workItemCountsOf(board, carries).words()
 		}
 		out = append(out, line)
 		for _, w := range carries {
 			state := workItemText(w.ListShown())
-			if w.Closed {
-				state += ", closed"
+			if words := workItemStandsWords(board, w); words != "" {
+				state += ", " + words
 			}
 			out = append(out, "  "+itoa(w.Number)+" ("+state+") "+protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell))
 		}
@@ -1324,7 +1471,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		return nil, usage(WorkItemUsage)
 	}
 	ask := &workItemAsk{
-		verb: inv.Args[0], closed: opts.Closed, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
+		verb: inv.Args[0], closed: opts.Closed, later: opts.Later, waiting: opts.Waiting, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
 		noDescription: opts.NoDescription, alone: opts.Description || opts.Earlier != nil,
 	}
 	if opts.Earlier != nil {
@@ -1340,7 +1487,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			on   bool
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
-			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
+			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
 		for _, g := range given {
@@ -1367,6 +1514,9 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			if on {
 				count++
 			}
+		}
+		if len(opts.Each) > 1 {
+			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "only waits takes more than one --to: name one member", Details: map[string]string{"field": "to", "reason": ReasonOneAssignee}}
 		}
 		if count > 1 {
 			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--to, --mine and --nobody name an assignee three ways: give one", Details: map[string]string{"field": "to", "reason": ReasonOneAssignee}}
@@ -1399,8 +1549,11 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item list takes flags only; " + WorkItemUsage)
 		}
-		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "closed", "all"), assignee(), list()); err != nil {
+		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "closed", "later", "waiting", "all"), assignee(), list()); err != nil {
 			return nil, err
+		}
+		if opts.Closed && opts.Later || opts.Closed && opts.Waiting || opts.Later && opts.Waiting {
+			return nil, usage("work-item list takes one of --closed, --later and --waiting; " + WorkItemUsage)
 		}
 		if strings.Contains(opts.Tag, ",") {
 			// No tag holds a comma (work item 570), so a --tag with one would
@@ -1421,8 +1574,36 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if ask.earlier < 0 {
 			return nil, usage("work-item show --earlier counts the changes of the description back from the one the work item has now, 1 or more; " + WorkItemUsage)
 		}
-	case workItemClose, workItemReopen:
+	case workItemReopen:
 		if err := cmp.Or(uses(), numbered(false)); err != nil {
+			return nil, err
+		}
+		ask.state = workitem.StateOpen
+	case workItemClose, workItemLater:
+		if err := cmp.Or(uses("comment"), numbered(ask.verb == workItemClose)); err != nil {
+			return nil, err
+		}
+		ask.state = workitem.StateLater
+		if ask.verb == workItemClose {
+			if err := ask.endWords(args); err != nil {
+				return nil, err
+			}
+		}
+		if opts.Comment {
+			var err error
+			if ask.comment, err = inv.readWorkItemComment(secret); err != nil {
+				return nil, err
+			}
+		}
+	case workItemWaits:
+		if err := cmp.Or(uses("to"), numbered(true)); err != nil {
+			return nil, err
+		}
+		members := opts.Each
+		if len(members) == 0 && opts.To != "" {
+			members = []string{opts.To}
+		}
+		if err := inv.readWaits(ask, args, members, secret); err != nil {
 			return nil, err
 		}
 	case workItemAdd:
@@ -1546,15 +1727,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if err := cmp.Or(uses(), numbered(false)); err != nil {
 			return nil, err
 		}
-		raw, err := inv.readWorkItemStdin("comment", "comment", workitem.MaxCommentChars)
-		if err != nil {
+		var err error
+		if ask.comment, err = inv.readWorkItemComment(secret); err != nil {
 			return nil, err
 		}
-		comment, reason := workitem.CleanBlock(raw, workitem.MaxCommentChars, secret)
-		if reason != "" {
-			return nil, textError("comment", reason, workitem.MaxCommentChars)
-		}
-		ask.comment = comment
 	case workItemLists:
 		if err := uses(); err != nil {
 			return nil, err
@@ -1653,6 +1829,19 @@ func (inv Invocation) readWorkItemText(secret string) (title, description string
 		return "", "", textError("description", reason, workitem.MaxDescriptionChars)
 	}
 	return title, description, nil
+}
+
+// readWorkItemComment reads a comment from stdin.
+func (inv Invocation) readWorkItemComment(secret string) (string, error) {
+	raw, err := inv.readWorkItemStdin("comment", "comment", workitem.MaxCommentChars)
+	if err != nil {
+		return "", err
+	}
+	comment, reason := workitem.CleanBlock(raw, workitem.MaxCommentChars, secret)
+	if reason != "" {
+		return "", textError("comment", reason, workitem.MaxCommentChars)
+	}
+	return comment, nil
 }
 
 // readWorkItemStdin reads a verb's text from stdin — a heredoc, never a

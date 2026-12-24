@@ -120,7 +120,7 @@ const (
 // labels and the session's name at their protocol caps come to under
 // 5 KB at 12 bytes a code point). The conversion below stops compiling
 // the day MaxChangeBytes falls under it.
-const changeFits = 12*(MaxTitleChars+MaxDescriptionChars+MaxCommentChars+MaxTags*MaxTagChars) + 16<<10
+const changeFits = 12*(MaxTitleChars+MaxDescriptionChars+MaxCommentChars+MaxTags*MaxTagChars+MaxWaits*(protocol.MaxHumanLabelChars+MaxWaitChars)) + 16<<10
 
 const _ = uint(MaxChangeBytes - changeFits)
 
@@ -194,9 +194,14 @@ type Fields struct {
 	// alone.
 	AssigneeID *string   `json:"assignee_id,omitzero"`
 	Tags       *[]string `json:"tags,omitzero"`
-	Closed     *bool     `json:"closed,omitzero"`
-	Kind       *string   `json:"kind,omitzero"`
-	Roadmap    *string   `json:"roadmap,omitzero"`
+	// State is how the item is said to stand and WaitsOn what it waits on
+	// (stands.go). Closed is what a change from before work item 609 says
+	// in place of State: read, and written by no command.
+	State   *string `json:"state,omitzero"`
+	WaitsOn *[]Wait `json:"waits_on,omitzero"`
+	Closed  *bool   `json:"closed,omitzero"`
+	Kind    *string `json:"kind,omitzero"`
+	Roadmap *string `json:"roadmap,omitzero"`
 	// Place is where in its list the work item was put by hand (place.go).
 	// A reader from before work item 592 does not know it and shows the
 	// list by number.
@@ -230,9 +235,12 @@ type Item struct {
 	AssigneeID    string   `json:"assignee_id,omitzero"`
 	AssigneeMayBe []string `json:"assignee_may_be,omitzero"`
 	Tags          []string `json:"tags"`
-	// Closed is true for an item that is finished with: off the board's
-	// lists until it is reopened.
-	Closed bool `json:"closed"`
+	// State is what was said of the item last: StateOpen, StateLater,
+	// StateDone, StateDropped or StateEnded. Board.Stands says how it
+	// stands. WaitsOn is what it waits on, as its last change wrote it:
+	// Board.Waits says which of it is not over.
+	State   string `json:"state"`
+	WaitsOn []Wait `json:"waits_on,omitzero"`
 	// Kind is KindRoadmap for a roadmap item, empty for a work item.
 	// Roadmap is the id of the roadmap item the work item is under, as its
 	// last change wrote it: Board.RoadmapOf says whether the board has it.
@@ -601,6 +609,13 @@ func (c *Change) sanitize() {
 		l = cleanNames(split, len(split), MaxTagChars)
 		s.Tags = &l
 	}
+	if s.State != nil && !settable(*s.State) {
+		s.State = nil
+	}
+	if s.WaitsOn != nil {
+		w := cleanWaits(*s.WaitsOn)
+		s.WaitsOn = &w
+	}
 	if s.Kind != nil && *s.Kind != "" && *s.Kind != KindRoadmap {
 		s.Kind = nil
 	}
@@ -677,7 +692,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		}
 		return key
 	}
-	it := &Item{ID: id, Tags: []string{}, Comments: []Comment{}, History: []Event{}, changes: len(changes)}
+	it := &Item{ID: id, State: StateOpen, Tags: []string{}, Comments: []Comment{}, History: []Event{}, changes: len(changes)}
 	it.CreatedAt = changes[0].At
 	it.CreatedBy, it.CreatedByID = b.writer(changes[0])
 	for i, c := range changes {
@@ -686,6 +701,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			it.UpdatedAt = c.At
 		}
 		by, byID := b.writer(c)
+		b.nameWaits(c)
 		what := it.apply(c.Set, shown, b.assignee(c))
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
@@ -756,6 +772,19 @@ func (b *Board) assignee(c *Change) *assignee {
 	return a
 }
 
+// nameWaits gives the members a change says its item waits on the names and
+// the ids they have now.
+func (b *Board) nameWaits(c *Change) {
+	if b.people == nil || c.Set == nil || c.Set.WaitsOn == nil {
+		return
+	}
+	for i := range *c.Set.WaitsOn {
+		if w := &(*c.Set.WaitsOn)[i]; w.Member != "" {
+			w.Member, w.MemberID, _ = b.people.who(w.Member, w.MemberID, c.At)
+		}
+	}
+}
+
 // apply sets on the item the fields s sets, and says what changed, each
 // in a few fixed words; a field set to the value it has says nothing.
 // shown is a list's name, or its key when the board has no such list, and
@@ -823,13 +852,17 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 		}
 		it.Tags = *s.Tags
 	}
-	if s.Closed != nil && *s.Closed != it.Closed {
-		if *s.Closed {
-			what = append(what, "closed")
+	if state := s.stateOf(it.State); state != it.State {
+		what = append(what, stateWords(it.State, state))
+		it.State = state
+	}
+	if s.WaitsOn != nil && !slices.Equal(*s.WaitsOn, it.WaitsOn) {
+		if len(*s.WaitsOn) == 0 {
+			what, *s.WaitsOn = append(what, "waits on nothing now"), nil
 		} else {
-			what = append(what, "reopened")
+			what = append(what, "waits on something else now")
 		}
-		it.Closed = *s.Closed
+		it.WaitsOn = *s.WaitsOn
 	}
 	if s.Kind != nil && *s.Kind != it.Kind {
 		if *s.Kind == KindRoadmap {

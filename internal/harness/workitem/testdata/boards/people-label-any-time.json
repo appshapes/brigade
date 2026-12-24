@@ -35,7 +35,7 @@
         "assignee": "Dana Reed",
         "assignee_id": "00000000000000a1",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "0000-01-01T00:00:00Z",
         "created_by": "Dana Reed",
         "created_by_id": "00000000000000a1",
@@ -49,7 +49,7 @@
             "what": "created in Todo; assigned to Dana Reed"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

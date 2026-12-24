@@ -77,7 +77,7 @@ Details: [Record notes and ask for decisions](notes-and-decisions.md).
    every repository of the team. `/brigade:work-items all` includes the lists the team hid from the listing, and
    `/brigade:work-items page` writes the board as one read-only page and opens it in your browser.
 2. `/brigade:work-item add <title>` adds one; `/brigade:work-item <number>` shows one, and `<number> move <list>`,
-   `assign me`, `comment <text>`, `close` change it. Each is one `brigade work-item` command.
+   `assign me`, `comment <text>`, `close done`, `later`, `waits <number>` change it. Each is one `brigade work-item` command.
 3. `/brigade:work-item-start <number>` has the session take a work item, do the work, clear its scratch, comment and move it on;
    `/brigade:work-item-start <number> <session>…` has it lead your other sessions named there, each with a part.
    `/brigade:work-item-next` says which one to take next, and why; it changes nothing.

@@ -15,6 +15,7 @@ use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
+use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
 
@@ -74,6 +75,17 @@ pub enum Act {
         id: String,
         text: String,
     },
+    /// How it is said to stand: open, put off, done or dropped.
+    State {
+        id: String,
+        is: State,
+    },
+    /// Everything it waits on, each as the board has it.
+    Waits {
+        id: String,
+        on: Vec<Wait>,
+    },
+    /// What the app sends for an end until it says how: nobody said it.
     Close {
         id: String,
     },
@@ -102,6 +114,27 @@ pub enum Act {
     UnhideList {
         list: String,
     },
+}
+
+/// What a person can say of how an item stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    Open,
+    Later,
+    Done,
+    Dropped,
+}
+
+impl State {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Open => OPEN,
+            Self::Later => LATER,
+            Self::Done => DONE,
+            Self::Dropped => DROPPED,
+        }
+    }
 }
 
 /// Where a work item goes in its list, as the app says it.
@@ -178,6 +211,10 @@ pub enum Reason {
     BoardFull,
     /// Nothing that it was to go beside is in the list any more, or it was to go back to where it never was.
     NeighboursGone,
+    /// It would wait on itself, directly or through others.
+    WaitsOnItself,
+    /// It would wait on somebody, and for what is not said.
+    WordsNeeded,
     /// So many work items were put at that spot that nothing more goes there.
     NoRoom,
 }
@@ -204,6 +241,8 @@ impl Reason {
             Self::BoardFull => "board_full",
             Self::NeighboursGone => "neighbours_gone",
             Self::NoRoom => "no_room",
+            Self::WaitsOnItself => "waits_on_itself",
+            Self::WordsNeeded => "words_needed",
         }
     }
 }
@@ -286,9 +325,57 @@ impl Board {
         match self.item(id) {
             None => no(Reason::NoSuchWorkItem, "roadmap"),
             Some(item) if !item.is_roadmap() => no(Reason::NotARoadmapItem, "roadmap"),
-            Some(item) if item.closed => no(Reason::RoadmapItemClosed, "roadmap"),
+            Some(item) if item.ended() => no(Reason::RoadmapItemClosed, "roadmap"),
             Some(item) => Ok(item),
         }
+    }
+
+    /// What an item is to wait on, each held against the board; what it waits on already stays as it is.
+    fn waits_of(&self, item: &Item, on: &[Wait]) -> Result<Vec<Wait>, Refusal> {
+        const FIELD: &str = "waits_on";
+        if on.len() > MAX_WAITS {
+            return no(Reason::TooMany, FIELD);
+        }
+        let mut waits: Vec<Wait> = Vec::with_capacity(on.len());
+        for wait in on {
+            let wait = if item.waits_on.contains(wait) && wait.item.is_empty() {
+                wait.clone()
+            } else if !wait.item.is_empty() {
+                let Some(other) = self.item(&wait.item) else {
+                    return no(Reason::NoSuchWorkItem, FIELD);
+                };
+                if self.waits_on_itself(item, other) {
+                    return no(Reason::WaitsOnItself, FIELD);
+                }
+                Wait {
+                    item: other.id.clone(),
+                    ..Wait::default()
+                }
+            } else {
+                let to = if wait.member_id.is_empty() {
+                    To::Label(wait.member.clone())
+                } else {
+                    To::PersonId(wait.member_id.clone())
+                };
+                let (member, id) = self.assignee(&to)?;
+                if line(&wait.r#for).is_empty() {
+                    return no(Reason::WordsNeeded, "for");
+                }
+                Wait {
+                    member,
+                    member_id: id.unwrap_or_default(),
+                    r#for: clean_line(&wait.r#for, MAX_WAIT).map_err(of("for"))?,
+                    ..Wait::default()
+                }
+            };
+            // What it waits on already stays as the board shows it.
+            let had = item.waits_on.iter().find(|had| had.same(&wait)).cloned();
+            let wait = had.unwrap_or(wait);
+            if !waits.contains(&wait) {
+                waits.push(wait);
+            }
+        }
+        Ok(waits)
     }
 
     /// The label and the id that a change gives an assignee: a label that is one person's names that person too.
@@ -383,6 +470,8 @@ impl Act {
             | Self::Assign { id, .. }
             | Self::Tag { id, .. }
             | Self::Comment { id, .. }
+            | Self::State { id, .. }
+            | Self::Waits { id, .. }
             | Self::Close { id }
             | Self::Reopen { id }
             | Self::Put { id, .. } => Some(id.clone()),
@@ -409,6 +498,8 @@ impl Act {
             | Self::Assign { .. }
             | Self::Tag { .. }
             | Self::Comment { .. }
+            | Self::State { .. }
+            | Self::Waits { .. }
             | Self::Close { .. }
             | Self::Reopen { .. }
             | Self::Put { .. } => self.change(board, who),
@@ -524,6 +615,10 @@ impl Act {
                     set.place = placed.map_err(Refused::Misplaced).map_err(of("place"))?;
                 }
                 set.list = (*key != item.list).then(|| key.clone());
+                // Whoever moves what was put off takes it up; who only gives it a place does not.
+                if item.state == LATER && (set.list.is_some() || place.is_none()) {
+                    set.state = Some(OPEN.to_owned());
+                }
                 item
             }
             Self::Assign { id, to } => {
@@ -557,10 +652,21 @@ impl Act {
                 comment = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
                 board.item_of(id)?
             }
+            Self::State { id, is } => {
+                let item = board.item_of(id)?;
+                set.state = (is.word() != item.state).then(|| is.word().to_owned());
+                item
+            }
+            Self::Waits { id, on } => {
+                let item = board.item_of(id)?;
+                let waits = board.waits_of(item, on)?;
+                set.waits_on = (waits != item.waits_on).then_some(waits);
+                item
+            }
             Self::Close { id } | Self::Reopen { id } => {
                 let item = board.item_of(id)?;
                 let closed = matches!(self, Self::Close { .. });
-                set.closed = (closed != item.closed).then_some(closed);
+                set.closed = (closed != item.ended()).then_some(closed);
                 item
             }
             Self::Put { id, roadmap } => {

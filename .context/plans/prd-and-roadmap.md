@@ -1,0 +1,408 @@
+# A PRD, a roadmap and releases on the Brigade Board (work items 609, 579 and 610)
+
+Written 2026-12-24 by the session `worker-brigade-fix-rjae`, under roadmap item 608. The owner took the shape on
+2026-12-24 ("Yes, this shape, in that order"; the question as put is a comment on work item 579). This file says how
+the shape is written in the board's folder, what every command does, and in which order it is built. After each step it
+says where the work stands. Nothing of it is built yet.
+
+## The shape
+
+- **A PRD says what the product is and must do, and which of it is true today. The roadmap is the order in which we make
+  the rest true.** What a product must do lasts; a delivery ends.
+- **Project**: a product of the team. Its page is its PRD: an opening text, what is out of scope, its requirements.
+- **Requirement**: one thing the product must do. It has a label (`R17`) and a mark; no list, assignee or board number.
+- **Mark**: `holds`, `in part` (what does, what does not), `does not hold`, `dropped`. A person says it, with the release
+  or the date it is true from.
+- **Roadmap item**: a delivery in one project and the board's one order. It ends, and names the requirements it serves,
+  or none.
+- **Work item**: as today, plus how it ended and what it waits on.
+- **Release**: a name on a project's line of releases, planned or published. A label on work, never a level.
+- **Decision**: a comment with the question, the options, the answer and who gave it.
+
+The order: **609** how work ended, and "waits on"; **579** project, requirement, mark and release together; **610** the
+decision's form. Nothing is released, no hosted server is touched and the team's own board is not rewritten before the
+owner says so.
+
+## What holds for all three steps
+
+1. **The board stays a folder of changes**, each a file written once, folded by sequence, time and name. Nothing here
+   rewrites or removes a file, the rewriting of our own board included: that adds changes.
+2. **A new kind of thing has a directory of its own**, beside `items/`, and is no work item of another kind. So a
+   requirement cannot appear as a card, and no listing has to remember to leave it out. The server's exchange takes
+   `projects/<id>/`, `requirements/<id>/` and `releases/<id>/` as it is (`takes_path` in `brigade-core`), and a Brigade
+   from before never opens them.
+3. **What can be read from the board is not written on it**: Now and Next, counts, doubt, "replaced by", and that a
+   release took its work off the board. What a person decided is written.
+4. **The rules are in Go and in Rust in one commit**, with test boards and test acts (`make board-cases`).
+5. **A reader refuses nothing.** The commands and the app's acts refuse; the reader passes over what makes no sense.
+
+## Step 1: how work ended, and what it waits on (work item 609)
+
+### In a change file
+
+Two new members of `set`, for a work item and for a roadmap item:
+
+- `"state"`: `"open"`, `"later"`, `"done"` or `"dropped"`. One field, so that no two of them can be true at once and two
+  machines that say different things end with the later one whole. It takes the place of `"closed"`, which is still read
+  and no longer written: `"closed": true` reads as `ended` (nobody said how), `"closed": false` as `open`, each in its
+  turn in the fold. When one change has both, `state` counts. **`"closed": true` counts only over `open` and `later`**: after
+  `done` or `dropped` it changes nothing, because a Brigade from before shows such an item as open, and somebody there may
+  close it.
+- `"waits_on"`: a list of at most 12, the whole list each time, as tags are. Each is `{"item": "<id>"}` or
+  `{"member": "<label>", "member_id": "<id>", "for": "<one line, 120 characters>"}`. Step 2 adds `{"release": "<id>"}`.
+  Empty for none. A reader drops an entry that names nothing usable, and a repeat.
+
+`--json` and the app's rows say `state` in place of `closed`.
+
+### How an item stands
+
+One rule, `Stands`, gives one word, and every listing and count uses it. The first that fits:
+
+| The item | Stands as |
+| --- | --- |
+| its state is `done` or `dropped` | done, dropped |
+| its state is `ended`, and it is in the list for finished work | done |
+| its state is `ended`, anywhere else | ended, not said how |
+| its state is `later` | later |
+| it is open in the list for finished work | done |
+| it is open in a list the team hid | later |
+| it is an open work item, not in progress, under an open roadmap item that stands as later | later |
+| anything else | on the lists |
+
+- **Being in Done counts as done**, closed or not, as today. So before anybody says anything, the 100 work items under
+  513 to 524 read 62 done, 35 ended and not said how, 1 later, 2 on the lists.
+- **A hidden list holds work set aside** (the words of `FinishedList` today), so what is open in one stands as later. The 24
+  in our Hibernating need no change. A team can put work off in either way.
+- **In progress** is the list keyed `doing` and each shown list between it and the one for finished work. On a board with
+  no such key it is each shown list between the first and that one.
+- **A roadmap item put off takes its open work items with it, but for those in progress**, by reading and not by writing,
+  and gives them back when it is taken up. So one work item of it can be taken up alone (`move 528 doing`), and work under
+  way is never out of sight. The command says how many go and names those that stay. `move`, `add` and `roadmap put` say that
+  the roadmap item is put off and name the command that takes it up.
+- **A count is words, never "finished"**: `2 done, 10 later, 0 on the lists`. Done and "on the lists" are always there,
+  the others when they are not zero. "Open" is no word of a count, because what is put off is open too.
+
+### Waiting
+
+- **An item waits while one entry of its list holds.** An entry for an item holds until that item stands as done. One for
+  a member holds until somebody takes it off.
+- **Put off**: the wait goes on and says so: `waits on 458, which was put off`.
+- **Dropped, or ended and not said how**: the wait does not end by itself. It reads `waited on 458, which was dropped: is
+  it still needed?`, and the item is not offered until somebody answers with `waits`. This is narrower than work item
+  609's text ("the wait ends by itself when that item ends"): what it needed will never come, and a person has to look.
+- **An item waits on itself**, directly or through others: the command refuses it. A reader that meets a circle, made on
+  two machines at once, shows each entry as it is and follows none, so it cannot run in a circle.
+
+### The commands
+
+| Command | What it does |
+| --- | --- |
+| `work-item later <n>` | puts it off. A verb of its own: what is put off is not closed, and "close 41 later" reads as a promise to close it. With `--comment` as below |
+| `work-item close <n> done\|dropped` | says how it ended. Without a word it is refused, `how_needed`, and names the two, and `later`. On an item that ended already it says how, or says it anew. With `--comment` it takes a comment on stdin, in the same change |
+| `work-item reopen <n>` | open again, from any of them. In the list for finished work it still stands as done: the line says so, and that `move` takes it out |
+| `work-item move <n> <list>` | as today; an item that was put off is taken up by it, in the same change, and the line says so. One that ended stays ended |
+| `work-item waits <n> <m>… [--to '<member>']` | waits on exactly these. With `--to`, stdin has one line that says what is waited for, and is required. `waits <n> none` ends it. It prints what the item no longer waits on |
+| `work-item list` | leaves out what is later and counts it: `later: 24 (--later shows them)`. A line under a work item says what it waits on |
+| `work-item list --later`, `--waiting`, `--closed` | those put off; those that wait; those that ended, with how |
+| `work-item show <n>` | the state, what it waits on and what waits on it; of a roadmap item, the count in words |
+| `roadmap` | the roadmap items in order, then those put off under `Later`, then how the ended ones ended |
+
+**Every line a command prints says how the item stands after the change**, by `Stands`: `reopen 528` under a roadmap item that
+is put off, or a move into a hidden list, writes `open` and the item still stands as later, so the line never says that it was
+taken up.
+
+`close` ends with the items that waited: `41 waited on 371 and waits on nothing now`, or, after `dropped`, `41 waited on
+371: ask whether it is still needed`. Closing a roadmap item as done or dropped names the open work under it, which then reads
+as under none, as today. Ending the last work item of a roadmap item, or putting it off, says `nothing under 523 is left on the
+lists: has it ended?`, and `roadmap` says the same beside it until somebody answers with `close`. New refusals: `how_needed`, `waits_on_itself`, `words_needed`, and `none_alone`
+for `none` beside anything else.
+
+The local page (`work-item page`) shows the counts in words, has the ones put off behind a switch as it has the closed
+ones, and says what a card waits on.
+
+### Skills
+
+- `work-item`: the verbs above, the user's words for each ("41 is finished with", "forget 41", "not now", "41 waits for
+  Dana's answer"). When the user's words do not say which of the three is meant, the session asks. It never picks one.
+- `work-item-next`: leaves out what is later and what waits, by the listing. **It goes on reading descriptions and comments
+  as well**: on the first day nothing has a `waits_on`, and there will always be somebody who only wrote it. An item that
+  says in words that it waits is left out as today, and named with the `waits` command that would say it. It names, apart,
+  each item whose wait asks for a person's look, and what waits on the user.
+- `work-item-start`: a session that is blocked says so with `waits`, beside its comment. An item that waits is not
+  started without a word to the user.
+- `work-items`: `later` and `waiting` as words after the command.
+- `make skills-generate` and `make muse-digest`; every description stays within 1,024 characters.
+
+### The app, and who builds it
+
+| Part | Who |
+| --- | --- |
+| `brigade-board`: the fold, `Stands`, the act `{"do": "state", "id", "is"}` and the act `{"do": "waits", "id", "on"}` | this lane |
+| `brigade-server/src/app/board.rs`: `state`, `stands` and `waits_on` on a row, sentences for the new refusals | this lane |
+| `server/app`: the three words where it closes something, counts in words on the roadmap, Home and an item, what is later left out of the board, "waits on" shown | the lane of the app's look (597, `worker-brigade-rjae`), which has `roadmap.tsx`, `home.tsx`, `item.tsx`, `board.tsx` and `bar.tsx` in hand |
+
+So that the lanes do not wait on each other, a row keeps `closed` and the acts `close` and `reopen` stay as they are until
+the app's part is on `master`; that change removes them. Until then the act `close` goes on writing `"closed": true`, which
+reads as ended and not said how: that is the truth of it. The commands write it no longer. One act for the four states is what lets the app undo a close exactly.
+Until then the app on `master` shows what is later as open. Nothing of it is in a release meanwhile: **the server is not
+released between the two.**
+
+### Our own board, at the owner's word
+
+The pass is a script of `work-item close` and `work-item later` commands, run once on a copy and read, then on the board. Of the 144 closed items
+that are in Done, 140 read as done and need nothing. It has 53 to say: the 49 closed ones that never reached Done, and four
+that did and were taken out again:
+
+| Word | Which | From |
+| --- | --- | --- |
+| later | 232, 279, 280, 283, 285, 322, 334, 343, 355, 364, 365, 366, 367, 406, 420, 453, 455, 457, 458, 466, 473, 478, 480, 494, 498, 499, 502, 505, 512, 527, 528, 529 | QA's reading of each one's note and of Cavalry's ADR 0187 |
+| later | 372, 373, 493, 495, 511 | closed the same day, under no roadmap item: each one's note calls it no must-do for the release, and none says that it is not wanted |
+| done | 325, 338 | QA's reading |
+| dropped | 500 | QA's reading |
+| done | 284 | its last comment: the fault was read as gone |
+| dropped | 333, 345, 351, 508 | a duplicate; superseded by 580, twice; ruled out |
+| dropped | 156 | split into 273 and 274, which carry it on |
+| dropped, with a comment each | 346, 347, 348, 349 | the owner's ruling of 2026-11-27: taken out before any release (537). A search of the last three comments of all 144 for such words found no other; 344 stays done, which was his answer |
+| done | 434, 435, 436 | the standing work items of the monthly jobs, which are no work |
+
+Cavalry's session has the last word on Cavalry's. Roadmap items 516, 517, 519 and 521 become later.
+
+**The waits we know** are written in the same pass, each read again on the day: 590 waits on 589; 598, 599, 600 and 601 on
+the owner's yes to the design (597). 371 waits on the owner's word to start the release. 577 says that it waits on a ruling
+that has been given since, on 2026-12-23: it gets no wait, and its last comment says that closing it
+is the owner's word, so he is asked which of the three it is.
+
+**The check** is QA's table (done / dropped / later / on the lists): 513 2/0/0/0, 514 2/0/0/0, 515 17/1/1/0, 516
+2/0/10/0, 517 0/0/2/0, 518 11/0/4/0, 519 0/0/2/0, 520 16/0/13/0, 521 1/0/1/0, 522 12/0/0/1, 523 1/0/0/0, 524 0/0/0/1:
+64, 1, 33 and 2 of 100. A script with these rules gave this table on the board of 2026-12-24, before any product code.
+
+### Test boards and tests
+
+A case for each row of `Stands`; `closed` and `state` in one change, and in two in both orders, `"closed": true` after each state; a hidden list, and a hidden list for finished work; an unknown state, and one
+that is no string; two states with one sequence; a roadmap item put off with work in progress under it, one of its work items moved to `doing`, one added, then taken up;
+a wait on an item that is done, put off, dropped, ended and unsaid, missing, or itself; a circle; a wait on a member with
+an id and without; 13 waits; a repeat. The random boards get all of it. An act for each new refusal, and for undoing each
+state. The cut of 2026-12-13 on a copy of our board, held against QA's table.
+
+### Beside the code
+
+- **ADR 0068**: "Say how a piece of work ended, and what it waits on". It supersedes ADR 0027 in part: its rule of what is
+  finished ("closed, or in the board's list for finished work").
+- `scripts/release-pin.sh`, `release-prep.sh` and `server-tag.sh` print `brigade work-item close <n>`: they print it with
+  `done`. So do `conventions.md`, `docs/developer/contribute/work-items.md` and the two release pages.
+- `docs/team-member/use/work-items.md` with its TL;DR, `docs/team-admin/configure/board.md`, `make docs-generate`, both
+  changelogs with "Who must act", the execution-log row.
+- Cavalry, muster, telder and tally name the board's commands in their own files: their sessions are told when it ships.
+
+## Step 2: project, requirement, mark and release (work item 579)
+
+### In change files
+
+| Directory | Member | Fields |
+| --- | --- | --- |
+| `projects/<id>/` | `"project"` | `name` (48 characters, one word people cite), `text` (65,536), `out_of_scope` (16,384) |
+| `requirements/<id>/` | `"requirement"` | `project`, `label` (32), `title` (200: the demand), `text` (16,384), `heading` (200), `place` (a point, as ADR 0064's), `replaces` (a requirement's id) |
+| `requirements/<id>/` | `"mark"` | `is`, `does`, `does_not`, `since`, `confirmed`, `considered`, `corrects` (below) |
+| `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (a time, or empty), `carries` (items' ids, 5,000), `dropped` |
+| `items/<id>/` | in `"set"` | `project` (an id, or empty), `serves` and `breaks` (requirements' ids, 24), `releases` (ids, 8) |
+
+A change of a requirement or a project can carry a `comment`, as an item's can. A roadmap item has no `list` any more: it
+leaves the lists.
+
+- **A project's name** is one of a kind, letter case aside. Two machines that take one name at once: a command that uses
+  it says which two there are and asks for a rename.
+- **A label** is given by the board, `R` and the next number of the project, or kept from a document. Two that took one
+  at once: the one made first keeps it, as with an item's number, and the other is given the next, in its history.
+- **An item is in one project or in none.** A work item that says none itself is in its roadmap item's.
+- **A tag stays a tag.** The project takes over what the project tag was used for.
+
+### Marks
+
+- **A mark is a change of its own**, so all of them are kept, with who said each.
+- **`since`** is `{"releases": ["<id>"]}`, `{"date": "2026-12-13"}` or `{"before": true}`, which reads "since before this
+  was kept". A project with no release says a date.
+- **`confirmed`** is true when it was so at the moment of writing: a date that has come, "before", or releases that are all
+  published. A mark said for a release that is not out is not confirmed, and **that release coming out does not confirm
+  it**: somebody says it again, which `release confirm` does. No clock of another machine decides it.
+- **What the page says today** is the last confirmed mark, ordered by the moment it is true from, then by sequence. That
+  moment is when the last of its releases was published; for a date, the end of that day, or the moment of writing when it
+  was written on that very day; for "before", the earliest there is. So a later correction of an old release does not undo
+  what a newer one made true, and two lines are ordered by when they came out.
+- **What it says is coming**: for each release that has an unconfirmed mark, the last one said, unless a later one names
+  the same release. Read as "said for 0.62.0", and once that is out "said for 0.62.0, not confirmed".
+- **A mark that was wrong is taken back** by one that `corrects` it, by its eight characters: the wrong one counts for nothing
+  from then on, neither for today nor for "no longer", and stays in the history as corrected. `requirement mark --correct`.
+- `does not hold` reads "not yet" when no confirmed mark before it held, and "no longer, since …" when one did. A
+  requirement nobody marked reads "nobody has said".
+
+### Doubt
+
+A mark in doubt still reads as it was said, and beside it "in doubt since <when>, after <what>". It is read from causes.
+Each is one change, named by its thing's id and the eight random characters of the change's file name:
+
+1. the requirement's own demand was edited after its mark, and nobody said that it was wording;
+2. a roadmap item, or a work item by itself, that serves it ended, was put off, or was opened again after it had ended;
+3. a work item under such a roadmap item was dropped or put off, or was opened again after it was done;
+4. an item of 2 or 3 left a release, or went to another: the slip itself;
+5. an open work item says that it breaks the requirement (`breaks`), until that one stands as done;
+6. a release that carries work for it was published, or one that a mark of it names was dropped.
+
+`considered` is the list of causes that a mark had before it. **A cause that no mark or answer has considered is a
+doubt.** So no clocks are compared, and a cause from an older machine or a file put there by hand shows as well. "No
+change" is an answer: a `mark` with `"is": "same"` and the causes it considered. It is kept and shown with who gave it.
+
+The commands ask at the act: `close`, `release publish`, `requirement edit` and a new `breaks` end with each requirement
+they put in doubt and the command that answers. In a session the skill asks the user; the app asks in the same dialog.
+
+### A demand that changes
+
+`requirement edit` of one that holds, or holds in part, takes `--wording` or `--demand`; with neither it
+is refused, `wording_or_demand`.
+`--demand` makes a new requirement with a label of its own that `replaces` the old one and does not hold yet. The page
+shows the old one with its mark and "R41 replaces it when that holds"; from the new one's first confirmed `holds` the old
+reads "replaced by R41". One that does not hold yet is edited as any text.
+
+### The text a change started from
+
+Each change of a title, a description, a project's texts or a requirement's says `over`: the eight characters of the
+change that text came from, empty for the first. When that is not the text standing there, both are kept: the later one is
+shown, the other beside it as "written at the same time by …", until a change is written over the one shown. A change
+from before has no `over` and never clashes. The app refuses such an act already (ADR 0066, point 6); this gives the commands
+and an offline folder the same answer.
+
+### Now, Next, Later
+
+- **Later**: as step 1 has it. **Now**: an open roadmap item with a work item in progress, and one with work under it of which
+  nothing is left on the lists and something is done, with its question ("has it ended?"): never "not begun". When nothing of it
+  was done and all was put off, it stands under Later, with the same question. **Next**: every other open one, in the
+  roadmap's order.
+- The order stays one for the whole board (ADR 0027), so it says which product comes first; a project's page shows its part.
+
+### Releases
+
+- **`release publish` says what the release carries.** It takes the items that name it and stand as done, and writes their
+  ids with the time (`carries`). For each that is unfinished it asks: the next release, or none; it refuses to publish while
+  one has no answer. Then it lists every mark said for the release, and asks for a yes to each or to all. **Whoever cuts the release may confirm; any session may set a mark when its user says so.** The page shows who did
+  (ruled by the advisor on 2026-12-24, for the owner to overrule).
+- **An item in the list for finished work is off the board when each release it names is published and carries it**, by
+  reading. One that a published release does not carry stays, and reads "names 0.62.0, which came out without it": so work
+  that reaches Done later is never shown as delivered in a version that never had it. This replaces the hand pass of ADR 0046. Work that ships nothing is closed `done` when it lands.
+- An item that is put off or dropped leaves its releases that are not published, in the same change.
+
+### The commands
+
+- `brigade project`: the projects. `project show <name> [--since <date>]`: its page. `project add | edit | scope | comment |
+  import`.
+- `brigade requirement add <project>`, `show`, `edit`, `mark`, `same`, `place`, `comment`: a requirement is named
+  `<project> <label>`.
+- `brigade release <project>`: its lines. `release add | publish | confirm | drop`.
+- `work-item project | serves | breaks | release <n> …`; `add --project`; `roadmap --project`.
+- **`work-item show`** also prints what an agent has to satisfy: its roadmap item's text, each requirement served or broken
+  with its mark, and the project's "out of scope". The opening text is `project show`.
+- **`project show --since`** lists what changed: marks, new demands (never wording), roadmap items that ended, went to later
+  or left a release, releases published, and from step 3 the decision behind each.
+- **`project import <name>`** takes Markdown on stdin: the text before the first heading is the opening text, each heading
+  after it a requirement that nobody has marked, a label such as `R17` at its front kept. `--dry-run` prints what it would
+  make. It imports once, into a project with no requirements. A document edited afterwards goes its own way.
+- A requirement served by nothing is planned from itself: `roadmap add --serves '<project> <label>'`. Adding a roadmap item
+  offers "what does it serve", and none is an answer.
+
+### Skills, the app, our board
+
+- **Skills**: `work-item`, `work-items`, `work-item-next` and `work-item-start` learn the above. Whether a project's verbs
+  need a skill of their own is measured then: `work-item` has 1,024 characters for its description and is near them.
+- **The app**: a page for a project, and a roadmap page with Now, Next and Later. It is a work item of its own under 580,
+  after the owner's yes to the new look, with its lane named then. This lane gives it the rows, the acts and the refusals.
+- **Our board**: a script makes six projects and sets the project of the 322 work items that carry one project tag. By
+  hand: the 25 that carry none, and 593, 302 and 552, which carry several and get none. Roadmap items in Done become `done`.
+  513 to 524 lose "Cavalry 0.1.0, n of 12" from their titles. The requirements of Brigade and Cavalry are written with the
+  owner, who approves the words; nothing is taken from the two drawings without that.
+- **`internal/boardcarry`** copies a board to another team and knows today's directories only: it learns the three new ones,
+  and its comparison of the two boards with them, or a PRD would stay behind.
+- **ADR 0069**: "Keep a project's PRD on the board, apart from its roadmap". It supersedes 0027 in part (a roadmap item's list) and
+  0046 in part (who closes, and how).
+
+## Step 3: the decision (work item 610)
+
+- A change with a comment may carry `"decision"`: `question`, `options` (each a text, whether it was chosen, why not),
+  `answer`, `given_by` with its person's id, `links` (an ADR's address, never its text), on an item, a requirement or a
+  project. It shows as "given by X, written by session Y": the board vouches for neither.
+- **Without an answer it is open**, and whoever it names is waited on. The answer is a second change that names the first by
+  its eight characters, and it says who is next: a `waits_on`, or none.
+- `brigade decision --card <n>` writes the open one, and its `--close` the answer, so that one ask is one decision.
+- A mark, a new demand and a state may name the decision behind them.
+- **ADR 0070**: "Give a decision its form on the board". Whether it supersedes ADR 0002's step "The record" is settled there.
+
+## What a Brigade from before makes of it
+
+Run on 2026-12-24 with the released 0.65.0 on a throwaway board that had files of this form written by hand:
+
+- An item with `state` `done`, `dropped` or `later` and no `closed` **reads as open**, in its list, and is counted as not
+  finished. So 0.65.0's `work-item-next` could offer it as work. What was closed before the day keeps its `closed`.
+- `waits_on`, `project` and `serves` are ignored, and the item reads whole. The new directories are not opened.
+- **A roadmap item with no list is not on the board there** (`no_such_work_item`), and the next `add` gives its number out
+  again. The next command of a new Brigade mends that: the one created first keeps the number.
+- Not run: the app and the exchange with such files, a session from before 0.65.0, and `work-item-next` as a skill.
+
+Writing `closed` beside `state` would soften the first. I leave it out: two fields that say one thing can disagree, and
+everybody updates on one day.
+
+**What that day asks, of whom.** *The operator of a Brigade server*: update it first, with a copy of its data directory. *Every
+member*: update the plugin and start every session again; a machine that was off updates before its first session. *The team's
+administrator*: read `brigade sessions --all` until no row has an older VERSION, then say that the pass over the board may run.
+The pass runs last and once. Step 1's files alone show no wrong number, so steps 1 and 2 can ship on two days; one is
+better, and which it is is the owner's.
+
+## `docs/security.md`, for the owner
+
+The page is argued and its sentences are his. His yes of 2026-12-24 described the old shape and is not used. Section 19 has
+three places that would no longer be complete. In "A work item is a teammate's text", with each step:
+
+> A forged change can retitle, move, assign, close or renumber any work item, **say how it ended, that it is put off, or what it waits on,** put
+> it under another roadmap item, reorder the roadmap, or add a comment under any name.
+
+With step 2, a sentence after it: "**It can change what a project's page says the product must do and which of it holds, and call
+a release published.**" With step 3: "**It can record a decision in anybody's name.**"
+
+In the same paragraph the directories through which no symlink is followed, `items`, `lists` and `roadmap`, gain
+`projects`, `requirements` and `releases` with step 2. And "What a work item carries" gains, with step 1, "what it waits on, a
+teammate's label among it". Nothing the page argues changes: any member's machine can write anything on the team's board.
+
+## The twenty situations, and where each is answered
+
+| Situations | By |
+| --- | --- |
+| 1, 12: given up but reads as finished; a release that slips | `state`, `Stands`, `carries`, an item that leaves its release |
+| 2, 5, 6, 10: what the product does; what lasts; work that serves nothing; a bug a year on | requirements apart from work; `serves` none; `breaks` |
+| 3, 4, 11: a demand that changes; built and taken out; half a requirement | `--demand`; `confirmed`; `in part` |
+| 8, 16, 20: waits on another product; on a person; a leader with five minutes | `waits_on`; the project's page |
+| 9: an agent with no checkout | `work-item show` |
+| 13: two lines of releases | `line`, several `releases` |
+| 14, 15: what changed, and why | `project show --since`; step 3 |
+| 17: a team that wants none of it | no project, no requirement, no trace: tested by comparing outputs |
+| 18, 19: a document brought in; two people at one text | `import`, labels kept; `over` |
+| 7, and 9 in part: accepted as they are | a work item for two products is in none; a text that names a replaced ADR does not learn of it |
+
+## Where I departed, and what was ruled
+
+The advisor read the plan on 2026-12-24 and ruled 1 to 3 and 6 as they stand here; 5 it takes to the owner. Whether our hidden
+list Hibernating goes is asked of him with the pass.
+
+1. **A wait on something dropped asks a person** and does not end by itself, against the letter of 609.
+2. **A roadmap item put off takes its open work items with it by reading.** The other way is to put off each by hand.
+3. **`close` with no word is refused.** Every script and habit that closes today breaks once, on purpose. Putting off is a
+   verb of its own, `later`: the advisor's change.
+4. **"An answer to a decision asks who is next"** is in 609's text and comes with step 3, because a decision has no form
+   before it.
+5. **The sentences for `docs/security.md`**: the owner's.
+6. **The app's part of step 1** goes to the lane of 597, and the server is not released before it has landed.
+
+## Where the work stands
+
+- 2026-12-24: the plan is written. `qa-brigade-fix-rjae` ran its twenty and asked for five changes to step 1 and four to step
+  2; all nine are in it, and QA held step 1 against a copy of the board again: it stands. The build parked that morning (a
+  PRD as a level above the roadmap) is not used: with directories of their own no third kind of item is needed.
+- 2026-12-24: step 1 (609) is built in Go, in Rust and in the skills, ADR 0068. What a member is waited for has 120 characters
+  and not 200, because twelve waits of 200 do not fit beside a full description in one change. The pass, run on a copy of our
+  board through the built commands, gives the counts above. Open: the app's part, with the lane of 597; the pass over our own
+  board, on the owner's word and after every member has updated. Next: 579.

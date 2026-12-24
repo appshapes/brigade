@@ -111,8 +111,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		for _, it := range b.Items {
 			state := it.List
-			if it.Closed {
-				state += ", closed"
+			if it.State != workitem.StateOpen {
+				state += ", " + it.State
 			}
 			_, _ = fmt.Fprintf(stdout, "%d [%s] %s (%d comments, %d changes in its history)\n", it.Number, state, it.Title, len(it.Comments), len(it.History))
 		}

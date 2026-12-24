@@ -1,0 +1,201 @@
+{
+  "rule": "In one change the state counts and not what closed says; a state that is none of the four is left out.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Number 1\",\"list\":\"todo\",\"state\":\"done\",\"closed\":false}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Number 2\",\"list\":\"todo\",\"state\":\"open\",\"closed\":true}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Number 3\",\"list\":\"todo\",\"state\":\"ended\",\"closed\":true}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"Number 4\",\"list\":\"todo\",\"state\":\"ended\"}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000005\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":5,\"title\":\"Number 5\",\"list\":\"todo\",\"state\":\"Done\"}}"
+    },
+    {
+      "path": "items/0000000000000006/000000001-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000006\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":6,\"title\":\"Number 6\",\"list\":\"todo\",\"state\":\"\"}}"
+    },
+    {
+      "path": "items/0000000000000007/000000001-1767225607000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000007\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":7,\"title\":\"Number 7\",\"list\":\"todo\",\"state\":null}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Number 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Number 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:02Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Number 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "ended",
+        "created_at": "2026-01-01T00:00:03Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "ended"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "Number 4",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:04Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:04Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "Number 5",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000006",
+        "number": 6,
+        "title": "Number 6",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:06Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000007",
+        "number": 7,
+        "title": "Number 7",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:07Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:07Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 8,
+    "finished_list": "done"
+  }
+}

@@ -46,7 +46,7 @@
           "t9",
           "t10"
         ],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:01Z",
         "updated_at": "2026-01-01T00:00:02Z",
         "comments": [],
@@ -60,7 +60,7 @@
             "what": "tagged a, t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, t10"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

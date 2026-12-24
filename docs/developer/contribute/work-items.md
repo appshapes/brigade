@@ -53,7 +53,7 @@ answer is on it), and nothing on it is open. Then remove its scratch from `.igno
 to outlast it, write the landing comment (where the work landed, what changed, how each done criterion was checked,
 what of its scratch was kept, what is still open and whose it is) and move the work item to Done, without
 being asked. When something is still open, say what it is and leave the work item where it is; never report one
-as finished without having moved it. Done is not closed: `brigade work-item close <n>` takes a work item off the
+as finished without having moved it. Done is not closed: `brigade work-item close <n> done` takes a work item off the
 board's lists, and whoever cuts the release that carries the work does that, once it is published
 ([Close the Done work items](../release/cut-a-release.md#close-the-done-work-items)). Outside a release,
 closing is the owner's.

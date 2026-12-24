@@ -27,6 +27,8 @@
             "tags": [
               "web"
             ],
+            "state": "open",
+            "stands": "done",
             "closed": false,
             "roadmap": "00000000000000a1",
             "created_at": "2026-12-01T09:20:00Z",
@@ -40,6 +42,8 @@
             "list": "todo",
             "place": "500000000700000000000000b6",
             "tags": [],
+            "state": "open",
+            "stands": "lists",
             "closed": false,
             "roadmap": "00000000000000a1",
             "created_at": "2026-12-07T08:00:00Z",

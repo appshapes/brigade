@@ -71,4 +71,4 @@ git tag --annotate "$tag" --message "$tag_message" "$head"
 git push origin "$tag"
 echo "server-tag: pushed $tag; the server-release workflow publishes it"
 # ADR 0046: once it is published, the release closes the work items it carries. Printed, never run.
-echo "server-tag: by hand, once it is published: close the work items in Done tagged brigade whose work $tag carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"
+echo "server-tag: by hand, once it is published: close the work items in Done tagged brigade whose work $tag carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n> done"

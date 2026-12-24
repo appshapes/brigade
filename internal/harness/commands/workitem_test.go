@@ -107,8 +107,8 @@ func TestWorkItemLifecycle(t *testing.T) {
 			want: "edited: 1 \"Fix the login redirect loop\"; the description is shorter, 18 characters where it had 29: brigade work-item show 1 --earlier 1 prints the one it had\n",
 		},
 		{stdin: "Fix the login redirect loop\n\nSteps:\n1. Sign out\n", args: []string{"edit", "1"}, want: "unchanged: 1 \"Fix the login redirect loop\" already reads so\n"},
-		{args: []string{"close", "1"}, want: "closed: 1 \"Fix the login redirect loop\"\n"},
-		{args: []string{"close", "1"}, want: "unchanged: 1 \"Fix the login redirect loop\" is already closed\n"},
+		{args: []string{"close", "1", "done"}, want: "done: 1 \"Fix the login redirect loop\"\n"},
+		{args: []string{"close", "1", "done"}, want: "unchanged: 1 \"Fix the login redirect loop\" is already done\n"},
 	} {
 		if got := f.workItem(t, step.opts, step.stdin, step.args...); got != step.want {
 			t.Fatalf("work-item %v = %q\nwant %q", step.args, got, step.want)
@@ -119,8 +119,8 @@ func TestWorkItemLifecycle(t *testing.T) {
 		"open by list: Todo (0), Doing (1), Done (0)\n" {
 		t.Fatalf("list after the close = %q", got)
 	}
-	if got := f.workItem(t, WorkItemOptions{Closed: true}, "", "list"); got != "LIST   NUMBER  TITLE                        ASSIGNED           TAGS\n"+
-		"Doing  1       Fix the login redirect loop  alice@example.com  bug, web\n"+
+	if got := f.workItem(t, WorkItemOptions{Closed: true}, "", "list"); got != "LIST   NUMBER  ENDED  TITLE                        ASSIGNED           TAGS\n"+
+		"Doing  1       done   Fix the login redirect loop  alice@example.com  bug, web\n"+
 		"closed by list: Todo (0), Doing (1), Done (0)\n" {
 		t.Fatalf("list --closed = %q", got)
 	}
@@ -152,7 +152,7 @@ func TestWorkItemLifecycle(t *testing.T) {
 		"  " + by + ": moved to Doing\n" +
 		"  " + by + ": commented\n" +
 		"  " + by + ": retitled; description changed\n" +
-		"  " + by + ": closed\n" +
+		"  " + by + ": ended: done\n" +
 		"  " + by + ": reopened\n"
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); got != want {
 		t.Fatalf("show =\n%s\nwant\n%s", got, want)
@@ -389,7 +389,7 @@ func TestWorkItemJSON(t *testing.T) {
 	added := run(WorkItemOptions{Tag: "bug"}, "Fix the login redirect\n\nSteps.", "add")
 	item := added["item"].(map[string]any)
 	if added["changed"] != true || item["number"] != float64(1) || item["title"] != "Fix the login redirect" || item["description"] != "Steps." ||
-		item["list"] != "todo" || item["list_name"] != "Todo" || item["closed"] != false || item["created_by"] != "alice@example.com" || len(item["history"].([]any)) != 1 ||
+		item["list"] != "todo" || item["list_name"] != "Todo" || item["state"] != "open" || item["created_by"] != "alice@example.com" || len(item["history"].([]any)) != 1 ||
 		len(item["tags"].([]any)) != 1 {
 		t.Fatalf("add result %v", added)
 	}
@@ -854,7 +854,18 @@ func TestWorkItemRefusals(t *testing.T) {
 		{name: "unhide-list of a list the board has not", args: []string{"unhide-list", "Nowhere"}, code: protocol.CodeInvalidInput, reason: ReasonNoSuchList},
 		{name: "hide-list with a flag", opts: WorkItemOptions{All: true}, args: []string{"hide-list", "Todo"}, code: protocol.CodeUsage},
 		{name: "--all with a verb that lists nothing", opts: WorkItemOptions{All: true}, args: []string{"show", "1"}, code: protocol.CodeUsage},
-		{name: "a flag the verb does not take", opts: WorkItemOptions{List: "Todo"}, args: []string{"close", "1"}, code: protocol.CodeUsage},
+		{name: "a flag the verb does not take", opts: WorkItemOptions{List: "Todo"}, args: []string{"close", "1", "done"}, code: protocol.CodeUsage},
+		{name: "close with no word", args: []string{"close", "1"}, code: protocol.CodeInvalidInput, reason: ReasonHowNeeded},
+		{name: "close with a word that is none", args: []string{"close", "1", "later"}, code: protocol.CodeInvalidInput, reason: ReasonHowNeeded},
+		{name: "later with a word", args: []string{"later", "1", "please"}, code: protocol.CodeUsage},
+		{name: "waits with nothing named", args: []string{"waits", "1"}, code: protocol.CodeUsage},
+		{name: "waits on itself", args: []string{"waits", "1", "1"}, code: protocol.CodeInvalidInput, reason: ReasonWaitsOnItself},
+		{name: "waits on what the board has not", args: []string{"waits", "1", "9"}, code: protocol.CodeNotFound, reason: ReasonNoSuchWorkItem},
+		{name: "waits on none and something", args: []string{"waits", "1", "none", "2"}, code: protocol.CodeInvalidInput, reason: ReasonNoneAlone},
+		{name: "waits on a member and none", opts: WorkItemOptions{To: "bob@example.com"}, stdin: "a yes", args: []string{"waits", "1", "none"}, code: protocol.CodeInvalidInput, reason: ReasonNoneAlone},
+		{name: "waits on a member for nothing", opts: WorkItemOptions{To: "bob@example.com"}, args: []string{"waits", "1"}, code: protocol.CodeInvalidInput, reason: ReasonWordsNeeded},
+		{name: "waits on a member for a secret", opts: WorkItemOptions{To: "bob@example.com"}, stdin: "the key sbp_0123456789abcdef", args: []string{"waits", "1"}, code: protocol.CodeInvalidInput, reason: doing.ReasonSecretShaped},
+		{name: "waits on thirteen", args: append([]string{"waits", "1"}, strings.Fields("2 3 4 5 6 7 8 9 10 11 12 13 14")...), code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "show with no number", args: []string{"show"}, code: protocol.CodeUsage},
 		{name: "show with two", args: []string{"show", "1", "2"}, code: protocol.CodeUsage},
 		{name: "add with a word", stdin: "T", args: []string{"add", "T"}, code: protocol.CodeUsage},
@@ -890,7 +901,7 @@ func TestWorkItemRefusals(t *testing.T) {
 		{name: "--no-description with a description", opts: WorkItemOptions{NoDescription: true}, stdin: "T\n\nA description.", args: []string{"edit", "1"}, code: protocol.CodeUsage},
 		{name: "--no-description with a verb that edits nothing", opts: WorkItemOptions{NoDescription: true}, args: []string{"show", "1"}, code: protocol.CodeUsage},
 		{name: "--description with a verb that shows nothing", opts: WorkItemOptions{Description: true}, stdin: "T", args: []string{"edit", "1"}, code: protocol.CodeUsage},
-		{name: "--earlier with a verb that shows nothing", opts: WorkItemOptions{Earlier: new(1)}, args: []string{"close", "1"}, code: protocol.CodeUsage},
+		{name: "--earlier with a verb that shows nothing", opts: WorkItemOptions{Earlier: new(1)}, args: []string{"close", "1", "done"}, code: protocol.CodeUsage},
 		{name: "--earlier under zero", opts: WorkItemOptions{Earlier: new(-1)}, args: []string{"show", "1"}, code: protocol.CodeUsage},
 		{name: "--earlier of a work item that never had a description", opts: WorkItemOptions{Earlier: new(1)}, args: []string{"show", "1"}, code: protocol.CodeNotFound, reason: ReasonNoEarlierDescription},
 		{name: "rename-list with one word", args: []string{"rename-list", "Todo"}, code: protocol.CodeUsage},
@@ -1070,7 +1081,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	if got := f.workItem(t, WorkItemOptions{}, "", "lists"); got != "KEY          NAME         SHOWN\nhibernating  Hibernating  no\nwanting      Wanting      yes\ndone         Done         yes\n" {
 		t.Fatalf("lists = %q", got)
 	}
-	if b := readBoard(t, folder); len(b.Items) != 2 || b.ByNumber(1)[0].List != "hibernating" || b.ByNumber(1)[0].Closed {
+	if b := readBoard(t, folder); len(b.Items) != 2 || b.ByNumber(1)[0].List != "hibernating" || b.ByNumber(1)[0].State != workitem.StateOpen {
 		t.Fatalf("hiding a list touched its work item: %+v", b.ByNumber(1)[0])
 	}
 
@@ -1081,6 +1092,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	}
 	all := "LIST         NUMBER  TITLE   ASSIGNED           TAGS\n" +
 		"Hibernating  1       Parked  alice@example.com  later\n" +
+		"  ↳ put off, as its list is hidden\n" +
 		"Wanting      2       Wanted  -                  -\n" +
 		"open by list: Hibernating (1), Wanting (1), Done (0)\n"
 	if got := f.workItem(t, WorkItemOptions{All: true}, "", "list"); got != all {
@@ -1111,7 +1123,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); !strings.Contains(got, "Parked") || !strings.Contains(got, "Hibernating") {
 		t.Fatalf("show of a work item in a hidden list = %q", got)
 	}
-	if got := f.workItem(t, WorkItemOptions{}, "", "move", "2", "hibernating"); got != "moved: 2 \"Wanted\" to Hibernating\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "move", "2", "hibernating"); got != "moved: 2 \"Wanted\" to Hibernating\n2 stands as put off, as its list is hidden\n" {
 		t.Fatalf("move into a hidden list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "list"); got != "no open work items in the lists shown\nopen by list: Wanting (0), Done (0); not shown: Hibernating (2); --all shows them\n" {
@@ -1128,11 +1140,11 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	if got := f.workItem(t, WorkItemOptions{List: "Hibernating"}, "Put away", "add"); got != "added: 4 \"Put away\" in Hibernating (a hidden list: brigade work-item list leaves it out, --all shows it)\n" {
 		t.Fatalf("add into a hidden list = %q", got)
 	}
-	f.workItem(t, WorkItemOptions{}, "", "close", "4")
-	f.workItem(t, WorkItemOptions{}, "", "close", "3")
-	if got := f.workItem(t, WorkItemOptions{Closed: true}, "", "list"); got != "LIST         NUMBER  TITLE                  ASSIGNED  TAGS\n"+
-		"Hibernating  4       Put away               -         -\n"+
-		"Wanting      3       Not born out of sight  -         -\n"+
+	f.workItem(t, WorkItemOptions{}, "", "close", "4", "done")
+	f.workItem(t, WorkItemOptions{}, "", "close", "3", "done")
+	if got := f.workItem(t, WorkItemOptions{Closed: true}, "", "list"); got != "LIST         NUMBER  ENDED  TITLE                  ASSIGNED  TAGS\n"+
+		"Hibernating  4       done   Put away               -         -\n"+
+		"Wanting      3       done   Not born out of sight  -         -\n"+
 		"closed by list: Hibernating (1), Wanting (1), Done (0)\n" {
 		t.Fatalf("list --closed = %q", got)
 	}

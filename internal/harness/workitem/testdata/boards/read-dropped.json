@@ -51,7 +51,7 @@
         "title": "Plain title",
         "list": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "tags": [],
-        "closed": true,
+        "state": "ended",
         "created_at": "2026-01-01T00:00:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-01-01T00:00:05Z",
@@ -72,7 +72,7 @@
             "what": "renumbered from 3 to 999999999; moved to aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
         ],
-        "finished": true
+        "stands": "ended"
       }
     ],
     "skipped": 0,

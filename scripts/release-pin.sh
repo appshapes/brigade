@@ -168,4 +168,4 @@ fi
 say "3. pushed: the Claude Code, Codex CLI and Grok Build packages are at v$v. A Claude Code member gets it at their next update (Claude Code's own, after a session's first message, or /brigade:update); a Codex CLI member at a start of Codex, with one review of Brigade's hooks; a Grok Build member at their next update"
 # The release is out: close the work items it carries (ADR 0046). The step is printed, never run: which release
 # carries a work item is read from its landing comment.
-say "4. by hand now: close the work items in Done tagged brigade whose work v$v carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n>"
+say "4. by hand now: close the work items in Done tagged brigade whose work v$v carries, or that ship nothing (docs/developer/release/cut-a-release.md#close-the-done-work-items): brigade work-item list --list done --tag brigade; brigade roadmap; brigade work-item close <n> done"

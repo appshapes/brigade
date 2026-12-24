@@ -20,8 +20,8 @@ harnesses name them their own way ([the skills, by harness](../../agent/in-a-tea
 
 | Command | What it does |
 | --- | --- |
-| `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page and opens it in your browser ([See the board in a browser](#see-the-board-in-a-browser)) |
-| `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `place top`, `comment <text>`, `tag <tags>`, `edit`, `close`, `reopen`, add one or change it |
+| `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `later`, `waiting`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page and opens it in your browser ([See the board in a browser](#see-the-board-in-a-browser)) |
+| `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `place top`, `comment <text>`, `tag <tags>`, `edit`, `close done`, `close dropped`, `later`, `waits <number>`, `reopen`, add one or change it |
 | `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, removes the scratch files it made for it, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
 | `/brigade:work-item-next` | says which work item to take next and why, read from the board and the team's roster: your own unfinished one in the list for work in progress first, then the unassigned ones; one another session holds is shown as taken; `tag <tag>` narrows it and a count lists that many; it changes nothing and ends with the command that starts the top one |
 
@@ -72,7 +72,8 @@ Name other sessions of yours after the number, and the session leads them:
 ```bash
 brigade work-item list                       # the open work items, by list
 brigade work-item list --mine                # yours; --to <label> a teammate's; --nobody the unassigned
-brigade work-item list --list Doing          # one list, by its name or its key; --tag bug one tag; --closed the closed ones
+brigade work-item list --list Doing          # one list, by its name or its key; --tag bug one tag; --closed the ended ones
+brigade work-item list --later               # what is put off; --waiting what waits on something
 brigade work-item list --all                 # every list, the ones the team hid from the listing too
 brigade work-item show 41                    # one work item: fields, description, comments, history
 brigade work-item show 41 --description      # its title, a blank line and its description alone: the form edit reads
@@ -97,8 +98,12 @@ brigade work-item tag 41 bug web             # exactly these (bug,web is the sam
 brigade work-item comment 41 <<'EOF'
 Reproduced on staging with a fresh invite.
 EOF
-brigade work-item close 41                   # finished with: off the lists, still under list --closed
-brigade work-item reopen 41
+brigade work-item close 41 done              # how it ended: done, or dropped for work that is not going to be done
+brigade work-item later 41                   # put off: not for now, and not ended
+brigade work-item reopen 41                  # open again, from any of the three
+brigade work-item waits 41 43 --to <label> <<'EOF'   # waits on 43 and on a member; `waits 41 none` ends it
+a yes to the wording
+EOF
 brigade work-item lists                      # the board's lists, in order: each one's key and its name
 brigade work-item lists Backlog Doing Review Done   # names them anew: all of them, in order
 brigade work-item rename-list doing 'In progress'   # another name for a list; its key and its work items stay
@@ -109,7 +114,7 @@ brigade work-item page                       # the whole board as one read-only 
 
 Every verb runs inside a session, `page` in a terminal too, and every verb takes `--json`. A title, a description and a comment travel on stdin; the
 first line of an `add` or an `edit` is the title and the description follows a blank line. A title holds 200
-characters, a description 65,536 and a comment 16,384. A text that carries a credential's shape is refused.
+characters, a description 65,536, a comment 16,384 and what is waited for from a member 120. A text that carries a credential's shape is refused.
 
 An `edit` changes what it is sent. A title alone changes the title and keeps the description; a description
 after the title replaces the whole description; `--no-description`, with the title alone, removes it. To change
@@ -165,6 +170,56 @@ placed: 57 "Rotate the signing key" directly before 43 in Todo
   with `no_room` and names that work item: place it elsewhere in the list and back, and there is room again.
 - **A Brigade from before this** shows each list by number, and changes no place.
 
+## Say how it ended, or put it off
+
+A close says how the work ended, because "closed" alone counts what was given up as if it had been done:
+
+```
+$ brigade work-item close 41 done
+done: 41 "Fix the login redirect"
+44 waited on 41 and waits on nothing now
+$ brigade work-item close 43 dropped --comment <<'EOF'
+The new sign-in page made it needless.
+EOF
+dropped: 43 "Add a second redirect"
+$ brigade work-item later 47
+put off: 47 "Sign in with a passkey"
+```
+
+- **Done** is work that was done. **Dropped** is work that is not going to be done. Both take it off the lists;
+  `list --closed` shows both, each with its word. `--comment` takes the reason on stdin, in the same change.
+- **Later** ends nothing. The work item keeps its list and its place, the listing leaves it out and counts it
+  (`later: 24 (--later shows them)`), and `/brigade:work-item-next` does not offer it. `reopen` takes it up again, and so
+  does a move to any list.
+- **A close with no word is refused** (`how_needed`), and the refusal names the words.
+- **The list for finished work says done by itself**: the list whose key is `done`, or else the last list the board
+  shows. An open work item in it stands as done.
+- **What was closed before a board could say how** stands as done in that list, and reads `ended, not said how`
+  anywhere else. `close 41 done` or `close 41 dropped` says it afterwards.
+- **What is open in a hidden list stands as put off**, and comes back when it is moved to a list that is shown.
+- **Every line a change prints says how the work item stands after it**, and which others it touched: those that waited on
+  it, the roadmap item it is under, the work items under a roadmap item.
+
+## Say what it waits on
+
+```
+$ brigade work-item waits 41 43 --to dana@example.com <<'EOF'
+a yes to the wording
+EOF
+waits: 41 "Fix the login redirect" waits on 43; dana@example.com for: a yes to the wording
+```
+
+- **It waits on exactly what the command names**: up to twelve work items or roadmap items by number, and members with
+  `--to` for each and what for on stdin, one line for each in their order. The next `waits` replaces the whole, and says what is no longer waited
+  on. `waits 41 none` ends it.
+- **A wait on a work item is over by itself once that one is done.** Put off, it goes on and says so. When that one was
+  dropped, what 41 waited for will not come, and the board asks whether it is still needed: `waits` answers.
+- **A wait on a member ends when somebody takes it off.** Nothing is sent to the member: a message to their session
+  is `brigade send`.
+- **Two work items cannot wait on each other**, directly or through others (`waits_on_itself`).
+- `list` says it under each row, `list --waiting` lists what waits, and `show` says both what a work item waits on and what
+  waits on it. `/brigade:work-item-next` passes over what waits.
+
 ## Keep a roadmap
 
 A roadmap item is a goal larger than one work item: a release, a migration, a review's findings. The roadmap is
@@ -184,12 +239,14 @@ brigade roadmap order 12 9 15                # the roadmap items in this order; 
 
 ```
 $ brigade roadmap
-1. 12 "Sign-in works everywhere" (Doing): 1 of 3 finished
+1. 12 "Sign-in works everywhere" (Doing): 1 done, 2 on the lists
      NUMBER  LIST   ASSIGNED          TITLE
      41      Doing  rjae@example.com  Fix the login redirect
      44      Todo   -                 Add the reset mail
 2. 9 "Billing by seat" (Todo): no work items under it
-under no roadmap item: 7 open work items that are not finished (brigade work-item list shows the board)
+later:
+  3. 15 "A plan for schools" (Todo, put off): 0 done, 4 later, 0 on the lists
+under no roadmap item: 7 on the lists (brigade work-item list shows the board)
 ```
 
 - **A roadmap item is a work item of another kind.** It has a number from the same sequence, a title, a
@@ -198,8 +255,15 @@ under no roadmap item: 7 open work items that are not finished (brigade work-ite
 - **A work item is under one roadmap item at most**, and a roadmap item is under none. Putting a work item under
   another takes it off the one it was under. One roadmap item can carry work items of every repository of the
   team.
-- **Finished** means closed, or in the board's list for finished work: the list whose key is `done`, or else the
-  last list the board shows.
+- **How far it is, is said in words**: how many of its work items are done and how many are on the lists, and, when there
+  are any, how many were dropped, are later, or ended with nobody having said how
+  ([Say how it ended](#say-how-it-ended-or-put-it-off)).
+- **A roadmap item is put off with its work.** After `brigade work-item later 15` its open work items stand as put off too, by
+  reading and with nothing written on them, and come back when it is reopened. What is in progress stays on the lists:
+  the list whose key is `doing` and each shown one between it and the list for finished work, or, with no such key, each
+  shown one between the first and that. So one work item can be taken up alone, by a move to such a list.
+- **Nobody ends a goal by accident.** When nothing under a roadmap item is left on the lists, the listing asks
+  whether it has ended; `close <number> done`, `close <number> dropped` or `later <number>` answers.
 - **The order is the last one named.** `order` writes the whole order as one change. Two machines that reorder
   at the same moment end with the later of the two. A roadmap item added meanwhile goes to the end.
 - **A listing of work leaves roadmap items out.** `brigade work-item list` counts them in its last line
@@ -207,10 +271,9 @@ under no roadmap item: 7 open work items that are not finished (brigade work-ite
   and of a work item says which roadmap item it is under.
 - **`/brigade:work-item-next` follows the roadmap.** After work that is under way, it takes the work items under
   the first roadmap item, then the second, and those under none last.
-- **A closed roadmap item is off the roadmap.** Its work items read as under none until it is reopened.
-  `brigade roadmap` names the closed ones in its last line, so the number `brigade work-item reopen` needs is
-  in reach. The count of work items under no roadmap item is of the lists a listing shows; the ones in a
-  hidden list are counted beside it.
+- **A roadmap item that ended is off the roadmap.** Its work items read as under none until it is reopened.
+  `brigade roadmap` names the ended ones in its last line, each with how, so the number `brigade work-item reopen` needs is
+  in reach. Of the work items under no roadmap item it counts those on the lists, and beside them those that are later.
 - **A Brigade from before roadmap items** shows each as one more work item in its list, and its
   `/brigade:work-item-next` may propose one as work. It ends when that member updates.
 
@@ -231,10 +294,10 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   over the board: its description and its comments at the dialog's full width. A long text scrolls in the
   dialog. Escape, Close or a click outside the dialog closes it. Nothing on the page changes the board:
   `brigade work-item` does that.
-- **Filters.** Filter by assignee (or nobody), by tag and by list. Two switches add the lists the team hid and
-  the closed work items. The filters stay in the page's address, so a reload keeps them.
+- **Filters.** Filter by assignee (or nobody), by tag and by list. Three switches add the lists the team hid,
+  what is put off and the closed work items. The filters stay in the page's address, so a reload keeps them.
 - **By roadmap item.** "Group by" turns the columns into the roadmap: one for each roadmap item, in order,
-  headed by its number, its title and how many of its work items are finished, and a last one for the work
+  headed by its number, its title and how its work items stand, and a last one for the work
   items under none. Each card then shows its list. Grouped by list, a roadmap item is a card that says so. A
   closed roadmap item is a column only with the closed work items switched on.
 - **No network.** The page carries its own style, script and data. Its Content-Security-Policy lets it load
@@ -277,7 +340,9 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   either one's and says so: each of the two finds it as theirs
   ([Say who is who on the board](../../team-admin/members/people.md)).
 - **Tags.** Up to twelve words of the team's own, made by using them: `bug`, `web`, a customer, a release.
-- **Open or closed.** Closing takes a work item off the lists; nothing deletes one.
+- **Open, put off, done or dropped** ([Say how it ended, or put it off](#say-how-it-ended-or-put-it-off)). An end takes a
+  work item off the lists; nothing deletes one.
+- **What it waits on** ([Say what it waits on](#say-what-it-waits-on)).
 - **A roadmap item, when it is under one** ([Keep a roadmap](#keep-a-roadmap)).
 - **A history.** One line per change: who, from which session, when, and what changed.
 
@@ -327,7 +392,7 @@ Wanting  41      Fix the login redirect  alice@example.com  bug
 open by list: Wanting (1), Doing (0), Done (0); not shown: Hibernating (15); --all shows them
 ```
 
-- **Nothing in the list changes.** Its work items stay in it, open, with their numbers; `show`, `move`,
+- **Nothing is written on its work items.** They stay in it, open, with their numbers, and stand as put off; `show`, `move`,
   `assign`, `comment` and the rest reach them as before, and a work item can be moved into a hidden list.
 - **The listing never leaves a list out silently.** Its last line names every hidden list it left out, with
   the number of work items in it. `--all` shows every list; `--list <list>` shows the one it names, hidden or
@@ -341,7 +406,7 @@ open by list: Wanting (1), Doing (0), Done (0); not shown: Hibernating (15); --a
   are shown. Like a rename it is a change of its own, and a list keeps it when it is renamed or when the lists
   are named anew with it among them. A list the team drops loses it: its work items show again, counted apart
   as a dropped list's are, and the list shows when it is named again.
-- **Hidden is not closed.** A closed work item is finished with and off the board's lists, and `--closed`
+- **Hidden is not closed.** A closed work item ended and is off the board's lists, and `--closed`
   shows it whatever list it was in. A work item in a hidden list is open and on the board.
 - **A session reads every list before it says a work item does not exist**: its skill tells it to use `--all`
   when it reads the board to answer a question.

@@ -138,7 +138,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-01-01T00:00:02Z",
@@ -168,7 +168,7 @@
             "what": "commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

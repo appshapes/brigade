@@ -58,7 +58,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:01Z",
         "updated_at": "2026-01-01T00:00:01Z",
         "comments": [],
@@ -68,7 +68,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000002",
@@ -78,7 +78,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:02Z",
         "updated_at": "2026-01-01T00:00:02Z",
         "comments": [],
@@ -88,7 +88,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000003",
@@ -97,7 +97,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:03Z",
         "updated_at": "2026-01-01T00:00:03Z",
         "comments": [
@@ -112,7 +112,7 @@
             "what": "created in Todo; commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000004",
@@ -121,7 +121,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:04Z",
         "updated_at": "2026-01-01T00:00:04Z",
         "comments": [
@@ -136,7 +136,7 @@
             "what": "created in Todo; commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

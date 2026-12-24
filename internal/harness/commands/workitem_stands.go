@@ -1,0 +1,399 @@
+package commands
+
+// How a piece of work ended and what it waits on, as `brigade work-item` and
+// `brigade roadmap` change and say it (work item 609, ADR 0068).
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/appshapes/brigade/internal/harness/doing"
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+const (
+	workItemLater = "later"
+	workItemWaits = "waits"
+)
+
+// The details.reason values of `close` and `waits`.
+const (
+	// ReasonHowNeeded is a close that does not say how the work ended.
+	ReasonHowNeeded = "how_needed"
+	// ReasonWaitsOnItself is a wait that would come back to its own work
+	// item, directly or through others.
+	ReasonWaitsOnItself = "waits_on_itself"
+	// ReasonWordsNeeded is a wait on a member that does not say for what.
+	ReasonWordsNeeded = "words_needed"
+	// ReasonNoneAlone is `none` beside something to wait on.
+	ReasonNoneAlone = "none_alone"
+)
+
+// WorkItemHowNeeded is the whole message of a close with no word.
+const WorkItemHowNeeded = "say how it ended: brigade work-item close <number> done, or dropped for work that is not going to be done; brigade work-item later <number> puts it off and ends nothing"
+
+// workItemCounts is how many items stand in each way.
+type workItemCounts struct {
+	Done       int `json:"done"`
+	Dropped    int `json:"dropped"`
+	Later      int `json:"later"`
+	EndedNoHow int `json:"ended_not_said_how"`
+	OnTheLists int `json:"on_the_lists"`
+}
+
+func workItemCountsOf(board *workitem.Board, items []*workitem.Item) workItemCounts {
+	var c workItemCounts
+	for _, it := range items {
+		switch board.Stands(it) {
+		case workitem.StateDone:
+			c.Done++
+		case workitem.StateDropped:
+			c.Dropped++
+		case workitem.StateLater:
+			c.Later++
+		case workitem.StateEnded:
+			c.EndedNoHow++
+		default:
+			c.OnTheLists++
+		}
+	}
+	return c
+}
+
+// words is the counts as every listing says them: done and on the lists
+// always, the others when there are any.
+func (c workItemCounts) words() string {
+	out := []string{itoa(c.Done) + " done"}
+	for _, n := range []struct {
+		n    int
+		word string
+	}{{c.Dropped, " dropped"}, {c.Later, " later"}, {c.EndedNoHow, " ended, not said how"}} {
+		if n.n > 0 {
+			out = append(out, itoa(n.n)+n.word)
+		}
+	}
+	return strings.Join(append(out, itoa(c.OnTheLists)+" on the lists"), ", ")
+}
+
+// workItemWait is one thing a work item waits on, for the --json result:
+// another item, with its number, its title and how it stands, or a member.
+// Asks is true for a wait on what was dropped, or ended and nobody said how.
+type workItemWait struct {
+	Item     string `json:"item,omitzero"`
+	Number   int    `json:"number,omitzero"`
+	Title    string `json:"title,omitzero"`
+	Stands   string `json:"stands,omitzero"`
+	Asks     bool   `json:"asks,omitzero"`
+	Member   string `json:"member,omitzero"`
+	MemberID string `json:"member_id,omitzero"`
+	For      string `json:"for,omitzero"`
+}
+
+func workItemWaitsOf(board *workitem.Board, it *workitem.Item) []workItemWait {
+	var out []workItemWait
+	for _, w := range board.Waits(it) {
+		wait := workItemWait{Item: w.Item, Member: w.Member, MemberID: w.MemberID, For: w.For}
+		if on := board.ByID(w.Item); on != nil {
+			wait.Number, wait.Title, wait.Stands, wait.Asks = on.Number, on.Title, board.Stands(on), board.Asks(w)
+		}
+		out = append(out, wait)
+	}
+	return out
+}
+
+// workItemWaitWords is what an item waits on, in one line: first what it
+// waits on, then each thing somebody has to look at again.
+func workItemWaitWords(waits []workItemWait) string {
+	var on, asks []string
+	for _, w := range waits {
+		switch {
+		case w.Asks:
+			how := "was dropped"
+			if w.Stands == workitem.StateEnded {
+				how = "ended, not said how"
+			}
+			asks = append(asks, "waited on "+itoa(w.Number)+", which "+how+": is it still needed?")
+		case w.Member != "":
+			what := labelLine(w.Member)
+			if w.For != "" {
+				what += " for: " + workItemText(w.For)
+			}
+			on = append(on, what)
+		case w.Number == 0:
+			on = append(on, "a work item this machine does not have")
+		case w.Stands == workitem.StateLater:
+			on = append(on, itoa(w.Number)+", which was put off")
+		default:
+			on = append(on, itoa(w.Number))
+		}
+	}
+	if len(on) > 0 {
+		asks = append([]string{"waits on " + strings.Join(on, "; ")}, asks...)
+	}
+	return strings.Join(asks, "; ")
+}
+
+// workItemStandsWords is how an item stands beside the name of its list: ""
+// where the list says all there is to say.
+func workItemStandsWords(board *workitem.Board, it *workitem.Item) string {
+	stands := board.Stands(it)
+	switch stands {
+	case workitem.StateEnded:
+		return "ended, not said how"
+	case workitem.StateDropped:
+		return stands
+	case workitem.StateDone:
+		if it.Ended() {
+			return stands
+		}
+	case workitem.StateLater:
+		return "put off" + workItemWhyLater(board, it)
+	}
+	return ""
+}
+
+// workItemWhyLater says what puts an open item off when nobody said it of
+// the item itself.
+func workItemWhyLater(board *workitem.Board, it *workitem.Item) string {
+	if it.State == workitem.StateLater {
+		return ""
+	}
+	if l, ok := board.List(it.List); ok && l.Key == it.List && l.Hidden {
+		return ", as its list is hidden"
+	}
+	if above := board.RoadmapOf(it); above != nil {
+		return " with roadmap item " + itoa(above.Number)
+	}
+	return ""
+}
+
+// workItemEndAsked is the change `close`, `later` and `reopen` ask for, and
+// what each says.
+func workItemEndAsked(ask *workItemAsk, it *workitem.Item, name string) (set *workitem.Fields, done, same string) {
+	state := ask.state
+	if state != it.State {
+		set = &workitem.Fields{State: &state}
+	}
+	switch state {
+	case workitem.StateLater:
+		return set, "put off: " + name, "unchanged: " + name + " is already put off"
+	case workitem.StateOpen:
+		return set, "reopened: " + name + " in " + workItemText(it.ListShown()), "unchanged: " + name + " is already open"
+	default:
+		return set, state + ": " + name, "unchanged: " + name + " is already " + state
+	}
+}
+
+// workItemWaitsAsked is what `waits` asks the item to wait on.
+func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item) ([]workitem.Wait, error) {
+	waits := []workitem.Wait{}
+	for _, n := range ask.on {
+		on, err := workItemByNumber(board, n)
+		if err != nil {
+			return nil, err
+		}
+		if board.WaitsOnItself(it, on) {
+			why := itoa(it.Number) + " cannot wait on itself"
+			if on.ID != it.ID {
+				why = itoa(on.Number) + " waits on " + itoa(it.Number) + " already, directly or through others, or would once what ended is opened again, so neither would ever be done"
+			}
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: why + "; nothing was changed", Details: map[string]string{"field": "waits_on", "reason": ReasonWaitsOnItself}}
+		}
+		if w := (workitem.Wait{Item: on.ID}); !slices.Contains(waits, w) {
+			waits = append(waits, w)
+		}
+	}
+	for _, asked := range ask.from {
+		one := workItemAsk{to: asked.Member}
+		to := workItemMember(&one, board)
+		w := workitem.Wait{Member: to.Label, MemberID: to.ID, For: asked.For}
+		// What it waits on already stays as the board shows it.
+		if i := slices.IndexFunc(it.WaitsOn, w.Same); i >= 0 {
+			w = it.WaitsOn[i]
+		}
+		if !slices.ContainsFunc(waits, w.Same) {
+			waits = append(waits, w)
+		}
+	}
+	return waits, nil
+}
+
+// workItemAfter is what a change of an item says beyond its own line: how
+// the item stands now where that is not what the line says, and what the
+// change means for the roadmap item it is under, for the work items under it
+// and for those that wait on it. was is the item before, and stood how it
+// stood then; board holds the item as it is now.
+func workItemAfter(board *workitem.Board, was, it *workitem.Item, stood string) []string {
+	stands := board.Stands(it)
+	number := itoa(it.Number)
+	var out []string
+	above := board.RoadmapOf(it)
+	switch {
+	case stands == workitem.StateLater && it.State != workitem.StateLater:
+		line := number + " stands as put off" + workItemWhyLater(board, it)
+		if above != nil && board.Stands(above) == workitem.StateLater {
+			line += ": brigade work-item reopen " + itoa(above.Number) + " takes that up, and a list for work in progress takes up " + number + " alone"
+		}
+		out = append(out, line)
+	case stands == workitem.StateDone && !it.Ended() && was.State != it.State:
+		out = append(out, number+" still stands as done, as "+workItemText(it.ListShown())+" is the list for finished work: brigade work-item move "+number+" <list> takes it out")
+	case it.Ended() && was.List != it.List:
+		out = append(out, number+" stays "+workItemEndedWord(it)+": brigade work-item reopen "+number+" opens it again")
+	case above != nil && stands == workitem.StandsOnLists && !above.Ended() && board.Stands(above) == workitem.StateLater && was.List != it.List:
+		out = append(out, "roadmap item "+itoa(above.Number)+" is put off, and "+number+" is taken up alone: brigade work-item reopen "+itoa(above.Number)+" takes up the rest")
+	}
+	if it.IsRoadmap() && stands != stood {
+		out = append(out, workItemUnderAfter(board, it, stands)...)
+	}
+	if stands == stood {
+		return out
+	}
+	if above != nil && stands != workitem.StandsOnLists && workItemNothingLeft(board, above) {
+		out = append(out, workItemEndedLine(above))
+	}
+	return append(out, workItemWaitedLines(board, it, stands, stood)...)
+}
+
+func workItemEndedWord(it *workitem.Item) string {
+	if it.State == workitem.StateEnded {
+		return "closed"
+	}
+	return it.State
+}
+
+// workItemNothingLeft reports whether the roadmap item is on the roadmap
+// and nothing under it is left on the lists, though something was.
+func workItemNothingLeft(board *workitem.Board, r *workitem.Item) bool {
+	under := board.Under(r.ID)
+	return board.Stands(r) == workitem.StandsOnLists && len(under) > 0 && workItemCountsOf(board, under).OnTheLists == 0
+}
+
+// workItemEndedLine asks whether such a roadmap item has ended.
+func workItemEndedLine(r *workitem.Item) string {
+	n := itoa(r.Number)
+	return "nothing under " + n + " is left on the lists: has it ended? brigade work-item close " + n + " done | dropped, or later " + n
+}
+
+// workItemUnderAfter names the open work items under a roadmap item that
+// ended or was put off.
+func workItemUnderAfter(board *workitem.Board, r *workitem.Item, stands string) []string {
+	var off, on []string
+	for _, w := range board.Under(r.ID) {
+		switch board.Stands(w) {
+		case workitem.StateLater:
+			off = append(off, itoa(w.Number))
+		case workitem.StandsOnLists:
+			on = append(on, itoa(w.Number))
+		}
+	}
+	var out []string
+	switch {
+	case stands == workitem.StateLater:
+		if len(off) > 0 {
+			out = append(out, "put off with it: "+strings.Join(off, ", "))
+		}
+		if len(on) > 0 {
+			out = append(out, "in progress, and still on the lists: "+strings.Join(on, ", "))
+		}
+	case r.Ended() && len(on) > 0:
+		out = append(out, "still on the lists, and under no roadmap item now: "+strings.Join(on, ", "))
+	}
+	return out
+}
+
+// workItemWaitedLines says what a change of how an item stands means for
+// each item that waits on it.
+func workItemWaitedLines(board *workitem.Board, it *workitem.Item, stands, stood string) []string {
+	var out []string
+	for _, w := range board.Items {
+		if w.Ended() || !slices.Contains(w.WaitsOn, workitem.Wait{Item: it.ID}) {
+			continue
+		}
+		name, on := itoa(w.Number), itoa(it.Number)
+		switch {
+		case stands == workitem.StateDone:
+			rest := "waits on nothing now"
+			if waits := workItemWaitsOf(board, w); len(waits) > 0 {
+				rest = workItemWaitWords(waits) + " still"
+			}
+			out = append(out, name+" waited on "+on+" and "+rest)
+		case stands == workitem.StateDropped || stands == workitem.StateEnded:
+			out = append(out, name+" waited on "+on+": ask whether it is still needed (brigade work-item waits "+name+" none, or what it waits on in its place)")
+		case stands == workitem.StateLater:
+			out = append(out, name+" waits on "+on+", which was put off")
+		case stood != workitem.StateLater:
+			out = append(out, name+" waits on "+on+" again")
+		}
+	}
+	return out
+}
+
+// endWords reads what `close` says of how the work ended.
+func (ask *workItemAsk) endWords(args []string) error {
+	word := ""
+	if len(args) == 1 {
+		word = strings.ToLower(args[0])
+	}
+	if word != workitem.StateDone && word != workitem.StateDropped {
+		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: WorkItemHowNeeded, Details: map[string]string{"field": "state", "reason": ReasonHowNeeded}}
+	}
+	ask.state = word
+	return nil
+}
+
+// readWaits reads what `waits` names: work items, or `none`, and members,
+// each --to with one line on stdin that says what for, in their order.
+func (inv Invocation) readWaits(ask *workItemAsk, args, members []string, secret string) error {
+	if len(args) == 0 && len(members) == 0 {
+		return usage("work-item waits names a work item and then what it waits on: work items by their numbers, members with --to <label> each (what for on stdin, one line for each), or none; " + WorkItemUsage)
+	}
+	if slices.ContainsFunc(args, func(a string) bool { return strings.EqualFold(a, roadmapNone) }) {
+		if len(args) > 1 || len(members) > 0 {
+			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "none says that the work item waits on nothing: name it alone", Details: map[string]string{"field": "waits_on", "reason": ReasonNoneAlone}}
+		}
+		return nil
+	}
+	for _, a := range args {
+		n, err := workItemNumber(a)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(ask.on, n) {
+			ask.on = append(ask.on, n)
+		}
+	}
+	if len(ask.on)+len(members) > workitem.MaxWaits {
+		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a work item waits on at most " + itoa(workitem.MaxWaits) + " things", Details: map[string]string{"field": "waits_on", "reason": ReasonTooMany}}
+	}
+	if len(members) == 0 {
+		return nil
+	}
+	raw, err := inv.readWorkItemStdin("words", "words", workitem.MaxWaitChars)
+	if err != nil {
+		return err
+	}
+	lines := []string{raw}
+	if len(members) > 1 {
+		lines = slices.DeleteFunc(strings.Split(raw, "\n"), func(l string) bool { return strings.TrimSpace(l) == "" })
+	}
+	if len(lines) != len(members) {
+		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "say on stdin what the work item waits for from each of the " + itoa(len(members)) + " members, one line for each --to and in their order; there are " + itoa(len(lines)), Details: map[string]string{"field": "words", "reason": ReasonWordsNeeded}}
+	}
+	for i, m := range members {
+		label, reason := workitem.CleanLine(m, protocol.MaxHumanLabelChars, secret)
+		if reason != "" {
+			return workItemWordError("to", reason, protocol.MaxHumanLabelChars)
+		}
+		words, reason := workitem.CleanLine(lines[i], workitem.MaxWaitChars, secret)
+		if reason == doing.ReasonEmpty {
+			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "say on stdin, in one line, what the work item waits for from " + strconv.Quote(labelLine(label)), Details: map[string]string{"field": "words", "reason": ReasonWordsNeeded}}
+		}
+		if reason != "" {
+			return textError("words", reason, workitem.MaxWaitChars)
+		}
+		ask.from = append(ask.from, workitem.Wait{Member: protocol.SanitizeLabel(label), For: words})
+	}
+	return nil
+}

@@ -143,13 +143,18 @@ type Board struct {
 	People []workitem.Person `json:"people,omitzero"`
 }
 
-// An Item is a work item, whether it is finished, and the id of the roadmap
-// item it is under when the board has that.
+// An Item is a work item, how it stands, whether its list is for work in
+// progress, what it waits on now with the entries that ask a person among
+// them by their place, and the id of the roadmap item it is under when the
+// board has that.
 type Item struct {
 	workitem.Item `json:",inline"`
 
-	Finished bool   `json:"finished"`
-	Under    string `json:"under,omitzero"`
+	Stands     string          `json:"stands"`
+	InProgress bool            `json:"in_progress,omitzero"`
+	Waits      []workitem.Wait `json:"waits,omitzero"`
+	Asks       []int           `json:"asks,omitzero"`
+	Under      string          `json:"under,omitzero"`
 	// Standing is what orders the item within its list, on a board where
 	// any item was placed by hand.
 	Standing string `json:"standing,omitzero"`
@@ -247,7 +252,12 @@ func boardOf(b *workitem.Board, counts bool) Board {
 	}
 	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })
 	for _, it := range b.Items {
-		item := Item{Item: *it, Finished: b.Finished(it)}
+		item := Item{Item: *it, Stands: b.Stands(it), InProgress: b.InProgress(it.List), Waits: b.Waits(it)}
+		for i, w := range item.Waits {
+			if b.Asks(w) {
+				item.Asks = append(item.Asks, i)
+			}
+		}
 		if placed {
 			item.Standing = it.Standing()
 		}

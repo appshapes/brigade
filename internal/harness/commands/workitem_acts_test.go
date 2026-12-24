@@ -33,11 +33,12 @@ type actCase struct {
 	Command []string       `json:"command"`
 	Stdin   string         `json:"stdin,omitzero"`
 	Flags   struct {
-		List          string `json:"list,omitzero"`
-		To            string `json:"to,omitzero"`
-		Tag           string `json:"tag,omitzero"`
-		Nobody        bool   `json:"nobody,omitzero"`
-		NoDescription bool   `json:"no-description,omitzero"`
+		List          string   `json:"list,omitzero"`
+		To            string   `json:"to,omitzero"`
+		Each          []string `json:"each,omitzero"`
+		Tag           string   `json:"tag,omitzero"`
+		Nobody        bool     `json:"nobody,omitzero"`
+		NoDescription bool     `json:"no-description,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -57,7 +58,7 @@ func (c *actCase) run(f *fixture) error {
 		return Roadmap(inv, RoadmapOptions{List: c.Flags.List})
 	}
 	return WorkItem(inv, WorkItemOptions{
-		List: c.Flags.List, To: c.Flags.To, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
+		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
 	})
 }
 

@@ -353,7 +353,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "5000000002iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
@@ -374,7 +374,7 @@
             "what": "placed in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000000002iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii0000000000000001"
       },
       {
@@ -384,7 +384,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "5000000002iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
@@ -405,7 +405,7 @@
             "what": "placed in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000000002iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii0000000000000002"
       },
       {
@@ -415,7 +415,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -427,7 +427,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000030000000000000003"
       },
       {
@@ -437,7 +437,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -449,7 +449,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000040000000000000004"
       },
       {
@@ -458,7 +458,7 @@
         "title": "Work item 11",
         "list": "zeros",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "zeros",
           "at": "0000000000"
@@ -479,7 +479,7 @@
             "what": "placed in zeros"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "0000000000000000000000000b"
       },
       {
@@ -488,7 +488,7 @@
         "title": "Work item 12",
         "list": "zeros",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -500,7 +500,7 @@
             "what": "created in zeros"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000000012000000000000000c"
       },
       {
@@ -509,7 +509,7 @@
         "title": "Work item 21",
         "list": "zeds",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "zeds",
           "at": "zzzzzzzzzz"
@@ -530,7 +530,7 @@
             "what": "placed in zeds"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "zzzzzzzzzz0000000000000015"
       },
       {
@@ -539,7 +539,7 @@
         "title": "Work item 22",
         "list": "zeds",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -551,7 +551,7 @@
             "what": "created in zeds"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000220000000000000016"
       },
       {
@@ -560,7 +560,7 @@
         "title": "Work item 31",
         "list": "past",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "past",
           "at": "50000zzzzz"
@@ -581,7 +581,7 @@
             "what": "placed in past"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000zzzzz000000000000001f"
       },
       {
@@ -590,7 +590,7 @@
         "title": "Work item 32",
         "list": "past",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -602,7 +602,7 @@
             "what": "created in past"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000320000000000000020"
       },
       {
@@ -611,7 +611,7 @@
         "title": "Work item 41",
         "list": "carry",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "carry",
           "at": "4zzzzzzzzzz"
@@ -632,7 +632,7 @@
             "what": "placed in carry"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "4zzzzzzzzzz0000000000000029"
       },
       {
@@ -641,7 +641,7 @@
         "title": "Work item 42",
         "list": "carry",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "carry",
           "at": "5000000000"
@@ -662,7 +662,7 @@
             "what": "placed in carry"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000000000000000000000002a"
       },
       {
@@ -671,7 +671,7 @@
         "title": "Work item 43",
         "list": "carry",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "carry",
           "at": "5000000000"
@@ -692,7 +692,7 @@
             "what": "placed in carry"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000000000000000000000002b"
       },
       {
@@ -701,7 +701,7 @@
         "title": "Work item 51",
         "list": "tail",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "tail",
           "at": "5000100000"
@@ -722,7 +722,7 @@
             "what": "placed in tail"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50001000000000000000000033"
       },
       {
@@ -731,7 +731,7 @@
         "title": "Work item 52",
         "list": "tail",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "tail",
           "at": "500010000000000000000000000000"
@@ -752,7 +752,7 @@
             "what": "placed in tail"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "5000100000000000000000000000000000000000000034"
       },
       {
@@ -761,7 +761,7 @@
         "title": "Work item 53",
         "list": "tail",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -773,7 +773,7 @@
             "what": "created in tail"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000530000000000000035"
       }
     ],

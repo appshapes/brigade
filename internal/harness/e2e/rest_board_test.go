@@ -414,7 +414,7 @@ func TestASessionWithNoWatcherHasTheBoard(t *testing.T) {
 	sameBoards(t, am.BoardFolder, bm.BoardFolder, 4)
 
 	// And the page in his own terminal, with no session, asks first too.
-	b.workItem(b.alice, "", "close", "1")
+	b.workItem(b.alice, "", "close", "1", "done")
 	out := filepath.Join(b.dirs.Root, "board.html")
 	env := append(b.terminalEnv(b.configDirB), "XDG_STATE_HOME="+b.bob.stateHome)
 	if res := b.runIn(b.checkout, env, "", "work-item", "page", "--out", out); res.exit != 0 || !strings.Contains(res.stdout, "1 open and 1 closed") {

@@ -329,6 +329,7 @@ func TestPageFormatRisesWithThePage(t *testing.T) {
 		1: {"script": "c0a70d3b544e35d3", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
 		2: {"script": "9d7d414882cc1609", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
 		3: {"script": "c8c886a7d8d66431", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
+		4: {"script": "3694c9272958ff48", "style": "8d4bf89b420256fd", "markup": "d5eba1d71d9a020f"},
 	}
 	w, ok := want[pageFormat]
 	if !ok {

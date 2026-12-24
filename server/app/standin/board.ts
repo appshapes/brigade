@@ -4,11 +4,12 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, Reason, Refusal, SearchAnswer, Spot,
+  Person, Reason, Refusal, SearchAnswer, Spot, Stands,
 } from "../src/shapes.ts";
 
 export const LIMITS: Limits = {
-  title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500,
+  title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500, waits: 12,
+  wait: 120,
 };
 
 /** A request that is not done. */
@@ -67,9 +68,10 @@ export class Board {
   // What the app asks
 
   board(you: string, app: string): BoardAnswer {
+    const frame = this.framed();
     const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
     const stand = { you, app, position: this.position, cursor: this.cursor(), limits: LIMITS };
-    return { team_ref: this.ref, team_name: this.name, ...stand, ...this.framed(), items };
+    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, items };
   }
 
   item(id: string): ItemAnswer {
@@ -164,7 +166,8 @@ export class Board {
         const number = this.nextNumber();
         const whole: Whole = {
           id, number, title, list: list.key, place: byNumber(number) + id,
-          list_name: list.name, tags: tagsOf(act.tags ?? []), closed: false, created_at: at, updated_at: at,
+          list_name: list.name, tags: tagsOf(act.tags ?? []), state: "open", stands: "lists", closed: false,
+          created_at: at, updated_at: at,
           comments: [], history: [],
         };
         if (act.description) whole.description = checked(act.description, LIMITS.description, "description", block);
@@ -248,6 +251,7 @@ export class Board {
         const closed = act.do === "close";
         if (held.whole.closed === closed) return held;
         held.whole.closed = closed;
+        held.whole.state = closed ? "ended" : "open";
         return this.write(held, by, closed ? "closed" : "reopened");
       }
       case "put": {
@@ -351,11 +355,32 @@ export class Board {
       roadmap: [...named, ...others.map(({ id }) => id)],
       people: structuredClone(this.people),
     };
+    for (const held of this.held.values()) {
+      const stands = this.standsAs(held.whole, frame.finished_list);
+      if (held.whole.stands === stands) continue;
+      held.whole.stands = stands;
+      held.at = this.position;
+    }
     for (const name of FRAME) {
       const said = JSON.stringify(frame[name]);
       if (this.frame[name]?.said !== said) this.frame[name] = { said, at: this.position };
     }
     return frame;
+  }
+
+  /** `Board::stands` of the crate. */
+  private standsAs(whole: Whole, finished: string | null): Stands {
+    const { state, list } = whole;
+    if (state === "done" || state === "dropped" || state === "later") return state;
+    if (list === finished) return "done";
+    if (state === "ended") return "ended";
+    const shown = this.lists.filter(({ hidden }) => !hidden).map(({ key }) => key);
+    const at = (key: string | null) => shown.indexOf(key ?? "");
+    const [here, doing, end] = [at(list), at("doing"), at(finished)];
+    const underWay = here >= 0 && (here === doing || (here > Math.max(doing, 0) && here < (end < 0 ? shown.length : end)));
+    const above = whole.kind || !whole.roadmap ? undefined : this.held.get(whole.roadmap)?.whole;
+    if (this.lists.some(({ key, hidden }) => key === list && hidden)) return "later";
+    return !underWay && above?.kind && this.standsAs(above, finished) === "later" ? "later" : "lists";
   }
 
   private write(held: Held, by: Author, what: string): Held {

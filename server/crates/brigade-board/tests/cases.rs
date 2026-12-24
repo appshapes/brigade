@@ -168,7 +168,18 @@ fn board_of(board: &Board, counts: bool) -> Value {
     let placed = board.items().any(|item| item.place.is_some());
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
-        value["finished"] = board.finished(item).into();
+        value["stands"] = board.stands(item).into();
+        if board.in_progress(&item.list) {
+            value["in_progress"] = true.into();
+        }
+        let waits = board.waits(item);
+        let asks: Vec<usize> = (0..waits.len()).filter(|at| board.asks(waits[*at])).collect();
+        if !waits.is_empty() {
+            value["waits"] = json!(waits);
+        }
+        if !asks.is_empty() {
+            value["asks"] = json!(asks);
+        }
         if placed {
             value["standing"] = item.standing().into();
         }

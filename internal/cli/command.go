@@ -155,16 +155,19 @@ func init() {
 		},
 		{
 			Name:    "work-item",
-			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> | reopen <number> | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
-			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag, comment on, close or reopen one, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
+			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… | none | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
+			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a member with what for on stdin, or none), place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
-				fs.String("to", "", "a member, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them")
+				fs.Var(&eachValue{}, "to", "a `member`, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them; waits: the member the work item waits on, once for each of several")
 				fs.Bool("mine", false, "this session's own member, in place of --to")
 				fs.Bool("nobody", false, "assign: assign the work item to nobody; list: only the work items assigned to nobody")
 				fs.String("tag", "", "add: the new work item's tags, separated by commas; list: only the work items carrying this tag")
-				fs.Bool("closed", false, "list: the closed work items instead of the open ones")
-				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list too (a listing of open work items leaves a hidden list out and says so in its line of counts)")
+				fs.Bool("closed", false, "list: the work items that ended instead of the open ones, each with how it ended")
+				fs.Bool("later", false, "list: the work items that are put off, which a listing leaves out and counts")
+				fs.Bool("waiting", false, "list: the open work items that wait, each with what it waits on")
+				fs.Bool("comment", false, "close and later: take a comment on stdin and write it in the same change")
+				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list and those put off too (a listing of open work items leaves both out and says so in its line of counts)")
 				fs.String("out", "", "page: the file to write, in place of the one under Brigade's state directory; the command does not open a page it writes there")
 				fs.Bool("no-open", false, "page: write the page and do not open it in the browser")
 				fs.Bool("description", false, "show: the title, a blank line and the description alone, as written: the form edit reads")
@@ -176,7 +179,7 @@ func init() {
 		{
 			Name:    "roadmap",
 			Args:    "[add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…]",
-			Summary: "read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are finished and the ones that are not; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item",
+			Summary: "read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "add: the list the new roadmap item goes into, by its key or its name (the board's first shown list when unset)")
 			},
@@ -363,6 +366,35 @@ func stringFlag(cx *Context, name string) string {
 	return f.Value.String()
 }
 
+// eachValue is a flag that may be given more than once: every value, in the
+// order given. As a string it is the last one, as any other flag's is.
+type eachValue []string
+
+func (v *eachValue) String() string {
+	if v == nil || len(*v) == 0 {
+		return ""
+	}
+	return (*v)[len(*v)-1]
+}
+
+func (v *eachValue) Set(s string) error {
+	*v = append(*v, s)
+	return nil
+}
+
+// eachFlag reads every value of an eachValue the entry registered.
+func eachFlag(cx *Context, name string) []string {
+	if cx.Flags == nil {
+		return nil
+	}
+	if f := cx.Flags.Lookup(name); f != nil {
+		if v, ok := f.Value.(*eachValue); ok {
+			return *v
+		}
+	}
+	return nil
+}
+
 // intFlagGiven reads an integer flag the entry registered, nil when the
 // caller did not give it: a 0 that was typed is not a flag left out.
 func intFlagGiven(cx *Context, name string) *int {
@@ -449,15 +481,19 @@ func runReport(cx *Context, args []string) error {
 // its words are positional arguments).
 func runWorkItem(cx *Context, args []string) error {
 	return harnesscmd.WorkItem(invocation(cx, args), harnesscmd.WorkItemOptions{
-		List:   stringFlag(cx, "list"),
-		To:     stringFlag(cx, "to"),
-		Mine:   cx.Bool("mine"),
-		Nobody: cx.Bool("nobody"),
-		Tag:    stringFlag(cx, "tag"),
-		Closed: cx.Bool("closed"),
-		All:    cx.Bool("all"),
-		Out:    stringFlag(cx, "out"),
-		NoOpen: cx.Bool("no-open"),
+		List:    stringFlag(cx, "list"),
+		To:      stringFlag(cx, "to"),
+		Each:    eachFlag(cx, "to"),
+		Mine:    cx.Bool("mine"),
+		Nobody:  cx.Bool("nobody"),
+		Tag:     stringFlag(cx, "tag"),
+		Closed:  cx.Bool("closed"),
+		Later:   cx.Bool("later"),
+		Waiting: cx.Bool("waiting"),
+		Comment: cx.Bool("comment"),
+		All:     cx.Bool("all"),
+		Out:     stringFlag(cx, "out"),
+		NoOpen:  cx.Bool("no-open"),
 
 		NoDescription: cx.Bool("no-description"),
 		Description:   cx.Bool("description"),

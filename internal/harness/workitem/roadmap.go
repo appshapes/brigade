@@ -53,31 +53,32 @@ func cleanOrder(ids []string) []string {
 // as the folder holds them: what a carried board must still read as.
 func (b *Board) Order() []string { return slices.Clone(b.order) }
 
-// ClosedRoadmapItems is the board's closed roadmap items, by number: off
-// the roadmap until one is reopened.
-func (b *Board) ClosedRoadmapItems() []*Item {
+// EndedRoadmapItems is the board's roadmap items that ended, by number:
+// off the roadmap until one is reopened.
+func (b *Board) EndedRoadmapItems() []*Item {
 	var out []*Item
 	for _, it := range b.Items {
-		if it.IsRoadmap() && it.Closed {
+		if it.IsRoadmap() && it.Ended() {
 			out = append(out, it)
 		}
 	}
 	return out
 }
 
-// RoadmapItems is the board's open roadmap items in order: those the
-// latest order names, as it names them, then every other by number.
+// RoadmapItems is the board's roadmap items that have not ended, the ones
+// put off among them, in order: those the latest order names, as it names
+// them, then every other by number.
 func (b *Board) RoadmapItems() []*Item {
 	var out []*Item
 	for _, id := range b.order {
-		if it := b.ByID(id); it != nil && it.IsRoadmap() && !it.Closed {
+		if it := b.ByID(id); it != nil && it.IsRoadmap() && !it.Ended() {
 			out = append(out, it)
 		}
 	}
 	named := len(out)
 	// Items is by number already.
 	for _, it := range b.Items {
-		if it.IsRoadmap() && !it.Closed && !slices.Contains(out[:named], it) {
+		if it.IsRoadmap() && !it.Ended() && !slices.Contains(out[:named], it) {
 			out = append(out, it)
 		}
 	}
@@ -98,7 +99,7 @@ func (b *Board) RoadmapOf(it *Item) *Item {
 }
 
 // Under is the work items under the roadmap item with that id, by number,
-// the closed ones too.
+// the ones that ended too.
 func (b *Board) Under(id string) []*Item {
 	var out []*Item
 	for _, it := range b.Items {
@@ -124,14 +125,4 @@ func (b *Board) FinishedList() (List, bool) {
 		}
 	}
 	return List{}, false
-}
-
-// Finished reports whether the work item is finished: closed, or in the
-// board's list for finished work.
-func (b *Board) Finished(it *Item) bool {
-	if it.Closed {
-		return true
-	}
-	l, ok := b.FinishedList()
-	return ok && it.List == l.Key
 }

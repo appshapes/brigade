@@ -91,7 +91,7 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	f.workItem(t, WorkItemOptions{List: "doing", To: "Bob@example.com", Tag: "API"}, "Add a board", "add")
 	f.workItem(t, WorkItemOptions{List: "doing", To: "bob@example.com", Tag: "api"}, "Old work", "add")
 	f.workItem(t, WorkItemOptions{}, "Done on staging.", "comment", "3")
-	f.workItem(t, WorkItemOptions{}, "", "close", "3")
+	f.workItem(t, WorkItemOptions{}, "", "close", "3", "done")
 	f.workItem(t, WorkItemOptions{}, "Parked idea", "add")
 	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Done", "Review")
 	f.workItem(t, WorkItemOptions{}, "", "move", "4", "review")
@@ -593,9 +593,13 @@ func TestWorkItemPageScriptFilters(t *testing.T) {
 	t.Parallel()
 	node := pageNode(t)
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	item := func(n int, list, assignee string, closed bool, tags ...string) *workitem.Item {
+	item := func(n int, list, assignee string, ended bool, tags ...string) *workitem.Item {
+		state := workitem.StateOpen
+		if ended {
+			state = workitem.StateEnded
+		}
 		return &workitem.Item{ID: "i" + strconv.Itoa(n), Number: n, Title: "Item " + strconv.Itoa(n), List: list, Assignee: assignee,
-			Tags: tags, Closed: closed, CreatedAt: at, UpdatedAt: at}
+			Tags: tags, State: state, CreatedAt: at, UpdatedAt: at}
 	}
 	board := &workitem.Board{
 		Lists: []workitem.List{{Key: "todo", Name: "Todo"}, {Key: "parked", Name: "Parked", Hidden: true}, {Key: "done", Name: "Done"}},
@@ -722,14 +726,14 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "", "move", "2", "done")
 	f.workItem(t, WorkItemOptions{}, "", "move", "3", "parked")
 	f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "1")
-	f.workItem(t, WorkItemOptions{}, "", "close", "8")
+	f.workItem(t, WorkItemOptions{}, "", "close", "8", "done")
 	// Inside a group they are by list, and in each list's own order.
 	f.workItem(t, WorkItemOptions{}, "", "place", "5", "before", "4")
 
 	data := boardPageFrom(readBoard(t, folder), "ops", fixtureNow)
 	want := []boardPageRoadmap{
-		{Number: 7, Title: "Billing", List: "todo", Total: 1}, {Number: 6, Title: "Sign-in", List: "todo", Total: 2, Finished: 1},
-		{Number: 8, Title: "Retired", List: "todo", Total: 1, Closed: true},
+		{Number: 7, Title: "Billing", List: "todo", Total: 1, Counts: "0 done, 1 later, 0 on the lists"}, {Number: 6, Title: "Sign-in", List: "todo", Total: 2, Counts: "1 done, 1 on the lists"},
+		{Number: 8, Title: "Retired", List: "todo", Total: 1, Counts: "0 done, 1 on the lists", Closed: true, How: "done"},
 	}
 	if !reflect.DeepEqual(data.Roadmap, want) {
 		t.Fatalf("the roadmap of the page = %+v\nwant %+v", data.Roadmap, want)
@@ -742,8 +746,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 		t.Errorf("the cards' roadmap items: 1 under %d, 3 under %d, 4 under %d, 5 (under a closed one) under %d",
 			byNumber[1].Roadmap, byNumber[3].Roadmap, byNumber[4].Roadmap, byNumber[5].Roadmap)
 	}
-	if byNumber[6].Kind != "roadmap" || byNumber[1].Kind != "" || !byNumber[2].Finished || byNumber[1].Finished {
-		t.Errorf("kinds and finished: %+v %+v %+v", byNumber[6], byNumber[1], byNumber[2])
+	if byNumber[6].Kind != "roadmap" || byNumber[1].Kind != "" || byNumber[2].Closed || byNumber[8].How != "done" {
+		t.Errorf("kinds and how they stand: %+v %+v %+v", byNumber[6], byNumber[1], byNumber[8])
 	}
 
 	node := pageNode(t)
@@ -943,7 +947,7 @@ func TestWorkItemPageScriptDialog(t *testing.T) {
 			{ID: "a", Number: 1, Title: "With text", List: "todo", Assignee: "alice@example.com", Tags: []string{"web"}, Description: long, CreatedAt: at, UpdatedAt: at,
 				Comments: []workitem.Comment{{At: at, By: "bob@example.com", Session: "billing", Text: "Looked at it."}}},
 			{ID: "b", Number: 2, Title: "Plain", List: "todo", CreatedAt: at, UpdatedAt: at},
-			{ID: "c", Number: 3, Title: "Closed one", List: "done", Closed: true, Description: "It is over.", CreatedAt: at, UpdatedAt: at},
+			{ID: "c", Number: 3, Title: "Closed one", List: "done", State: workitem.StateEnded, Description: "It is over.", CreatedAt: at, UpdatedAt: at},
 		},
 	}
 	data := boardPageFrom(board, "ops", at)
@@ -1034,7 +1038,7 @@ func TestWorkItemPageScriptDialog(t *testing.T) {
 	if got.StopsEscape != 0 {
 		t.Errorf("the script listens for the dialog's cancel or keys: Escape must stay the browser's own")
 	}
-	if got.RoadmapColumns != 1 || !got.Second.Open || got.Second.Title != "#3 Closed one" || got.Second.Meta != "nobodyDoneclosed" || got.Second.Body != "It is over.updated "+stamp {
+	if got.RoadmapColumns != 1 || !got.Second.Open || got.Second.Title != "#3 Closed one" || got.Second.Meta != "nobodyDonedone" || got.Second.Body != "It is over.updated "+stamp {
 		t.Errorf("the view by roadmap item, with the closed work items: %d columns, %+v", got.RoadmapColumns, got.Second)
 	}
 	if slices.Contains(got.Made, "details") || slices.Contains(got.Made, "summary") {

@@ -97,6 +97,11 @@ impl<'a> Members<'a> {
         }
     }
 
+    /// Whether a member is there and not `null`.
+    pub fn has(&self, name: &str) -> bool {
+        self.0.get(name).is_some_and(|value| value.get() != "null")
+    }
+
     /// A whole number; `None` when it is absent or `null`. Go reads `-0` as one, and serde as a fraction.
     pub fn integer(&self, name: &str) -> Result<Option<i64>, Malformed> {
         if self.0.get(name).is_some_and(|value| value.get() == "-0") {

@@ -88,6 +88,8 @@ export function made(ref: string, name: string, size: Size, seed: number): Board
       list: past ? "ideas" : list,
       ...(past ? {} : { list_name: board.lists.find(({ key }) => key === list)!.name }),
       tags: [...new Set(Array.from({ length: roll(3) }, () => pick(TAGS)))],
+      state: closed ? "ended" : "open",
+      stands: "lists",
       closed,
       created_at: created,
       created_by: by.name,

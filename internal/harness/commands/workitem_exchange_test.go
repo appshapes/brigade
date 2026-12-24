@@ -95,14 +95,14 @@ func TestWorkItemAsksTheTeamsServerFirst(t *testing.T) {
 	}
 	f.rec.on("board changes", changesDoc(t, "1", false))
 	f.rec.on("board push", awayAnswer())
-	if got := f.workItem(t, WorkItemOptions{}, "", "close", "1"); got != "closed: 1 \"From another machine\"\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "close", "1", "done"); got != "done: 1 \"From another machine\"\n" {
 		t.Fatalf("close = %q", got)
 	}
 	if got := f.verbs(); got != "board changes,board changes,board push" {
 		t.Fatalf("a change ran %q", got)
 	}
 	var pushed protocol.BoardPush
-	if err := json.Unmarshal(f.rec.spec(t, 2).Stdin, &pushed); err != nil || len(pushed.Changes) != 1 || !strings.Contains(pushed.Changes[0].Content, `"closed":true`) {
+	if err := json.Unmarshal(f.rec.spec(t, 2).Stdin, &pushed); err != nil || len(pushed.Changes) != 1 || !strings.Contains(pushed.Changes[0].Content, `"state":"done"`) {
 		t.Fatalf("pushed %+v, %v", pushed, err)
 	}
 	// The push did not get through: the change is made all the same, word
@@ -334,7 +334,7 @@ func TestASlowServerDoesNotKeepAChangeBack(t *testing.T) {
 	f.rec.on("board changes", changesDoc(t, "1", false, boardItem("00000000000000aa", "01", "First")), answer{hangs: true})
 	f.workItem(t, WorkItemOptions{}, "", "list")
 	f.rec.on("board push", awayAnswer())
-	if got := f.workItem(t, WorkItemOptions{}, "", "close", "1"); !strings.HasPrefix(got, "closed: ") {
+	if got := f.workItem(t, WorkItemOptions{}, "", "close", "1", "done"); !strings.HasPrefix(got, "done: ") {
 		t.Errorf("close = %q", got)
 	}
 	if got := f.verbs(); !strings.HasPrefix(got, "board changes,board changes") {

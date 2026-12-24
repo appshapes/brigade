@@ -1,0 +1,112 @@
+{
+  "rule": "A member that an item waits on is told by the name and the id their person has now, or as they were written when the board has nobody for them.",
+  "files": [
+    {
+      "path": "people/00000000000000d1/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"person\":{\"name\":\"Dana\",\"labels\":[{\"label\":\"dana@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000d2/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d2\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"person\":{\"name\":\"Sam\",\"labels\":[{\"label\":\"sam\"}],\"into\":\"00000000000000d1\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Number 1\",\"list\":\"todo\",\"waits_on\":[{\"member\":\"dana@example.com\",\"for\":\"her word\"},{\"member\":\"x\",\"member_id\":\"00000000000000d2\",\"for\":\"more\"},{\"member\":\"nobody known\",\"member_id\":\"00000000000000d9\"},{\"member\":\"stranger\",\"for\":\" two\\n lines \"}]}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Number 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "waits_on": [
+          {
+            "member": "Dana",
+            "member_id": "00000000000000d1",
+            "for": "her word"
+          },
+          {
+            "member": "Dana",
+            "member_id": "00000000000000d1",
+            "for": "more"
+          },
+          {
+            "member": "nobody known",
+            "member_id": "00000000000000d9"
+          },
+          {
+            "member": "stranger",
+            "for": "two lines"
+          }
+        ],
+        "created_at": "2026-01-01T00:00:03Z",
+        "created_by": "Dana",
+        "created_by_id": "00000000000000d1",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists",
+        "waits": [
+          {
+            "member": "Dana",
+            "member_id": "00000000000000d1",
+            "for": "her word"
+          },
+          {
+            "member": "Dana",
+            "member_id": "00000000000000d1",
+            "for": "more"
+          },
+          {
+            "member": "nobody known",
+            "member_id": "00000000000000d9"
+          },
+          {
+            "member": "stranger",
+            "for": "two lines"
+          }
+        ]
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000d1",
+        "name": "Dana",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

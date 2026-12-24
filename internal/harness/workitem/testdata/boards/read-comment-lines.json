@@ -33,7 +33,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:01Z",
         "updated_at": "2026-01-01T00:00:02Z",
         "comments": [
@@ -52,7 +52,7 @@
             "what": "commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

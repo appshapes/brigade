@@ -67,7 +67,7 @@
         "assignee": "Dana Reed",
         "assignee_id": "00000000000000a1",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:05Z",
         "created_by": "Dana Reed",
         "created_by_id": "00000000000000a1",
@@ -81,7 +81,7 @@
             "what": "created in Todo; assigned to Dana Reed"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000002",
@@ -92,7 +92,7 @@
         "assignee": "Dana Reed",
         "assignee_id": "00000000000000a1",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:15Z",
         "created_by": "Dana Reed",
         "created_by_id": "00000000000000a1",
@@ -106,7 +106,7 @@
             "what": "created in Todo; assigned to Dana Reed"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000003",
@@ -117,7 +117,7 @@
         "assignee": "Round",
         "assignee_id": "00000000000000f6",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:16Z",
         "created_by": "Gone astray",
         "created_by_id": "00000000000000e5",
@@ -144,7 +144,7 @@
             "what": "commented"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

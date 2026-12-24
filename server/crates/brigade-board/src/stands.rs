@@ -1,0 +1,192 @@
+//! How an item stands and what it waits on: `internal/harness/workitem/stands.go`, which says why.
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
+use crate::change::{Fields, clean_label, valid_id};
+use crate::item::Item;
+use crate::lists::by_key;
+use crate::text::{cut, line};
+
+pub const MAX_WAITS: usize = 12;
+/// The longest text of what an item waits for from a member.
+pub const MAX_WAIT: usize = 120;
+
+pub const OPEN: &str = "open";
+pub const LATER: &str = "later";
+pub const DONE: &str = "done";
+pub const DROPPED: &str = "dropped";
+/// It was closed before a state could be said; no change sets it by that name.
+pub const ENDED: &str = "ended";
+/// It is work now. This is only how an item stands, and no state.
+pub const ON_THE_LISTS: &str = "lists";
+
+/// One thing an item waits on: another item, or a member and what for.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Wait {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub item: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub member: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub member_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub r#for: String,
+}
+
+impl Wait {
+    /// Whether two say one thing: a person by whatever name, and anybody else by the label.
+    pub(crate) fn same(&self, other: &Self) -> bool {
+        self.item == other.item
+            && self.r#for == other.r#for
+            && self.member_id == other.member_id
+            && (!self.member_id.is_empty() || self.member == other.member)
+    }
+}
+
+/// Whether a change can set that state.
+pub(crate) fn settable(state: &str) -> bool {
+    [OPEN, LATER, DONE, DROPPED].contains(&state)
+}
+
+/// What a change read from the board says an item waits on, without what names nothing and the repeats.
+pub(crate) fn clean_waits(waits: Vec<Wait>) -> Vec<Wait> {
+    let mut out: Vec<Wait> = Vec::new();
+    for wait in waits {
+        let wait = if valid_id(&wait.item) {
+            Wait {
+                item: wait.item,
+                ..Wait::default()
+            }
+        } else {
+            Wait {
+                item: String::new(),
+                member: clean_label(&wait.member),
+                member_id: Some(wait.member_id).filter(|id| valid_id(id)).unwrap_or_default(),
+                r#for: cut(line(&wait.r#for), MAX_WAIT),
+            }
+        };
+        let names = !wait.item.is_empty() || !wait.member.is_empty();
+        if names && out.len() < MAX_WAITS && !out.contains(&wait) {
+            out.push(wait);
+        }
+    }
+    out
+}
+
+impl Fields {
+    /// The state after this change of one that was `was`: what it says, or else what its `closed` comes to.
+    pub(crate) fn state_of(&self, was: &str) -> String {
+        match (&self.state, self.closed) {
+            (Some(state), _) => state,
+            (None, None) => was,
+            (None, Some(false)) => OPEN,
+            // Whoever has a Brigade that knows no state may close what was ended by one.
+            (None, Some(true)) if was == DONE || was == DROPPED => was,
+            (None, Some(true)) => ENDED,
+        }
+        .to_owned()
+    }
+}
+
+/// Says the state `is` that came after `was`, in the history's words.
+pub(crate) fn state_words(was: &str, is: &str) -> String {
+    match is {
+        LATER => "put off".to_owned(),
+        DONE | DROPPED => format!("ended: {is}"),
+        ENDED => "closed".to_owned(),
+        _ if was == LATER => "taken up again".to_owned(),
+        _ => "reopened".to_owned(),
+    }
+}
+
+impl Item {
+    /// Whether somebody said that it ended.
+    #[must_use]
+    pub fn ended(&self) -> bool {
+        [DONE, DROPPED, ENDED].contains(&self.state.as_str())
+    }
+}
+
+impl Board {
+    /// Whether a list is for work in progress: the one keyed `doing` and each one between it and the list for finished
+    /// work, or, without that key, each one between the first and that; of the lists the board shows.
+    #[must_use]
+    pub fn in_progress(&self, key: &str) -> bool {
+        let shown: Vec<&str> = self
+            .lists
+            .current
+            .iter()
+            .filter(|list| !list.hidden)
+            .map(|list| list.key.as_str())
+            .collect();
+        let at = |key: &str| shown.iter().position(|had| *had == key);
+        let (Some(here), doing) = (at(key), at("doing")) else {
+            return false;
+        };
+        let finished = self.finished_list().and_then(|list| at(&list.key));
+        doing == Some(here) || doing.unwrap_or(0) < here && here < finished.unwrap_or(shown.len())
+    }
+
+    /// How an item stands: [`ON_THE_LISTS`], [`LATER`], [`DONE`], [`DROPPED`] or [`ENDED`].
+    #[must_use]
+    pub fn stands(&self, item: &Item) -> &'static str {
+        let finished = self.finished_list().is_some_and(|list| list.key == item.list);
+        match item.state.as_str() {
+            DONE => return DONE,
+            DROPPED => return DROPPED,
+            LATER => return LATER,
+            _ if finished => return DONE,
+            ENDED => return ENDED,
+            _ => {}
+        }
+        let hidden = by_key(&self.lists.current, &item.list).is_some_and(|list| list.hidden);
+        let above_is_later = || {
+            self.roadmap_of(item)
+                .is_some_and(|above| self.stands(above) == LATER)
+        };
+        if hidden || !self.in_progress(&item.list) && above_is_later() {
+            LATER
+        } else {
+            ON_THE_LISTS
+        }
+    }
+
+    /// What an item waits on now: nothing once it ended, and nothing that stands as done.
+    #[must_use]
+    pub fn waits<'a>(&self, item: &'a Item) -> Vec<&'a Wait> {
+        let over = |wait: &Wait| self.item(&wait.item).is_some_and(|on| self.stands(on) == DONE);
+        let waits = item.waits_on.iter().filter(|wait| !over(wait));
+        if item.ended() || self.stands(item) == DONE {
+            Vec::new()
+        } else {
+            waits.collect()
+        }
+    }
+
+    /// Whether a wait asks a person if it is still needed: the item it is on was dropped, or ended and nobody said how.
+    #[must_use]
+    pub fn asks(&self, wait: &Wait) -> bool {
+        self.item(&wait.item)
+            .is_some_and(|on| [DROPPED, ENDED].contains(&self.stands(on)))
+    }
+
+    /// Whether an item would wait on itself if it waited on `on`, directly or through others. A wait that is over for
+    /// now counts, because it is back as soon as what ended is opened again.
+    #[must_use]
+    pub fn waits_on_itself(&self, item: &Item, on: &Item) -> bool {
+        let (mut next, mut seen) = (vec![on], BTreeSet::new());
+        while let Some(at) = next.pop() {
+            if at.id == item.id {
+                return true;
+            }
+            if seen.insert(at.id.as_str()) {
+                next.extend(at.waits_on.iter().filter_map(|wait| self.item(&wait.item)));
+            }
+        }
+        false
+    }
+}

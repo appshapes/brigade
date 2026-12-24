@@ -30,7 +30,7 @@
         "list_name": "Todo",
         "assignee": "Sam Lee",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:01Z",
         "created_by": "Dana Smith",
         "updated_at": "2026-01-01T00:00:01Z",
@@ -42,7 +42,7 @@
             "what": "created in Todo; assigned to Sam Lee"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 0,

@@ -1369,14 +1369,14 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   that does not want it turns `sync.board` off, before its members update. The server hands a change to every active
   member of the team who asks, and to nobody else.
 - **What a work item carries.** What a member or their session wrote on purpose: a title, a description,
-  comments, tags, a list, an assignee's roster label, and with every change the writer's label, their session's
+  comments, tags, a list, an assignee's roster label, what it waits on, a teammate's label among it, and with every change the writer's label, their session's
   name and the time, and on a server that knows people the ids of the two persons. The command refuses a text that carries a credential's shape and asks nothing else of it: a
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
   nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What the
   server does hold is a change's content: the first one it got under a name stays, so a file overwritten or deleted on
-  one machine is put back from the server and reaches nobody through it. A forged change can retitle, move, assign, close or renumber any work item, put it under another roadmap
+  one machine is put back from the server and reaches nobody through it. A forged change can retitle, move, assign, close or renumber any work item, say how it ended, that it is put off, or what it waits on, put it under another roadmap
   item, reorder the roadmap, or add a comment
   under any name. The readers take only files with a change's name, size and shape, follow no symlink (a
   change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),

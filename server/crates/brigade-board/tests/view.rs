@@ -32,7 +32,11 @@ fn board(count: usize) -> Board {
 }
 
 fn rows(board: &Board) -> Vec<Value> {
-    board.by_number().iter().map(|item| json!(item.row())).collect()
+    board
+        .by_number()
+        .iter()
+        .map(|item| json!(board.row(item)))
+        .collect()
 }
 
 fn first() -> usize {
@@ -56,7 +60,7 @@ fn a_work_item_whole_is_the_examples() {
     for (asks, wanted) in results("item") {
         let board = board(first());
         let item = board.item(asks["id"].as_str().unwrap()).unwrap();
-        assert_eq!(item.whole(), wanted["item"]);
+        assert_eq!(board.whole(item), wanted["item"]);
     }
 }
 

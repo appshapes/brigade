@@ -7,6 +7,7 @@ use crate::change::{Change, Fields, ROADMAP};
 use crate::lists::{List, by_key};
 use crate::people::{People, Who};
 use crate::place::Place;
+use crate::stands::{OPEN, Wait, state_words};
 use crate::time::Instant;
 
 /// One comment.
@@ -59,7 +60,11 @@ pub struct Item {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assignee_may_be: Vec<String>,
     pub tags: Vec<String>,
-    pub closed: bool,
+    /// What was said of it last ([`crate::stands`]); [`Board::stands`](crate::Board::stands) says how it stands.
+    pub state: String,
+    /// What it waits on, as its last change wrote it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub kind: String,
     /// The id of the roadmap item it is under, as its last change wrote it.
@@ -113,6 +118,7 @@ impl Item {
             created_by: creator.name,
             created_by_id: creator.id,
             updated_at: Instant::NONE,
+            state: OPEN.to_owned(),
             extent: Extent::of(changes),
             ..Self::default()
         };
@@ -125,7 +131,21 @@ impl Item {
                     .assignee
                     .as_ref()
                     .map(|label| people.who(label, id, change.at));
-                item.apply(set, lists, to)
+                let waits = set.waits_on.as_ref().map(|waits| {
+                    let named = waits.iter().map(|wait| {
+                        if wait.member.is_empty() {
+                            return wait.clone();
+                        }
+                        let who = people.who(&wait.member, &wait.member_id, change.at);
+                        Wait {
+                            member: who.name,
+                            member_id: who.id,
+                            ..wait.clone()
+                        }
+                    });
+                    named.collect()
+                });
+                item.apply(set, lists, to, waits)
             });
             if index == 0 {
                 what = item.creation(lists);
@@ -188,7 +208,13 @@ impl Item {
     }
 
     /// Sets what a change sets, whom it assigns the item to among it, and says what is another than it was.
-    fn apply(&mut self, set: &Fields, lists: &[List], to: Option<Who>) -> Vec<String> {
+    fn apply(
+        &mut self,
+        set: &Fields,
+        lists: &[List],
+        to: Option<Who>,
+        waits: Option<Vec<Wait>>,
+    ) -> Vec<String> {
         let mut what = Vec::new();
         let was = self.number;
         if replace(&mut self.number, set.number.as_ref()) && was != 0 {
@@ -238,8 +264,18 @@ impl Item {
                 tags => format!("tagged {}", tags.join(", ")),
             });
         }
-        if replace(&mut self.closed, set.closed.as_ref()) {
-            what.push(if self.closed { "closed" } else { "reopened" }.to_owned());
+        let state = set.state_of(&self.state);
+        if state != self.state {
+            what.push(state_words(&self.state, &state));
+            self.state = state;
+        }
+        if replace(&mut self.waits_on, waits.as_ref()) {
+            let now = if self.waits_on.is_empty() {
+                "nothing"
+            } else {
+                "something else"
+            };
+            what.push(format!("waits on {now} now"));
         }
         if replace(&mut self.kind, set.kind.as_ref()) {
             what.push(

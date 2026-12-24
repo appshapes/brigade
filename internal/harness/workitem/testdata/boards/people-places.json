@@ -53,7 +53,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:05Z",
         "created_by": "Dana",
         "created_by_id": "00000000000000a1",
@@ -67,7 +67,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 3,

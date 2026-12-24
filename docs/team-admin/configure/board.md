@@ -67,7 +67,8 @@ brigade work-item rename-list review 'In review'
 brigade work-item hide-list backlog          # left out of the listing; --all shows it
 ```
 
-A hidden list is the team's way to keep parked or finished work out of every listing without closing it
+A hidden list is the team's way to keep parked or finished work out of every listing without closing it: what is open
+in one stands as put off, but for the list for finished work
 ([Hide a list from the listing](../../team-member/use/work-items.md#hide-a-list-from-the-listing)). It is kept
 on the board, so it needs no change to `.brigade.json` and is the same in every repository; a member on 0.50.0
 sees every list.

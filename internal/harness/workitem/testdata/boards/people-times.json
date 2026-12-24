@@ -57,7 +57,7 @@
           "00000000000000b2"
         ],
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:05Z",
         "created_by": "Absent",
         "created_by_id": "00000000000000a1",
@@ -71,7 +71,7 @@
             "what": "created in Todo; assigned to b"
           }
         ],
-        "finished": false
+        "stands": "lists"
       },
       {
         "id": "0000000000000002",
@@ -82,7 +82,7 @@
         "assignee": "Offset",
         "assignee_id": "00000000000000b2",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-01-01T00:00:06Z",
         "created_by": "Kept",
         "created_by_id": "00000000000000c3",
@@ -96,7 +96,7 @@
             "what": "created in Todo; assigned to Offset"
           }
         ],
-        "finished": false
+        "stands": "lists"
       }
     ],
     "skipped": 2,

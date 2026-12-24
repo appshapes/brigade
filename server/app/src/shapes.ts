@@ -57,6 +57,10 @@ export type Reason =
   | "not_a_roadmap_item"
   | "is_a_roadmap_item"
   | "roadmap_item_closed"
+  /** It would wait on itself, directly or through others. */
+  | "waits_on_itself"
+  /** It would wait on somebody, and for what is not said. */
+  | "words_needed"
   | "empty"
   | "too_long"
   | "secret_shaped"
@@ -94,6 +98,22 @@ export interface Person {
   former_ids?: PersonId[];
 }
 
+/**
+ * What was said of an item last. `ended` is one that was closed and nobody said how: an older Brigade writes that, and
+ * the acts `close` and `reopen`.
+ */
+export type State = "open" | "later" | "done" | "dropped" | "ended";
+
+/**
+ * How an item stands: `lists` is work now. Beside what was said of it, this counts the list it is in and the roadmap
+ * item it is under, so a change of a list or of a roadmap item can change it for many. `changes` has each of them, and
+ * the answer of the act that did it has its own item alone.
+ */
+export type Stands = "lists" | "later" | "done" | "dropped" | "ended";
+
+/** One thing an item waits on: another item, or a member and what for in a few words. */
+export type Wait = { item: ItemId } | { member: string; member_id?: PersonId; for?: string };
+
 /** A work item or a roadmap item without its texts: an `Item`, but for what `ItemWhole` adds, and `comments` counted. */
 export interface Item {
   id: ItemId;
@@ -114,6 +134,11 @@ export interface Item {
   /** The people a label alone may stand for: a filter by one of them finds it. */
   assignee_may_be?: PersonId[];
   tags: string[];
+  state: State;
+  stands: Stands;
+  /** As its last change wrote it: one on an item that stands as `done` is over, and what ended waits on nothing. */
+  waits_on?: Wait[];
+  /** Whether it ended, whatever was said of how: `state` is `done`, `dropped` or `ended`. */
   closed: boolean;
   kind?: "roadmap";
   /** The id its last change wrote. It is under a roadmap item when the board has that item as one. */
@@ -158,9 +183,9 @@ export interface Frame {
   lists: List[];
   /** The lists it once had. A work item still in one is shown under its name, and naming it in `lists` brings it back. */
   past_lists: List[];
-  /** The list for finished work: a work item is finished when it is closed or in this list. A board can have none. */
+  /** The list for finished work: what is open in it stands as `done`. A board can have none. */
   finished_list: ListKey | null;
-  /** The open roadmap items, in order. */
+  /** The roadmap items that have not ended, in order, those that are put off among them. */
   roadmap: ItemId[];
   people: Person[];
 }
@@ -188,6 +213,9 @@ export interface Limits {
   tag: number;
   /** Open roadmap items. */
   roadmap: number;
+  /** What an item waits on, and the characters of what it waits for from a member. */
+  waits: number;
+  wait: number;
 }
 
 /** `board`: all of a team's board but the texts. */

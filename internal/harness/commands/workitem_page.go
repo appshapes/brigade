@@ -342,16 +342,20 @@ type boardPageData struct {
 }
 
 // boardPageRoadmap is one roadmap item as a group of the page: Total is
-// the work items under it and Finished how many of them are finished.
-// Closed is true for a closed one, which is off the roadmap: the page
-// shows it, after the open ones, only with the closed work items.
+// the work items under it and Counts how they stand, in words. Closed is
+// true for one that ended, which is off the roadmap: the page shows it, after
+// the others, only with the closed work items. Later is true for one that is
+// put off, which the page shows with those put off, or for what of it is in
+// progress. How says either in words.
 type boardPageRoadmap struct {
-	Number   int    `json:"number"`
-	Title    string `json:"title"`
-	List     string `json:"list"`
-	Total    int    `json:"total"`
-	Finished int    `json:"finished"`
-	Closed   bool   `json:"closed"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	List   string `json:"list"`
+	Total  int    `json:"total"`
+	Counts string `json:"counts"`
+	Closed bool   `json:"closed"`
+	Later  bool   `json:"later"`
+	How    string `json:"how"`
 }
 
 // boardPageChoice is one choice of a filter: the name as first seen on
@@ -378,20 +382,24 @@ type boardPageItem struct {
 	// AssigneeKeys are the choices of the assignee filter that find the
 	// card: its person's id, those of the people its label may stand for, or
 	// that label's fold key where the board has nobody for it.
-	AssigneeKeys []string           `json:"assignee_keys"`
-	Tags         []string           `json:"tags"`
-	TagKeys      []string           `json:"tag_keys"`
-	Closed       bool               `json:"closed"`
-	Description  string             `json:"description"`
-	Comments     []boardPageComment `json:"comments"`
-	Updated      string             `json:"updated"`
+	AssigneeKeys []string `json:"assignee_keys"`
+	Tags         []string `json:"tags"`
+	TagKeys      []string `json:"tag_keys"`
+	// Closed is true for an item that ended, and Later for one that is put
+	// off and in no hidden list, which has a switch of its own; How says how
+	// it stands in words, "" where its list does, and Waits what it waits on.
+	Closed      bool               `json:"closed"`
+	Later       bool               `json:"later"`
+	How         string             `json:"how"`
+	Waits       string             `json:"waits"`
+	Description string             `json:"description"`
+	Comments    []boardPageComment `json:"comments"`
+	Updated     string             `json:"updated"`
 	// Kind is "roadmap" for a roadmap item, "" for a work item; Roadmap
-	// the number of the roadmap item a work item is under, open or
-	// closed, 0 for none; Finished whether it is closed or in the list for
-	// finished work.
-	Kind     string `json:"kind"`
-	Roadmap  int    `json:"roadmap"`
-	Finished bool   `json:"finished"`
+	// the number of the roadmap item a work item is under, one that ended
+	// too, 0 for none.
+	Kind    string `json:"kind"`
+	Roadmap int    `json:"roadmap"`
 }
 
 // boardPageComment is one comment on a card.
@@ -417,14 +425,10 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		Tags:      []boardPageChoice{},
 		Roadmap:   []boardPageRoadmap{},
 	}
-	for _, r := range append(board.RoadmapItems(), board.ClosedRoadmapItems()...) {
-		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), List: r.List, Closed: r.Closed}
-		for _, it := range board.Under(r.ID) {
-			group.Total++
-			if board.Finished(it) {
-				group.Finished++
-			}
-		}
+	for _, r := range append(board.RoadmapItems(), board.EndedRoadmapItems()...) {
+		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), List: r.List, Closed: r.Ended(), Later: board.Stands(r) == workitem.StateLater, How: workItemStandsWords(board, r)}
+		under := board.Under(r.ID)
+		group.Total, group.Counts = len(under), workItemCountsOf(board, under).words()
 		data.Roadmap = append(data.Roadmap, group)
 	}
 	for _, l := range board.Lists {
@@ -460,13 +464,16 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Assignee:    labelLine(it.Assignee),
 			Tags:        make([]string, 0, len(it.Tags)),
 			TagKeys:     make([]string, 0, len(it.Tags)),
-			Closed:      it.Closed,
+			Closed:      it.Ended(),
+			How:         workItemStandsWords(board, it),
+			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
 			Description: protocol.Sanitize(it.Description),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,
-			Finished:    board.Finished(it),
 		}
+		at := rank(it.List)
+		card.Later = board.Stands(it) == workitem.StateLater && (at == len(board.Lists) || !board.Lists[at].Hidden)
 		if r := board.RoadmapOf(it); r != nil {
 			card.Roadmap = r.Number
 		}
@@ -633,7 +640,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 3
+const pageFormat = 4
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -655,6 +662,7 @@ const pageBody = `</style>
 <label>List <select id="f-list"><option value="">every shown list</option></select></label>
 <label>Group by <select id="f-by"><option value="">list</option><option value="roadmap">roadmap item</option></select></label>
 <label class="check"><input type="checkbox" id="f-hidden"> hidden lists</label>
+<label class="check"><input type="checkbox" id="f-later"> put off</label>
 <label class="check"><input type="checkbox" id="f-closed"> closed work items</label>
 </div>
 <p id="summary" class="summary"></p>
@@ -704,6 +712,7 @@ h1 { margin: 0 0 8px; font-size: 20px; }
 .chip { background: var(--chip); border-radius: 10px; padding: 0 8px; }
 .who { margin-right: 4px; }
 .closed-flag, .kind-flag { color: var(--accent); }
+.waits { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
 .comment { margin-top: 8px; }
 .by { color: var(--muted); font-size: 12px; }
@@ -720,6 +729,7 @@ const pageScript = `
   // same equality as the command's own listing.
   function match(it, f) {
     if (it.closed && !f.closed) { return false; }
+    if (it.later && !f.later) { return false; }
     if (f.assignee === "-" && it.assignee_keys.length > 0) { return false; }
     if (f.assignee.charAt(0) === "=" && it.assignee_keys.indexOf(f.assignee.slice(1)) < 0) { return false; }
     if (f.tag !== "" && it.tag_keys.indexOf(f.tag.slice(1)) < 0) { return false; }
@@ -760,7 +770,8 @@ const pageScript = `
   // data's: by list, and in each list's own; a last group, whose roadmap is null, holds the ones under none.
   // A roadmap item is a group's heading and never a card here. A closed
   // roadmap item is off the roadmap: it is a group only with the closed
-  // work items, and without them what is under it is under none. left
+  // work items, and without them what is under it is under none. One that is
+  // put off is a group with those put off, or when some of it is shown. left
   // counts the work items in hidden lists that the filters leave out.
   function roadmapView(data, f) {
     var groups = data.roadmap.filter(function (r) { return !r.closed || f.closed; }).map(function (r) { return { roadmap: r, items: [] }; });
@@ -772,10 +783,11 @@ const pageScript = `
       groups.forEach(function (g, i) { if (g.roadmap.number === it.roadmap) { at = i; } });
       (at < 0 ? rest : groups[at]).items.push(it);
     });
+    groups = groups.filter(function (g) { return !g.roadmap.later || f.later || g.items.length > 0; });
     groups.push(rest);
     return { groups: groups, left: left };
   }
-  function none() { return { assignee: "", tag: "", list: "", hidden: false, closed: false, by: "" }; }
+  function none() { return { assignee: "", tag: "", list: "", hidden: false, later: false, closed: false, by: "" }; }
   // parseHash: the filters a page address names. A value the page has no
   // choice for, such as a tag that left the board, is dropped.
   function parseHash(hash, data) {
@@ -789,6 +801,7 @@ const pageScript = `
       if (k === "tag" && data.tags.some(function (t) { return "=" + t.key === v; })) { f.tag = v; }
       if (k === "list" && data.lists.some(function (l) { return l.key === v; })) { f.list = v; }
       if (k === "hidden") { f.hidden = v === "1"; }
+      if (k === "later") { f.later = v === "1"; }
       if (k === "closed") { f.closed = v === "1"; }
       if (k === "by" && v === "roadmap") { f.by = v; }
     });
@@ -801,6 +814,7 @@ const pageScript = `
     if (f.tag) { h.push("tag=" + encodeURIComponent(f.tag)); }
     if (f.list) { h.push("list=" + encodeURIComponent(f.list)); }
     if (f.hidden) { h.push("hidden=1"); }
+    if (f.later) { h.push("later=1"); }
     if (f.closed) { h.push("closed=1"); }
     if (f.by) { h.push("by=" + encodeURIComponent(f.by)); }
     return h.length ? "#" + h.join("&") : "";
@@ -821,7 +835,7 @@ const pageScript = `
     o.value = value;
     select.appendChild(o);
   }
-  var fAssignee = byId("f-assignee"), fTag = byId("f-tag"), fList = byId("f-list"), fHidden = byId("f-hidden"), fClosed = byId("f-closed"), fBy = byId("f-by");
+  var fAssignee = byId("f-assignee"), fTag = byId("f-tag"), fList = byId("f-list"), fHidden = byId("f-hidden"), fLater = byId("f-later"), fClosed = byId("f-closed"), fBy = byId("f-by");
   data.assignees.forEach(function (a) { addOption(fAssignee, "=" + a.key, a.name); });
   data.tags.forEach(function (t) { addOption(fTag, "=" + t.key, t.name); });
   data.lists.forEach(function (l) { addOption(fList, l.key, l.name + (l.hidden ? " (hidden)" : "") + (l.gone ? " (no longer a list)" : "")); });
@@ -833,7 +847,7 @@ const pageScript = `
     (data.latest ? " Its newest change is from " + data.latest + "." : "");
 
   function filters() {
-    return { assignee: fAssignee.value, tag: fTag.value, list: fList.value, hidden: fHidden.checked, closed: fClosed.checked, by: fBy.value };
+    return { assignee: fAssignee.value, tag: fTag.value, list: fList.value, hidden: fHidden.checked, later: fLater.checked, closed: fClosed.checked, by: fBy.value };
   }
   function listName(key) {
     var name = key;
@@ -848,7 +862,7 @@ const pageScript = `
     if (inList) { m.appendChild(el("span", "chip", inList)); }
     it.tags.forEach(function (t) { m.appendChild(el("span", "chip", t)); });
     if (it.kind === "roadmap") { m.appendChild(el("span", "kind-flag", "roadmap item")); }
-    if (it.closed) { m.appendChild(el("span", "closed-flag", "closed")); }
+    if (it.how) { m.appendChild(el("span", "closed-flag", it.how)); }
     return m;
   }
   // card: one work item. inList is the name of its list, shown as a chip
@@ -861,6 +875,7 @@ const pageScript = `
     line.appendChild(el("span", "title", it.title));
     c.appendChild(line);
     c.appendChild(meta(it, inList));
+    if (it.waits) { c.appendChild(el("div", "waits", it.waits)); }
     if (it.description === "" && it.comments.length === 0) { return c; }
     c.className += " openable";
     c.tabIndex = 0;
@@ -886,6 +901,7 @@ const pageScript = `
     var m = byId("d-meta");
     m.textContent = "";
     m.appendChild(meta(it, listName(it.list)));
+    if (it.waits) { m.appendChild(el("div", "waits", it.waits)); }
     var body = byId("d-body");
     body.textContent = "";
     if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }
@@ -938,8 +954,8 @@ const pageScript = `
       if (r) {
         h.appendChild(el("span", "num", "#" + r.number));
         h.appendChild(document.createTextNode(r.title + " "));
-        h.appendChild(el("span", "count", r.total === 0 ? "(no work items)" : "(" + r.finished + " of " + r.total + " finished)"));
-        h.appendChild(el("span", "flag", " " + listName(r.list) + (r.closed ? ", closed" : "")));
+        h.appendChild(el("span", "count", r.total === 0 ? "(no work items)" : "(" + r.counts + ")"));
+        h.appendChild(el("span", "flag", " " + listName(r.list) + (r.how ? ", " + r.how : "")));
       } else {
         h.appendChild(document.createTextNode("Under no roadmap item "));
         h.appendChild(el("span", "count", "(" + g.items.length + ")"));
@@ -993,7 +1009,7 @@ const pageScript = `
   }
   function restore() {
     var f = parseHash(location.hash, data);
-    fAssignee.value = f.assignee; fTag.value = f.tag; fList.value = f.list; fHidden.checked = f.hidden; fClosed.checked = f.closed; fBy.value = f.by;
+    fAssignee.value = f.assignee; fTag.value = f.tag; fList.value = f.list; fHidden.checked = f.hidden; fLater.checked = f.later; fClosed.checked = f.closed; fBy.value = f.by;
   }
   byId("filters").addEventListener("change", render);
   window.addEventListener("hashchange", function () { restore(); render(); });

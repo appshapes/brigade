@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use brigade_board::Board;
 use brigade_board::act::{Act, Key, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
+use brigade_board::item::Item;
 use brigade_board::view::LIMITS;
 use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
@@ -94,12 +95,20 @@ impl Fold {
         }
         let (first, before) = (self.position == 0, self.position);
         let mut touched: BTreeMap<&str, u64> = BTreeMap::new();
-        let mut of_people = 0;
+        // The last position of a change that other work items may read differently for: of the people, of the lists, and
+        // of a roadmap item, with which those under it are put off.
+        let mut of_others = 0;
+        let is_roadmap = |board: &Board, id: &str| board.item(id).is_some_and(Item::is_roadmap);
+        let were: Vec<&str> = changes
+            .iter()
+            .filter_map(|change| change.path.strip_prefix("items/")?.split('/').next())
+            .filter(|id| is_roadmap(&self.board, id))
+            .collect();
         for (change, position) in changes.iter().zip(before + 1..) {
             let mut parts = change.path.split('/');
             match (parts.next(), parts.next()) {
                 (Some("items"), Some(id)) => drop(touched.insert(id, position)),
-                (Some("people"), _) => of_people = position,
+                (Some("people" | "lists"), _) => of_others = position,
                 _ => {}
             }
         }
@@ -109,10 +118,14 @@ impl Fold {
         self.board.put(files);
         self.position = stand.position;
         self.cursor.clone_from(&stand.cursor);
-        // What a work item is told as depends on the people as well, and on nothing else that is not its own.
-        if first || of_people > 0 {
+        for (id, at) in &touched {
+            if were.contains(id) || is_roadmap(&self.board, id) {
+                of_others = of_others.max(*at);
+            }
+        }
+        if first || of_others > 0 {
             for item in self.board.items() {
-                let text = text(&item.row())?;
+                let text = text(&self.board.row(item))?;
                 let at = touched.get(item.id.as_str()).copied();
                 match self.rows.get_mut(&item.id) {
                     Some(row) if row.text == text && at.is_none() => {}
@@ -125,18 +138,18 @@ impl Fold {
         } else {
             for (id, at) in touched {
                 if let Some(item) = self.board.item(id) {
-                    let text = text(&item.row())?;
+                    let text = text(&self.board.row(item))?;
                     self.rows.insert(id.to_owned(), Written { text, at });
                 }
             }
         }
         if first {
-            // An earlier fold may have read differently for a change of the people, and nobody knows where. And one of a
+            // An earlier fold may have read differently for such a change, and nobody knows where. And one of a
             // board past the cap may have had a work item that this one has not.
             self.floor = if self.board.is_past_the_cap() {
                 stand.position
             } else {
-                of_people
+                of_others
             };
         }
         // Past the most that a board shows a work item can fall out of it, and no answer says that one is gone.
@@ -220,7 +233,7 @@ impl Fold {
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(&item.whole())?
+            text(&self.board.whole(item))?
         ))
     }
 
@@ -310,6 +323,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "text" => "comment",
         "tags" => "tag",
         "to" => "name",
+        "for" => "text of what it waits for",
         "lists" | "name" => "name of a list",
         field => field,
     };
@@ -318,6 +332,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "description" => LIMITS.description,
         "text" => LIMITS.comment,
         "tags" => LIMITS.tag,
+        "for" => LIMITS.wait,
         "lists" | "name" => LIMITS.list_name,
         _ => MAX_LABEL,
     };
@@ -332,7 +347,9 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
         (Reason::IsARoadmapItem, "place") => "A roadmap item has its place on the roadmap.",
         (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
-        (Reason::RoadmapItemClosed, _) => "That roadmap item is closed.",
+        (Reason::RoadmapItemClosed, _) => "That roadmap item has ended.",
+        (Reason::WaitsOnItself, _) => "The two would wait on each other, and neither would ever be done.",
+        (Reason::WordsNeeded, _) => "Say in a few words what it waits for.",
         (Reason::Empty, "lists") => "A board has one list at least, and each has a name.",
         (Reason::Empty, _) => &format!("The {name} is empty."),
         (Reason::TooLong, _) => &format!("The {name} has more than {most} characters."),
@@ -340,6 +357,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
             "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
         }
         (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
+        (Reason::TooMany, "waits_on") => &format!("It can wait on {} things at most.", LIMITS.waits),
         (Reason::TooMany, "lists") => &format!("A board has {} lists at most.", LIMITS.lists),
         (Reason::TooMany, _) => &format!(
             "The roadmap has {} open items, and takes no more.",
@@ -898,6 +916,46 @@ mod tests {
         assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], false);
         does(&mut fold, "6", &json!({"do": "reopen", "id": "00000000000000b1"})).unwrap();
         assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], true);
+    }
+
+    /// A change of a roadmap item or of a list makes others stand another way, and a browser is told each of them.
+    #[test]
+    fn whoever_stands_another_way_is_told_too() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let mut had = whole(&fold);
+        let mut told = Vec::new();
+        for (nth, act) in [
+            json!({"do": "state", "id": "00000000000000a1", "is": "later"}),
+            json!({"do": "move", "id": "00000000000000b1", "list": "doing"}),
+            json!({"do": "state", "id": "00000000000000a1", "is": "open"}),
+            json!({"do": "hide-list", "list": "todo"}),
+            json!({"do": "unhide-list", "list": "todo"}),
+            json!({"do": "lists", "was": ["later", "todo", "doing", "done"], "lists": ["todo", "doing"]}),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let from = fold.position;
+            assert_eq!(
+                does(&mut fold, &nth.to_string(), act).unwrap()["changed"],
+                true,
+                "{act}"
+            );
+            let since = fold.since(from, &reader(), "app").unwrap().unwrap();
+            let since: Map<String, Value> = serde_json::from_str(&since).unwrap();
+            told.push(since["items"].as_array().unwrap().len());
+            had = gone_on(had, since);
+            let mut now = whole(&fold);
+            for board in [&mut had, &mut now] {
+                let items = board["items"].as_array_mut().unwrap();
+                items.sort_by_key(|item| item["id"].as_str().map(str::to_owned));
+            }
+            assert_eq!(had, now, "{act}");
+        }
+        // The roadmap item with the two under it; the one taken up; the roadmap item with the other; that one by its
+        // list, twice; and those of the two lists that are for finished work now and no more.
+        assert_eq!(told, [3, 1, 2, 1, 1, 4]);
     }
 
     #[test]

@@ -126,6 +126,21 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 	if g.one(0.15) {
 		set["closed"] = pick[any](g, true, true, false, nil)
 	}
+	if g.one(0.25) {
+		set["state"] = pick[any](g, "open", "later", "later", "done", "dropped", "ended", "Done", "", nil)
+	}
+	if g.one(0.25) {
+		waits := []any{}
+		for range g.r.IntN(5) {
+			waits = append(waits, g.wait(ids))
+		}
+		if g.one(0.05) {
+			for i := range workitem.MaxWaits + 2 {
+				waits = append(waits, map[string]any{"member": "m" + strconv.Itoa(i)})
+			}
+		}
+		set["waits_on"] = pick[any](g, waits, waits, waits, waits, nil)
+	}
 	if g.one(0.12) {
 		set["kind"] = pick[any](g, "roadmap", "roadmap", "", "epic", nil)
 	}
@@ -137,6 +152,17 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["place"] = pick[any](g, p, p, p, p, p, p, p, p, p, p, p, p, nil, map[string]any{"list": "todo"})
 	}
 	return set
+}
+
+// wait is one thing a change says its item waits on.
+func (g *generator) wait(ids []string) any {
+	member := map[string]any{"member": pick[any](g, "dana@example.com", "sam", g.text(3), g.long(128), "", nil), "for": pick[any](g, "her word", g.text(4), g.long(workitem.MaxWaitChars), "", nil)}
+	if g.one(0.5) {
+		member["member_id"] = g.who()
+	}
+	item := map[string]any{"item": pick(g, ids...)}
+	return pick[any](g, item, item, item, item, member, member, map[string]any{"item": "nope", "member": "sam"},
+		map[string]any{"item": pick(g, ids...), "member": "sam", "for": "both"}, map[string]any{"release": "00000000000000e1"}, map[string]any{"item": nil}, nil)
 }
 
 // point is what a change says as a point of a list: mostly near one
@@ -354,7 +380,17 @@ func (g *generator) set() *workitem.Fields {
 		set.Tags = &tags
 	}
 	if g.one(0.3) {
+		set.State = ptr(pick(g, workitem.StateOpen, workitem.StateLater, workitem.StateDone, workitem.StateDropped))
+	}
+	if g.one(0.1) {
 		set.Closed = ptr(g.one(0.5))
+	}
+	if g.one(0.3) {
+		waits := []workitem.Wait{}
+		for range g.r.IntN(3) {
+			waits = append(waits, pick(g, workitem.Wait{Item: "00000000000000aa"}, workitem.Wait{Member: g.text(2), MemberID: pick(g, persons...), For: g.text(3)}))
+		}
+		set.WaitsOn = &waits
 	}
 	if g.one(0.2) {
 		set.Kind = ptr(pick(g, workitem.KindRoadmap, ""))

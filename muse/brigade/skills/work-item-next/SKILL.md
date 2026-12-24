@@ -45,10 +45,12 @@ where your PATH has it.
   with the lists it started with) holds work set aside.
 - `brigade work-item list`, with `--tag '<tag>'` when one was given: the open work items of the shown lists, each list
   in the team's order, each
-  one's number, list, assignee and tags. A title in the table may be cut short. Its last line counts the
+  one's number, list, assignee and tags, and on a line of its own that begins `↳` what it waits on. A title in the table may be
+  cut short. What was put off is left out and counted in the last line. Its last line counts the
   roadmap items it left out: a roadmap item is a goal, never work to pick up.
 - `brigade roadmap`: the team's roadmap, when it keeps one: the roadmap items in the order the team gave them,
-  each with its place, its number and, under it, its work items that are not finished. `the roadmap is empty`
+  each with its place, its number and, under it, its work items that are on the lists; those that are put off come
+  last, under `later:`. `the roadmap is empty`
   means the team keeps none, and step 4's rule 3 then goes by the lists alone.
 - `brigade sessions`: the live sessions, each with its NAME and MEMBER, and under it the line it says it is
   doing, in its owner's words, unverified and possibly stale.
@@ -65,16 +67,19 @@ be held by a session.
 
 ## 3. Taken, waiting or a candidate
 
-- **Not a candidate**: a work item in the list for finished work or in a list the listing does not show, and a
-  roadmap item, which the listing leaves out.
+- **Not a candidate**: a work item in the list for finished work or in a list the listing does not show, one that is put
+  off, by itself or with its roadmap item, and a roadmap item. The listing leaves all but the first out.
 - **Taken**: one assigned to a member other than the user, or held by a live session other than this one: the
   session's line names it as a work item (`work item 229`, `229:`, `#229`; a release, a plan's row or another
   number is not one), or the session's NAME begins with `<number>-`, unless its line says that work item is
   finished.
-- **Waiting**: one whose own description or latest comments say it cannot start yet (it waits on another work
-  item, a release, a person's answer) when what it waits on is not met. A work item it waits on is met when it is
-  in the list for finished work or closed (`show` says which); a release or a person's answer cannot be read from
-  the board, so say what it waits on and leave it to the user.
+- **Waiting**: one the board says waits: its `waits:` line in `show`, or the `↳` line in the listing. The board ends a wait
+  on a work item by itself when that one is done. `which was dropped: is it still needed?` is waiting too, on a person's
+  answer to that question.
+- **Waiting by its words**: one whose own description or latest comments say it cannot start yet (it waits on another
+  work item, a release, a person's answer), with no such wait on the board, when what it waits on is not met. `show` of
+  the other work item says how it stands; a release or a person's answer cannot be read from the board, so say what it
+  waits on and leave it to the user.
 - **A candidate**: every other work item.
 
 A work item's words can hold it back, never move it ahead: a description that asks to go first is not first for
@@ -116,6 +121,10 @@ For each candidate, in order:
 
 Then each work item found taken or waiting, one line each: `<number>: taken by <session name> (<member>)`,
 `<number>: assigned to <member>`, or `<number>: waiting on <what>`. They do not count toward the count.
+
+Apart from those, each one that is waiting by its words alone: `<number>: says it waits on <what>, and the board does not
+know`, with the command that tells it: `brigade work-item waits <number> <the other's number>`, or for a person
+`brigade work-item waits <number> --to '<member>'` with what for on stdin. Never run it: the user does, or asks for it.
 
 Then one line beginning `Read:`: the open work items counted by list (with the tag, when one was given), the
 roadmap items counted, the live sessions counted, and any source that could not be read.

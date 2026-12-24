@@ -139,14 +139,14 @@
   something is still open, say what it is and leave the work item where it is; never report one as finished
   without having moved it. Done is not closed: a work item stays open there until a release of this repository closes
   it (the owner's ruling of 2026-12-13, work item 569, ADR 0046). Once a release is published, whoever cut it, by
-  `make release` or `make server-tag`, closes with `brigade work-item close <n>` each work item of this repository in
+  `make release` or `make server-tag`, closes with `brigade work-item close <n> done` each work item of this repository in
   Done whose landing comment says that this release carries its work, or that nothing ships; one whose work waits for
   the other release (a server change at a plugin release, or the reverse) stays until that release, and so does one
   that also carries another repository's tag while part of its work waits on that repository's release. `brigade
   work-item list --list done --tag brigade` shows them; one from before work item 289 carries no tag and is in
   `brigade work-item list --list done` with none. `brigade roadmap` shows the roadmap items, which those listings
   leave out, and `brigade work-item show <n>` a roadmap item's tags: one in Done tagged `brigade` closes when every
-  work item under it is closed, this pass's closes included (`brigade roadmap` counts an item in Done as finished, so
+  work item under it is closed, this pass's closes included (`brigade roadmap` counts an item in Done as done, so
   its count is not the test). Both commands print the step at their end and run none of it. A pre-release closes
   nothing, and the standing work items 434 to 436 are closed already. Outside a release, closing is still the owner's
   word.

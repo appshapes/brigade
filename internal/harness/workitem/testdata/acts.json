@@ -79,6 +79,26 @@
     {
       "path": "items/00000000000000b7/000000001-1767225620000-00000014.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:20Z\",\"item\":\"00000000000000b7\",\"by\":\"alice@example.com\",\"set\":{\"number\":10,\"title\":\"Pat's, for sure\",\"list\":\"todo\",\"assignee\":\"pat\",\"assignee_id\":\"00000000000000c3\"}}"
+    },
+    {
+      "path": "items/00000000000000b8/000000001-1767225640000-00000015.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:40Z\",\"item\":\"00000000000000b8\",\"by\":\"alice@example.com\",\"set\":{\"number\":11,\"title\":\"Number 11\",\"list\":\"todo\",\"state\":\"later\"}}"
+    },
+    {
+      "path": "items/00000000000000b9/000000001-1767225641000-00000016.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:41Z\",\"item\":\"00000000000000b9\",\"by\":\"alice@example.com\",\"set\":{\"number\":12,\"title\":\"Number 12\",\"list\":\"todo\",\"state\":\"dropped\"}}"
+    },
+    {
+      "path": "items/00000000000000ba/000000001-1767225642000-00000017.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:42Z\",\"item\":\"00000000000000ba\",\"by\":\"alice@example.com\",\"set\":{\"number\":13,\"title\":\"Number 13\",\"list\":\"todo\",\"waits_on\":[{\"item\":\"00000000000000b4\"},{\"member\":\"Al\",\"member_id\":\"00000000000000c1\",\"for\":\"her yes\"}]}}"
+    },
+    {
+      "path": "items/00000000000000bb/000000001-1767225643000-00000018.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:43Z\",\"item\":\"00000000000000bb\",\"by\":\"alice@example.com\",\"set\":{\"number\":14,\"title\":\"Number 14\",\"list\":\"todo\",\"waits_on\":[{\"item\":\"00000000000000ba\"}]}}"
+    },
+    {
+      "path": "items/00000000000000bc/000000001-1767225644000-00000019.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:44Z\",\"item\":\"00000000000000bc\",\"by\":\"alice@example.com\",\"set\":{\"number\":15,\"title\":\"Number 15\",\"list\":\"todo\",\"state\":\"dropped\",\"waits_on\":[{\"item\":\"00000000000000b1\"}]}}"
     }
   ],
   "acts": [
@@ -99,7 +119,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 11,
+            "number": 16,
             "title": "A new one"
           }
         }
@@ -141,7 +161,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 11,
+            "number": 16,
             "tags": [
               "a",
               "b",
@@ -177,7 +197,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 11,
+            "number": 16,
             "title": "x"
           }
         }
@@ -208,7 +228,7 @@
             "description": "Why.",
             "kind": "roadmap",
             "list": "doing",
-            "number": 11,
+            "number": 16,
             "title": "A goal"
           }
         }
@@ -703,7 +723,7 @@
           "seq": 2,
           "set": {
             "place": {
-              "at": "50000000100001",
+              "at": "50000000150001",
               "list": "todo"
             }
           }
@@ -1455,120 +1475,6 @@
       }
     },
     {
-      "rule": "Close number 4.",
-      "act": {
-        "do": "close",
-        "id": "00000000000000b1"
-      },
-      "command": [
-        "work-item",
-        "close",
-        "4"
-      ],
-      "gives": {
-        "in": "items/00000000000000b1",
-        "change": {
-          "item": "00000000000000b1",
-          "seq": 2,
-          "set": {
-            "closed": true
-          }
-        }
-      }
-    },
-    {
-      "rule": "Close number 6.",
-      "act": {
-        "do": "close",
-        "id": "00000000000000b3"
-      },
-      "command": [
-        "work-item",
-        "close",
-        "6"
-      ],
-      "gives": {}
-    },
-    {
-      "rule": "Reopen number 6.",
-      "act": {
-        "do": "reopen",
-        "id": "00000000000000b3"
-      },
-      "command": [
-        "work-item",
-        "reopen",
-        "6"
-      ],
-      "gives": {
-        "in": "items/00000000000000b3",
-        "change": {
-          "item": "00000000000000b3",
-          "seq": 2,
-          "set": {
-            "closed": false
-          }
-        }
-      }
-    },
-    {
-      "rule": "Reopen number 4.",
-      "act": {
-        "do": "reopen",
-        "id": "00000000000000b1"
-      },
-      "command": [
-        "work-item",
-        "reopen",
-        "4"
-      ],
-      "gives": {}
-    },
-    {
-      "rule": "Close number 1.",
-      "act": {
-        "do": "close",
-        "id": "00000000000000a1"
-      },
-      "command": [
-        "work-item",
-        "close",
-        "1"
-      ],
-      "gives": {
-        "in": "items/00000000000000a1",
-        "change": {
-          "item": "00000000000000a1",
-          "seq": 2,
-          "set": {
-            "closed": true
-          }
-        }
-      }
-    },
-    {
-      "rule": "Reopen number 3.",
-      "act": {
-        "do": "reopen",
-        "id": "00000000000000a3"
-      },
-      "command": [
-        "work-item",
-        "reopen",
-        "3"
-      ],
-      "gives": {
-        "in": "items/00000000000000a3",
-        "change": {
-          "item": "00000000000000a3",
-          "seq": 2,
-          "set": {
-            "closed": false
-          }
-        }
-      }
-    },
-    {
       "rule": "Put under a roadmap item.",
       "act": {
         "do": "put",
@@ -2272,6 +2178,1366 @@
       ],
       "gives": {
         "refused": "no_such_list"
+      }
+    },
+    {
+      "rule": "Say done of number 1.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a1",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "1",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000a1",
+        "change": {
+          "item": "00000000000000a1",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 1.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a1",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "1",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/00000000000000a1",
+        "change": {
+          "item": "00000000000000a1",
+          "seq": 2,
+          "set": {
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say later of number 1.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a1",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "1"
+      ],
+      "gives": {
+        "in": "items/00000000000000a1",
+        "change": {
+          "item": "00000000000000a1",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say open of number 1.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a1",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "1"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Say done of number 3.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a3",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "3",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000a3",
+        "change": {
+          "item": "00000000000000a3",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 3.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a3",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "3",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/00000000000000a3",
+        "change": {
+          "item": "00000000000000a3",
+          "seq": 2,
+          "set": {
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say later of number 3.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a3",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "3"
+      ],
+      "gives": {
+        "in": "items/00000000000000a3",
+        "change": {
+          "item": "00000000000000a3",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say open of number 3.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a3",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "3"
+      ],
+      "gives": {
+        "in": "items/00000000000000a3",
+        "change": {
+          "item": "00000000000000a3",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say done of number 4.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b1",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "4",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 4.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b1",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "4",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say later of number 4.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b1",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "4"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say open of number 4.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b1",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "4"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Say done of number 6.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "6",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "item": "00000000000000b3",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 6.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "6",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "item": "00000000000000b3",
+          "seq": 2,
+          "set": {
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say later of number 6.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "6"
+      ],
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "item": "00000000000000b3",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say open of number 6.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "6"
+      ],
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "item": "00000000000000b3",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say done of number 11.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b8",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "11",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 11.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b8",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "11",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say later of number 11.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b8",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "11"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Say open of number 11.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b8",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "11"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say done of number 12.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b9",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "12",
+        "done"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "item": "00000000000000b9",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say dropped of number 12.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b9",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "12",
+        "dropped"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Say later of number 12.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b9",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "12"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "item": "00000000000000b9",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say open of number 12.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b9",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "12"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "item": "00000000000000b9",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Say done of number 99.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000ff",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "99",
+        "done"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "Say dropped of number 99.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000ff",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "99",
+        "dropped"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "Say later of number 99.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000ff",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "99"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "Say open of number 99.",
+      "act": {
+        "do": "state",
+        "id": "00000000000000ff",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "99"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "Put off: a move takes it up.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b8",
+        "list": "doing"
+      },
+      "command": [
+        "work-item",
+        "move",
+        "11",
+        "doing"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "list": "doing",
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put off: so does a move to where it is.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b8",
+        "list": "todo"
+      },
+      "command": [
+        "work-item",
+        "move",
+        "11",
+        "todo"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put off: a place in its list does not.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b8",
+        "list": "todo",
+        "place": "top"
+      },
+      "command": [
+        "work-item",
+        "place",
+        "11",
+        "top"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "place": {
+              "at": "5000000003",
+              "list": "todo"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on two others.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b4"
+          },
+          {
+            "item": "00000000000000b7"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "7",
+        "10"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000b4"
+              },
+              {
+                "item": "00000000000000b7"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on one, named twice.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b4"
+          },
+          {
+            "item": "00000000000000b4"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "7",
+        "7"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000b4"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on nothing, as before.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": []
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "none"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Waits on nothing any more.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000ba",
+        "on": []
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "13",
+        "none"
+      ],
+      "gives": {
+        "in": "items/00000000000000ba",
+        "change": {
+          "item": "00000000000000ba",
+          "seq": 2,
+          "set": {
+            "waits_on": []
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on what it waits on.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000bb",
+        "on": [
+          {
+            "item": "00000000000000ba"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "14",
+        "13"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Waits on what is done, dropped and put off.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b3"
+          },
+          {
+            "item": "00000000000000b9"
+          },
+          {
+            "item": "00000000000000b8"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "6",
+        "12",
+        "11"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000b3"
+              },
+              {
+                "item": "00000000000000b9"
+              },
+              {
+                "item": "00000000000000b8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on a roadmap item.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000a1"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "1"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000a1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item waits.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000a1",
+        "on": [
+          {
+            "item": "00000000000000b1"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "1",
+        "4"
+      ],
+      "gives": {
+        "in": "items/00000000000000a1",
+        "change": {
+          "item": "00000000000000a1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000b1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on itself.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b1"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "4"
+      ],
+      "gives": {
+        "refused": "waits_on_itself"
+      }
+    },
+    {
+      "rule": "Waits on what waits on it.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000ba",
+        "on": [
+          {
+            "item": "00000000000000bb"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "13",
+        "14"
+      ],
+      "gives": {
+        "refused": "waits_on_itself"
+      }
+    },
+    {
+      "rule": "Waits on what waits on it through another.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b4",
+        "on": [
+          {
+            "item": "00000000000000bb"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "7",
+        "14"
+      ],
+      "gives": {
+        "refused": "waits_on_itself"
+      }
+    },
+    {
+      "rule": "Waits on what was dropped, and would wait on it again if it were opened.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000bc"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "15"
+      ],
+      "gives": {
+        "refused": "waits_on_itself"
+      }
+    },
+    {
+      "rule": "Waits on a work item the board does not have.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000ff"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "99"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "A work item the board does not have waits.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000ff",
+        "on": [
+          {
+            "item": "00000000000000b1"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "99",
+        "4"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "Waits on a member, by a label that is one person's.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member_id": "00000000000000c1",
+            "for": "the word"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "the word\n",
+      "flags": {
+        "to": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "for": "the word",
+                "member": "alice@example.com",
+                "member_id": "00000000000000c1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on a work item and a member.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b4"
+          },
+          {
+            "member_id": "00000000000000c1",
+            "for": "the word"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4",
+        "7"
+      ],
+      "stdin": " the \n word ",
+      "flags": {
+        "to": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "item": "00000000000000b4"
+              },
+              {
+                "for": "the word",
+                "member": "alice@example.com",
+                "member_id": "00000000000000c1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on a member as before, whom the board shows by another name.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000ba",
+        "on": [
+          {
+            "item": "00000000000000b4"
+          },
+          {
+            "member_id": "00000000000000c1",
+            "for": "her yes"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "13",
+        "7"
+      ],
+      "stdin": "her yes",
+      "flags": {
+        "to": "alice@example.com"
+      },
+      "gives": {}
+    },
+    {
+      "rule": "Waits on a label nobody has.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "Newcomer",
+            "for": "the word"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "the word",
+      "flags": {
+        "to": "Newcomer"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "for": "the word",
+                "member": "Newcomer"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on a label two have.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "pat",
+            "for": "the word"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "the word",
+      "flags": {
+        "to": "pat"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "for": "the word",
+                "member": "pat"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on a member for nothing said.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "Newcomer",
+            "for": " \n"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": " \n",
+      "flags": {
+        "to": "Newcomer"
+      },
+      "gives": {
+        "refused": "words_needed"
+      }
+    },
+    {
+      "rule": "Waits on a member for more than fits.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "Newcomer",
+            "for": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "flags": {
+        "to": "Newcomer"
+      },
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "Waits on a member for as much as fits.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "Newcomer",
+            "for": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "flags": {
+        "to": "Newcomer"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "for": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+                "member": "Newcomer"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "Waits on two members.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member_id": "00000000000000c1",
+            "for": "the word"
+          },
+          {
+            "member": "Newcomer",
+            "for": "a picture"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "stdin": "the word\n\na picture\n",
+      "flags": {
+        "each": [
+          "alice@example.com",
+          "Newcomer"
+        ]
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "for": "the word",
+                "member": "alice@example.com",
+                "member_id": "00000000000000c1"
+              },
+              {
+                "for": "a picture",
+                "member": "Newcomer"
+              }
+            ]
+          }
+        }
       }
     }
   ]

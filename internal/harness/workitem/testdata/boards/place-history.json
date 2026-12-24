@@ -56,7 +56,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "gone",
           "at": "5000000004i"
@@ -92,7 +92,7 @@
             "what": "placed in gone"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000090000000000000001"
       }
     ],

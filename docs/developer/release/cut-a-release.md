@@ -187,7 +187,7 @@ brigade work-item list --list done --tag brigade     # the work items in Done
 brigade work-item list --list done                   # also those with no tag: this repository's before 289
 brigade roadmap                                      # the roadmap items, which the listings leave out
 brigade work-item show <n>                           # a roadmap item's tags and its landing comment
-brigade work-item close <n>                          # one per work item
+brigade work-item close <n> done                     # one per work item
 ```
 
 - Close each work item whose landing comment says that this release carries its work, or that nothing ships.
@@ -196,7 +196,7 @@ brigade work-item close <n>                          # one per work item
 - A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
   its work waits on a release of that repository; otherwise that repository's release closes it.
 - Close a roadmap item in Done tagged `brigade` once every work item under it is closed, the ones closed in this
-  pass included. `brigade roadmap` counts a work item in Done as finished, so its "N of N finished" is not the
+  pass included. `brigade roadmap` counts a work item in Done as done, so its count with 0 on the lists is not the
   test: one under it may wait for the other release.
 - A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
 - Outside a release, closing is the owner's word.

@@ -108,7 +108,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "created_at": "2026-12-24T10:01:00Z",
         "created_by": "dana@example.com",
         "updated_at": "2026-12-24T10:01:00Z",
@@ -120,7 +120,7 @@
             "what": "created in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "50000000010000000000000001"
       },
       {
@@ -130,7 +130,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "4zzzzzzzzz"
@@ -151,7 +151,7 @@
             "what": "placed in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "4zzzzzzzzz000000000000000a"
       },
       {
@@ -161,7 +161,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "4zzzzzzzzz"
@@ -182,7 +182,7 @@
             "what": "placed in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "4zzzzzzzzz000000000000000b"
       },
       {
@@ -192,7 +192,7 @@
         "list": "todo",
         "list_name": "Todo",
         "tags": [],
-        "closed": false,
+        "state": "open",
         "place": {
           "list": "todo",
           "at": "4zzzzzzzzz0"
@@ -213,7 +213,7 @@
             "what": "placed in Todo"
           }
         ],
-        "finished": false,
+        "stands": "lists",
         "standing": "4zzzzzzzzz0000000000000000c"
       }
     ],

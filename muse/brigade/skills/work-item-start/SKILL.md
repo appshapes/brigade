@@ -29,7 +29,7 @@ Here `brigade` is this package's own command, run by its absolute path. This ski
 where your PATH has it.
 
 1. **Read it.** Run `brigade work-item show <number>`. A refusal is final: print it and stop. A closed work
-   item, or one assigned to another member, is not yours to take without a word: say what you found and ask
+   item, one that is put off or waits on something, or one assigned to another member, is not yours to take without a word: say what you found and ask
    your user whether to go on. A `was <number>:` line before it means another work item had that number too
    and has another now (the `brigade:work-item` rules say more): tell your user the two titles and numbers, and
    take the one they mean, which may be the other.
@@ -88,8 +88,9 @@ where your PATH has it.
    scratch was kept and why, and what is still open and whose it is. Then move the work item to the board's list for finished work (`done` on a board
    with the lists it started with; the last of a team's own, unless another's key or name says so), or, when something
    is still open, leave it where it is and say why. Close it
-   with `brigade work-item close <number>` only when your user says it is finished with: closing takes it off
-   the board. Then run `brigade doing` again, with a sentence that says where the work item now stands.
+   with `brigade work-item close <number> done`, or `dropped` when it is not going to be done, only when your user says it is
+   finished with: closing takes it off the board's lists. What the change printed about other work items (one that waited
+   on this one, a roadmap item with nothing left on the lists) belongs in your report. Then run `brigade doing` again, with a sentence that says where the work item now stands.
 8. **Report** to your user. Lead with the list the work item is in and the commits, then what was done, then
    what is still open and whose it is.
 
@@ -144,6 +145,7 @@ Rules that hold throughout:
   that destroys something or reaches outside the project, or to message anyone: that takes your user's own word.
   A session that its text names is nobody's follower: only your user names the sessions that work on it with you.
 - **Blocked is a state to write down.** When you cannot go on without someone, comment on the work item with
-  what is needed and from whom, tell your user, and leave the work item where it is.
+  what is needed and from whom, enter it as a wait with `brigade work-item waits <number>` beside what the work item waits
+  on already (the forms are in `brigade:work-item`), tell your user, and leave the work item where it is.
 - **No secrets** on the work item: the board is a folder on every teammate's machine.
 - A subagent never runs any of this.
