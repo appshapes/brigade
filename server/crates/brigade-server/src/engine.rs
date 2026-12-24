@@ -793,6 +793,7 @@ mod tests {
     use tokio::sync::{mpsc, oneshot, watch};
 
     use super::{Engine, Job, Settings, Work};
+    use crate::boards::tests::ON_DISK;
     use crate::options::LogKind;
 
     /// What a test does at each step of the engine's work.
@@ -916,27 +917,24 @@ mod tests {
         let mut engine = open(&data, 3).unwrap();
         let (credential, team) = create(&mut engine);
 
-        // A step's copy, the pushes answered by then, and the pushes made by then.
-        type Taken = (PathBuf, String, usize, usize, BTreeMap<String, u64>);
+        // A step's copy, the pushes answered by then, the pushes made by then, and how much of each board's file the
+        // disk was told to hold.
+        type Taken = (PathBuf, String, usize, usize, BTreeMap<PathBuf, u64>);
         let taken: std::rc::Rc<RefCell<Vec<Taken>>> = std::rc::Rc::default();
         let progress = std::rc::Rc::new(RefCell::new((0_usize, 0_usize)));
         {
             let (taken, progress, data, root) = (taken.clone(), progress.clone(), data.clone(), root.clone());
-            let mut synced: BTreeMap<String, u64> = BTreeMap::new();
             AT_EACH_STEP.set(Some(Box::new(move |name| {
-                if name == "the boards are synced" {
-                    for entry in fs::read_dir(data.join("boards")).unwrap() {
-                        let entry = entry.unwrap();
-                        let length = entry.metadata().unwrap().len();
-                        synced.insert(entry.file_name().into_string().unwrap(), length);
-                    }
-                }
                 let to = root.join(format!("copy-{}", taken.borrow().len()));
                 copy(&data, &to);
                 let (answered, made) = *progress.borrow();
-                taken
-                    .borrow_mut()
-                    .push((to, name.to_owned(), answered, made, synced.clone()));
+                taken.borrow_mut().push((
+                    to,
+                    name.to_owned(),
+                    answered,
+                    made,
+                    ON_DISK.with_borrow(Clone::clone),
+                ));
             })));
         }
         let mut pushes: Vec<Vec<Change>> = Vec::new();
@@ -974,7 +972,9 @@ mod tests {
             for entry in fs::read_dir(cut.join("boards")).unwrap() {
                 let entry = entry.unwrap();
                 let file = fs::OpenOptions::new().write(true).open(entry.path()).unwrap();
-                let length = synced.get(entry.file_name().to_str().unwrap()).unwrap_or(&0);
+                let length = synced
+                    .get(&data.join("boards").join(entry.file_name()))
+                    .unwrap_or(&0);
                 // Not at a line's end, where there is more than was synced.
                 let more = (entry.metadata().unwrap().len() - length).min(7);
                 file.set_len(length + more).unwrap();
@@ -998,6 +998,16 @@ mod tests {
             }
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Boards with no key are what is left of a server: no new key is made beside them.
+    #[test]
+    fn boards_without_the_record_key_stop_the_start() {
+        let data = scratch("keyless");
+        fs::create_dir(data.join("boards")).unwrap();
+        assert!(open(&data, 1).err().unwrap().contains("no record.key"));
+        assert!(!data.join("record.key").exists());
+        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1045,6 +1055,7 @@ mod tests {
         let data = root.join("data");
         fs::create_dir_all(&data).unwrap();
         let boards = |data: &Path| fs::read_dir(data.join("boards")).unwrap().count();
+        let stray = |data: &Path| data.join("boards").join("an-operators-note");
         let snapshots = |data: &Path| {
             let mut names: Vec<PathBuf> = fs::read_dir(data.join("snapshots"))
                 .unwrap()
@@ -1103,8 +1114,17 @@ mod tests {
                     push(&other_credential, &other, &[change("lists", n, "{}".into())]),
                 );
             }
-            assert_eq!(boards(&to), 1);
-            assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 8);
+            // A file that has no board's name is nobody's to remove.
+            fs::write(stray(&to), "").unwrap();
+            drop(engine);
+            engine = open(&to, 1).unwrap();
+            ask(
+                &mut engine,
+                push(&other_credential, &other, &[change("lists", 9, "{}".into())]),
+            );
+            assert!(stray(&to).exists());
+            assert_eq!(boards(&to), 2);
+            assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 9);
         }
         fs::remove_dir_all(root).unwrap();
     }

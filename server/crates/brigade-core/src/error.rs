@@ -171,6 +171,7 @@ impl Error {
             "join_attempts" => {
                 "this principal has failed too many joins, and its next is not heard yet".to_owned()
             }
+            "board_bytes" => "this principal has pushed as much of boards as one may in an hour".to_owned(),
             "principal_per_minute" | "principal_per_hour" => send_limit("principal"),
             "sender_quota_for_recipient" | "recipient_inbox_full" => send_limit("recipient inbox"),
             _ => send_limit("session"),
@@ -419,6 +420,9 @@ mod tests {
         assert_eq!(object["retryable"], json!(true));
         assert_eq!(object["retry_after_ms"], json!(1));
         assert_eq!(object["details"]["reason"], json!("send_per_minute"));
+        // A push that is too much says so, and speaks of no message.
+        let board = Error::rate_limited("board_bytes", 5);
+        assert!(board.message.contains("board") && !board.message.contains("send"));
     }
 
     #[test]

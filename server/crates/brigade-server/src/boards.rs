@@ -73,6 +73,18 @@ fn failed(path: &Path, what: &str, error: &dyn std::fmt::Display) -> String {
     format!("the board file {} could not be {what}: {error}", path.display())
 }
 
+/// Has the disk hold a board's file.
+fn to_disk(file: &File, path: &Path) -> std::io::Result<()> {
+    file.sync_all()?;
+    #[cfg(test)]
+    tests::ON_DISK.with_borrow_mut(|on_disk| {
+        on_disk.insert(path.to_owned(), file.metadata().map_or(0, |file| file.len()));
+    });
+    #[cfg(not(test))]
+    let _ = path;
+    Ok(())
+}
+
 /// One change as a line of a board's file.
 fn line(change: &Change) -> Result<Vec<u8>, String> {
     let mut line = serde_json::to_vec(change).map_err(|error| error.to_string())?;
@@ -281,10 +293,7 @@ impl Boards {
     pub fn sync(&mut self) -> Result<(), String> {
         let mut any = false;
         for board in self.held.values_mut().filter(|board| board.written) {
-            board
-                .file
-                .sync_all()
-                .map_err(|error| failed(&board.path, "synced", &error))?;
+            to_disk(&board.file, &board.path).map_err(|error| failed(&board.path, "synced", &error))?;
             board.written = false;
             any = true;
         }
@@ -454,11 +463,20 @@ impl Boards {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
     use brigade_core::board::Change;
     use brigade_core::{Code, State, Timestamp, limits};
 
     use super::{Board, Boards};
+
+    thread_local! {
+        /// How much of each board's file this thread had the disk hold.
+        pub static ON_DISK: RefCell<BTreeMap<PathBuf, u64>> = const { RefCell::new(BTreeMap::new()) };
+    }
 
     /// What a principal may push in an hour, over all its teams, is counted by what is new, refused whole when it is
     /// too much, and told with the time after which it fits.

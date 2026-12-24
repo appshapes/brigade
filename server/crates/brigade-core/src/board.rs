@@ -536,6 +536,13 @@ mod tests {
         mark.advance(&change("x"));
         assert_eq!(mark.cursor(), cursor(1, &mark.hash));
         assert_eq!(read_cursor(&mark.cursor()), Some((1, &mark.hash[..32])));
+        // The same content at the same position is another board under another path.
+        let mut elsewhere = Mark::new("f");
+        elsewhere.advance(&Change {
+            path: format!("later/{NAME}"),
+            ..change("x")
+        });
+        assert_ne!(elsewhere.cursor(), mark.cursor());
         for text in ["", "b1", "b1.", "b1.0.x", "b1.-1.x", "b1.x.y", "c1.1.x", "b1.1"] {
             assert_eq!(read_cursor(text), None, "{text}");
         }

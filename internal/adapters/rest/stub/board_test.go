@@ -178,12 +178,25 @@ func boardsRequests(t *testing.T, url string) {
 	}
 	session := registered["session_id"].(string)
 
+	// Each wait below is for the 30 s a request may have. One that ends long before was ended by what it waited for.
+	early := func(what string, from time.Time) {
+		t.Helper()
+		if took := time.Since(from); took > 20*time.Second {
+			t.Errorf("%s was answered after %v, at the end of its wait", what, took)
+		}
+	}
+	// A cursor the server does not know ends a wait on a board that holds nothing.
+	from := time.Now()
+	wants("a foreign cursor's reset on an empty board", read(alice, object{"after": "no-cursor", "wait_seconds": 30})["reset"], true)
+	early("a foreign cursor", from)
+
 	// A board that holds nothing.
 	none := read(alice, nil)
 	wants("the changes of an empty board", none["changes"], []any{})
 	wants("more", none["more"], false)
 	wants("reset", none["reset"], false)
 	beginning := none["cursor"].(string)
+	wants("an after that says nothing", read(bob, object{"after": ""})["reset"], false)
 	wants("the beginning, asked for again", read(bob, object{"after": beginning})["reset"], false)
 
 	// A push, and each thing it can come to.
@@ -248,17 +261,29 @@ func boardsRequests(t *testing.T, url string) {
 		t.Error("a receive that did not ask of the board is told of it")
 	}
 	wants("a board that has not moved", receive(object{"board_after": end})["board_moved"], false)
+	from = time.Now()
 	for _, behind := range []string{beginning, "no-cursor", ""} {
 		wants("a board that has moved", receive(object{"board_after": behind, "wait_seconds": 30})["board_moved"], true)
 	}
-	// Both kinds of wait end with a push.
+	early("a receive of a board that has moved", from)
+	// With nothing new, a read is held for as long as it asked.
+	from = time.Now()
+	wants("nothing to wait for", read(bob, object{"after": end, "wait_seconds": 2})["changes"], []any{})
+	if took := time.Since(from); took < time.Second {
+		t.Errorf("a read that waits 2 s was answered after %v", took)
+	}
+	// Both kinds of wait end with a push. The second is for the two requests to be held by then; where they are not, the
+	// test holds less and does not fail.
+	from = time.Now()
 	moved, news := make(chan object, 1), make(chan object, 1)
 	go func() { moved <- receive(object{"board_after": end, "wait_seconds": 30}) }()
 	go func() { news <- read(bob, object{"after": end, "wait_seconds": 30}) }()
+	time.Sleep(time.Second)
 	fourth := file("lists", 7, "{}")
 	push(alice, fourth)
 	wants("a receive that waited", (<-moved)["board_moved"], true)
 	wants("a read that waited", as(t, (<-news)["changes"]), []change{fourth})
+	early("a wait that a push ends", from)
 
 	// Who is answered, and what is refused.
 	for _, path := range []string{"/v1/board/push", "/v1/board/changes"} {
