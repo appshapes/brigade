@@ -45,7 +45,8 @@ export class Session {
     page.on("pageerror", (error) => this.faults.push(`${error.stack}`));
     page.on("console", (message) => {
       // A request that the test had refused or lost is told by the browser as well.
-      if (["error", "warning"].includes(message.type()) && !/Failed to load resource/.test(message.text())) this.faults.push(message.text());
+      // Firefox says of every long list that is drawn in parts that its places follow the scrolling.
+      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning/.test(message.text())) this.faults.push(message.text());
     });
     page.on("request", (request) => {
       if (!request.url().startsWith(this.server.address) && !request.url().startsWith("data:")) this.faults.push(`asked elsewhere: ${request.url()}`);

@@ -64,6 +64,8 @@
   --lies: 0 0 0 1px var(--line), 0 1px 3px light-dark(rgb(20 34 60 / 0.05), rgb(0 0 0 / 0.25));
   --floats: 0 0 0 1px light-dark(rgb(20 34 60 / 0.1), rgb(255 255 255 / 0.1)), 0 4px 12px light-dark(rgb(20 34 60 / 0.1), rgb(0 0 0 / 0.4)), 0 18px 48px light-dark(rgb(20 34 60 / 0.18), rgb(0 0 0 / 0.5));
 
+  /* A card that goes to another place is drawn going there for this long, and nothing waits for it. */
+  --moves: 120ms cubic-bezier(0.2, 0.8, 0.3, 1);
   /* What opens takes this long. What a key does takes none. */
   --opens-in: 120ms;
   --opens: var(--opens-in) cubic-bezier(0.2, 0.8, 0.3, 1);
@@ -286,11 +288,12 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .cards li, .rows li { position: absolute; top: 0; left: 0; width: 100%; }
 .cards li { padding: 1px 7px 7px; }
 .column[data-aimed], .rows li[data-aimed] { outline: 2px solid var(--act); outline-offset: -2px; }
-.card[data-above], .line[data-above] { box-shadow: inset 0 3px 0 var(--act); }
-.card[data-below], .line[data-below] { box-shadow: inset 0 -3px 0 var(--act); }
-/* With colours of the person's own no shadow is drawn, and this one is what says where a card goes. */
+/* The place of the card that is held. It keeps the focus, which what is hidden would lose. */
+li[data-held] { opacity: 0; }
+.lists[data-held] { scroll-snap-type: none; }
+.lists[data-held] li { transition: transform var(--moves); pointer-events: none; }
+li[data-goes] { z-index: 1; }
 @media (forced-colors: active) {
-  :is(.card, .line):is([data-above], [data-below]) { forced-color-adjust: none; --act: Highlight; }
   .card { border: 1px solid; }
   .options li.active { outline: 2px solid Highlight; outline-offset: -2px; }
 }
@@ -328,7 +331,15 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
-.ghost { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; box-shadow: var(--floats); }
+.ghost, .flight { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; }
+.flight { right: 0; bottom: 0; overflow: hidden; }
+.going { position: absolute; top: 0; left: 0; }
+:is(.ghost, .going):is(.card, .line) { margin: 0; background: var(--raised); box-shadow: var(--floats); }
+.ghost .why {
+  position: absolute; top: calc(100% + 6px); left: 0; width: max-content; max-width: 260px; padding: 5px 9px; border-radius: var(--round); background: var(--raised);
+  box-shadow: var(--floats); color: var(--text); font-size: var(--small);
+}
+.why[data-above] { top: auto; bottom: calc(100% + 6px); }
 
 /* The work item beside the page */
 

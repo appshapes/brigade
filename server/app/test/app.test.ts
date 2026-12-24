@@ -1688,9 +1688,9 @@ describe("the order in a list", () => {
     const before = there("todo");
     const [a, , c] = before as [string, string, string];
     await drag(page, card(page, a), card(page, c), false);
-    await page.locator("[data-above], [data-below]").waitFor();
+    await page.locator(".column[data-aimed]").waitFor();
     await page.keyboard.press("Escape");
-    assert.equal(await page.locator(".ghost, [data-above], [data-below]").count(), 0);
+    assert.equal(await page.locator(".ghost, [data-aimed], [data-held]").count(), 0);
     await page.mouse.up();
     await starts(page, "todo", before.slice(0, 3), "the order it had");
     assert.equal(on.server.asked.get("act") ?? 0, 0);
@@ -1826,14 +1826,11 @@ describe("the order in a list", () => {
 
   test("where a card goes is marked in a person's own colours too", async () => {
     const page = await on.open();
-    const id = there("todo")[0]!;
-    await card(page, id).waitFor();
     await page.emulateMedia({ forcedColors: "active" });
-    const shadow = await card(page, id).evaluate((card) => {
-      card.setAttribute("data-above", "");
-      return getComputedStyle(card).boxShadow;
-    });
-    assert.match(shadow, /inset/);
+    await drag(page, card(page, there("todo")[0]!), card(page, there("doing")[1]!), false);
+    await page.locator('.column[data-list="doing"][data-aimed]').waitFor();
+    assert.equal(await column(page, "doing").evaluate((list) => getComputedStyle(list).outlineStyle), "solid");
+    await page.mouse.up();
   });
 
   test("a new card is last, and in sight", async () => {

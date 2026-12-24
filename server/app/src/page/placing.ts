@@ -11,11 +11,12 @@ export function spotAt(items: Item[], index: number): Spot | undefined {
 }
 
 /** Why no work item of a list can be put before another on this page, and whether the board's order would change that. */
-export function whyNot(shown: Shown, view: View, list: string): { text: string; order: boolean } | undefined {
+export function whyNot(shown: Shown, view: View, list: string): { text: string; short: string; order: boolean } | undefined {
   const by = notByPlace(shown, view, list);
   if (!by) return undefined;
   const name = shown.lists.find(({ key }) => key === list)?.name ?? list;
-  if (by === "finished") return { text: `Nothing is put before another in ${name}: in the board's order it shows the last changed first.`, order: false };
+  if (by === "finished") return { text: `Nothing is put before another in ${name}: in the board's order it shows the last changed first.`, short: "It shows the last changed first.", order: false };
   const order = by === "number" ? "the highest number" : "the last changed";
-  return { text: `This page shows ${order} first. One is put before another in the board's own order.`, order: true };
+  const short = `This page shows ${order} first.`;
+  return { text: `${short} One is put before another in the board's own order.`, short, order: true };
 }

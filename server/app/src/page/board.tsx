@@ -1,6 +1,6 @@
 // The board: its lists as columns or one under the other, with what the filters leave.
 
-import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, measureElement, useVirtualizer, type Range } from "@tanstack/react-virtual";
 import {
   memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
@@ -11,6 +11,7 @@ import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, numbered, Tag } from "./looks.tsx";
+import { Moves } from "./moves.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type OpenItem } from "./ui.tsx";
@@ -59,7 +60,11 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
   const place = useRef<Place | undefined>(undefined);
   const [want, setWant] = useState<string | undefined>();
   const [tab, setTab] = useState<string | undefined>();
-  const drag = useDrag(root, shown, view, all);
+  const [hold, setHold] = useState<Held | undefined>();
+  const held = hold && { ...hold, id: store.now(hold.id) };
+  const dropped = useRef<{ id: string; card: HTMLElement } | undefined>(undefined);
+  const sizes = useRef(new Map<string, number>()).current;
+  const drag = useDrag(root, dropped, setHold, shown, view, all);
 
   // The one card that Tab goes to: the last that had the focus, else the first.
   const stop = tab !== undefined && all.some(({ items }) => items.some(({ id }) => id === tab)) ? tab : all.find(({ items }) => items.length > 0)?.items[0]!.id;
@@ -161,18 +166,21 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
     if (beside) showColumn(root.current?.querySelector(`[data-id="${CSS.escape(beside)}"]`) ?? null);
   }, [beside]);
 
-  const common = { shown, open, beside, stop, want, onFocus, start: drag.start };
+  const common = { shown, open, beside, stop, want, onFocus, start: drag.start, held, sizes };
   return (
     <div
       ref={root}
       tabIndex={-1}
       className={asList ? "lists as-list" : "lists as-columns"}
       style={{ "--lists": all.length } as React.CSSProperties}
+      data-held={held && ""}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
       onClickCapture={drag.click}
     >
-      {asList ? <OneList all={all} {...common} /> : all.map((column) => <ColumnOf key={column.list.key} column={column} {...common} />)}
+      <Moves root={root} all={all} view={view} held={held?.id} dropped={dropped}>
+        {asList ? <OneList all={all} {...common} /> : all.map((column) => <ColumnOf key={column.list.key} column={column} {...common} />)}
+      </Moves>
     </div>
   );
 }
@@ -200,7 +208,34 @@ interface Common {
   want: string | undefined;
   onFocus(id: string): void;
   start(event: PointerEvent, item: Item): void;
+  held: Held | undefined;
+  /** How high each card was when it was last on the page: one that comes from another list has the room it needs at once. */
+  sizes: Map<string, number>;
 }
+
+/** The card that is held, and where it would go. */
+interface Held {
+  id: string;
+  /** How much room it takes. */
+  height: number;
+  /** The list it is over, when it can go there, and how many of the others in it would be before it. */
+  over?: string | undefined;
+  gap?: number | undefined;
+}
+
+/**
+ * How far each of these is from its place while a card is held: they close over the place it left, `own`, and make room
+ * where it would go, `gap`, which counts the others alone. Either is -1 when it is not among these.
+ */
+function room(height: number, own: number, gap: number): (index: number) => number {
+  return (index) => {
+    if (index === own) return 0;
+    const isAfter = own >= 0 && index > own;
+    return (isAfter ? -height : 0) + (gap >= 0 && index - (isAfter ? 1 : 0) >= gap ? height : 0);
+  };
+}
+/** Over nothing, or where nothing is put before another, the place it has stays open. */
+const isBack = ({ over, gap }: Held, list: string): boolean => over === undefined || (over === list && gap === undefined);
 
 /** Brings the whole of a card's column in sight: the board can be wider than the window. */
 const showColumn = (card: Element | null): void => card?.closest(".column")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -286,7 +321,13 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
   const virtual = useVirtualizer({
     count: items.length,
     getScrollElement: () => box.current,
-    estimateSize: (at) => 66 + 20 * Math.min(4, Math.ceil(items[at]!.title.length / 34)),
+    estimateSize: (at) => common.sizes.get(items[at]!.id) ?? 66 + 20 * Math.min(4, Math.ceil(items[at]!.title.length / 34)),
+    measureElement: (line, entry, virtual) => {
+      const size = measureElement(line, entry, virtual);
+      const { id } = line.querySelector<HTMLElement>("[data-id]")?.dataset ?? {};
+      if (id) common.sizes.set(id, size);
+      return size;
+    },
     getItemKey: (at) => items[at]!.id,
     overscan: 4,
     rangeExtractor: withOne(stop),
@@ -296,8 +337,13 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
   useNewest(items, scroll);
   useFollowed(shown, items, scroll);
   const name = useId();
+  const { held } = common;
+  const own = held ? items.findIndex(({ id }) => id === held.id) : -1;
+  const isOver = held?.over === list.key;
+  const gap = !held ? -1 : own >= 0 && isBack(held, list.key) ? own : isOver ? held.gap ?? -1 : -1;
+  const by = room(held?.height ?? 0, own, gap);
   return (
-    <section className="column" data-list={past ? undefined : list.key} aria-labelledby={name}>
+    <section className="column" data-list={past ? undefined : list.key} data-aimed={isOver && (own < 0 || held.gap !== undefined) ? "" : undefined} aria-labelledby={name}>
       <header>
         <ListMark shown={shown} list={list.key} />
         <h2 id={name}>{list.name} <span className="quiet">{items.length}</span></h2>
@@ -307,11 +353,11 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
       </header>
       {past && <PastList name={list.name} />}
       <div className="cards" ref={box} tabIndex={-1}>
-        <ul style={{ height: virtual.getTotalSize() }}>
+        <ul style={{ height: virtual.getTotalSize() + (own < 0 && gap >= 0 ? held!.height : 0) }}>
           {virtual.getVirtualItems().map(({ index, key, start }) => (
             <li
               key={key} ref={virtual.measureElement} data-index={index} aria-setsize={items.length} aria-posinset={index + 1}
-              style={{ transform: `translateY(${start}px)` }}
+              data-at={start} data-held={index === own ? "" : undefined} style={{ transform: `translateY(${start + by(index)}px)` }}
             >
               <Card item={items[index]!} {...cardOf(common, items[index]!)} />
             </li>
@@ -412,6 +458,13 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
   const items = useMemo(() => rows.map(({ item }) => item), [rows]);
   useNewest(items, scroll);
   useFollowed(shown, items, scroll);
+  const { held } = common;
+  const own = held ? rows.findIndex(({ item }) => item?.id === held.id) : -1;
+  const over = held?.over === undefined ? -1 : rows.findIndex(({ list, item }) => !item && !list.past && list.list.key === held.over);
+  const gap = !held ? -1 : own >= 0 && isBack(held, rows[own]!.list.list.key) ? own
+    : over >= 0 && held.gap !== undefined ? over + 1 + held.gap - (own >= 0 && own < over ? 1 : 0) : -1;
+  const by = room(held?.height ?? 0, own, gap);
+  const aimed = over >= 0 && (own < 0 || held!.gap !== undefined || rows[own]!.list !== rows[over]!.list) ? over : -1;
   return (
     <div className="rows" ref={box} tabIndex={-1}>
       <ul style={{ height: virtual.getTotalSize() }}>
@@ -419,7 +472,10 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
           const row = rows[index]!;
           const { list, past, items } = row.list;
           return (
-            <li key={key} ref={virtual.measureElement} data-index={index} data-list={past ? undefined : list.key} style={{ transform: `translateY(${start}px)` }}>
+            <li
+              key={key} ref={virtual.measureElement} data-index={index} data-list={past ? undefined : list.key} data-aimed={index === aimed ? "" : undefined}
+              data-at={start} data-held={index === own ? "" : undefined} style={{ transform: `translateY(${start + by(index)}px)` }}
+            >
               {row.item ? <Line item={row.item} {...cardOf(common, row.item)} /> : (
                 <h2><ListMark shown={shown} list={list.key} />{list.name} <span className="quiet">{items.length}</span>{past && <PastList name={list.name} />}</h2>
               )}
@@ -459,16 +515,20 @@ const Line = memo(function Line({ item, under, who, address, click, onFocus, sta
 interface Aim {
   list: string;
   place?: Spot | undefined;
-  /** What is marked for it, and how. */
-  mark?: HTMLElement | undefined;
-  as: "data-aimed" | "data-above" | "data-below";
+  /** How many of the others there would be before it. */
+  gap?: number | undefined;
+  /** Why it has no place of its own there. */
+  why?: string | undefined;
 }
 
 /**
  * Dragging a card within its list or to another with the mouse or a pen. A finger scrolls, and moves a card from its list's
  * name beside it.
  */
-function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, view: View, all: Column[]) {
+function useDrag(
+  root: React.RefObject<HTMLDivElement | null>, dropped: React.RefObject<{ id: string; card: HTMLElement } | undefined>,
+  setHeld: (held: Held | undefined) => void, shown: Shown, view: View, all: Column[],
+) {
   const { act, store } = useTeam();
   const over = useRef(false);
   const now = useRef({ act, store, shown, view, all });
@@ -479,6 +539,7 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, vie
       const [x, y] = [event.clientX, event.clientY];
       const card = event.currentTarget as HTMLElement;
       const box = card.getBoundingClientRect();
+      let { offsetHeight: height } = card.parentElement!;
       let ghost: HTMLElement | undefined;
       let target: Aim | undefined;
       let last = { x, y };
@@ -486,51 +547,69 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, vie
       const aimed = (): Aim | undefined => {
         const { store, shown, view, all } = now.current;
         const under = document.elementFromPoint(last.x, last.y);
-        const box = under?.closest<HTMLElement>("[data-list]");
-        const list = box?.dataset.list;
+        const box = under?.closest(".column[data-list], .rows");
+        if (!box) return undefined;
+        // By the places these have with no card held: what makes room for it goes from under the pointer, and would come back.
+        const top = box.querySelector("ul")!.getBoundingClientRect().top;
+        const lines = [...box.querySelectorAll<HTMLElement>("li[data-at]")].map((line) => {
+          const at = top + Number(line.dataset.at);
+          return { at, end: at + line.offsetHeight, list: line.dataset.list, id: line.querySelector<HTMLElement>("[data-id]")?.dataset.id };
+        });
+        const list = box.matches(".rows") ? (lines.find(({ end }) => last.y < end) ?? lines.at(-1))?.list : (box as HTMLElement).dataset.list;
         const id = store.now(item.id);
-        if (!list || under?.closest<HTMLElement>("[data-id]")?.dataset.id === id) return undefined;
+        const isOn = lines.some((line) => line.id === id && last.y >= line.at && last.y < line.end && (line.list ?? list) === list);
         const isIn = shown.byId.get(id)?.list === list;
-        const whole: Aim = { list, mark: isIn ? undefined : box, as: "data-aimed" };
+        if (!list || (isIn && isOn)) return undefined;
+        const why = whyNot(shown, view, list);
+        const name = shown.lists.find(({ key }) => key === list)?.name ?? list;
+        if (why) return { list, why: isIn ? why.text : `Goes to ${name}. ${why.short}` };
         const items = all.find((column) => column.list.key === list)?.items ?? [];
         const others = items.filter((one) => one.id !== id);
-        if (others.length === 0 || whyNot(shown, view, list)) return whole;
-        const cards = [...root.current!.querySelectorAll<HTMLElement>(`[data-list="${CSS.escape(list)}"] [data-id]`)]
-          .filter(({ dataset }) => dataset.id !== id);
-        const next = cards.find((card) => {
-          const { top, height } = card.getBoundingClientRect();
-          return last.y < top + height / 2;
-        });
-        const mark = next ?? cards.at(-1);
-        const at = others.findIndex((one) => one.id === mark?.dataset.id);
-        if (at < 0) return whole;
-        const index = next ? at : at + 1;
-        // Where it stands already nothing is marked, and nothing is done.
+        const cards = lines.filter((line) => line.id !== undefined && line.id !== id && (line.list ?? list) === list);
+        const next = cards.find(({ at, end }) => last.y < (at + end) / 2);
+        const near = others.findIndex((one) => one.id === (next ?? cards.at(-1))?.id);
+        const index = next || near < 0 ? Math.max(near, 0) : near + 1;
+        // Where it stands already nothing is done.
         if (isIn && index === items.findIndex((one) => one.id === id)) return undefined;
-        return { list, place: spotAt(others, index), mark, as: next ? "data-above" : "data-below" };
+        return { list, place: spotAt(others, index), gap: index };
       };
       const aim = () => {
         const next = aimed();
-        if (next?.mark !== target?.mark || next?.as !== target?.as) {
-          target?.mark?.removeAttribute(target.as);
-          next?.mark?.setAttribute(next.as, "");
-        }
+        // As a row it takes less room than as a card.
+        const is = root.current?.querySelector<HTMLElement>("li[data-held]")?.offsetHeight ?? height;
+        const isOther = is !== height || next?.list !== target?.list || next?.gap !== target?.gap;
+        height = is;
+        if (isOther) setHeld({ id: item.id, height, over: next?.list, gap: next?.gap });
+        if (next?.why !== target?.why) say(next?.why);
         target = next;
+      };
+      const say = (why: string | undefined) => {
+        ghost!.querySelector(".why")?.remove();
+        if (why) ghost!.append(Object.assign(document.createElement("span"), { className: "why", textContent: why }));
+        stand();
+      };
+      /** What it says is all in the window: above it where there is no room below, and not over an edge beside it. */
+      const stand = () => {
+        const why = ghost!.querySelector<HTMLElement>(".why");
+        if (!why) return;
+        const [left, bottom] = [box.left + last.x - x, box.bottom + last.y - y];
+        why.toggleAttribute("data-above", bottom + why.offsetHeight + 12 > innerHeight);
+        why.style.left = `${Math.max(8, Math.min(left, innerWidth - why.offsetWidth - 8)) - left}px`;
       };
       // Near an edge what is under it scrolls on.
       const scroll = () => {
         const lists = root.current;
-        if (lists) {
-          const edges = lists.getBoundingClientRect();
-          const by = (at: number, from: number, to: number) => (at < from + 50 ? -14 : at > to - 50 ? 14 : 0);
-          lists.scrollLeft += by(last.x, edges.left, edges.right);
-          const cards = document.elementFromPoint(last.x, last.y)?.closest<HTMLElement>(".cards, .rows");
-          if (cards) {
-            const { top, bottom } = cards.getBoundingClientRect();
-            cards.scrollTop += by(last.y, top, bottom);
-          }
-          aim();
+        // Whoever has gone to another page meanwhile holds nothing any more.
+        if (!lists) return end(false);
+        const edges = lists.getBoundingClientRect();
+        const by = (at: number, from: number, to: number) => (at < from + 50 ? -14 : at > to - 50 ? 14 : 0);
+        lists.scrollLeft += by(last.x, edges.left, edges.right);
+        const cards = document.elementFromPoint(last.x, last.y)?.closest<HTMLElement>(".cards, .rows");
+        if (cards) {
+          const { top, bottom } = cards.getBoundingClientRect();
+          cards.scrollTop += by(last.y, top, bottom);
         }
+        aim();
         frame = requestAnimationFrame(scroll);
       };
       const move = (event: globalThis.PointerEvent) => {
@@ -544,27 +623,36 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, vie
           ghost.style.width = `${box.width}px`;
           document.body.append(ghost);
           document.documentElement.classList.add("dragging");
+          setHeld({ id: item.id, height });
           frame = requestAnimationFrame(scroll);
         }
         ghost.style.transform = `translate(${box.left + last.x - x}px, ${box.top + last.y - y}px)`;
+        stand();
         aim();
       };
       const end = (drop: boolean) => {
+        const { store } = now.current;
         removeEventListener("pointermove", move);
         removeEventListener("pointerup", up);
         removeEventListener("pointercancel", cancel);
         removeEventListener("keydown", escape, true);
         cancelAnimationFrame(frame);
         document.documentElement.classList.remove("dragging");
-        target?.mark?.removeAttribute(target.as);
         if (!ghost) return;
-        ghost.remove();
+        // From where it is let go it is drawn going to its place (`Moves`, which takes this one away), if the board is still there.
+        const card = ghost;
+        dropped.current = { id: store.now(item.id), card };
+        setHeld(undefined);
+        setTimeout(() => {
+          card.remove();
+          if (dropped.current?.card === card) dropped.current = undefined;
+        });
         // The click that ends a drag opens nothing.
         over.current = true;
         setTimeout(() => (over.current = false));
         if (!drop || !target) return;
         const { list, place } = target;
-        const { act, store, shown, view } = now.current;
+        const { act, shown, view } = now.current;
         const id = store.now(item.id);
         if (place) return act({ do: "move", id, list, place });
         if (shown.byId.get(id)?.list !== list) return act({ do: "move", id, list });
@@ -584,7 +672,7 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, vie
       addEventListener("pointercancel", cancel);
       addEventListener("keydown", escape, true);
     },
-    [root],
+    [root, dropped, setHeld],
   );
   const click = (event: React.MouseEvent) => {
     if (!over.current) return;

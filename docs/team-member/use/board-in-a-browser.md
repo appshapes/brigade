@@ -43,7 +43,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close and reopen a
 work item, order the roadmap, and name, order and hide the lists. Drag a card to another list
-or to another place in its own, or press the key that `?` shows.
+or to another place in its own, or press the key that `?` shows. The other cards make room where the one you hold would go; where a
+list has an order that is not the team's, the card says so and which list it goes to. Escape puts it back.
 
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.

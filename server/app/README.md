@@ -80,6 +80,7 @@ change the look, change a value there. To add one, say in that block what it is 
   name, always there, for a phone has no pointer. On a work item's own page the title and the description are text until they
   are clicked, tapped or `e` is typed.
 - **Lines are hairlines**, and a shadow is only under what floats. What opens takes 120 ms, and what a key does takes none;
+  a card that moves is drawn going there for 120 ms (`--moves`), and nothing waits for it;
   for whoever asks for less movement nothing moves.
 - **Icons** are drawn here (`src/page/icons.tsx`): a grid of 16, a line of 1.5, round ends. Each stands beside its word, or its
   button has a name.
