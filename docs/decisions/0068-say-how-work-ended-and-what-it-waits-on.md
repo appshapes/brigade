@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-24
 - **Supersedes:** 0027 in part
+- **Corrected:** 2026-12-24: the Evidence said that a released 0.65.0 shows no wrong number, and the Consequences only that it shows ended work as open. An item that was closed before and is opened again by a newer Brigade stays closed there. Both say so now.
 
 ## Context
 
@@ -35,13 +36,13 @@ The board is a folder of changes that every member's machine reads by itself, an
 
 - **Our own board, on a copy, through the built commands** (2026-12-24): after 53 states, four roadmap items put off and six waits, Cavalry's hundred read 64 done, 1 dropped, 33 later and 2 on the lists, as a count by hand has them; no work item ended without a word.
 - **The Go and the Rust half give one answer** on 115 written boards, on every act, and on three runs of 1,500 random boards.
-- **The released 0.65.0 on a board of this form** (2026-12-24): an item with a state and no `closed` reads as open there, in its list, and waits are ignored. It shows no wrong number.
+- **The released 0.65.0 on a board of this form** (2026-12-24): an item with a state and no `closed` reads as open there, in its list, and waits are ignored. One that was closed before and is opened again by a newer Brigade stays closed there.
 - Not measured: whether sessions use `waits` by themselves when they are blocked.
 
 ## Consequences
 
 - Every script and habit that closes with no word breaks once, on purpose.
-- A member on an older Brigade sees ended work as open, and may be offered it. The whole team updates on one day.
+- A member on an older Brigade sees ended work as open, and may be offered it, and does not see work that was closed before and is opened again. The whole team updates on one day.
 - What a hidden list holds is no longer "open and on the board". A team that hid a list for another reason than putting work off sees its work counted as later.
 - An act on one item can change how many others stand, so a reader that keeps answers, as the server does, works them out again for each change of a list or of a roadmap item.
 - The app shows `closed` until its own part lands; the server has the state, the waits and the acts for it.

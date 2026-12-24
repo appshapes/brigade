@@ -533,8 +533,10 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if err := store.SetLists(board, lists, who); err != nil {
 			return nil, workItemWriteError(err)
 		}
-		res.Lists, res.Changed = lists, true
-		return workItemListTable(lists), nil
+		before := workItemStandings(board)
+		res.Lists, res.Changed, board.Lists = lists, true, lists
+		others, waited := workItemOthers(board, before, "", "")
+		return slices.Concat(workItemListTable(lists), others, waited), nil
 	case workItemRename:
 		was, renamed, found, taken := board.Renamed(ask.list, ask.rename)
 		switch {
@@ -585,10 +587,14 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			}
 			res.Lists = append(res.Lists, l)
 		}
+		before := workItemStandings(board)
+		board.Lists = res.Lists
+		others, waited := workItemOthers(board, before, "", " with it")
+		others = append(others, waited...)
 		if hide {
-			return []string{"hidden: " + name + " is left out of brigade work-item list; --all shows every list and --list " + list.Key + " this one, and the work items in it stay in it"}, nil
+			return append([]string{"hidden: " + name + " is left out of brigade work-item list; --all shows every list and --list " + list.Key + " this one, and the work items in it stay in it"}, others...), nil
 		}
-		return []string{"shown: " + name + " is in brigade work-item list again"}, nil
+		return append([]string{"shown: " + name + " is in brigade work-item list again"}, others...), nil
 	case workItemAdd:
 		return inv.addWorkItem(ask, store, board, who, res)
 	}
@@ -766,13 +772,18 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	}
 	if set == nil && comment == "" {
 		res.Item, res.Stands = it, board.Stands(it)
+		// Open already, and yet not on the lists: what would take it up.
+		if way := workItemWayOn(board, it); way != "" && (ask.verb == workItemReopen || ask.verb == workItemMove && res.Stands == workitem.StateLater) {
+			more = append(more, way)
+		}
 		return append([]string{same}, more...), nil
 	}
+	before := workItemStandings(board)
 	if err := store.Change(it, set, comment, who); err != nil {
 		return nil, workItemWriteError(err)
 	}
 	res.Changed, res.Shorter = true, shorter
-	was, stood := it, board.Stands(it)
+	was := it
 	// The item as the folder holds it now — this change and any that
 	// arrived while the command ran — read alone, not with the board.
 	if after, err := board.ReadItem(store.Folder, it.ID); err == nil && after != nil {
@@ -783,7 +794,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if res.Stands == workitem.StateLater {
 		done = strings.TrimSuffix(done, workItemTakenUp)
 	}
-	return append(append([]string{done}, more...), workItemAfter(board, was, it, stood)...), nil
+	return append(append([]string{done}, more...), workItemAfter(board, was, it, before)...), nil
 }
 
 // workItemTakenUp ends the line of a move that took up what was put off.

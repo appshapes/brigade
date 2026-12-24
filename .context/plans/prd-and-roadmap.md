@@ -203,7 +203,7 @@ state. The cut of 2026-12-13 on a copy of our board, held against QA's table.
 | `projects/<id>/` | `"project"` | `name` (48 characters, one word people cite), `text` (65,536), `out_of_scope` (16,384) |
 | `requirements/<id>/` | `"requirement"` | `project`, `label` (32), `title` (200: the demand), `text` (16,384), `heading` (200), `place` (a point, as ADR 0064's), `replaces` (a requirement's id) |
 | `requirements/<id>/` | `"mark"` | `is`, `does`, `does_not`, `since`, `confirmed`, `considered`, `corrects` (below) |
-| `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (a time, or empty), `carries` (items' ids, 5,000), `dropped` |
+| `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (the day or time it came out, or empty), `carried` and `without` (below; 1,000 in one change), `dropped` |
 | `items/<id>/` | in `"set"` | `project` (an id, or empty), `serves` and `breaks` (requirements' ids, 24), `releases` (ids, 8) |
 
 A change of a requirement or a project can carry a `comment`, as an item's can. A roadmap item has no `list` any more: it
@@ -244,12 +244,32 @@ Each is one change, named by its thing's id and the eight random characters of t
 2. a roadmap item, or a work item by itself, that serves it ended, was put off, or was opened again after it had ended;
 3. a work item under such a roadmap item was dropped or put off, or was opened again after it was done;
 4. an item of 2 or 3 left a release, or went to another: the slip itself;
-5. an open work item says that it breaks the requirement (`breaks`), until that one stands as done;
-6. a release that carries work for it was published, or one that a mark of it names was dropped.
+5. a work item says that it breaks the requirement (`breaks`), until it stands as done and each release it names carries it;
+   one that was dropped ("we will not mend it") stays a cause until somebody answers;
+6. a release that carries work for it was published, or one that a mark of it names was dropped;
+7. the link was taken away: a requirement taken out of `serves` or `breaks`, or a work item that is not done taken off a
+   roadmap item that serves it. An item counts for what it served, and was under, when it changed.
 
-`considered` is the list of causes that a mark had before it. **A cause that no mark or answer has considered is a
+**Which changes are causes of 2 and 3**, since how an item stands is partly read: a change of the item's own state; a move of it
+into or out of the list for finished work or a hidden list; the same two of its roadmap item; and the hiding or showing of a list
+that holds it. A move from Todo to Doing is none.
+
+**A thing that stands again as it did is no doubt.** Of an item the last such change counts, and only when the item stands
+otherwise than at the last of its changes that a mark considered, or than open when none was. So what was put off by mistake
+and taken up a minute later asks nobody.
+
+**So a mark, and `same`, write down the last such change of every item that counts for the requirement**, the done ones too and
+whether or not it was a doubt at that moment. "Open when none was" is then only for an item that had no such change, or
+whose change the marking machine did not have yet. Two test boards of part 3 hold it: done, marked, opened again is in doubt;
+done and opened again with no mark in between is not.
+
+**Only an answer over today ends a doubt over today**: a confirmed mark, or `same`. A mark for a release that is not out clears
+nothing. A mark that corrects another takes over the causes that one had considered. A requirement that was replaced or
+dropped has no doubt.
+
+`considered` is the list of causes that a mark had before it, and of the changes it saw (below). **A cause that no mark or answer has considered is a
 doubt.** So no clocks are compared, and a cause from an older machine or a file put there by hand shows as well. "No
-change" is an answer: a `mark` with `"is": "same"` and the causes it considered. It is kept and shown with who gave it.
+change" is an answer: a `mark` with `"is": "same"` and the causes it considered. It is kept and shown with who gave it. A change of wording that was more than that is no cause: the history shows it.
 
 The commands ask at the act: `close`, `release publish`, `requirement edit` and a new `breaks` end with each requirement
 they put in doubt and the command that answers. In a session the skill asks the user; the app asks in the same dialog.
@@ -273,20 +293,26 @@ and an offline folder the same answer.
 ### Now, Next, Later
 
 - **Later**: as step 1 has it. **Now**: an open roadmap item with a work item in progress, and one with work under it of which
-  nothing is left on the lists and something is done, with its question ("has it ended?"): never "not begun". When nothing of it
-  was done and all was put off, it stands under Later, with the same question. **Next**: every other open one, in the
+  nothing is left on the lists and something is done, or everything was dropped, with its question ("has it ended?"): never "not
+  begun". When nothing of it was done and what is left was put off, it stands under Later, with the same question. **Next**: every other open one, in the
   roadmap's order.
 - The order stays one for the whole board (ADR 0027), so it says which product comes first; a project's page shows its part.
 
 ### Releases
 
-- **`release publish` says what the release carries.** It takes the items that name it and stand as done, and writes their
-  ids with the time (`carries`). For each that is unfinished it asks: the next release, or none; it refuses to publish while
+- **`release publish` says what the release carries.** It takes the items that name it and stand as done, and writes them
+  as `carried`, each with the eight characters of the change that made it done, and the day it came out. For each that is unfinished it asks: the next release, or none; it refuses to publish while
   one has no answer. Then it lists every mark said for the release, and asks for a yes to each or to all. **Whoever cuts the release may confirm; any session may set a mark when its user says so.** The page shows who did
   (ruled by the advisor on 2026-12-24, for the owner to overrule).
-- **An item in the list for finished work is off the board when each release it names is published and carries it**, by
-  reading. One that a published release does not carry stays, and reads "names 0.62.0, which came out without it": so work
-  that reaches Done later is never shown as delivered in a version that never had it. This replaces the hand pass of ADR 0046. Work that ships nothing is closed `done` when it lands.
+- **Three things can be known of an item and a release that is out**: it carried it (`carried`), it came out without it
+  (`without`), or **nobody has said**. `release carried <project> <release> <number>… [--not]` says it afterwards, kept with who said it. A
+  change adds and takes away and never writes the whole list, so two corrections made at once both stand. A release that was
+  out before the board knew it is entered with its own day (`release add --published <day>`), because marks are ordered by it.
+- **An item in the list for finished work is off the board when each release it names is out and carried it**, by reading,
+  and carried names the change after which it has stood as done **without a break**: one moved to Done, carried, and closed
+  `done` afterwards stays carried. Work that is opened again and done a second time is therefore not
+  carried by the release of the first time, with no clock asked. One that a release came out without, or of which nobody has said, stays
+  and says which. This replaces the hand pass of ADR 0046. Work that ships nothing is closed `done` when it lands.
 - An item that is put off or dropped leaves its releases that are not published, in the same change.
 
 ### The commands
@@ -321,6 +347,42 @@ and an offline folder the same answer.
   and its comparison of the two boards with them, or a PRD would stay behind.
 - **ADR 0069**: "Keep a project's PRD on the board, apart from its roadmap". It supersedes 0027 in part (a roadmap item's list) and
   0046 in part (who closes, and how).
+
+### The order of the build
+
+Step 2 lands on `master` in five parts, each with both halves of the rules, its test boards, its commands and its pages, and
+each a commit of 579 that is green by itself.
+
+1. **Texts that keep what they replaced** (`over`): it changes what exists, for every title and description, and the rest
+   writes texts in the same way.
+2. **Projects and requirements**: the two directories, `project`, `serves` and `breaks` on an item, labels, places, the
+   import, `project show` with no marks, and `work-item show` with what the work has to satisfy.
+3. **Marks and doubt**: `mark`, `same`, `--wording` and `--demand`, the questions at the act.
+4. **Releases**: the directory, `releases` on an item, `publish`, `confirm`, what is carried leaves the board, a wait on a
+   release. The marks' `since` takes a date and "before" from part 3 on, and releases from here.
+5. **Now, Next and Later, and `--since`**; a roadmap item has no list any more; the skills measured and written.
+
+   A roadmap item that has a list from before is still read by it (done in the list for finished work, later in a hidden one)
+   until somebody says its state; no command writes one. Our script is not every team's.
+
+What step 1 settled for all of them: how an item stands is read by `Stands` and nowhere else; each line that a change prints
+says what it touched; an option that names several is given several times; and a check that keeps a circle or a doubt out looks at
+what is written, not only at what counts now, because ended work can be opened again.
+
+### A release in the middle
+
+The advisor's rule of 2026-12-24: **`master` can be released at every commit**, because a Go advisory can force a release on any day.
+
+- **Part 1 is whole by itself** and is offered at once: it changes what the commands that exist do.
+- **Parts 2 to 5 are not offered until the last has landed.** Their commands are in no command table, and so in no help, no
+  generated reference and no skill; an item's new fields are written by nobody; `work-item show`, `close` and the page print
+  what they print without them. A reader passes over the new directories as today's does. The tests call the code directly.
+- The commit that lands part 5 offers them all, with the pages, the skills and the changelog.
+- A build of part 3 passes over a mark whose `since` names a release: it shows none, and never reads it as "before".
+- **A team with no project is asked nothing**: no "what does it serve?", no question at `close`, no new line in any output.
+- No server that serves the app is updated between the two halves of 609.
+
+QA holds each part against this.
 
 ## Step 3: the decision (work item 610)
 
@@ -406,3 +468,7 @@ list Hibernating goes is asked of him with the pass.
   and not 200, because twelve waits of 200 do not fit beside a full description in one change. The pass, run on a copy of our
   board through the built commands, gives the counts above. Open: the app's part, with the lane of 597; the pass over our own
   board, on the owner's word and after every member has updated. Next: 579.
+- 2026-12-24: 609's half in the commands, the skills and the server is on `master` (43d7ab4c). QA counted the pass its own way and got
+  the same table; it found two faults in what the commands print, mended after it. It read step 2 again and turned down
+  parts 3 and 4 as they were written: what a release carries when that is said afterwards, work that is done twice, and two ways a
+  doubt went away with nobody's answer. All are written in above. Parts 1 and 2 can begin.

@@ -197,8 +197,9 @@ put off: 47 "Sign in with a passkey"
 - **What was closed before a board could say how** stands as done in that list, and reads `ended, not said how`
   anywhere else. `close 41 done` or `close 41 dropped` says it afterwards.
 - **What is open in a hidden list stands as put off**, and comes back when it is moved to a list that is shown.
-- **Every line a change prints says how the work item stands after it**, and which others it touched: those that waited on
-  it, the roadmap item it is under, the work items under a roadmap item.
+- **Every line a change prints says how the work item stands after it**, what takes it up when it is open and yet put off,
+  and which others it touched: those that waited on it, the roadmap item it is under, the work items under a roadmap item
+  or in a list that was hidden.
 
 ## Say what it waits on
 

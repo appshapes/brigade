@@ -1072,7 +1072,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	f.workItem(t, WorkItemOptions{Mine: true, Tag: "later"}, "Parked", "add")
 	f.workItem(t, WorkItemOptions{List: "wanting"}, "Wanted", "add")
 
-	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "Hibernating"); got != "hidden: hibernating (\"Hibernating\") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "Hibernating"); got != "hidden: hibernating (\"Hibernating\") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it\nput off with it: 1\n" {
 		t.Fatalf("hide-list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "hibernating"); got != "unchanged: hibernating (\"Hibernating\") is already hidden\n" {
@@ -1123,7 +1123,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); !strings.Contains(got, "Parked") || !strings.Contains(got, "Hibernating") {
 		t.Fatalf("show of a work item in a hidden list = %q", got)
 	}
-	if got := f.workItem(t, WorkItemOptions{}, "", "move", "2", "hibernating"); got != "moved: 2 \"Wanted\" to Hibernating\n2 stands as put off, as its list is hidden\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "move", "2", "hibernating"); got != "moved: 2 \"Wanted\" to Hibernating\n2 stands as put off, as its list is hidden: brigade work-item move 2 <list> takes it up\n" {
 		t.Fatalf("move into a hidden list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "list"); got != "no open work items in the lists shown\nopen by list: Wanting (0), Done (0); not shown: Hibernating (2); --all shows them\n" {
@@ -1162,7 +1162,7 @@ func TestWorkItemHiddenLists(t *testing.T) {
 		t.Fatalf("lists after a rename and a naming = %q", got)
 	}
 
-	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "Asleep"); got != "shown: hibernating (\"Asleep\") is in brigade work-item list again\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "Asleep"); got != "shown: hibernating (\"Asleep\") is in brigade work-item list again\nback on the lists with it: 1, 2\n" {
 		t.Fatalf("unhide-list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "hibernating"); got != "unchanged: hibernating (\"Asleep\") is already shown\n" {

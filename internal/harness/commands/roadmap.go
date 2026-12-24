@@ -313,7 +313,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 			Details: map[string]string{"field": "work_item", "reason": ReasonIsARoadmapItem},
 		}
 	}
-	was := board.RoadmapOf(it)
+	was, before := board.RoadmapOf(it), workItemStandings(board)
 	res.Item = it
 	if ask.under == 0 {
 		if it.Roadmap == "" {
@@ -331,7 +331,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 		if was != nil {
 			line += "; it was under " + itoa(was.Number) + " " + strconv.Quote(workItemText(was.Title))
 		}
-		return []string{line}, nil
+		return append([]string{line}, roadmapPutAfter(board, res.Item, nil, before)...), nil
 	}
 	under, err := roadmapItemByNumber(board, ask.under)
 	if err != nil {
@@ -339,21 +339,6 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 	}
 	res.Under = &roadmapRef{ID: under.ID, Number: under.Number, Title: under.Title}
 	goal := itoa(under.Number) + " " + strconv.Quote(workItemText(under.Title))
-	putOff := func(it *workitem.Item) []string {
-		if board.Stands(under) != workitem.StateLater {
-			return nil
-		}
-		var stands string
-		switch board.Stands(it) {
-		case workitem.StateLater:
-			stands = "stands as put off with it"
-		case workitem.StandsOnLists:
-			stands = "is in progress, and still on the lists"
-		default: // It ended, whatever the roadmap item does.
-			return nil
-		}
-		return []string{"roadmap item " + itoa(under.Number) + " is put off, and " + itoa(it.Number) + " " + stands + ": brigade work-item reopen " + itoa(under.Number) + " takes it up"}
-	}
 	if it.Roadmap == under.ID {
 		return []string{"unchanged: " + name + " is already under roadmap item " + goal}, nil
 	}
@@ -368,8 +353,31 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 	if was != nil {
 		line += "; it was under " + itoa(was.Number) + " " + strconv.Quote(workItemText(was.Title))
 	}
-	board.Has(res.Item)
-	return append([]string{line}, putOff(res.Item)...), nil
+	return append([]string{line}, roadmapPutAfter(board, res.Item, under, before)...), nil
+}
+
+// roadmapPutAfter is what `put` says beyond its line: how the work item
+// stands now where its roadmap item, or leaving one, changed that, and what
+// it means for those that wait on it. under is nil for none.
+func roadmapPutAfter(board *workitem.Board, it, under *workitem.Item, before map[string]string) []string {
+	board.Has(it)
+	stands, stood := board.Stands(it), before[it.ID]
+	var out []string
+	off := under != nil && board.Stands(under) == workitem.StateLater
+	switch {
+	case off && stands == workitem.StandsOnLists:
+		out = append(out, "roadmap item "+itoa(under.Number)+" is put off, and "+itoa(it.Number)+" is in progress and still on the lists: "+workItemTakesUp(board, under)+" takes up the rest")
+	case off && stands == workitem.StateLater:
+		if way := workItemWayOn(board, it); way != "" {
+			out = append(out, way)
+		}
+	case stands == workitem.StandsOnLists && stood != stands:
+		out = append(out, itoa(it.Number)+" is back on the lists")
+	}
+	if stands != stood {
+		out = append(out, workItemWaitedLines(board, it, stands, stood)...)
+	}
+	return out
 }
 
 // orderRoadmap is `order`: the roadmap items named, in that order, and

@@ -35,7 +35,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   one label, the first to sign in is that person
   ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
   Of any team with a board: have all members update on one day. An older Brigade shows as open what a newer one ended or put
-  off, and may offer it as the next work item. `brigade sessions --all` shows each session's version; once none is older,
+  off, and may offer it as the next work item; and what was closed before and is opened again by a newer one it goes on
+  showing as closed, so that its member does not see the work. `brigade sessions --all` shows each session's version; once none is older,
   say of what was closed before how it ended. See "A work item says how it ended" below.
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.

@@ -109,13 +109,13 @@ func TestARoadmapItemIsPutOffWithItsWork(t *testing.T) {
 		}
 	}
 	f.steps(t, []stoodStep{
-		{args: "reopen 5", want: "reopened: 5 \"Goal\" in Todo\n"},
+		{args: "reopen 5", want: "reopened: 5 \"Goal\" in Todo\nback on the lists with it: 1, 2, 3, 4\n"},
 		{args: "close 1 done", want: "done: 1 \"One\"\n"},
 		{args: "close 2 done", want: "done: 2 \"Two\"\n"},
 		{args: "close 3 dropped", want: "dropped: 3 \"Three\"\n"},
 		{args: "later 4", want: "put off: 4 \"Four\"\nnothing under 5 is left on the lists: has it ended? brigade work-item close 5 done | dropped, or later 5\n"},
 		{args: "reopen 4", want: "reopened: 4 \"Four\" in Todo\n"},
-		{args: "close 5 done", want: "done: 5 \"Goal\"\nstill on the lists, and under no roadmap item now: 4\n"},
+		{args: "close 5 done", want: "done: 5 \"Goal\"\non the lists, and under no roadmap item now: 4\n"},
 	})
 }
 
@@ -218,4 +218,67 @@ func TestRoadmapPutOfAnEndedWorkItemSaysNothingOfPuttingOff(t *testing.T) {
 	if got := f.roadmap(t, RoadmapOptions{}, "", "put", "1", "2"); strings.Contains(got, "put off") {
 		t.Errorf("put = %q", got)
 	}
+}
+
+// Each line that a change prints says how the thing stands after it, what
+// would take it up where it is open and not on the lists, and which others
+// the change touched: what QA found missing in work item 609.
+func TestWorkItemSaysWhatTakesItUpAndWhomItTouched(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "", "lists", "Parked", "Todo", "Doing", "Done")
+	for _, title := range []string{"One", "Two", "Three"} {
+		f.workItem(t, WorkItemOptions{List: "todo"}, title, "add")
+	}
+	f.roadmap(t, RoadmapOptions{List: "todo"}, "Goal", "add")
+	f.roadmap(t, RoadmapOptions{}, "", "put", "1", "4")
+	f.workItem(t, WorkItemOptions{}, "", "waits", "3", "1")
+	f.workItem(t, WorkItemOptions{}, "", "move", "2", "parked")
+	f.steps(t, []stoodStep{
+		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it\nput off with it: 2\n"},
+		{args: "reopen 2", want: "unchanged: 2 \"Two\" is already open\n2 stands as put off, as its list is hidden: brigade work-item move 2 <list> takes it up\n"},
+		{args: "later 4", want: "put off: 4 \"Goal\"\nput off with it: 1\n3 waits on 1, which was put off\n"},
+		{args: "reopen 1", want: "unchanged: 1 \"One\" is already open\n1 stands as put off with roadmap item 4: brigade work-item reopen 4 takes that up, and a list for work in progress takes up 1 alone\n"},
+		{args: "move 1 parked", want: "moved: 1 \"One\" to Parked\n1 stands as put off, as its list is hidden and roadmap item 4 is put off: brigade work-item move 1 <list> takes it up alone when it names a list for work in progress\n"},
+		{args: "move 1 doing", want: "moved: 1 \"One\" to Doing\nroadmap item 4 is put off, and 1 is taken up alone: brigade work-item reopen 4 takes up the rest\n"},
+		{args: "move 1 todo", want: "moved: 1 \"One\" to Todo\n1 stands as put off with roadmap item 4: brigade work-item reopen 4 takes that up, and a list for work in progress takes up 1 alone\n3 waits on 1, which was put off\n"},
+		{args: "reopen 4", want: "reopened: 4 \"Goal\" in Todo\nback on the lists with it: 1\n"},
+		// Put off by its own hidden list, a roadmap item needs a move.
+		{args: "move 4 parked", want: "moved: 4 \"Goal\" to Parked\n4 stands as put off, as its list is hidden: brigade work-item move 4 <list> takes it up\nput off with it: 1\n3 waits on 1, which was put off\n"},
+		{args: "reopen 1", want: "unchanged: 1 \"One\" is already open\n1 stands as put off with roadmap item 4: brigade work-item move 4 <list> takes that up, and a list for work in progress takes up 1 alone\n"},
+		{args: "unhide-list parked", want: "shown: parked (\"Parked\") is in brigade work-item list again\nback on the lists with it: 1, 2, 4\n"},
+		{args: "move 2 done", want: "moved: 2 \"Two\" to Done\n"},
+		{args: "reopen 2", want: "unchanged: 2 \"Two\" is already open\n2 still stands as done, as Done is the list for finished work: brigade work-item move 2 <list> takes it out\n"},
+		{args: "later 4", want: "put off: 4 \"Goal\"\nput off with it: 1\n3 waits on 1, which was put off\n"},
+	})
+	if got := f.roadmap(t, RoadmapOptions{}, "", "put", "1", "none"); !strings.HasSuffix(got, "\n1 is back on the lists\n") {
+		t.Errorf("put 1 none = %q", got)
+	}
+	if got := f.roadmap(t, RoadmapOptions{}, "", "put", "1", "4"); !strings.HasSuffix(got, "\n1 stands as put off with roadmap item 4: brigade work-item reopen 4 takes that up, and a list for work in progress takes up 1 alone\n3 waits on 1, which was put off\n") {
+		t.Errorf("put 1 4 = %q", got)
+	}
+}
+
+// A roadmap item that is done by its list gives its work back and says that
+// it is done; and a work item in the list for finished work waits on nothing,
+// so no line says that it does.
+func TestWorkItemLinesOfWhatIsDoneByItsList(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Parked", "Doing", "Done")
+	for _, title := range []string{"One", "Two"} {
+		f.workItem(t, WorkItemOptions{}, title, "add")
+	}
+	f.roadmap(t, RoadmapOptions{}, "Goal", "add")
+	f.roadmap(t, RoadmapOptions{}, "", "put", "1", "3")
+	f.workItem(t, WorkItemOptions{}, "", "waits", "2", "1")
+	f.workItem(t, WorkItemOptions{}, "", "move", "2", "done")
+	f.steps(t, []stoodStep{
+		{args: "later 3", want: "put off: 3 \"Goal\"\nput off with it: 1\n"},
+		{args: "move 3 done", want: "moved: 3 \"Goal\" to Done, and no longer put off\nback on the lists: 1\non the lists, though 3 stands as done: 1\n"},
+		{args: "move 1 parked", want: "moved: 1 \"One\" to Parked\n"},
+		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it\nput off with it: 1\n"},
+	})
 }

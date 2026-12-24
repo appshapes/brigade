@@ -220,32 +220,72 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 	return waits, nil
 }
 
+// workItemStandings is how every item stands, by its id: taken before a
+// change, it is what the board is held against after it.
+func workItemStandings(board *workitem.Board) map[string]string {
+	out := make(map[string]string, len(board.Items))
+	for _, it := range board.Items {
+		out[it.ID] = board.Stands(it)
+	}
+	return out
+}
+
+// workItemInHidden reports whether the item's list is one the team hid, and
+// not the one for finished work, which says done though it is hidden.
+func workItemInHidden(board *workitem.Board, it *workitem.Item) bool {
+	l, ok := board.List(it.List)
+	finished, has := board.FinishedList()
+	return ok && l.Key == it.List && l.Hidden && (!has || finished.Key != l.Key)
+}
+
+// workItemTakesUp is the command that takes up an item that is put off. A
+// move does all of it, and a hidden list needs one.
+func workItemTakesUp(board *workitem.Board, it *workitem.Item) string {
+	if workItemInHidden(board, it) {
+		return "brigade work-item move " + itoa(it.Number) + " <list>"
+	}
+	return "brigade work-item reopen " + itoa(it.Number)
+}
+
+// workItemWayOn says of an open item that is not on the lists why that is,
+// and what puts it there; "" for any other.
+func workItemWayOn(board *workitem.Board, it *workitem.Item) string {
+	n, above := itoa(it.Number), board.RoadmapOf(it)
+	switch stands := board.Stands(it); {
+	case it.State != workitem.StateOpen:
+		return ""
+	case stands == workitem.StateDone:
+		return n + " still stands as done, as " + workItemText(it.ListShown()) + " is the list for finished work: brigade work-item move " + n + " <list> takes it out"
+	case stands != workitem.StateLater:
+		return ""
+	case workItemInHidden(board, it) && above != nil && board.Stands(above) == workitem.StateLater:
+		return n + " stands as put off, as its list is hidden and roadmap item " + itoa(above.Number) + " is put off: " + workItemTakesUp(board, it) + " takes it up alone when it names a list for work in progress"
+	case workItemInHidden(board, it):
+		return n + " stands as put off, as its list is hidden: " + workItemTakesUp(board, it) + " takes it up"
+	case above == nil:
+		return ""
+	}
+	return n + " stands as put off" + workItemWhyLater(board, it) + ": " + workItemTakesUp(board, above) + " takes that up, and a list for work in progress takes up " + n + " alone"
+}
+
 // workItemAfter is what a change of an item says beyond its own line: how
 // the item stands now where that is not what the line says, and what the
 // change means for the roadmap item it is under, for the work items under it
-// and for those that wait on it. was is the item before, and stood how it
-// stood then; board holds the item as it is now.
-func workItemAfter(board *workitem.Board, was, it *workitem.Item, stood string) []string {
-	stands := board.Stands(it)
+// and for those that wait on any of them. was is the item before, and before
+// how every item stood; board holds the item as it is now.
+func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[string]string) []string {
+	stands, stood := board.Stands(it), before[it.ID]
 	number := itoa(it.Number)
 	var out []string
 	above := board.RoadmapOf(it)
-	switch {
-	case stands == workitem.StateLater && it.State != workitem.StateLater:
-		line := number + " stands as put off" + workItemWhyLater(board, it)
-		if above != nil && board.Stands(above) == workitem.StateLater {
-			line += ": brigade work-item reopen " + itoa(above.Number) + " takes that up, and a list for work in progress takes up " + number + " alone"
-		}
-		out = append(out, line)
-	case stands == workitem.StateDone && !it.Ended() && was.State != it.State:
-		out = append(out, number+" still stands as done, as "+workItemText(it.ListShown())+" is the list for finished work: brigade work-item move "+number+" <list> takes it out")
-	case it.Ended() && was.List != it.List:
+	moved := was.List != it.List
+	switch way := workItemWayOn(board, it); {
+	case way != "" && (stands == workitem.StateLater && (moved || was.State != it.State) || stands == workitem.StateDone && !moved && was.State != it.State):
+		out = append(out, way)
+	case it.Ended() && moved:
 		out = append(out, number+" stays "+workItemEndedWord(it)+": brigade work-item reopen "+number+" opens it again")
-	case above != nil && stands == workitem.StandsOnLists && !above.Ended() && board.Stands(above) == workitem.StateLater && was.List != it.List:
-		out = append(out, "roadmap item "+itoa(above.Number)+" is put off, and "+number+" is taken up alone: brigade work-item reopen "+itoa(above.Number)+" takes up the rest")
-	}
-	if it.IsRoadmap() && stands != stood {
-		out = append(out, workItemUnderAfter(board, it, stands)...)
+	case above != nil && stands == workitem.StandsOnLists && !above.Ended() && board.Stands(above) == workitem.StateLater && moved:
+		out = append(out, "roadmap item "+itoa(above.Number)+" is put off, and "+number+" is taken up alone: "+workItemTakesUp(board, above)+" takes up the rest")
 	}
 	if stands == stood {
 		return out
@@ -253,7 +293,43 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, stood string) 
 	if above != nil && stands != workitem.StandsOnLists && workItemNothingLeft(board, above) {
 		out = append(out, workItemEndedLine(above))
 	}
-	return append(out, workItemWaitedLines(board, it, stands, stood)...)
+	with := ""
+	if stands == workitem.StandsOnLists || stands == workitem.StateLater {
+		with = " with it"
+	}
+	others, waited := workItemOthers(board, before, it.ID, with)
+	out = append(out, others...)
+	if it.IsRoadmap() {
+		out = append(out, workItemOnTheListsUnder(board, it, stands)...)
+	}
+	return append(append(out, workItemWaitedLines(board, it, stands, stood)...), waited...)
+}
+
+// workItemOthers names every item but one that stands another way than
+// before, and in waited what that means for those that wait on them. with
+// ends each kind's word where one thing took them all along.
+func workItemOthers(board *workitem.Board, before map[string]string, but, with string) (others, waited []string) {
+	kinds := []struct{ stands, word string }{
+		{workitem.StateLater, "put off" + with},
+		{workitem.StandsOnLists, "back on the lists" + with},
+		{workitem.StateDone, "done now, by their list"},
+		{workitem.StateEnded, "ended, not said how"},
+	}
+	for _, k := range kinds {
+		var numbers []string
+		for _, it := range board.Items {
+			stood, known := before[it.ID]
+			if it.ID == but || !known || stood == k.stands || board.Stands(it) != k.stands {
+				continue
+			}
+			numbers = append(numbers, itoa(it.Number))
+			waited = append(waited, workItemWaitedLines(board, it, k.stands, stood)...)
+		}
+		if len(numbers) > 0 {
+			others = append(others, k.word+": "+strings.Join(numbers, ", "))
+		}
+	}
+	return others, waited
 }
 
 func workItemEndedWord(it *workitem.Item) string {
@@ -276,31 +352,26 @@ func workItemEndedLine(r *workitem.Item) string {
 	return "nothing under " + n + " is left on the lists: has it ended? brigade work-item close " + n + " done | dropped, or later " + n
 }
 
-// workItemUnderAfter names the open work items under a roadmap item that
-// ended or was put off.
-func workItemUnderAfter(board *workitem.Board, r *workitem.Item, stands string) []string {
-	var off, on []string
+// workItemOnTheListsUnder names the work items that stay on the lists though
+// the roadmap item they are under was put off, or ended.
+func workItemOnTheListsUnder(board *workitem.Board, r *workitem.Item, stands string) []string {
+	var on []string
 	for _, w := range board.Under(r.ID) {
-		switch board.Stands(w) {
-		case workitem.StateLater:
-			off = append(off, itoa(w.Number))
-		case workitem.StandsOnLists:
+		if board.Stands(w) == workitem.StandsOnLists {
 			on = append(on, itoa(w.Number))
 		}
 	}
-	var out []string
 	switch {
+	case len(on) == 0:
+		return nil
 	case stands == workitem.StateLater:
-		if len(off) > 0 {
-			out = append(out, "put off with it: "+strings.Join(off, ", "))
-		}
-		if len(on) > 0 {
-			out = append(out, "in progress, and still on the lists: "+strings.Join(on, ", "))
-		}
-	case r.Ended() && len(on) > 0:
-		out = append(out, "still on the lists, and under no roadmap item now: "+strings.Join(on, ", "))
+		return []string{"in progress, and still on the lists: " + strings.Join(on, ", ")}
+	case r.Ended():
+		return []string{"on the lists, and under no roadmap item now: " + strings.Join(on, ", ")}
+	case stands == workitem.StateDone:
+		return []string{"on the lists, though " + itoa(r.Number) + " stands as done: " + strings.Join(on, ", ")}
 	}
-	return out
+	return nil
 }
 
 // workItemWaitedLines says what a change of how an item stands means for
@@ -308,7 +379,7 @@ func workItemUnderAfter(board *workitem.Board, r *workitem.Item, stands string) 
 func workItemWaitedLines(board *workitem.Board, it *workitem.Item, stands, stood string) []string {
 	var out []string
 	for _, w := range board.Items {
-		if w.Ended() || !slices.Contains(w.WaitsOn, workitem.Wait{Item: it.ID}) {
+		if !slices.Contains(w.WaitsOn, workitem.Wait{Item: it.ID}) || w.Ended() || board.Stands(w) == workitem.StateDone {
 			continue
 		}
 		name, on := itoa(w.Number), itoa(it.Number)
