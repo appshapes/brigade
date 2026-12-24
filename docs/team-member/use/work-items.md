@@ -22,7 +22,7 @@ harnesses name them their own way ([the skills, by harness](../../agent/in-a-tea
 | --- | --- |
 | `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page and opens it in your browser ([See the board in a browser](#see-the-board-in-a-browser)) |
 | `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `comment <text>`, `tag <tags>`, `edit`, `close`, `reopen`, add one or change it |
-| `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
+| `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, removes the scratch files it made for it, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
 | `/brigade:work-item-next` | says which work item to take next and why, read from the board and the team's roster: your own unfinished one in the list for work in progress first, then the unassigned ones; one another session holds is shown as taken; `tag <tag>` narrows it and a count lists that many; it changes nothing and ends with the command that starts the top one |
 
 ## Start a work item, alone or with your other sessions
@@ -32,6 +32,16 @@ slug made from the title (work item 12, "Add the tenant's export to the nightly 
 `12-add-the-tenants-export-to-the`). A session whose name already begins with the number keeps it. On Claude
 Code the name is applied at your next prompt and the roster follows; Muse Code, Codex CLI, Grok Build and Antigravity
 CLI cannot name a session from inside it, and the session keeps the name it has.
+
+When the work is finished, the session removes the scratch files it made for the work item before it comments: notes,
+logs, screenshots, test output, a copy of the repository with what was built inside it. While it works it keeps them
+where your project's rules say scratch goes, under a name that begins with the work item's number. An entry of that
+folder that it did not make goes too only when its name is the work item's number (`12`, `12-qa`, `12.log`), git does
+not track it, the number has not been two work items', and no other session is in the project; otherwise it stays and
+the comment names it. Your project's own build folders stay, and so does a copy of the repository with uncommitted or
+unpushed work. What has to outlast the work item it moves out first: a check becomes a test or a script, a document goes
+with the project's plans. Tell it to keep the files and it keeps them; while something of the work is still open they
+stay too, and its comment says what was kept. A session it led removes its own.
 
 Name other sessions of yours after the number, and the session leads them:
 
