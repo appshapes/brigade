@@ -50,6 +50,9 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   fails on a request that goes elsewhere or on a word in the browser's console.
 - **The board's rules are the server's.** The app shows an act at once as `acts.ts` expects it, and takes the server's
   answer in its place. The limits come with the `board` answer and are written nowhere here.
+- **A list's order is the server's text for each work item, `place`, compared as it is** (ADR 0064): with `<` or a plain
+  `sort()`, never with `localeCompare`, which sorts otherwise in some languages. An act says beside which work items one
+  goes, never which text it gets. Until the server has answered, `acts.ts` makes a text of its own that stands there.
 - **What somebody wrote is never lost**: a refused text goes back to where it was written, two texts that disagree are
   both shown, and the page does not load itself anew over a draft. Drafts are in the tab's own storage too, under the
   account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.

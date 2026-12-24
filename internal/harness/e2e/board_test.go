@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -86,6 +87,7 @@ type boardResult struct {
 //     same number. Once the two have crossed, the next command on either
 //     machine gives the later one the next free number, and both boards
 //     agree.
+//     bob then places the later one first, and alice's list has his order.
 //  5. Nothing of the board is in either checkout, and the backend's own
 //     files carry no work item.
 //
@@ -405,6 +407,25 @@ func (r *rig) aBoardSpansTheTeamsRepositories(syncthing string, b syncBackend) {
 		if got := r.mustRun(b.env(s), "", "work-item", "show", "2").stdout; !strings.HasPrefix(got, want) {
 			t.Errorf("%s: show 2 =\n%s\nwant it to begin\n%s", name, got, want)
 		}
+	}
+
+	// bob places the later one before the other, and alice's list is in
+	// that order too (work item 592).
+	placed := time.Now()
+	if out := r.mustRun(b.env(bob), "", "work-item", "place", "3", "before", "2").stdout; !strings.HasPrefix(out, "placed: 3 ") {
+		t.Fatalf("bob's place: %s", out)
+	}
+	for name, s := range map[string]session{"alice": alice, "bob": bob} {
+		testutil.Eventually(t, waitFile, pollSync, func() bool {
+			var todo []int
+			for _, it := range board(s, "", "list").Items {
+				if it.List == "todo" {
+					todo = append(todo, it.Number)
+				}
+			}
+			return slices.Equal(todo, []int{3, 2})
+		})
+		t.Logf("%s's list had the order bob gave it %s after he did", name, time.Since(placed).Round(time.Millisecond))
 	}
 
 	// --- 5. the board is in neither checkout, and not at the backend -------------

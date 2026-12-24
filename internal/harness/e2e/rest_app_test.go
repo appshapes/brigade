@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -219,7 +220,7 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 //     the link. The link lets one person in, whom the board then names.
 //  3. What the person and alice do to a work item in their browsers, each act
 //     sent twice, alice's session reads with `brigade work-item show`: once,
-//     with who did it.
+//     with who did it, and in the order they gave the list.
 //  4. alice sees the account and who invited it. The address, the account's
 //     number, the links and the server's secret are in no log, in no file of
 //     the board, and nothing but the two private files has a link.
@@ -337,14 +338,15 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 
 	// --- 3 ---
 	acts := 0
-	act := func(who *appBrowser, act map[string]any) (id string) {
+	act := func(who *appBrowser, act map[string]any) (id, place string) {
 		t.Helper()
 		acts++
 		ask := map[string]any{"team_ref": b.teamRef, "act_id": fmt.Sprintf("0b5c1a52-7d0e-4c55-9b1e-%012d", acts), "act": act}
 		var answer struct {
 			Changed bool `json:"changed"`
 			Item    struct {
-				ID string `json:"id"`
+				ID    string `json:"id"`
+				Place string `json:"place"`
 			} `json:"item"`
 		}
 		for range 2 {
@@ -352,9 +354,24 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 				t.Fatalf("%v: changed %v, %s", act, answer.Changed, why)
 			}
 		}
-		return answer.Item.ID
+		return answer.Item.ID, answer.Item.Place
 	}
-	id := act(danas, map[string]any{"do": "add", "title": "From the browser", "description": "Two\r\nlines."})
+	id, place := act(danas, map[string]any{"do": "add", "title": "From the browser", "description": "Two\r\nlines."})
+	// Dragged to the top of its list, and put back by an undo.
+	listed := func(want ...string) {
+		t.Helper()
+		var titles []string
+		testutil.Eventually(t, waitLong, pollEvery, func() bool {
+			titles = b.titles(alice)
+			return slices.Equal(titles, want)
+		})
+	}
+	first := b.titles(alice)[0]
+	listed(first, "2 From the browser")
+	act(danas, map[string]any{"do": "move", "id": id, "list": "todo", "place": "top"})
+	listed("2 From the browser", first)
+	act(danas, map[string]any{"do": "move", "id": id, "list": "todo", "place": map[string]any{"back": place}})
+	listed(first, "2 From the browser")
 	act(danas, map[string]any{"do": "assign", "id": id, "to": map[string]any{"person_id": aliceID}})
 	act(danas, map[string]any{"do": "tag", "id": id, "add": []string{"web, mail"}, "remove": []string{}})
 	act(danas, map[string]any{"do": "comment", "id": id, "text": "Seen on the train."})

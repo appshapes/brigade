@@ -37,7 +37,7 @@ The rules are written twice already, and [ADR 0055](0055-write-the-boards-rules-
 
 All of 2026-12-24.
 
-- **83 acts on made-up boards**, refusals included, come out of the server as out of the commands, byte for byte in what the file says (`crates/brigade-board/tests/acts.rs`, `internal/harness/commands/workitem_acts_test.go`).
+- **91 acts on made-up boards**, refusals included, come out of the server as out of the commands, byte for byte in what the file says (`crates/brigade-board/tests/acts.rs`, `internal/harness/commands/workitem_acts_test.go`).
 - **Once and no more**: an act sent twice with a colleague's change and a killed server between them is one file; two people with 25 comments each at one work item, while a member pushes 60 changes, are 50 comments (`crates/brigade-server/tests/app.rs`).
 - **Read back by the command**: what two people do in their browsers, each act sent twice, `brigade work-item show` prints once with who did it (`internal/harness/e2e/rest_app_test.go`, through the built server and the built `brigade`).
 - **In the page**, in Chromium, Firefox and WebKit on the built server: two people who edit one description, an invited person who invites another, the owner's list (`server/app/test/server.test.ts`).

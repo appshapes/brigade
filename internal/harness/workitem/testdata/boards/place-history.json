@@ -1,0 +1,103 @@
+{
+  "rule": "The history says that a work item was placed, or put back by its number, and in which list, and nothing where that changed nothing.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1782295200001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Work item 1\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1782295200002-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000003i\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1782295200003-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000003i\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1782295200004-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":4,\"at\":\"2026-12-24T10:04:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":9,\"place\":{\"list\":\"todo\",\"at\":\"5000000004i\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1782295200005-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":5,\"at\":\"2026-12-24T10:05:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000006-1782295200006-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":6,\"at\":\"2026-12-24T10:06:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000007-1782295200007-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":7,\"at\":\"2026-12-24T10:07:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"gone\",\"at\":\"5000000004i\"}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 9,
+        "former_numbers": [
+          1
+        ],
+        "title": "Work item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "place": {
+          "list": "gone",
+          "at": "5000000004i"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:07:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "placed in Todo"
+          },
+          {
+            "at": "2026-12-24T10:04:00Z",
+            "by": "dana@example.com",
+            "what": "renumbered from 1 to 9; placed in Todo"
+          },
+          {
+            "at": "2026-12-24T10:05:00Z",
+            "by": "dana@example.com",
+            "what": "put back by its number in Todo"
+          },
+          {
+            "at": "2026-12-24T10:07:00Z",
+            "by": "dana@example.com",
+            "what": "placed in gone"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000090000000000000001"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 10,
+    "finished_list": "done"
+  }
+}

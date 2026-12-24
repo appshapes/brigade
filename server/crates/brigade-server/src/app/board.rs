@@ -219,7 +219,7 @@ impl Fold {
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(item)?
+            text(&item.whole())?
         ))
     }
 
@@ -247,7 +247,9 @@ impl Fold {
             at: instant(now()),
             random: &mut |out| key.fill(out),
         };
-        let made = act.make(&self.board, &mut author).map_err(refused)?;
+        let made = act
+            .make(&self.board, &mut author)
+            .map_err(|refusal| refused(refusal, act.crowded(&self.board).map(|item| item.number)))?;
         let Some(File { path, bytes }) = made.file else {
             let answer = self.told(made.item.as_deref(), false, self.position)?;
             return Ok(Next::Answer(answer));
@@ -299,8 +301,9 @@ enum Next {
     Put(String, Change, Option<String>),
 }
 
-/// A refused act as its error, in a sentence for whoever made it.
-fn refused(refusal: Refusal) -> Error {
+/// A refused act as its error, in a sentence for whoever made it. `crowded` is the number of the work item that makes
+/// room where there was none.
+fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
     let Refusal { reason, field } = refusal;
     let name = match field {
         "text" => "comment",
@@ -326,6 +329,7 @@ fn refused(refusal: Refusal) -> Error {
         (Reason::NoSuchList, _) => "The board does not have that list any more.",
         (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
         (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
+        (Reason::IsARoadmapItem, "place") => "A roadmap item has its place on the roadmap.",
         (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
         (Reason::RoadmapItemClosed, _) => "That roadmap item is closed.",
         (Reason::Empty, "lists") => "A board has one list at least, and each has a name.",
@@ -344,12 +348,26 @@ fn refused(refusal: Refusal) -> Error {
         (Reason::Duplicate, "roadmap") => "A roadmap item is named twice.",
         (Reason::Duplicate, _) => "This could not be added. Add it once more.",
         (Reason::NameTaken, _) => "Another list has that name already.",
+        (Reason::NeighboursGone, _) => {
+            "The work items it was to go between are not in that list any more. Look at the list as it is now, and do it again."
+        }
+        (Reason::NoRoom, _) => {
+            let first = crowded.map_or_else(
+                || "Put this one elsewhere in the list.".to_owned(),
+                |number| {
+                    format!("Put {number} elsewhere in the list and then back where it is now, which makes room, and then this one.")
+                },
+            );
+            &format!("So many work items were put at that spot that there is no room left in it. {first}")
+        }
         (Reason::BoardFull, "title") => "The board has as many work items as it can have.",
         (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
         (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
     };
     let code = match reason {
-        Reason::TextChanged | Reason::ListsChanged => Code::Conflict,
+        Reason::TextChanged | Reason::ListsChanged | Reason::NeighboursGone | Reason::NoRoom => {
+            Code::Conflict
+        }
         Reason::NoSuchWorkItem => Code::NotFound,
         _ => Code::InvalidInput,
     };
@@ -746,6 +764,24 @@ mod tests {
         Ok(serde_json::from_str(&answer).unwrap())
     }
 
+    #[test]
+    fn a_spot_with_no_room_says_what_makes_room() {
+        let refusal = Refusal {
+            reason: Reason::NoRoom,
+            field: "place",
+        };
+        let with = refused(refusal, Some(12));
+        assert_eq!(
+            (with.code, with.message.contains("Put 12 elsewhere")),
+            (Code::Conflict, true)
+        );
+        assert!(
+            refused(refusal, None)
+                .message
+                .ends_with("Put this one elsewhere in the list.")
+        );
+    }
+
     /// The app is built and tested against these answers.
     #[test]
     fn the_acts_of_the_apps_examples_are_answered_as_they_say() {
@@ -762,6 +798,8 @@ mod tests {
                 if *id == Value::Null {
                     item.remove("id");
                     item.remove("created_at");
+                    // It ends in the id.
+                    item.remove("place");
                 }
             }
             for named in answer["roadmap"].as_array_mut().into_iter().flatten() {

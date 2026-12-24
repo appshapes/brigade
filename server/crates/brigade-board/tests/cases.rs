@@ -11,6 +11,7 @@ use std::path::Path;
 use brigade_board::Board;
 use brigade_board::change::Fields;
 use brigade_board::lists::{Clash, find};
+use brigade_board::place::{Misplaced, Spot};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused, clean_block, clean_line};
 use serde::Deserialize;
@@ -60,12 +61,40 @@ struct Act {
     comment: String,
     list: String,
     hidden: bool,
+    spot: Where,
     names: Vec<String>,
     name: String,
     text: String,
     fill: Option<Fill>,
     most: usize,
     gives: Value,
+}
+
+/// Where a place act puts its work item: the first member that is there says it.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Where {
+    top: bool,
+    bottom: bool,
+    after: String,
+    before: String,
+    back: String,
+}
+
+impl Where {
+    fn spot(&self) -> Spot<'_> {
+        if !self.back.is_empty() {
+            Spot::Back(&self.back)
+        } else if self.top {
+            Spot::Top
+        } else if self.bottom {
+            Spot::Bottom
+        } else if self.after.is_empty() && self.before.is_empty() {
+            Spot::None
+        } else {
+            Spot::Beside(&self.after, &self.before)
+        }
+    }
 }
 
 fn filled(text: &str, fill: Option<&Fill>) -> String {
@@ -136,9 +165,13 @@ fn board_of(board: &Board, counts: bool) -> Value {
         board.finished_list().map_or("", |list| &list.key).into(),
     );
     put("people", board.people.everyone().map(|who| json!(who)).collect());
+    let placed = board.items().any(|item| item.place.is_some());
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
         value["finished"] = board.finished(item).into();
+        if placed {
+            value["standing"] = item.standing().into();
+        }
         if let Some(above) = board.roadmap_of(item) {
             value["under"] = above.id.as_str().into();
         }
@@ -156,6 +189,9 @@ fn word(refused: Refused) -> &'static str {
         Refused::Empty => "empty",
         Refused::TooLong => "too_long",
         Refused::SecretShaped => "secret_shaped",
+        Refused::Misplaced(Misplaced::NoRoom) => "no_room",
+        Refused::Misplaced(Misplaced::NeighboursGone) => "neighbours_gone",
+        Refused::Misplaced(Misplaced::NotItsPlace) => "not_its_place",
     }
 }
 
@@ -177,6 +213,12 @@ impl Act {
             Err(Clash(name)) => (Vec::new(), Some(format!("clash: {name}"))),
         };
         let mut out = json!({});
+        if refused.as_deref() == Some("no_room") {
+            let item = board.item(&self.item).expect("a work item of the board");
+            if let Some(crowded) = board.crowded(item, &self.list, self.spot.spot()) {
+                out["crowded"] = crowded.id.as_str().into();
+            }
+        }
         if !files.is_empty() {
             let mut files: Vec<(String, String)> = files
                 .into_iter()
@@ -222,6 +264,14 @@ impl Act {
                 self.set.clone(),
                 &filled(&self.comment, self.fill.as_ref()),
             ),
+            "place" => {
+                let item = board.item(&self.item).expect("a work item of the board");
+                let made = who.place(board, item, &self.list, self.spot.spot());
+                return Ok(made.map_or_else(
+                    |refused| (Vec::new(), Err(refused)),
+                    |file| (file.into_iter().collect(), Ok(())),
+                ));
+            }
             "set-lists" => {
                 let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
                 who.set_lists(board, &board.lists.named(&names)?)

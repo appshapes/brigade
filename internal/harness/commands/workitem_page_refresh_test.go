@@ -328,6 +328,7 @@ func TestPageFormatRisesWithThePage(t *testing.T) {
 	want := map[int]map[string]string{
 		1: {"script": "c0a70d3b544e35d3", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
 		2: {"script": "9d7d414882cc1609", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
+		3: {"script": "c8c886a7d8d66431", "style": "d5aa9ef2f7ba8405", "markup": "50626b7d86a255bc"},
 	}
 	w, ok := want[pageFormat]
 	if !ok {

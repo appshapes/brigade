@@ -1,10 +1,12 @@
 // The store against the stand-in: what is on the page at once, what is taken back, and what an undo puts back.
 
 import assert from "node:assert/strict";
-import { after, before, beforeEach, test } from "node:test";
+import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { Store, type Notice } from "../src/core/store.ts";
 import type { Act, Changes, Item } from "../src/shapes.ts";
+import { columns, seenIn } from "../src/core/view.ts";
+import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
 let server: StandIn;
@@ -29,6 +31,9 @@ beforeEach(async () => {
   store.onNotice((notice) => notices.push(notice));
   store.load(await ask("board", { team_ref: TEAMS.ours }));
 });
+
+// One that failed half way sends nothing more, which would keep the tests from ending.
+afterEach(() => store.drop());
 
 const board = () => server.boards.get(TEAMS.ours)!;
 const shown = (id: string) => store.shown!.byId.get(id)!;
@@ -407,4 +412,296 @@ test("a comment is there once when the positions begin anew before its work item
   await new Promise((over) => setTimeout(over, 50));
   assert.equal(count(), 1);
   close();
+});
+
+/** The open work items of a list as this tab has them in the board's order. */
+const listed = (list: string) => seenIn(store.shown!, { list: [list] }).map(({ id }) => id);
+/** The same as the server has them. */
+const listedThere = (list: string) =>
+  [...board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.closed && !one.kind)
+    .sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
+const moved = (ids: string[], id: string, to: number) => ids.filter((one) => one !== id).toSpliced(to, 0, id);
+
+test("a work item is where it was put at once, and still there once the server has said where that is", async () => {
+  const before = listed("todo");
+  assert.ok(before.length > 6);
+  const act = (id: string, to: number) => {
+    const others = listed("todo").filter((one) => one !== id);
+    const [after, next] = [others[to - 1], others[to]];
+    store.act({ do: "move", id, list: "todo", place: { ...(after && { after }), ...(next && { before: next }) } });
+  };
+  // Three into one gap and one to each end, before the server has answered any.
+  let want = before;
+  for (const [from, to] of [[5, 2], [4, 2], [6, 2], [3, 0], [0, before.length - 1]] as const) {
+    const id = want[from]!;
+    act(id, to);
+    want = moved(want, id, to);
+    assert.deepEqual(listed("todo"), want);
+  }
+  await answered();
+  assert.deepEqual(listed("todo"), want);
+  assert.deepEqual(listedThere("todo"), want);
+  // And each is put back, the last one first.
+  for (let times = 0; times < 5; times++) store.undo();
+  await answered();
+  assert.deepEqual(refused(), []);
+  assert.deepEqual(listedThere("todo"), before);
+  assert.deepEqual(listed("todo"), before);
+});
+
+test("an undo right after two moves of one work item goes back over both", async () => {
+  server.switches.slow = 60;
+  const before = listed("todo");
+  const id = before[3]!;
+  store.act({ do: "move", id, list: "todo", place: "top" });
+  store.act({ do: "move", id, list: "todo", place: "bottom" });
+  assert.equal(listed("todo").at(-1), id);
+  store.undo();
+  assert.equal(listed("todo")[0], id);
+  await answered();
+  assert.equal(listedThere("todo")[0], id);
+  store.undo();
+  await answered();
+  assert.deepEqual([listed("todo"), listedThere("todo")], [before, before]);
+  assert.deepEqual(refused(), []);
+});
+
+test("an undo takes a card back to its list and its place there, whether it ever was placed or not", async () => {
+  const before = listed("todo");
+  const [never, placed] = [before[1]!, before[4]!];
+  store.act({ do: "move", id: placed, list: "todo", place: "top" });
+  await answered();
+  const order = listed("todo");
+  for (const id of [never, placed]) {
+    store.act({ do: "move", id, list: "doing", place: "top" });
+    assert.equal(listed("doing")[0], id);
+    await answered();
+    store.undo();
+    await answered();
+    assert.deepEqual([listed("todo"), listedThere("todo")], [order, order]);
+  }
+  store.undo();
+  await answered();
+  assert.deepEqual(listedThere("todo"), before);
+});
+
+test("an undo leaves a card alone that somebody has put elsewhere since", async () => {
+  const id = listed("todo")[3]!;
+  store.act({ do: "move", id, list: "todo", place: "top" });
+  await answered();
+  elsewhere(board(), { do: "move", id, list: "todo", place: "bottom" });
+  await current();
+  store.undo();
+  assert.match(refused()[0]!.text, /Somebody has changed that since/);
+  await answered();
+  assert.equal(listedThere("todo").at(-1), id);
+});
+
+test("beside a neighbour that has left the list the other one counts, and with neither it is refused and taken back", async () => {
+  const before = listed("todo");
+  const [id, after, next] = [before[0]!, before[4]!, before[5]!];
+  elsewhere(board(), { do: "move", id: after, list: "doing" });
+  store.act({ do: "move", id, list: "todo", place: { after, before: next } });
+  await answered();
+  await current();
+  assert.equal(listed("todo").indexOf(id), listed("todo").indexOf(next) - 1);
+  const was = listed("todo");
+  for (const one of [was[4]!, was[5]!]) elsewhere(board(), { do: "move", id: one, list: "doing" });
+  store.act({ do: "move", id: was[0]!, list: "todo", place: { after: was[4]!, before: was[5]! } });
+  await until(() => refused().length > 0, "a refusal");
+  await current();
+  assert.equal(listed("todo")[0], was[0]);
+});
+
+test("a new work item comes last, and one can be put after it before it has a number", async () => {
+  server.switches.slow = 60;
+  const id = listed("todo")[0]!;
+  store.act({ do: "add", title: "The newest", list: "todo" });
+  const newest = listed("todo").at(-1)!;
+  assert.match(newest, /^new-/);
+  store.act({ do: "move", id, list: "todo", place: { after: newest } });
+  assert.deepEqual(listed("todo").slice(-2), [newest, id]);
+  await answered();
+  assert.equal(there(listedThere("todo").at(-2)!).title, "The newest");
+  assert.equal(listedThere("todo").at(-1), id);
+  assert.deepEqual(listed("todo"), listedThere("todo"));
+});
+
+test("a roadmap item's move is put back, with no place", async () => {
+  const { id } = store.shown!.items.find((item) => item.kind && !item.closed && item.list === "todo")!;
+  store.act({ do: "move", id, list: "doing" });
+  await answered();
+  store.undo();
+  await answered();
+  assert.deepEqual(refused(), []);
+  assert.equal(there(id).list, "todo");
+});
+
+test("a move that says no place stands by its number at once, and its undo gives it no place it never had", async () => {
+  const id = listed("todo")[4]!;
+  store.act({ do: "move", id, list: "todo", place: "top" });
+  await answered();
+  server.switches.slow = 60;
+  store.act({ do: "move", id, list: "doing" });
+  const at = listed("doing").indexOf(id);
+  assert.ok(at > 0, "not at the top, which it has in the other list");
+  store.act({ do: "move", id, list: "review" });
+  await answered();
+  store.undo();
+  assert.equal(listed("doing").indexOf(id), at);
+  await answered();
+  assert.deepEqual([listed("doing").indexOf(id), listedThere("doing").indexOf(id)], [at, at]);
+  store.undo();
+  await answered();
+  assert.equal(listedThere("todo")[0], id);
+  assert.deepEqual(refused(), []);
+});
+
+test("an undo of a move leaves a card alone that somebody has put elsewhere in the new list", async () => {
+  const id = listed("todo")[4]!;
+  store.act({ do: "move", id, list: "doing" });
+  await answered();
+  elsewhere(board(), { do: "move", id, list: "doing", place: "top" });
+  await current();
+  store.undo();
+  await answered();
+  assert.match(refused()[0]!.text, /Somebody has changed that since/);
+  assert.equal(listedThere("doing")[0], id);
+});
+
+test("new work items stand in the order they were made in, and one goes between two of them", async () => {
+  server.switches.slow = 20;
+  const id = listed("todo")[0]!;
+  for (let n = 0; n < 12; n++) store.act({ do: "add", title: `New ${n}`, list: "todo" });
+  const titles = () => listed("todo").slice(-13).map((id) => shown(id).title);
+  assert.deepEqual(titles().slice(1), Array.from({ length: 12 }, (_, n) => `New ${n}`));
+  const [after, next] = listed("todo").slice(-2) as [string, string];
+  store.act({ do: "move", id, list: "todo", place: { after, before: next } });
+  const want = titles();
+  assert.deepEqual(want.slice(-3), ["New 10", shown(id).title, "New 11"]);
+  await answered();
+  assert.deepEqual(titles(), want);
+  assert.deepEqual(listed("todo"), listedThere("todo"));
+});
+
+test("what is on the page keeps its order while the server answers one act after the other", async () => {
+  const [a, b, , , x, y] = listed("todo") as [string, string, string, string, string, string];
+  server.switches.slow = 40;
+  store.act({ do: "move", id: x, list: "todo", place: { after: a, before: b } });
+  store.act({ do: "move", id: y, list: "todo", place: { after: x, before: b } });
+  const seen = new Set<string>();
+  const stop = store.subscribe(() => void seen.add(listed("todo").slice(0, 4).join()));
+  await answered();
+  stop();
+  assert.deepEqual([...seen], [[a, x, y, b].join()]);
+});
+
+test("a card that goes to the finished list is the first there at once", async () => {
+  const id = listed("todo")[0]!;
+  const first = () => columns(store.shown!, {}).find(({ list }) => list.key === "done")!.items[0]!.id;
+  store.act({ do: "move", id, list: "done" });
+  assert.equal(first(), id);
+  await answered();
+  assert.equal(first(), id);
+});
+
+test("a gap with no room left refuses, and the card is back where it was", async () => {
+  const [a, , , id] = listed("todo") as [string, string, string, string];
+  const held = board().held;
+  const before = listed("todo");
+  // Two that no point fits between.
+  const [one, two] = [held.get(before[1]!)!, held.get(before[2]!)!];
+  const point = `5${"0".repeat(254)}`;
+  Object.assign(one, { put: { list: "todo", at: `${point}1` } });
+  Object.assign(two, { put: { list: "todo", at: `${point}2` } });
+  store.act({ do: "move", id, list: "todo", place: { after: one.whole.id, before: two.whole.id } });
+  await until(() => refused().length > 0, "a refusal");
+  assert.match(refused()[0]!.text, /no room left/);
+  assert.deepEqual([listed("todo")[0], listed("todo")[3]], [a, id]);
+});
+
+test("what was done to a card just added is put back, though it had another name here", async () => {
+  server.switches.slow = 20;
+  store.act({ do: "add", title: "Just now", list: "todo" });
+  const id = listed("todo").at(-1)!;
+  store.act({ do: "tag", id, add: ["fresh"], remove: [] });
+  store.act({ do: "move", id, list: "doing" });
+  await answered();
+  for (let times = 0; times < 2; times++) store.undo();
+  await answered();
+  assert.deepEqual(refused(), []);
+  assert.deepEqual([there(store.now(id)).list, there(store.now(id)).tags], ["todo", []]);
+});
+
+test("two undos one right after the other take a roadmap item back over both its moves", async () => {
+  const { id } = store.shown!.items.find((item) => item.kind && !item.closed && item.list === "todo")!;
+  for (const list of ["doing", "review"]) {
+    store.act({ do: "move", id, list });
+    await answered();
+  }
+  store.undo();
+  store.undo();
+  await answered();
+  assert.deepEqual(refused(), []);
+  assert.equal(there(id).list, "todo");
+});
+
+test("an undo takes no card to a list that a refused act would have taken it to", async () => {
+  const id = listed("todo")[3]!;
+  server.switches.slow = 30;
+  server.switches.refuse = { code: "conflict", message: "No.", retryable: false, details: { reason: "neighbours_gone" } };
+  store.act({ do: "move", id, list: "doing" });
+  store.act({ do: "move", id, list: "review" });
+  await answered();
+  assert.deepEqual([there(id).list, refused().length], ["review", 1]);
+  store.undo();
+  await answered();
+  assert.deepEqual([there(id).list, listedThere("todo").indexOf(id)], ["todo", 3]);
+});
+
+test("whatever is done to a few cards, the page has the server's order, and undoing it all gives the first one back", async () => {
+  const lists = ["todo", "doing", "review", "done"];
+  const orders = (items: Item[]) =>
+    lists.map((list) => items.filter((item) => item.list === list && !item.kind && !item.closed).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id));
+  const page = () => orders([...store.shown!.byId.values()]);
+  const atServer = () => orders([...board().held.values()].map(({ whole }) => ({ ...whole, comments: 0 })));
+  const cards = lists.flatMap((list) => listed(list).slice(0, 2));
+  for (let seed = 1; seed <= 40; seed++) {
+    const roll = dice(seed * 7919);
+    const what: string[] = [`seed ${seed}`];
+    const first = page();
+    const own = [...cards];
+    server.switches.slow = roll(3) * 2;
+    for (let left = 3 + roll(12); left > 0; left--) {
+      const id = store.now(own[roll(own.length)]!);
+      const list = lists[roll(lists.length)]!;
+      const kind = roll(8);
+      if (kind === 0) {
+        store.act({ do: "add", title: `Seed ${seed}`, list });
+        own.push(listed(list).at(-1)!);
+      } else if (kind === 1) store.undo();
+      else if (shown(id).closed) continue;
+      else if (kind < 4) store.act({ do: "move", id, list });
+      else {
+        const others = listed(list).filter((one) => one !== id);
+        const at = roll(4);
+        const [after, before] = [others[at - 1], others[at]];
+        store.act({ do: "move", id, list, place: kind === 4 ? "top" : kind === 5 ? "bottom" : { ...(after && { after }), ...(before && { before }) } });
+      }
+      what.push(`${kind} ${id} ${list}`);
+      if (roll(3) === 0) await new Promise((over) => setTimeout(over, roll(6)));
+    }
+    await answered();
+    assert.deepEqual(page(), atServer(), what.join("; "));
+    assert.ok(refused().every(({ text }) => text === "There is nothing to undo."), what.join("; "));
+    notices.length = 0;
+    while (!refused().length) {
+      store.undo();
+      if (roll(2)) await answered();
+    }
+    await answered();
+    assert.deepEqual(refused().map(({ text }) => text), ["There is nothing to undo."], what.join("; "));
+    assert.deepEqual([page(), atServer()], [first, first], what.join("; "));
+    notices.length = 0;
+  }
 });

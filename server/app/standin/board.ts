@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, Reason, Refusal, SearchAnswer,
+  Person, Reason, Refusal, SearchAnswer, Spot,
 } from "../src/shapes.ts";
 
 export const LIMITS: Limits = {
@@ -36,6 +36,8 @@ interface Held {
   whole: Whole;
   /** The position of the last change after which it reads differently. */
   at: number;
+  /** Where it was put, and in which list: it counts in that one alone. */
+  put?: { list: string; at: string };
 }
 
 const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people"] as const;
@@ -159,9 +161,9 @@ export class Board {
         const title = checked(act.title, LIMITS.title, "title", oneLine);
         const id = randomBytes(8).toString("hex");
         const at = now();
-        const numbers = [...this.held.values()].flatMap(({ whole }) => [whole.number, ...(whole.former_numbers ?? [])]);
+        const number = this.nextNumber();
         const whole: Whole = {
-          id, number: 1 + numbers.reduce((most, number) => Math.max(most, number), 0), title, list: list.key,
+          id, number, title, list: list.key, place: byNumber(number) + id,
           list_name: list.name, tags: tagsOf(act.tags ?? []), closed: false, created_at: at, updated_at: at,
           comments: [], history: [],
         };
@@ -206,9 +208,16 @@ export class Board {
       }
       case "move": {
         const [held, list] = [this.of(act.id), this.list(act.list)];
-        if (held.whole.list === list.key) return held;
-        Object.assign(held.whole, { list: list.key, list_name: list.name });
-        return this.write(held, by, `moved to ${list.name}`);
+        const put = act.place && this.placed(held, list.key, act.place);
+        const said = held.whole.list === list.key ? [] : [`moved to ${list.name}`];
+        if (put) {
+          held.put = { list: list.key, at: put };
+          const words = put === byNumber(held.whole.number) ? "put back by its number in" : "placed in";
+          if (said.length === 0) said.push(`${words} ${list.name}`);
+        }
+        if (said.length === 0) return held;
+        Object.assign(held.whole, { list: list.key, list_name: list.name, place: standing(held, list.key) });
+        return this.write(held, by, said.join("; "));
       }
       case "assign": {
         const held = this.of(act.id);
@@ -377,6 +386,43 @@ export class Board {
     return this.held.get(id) ?? refuse("not_found", "no_such_work_item", "The board has no such work item.");
   }
 
+  private nextNumber(): number {
+    const numbers = [...this.held.values()].flatMap(({ whole }) => [whole.number, ...(whole.former_numbers ?? [])]);
+    return 1 + numbers.reduce((most, number) => Math.max(most, number), 0);
+  }
+
+  /** The point that puts it there, or none when it stands there. The crate has the whole rule, with its ends and its limit. */
+  private placed(held: Held, list: string, spot: Spot): string | undefined {
+    const { id, kind } = held.whole;
+    if (kind) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item has its place on the roadmap.", "place");
+    const now = standing(held, list);
+    if (typeof spot === "object" && "back" in spot) {
+      if (!spot.back.endsWith(id) || !/^[0-9a-z]{10,}$/.test(spot.back)) refuse("invalid_input", "neighbours_gone", "That was never its place.", "place");
+      return spot.back === now ? undefined : spot.back.slice(0, -id.length);
+    }
+    const others = [...this.held.values()].filter(({ whole }) => whole.list === list && !whole.kind && whole.id !== id);
+    const places = others.map((one) => standing(one, list)).sort();
+    const at = (id?: string) => others.findIndex(({ whole }) => whole.id === id);
+    let before = spot === "top" ? 0 : places.length;
+    if (typeof spot === "object") {
+      const [after, next] = [at(spot.after), at(spot.before)];
+      if (after < 0 && next < 0) {
+        refuse("conflict", "neighbours_gone", "The work items it was to go between are not in that list any more. Look at the list as it is now, and do it again.", "place");
+      }
+      before = after < 0 ? places.indexOf(standing(others[next]!, list)) : places.indexOf(standing(others[after]!, list)) + 1;
+    }
+    // A new work item comes after what was put at the bottom.
+    const end = byNumber(this.nextNumber());
+    const low = places[before - 1] ?? "";
+    const high = places[before] ?? (low < end ? end : "z");
+    if (places.length === 0 || (low < now && now < high)) return undefined;
+    for (let length = 10; length <= 256; length++) {
+      const [from, to] = [low, high].map((text) => [...text.slice(0, length).padEnd(length, "0")].reduce((sum, digit) => sum * 36n + BigInt(parseInt(digit, 36)), 0n));
+      if (to! - from! > 1n) return ((from! + to!) / 2n).toString(36).padStart(length, "0");
+    }
+    refuse("conflict", "no_room", "So many work items were put at that spot that there is no room left in it. Put this one elsewhere in the list.", "place");
+  }
+
   private list(key: string): List {
     const found = this.lists.find((list) => list.key === key);
     return found ?? refuse("invalid_input", "no_such_list", "The board does not have that list any more.", "list");
@@ -421,6 +467,9 @@ export class Board {
     return lists;
   }
 }
+
+export const byNumber = (number: number): string => `5${String(number).padStart(9, "0")}`;
+const standing = ({ whole, put }: Held, list: string): string => (put?.list === list ? put.at : byNumber(whole.number)) + whole.id;
 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {

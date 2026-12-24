@@ -7,6 +7,7 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
+use crate::place::{Misplaced, Spot};
 use crate::text::{block, carries_credential, line};
 use crate::time::Instant;
 
@@ -22,6 +23,8 @@ pub enum Refused {
     Empty,
     TooLong,
     SecretShaped,
+    /// The work item cannot be put where it was to go.
+    Misplaced(Misplaced),
 }
 
 /// Who a change is by, when, and where the random part of its names comes from.
@@ -158,6 +161,29 @@ impl Author<'_> {
             ..Change::default()
         };
         self.write(&format!("items/{}", item.id), item.extent, change)
+    }
+
+    /// A work item put at a spot of the list with that key, which is another than its own when it moves there: one
+    /// change with the list, the place or both, or none when there is nothing to write.
+    ///
+    /// # Errors
+    /// When it cannot be put there, or the work item is at a cap.
+    pub fn place(
+        &mut self,
+        board: &Board,
+        item: &Item,
+        list: &str,
+        spot: Spot<'_>,
+    ) -> Result<Option<File>, Refused> {
+        let set = Fields {
+            list: (list != item.list).then(|| list.to_owned()),
+            place: board.placed(item, list, spot).map_err(Refused::Misplaced)?,
+            ..Fields::default()
+        };
+        if set == Fields::default() {
+            return Ok(None);
+        }
+        self.change(item, Some(set), "").map(Some)
     }
 
     fn change_lists(&mut self, board: &Board, change: Change) -> Result<File, Refused> {

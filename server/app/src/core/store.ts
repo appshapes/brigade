@@ -3,7 +3,7 @@
 import type {
   Act, ActAnswer, BoardAnswer, Changes, Comment, Frame, Item, ItemWhole, Limits, List,
 } from "../shapes.ts";
-import { after, added, frameAfter, idOf, isKeyFor, keyFor, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
+import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, sentence } from "./ask.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
@@ -16,6 +16,8 @@ export interface Shown extends Seen {
   items: Item[];
   /** How many acts the server has not answered. */
   unsent: number;
+  /** The work item that an act of this tab's, or its answer, has just changed. None when somebody else's change came. */
+  mine?: string;
 }
 
 /** Something to be told: an act that was refused, or an undo that could not be. */
@@ -30,6 +32,8 @@ export interface Notice {
   /** Whether what was done can be put back. */
   undo?: boolean;
   id?: string | undefined;
+  /** Whether the board's own order is what helps. */
+  order?: boolean;
 }
 
 interface Sent {
@@ -39,8 +43,12 @@ interface Sent {
   id: string | undefined;
   at: string;
   since: number;
+  /** The place its work item has on the page until the server says which it is. */
+  place: string | undefined;
   /** The position the board had after it, once the server answered. */
   done?: number;
+  /** Its work item as the server had it when it was sent: what the page showed can have had an act that was then refused. */
+  was?: Item | undefined;
   /** It puts another act back. */
   undoes: boolean;
 }
@@ -70,9 +78,11 @@ export class Store {
   private sent: Sent[] = [];
   /** New work items that came while an add of this tab's waits: one of them may be that one. */
   private aside: { item: Item; at: number }[] = [];
-  /** What this tab named a work item, and the id the server gave it. */
+  /** What this tab named a work item, a list or a place, and what the server calls it. */
   private named = new Map<string, string>();
   private undoable: Undoable[] = [];
+  /** How many work items this tab has added. */
+  private made = 0;
 
   private wholes = new Map<string, { item: ItemWhole; at: number }>();
   private laid = new Map<string, { of: ItemWhole; sent: string; whole: ItemWhole }>();
@@ -105,12 +115,19 @@ export class Store {
     return () => this.told.delete(listener);
   }
 
+  /** Tells why something was not done that is no act. */
+  say(text: string, order: boolean): void {
+    this.tell({ kind: "done", text, order });
+  }
+
   private tell(notice: Notice): void {
     for (const listener of this.told) listener(notice);
   }
 
-  private changed(): void {
+  /** `mine` is the work item of the act of this tab's that this is of, or of its answer. */
+  private changed(mine?: string): void {
     this.lay();
+    if (this.shown && mine !== undefined) this.shown.mine = this.now(mine);
     for (const listener of this.listeners) listener();
   }
 
@@ -184,17 +201,23 @@ export class Store {
     let frame = this.frame;
     const byId = new Map<string, Item>();
     for (const [id, { item }] of this.rows) byId.set(id, item);
-    for (const { act, id, at, done } of this.sent) {
+    for (const sent of this.sent) {
+      const { act, id, at, done } = sent;
       if (done !== undefined) continue;
       if (act.do === "add") {
-        const item = added(act, id!, frame, at);
+        const item = added(act, id!, frame, at, sent.place!);
         byId.set(item.id, item);
         if (item.kind) frame = { ...frame, roadmap: [...frame.roadmap, item.id] };
         continue;
       }
       const item = id ? byId.get(this.now(id)) : undefined;
       if (item) {
-        const next = after(item, withIds(act, this.now), frame);
+        const now = withIds(act, this.now);
+        const next = after(item, now, frame);
+        // Made anew each time: the places beside it are others once the server has answered for those.
+        if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id) ?? sent.place;
+        if (sent.place !== undefined) next.place = this.now(sent.place);
+        if (at > next.updated_at) next.updated_at = at;
         byId.set(item.id, next);
         if (item.kind && item.closed !== next.closed) {
           const others = frame.roadmap.filter((other) => other !== item.id);
@@ -207,8 +230,8 @@ export class Store {
     this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, unsent };
   }
 
-  /** The id a work item has at the server, for one that this tab named itself. */
-  now = (id: string): string => this.named.get(id) ?? id;
+  /** The id a work item has at the server, for one that this tab named itself; and so for a place it made. */
+  now = (id: string): string => this.named.get(id) ?? this.named.get(markIn(id) ?? id) ?? id;
 
   // One work item whole
 
@@ -300,11 +323,13 @@ export class Store {
     if (!this.shown) return;
     const act_id = crypto.randomUUID();
     const id = act.do === "add" ? `new-${act_id}` : idOf(act);
-    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), undoes };
-    if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before: this.shown }];
+    const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
+    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, undoes };
+    const before = this.shown;
+    if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before }];
     this.sent.push(sent);
-    const text = said(act, this.shown);
-    this.changed();
+    this.changed(id);
+    const text = said(withIds(act, this.now), before, this.shown);
     this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: !undoes && act.do !== "comment", id });
     void this.send();
   }
@@ -313,8 +338,14 @@ export class Store {
   undo(): void {
     const last = this.undoable.pop();
     if (!last || !this.shown) return this.tell({ kind: "not undone", text: "There is nothing to undo." });
-    const { act, id } = last.sent;
-    const back = undo(withIds(act, this.now), last.before, this.shown, id && this.now(id));
+    const { act, id, was } = last.sent;
+    let before = last.before;
+    if (id) {
+      // One that this tab had only just added was on the page under the name it had here.
+      const had = was ?? before.byId.get(id) ?? before.byId.get(this.now(id));
+      if (had) before = { ...before, byId: new Map(before.byId).set(this.now(id), had) };
+    }
+    const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     for (const one of back.acts) this.act(one, true);
   }
@@ -327,6 +358,7 @@ export class Store {
     for (;;) {
       const next = this.sent.find(({ done }) => done === undefined);
       if (!next) break;
+      if (next.id) next.was ??= this.rows.get(this.now(next.id))?.item;
       try {
         let act = withIds(next.act, this.now);
         // A list that the server refused to add is left out of what was done after it.
@@ -367,6 +399,7 @@ export class Store {
         this.named.set(sent.id!, answer.item.id);
         this.onNamed?.(sent.id!, answer.item.id);
       }
+      this.named.set(markOf(sent.act_id), answer.item.place);
       this.takeRow(answer.item, answer.position);
     }
     sent.act = asMade(sent.act, answer);
@@ -376,19 +409,22 @@ export class Store {
     for (const name of FRAME) if (name in answer) this.takeFrame(name, answer, answer.position);
     this.unaside();
     this.settle();
-    this.changed();
+    this.changed(sent.id);
     if (answer.changed && answer.item) this.readAgain([answer.item.id], answer.position);
   }
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
     if (!this.sent.includes(sent)) return;
+    // What came after it and is put back goes to where the work item was before it.
+    const had = sent.id && this.rows.get(this.now(sent.id));
+    if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const gone = (one: Sent) => one === sent || (sent.act.do === "add" && one.id === sent.id);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
     this.undoable = this.undoable.filter((one) => !gone(one.sent));
     this.unaside();
-    this.changed();
+    this.changed(sent.id);
     // An undo wrote nothing that anybody has to choose about: what somebody else has changed since is theirs.
     const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !sent.undoes;
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
@@ -436,6 +472,7 @@ export class Store {
 /** The act with its words as the board has them: an undo is held against what the server made of them, not what was typed. */
 function asMade(act: Act, { item, lists }: ActAnswer): Act {
   if (act.do === "edit" && act.title && item) return { ...act, title: { ...act.title, is: item.title } };
+  if (act.do === "move" && item) return { ...act, place: { back: item.place } };
   if (act.do === "rename-list") return { ...act, name: lists?.find(({ key }) => key === act.list)?.name ?? act.name };
   if (act.do === "lists" && lists) return { ...act, lists: lists.map(({ key }) => key) };
   return act;

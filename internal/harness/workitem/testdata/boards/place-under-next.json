@@ -1,0 +1,159 @@
+{
+  "rule": "The last one is so close under the next number that no step fits: the bottom is halfway to that number, and a new work item still comes after it.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1782295200001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Work item 1\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1782295200001-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Work item 2\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1782295200001-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Work item 3\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1782295200002-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000003zzzz\"}}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "place",
+      "by": "sam@example.com",
+      "session": "worker",
+      "at": "2026-12-24T12:00:00Z",
+      "random": "00000030",
+      "item": "0000000000000001",
+      "list": "todo",
+      "spot": {
+        "bottom": true
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000001/000000002-1798113600000-00000030.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-12-24T12:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000003zzzzi\"}}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "place",
+      "by": "sam@example.com",
+      "session": "worker",
+      "at": "2026-12-24T12:00:00Z",
+      "random": "00000031",
+      "item": "0000000000000001",
+      "list": "todo",
+      "spot": {
+        "after": "0000000000000003"
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000001/000000002-1798113600000-00000031.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-12-24T12:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000003zzzzi\"}}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Work item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000010000000000000001"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Work item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000020000000000000002"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Work item 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "place": {
+          "list": "todo",
+          "at": "5000000003zzzz"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:02:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "placed in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "5000000003zzzz0000000000000003"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done"
+  }
+}

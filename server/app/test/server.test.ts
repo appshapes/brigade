@@ -78,6 +78,12 @@ for (const name of BROWSERS) {
       await panel(ben.page).getByPlaceholder("Comment").press("ControlOrMeta+Enter");
       await there(ann.page, "todo").click();
       await panel(ann.page).locator(".comment", { hasText: "I am away this week" }).waitFor();
+      const ends = async () => (await column(ben.page, "todo").locator("[data-id]").allInnerTexts()).map((text) => text.includes("Water the plants"));
+      await until(async () => (await ends()).at(-1) === true, "a new one comes last");
+      await ann.page.keyboard.press("Alt+Shift+ArrowUp");
+      await until(async () => (await ends())[0] === true, "the top of the list, for everyone");
+      await ann.page.keyboard.press("z");
+      await until(async () => (await ends()).at(-1) === true, "back where it was");
 
       for (const { page } of [ann, ben]) await panel(page).getByRole("button", { name: /^Edit/ }).click();
       await panel(ann.page).getByLabel("Description").fill("On Tuesdays");
@@ -99,7 +105,7 @@ for (const name of BROWSERS) {
       // Each change has the name of who made it in every member's folder, and is there once.
       const { changes } = (await real.member("changes", { after: null })) as { changes: { path: string; content: string }[] };
       const theirs = changes.map(({ content }) => JSON.parse(content)).filter(({ by }) => by === "Ann" || by === "Ben");
-      assert.deepEqual(theirs.map(({ by }) => by), ["Ann", "Ben", "Ann", "Ben", "Ann", "Ben"]);
+      assert.deepEqual(theirs.map(({ by }) => by), ["Ann", "Ben", "Ann", "Ann", "Ann", "Ben", "Ann", "Ben"]);
       for (const { context } of [ann, ben]) await context.close();
     });
 

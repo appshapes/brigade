@@ -6,6 +6,7 @@ use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::lists::{List, by_key};
 use crate::people::{People, Who};
+use crate::place::Place;
 use crate::time::Instant;
 
 /// One comment.
@@ -64,6 +65,9 @@ pub struct Item {
     /// The id of the roadmap item it is under, as its last change wrote it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub roadmap: String,
+    /// Where it was last put by hand, which counts in the list it names alone ([`Item::standing`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,
@@ -198,8 +202,21 @@ impl Item {
         if replace(&mut self.description, set.description.as_ref()) {
             what.push("description changed".to_owned());
         }
-        if replace(&mut self.list, set.list.as_ref()) {
+        let moved = replace(&mut self.list, set.list.as_ref());
+        if moved {
             what.push(format!("moved to {}", shown(lists, &self.list)));
+        }
+        if let Some(place) = &set.place {
+            let next = Some(place).filter(|place| !place.at.is_empty()).cloned();
+            if next != self.place && !moved {
+                let done = if next.is_some() {
+                    "placed in"
+                } else {
+                    "put back by its number in"
+                };
+                what.push(format!("{done} {}", shown(lists, &place.list)));
+            }
+            self.place = next;
         }
         if let Some(to) = to {
             // Two ids tell two people of one name apart; a label alone is told by what it shows.

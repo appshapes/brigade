@@ -17,6 +17,7 @@ export class Session {
   browser!: Browser;
   context!: BrowserContext;
   page!: Page;
+  private others: BrowserContext[] = [];
   /** What a page said went wrong: every test ends by finding nothing here. */
   faults: string[] = [];
 
@@ -29,6 +30,14 @@ export class Session {
     session.context.on("page", (page) => session.watch(page));
     session.page = await session.context.newPage();
     return session;
+  }
+
+  /** A page in a browser that is another person's: it shares nothing with this one but the board. */
+  async another(context: BrowserContextOptions = {}): Promise<Page> {
+    const other = await this.browser.newContext({ viewport: { width: 1440, height: 900 }, ...context });
+    this.others.push(other);
+    other.on("page", (page) => this.watch(page));
+    return other.newPage();
   }
 
   private watch(page: Page): void {
@@ -44,7 +53,8 @@ export class Session {
   }
 
   async end(): Promise<void> {
-    await this.context.close();
+    // The server waits for every request that is still open.
+    for (const context of [this.context, ...this.others]) await context.close();
     await this.server.close();
     assert.deepEqual(this.faults, []);
   }
@@ -58,10 +68,10 @@ export class Session {
     return this.board(team).held.get(id)!.whole;
   }
 
-  /** The newest open work item that fits, as it is now: what happens to it later is `there`'s to say. */
+  /** The first open work item that fits, whose card is in sight, as it is now: what happens to it later is `there`'s to say. */
   some(fits: (item: Whole) => boolean, team?: string): Whole {
     const items = [...this.board(team).held.values()].map(({ whole }) => whole);
-    return structuredClone(items.filter((item) => !item.kind && !item.closed && fits(item)).at(-1)!);
+    return structuredClone(items.filter((item) => !item.kind && !item.closed && fits(item))[0]!);
   }
 
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {
@@ -95,11 +105,12 @@ export async function tabTo(page: Page, to: Locator, key = "Tab"): Promise<void>
   assert.fail(`Tab never comes to ${to}`);
 }
 
-/** Drags with the mouse in steps, as a hand does. */
-export async function drag(page: Page, from: Locator, to: Locator, drop = true): Promise<void> {
+/** Drags with the mouse in steps, as a hand does: to the middle of something, or to its upper or its lower part. */
+export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
   const [start, end] = [(await from.boundingBox())!, (await to.boundingBox())!];
   await page.mouse.move(start.x + start.width / 2, start.y + 12);
   await page.mouse.down();
-  await page.mouse.move(end.x + end.width / 2, end.y + Math.min(end.height / 2, 300), { steps: 8 });
+  const down = drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300);
+  await page.mouse.move(end.x + end.width / 2, end.y + down, { steps: 8 });
   if (drop) await page.mouse.up();
 }

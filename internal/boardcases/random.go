@@ -132,7 +132,28 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 	if g.one(0.12) {
 		set["roadmap"] = pick[any](g, pick(g, ids...), pick(g, ids...), "", "nope", nil)
 	}
+	if g.one(0.35) {
+		p := map[string]any{"list": pick(g, keys...), "at": g.point()}
+		set["place"] = pick[any](g, p, p, p, p, p, p, p, p, p, p, p, p, nil, map[string]any{"list": "todo"})
+	}
 	return set
+}
+
+// point is what a change says as a point of a list: mostly near one
+// another, so that a gap between two is a narrow one.
+func (g *generator) point() any {
+	near := "50000000" + pick(g, "00", "0z", "10", "12", "1z", "20")
+	return pick[any](g, near, near, near+pick(g, "0", "1", "i", "z", "00", "zz"), near+pick(g, "0", "1", "i", "z", "00", "zz"),
+		"4zzzzzzzzz", strings.Repeat("0", 10), strings.Repeat("z", 10), near+strings.Repeat(pick(g, "0", "z"), workitem.MaxPoint-10+g.r.IntN(2)),
+		pick(g, "", "500000000", "5000000A00", "50000 0000", "5000000\u00e90"))
+}
+
+// spot is where an act puts a work item: beside another of the board, or
+// at an end, or back where one of them stands.
+func (g *generator) spot(b *workitem.Board) workitem.Spot {
+	some := func() string { return pick(g, b.Items...).ID }
+	return pick(g, workitem.Spot{}, workitem.Spot{Top: true}, workitem.Spot{Bottom: true}, workitem.Spot{After: some()}, workitem.Spot{After: some()}, workitem.Spot{Before: some()}, workitem.Spot{Before: some()},
+		workitem.Spot{After: some(), Before: some()}, workitem.Spot{Back: pick(g, b.Items...).Standing()}, workitem.Spot{Back: "5000000001i" + some()})
 }
 
 // persons are the ids of a random board's people.
@@ -365,6 +386,9 @@ func (g *generator) acts(b *workitem.Board) {
 		change := Act{Do: "change", Item: pick(g, b.Items...).ID, Comment: g.text(12)}
 		if g.one(0.7) {
 			change.Set = g.set()
+		}
+		for range 3 {
+			acts = append(acts, Act{Do: "place", Item: pick(g, b.Items...).ID, List: pick(g, b.Items...).List, Spot: g.spot(b)})
 		}
 		acts = append(acts, change, Act{Do: "set-order", Names: []string{pick(g, b.Items...).ID, pick(g, b.Items...).ID}})
 	}

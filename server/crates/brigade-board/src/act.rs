@@ -14,6 +14,7 @@ use crate::change::{
 use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::people::{Person, same_member};
+use crate::place::{Misplaced, Spot};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
 
@@ -57,6 +58,7 @@ pub enum Act {
     Move {
         id: String,
         list: String,
+        place: Option<PlaceAt>,
     },
     Assign {
         id: String,
@@ -102,6 +104,51 @@ pub enum Act {
     },
 }
 
+/// Where a work item goes in its list, as the app says it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum PlaceAt {
+    End(End),
+    Back(Back),
+    Beside(Beside),
+}
+
+/// An end of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+    Top,
+    Bottom,
+}
+
+/// To a place that the work item had.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Back {
+    pub back: String,
+}
+
+/// Directly after the one or, when that is not in the list, directly before the other.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Beside {
+    #[serde(default)]
+    pub after: String,
+    #[serde(default)]
+    pub before: String,
+}
+
+impl PlaceAt {
+    fn spot(&self) -> Spot<'_> {
+        match self {
+            Self::End(End::Top) => Spot::Top,
+            Self::End(End::Bottom) => Spot::Bottom,
+            Self::Back(Back { back }) => Spot::Back(back),
+            Self::Beside(Beside { after, before }) => Spot::Beside(after, before),
+        }
+    }
+}
+
 /// The one kind a work item can have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -129,6 +176,10 @@ pub enum Reason {
     Duplicate,
     NameTaken,
     BoardFull,
+    /// Nothing that it was to go beside is in the list any more, or it was to go back to where it never was.
+    NeighboursGone,
+    /// So many work items were put at that spot that nothing more goes there.
+    NoRoom,
 }
 
 impl Reason {
@@ -151,6 +202,8 @@ impl Reason {
             Self::Duplicate => "duplicate",
             Self::NameTaken => "name_taken",
             Self::BoardFull => "board_full",
+            Self::NeighboursGone => "neighbours_gone",
+            Self::NoRoom => "no_room",
         }
     }
 }
@@ -174,6 +227,8 @@ fn of(field: &'static str) -> impl Fn(Refused) -> Refusal {
             Refused::TooLarge | Refused::TooLong => Reason::TooLong,
             Refused::Empty => Reason::Empty,
             Refused::SecretShaped => Reason::SecretShaped,
+            Refused::Misplaced(Misplaced::NoRoom) => Reason::NoRoom,
+            Refused::Misplaced(Misplaced::NeighboursGone | Misplaced::NotItsPlace) => Reason::NeighboursGone,
         },
         field,
     }
@@ -458,9 +513,16 @@ impl Act {
                 set.description = reads.filter(|is| *is != item.description);
                 item
             }
-            Self::Move { id, list } => {
+            Self::Move { id, list, place } => {
                 let item = board.item_of(id)?;
                 let key = &board.list_of(list)?.key;
+                if let Some(place) = place {
+                    if item.is_roadmap() {
+                        return no(Reason::IsARoadmapItem, "place");
+                    }
+                    let placed = board.placed(item, key, place.spot());
+                    set.place = placed.map_err(Refused::Misplaced).map_err(of("place"))?;
+                }
                 set.list = (*key != item.list).then(|| key.clone());
                 item
             }
@@ -520,6 +582,16 @@ impl Act {
             file: file.map_err(of("id"))?,
             item: Some(item.id.clone()),
         })
+    }
+
+    /// The work item that makes room when it is put elsewhere in its list and back, for an act that was refused
+    /// because there is none at that spot.
+    #[must_use]
+    pub fn crowded<'a>(&self, board: &'a Board) -> Option<&'a Item> {
+        let Self::Move { id, list, place } = self else {
+            return None;
+        };
+        board.crowded(board.item(id)?, list, place.as_ref()?.spot())
     }
 
     /// One change of the lists or of the roadmap's order.

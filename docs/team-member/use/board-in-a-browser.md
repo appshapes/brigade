@@ -26,7 +26,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 ## What the app shows
 
 - **The board**, as columns or as rows, with filters by list, person, tag and roadmap item. The filters are in the address, so
-  an address you send shows the same to a colleague who is let in. A click opens a work item with its description, its
+  an address you send shows the same to a colleague who is let in. Each list is in the team's own order
+  ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
@@ -34,8 +35,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What you can do there
 
-Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, assign, tag, comment, close and reopen a
-work item, order the roadmap, and name, order and hide the lists. Drag a card to another list, or press the key that `?` shows.
+Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close and reopen a
+work item, order the roadmap, and name, order and hide the lists. Drag a card to another list
+or to another place in its own, or press the key that `?` shows.
 
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.

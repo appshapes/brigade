@@ -27,6 +27,10 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (named.id) named.id = now(named.id);
   if (typeof named.roadmap === "string") named.roadmap = now(named.roadmap);
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
+  if (act.do === "move" && typeof act.place === "object") {
+    const place = Object.fromEntries(Object.entries(act.place).map(([word, id]) => [word, now(id)]));
+    return { ...named, place } as Act;
+  }
   return named as Act;
 }
 
@@ -80,11 +84,46 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, frame: Fr
   }
 }
 
+/** What the texts end in that an act gives its work item for a place: no other act's end so. */
+export const markOf = (act_id: string): string => `!${act_id}`;
+/** The mark a place ends in, when the server did not give it. */
+export const markIn = (place: string): string | undefined => (place.includes("!") ? place.slice(place.lastIndexOf("!")) : undefined);
+
+/** The place of a new work item until the server gave it a number: after every place there is, in the order they were made. */
+export const placeOfNew = (count: number, act_id: string): string => `~${String(count).padStart(9, "0")}${markOf(act_id)}`;
+
+/**
+ * A place for a work item that an act moves, until the server says which it has: a text between those of its neighbours
+ * there or, for an act that says no place in another list, where its number has it. None for one that changes no place.
+ *
+ * What the server gives has digits and letters alone. The two signs here come before them, so there is always room.
+ */
+export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen, "byId">, act_id: string): string | undefined {
+  if (place === undefined) {
+    const item = byId.get(id);
+    if (!item || item.list === list) return undefined;
+    return (item.number ? `5${String(item.number).padStart(9, "0")}` : item.place) + markOf(act_id);
+  }
+  if (typeof place === "object" && "back" in place) return place.back;
+  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && item.id !== id).map((item) => item.place).sort();
+  const at = (id: string | undefined) => others.indexOf((id !== undefined && byId.get(id)?.place) || "");
+  let before = place === "top" ? 0 : others.length;
+  if (typeof place === "object") {
+    before = at(place.after) + 1 || at(place.before);
+    if (before < 0) return undefined;
+  }
+  const [low = "", high] = [others[before - 1], others[before]];
+  for (let deep = ""; ; deep += " ") {
+    const text = `${low}${deep}${markOf(act_id)}`;
+    if (high === undefined || text < high) return text;
+  }
+}
+
 /** A new work item before the server gave it a number. */
-export function added(act: ActOn<"add">, id: string, frame: Frame, at: string): Item {
+export function added(act: ActOn<"add">, id: string, frame: Frame, at: string, place: string): Item {
   const list = act.list ?? frame.lists.find(({ hidden }) => !hidden)?.key ?? frame.lists[0]?.key ?? "";
   return {
-    id, number: 0, title: act.title, list, tags: act.tags ?? [], closed: false, created_at: at, updated_at: at,
+    id, number: 0, title: act.title, list, place, tags: act.tags ?? [], closed: false, created_at: at, updated_at: at,
     comments: 0,
     ...(act.kind ? { kind: act.kind } : {}),
     ...(act.roadmap ? { roadmap: act.roadmap } : {}),
@@ -158,11 +197,14 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
     }
     case "move": {
       if (!was || is?.list !== act.list) return since;
+      // One that the server answered has the place it was given. Nothing puts a roadmap item elsewhere in a list.
+      if (!is.kind && typeof act.place === "object" && "back" in act.place && is.place !== act.place.back) return since;
       if (!now.lists.some(({ key }) => key === was.list)) {
         const name = before.past_lists.find(({ key }) => key === was.list)?.name ?? was.list;
         return { not: `It came from the list ${name}, which the board does not have any more. Bring that list back first.` };
       }
-      return { acts: [{ do: "move", id: act.id, list: was.list }] };
+      // A roadmap item's order is the roadmap's, and no act gives it a place in a list.
+      return { acts: [{ do: "move", id: act.id, list: was.list, ...(!was.kind && { place: { back: was.place } }) }] };
     }
     case "assign": {
       const to = assigned(act.to, now);
@@ -219,8 +261,14 @@ export function assigneeOf({ assignee, assignee_id }: Item): Assignee {
   return assignee ? { label: assignee } : null;
 }
 
-/** What was done, in a few words. */
-export function said(act: Act, seen: Seen): string {
+/** Where a work item is in its list, in the board's order: an open one among the open ones, a closed one among the closed. */
+function rankOf({ id, list, place, closed }: Item, { byId }: Seen): string {
+  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && item.closed === closed && item.id !== id);
+  return `${1 + others.filter((item) => item.place < place).length} of ${others.length + 1}`;
+}
+
+/** What was done, in a few words, given the board before it and after it. */
+export function said(act: Act, seen: Seen, then: Seen): string {
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
   const name = item?.number ? String(item.number) : "The new work item";
   const list = (key: string) => seen.lists.find((list) => list.key === key)?.name ?? key;
@@ -229,8 +277,10 @@ export function said(act: Act, seen: Seen): string {
       return act.kind ? `Added the roadmap item "${act.title}"` : `Added "${act.title}"`;
     case "edit":
       return `${name} edited`;
-    case "move":
-      return `${name} moved to ${list(act.list)}`;
+    case "move": {
+      const is = then.byId.get(act.id);
+      return item?.list === act.list && is ? `${name} is ${rankOf(is, then)} in ${list(act.list)}` : `${name} moved to ${list(act.list)}`;
+    }
     case "assign":
       return act.to === null ? `${name} is nobody's now` : `${name} assigned to ${assigned(act.to, seen).assignee}`;
     case "tag":

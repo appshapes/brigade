@@ -30,6 +30,7 @@
           "number": 7,
           "title": "Ask for the phone number later",
           "list": "todo",
+          "place": "500000000700000000000000d0",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -67,6 +68,7 @@
           "number": 7,
           "title": "An invoice explains itself",
           "list": "todo",
+          "place": "500000000700000000000000d0",
           "tags": [],
           "closed": false,
           "kind": "roadmap",
@@ -111,6 +113,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own address",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -177,6 +180,7 @@
           "number": 3,
           "title": "Say which field of the sign-up form is wrong",
           "list": "done",
+          "place": "500000000300000000000000b2",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -240,6 +244,7 @@
           "number": 3,
           "title": "Say which field of the sign-up form is wrong",
           "list": "doing",
+          "place": "500000000200000000000000b2",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -250,6 +255,77 @@
           "created_at": "2026-12-01T09:20:00Z",
           "updated_at": "2026-12-05T08:16:00Z",
           "comments": 2
+        }
+      }
+    }
+  },
+  {
+    "shows": "To a list, and there directly after another work item. A move within one list names the list it is in.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000a1",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b1",
+        "list": "doing",
+        "place": {
+          "after": "00000000000000b2"
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "doing",
+          "place": "5000000002000100000000000000b1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Beside work items that have left the list.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000a2",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b1",
+        "list": "doing",
+        "place": {
+          "after": "00000000000000b4",
+          "before": "00000000000000b3"
+        }
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "The work items it was to go between are not in that list any more. Look at the list as it is now, and do it again.",
+        "retryable": false,
+        "details": {
+          "reason": "neighbours_gone",
+          "field": "place"
         }
       }
     }
@@ -279,6 +355,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own domain",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "assignee": "Kim Ortiz",
           "assignee_id": "00000000000000c1",
           "tags": [
@@ -318,6 +395,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own domain",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "assignee": "pat",
           "assignee_may_be": [
             "00000000000000c2",
@@ -358,6 +436,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own domain",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "tags": [
             "mail"
           ],
@@ -396,6 +475,7 @@
           "number": 3,
           "title": "Say which field of the sign-up form is wrong",
           "list": "doing",
+          "place": "500000000200000000000000b2",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -434,6 +514,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own domain",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [
@@ -499,6 +580,7 @@
           ],
           "title": "Export the invoices of a month",
           "list": "done",
+          "place": "500000000400000000000000b3",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [],
@@ -532,6 +614,7 @@
           "number": 6,
           "title": "Take the old sign-up page down",
           "list": "todo",
+          "place": "500000000600000000000000b5",
           "tags": [],
           "closed": false,
           "roadmap": "00000000000000a1",
@@ -565,6 +648,7 @@
           "number": 5,
           "title": "Try a shorter form",
           "list": "ideas",
+          "place": "500000000500000000000000b4",
           "assignee": "pat",
           "assignee_may_be": [
             "00000000000000c2",
@@ -603,6 +687,7 @@
           "number": 2,
           "title": "Send the confirmation mail from our own domain",
           "list": "todo",
+          "place": "500000000200000000000000b1",
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [

@@ -655,6 +655,195 @@
       }
     },
     {
+      "rule": "Put at the top of its list.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b6",
+        "list": "todo",
+        "place": "top"
+      },
+      "command": [
+        "work-item",
+        "place",
+        "9",
+        "top"
+      ],
+      "gives": {
+        "in": "items/00000000000000b6",
+        "change": {
+          "item": "00000000000000b6",
+          "seq": 2,
+          "set": {
+            "place": {
+              "at": "5000000003",
+              "list": "todo"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put at the bottom of its list.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b1",
+        "list": "todo",
+        "place": "bottom"
+      },
+      "command": [
+        "work-item",
+        "place",
+        "4",
+        "bottom"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "place": {
+              "at": "50000000100001",
+              "list": "todo"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put at the top, where it is.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b1",
+        "list": "todo",
+        "place": "top"
+      },
+      "command": [
+        "work-item",
+        "place",
+        "4",
+        "top"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Put directly after another one.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b1",
+        "list": "todo",
+        "place": {
+          "after": "00000000000000b4"
+        }
+      },
+      "command": [
+        "work-item",
+        "place",
+        "4",
+        "after",
+        "7"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "place": {
+              "at": "5000000008",
+              "list": "todo"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put directly before another one.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b7",
+        "list": "todo",
+        "place": {
+          "before": "00000000000000b4"
+        }
+      },
+      "command": [
+        "work-item",
+        "place",
+        "10",
+        "before",
+        "7"
+      ],
+      "gives": {
+        "in": "items/00000000000000b7",
+        "change": {
+          "item": "00000000000000b7",
+          "seq": 2,
+          "set": {
+            "place": {
+              "at": "5000000005",
+              "list": "todo"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Put where it stands.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b4",
+        "list": "todo",
+        "place": {
+          "after": "00000000000000b1"
+        }
+      },
+      "command": [
+        "work-item",
+        "place",
+        "7",
+        "after",
+        "4"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "Put back where its number has it, and it is there.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b4",
+        "list": "todo",
+        "place": {
+          "back": "500000000700000000000000b4"
+        }
+      },
+      "command": [
+        "work-item",
+        "place",
+        "7",
+        "none"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A roadmap item has no place in a list.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000a1",
+        "list": "todo",
+        "place": "top"
+      },
+      "command": [
+        "work-item",
+        "place",
+        "1",
+        "top"
+      ],
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
       "rule": "A work item the board does not have.",
       "act": {
         "do": "move",

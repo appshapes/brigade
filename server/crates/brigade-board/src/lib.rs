@@ -19,6 +19,7 @@ pub mod item;
 mod json;
 pub mod lists;
 pub mod people;
+pub mod place;
 mod tables;
 pub mod text;
 pub mod time;

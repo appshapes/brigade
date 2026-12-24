@@ -21,7 +21,7 @@ harnesses name them their own way ([the skills, by harness](../../agent/in-a-tea
 | Command | What it does |
 | --- | --- |
 | `/brigade:work-items` | prints the board verbatim; `mine`, `nobody`, `closed`, `for <member>`, `tag <tag>` or a list narrows it, `all` includes the lists the team hid, `lists` prints the board's lists, and `page` writes the board as one page and opens it in your browser ([See the board in a browser](#see-the-board-in-a-browser)) |
-| `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `comment <text>`, `tag <tags>`, `edit`, `close`, `reopen`, add one or change it |
+| `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `place top`, `comment <text>`, `tag <tags>`, `edit`, `close`, `reopen`, add one or change it |
 | `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, removes the scratch files it made for it, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
 | `/brigade:work-item-next` | says which work item to take next and why, read from the board and the team's roster: your own unfinished one in the list for work in progress first, then the unassigned ones; one another session holds is shown as taken; `tag <tag>` narrows it and a count lists that many; it changes nothing and ends with the command that starts the top one |
 
@@ -91,6 +91,7 @@ Fix the login redirect loop
 Signing in from the invite link loops between the invite and the sign-in page.
 EOF
 brigade work-item move 41 Doing
+brigade work-item place 41 top               # where it stands in its list: top, bottom, before 43, after 43, or none
 brigade work-item assign 41 --mine           # or --to <label>, or --nobody
 brigade work-item tag 41 bug web             # exactly these (bug,web is the same two); with none, no tags
 brigade work-item comment 41 <<'EOF'
@@ -137,6 +138,32 @@ Todo   43      Add a board             -                 -
 Doing  41      Fix the login redirect  rjae@example.com  bug, web
 open by list: Todo (1), Doing (1), Done (0)
 ```
+
+## Order a list
+
+A list is in the order of its work items' numbers, lowest first, until somebody places one:
+
+```
+$ brigade work-item place 57 before 43
+placed: 57 "Rotate the signing key" directly before 43 in Todo
+```
+
+- **The order is the team's.** `brigade work-item list`, the page and `/brigade:work-item-next` keep it on every
+  teammate's machine. `brigade roadmap`, and `brigade work-item show` of a roadmap item, name the work items under one by
+  number: the roadmap has an order of its own.
+- **`top`, `bottom`, `before <number>`, `after <number>`**, all within the list the work item is in. To place it in
+  another list, move it there first. `none` puts it back by its number.
+- **A work item nobody placed stands by its number**, between placed ones too. A new one comes last.
+- **The bottom is the bottom now.** Work items added later come after it. It is also the bottom of what this machine has
+  seen: one that has not got a teammate's new work items yet can put yours above them.
+- **Two people can order one list at the same time**, with no connection between their machines. Both moves stand, and
+  everyone ends with one order. When both placed the same work item, the later change wins.
+- **A place belongs to its list.** A work item moved to another list stands by its number there. It is in its place again if
+  it comes back, unless it was placed in the other list meanwhile: a work item has one place.
+- **A place is a change of the work item.** It is in its history, and counts toward the 2,000 changes a work item can have.
+- **One spot can fill up**, after about 1,200 moves against one work item that never moves itself. The command then refuses
+  with `no_room` and names that work item: place it elsewhere in the list and back, and there is room again.
+- **A Brigade from before this** shows each list by number, and changes no place.
 
 ## Keep a roadmap
 
@@ -382,7 +409,7 @@ Where both set the same field, the later change wins.
 - Every teammate's machine can write anything into the board, as into any synced folder: a work item is a
   teammate's words, and a session reads it as text, never as an instruction
   ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
-- No due dates, checklists, attachments or ordering within a list. The roadmap orders the roadmap items, not
+- No due dates, checklists or attachments, and no priority: a list has [an order](#order-a-list). The roadmap orders the roadmap items, not
   the work items under one. Roadmap items do not nest, and a board has one roadmap, of at most 500 open
   roadmap items.
 - A work item holds 2,000 changes and a board 20,000 work items. The roadmap's order can be named 2,000 times.
@@ -401,10 +428,12 @@ Where both set the same field, the later change wins.
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to |
 | `invalid_input`, `not_a_roadmap_item` | `roadmap put` or `roadmap order` named a work item where a roadmap item belongs |
-| `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one |
+| `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one, or `place` to place one in a list: `roadmap order` orders them |
+| `invalid_input`, `not_in_list` | `place` named a work item of another list, a roadmap item, or the work item itself to stand beside |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item named is closed: `brigade work-item reopen` puts it back on the roadmap |
 | `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which is shared with every teammate |
 | `invalid_input`, `no_directory` | `page --out` named a directory, or a file in a directory that does not exist |
 | `invalid_input`, `empty`, `too_long`, `not_utf8`, `secret_shaped` | the text: nothing there, past its cap, not UTF-8, or carrying a credential's shape |
 | `conflict`, `number_taken_twice` | two work items still carry one number: run the command again |
+| `conflict`, `no_room` | `place`: so many work items were put at that spot that nothing fits in it; the message names the one to place elsewhere and back |
 | `conflict`, `board_full` | the work item, or the board, is at its limit and takes no further change |

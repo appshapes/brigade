@@ -56,7 +56,7 @@ fn a_work_item_whole_is_the_examples() {
     for (asks, wanted) in results("item") {
         let board = board(first());
         let item = board.item(asks["id"].as_str().unwrap()).unwrap();
-        assert_eq!(json!(item), wanted["item"]);
+        assert_eq!(item.whole(), wanted["item"]);
     }
 }
 

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
-import { chromium, type Browser } from "playwright-core";
+import { chromium, type Browser, type Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, column, dialog, drag, panel, Session, tabTo, until } from "./browser.ts";
@@ -146,7 +146,7 @@ describe("every act with the mouse", () => {
   test("all that a work item's panel changes", async () => {
     const page = await on.open();
     const item = on.some(({ list, assignee, roadmap }) => list === "todo" && !assignee && !roadmap);
-    await card(page, item.id).click();
+    await on.open(`board/${item.id}`);
     const beside = panel(page);
     const pick = async (fact: string, name: string) => {
       await beside.getByRole("button", { name: new RegExp(`^${fact}: `) }).click();
@@ -530,9 +530,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
 
   test("letters typed in a filter are letters, with a work item open", async () => {
-    const page = await on.open();
     const item = on.some(({ title }) => title.includes("invoice"));
-    await card(page, item.id).click();
+    const page = await on.open(`board/${item.id}`);
     await panel(page).waitFor();
     const acts = on.server.asked.get("act") ?? 0;
     await page.getByLabel("Words in the title").click();
@@ -824,9 +823,11 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await begin();
     const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "Brand new")?.whole;
     await until(() => !!made(), "the new one");
+    // It is the last one, out of sight since the other card was clicked.
+    await column(page, "todo").locator(".cards").evaluate((cards) => cards.scrollTo(0, cards.scrollHeight));
     await card(page, made()!.id).waitFor();
     await page.reload();
-    await card(page, made()!.id).click();
+    await on.open(`board/${made()!.id}`);
     await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "Begun early", "the comment");
     await panel(page).getByPlaceholder("Comment").fill("");
     // One that is refused has no box, so its comment is shown.
@@ -1019,5 +1020,225 @@ describe("over time", () => {
     await page.locator("#main [data-id]").first().waitFor();
     await page.goto(`${on.server.address}/app/`);
     await until(() => page.url().includes(`${TEAMS.large}/board`), "the team that was open last");
+  });
+});
+
+describe("the order in a list", () => {
+  /** What is on the page of a list, from the top, as far as it is drawn. */
+  const drawn = (page: Page, list: string) =>
+    page.locator(`[data-list="${list}"] [data-id]`).evaluateAll((all) =>
+      all.map((one) => ({ id: (one as HTMLElement).dataset.id!, top: one.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map(({ id }) => id));
+  const there = (list: string) =>
+    [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.closed && !one.kind)
+      .sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
+  const starts = async (page: Page, list: string, want: string[], what: string) =>
+    until(async () => (await drawn(page, list)).slice(0, want.length).join() === want.join(), what);
+
+  test("a card dragged within its column stays there: after a reload, in another tab and in another person's browser", async () => {
+    const page = await on.open();
+    const tab = await on.open("board", undefined, await on.context.newPage());
+    const theirs = await on.open("board", undefined, await on.another());
+    await page.bringToFront();
+    const [a, b, c, d] = there("todo") as [string, string, string, string];
+    await starts(page, "todo", [a, b, c, d], "the order it had");
+    // Down, and what is marked is where it goes.
+    await drag(page, card(page, a), card(page, c), "below");
+    await starts(page, "todo", [b, c, a, d], "the card where it was dropped");
+    // Up, over the first.
+    await until(() => there("todo")[2] === a, "the first move at the server");
+    await drag(page, card(page, d), card(page, b), "above");
+    const want = [d, b, c, a];
+    await starts(page, "todo", want, "the card at the top");
+    await until(() => there("todo").slice(0, 4).join() === want.join(), "the order at the server");
+    for (const [one, whose] of [[tab, "another tab"], [theirs, "another person's browser"]] as const) await starts(one, "todo", want, whose);
+    await page.reload();
+    await starts(page, "todo", want, "the order after a reload");
+    // The last move is put back, and nothing of the one before.
+    await drag(page, card(page, a), card(page, b), "above");
+    await starts(page, "todo", [d, a, b, c], "a third move");
+    await page.keyboard.press("z");
+    await starts(page, "todo", want, "the card back where it was");
+    await until(() => there("todo").slice(0, 4).join() === want.join(), "it back at the server");
+  });
+
+  test("the order is the same in a browser whose language sorts letters otherwise", async () => {
+    // In Danish `aa` is a letter that comes after `z`.
+    const points = ["4aa0000000", "4ab0000000", "4za0000000"];
+    const ids = there("todo").slice(2, 5);
+    ids.forEach((id, at) => {
+      const held = on.board().held.get(id)!;
+      held.put = { list: "todo", at: points[at]! };
+      held.whole.place = points[at]! + id;
+    });
+    const page = await on.open("board", undefined, await on.another({ locale: "da-DK" }));
+    assert.equal(await page.evaluate(() => "4aa".localeCompare("4ab") > 0), true, "this browser sorts as Danish does");
+    await starts(page, "todo", ids, "the order of the plain texts");
+  });
+
+  test("a card dropped beside its own place, or on it, moves nothing", async () => {
+    const page = await on.open();
+    const [a, b, c] = there("todo") as [string, string, string];
+    await starts(page, "todo", [a, b, c], "the order it had");
+    for (const [to, part] of [[a, "below"], [c, "above"]] as const) {
+      await drag(page, card(page, b), card(page, to), part);
+      assert.equal(await page.locator(".ghost").count(), 0);
+    }
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+    assert.equal(await panel(page).count(), 0);
+  });
+
+  test("a card goes between two of another list, as columns and as rows", async () => {
+    const page = await on.open();
+    const [a, b] = there("todo") as [string, string];
+    const [first, second] = there("doing") as [string, string];
+    await card(page, second).waitFor();
+    await drag(page, card(page, a), card(page, second), "above");
+    await until(() => there("doing").slice(0, 3).join() === [first, a, second].join(), "it between the two");
+    await on.open("board?as=list");
+    await card(page, b).waitFor();
+    const [c, d] = there("todo") as [string, string];
+    await drag(page, card(page, c), card(page, d), "below");
+    await until(() => there("todo").slice(0, 2).join() === [d, c].join(), "the two rows the other way round");
+    await starts(page, "todo", [d, c], "the same on the page");
+  });
+
+  test("what cannot be put before another says why, and offers the board's order", async () => {
+    const page = await on.open("board?sort=number");
+    const shown = async (list: string) => {
+      await until(async () => (await drawn(page, list)).length > 2, "the cards");
+      return (await drawn(page, list)) as [string, string, string];
+    };
+    // The board's order would not help the finished ones, so it is not offered for them.
+    const [last, , other] = await shown("done");
+    await drag(page, card(page, last), card(page, other), "below");
+    await told().getByText("Nothing is put before another in Done").waitFor();
+    assert.equal(await told().getByRole("button", { name: "Show the board's order" }).count(), 0);
+    const [a, , c] = await shown("todo");
+    await drag(page, card(page, a), card(page, c), "below");
+    await told().getByText("This page shows the highest number first.").waitFor();
+    await told().getByRole("button", { name: "Show the board's order" }).click();
+    await starts(page, "todo", there("todo").slice(0, 3), "the board's order");
+    assert.equal(new URL(page.url()).search, "");
+    // The finished ones have the last changed first in any case.
+    const changed = (list: string) => there(list).map((id) => on.there(id)).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map(({ id }) => id);
+    const [e, , g] = await shown("done");
+    assert.deepEqual([e, g], [changed("done")[0], changed("done")[2]]);
+    await drag(page, card(page, e), card(page, g), "below");
+    await told().getByText("Nothing is put before another in Done: in the board's order it shows the last changed first.").waitFor();
+    assert.equal(await told().getByRole("button", { name: "Show the board's order" }).count(), 0);
+    await card(page, e).focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+    // It goes to such a list as before.
+    await drag(page, card(page, there("todo")[0]!), column(page, "done"));
+    await until(() => (on.server.asked.get("act") ?? 0) === 1, "the move");
+  });
+
+  test("by keys: up, down, to the top and to the bottom, and the focus goes with the card", async () => {
+    const page = await on.open();
+    const before = there("todo");
+    const id = before[2]!;
+    await card(page, id).focus();
+    const isAt = async (at: number, what: string) => {
+      await until(() => there("todo").indexOf(id) === at, what);
+      await until(() => page.evaluate((id) => (document.activeElement as HTMLElement | null)?.dataset.id === id, id), `the focus on it ${what}`);
+    };
+    await page.keyboard.press("Alt+ArrowUp");
+    await isAt(1, "one up");
+    await page.keyboard.press("Alt+ArrowDown");
+    await isAt(2, "one down");
+    await page.keyboard.press("Alt+Shift+ArrowDown");
+    await isAt(before.length - 1, "at the bottom");
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    await isAt(0, "at the top");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("move down in its list");
+    await page.keyboard.press("Enter");
+    await isAt(1, "one down by the menu");
+    for (let times = 0; times < 5; times++) await page.keyboard.press("z");
+    await until(() => there("todo").join() === before.join(), "all of it put back");
+  });
+
+  test("a card moved by keys stays in sight, and each move says where it is", async () => {
+    const page = await on.open();
+    const before = there("todo");
+    const id = before[0]!;
+    const number = on.there(id).number;
+    await card(page, id).focus();
+    for (const [keys, at] of [["Alt+Shift+ArrowDown", before.length], ["Alt+ArrowUp", before.length - 1], ["Alt+ArrowUp", before.length - 2], ["Alt+Shift+ArrowUp", 1]] as const) {
+      await page.keyboard.press(keys);
+      await told().getByText(`${number} is ${at} of ${before.length} in Todo`).waitFor();
+      await until(() => card(page, id).evaluate((card) => {
+        const [is, box] = [card, card.closest(".cards")!].map((one) => one.getBoundingClientRect()) as [DOMRect, DOMRect];
+        return document.activeElement === card && is.top >= box.top - 1 && is.bottom <= box.bottom + 1;
+      }), `it in sight as number ${at}`);
+    }
+  });
+
+  test("the page follows a card that the answer puts elsewhere, and not what somebody else does", async () => {
+    const page = await on.open();
+    const [id, other] = there("todo") as [string, string];
+    const cards = column(page, "todo").locator(".cards");
+    const isInSight = () => card(page, id).evaluate((card) => {
+      const [is, box] = [card, card.closest(".cards")!].map((one) => one.getBoundingClientRect()) as [DOMRect, DOMRect];
+      return document.activeElement === card && is.top >= box.top - 1 && is.bottom <= box.bottom + 1;
+    });
+    await card(page, id).focus();
+    await page.keyboard.press("Alt+Shift+ArrowDown");
+    await until(() => there("todo").at(-1) === id, "it at the bottom");
+    await page.keyboard.press("]");
+    await until(() => there("doing").includes(id), "it in the next list");
+    await until(isInSight, "the focus on it there");
+    // It was put at the bottom of the one before, which only the server knows.
+    await page.keyboard.press("[");
+    await until(async () => there("todo").at(-1) === id && (await drawn(page, "todo")).at(-1) === id, "it back at the bottom");
+    await until(isInSight, "it in sight there");
+    on.server.switches.slow = 1500;
+    const scrolled = () => cards.evaluate((cards) => cards.scrollTop);
+    await page.keyboard.press("Alt+ArrowUp");
+    await told().getByText(`is ${there("todo").length - 1} of`).waitFor();
+    // The list takes some frames to come to rest, and what a person scrolls after that is theirs.
+    for (let was = -1, same = 0; same < 5; await page.evaluate(() => new Promise(requestAnimationFrame))) {
+      const is = await scrolled();
+      same = is === was ? same + 1 : 0;
+      was = is;
+    }
+    await cards.evaluate((cards) => cards.scrollTo(0, 0));
+    await until(async () => (await drawn(page, "todo")).includes(other), "the first cards on the page");
+    elsewhere(on.board(), { do: "move", id: other, list: "doing" });
+    await until(async () => !(await drawn(page, "todo")).includes(other), "somebody else's change on the page");
+    assert.ok((await scrolled()) < 100, "the page stays where it was scrolled to");
+    on.server.switches.slow = 0;
+  });
+
+  test("the ends are the whole list's where a filter leaves some of it", async () => {
+    const page = await on.open(`board?tag=${there("todo").slice(1).map((id) => on.there(id).tags[0]).find((tag) => tag && !on.there(there("todo")[0]!).tags.includes(tag))}`);
+    await until(async () => (await drawn(page, "todo")).length > 0, "the cards");
+    const id = (await drawn(page, "todo"))[0]!;
+    assert.ok(there("todo").indexOf(id) > 0);
+    await card(page, id).focus();
+    await page.keyboard.press("Alt+Shift+ArrowUp");
+    await until(() => there("todo")[0] === id, "it at the top of all");
+  });
+
+  test("where a card goes is marked in a person's own colours too", async () => {
+    const page = await on.open();
+    const id = there("todo")[0]!;
+    await card(page, id).waitFor();
+    await page.emulateMedia({ forcedColors: "active" });
+    const shadow = await card(page, id).evaluate((card) => {
+      card.setAttribute("data-above", "");
+      return getComputedStyle(card).boxShadow;
+    });
+    assert.match(shadow, /inset/);
+  });
+
+  test("a new card is last, and in sight", async () => {
+    const page = await on.open();
+    await page.getByRole("button", { name: "Add a work item to Todo" }).click();
+    await dialog(page).getByLabel("Title").fill("The newest of all");
+    await page.keyboard.press(send);
+    await page.locator('[data-list="todo"] .title', { hasText: "The newest of all" }).waitFor();
+    await until(() => on.there(there("todo").at(-1)!).title === "The newest of all", "it last at the server");
   });
 });

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::json::{Malformed, Members};
 use crate::people::Person;
+use crate::place::{Place, valid_point};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
 
@@ -69,6 +70,9 @@ pub struct Fields {
     pub kind: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roadmap: Option<String>,
+    /// Where in its list the work item was put by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
 }
 
 /// One change.
@@ -176,6 +180,15 @@ impl Fields {
             closed: members.get("closed")?,
             kind: members.get("kind")?,
             roadmap: members.get("roadmap")?,
+            place: members
+                .get::<Members<'_>>("place")?
+                .map(|place| -> Result<Place, Malformed> {
+                    Ok(Place {
+                        list: place.text("list")?,
+                        at: place.text("at")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -196,6 +209,10 @@ impl Fields {
         self.tags = self.tags.take().map(|tags| clean_tags(&tags));
         self.kind = self.kind.take().filter(|kind| kind.is_empty() || kind == ROADMAP);
         self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
+        self.place = self
+            .place
+            .take()
+            .filter(|place| valid_key(&place.list) && (place.at.is_empty() || valid_point(&place.at)));
     }
 }
 
