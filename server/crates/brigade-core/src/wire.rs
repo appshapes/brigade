@@ -569,15 +569,7 @@ impl Command {
             "/v1/board/people" => Ok(Self::BoardPeople(document.named_required_text("team_ref")?)),
             "/v1/board/confirm" => Ok(Self::BoardConfirm(
                 document.named_required_text("team_ref")?,
-                Confirmation {
-                    lines: if document.has_value("lines") {
-                        document.required_ids("lines")?
-                    } else {
-                        Vec::new()
-                    },
-                    all: document.named_boolean("all")?.unwrap_or(false),
-                    move_done: document.named_boolean("move_done")?.unwrap_or(false),
-                },
+                Confirmation::read(document)?,
             )),
             "/v1/board/join" => Ok(Self::BoardJoin {
                 team_ref: document.named_required_text("team_ref")?,

@@ -29,11 +29,11 @@
 - **The server** (work item 89, `.context/plans/brigade-server.md`). `server/` is a Rust workspace that shares no
   code with the Go side and is outside the acceptance gate: never make `make test`, `make push` or a Go package
   depend on it. Its gate is `make server-check server-test server-deps-check`; run it before pushing anything
-  under `server/`. **The board's rules are written twice** (work item 582, ADR 0055): a change to what
-  `internal/harness/workitem` reads or writes, to `protocol.Sanitize` or to `doing.CarriesCredential`, and a Go
+  under `server/`. **The board's rules are written twice** (work items 582 and 588, ADRs 0055 and 0066): a change to what
+  `internal/harness/workitem` reads or writes, to what `brigade work-item` or `brigade roadmap` writes or refuses, to `protocol.Sanitize` or to `doing.CarriesCredential`, and a Go
   toolchain with another version of Unicode, takes `make board-cases`, the same change in
   `server/crates/brigade-board` and the server's gate, in one commit. Never edit an answer in
-  `internal/harness/workitem/testdata/boards` by hand. Every crate it links is named in `server/deny.toml`, and a new one is added there in the same
+  `internal/harness/workitem/testdata/boards` or in `acts.json` beside it by hand. Every crate it links is named in `server/deny.toml`, and a new one is added there in the same
   change. **The board's app** (`server/app`, work items 591 and 587, ADR 0063) is committed built, because the server has
   it in its binary: after any change under `server/app/src`, or a merge that touches it, run `make server-app`, commit
   `server/app/built` with it, and never merge or edit a file there by hand. Its checks are `make server-app-check

@@ -17,10 +17,17 @@ pub struct List {
 }
 
 /// The lists the board has, and those it had once.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lists {
     pub current: Vec<List>,
     pub past: Vec<List>,
+}
+
+/// Those of a board whose lists nobody has changed: it has three from the start, and no file that says so.
+impl Default for Lists {
+    fn default() -> Self {
+        Self::fold(&[])
+    }
 }
 
 /// Why lists cannot be named as asked: the word two of them would answer to.

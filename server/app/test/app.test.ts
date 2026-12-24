@@ -242,6 +242,50 @@ describe("every act with the mouse", () => {
   });
 });
 
+test("a letter is kept when an answer comes between two listeners of its key press", async () => {
+  // WebKit does this by itself now and then. Here the answer waits for the letter: what is read of it is there in the first
+  // listener, so whatever waits for it runs before React's own.
+  await on.page.addInitScript(() => {
+    const real = window.fetch;
+    window.fetch = async (...asks) => {
+      const answer = await real(...asks);
+      if (!String(asks[0]).endsWith("/people")) return answer;
+      const said = await answer.json();
+      const typed = new Promise((then) => addEventListener("input", () => then(said), { capture: true, once: true }));
+      return Object.assign(answer, { json: () => typed });
+    };
+  });
+  const page = await on.open("people", TEAMS.ours);
+  await page.getByLabel("Their name").pressSequentially("R");
+  await page.getByRole("heading", { name: "In the team" }).locator("xpath=..").locator("li").first().waitFor();
+  assert.equal(await page.getByLabel("Their name").inputValue(), "R");
+});
+
+test("the owner of a team that moved in is led to the list, confirms it at once but for what is not clear, and says all are here", async () => {
+  await on.page.clock.install();
+  const page = await on.open("board", TEAMS.large);
+  await page.getByText("2 questions about who is who wait for you").waitFor();
+  // A computer joins, and nothing on the board is another for it.
+  on.server.switches.moving = 1;
+  await page.clock.runFor(60_000);
+  await page.getByText("4 questions about who is who wait for you").waitFor();
+  await page.getByRole("button", { name: "Answer them" }).click();
+  const all = page.getByRole("button", { name: "Yes to the 2 that can mean nobody else" });
+  await all.waitFor();
+  // One that comes now is not on the page, so no yes is to it.
+  on.server.switches.moving = 2;
+  await all.click();
+  const lines = page.locator("section", { hasText: "These wait for your word" }).locator("li");
+  await until(async () => (await lines.count()) === 2, "the one that can mean somebody else is left, and the one that came late");
+  await page.getByRole("button", { name: "Everyone has arrived" }).click();
+  await page.getByRole("heading", { name: "The team is moving here" }).waitFor({ state: "detached" });
+  assert.equal(on.server.switches.moving, 0);
+  // Whoever does not own the team is asked nothing.
+  await on.open("board", TEAMS.ours);
+  await page.locator("#main [data-id]").first().waitFor();
+  assert.equal(await page.getByText("who is who").count(), 0);
+});
+
 test("each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
   const board = on.board(TEAMS.large);
   // Somebody who came by a link, and is called as the one who was there.

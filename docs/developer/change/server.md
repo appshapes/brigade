@@ -73,6 +73,12 @@ files, acts upon that board, and what Go makes of both; `internal/boardcases` ha
 **To change a rule**: change the Go package, write a case for it (its `rule`, `files` and `acts`; no answers), run
 `make board-cases`, read what the answers became, and change the crate until its tests pass.
 
+**What an act writes and refuses** is held to the commands in the same way, in `testdata/acts.json`: made-up boards, the acts
+of the app upon them, and the answers of the real `brigade work-item` and `brigade roadmap`
+(`internal/harness/commands/workitem_acts_test.go`, and `brigade-board/tests/acts.rs` for the crate's `act.rs`). For a new rule, write
+a case with no answer; `make board-cases` writes the answers of these too
+([ADR 0066](../../decisions/0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)).
+
 **When a random board differs**, print it with the seed and the number the failure names, cut it down to the rule
 it shows, and commit it as a case:
 

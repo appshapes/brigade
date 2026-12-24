@@ -1,0 +1,589 @@
+//! The acts of a person in the app: what `brigade work-item` and `brigade roadmap` do, on work items named by their id
+//! and against what the browser had read.
+//!
+//! An act is judged against one board and comes to one change file, or to none when the board is so already.
+//! `tests/acts.rs` holds each to the command that does the same, by the file it writes or the reason it is refused with.
+
+use serde::Deserialize;
+
+use crate::board::Board;
+use crate::change::{
+    Fields, MAX_COMMENT, MAX_DESCRIPTION, MAX_LABEL, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG,
+    MAX_TAGS, MAX_TITLE, ROADMAP, clean_label,
+};
+use crate::item::Item;
+use crate::lists::{List, by_key};
+use crate::people::{Person, same_member};
+use crate::text::{block, carries_credential, line, same_without_case};
+use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
+
+/// Whom a work item is assigned to.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum To {
+    PersonId(String),
+    /// A label that is no one person's, which only an undo writes.
+    Label(String),
+}
+
+/// A new text, and the one it was written over.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct NewText {
+    pub was: String,
+    pub is: String,
+}
+
+/// One change, named as the commands name it (`Act` in `server/app/src/shapes.ts`). A member that may be `null` has to be
+/// there: leaving out whom a work item is assigned to is no word for nobody.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum Act {
+    Add {
+        title: String,
+        #[serde(default)]
+        description: String,
+        list: Option<String>,
+        assignee: Option<To>,
+        #[serde(default)]
+        tags: Vec<String>,
+        kind: Option<Kind>,
+        roadmap: Option<String>,
+    },
+    Edit {
+        id: String,
+        title: Option<NewText>,
+        description: Option<NewText>,
+    },
+    Move {
+        id: String,
+        list: String,
+    },
+    Assign {
+        id: String,
+        #[serde(deserialize_with = "Option::deserialize")]
+        to: Option<To>,
+    },
+    Tag {
+        id: String,
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
+    Comment {
+        id: String,
+        text: String,
+    },
+    Close {
+        id: String,
+    },
+    Reopen {
+        id: String,
+    },
+    Put {
+        id: String,
+        #[serde(deserialize_with = "Option::deserialize")]
+        roadmap: Option<String>,
+    },
+    Order {
+        roadmap: Vec<String>,
+    },
+    Lists {
+        was: Vec<String>,
+        lists: Vec<String>,
+    },
+    RenameList {
+        list: String,
+        name: String,
+    },
+    HideList {
+        list: String,
+    },
+    UnhideList {
+        list: String,
+    },
+}
+
+/// The one kind a work item can have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Roadmap,
+}
+
+/// Why an act is not done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// A title or a description is not what the browser had read.
+    TextChanged,
+    /// The lists or their order are not those the browser had.
+    ListsChanged,
+    NoSuchWorkItem,
+    NoSuchList,
+    NoSuchPerson,
+    NotARoadmapItem,
+    IsARoadmapItem,
+    RoadmapItemClosed,
+    Empty,
+    TooLong,
+    SecretShaped,
+    TooMany,
+    Duplicate,
+    NameTaken,
+    BoardFull,
+}
+
+impl Reason {
+    /// The word for it: the command's own, where the command has it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::TextChanged => "text_changed",
+            Self::ListsChanged => "lists_changed",
+            Self::NoSuchWorkItem => "no_such_work_item",
+            Self::NoSuchList => "no_such_list",
+            Self::NoSuchPerson => "no_such_person",
+            Self::NotARoadmapItem => "not_a_roadmap_item",
+            Self::IsARoadmapItem => "is_a_roadmap_item",
+            Self::RoadmapItemClosed => "roadmap_item_closed",
+            Self::Empty => "empty",
+            Self::TooLong => "too_long",
+            Self::SecretShaped => "secret_shaped",
+            Self::TooMany => "too_many",
+            Self::Duplicate => "duplicate",
+            Self::NameTaken => "name_taken",
+            Self::BoardFull => "board_full",
+        }
+    }
+}
+
+/// An act that is not done: why, and which member of it that is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Refusal {
+    pub reason: Reason,
+    pub field: &'static str,
+}
+
+fn no<T>(reason: Reason, field: &'static str) -> Result<T, Refusal> {
+    Err(Refusal { reason, field })
+}
+
+/// Names the member of the act that the writer refused.
+fn of(field: &'static str) -> impl Fn(Refused) -> Refusal {
+    move |refused| Refusal {
+        reason: match refused {
+            Refused::Full | Refused::NumberTaken => Reason::BoardFull,
+            Refused::TooLarge | Refused::TooLong => Reason::TooLong,
+            Refused::Empty => Reason::Empty,
+            Refused::SecretShaped => Reason::SecretShaped,
+        },
+        field,
+    }
+}
+
+fn description(raw: &str) -> Result<String, Refusal> {
+    if raw.trim().is_empty() {
+        return Ok(String::new());
+    }
+    clean_block(raw, MAX_DESCRIPTION).map_err(of("description"))
+}
+
+/// Tags as they were typed: split at their commas, the empty ones and the repeats dropped. The first one too many ends
+/// it, because each is compared with those before it and a request has room for hundreds of thousands.
+fn tags(typed: &[String]) -> Result<Vec<String>, Refusal> {
+    let full = |text: &&str| !text.trim().is_empty();
+    let words = || typed.iter().map(String::as_str).filter(full);
+    for word in words() {
+        if carries_credential(word) {
+            return no(Reason::SecretShaped, "tags");
+        }
+        if !word.split(',').any(|piece| full(&piece)) {
+            return no(Reason::Empty, "tags");
+        }
+    }
+    let mut tags: Vec<String> = Vec::new();
+    for piece in words().flat_map(|word| word.split(',')).filter(full) {
+        let tag = clean_line(piece, MAX_TAG).map_err(of("tags"))?;
+        if tags.iter().any(|had| same_without_case(had, &tag)) {
+            continue;
+        }
+        if tags.len() == MAX_TAGS {
+            return no(Reason::TooMany, "tags");
+        }
+        tags.push(tag);
+    }
+    Ok(tags)
+}
+
+fn list_named(raw: &str, field: &'static str) -> Result<String, Refusal> {
+    clean_line(raw, MAX_LIST_NAME).map_err(of(field))
+}
+
+impl Board {
+    fn item_of(&self, id: &str) -> Result<&Item, Refusal> {
+        self.item(id).map_or_else(|| no(Reason::NoSuchWorkItem, "id"), Ok)
+    }
+
+    fn list_of(&self, key: &str) -> Result<&List, Refusal> {
+        by_key(&self.lists.current, key).map_or_else(|| no(Reason::NoSuchList, "list"), Ok)
+    }
+
+    /// The open roadmap item with that id.
+    fn roadmap_item_of(&self, id: &str) -> Result<&Item, Refusal> {
+        match self.item(id) {
+            None => no(Reason::NoSuchWorkItem, "roadmap"),
+            Some(item) if !item.is_roadmap() => no(Reason::NotARoadmapItem, "roadmap"),
+            Some(item) if item.closed => no(Reason::RoadmapItemClosed, "roadmap"),
+            Some(item) => Ok(item),
+        }
+    }
+
+    /// The label and the id that a change gives an assignee: a label that is one person's names that person too.
+    fn assignee(&self, to: &To) -> Result<(String, Option<String>), Refusal> {
+        let of_person = |who: &Person, label: &str| {
+            // An older plugin of theirs looks for the label they go by.
+            let label = if who.goes_by(&who.name) { &who.name } else { label };
+            (label.to_owned(), Some(who.id.clone()))
+        };
+        match to {
+            To::PersonId(id) => {
+                let Some(who) = self.people.now(id) else {
+                    return no(Reason::NoSuchPerson, "to");
+                };
+                let last = who.labels.last().map_or(&who.name, |had| &had.label);
+                Ok(of_person(who, if last.is_empty() { &who.id } else { last }))
+            }
+            To::Label(raw) => {
+                let label = clean_label(&clean_line(raw, MAX_LABEL).map_err(of("to"))?);
+                Ok(match self.people.called(&label).as_slice() {
+                    [who] => of_person(who, &label),
+                    _ => (label, None),
+                })
+            }
+        }
+    }
+}
+
+/// Whether assigning the item so makes it somebody else's.
+fn assigns(board: &Board, item: &Item, (label, id): &(String, Option<String>), who: &Author<'_>) -> bool {
+    if let Some(id) = id {
+        item.assignee_id != *id
+    } else if label.is_empty() {
+        !item.unassigned()
+    } else if !same_member(label, &item.assignee) {
+        true
+    } else if item.assignee_id.is_empty() || board.people.called(label).is_empty() {
+        false
+    } else {
+        // It is one person's of that name, and the label alone may not be.
+        board.people.who(label, "", who.at).id != item.assignee_id
+    }
+}
+
+/// What the names of an act's change are made of in place of randomness, so that an act that is sent again finds the
+/// change it made. It is a hash of whose act it is, on which board, and of the act's own id: nobody else's act has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Key {
+    item: [u8; 8],
+    name: [u8; 4],
+}
+
+impl Key {
+    #[must_use]
+    pub fn of(hash: [u8; 12]) -> Self {
+        let [a, b, c, d, e, f, g, h, name @ ..] = hash;
+        Self {
+            item: [a, b, c, d, e, f, g, h],
+            name,
+        }
+    }
+
+    /// Fills what an [`Author`] asks random bytes for: the id of a new work item, and the end of a file's name.
+    pub fn fill(&self, out: &mut [u8]) {
+        let from: &[u8] = if out.len() > self.name.len() {
+            &self.item
+        } else {
+            &self.name
+        };
+        out.iter_mut().zip(from).for_each(|(to, from)| *to = *from);
+    }
+}
+
+/// What an act comes to on a board.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Made {
+    /// The change to put on the board; none when the board is so already.
+    pub file: Option<File>,
+    /// The work item it is about, by id; none for an act on the lists or the roadmap.
+    pub item: Option<String>,
+}
+
+impl Act {
+    /// What the act came to when the board has its change already: `person` made it with that key. An act that wrote
+    /// nothing left nothing to find, and is judged again.
+    #[must_use]
+    pub fn made(&self, board: &Board, person: &str, key: &Key) -> Option<Made> {
+        let item = match self {
+            Self::Add { .. } => Some(hexadecimal(&key.item)),
+            Self::Edit { id, .. }
+            | Self::Move { id, .. }
+            | Self::Assign { id, .. }
+            | Self::Tag { id, .. }
+            | Self::Comment { id, .. }
+            | Self::Close { id }
+            | Self::Reopen { id }
+            | Self::Put { id, .. } => Some(id.clone()),
+            _ => None,
+        };
+        let directory = match (&item, self) {
+            (Some(id), _) => format!("items/{id}"),
+            (None, Self::Order { .. }) => "roadmap".to_owned(),
+            (None, _) => "lists".to_owned(),
+        };
+        let made = board.has_change(&directory, &hexadecimal(&key.name), person);
+        made.then_some(Made { file: None, item })
+    }
+
+    /// Judges the act against a board and makes its change.
+    ///
+    /// # Errors
+    /// Why it is not done. Nothing is to be written then.
+    pub fn make(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        match self {
+            Self::Add { .. } => self.add(board, who),
+            Self::Edit { .. }
+            | Self::Move { .. }
+            | Self::Assign { .. }
+            | Self::Tag { .. }
+            | Self::Comment { .. }
+            | Self::Close { .. }
+            | Self::Reopen { .. }
+            | Self::Put { .. } => self.change(board, who),
+            Self::Order { .. }
+            | Self::Lists { .. }
+            | Self::RenameList { .. }
+            | Self::HideList { .. }
+            | Self::UnhideList { .. } => Ok(Made {
+                file: self.arrange(board, who)?,
+                item: None,
+            }),
+        }
+    }
+
+    fn add(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let Self::Add {
+            title,
+            description: text,
+            list,
+            assignee,
+            tags: typed,
+            kind,
+            roadmap,
+        } = self
+        else {
+            return no(Reason::NoSuchWorkItem, "do");
+        };
+        let title = clean_line(title, MAX_TITLE).map_err(of("title"))?;
+        let text = description(text)?;
+        let tags = tags(typed)?;
+        let lists = &board.lists.current;
+        let list = match list {
+            Some(key) => board.list_of(key)?,
+            // Not one that is left out of the board, or the new work item would be born out of sight.
+            None => match lists.iter().find(|list| !list.hidden).or_else(|| lists.first()) {
+                Some(first) => first,
+                None => return no(Reason::NoSuchList, "list"),
+            },
+        };
+        let assignee = assignee.as_ref().map(|to| board.assignee(to)).transpose()?;
+        if kind.is_some() && roadmap.is_some() {
+            return no(Reason::IsARoadmapItem, "roadmap");
+        }
+        if kind.is_some() && board.roadmap().len() >= MAX_ROADMAP {
+            return no(Reason::TooMany, "roadmap");
+        }
+        let under = roadmap.as_ref().map(|id| board.roadmap_item_of(id)).transpose()?;
+        let (label, id) = assignee.map_or((None, None), |(label, id)| (Some(label), id));
+        let set = Fields {
+            title: Some(title),
+            description: (!text.is_empty()).then_some(text),
+            list: Some(list.key.clone()),
+            assignee: label,
+            assignee_id: id,
+            tags: (!tags.is_empty()).then_some(tags),
+            kind: kind.map(|Kind::Roadmap| ROADMAP.to_owned()),
+            roadmap: under.map(|item| item.id.clone()),
+            ..Fields::default()
+        };
+        let file = who.add(board, set).map_err(of("title"))?;
+        let item = file.path.split('/').nth(1).map(str::to_owned);
+        // One work item is never made a part of another.
+        if item.as_ref().is_some_and(|id| board.has_entry(id)) {
+            return no(Reason::Duplicate, "act_id");
+        }
+        Ok(Made {
+            file: Some(file),
+            item,
+        })
+    }
+
+    /// One change of one work item.
+    fn change(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let mut set = Fields::default();
+        let mut comment = String::new();
+        let item = match self {
+            Self::Edit {
+                id,
+                title,
+                description: text,
+            } => {
+                let is = title
+                    .as_ref()
+                    .map(|title| clean_line(&title.is, MAX_TITLE))
+                    .transpose();
+                let is = is.map_err(of("title"))?;
+                let reads = text.as_ref().map(|text| description(&text.is)).transpose()?;
+                let item = board.item_of(id)?;
+                // What is there already was changed by nobody else's hand to anything but this.
+                let over = |now: &str, was: &str, is: &str| now != is && now != was;
+                if let (Some(title), Some(is)) = (title, &is)
+                    && over(&item.title, &line(&title.was), is)
+                {
+                    return no(Reason::TextChanged, "title");
+                }
+                if let (Some(text), Some(is)) = (text, &reads)
+                    && over(&item.description, &block(&text.was), is)
+                {
+                    return no(Reason::TextChanged, "description");
+                }
+                set.title = is.filter(|is| *is != item.title);
+                set.description = reads.filter(|is| *is != item.description);
+                item
+            }
+            Self::Move { id, list } => {
+                let item = board.item_of(id)?;
+                let key = &board.list_of(list)?.key;
+                set.list = (*key != item.list).then(|| key.clone());
+                item
+            }
+            Self::Assign { id, to } => {
+                let item = board.item_of(id)?;
+                let to = to
+                    .as_ref()
+                    .map(|to| board.assignee(to))
+                    .transpose()?
+                    .unwrap_or_default();
+                if assigns(board, item, &to, who) {
+                    (set.assignee, set.assignee_id) = (Some(to.0), to.1);
+                }
+                item
+            }
+            Self::Tag { id, add, remove } => {
+                let add = tags(add)?;
+                let item = board.item_of(id)?;
+                let remove: Vec<String> = remove.iter().map(|tag| line(tag)).collect();
+                let among = |tags: &[String], tag: &str| tags.iter().any(|had| same_without_case(had, tag));
+                let kept = item.tags.iter().filter(|tag| !among(&remove, tag)).cloned();
+                let mut next: Vec<String> = kept.collect();
+                let new: Vec<String> = add.into_iter().filter(|tag| !among(&next, tag)).collect();
+                next.extend(new);
+                if next.len() > MAX_TAGS && next.len() > item.tags.len() {
+                    return no(Reason::TooMany, "tags");
+                }
+                set.tags = (next != item.tags).then_some(next);
+                item
+            }
+            Self::Comment { id, text } => {
+                comment = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
+                board.item_of(id)?
+            }
+            Self::Close { id } | Self::Reopen { id } => {
+                let item = board.item_of(id)?;
+                let closed = matches!(self, Self::Close { .. });
+                set.closed = (closed != item.closed).then_some(closed);
+                item
+            }
+            Self::Put { id, roadmap } => {
+                let item = board.item_of(id)?;
+                if item.is_roadmap() {
+                    return no(Reason::IsARoadmapItem, "id");
+                }
+                let under = roadmap.as_ref().map(|id| board.roadmap_item_of(id)).transpose()?;
+                let under = under.map_or("", |under| &under.id);
+                set.roadmap = (item.roadmap != under).then(|| under.to_owned());
+                item
+            }
+            _ => return no(Reason::NoSuchWorkItem, "do"),
+        };
+        let set = (set != Fields::default()).then_some(set);
+        let changes = set.is_some() || !comment.is_empty();
+        let file = changes.then(|| who.change(item, set, &comment)).transpose();
+        Ok(Made {
+            file: file.map_err(of("id"))?,
+            item: Some(item.id.clone()),
+        })
+    }
+
+    /// One change of the lists or of the roadmap's order.
+    fn arrange(&self, board: &Board, who: &mut Author<'_>) -> Result<Option<File>, Refusal> {
+        let lists = &board.lists;
+        let file = match self {
+            Self::Order { roadmap } => {
+                let mut next: Vec<String> = Vec::with_capacity(roadmap.len());
+                for id in roadmap {
+                    if next.contains(id) {
+                        return no(Reason::Duplicate, "roadmap");
+                    }
+                    next.push(board.roadmap_item_of(id)?.id.clone());
+                }
+                let now: Vec<String> = board.roadmap().iter().map(|item| item.id.clone()).collect();
+                let others: Vec<String> = now.iter().filter(|id| !next.contains(id)).cloned().collect();
+                next.extend(others);
+                if next.len() > MAX_ROADMAP {
+                    return no(Reason::TooMany, "roadmap");
+                }
+                (next != now).then(|| who.set_order(board, next))
+            }
+            Self::Lists { was, lists: names } => {
+                if names.len() > MAX_LISTS {
+                    return no(Reason::TooMany, "lists");
+                }
+                let mut clean: Vec<String> = Vec::with_capacity(names.len());
+                for name in names {
+                    let name = list_named(name, "lists")?;
+                    if clean.iter().any(|had| same_without_case(had, &name)) {
+                        return no(Reason::Duplicate, "lists");
+                    }
+                    clean.push(name);
+                }
+                if clean.is_empty() {
+                    return no(Reason::Empty, "lists");
+                }
+                if !lists.current.iter().map(|list| &list.key).eq(was) {
+                    return no(Reason::ListsChanged, "lists");
+                }
+                let names: Vec<&str> = clean.iter().map(String::as_str).collect();
+                let Ok(next) = lists.named(&names) else {
+                    return no(Reason::Duplicate, "lists");
+                };
+                (next != lists.current).then(|| who.set_lists(board, &next))
+            }
+            Self::RenameList { list, name } => {
+                let name = list_named(name, "name")?;
+                let list = board.list_of(list)?;
+                match lists.renamed(&list.key, &name) {
+                    Err(_) => return no(Reason::NameTaken, "name"),
+                    Ok(None) => return no(Reason::NoSuchList, "list"),
+                    Ok(Some(renamed)) => {
+                        (renamed.name != list.name).then(|| who.rename_list(board, &renamed))
+                    }
+                }
+            }
+            Self::HideList { list } | Self::UnhideList { list } => {
+                let hide = matches!(self, Self::HideList { .. });
+                let list = board.list_of(list)?;
+                (list.hidden != hide).then(|| who.hide_list(board, &list.key, hide))
+            }
+            _ => return no(Reason::NoSuchWorkItem, "do"),
+        };
+        file.transpose().map_err(of("lists"))
+    }
+}

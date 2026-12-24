@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::pack;
 use crate::error::Error;
-use crate::execute::Outcome;
+use crate::execute::{Outcome, confirm_people, join_people, part_people};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
@@ -1103,6 +1103,12 @@ pub enum Act {
     Remove(String, String),
     /// Who is in the team.
     People(String),
+    /// Confirm who is who.
+    Confirm(String, people::Confirmation),
+    /// One person turns out to be another: the one who stays, and the one who is that one.
+    Join(String, String, String),
+    /// An installation is a new person from now on.
+    Part(String, String),
 }
 
 /// Answers a browser that is signed in.
@@ -1122,6 +1128,12 @@ pub fn act(
     let of_team = |state: &State, team_ref: &str| match state.teams.get(team_ref) {
         Some(team) if team.let_in(&account).is_some() => Ok(()),
         _ => Err(Error::not_member()),
+    };
+    // Asked of the state this act changes, so an owner of a moment ago changes nothing.
+    let of_owner = |state: &State, team_ref: &str| {
+        of_team(state, team_ref)?;
+        let owner = state.teams[team_ref].is_owner(&maker);
+        if owner { Ok(()) } else { Err(Error::not_owner()) }
     };
     match act {
         Act::Me => {
@@ -1152,12 +1164,28 @@ pub fn act(
             withdraw(state, team_ref, &maker, invitation_id, now)
         }
         Act::Remove(team_ref, person_id) => {
-            of_team(state, team_ref)?;
+            of_owner(state, team_ref)?;
             remove(state, team_ref, &maker, person_id, now)
         }
         Act::People(team_ref) => {
             of_team(state, team_ref)?;
             Ok(Outcome::read(everybody(&state.teams[team_ref], &maker, now)))
+        }
+        Act::Confirm(team_ref, asked) => {
+            of_owner(state, team_ref)?;
+            let mut outcome = confirm_people(state, (team_ref, ""), asked, now, entropy)?;
+            let mut result = everybody(&state.teams[team_ref], &maker, now);
+            result["confirmed"] = outcome.result["confirmed"].take();
+            outcome.result = result;
+            Ok(outcome)
+        }
+        Act::Join(team_ref, into, person_id) => {
+            of_owner(state, team_ref)?;
+            join_people(state, (team_ref, ""), (into, person_id), now, entropy)
+        }
+        Act::Part(team_ref, principal_ref) => {
+            of_owner(state, team_ref)?;
+            part_people(state, (team_ref, ""), principal_ref, now, entropy)
         }
     }
 }
@@ -1167,6 +1195,10 @@ pub fn act(
 pub struct Reader {
     /// The person of the board they are.
     pub person_id: String,
+    /// The person's name of now.
+    pub name: String,
+    /// The account they signed in with.
+    pub account: String,
     /// The team's name.
     pub team_name: String,
 }
@@ -1178,8 +1210,11 @@ pub struct Reader {
 pub fn reader(state: &State, browser: Option<&str>, team_ref: &str, now: Timestamp) -> Result<Reader, Error> {
     let account = state.browser(browser, now).ok_or_else(not_signed_in)?;
     let of_team = |team: &Team| {
+        let person_id = team.person_of_account(account)?;
         Some(Reader {
-            person_id: team.person_of_account(account)?.to_owned(),
+            person_id: person_id.to_owned(),
+            name: team.person_name(person_id).to_owned(),
+            account: account.to_owned(),
             team_name: team.team_name.clone(),
         })
     };

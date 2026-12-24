@@ -24,7 +24,7 @@ pub const MAX_CHANGES: usize = 2000;
 pub const MAX_SEQ: i64 = 999_999_999;
 pub const MAX_NUMBER: i64 = 999_999_999;
 pub const MAX_ROADMAP: usize = 500;
-const MAX_LABEL: usize = 128;
+pub const MAX_LABEL: usize = 128;
 const MAX_SESSION_NAME: usize = 64;
 
 /// The kind of a roadmap item.

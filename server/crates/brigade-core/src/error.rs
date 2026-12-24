@@ -167,6 +167,21 @@ impl Error {
         )
     }
 
+    /// Somebody who is let in to the board's app asks for what only the team's owner may. Everyone in the app is told
+    /// who the owner is, so this says more than [`Self::not_member`] and gives nothing away.
+    #[must_use]
+    pub fn not_owner() -> Self {
+        Self::new(Code::Unauthorized, "only the team's owner may do this").with("reason", "not_owner")
+    }
+
+    /// An act of the board's app that is not done, in a sentence for its reader.
+    #[must_use]
+    pub fn act_refused(code: Code, message: &str, reason: &str, field: &str) -> Self {
+        Self::new(code, message)
+            .with("reason", reason)
+            .with("field", field)
+    }
+
     /// A work item that the team's board does not have.
     #[must_use]
     pub fn no_such_work_item() -> Self {

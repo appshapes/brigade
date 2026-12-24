@@ -34,6 +34,7 @@ use serde_json::{Map, Value, json};
 use crate::board::Change;
 use crate::error::Error;
 use crate::hash::{Entropy, hex, sha256_hex};
+use crate::json::Document;
 use crate::record::Event;
 use crate::state::Team;
 use crate::time::Timestamp;
@@ -179,7 +180,9 @@ impl People {
     }
 }
 
-fn instant(at: Timestamp) -> Instant {
+/// The time as a board's change has it.
+#[must_use]
+pub fn instant(at: Timestamp) -> Instant {
     Instant {
         seconds: at.0.div_euclid(1_000_000_000),
         nanos: u32::try_from(at.0.rem_euclid(1_000_000_000)).unwrap_or(0),
@@ -1082,6 +1085,24 @@ pub struct Confirmation {
     pub all: bool,
     /// That everyone has moved in: a new label ties its installation from now on.
     pub move_done: bool,
+}
+
+impl Confirmation {
+    /// Reads what a request confirms.
+    ///
+    /// # Errors
+    /// `invalid_input` when a member is not what it has to be.
+    pub fn read(document: &Document) -> Result<Self, Error> {
+        Ok(Self {
+            lines: if document.has_value("lines") {
+                document.required_ids("lines")?
+            } else {
+                Vec::new()
+            },
+            all: document.named_boolean("all")?.unwrap_or(false),
+            move_done: document.named_boolean("move_done")?.unwrap_or(false),
+        })
+    }
 }
 
 /// Confirms lines of the list, and hands back which.

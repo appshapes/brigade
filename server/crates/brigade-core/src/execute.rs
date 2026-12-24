@@ -1639,16 +1639,12 @@ fn board_confirm(
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
-    let team = owned_team(state, team_ref, &owner)?;
-    let (events, confirmed) = people::confirm(team, &owner, request, now, entropy)?;
-    let mut more = pack(state, events, now).into_iter();
+    owned_team(state, team_ref, &owner)?;
+    let mut outcome = confirm_people(state, (team_ref, &owner), request, now, entropy)?;
     let mut result = people::listing(&state.teams[team_ref], now);
-    result.insert("confirmed".into(), json!(people::waiting(&confirmed)));
-    Ok(Outcome {
-        result: Value::Object(result),
-        entry: more.next(),
-        more: more.collect(),
-    })
+    result.insert("confirmed".into(), outcome.result["confirmed"].take());
+    outcome.result = Value::Object(result);
+    Ok(outcome)
 }
 
 /// `/v1/board/join`: one person turns out to be another.
@@ -1656,20 +1652,13 @@ fn board_join(
     state: &mut State,
     caller: Option<&str>,
     team_ref: &str,
-    (into, person_id): (&str, &str),
+    persons: (&str, &str),
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
-    let team = owned_team(state, team_ref, &owner)?;
-    let events = people::join(team, &owner, (into, person_id), now, entropy)?;
-    let mut more = pack(state, events, now).into_iter();
-    let person_id = state.teams[team_ref].people.now(into).to_owned();
-    Ok(Outcome {
-        result: json!({"team_ref": team_ref, "person_id": person_id}),
-        entry: more.next(),
-        more: more.collect(),
-    })
+    owned_team(state, team_ref, &owner)?;
+    join_people(state, (team_ref, &owner), persons, now, entropy)
 }
 
 /// `/v1/board/part`: an installation is a new person from now on.
@@ -1682,8 +1671,56 @@ fn board_part(
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
     let owner = authenticate(state, caller)?;
-    let team = owned_team(state, team_ref, &owner)?;
-    let (mut events, person_id) = people::part(team, &owner, principal_ref, now, entropy)?;
+    owned_team(state, team_ref, &owner)?;
+    part_people(state, (team_ref, &owner), principal_ref, now, entropy)
+}
+
+/// Commits what the owner said of the team's people. The three acts after this one are the owner's alone, and whoever
+/// calls them has asked whether it is the owner: `by` is the installation that asks, and nobody for the app.
+fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
+    let mut more = pack(state, events, now).into_iter();
+    Outcome {
+        result,
+        entry: more.next(),
+        more: more.collect(),
+    }
+}
+
+pub(crate) fn confirm_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    request: &people::Confirmation,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let (events, confirmed) = people::confirm(&state.teams[team_ref], by, request, now, entropy)?;
+    let result = json!({"confirmed": people::waiting(&confirmed)});
+    Ok(settled(state, events, result, now))
+}
+
+pub(crate) fn join_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    (into, person_id): (&str, &str),
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let events = people::join(&state.teams[team_ref], by, (into, person_id), now, entropy)?;
+    let mut outcome = settled(state, events, Value::Null, now);
+    let person_id = state.teams[team_ref].people.now(into);
+    outcome.result = json!({"team_ref": team_ref, "person_id": person_id});
+    Ok(outcome)
+}
+
+pub(crate) fn part_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    principal_ref: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let team = &state.teams[team_ref];
+    let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
     // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
     // tie is, so that they stand on something throughout.
     let accounts = team.accounts_with(principal_ref);
@@ -1697,12 +1734,8 @@ fn board_part(
     });
     let at = events.len() - usize::from(matches!(events.last(), Some(Event::PersonTied { .. })));
     events.splice(at..at, accounts);
-    let mut more = pack(state, events, now).into_iter();
-    Ok(Outcome {
-        result: json!({"team_ref": team_ref, "principal_ref": principal_ref, "person_id": person_id}),
-        entry: more.next(),
-        more: more.collect(),
-    })
+    let result = json!({"team_ref": team_ref, "principal_ref": principal_ref, "person_id": person_id});
+    Ok(settled(state, events, result, now))
 }
 
 fn session_heartbeat(

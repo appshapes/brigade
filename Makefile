@@ -548,8 +548,9 @@ skills-check: ## Fail when a package's copy of a skill is not what its source un
 	go run ./cmd/brigade-skills check
 
 .PHONY: board-cases
-board-cases: ## Answer the test boards of internal/harness/workitem/testdata again from the Go rules, and write the Unicode tables of server/crates/brigade-board (work item 582, ADR 0055): after any change to the board's rules; then change the crate until its tests pass
+board-cases: ## Answer the test boards and the test acts of internal/harness/workitem/testdata again from the Go rules and commands, and write the Unicode tables of server/crates/brigade-board (work items 582 and 588, ADRs 0055 and 0066): after any change to the board's rules, or to what `brigade work-item` and `brigade roadmap` write or refuse; then change the crate until its tests pass
 	go run ./cmd/brigade-board-cases write
+	BRIGADE_BOARD_ACTS=write go test -count=1 -run '^TestTheAppsActsAreTheCommands$$' ./internal/harness/commands/
 
 .PHONY: docs-generate
 docs-generate: ## Regenerate docs/developer/reference/make-targets.md from this Makefile's help lines and commands.md from internal/cli's command table (docs-check fails when either is stale)

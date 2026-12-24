@@ -14,17 +14,22 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use brigade_board::Board;
+use brigade_board::act::{Act, Key, Reason, Refusal};
+use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::view::LIMITS;
-use brigade_core::Error;
+use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
+use brigade_core::people::instant;
+use brigade_core::{Code, Error};
+use ring::digest::{SHA256, digest};
 use serde::Serialize;
 use serde_json::json;
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
 use crate::boards::Stand;
-use crate::engine::{self, BoardAsk, Client};
-use crate::note::note;
+use crate::engine::{self, BoardAsk, Client, Put};
+use crate::note::{note, now};
 
 /// How long a fold is kept that nobody asks for.
 const KEPT: Duration = Duration::from_secs(60 * 60);
@@ -39,6 +44,9 @@ const WAITING_OF_ALL: usize = 512;
 
 /// How long somebody is told to wait who has more waiting than that, in milliseconds.
 const COME_AGAIN_MS: u64 = 15_000;
+
+/// How often an act is judged at most while changes of others come between.
+const TRIES: usize = 8;
 
 /// The most work items a search answers with.
 const MOST_FOUND: usize = 50;
@@ -215,6 +223,55 @@ impl Fold {
         ))
     }
 
+    /// What an act comes to on this board. `of` says which act on which board it is, and with the person it makes the
+    /// names of the change, so that the act finds that change when it is sent again.
+    fn judge(&self, act: &Act, reader: &Reader, of: &str) -> Result<Next, Error> {
+        let key_of = |person: &str| {
+            let hash = digest(&SHA256, format!("brigade act\n{person}\n{of}").as_bytes());
+            Key::of(std::array::from_fn(|at| hash.as_ref()[at]))
+        };
+        // Whoever was somebody else when they sent it first left the file under the id they had then.
+        let former = self.board.people.former();
+        let were = former.filter_map(|(id, now)| (now == reader.person_id).then_some(id));
+        for person in std::iter::once(reader.person_id.as_str()).chain(were) {
+            if let Some(made) = act.made(&self.board, person, &key_of(person)) {
+                // Nobody knows any more what else it changed then, so the browser is told all of that.
+                return Ok(Next::Answer(self.told(made.item.as_deref(), true, 0)?));
+            }
+        }
+        let key = key_of(&reader.person_id);
+        let mut author = Author {
+            member: &clean_label(&reader.name),
+            person: &reader.person_id,
+            session: "",
+            at: instant(now()),
+            random: &mut |out| key.fill(out),
+        };
+        let made = act.make(&self.board, &mut author).map_err(refused)?;
+        let Some(File { path, bytes }) = made.file else {
+            let answer = self.told(made.item.as_deref(), false, self.position)?;
+            return Ok(Next::Answer(answer));
+        };
+        let content =
+            String::from_utf8(bytes).map_err(|_| Error::internal("the server could not write a change"))?;
+        let change = Change { path, content };
+        Ok(Next::Put(reader.person_id.clone(), change, made.item))
+    }
+
+    /// What an act touched, as it is now: its work item, and what else reads differently after the position `from`.
+    fn told(&self, item: Option<&str>, changed: bool, from: u64) -> Result<String, Error> {
+        let mut answer = format!("{{\"position\":{},\"changed\":{changed}", self.position);
+        if from < self.position {
+            answer.push_str(&self.parts_after(from));
+        }
+        if let Some(id) = item {
+            let row = self.rows.get(id).ok_or_else(Error::no_such_work_item)?;
+            answer.push_str(&format!(",\"item\":{}", row.text));
+        }
+        answer.push('}');
+        Ok(answer)
+    }
+
     fn found(&self, query: &str) -> Result<String, Error> {
         let (found, more) = self.board.search(query, MOST_FOUND);
         let mut answer = json!({"found": found});
@@ -232,6 +289,71 @@ fn listed<'a>(answer: &mut String, rows: impl Iterator<Item = &'a Written>) {
         }
         answer.push_str(&row.text);
     }
+}
+
+/// What is next with an act.
+enum Next {
+    /// It is done, or there is nothing to do: the answer.
+    Answer(String),
+    /// Whose it is, the change to put on the board, and the work item it is about.
+    Put(String, Change, Option<String>),
+}
+
+/// A refused act as its error, in a sentence for whoever made it.
+fn refused(refusal: Refusal) -> Error {
+    let Refusal { reason, field } = refusal;
+    let name = match field {
+        "text" => "comment",
+        "tags" => "tag",
+        "to" => "name",
+        "lists" | "name" => "name of a list",
+        field => field,
+    };
+    let most = match field {
+        "title" => LIMITS.title,
+        "description" => LIMITS.description,
+        "text" => LIMITS.comment,
+        "tags" => LIMITS.tag,
+        "lists" | "name" => LIMITS.list_name,
+        _ => MAX_LABEL,
+    };
+    let sentence = match (reason, field) {
+        (Reason::TextChanged, _) => &format!("Somebody changed the {field} while you wrote."),
+        (Reason::ListsChanged, _) => {
+            "Somebody else has changed the board's lists. Look at them as they are now, and do it again."
+        }
+        (Reason::NoSuchWorkItem, _) => "The board has no such work item.",
+        (Reason::NoSuchList, _) => "The board does not have that list any more.",
+        (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
+        (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
+        (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
+        (Reason::RoadmapItemClosed, _) => "That roadmap item is closed.",
+        (Reason::Empty, "lists") => "A board has one list at least, and each has a name.",
+        (Reason::Empty, _) => &format!("The {name} is empty."),
+        (Reason::TooLong, _) => &format!("The {name} has more than {most} characters."),
+        (Reason::SecretShaped, _) => {
+            "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
+        }
+        (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
+        (Reason::TooMany, "lists") => &format!("A board has {} lists at most.", LIMITS.lists),
+        (Reason::TooMany, _) => &format!(
+            "The roadmap has {} open items, and takes no more.",
+            LIMITS.roadmap
+        ),
+        (Reason::Duplicate, "lists") => "Two lists would have one name.",
+        (Reason::Duplicate, "roadmap") => "A roadmap item is named twice.",
+        (Reason::Duplicate, _) => "This could not be added. Add it once more.",
+        (Reason::NameTaken, _) => "Another list has that name already.",
+        (Reason::BoardFull, "title") => "The board has as many work items as it can have.",
+        (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
+        (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
+    };
+    let code = match reason {
+        Reason::TextChanged | Reason::ListsChanged => Code::Conflict,
+        Reason::NoSuchWorkItem => Code::NotFound,
+        _ => Code::InvalidInput,
+    };
+    Error::act_refused(code, sentence, reason.word(), field)
 }
 
 /// What a browser asks of a board.
@@ -305,10 +427,37 @@ impl Folds {
         Arc::clone(&kept.fold)
     }
 
-    /// Answers a browser that asks something of a team's board: the text of the answer's `result`.
+    /// Goes on with the fold of a team's board to where the board stands, and does `work` with it, on a thread that
+    /// answers no other request.
     ///
     /// The engine is asked who the browser is in the same step as what is new, so nobody is answered with a change
     /// that came after they were let out.
+    async fn with<T: Send + 'static>(
+        &self,
+        engine: &Client,
+        mut fold: OwnedMutexGuard<Fold>,
+        ask: BoardAsk,
+        work: impl FnOnce(&Fold, &Reader, &Stand) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(OwnedMutexGuard<Fold>, T), Error> {
+        let folded = Some((fold.name.clone(), fold.position));
+        let board = engine.board(BoardAsk { folded, ..ask }).await?;
+        let stand = board.stand.ok_or_else(Error::no_board)?;
+        let _one = self.at_once.acquire().await;
+        let working = tokio::task::spawn_blocking(move || {
+            let changes = board
+                .unread
+                .map_or_else(|| Ok(Vec::new()), |unread| unread.read())?;
+            fold.take(&stand, &changes)?;
+            let made = work(&fold, &board.reader, &stand)?;
+            Ok((fold, made))
+        });
+        working.await.unwrap_or_else(|_| {
+            note("a board could not be folded");
+            Err(Error::internal("the server could not read the team's board"))
+        })
+    }
+
+    /// Answers a browser that asks something of a team's board: the text of the answer's `result`.
     ///
     /// # Errors
     /// `unauthenticated` and `unauthorized` for a browser that is not let in, `conflict` for a team that has no
@@ -320,47 +469,90 @@ impl Folds {
         team_ref: &str,
         question: Question,
     ) -> Result<String, Error> {
-        let ask = |folded| BoardAsk {
-            browser: browser.clone(),
+        let after = match &question {
+            Question::Changes(after) => Some(after.clone()),
+            _ => None,
+        };
+        let ask = BoardAsk {
+            browser,
             team_ref: team_ref.to_owned(),
-            after: match &question {
-                Question::Changes(after) => Some(after.clone()),
-                _ => None,
-            },
-            folded,
+            after,
+            folded: None,
         };
         // Before a fold is made or kept for anybody.
-        stand_of(&engine.board(ask(None)).await?)?;
-        let mut fold: OwnedMutexGuard<Fold> = self.fold(team_ref).lock_owned().await;
-        let had = (fold.name.clone(), fold.position);
-        let engine::Board {
-            reader,
-            stand,
-            unread,
-        } = engine.board(ask(Some(had))).await?;
-        let stand = stand.ok_or_else(Error::no_board)?;
-        let _one = self.at_once.acquire().await;
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
-        let answering = tokio::task::spawn_blocking(move || {
-            let changes = unread.map_or_else(|| Ok(Vec::new()), |unread| unread.read())?;
-            fold.take(&stand, &changes)?;
-            match question {
-                Question::Board => fold.whole(&team_ref, &reader, &build),
-                Question::Item(id) => fold.item(&id),
-                Question::Search(query) => fold.found(&query),
-                Question::Changes(_) => {
-                    let since = stand.from.map(|from| fold.since(from, &reader, &build));
-                    Ok(since
-                        .transpose()?
-                        .flatten()
-                        .unwrap_or_else(|| "{\"reset\":true}".to_owned()))
-                }
+        let answering = self.with(engine, fold, ask, move |fold, reader, stand| match question {
+            Question::Board => fold.whole(&team_ref, reader, &build),
+            Question::Item(id) => fold.item(&id),
+            Question::Search(query) => fold.found(&query),
+            Question::Changes(_) => {
+                let since = stand.from.map(|from| fold.since(from, reader, &build));
+                Ok(since
+                    .transpose()?
+                    .flatten()
+                    .unwrap_or_else(|| "{\"reset\":true}".to_owned()))
             }
         });
-        answering.await.unwrap_or_else(|_| {
-            note("a board could not be folded");
-            Err(Error::internal("the server could not read the team's board"))
-        })
+        Ok(answering.await?.1)
+    }
+
+    /// Does an act of somebody's, once: the text of the answer's `result`.
+    ///
+    /// The act is judged against the board as the fold has it, beside the engine, and the engine takes the change it
+    /// comes to if the board still stands there and the person is still let in. When a colleague's change came
+    /// between, the act is judged again on the board with that one. The team's fold is held throughout, so the acts of
+    /// one team are done one after the other and only a push of a member can come between.
+    ///
+    /// # Errors
+    /// As [`Self::answer`]'s; what the act is refused with; `rate_limited` for an account that has pushed its bytes of
+    /// the hour; and `unavailable` when the board would not stand still.
+    pub async fn act(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        (team_ref, act_id): (&str, &str),
+        act: Act,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser: browser.clone(),
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+        };
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let mut fold = self.fold(team_ref).lock_owned().await;
+        let (act, of) = (Arc::new(act), format!("{team_ref}\n{act_id}"));
+        for _ in 0..TRIES {
+            let (act, of) = (Arc::clone(&act), of.clone());
+            let judging = self.with(engine, fold, ask.clone(), move |fold, reader, _| {
+                fold.judge(&act, reader, &of)
+            });
+            let (judged, next) = judging.await?;
+            fold = judged;
+            let (person_id, change, item) = match next {
+                Next::Answer(answer) => return Ok(answer),
+                Next::Put(person_id, change, item) => (person_id, change, item),
+            };
+            let from = fold.position;
+            let put = Put {
+                browser: browser.clone(),
+                team_ref: team_ref.to_owned(),
+                person_id,
+                made_of: (fold.name.clone(), from),
+                change,
+            };
+            if engine.put(put).await? {
+                let answering = self.with(engine, fold, ask, move |fold, _, _| {
+                    fold.told(item.as_deref(), true, from)
+                });
+                return Ok(answering.await?.1);
+            }
+        }
+        Err(Error::unavailable(
+            "The board changed again and again while this was written. Try again in a moment.",
+        ))
     }
 
     /// Waits until a team's board goes on from the cursor `after`, for `wait` at most. Whether the browser is still
@@ -458,7 +650,9 @@ mod tests {
 
     fn reader() -> Reader {
         Reader {
-            person_id: "p".into(),
+            person_id: "00000000000000c1".into(),
+            name: "Kim Ortiz".into(),
+            account: "a".into(),
             team_name: "ops".into(),
         }
     }
@@ -535,6 +729,110 @@ mod tests {
             followed > read_again && read_again > 0,
             "{followed} and {read_again}"
         );
+    }
+
+    /// Does an act on a fold as [`Folds::act`] does, with nobody else about.
+    fn does(fold: &mut Fold, act_id: &str, act: &Value) -> Result<Value, Error> {
+        let act: Act = serde_json::from_value(act.clone()).unwrap();
+        let answer = match fold.judge(&act, &reader(), act_id)? {
+            Next::Answer(answer) => answer,
+            Next::Put(_, change, item) => {
+                let from = fold.position;
+                let stand = stand(usize::try_from(from).unwrap() + 1);
+                fold.take(&stand, &[change])?;
+                fold.told(item.as_deref(), true, from)?
+            }
+        };
+        Ok(serde_json::from_str(&answer).unwrap())
+    }
+
+    /// The app is built and tested against these answers.
+    #[test]
+    fn the_acts_of_the_apps_examples_are_answered_as_they_say() {
+        let files: Value = serde_json::from_str(include_str!("../../../../app/examples/files.json")).unwrap();
+        let first = usize::try_from(files["board"].as_u64().unwrap()).unwrap();
+        let changes = changes();
+        let examples: Value =
+            serde_json::from_str(include_str!("../../../../app/examples/act.json")).unwrap();
+        // What is the clock's and the randomness's.
+        let plain = |answer: &mut Value, id: &Value| {
+            let new = answer["item"]["id"].clone();
+            if let Some(item) = answer["item"].as_object_mut() {
+                item.remove("updated_at");
+                if *id == Value::Null {
+                    item.remove("id");
+                    item.remove("created_at");
+                }
+            }
+            for named in answer["roadmap"].as_array_mut().into_iter().flatten() {
+                if *id == Value::Null && *named == new {
+                    *named = json!("new");
+                }
+            }
+        };
+        let mut held = 0;
+        for example in examples.as_array().unwrap() {
+            let (shows, act) = (&example["shows"], &example["asks"]["act"]);
+            let mut wanted = example["answers"].clone();
+            let error = &wanted["error"];
+            // A text that is not in the example, two answers that no act makes, and one of another board.
+            if act["text"] == "(left out)"
+                || error["code"] == "rate_limited"
+                || error["details"]["reason"] == "board_moving"
+                || act["list"] == "review"
+            {
+                continue;
+            }
+            held += 1;
+            let mut fold = folded(&changes, &[first]);
+            match does(&mut fold, "a", act) {
+                Ok(mut answer) => {
+                    plain(&mut answer, &act["id"]);
+                    plain(&mut wanted["result"], &act["id"]);
+                    assert_eq!(answer, wanted["result"], "{shows}");
+                }
+                Err(refused) => {
+                    let refused: Value = brigade_core::envelope_error(&refused);
+                    assert_eq!(refused["error"], *error, "{shows}");
+                }
+            }
+        }
+        assert!(held > 18, "{held}");
+    }
+
+    /// An act is done once, whatever came after it, and only where its own person did it.
+    #[test]
+    fn an_act_that_is_sent_again_finds_its_change() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let comment = json!({"do": "comment", "id": "00000000000000b1", "text": "Seen."});
+        let close = json!({"do": "close", "id": "00000000000000b1"});
+        let one = does(&mut fold, "1", &comment).unwrap();
+        assert_eq!(one["changed"], true);
+        // The same text by another act is another comment, and a colleague's change comes after it.
+        let two = does(&mut fold, "2", &comment).unwrap();
+        assert_eq!(
+            two["item"]["comments"].as_u64(),
+            one["item"]["comments"].as_u64().map(|n| n + 1)
+        );
+        does(&mut fold, "3", &close).unwrap();
+        let again = does(&mut fold, "1", &comment).unwrap();
+        assert_eq!(
+            (&again["changed"], &again["item"]["closed"]),
+            (&json!(true), &json!(true))
+        );
+        assert_eq!(again["item"]["comments"], two["item"]["comments"]);
+        // A new work item is found by its id.
+        let add = json!({"do": "add", "title": "One more", "kind": "roadmap"});
+        let new = does(&mut fold, "4", &add).unwrap();
+        let position = fold.position;
+        let again = does(&mut fold, "4", &add).unwrap();
+        assert_eq!((&again["item"], fold.position), (&new["item"], position));
+        assert_eq!(again["roadmap"], new["roadmap"]);
+        // One that changed nothing left nothing, and is judged as the board is by now.
+        assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], false);
+        does(&mut fold, "6", &json!({"do": "reopen", "id": "00000000000000b1"})).unwrap();
+        assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], true);
     }
 
     #[test]

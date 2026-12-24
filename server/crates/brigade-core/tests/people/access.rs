@@ -2,6 +2,7 @@
 //! also holds that the log alone gives the same state.
 
 use brigade_core::access::{Act, Identity, Invitation, MAX_LINKS, SignIn, act, look, refuse, sign_in};
+use brigade_core::people::Confirmation;
 use brigade_core::{Outcome, remove_team, take_back};
 
 use super::*;
@@ -752,6 +753,92 @@ fn the_owner_in_the_app_is_whom_the_owners_installation_is_tied_to_for_certain()
     let act = Act::Remove(rig.team.clone(), rig.person(&sam).unwrap());
     assert!(rig.act("other dana", &act).is_err());
     assert_eq!(rig.act("dana", &act).unwrap()["changed"], true);
+    rig.done();
+}
+
+/// The owner settles in the app what they settle with the command, and nobody else does: the server asks at each act
+/// whether the account is the owner's then.
+#[test]
+fn the_owner_says_in_the_app_who_is_who() {
+    let (mut rig, dana, sam) = with_a_board();
+    let of_the_board = ["kim", "pat"].into_iter().zip(2..);
+    rig.push(
+        &dana,
+        of_the_board
+            .map(|(who, n)| item(n, 250, who, None, None))
+            .collect(),
+    );
+    let laptop = rig.join("sam");
+    rig.join("pat");
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let lee = rig.lets_in(&dana, "lee");
+    let team = rig.team.clone();
+    let kim = id_of_label(&team, "kim");
+    let all = Confirmation {
+        all: true,
+        move_done: true,
+        ..Confirmation::default()
+    };
+    let acts = [
+        Act::Confirm(team.clone(), all.clone()),
+        Act::Join(team.clone(), lee.clone(), kim.clone()),
+        Act::Part(team.clone(), laptop.principal.clone()),
+    ];
+    let entries = rig.log.len();
+    for act in &acts {
+        let refused = rig.act("lee", act).unwrap_err();
+        assert_eq!(
+            (refused.code, reason(&refused)),
+            (Code::Unauthorized, "not_owner")
+        );
+    }
+    assert_eq!(rig.log.len(), entries);
+
+    // The list and what is done with it are the command's, line for line.
+    let listed = rig.act("dana", &Act::People(team.clone())).unwrap();
+    assert_eq!(listed["waiting"], rig.people(&dana)["waiting"]);
+    let waited = listed["waiting"].as_array().unwrap().iter();
+    let plain: Vec<&Value> = waited.filter(|line| line["apart"] == false).collect();
+    let confirmed = rig.act("dana", &acts[0]).unwrap();
+    assert_eq!(
+        confirmed["confirmed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .collect::<Vec<_>>(),
+        plain
+    );
+    assert!(!plain.is_empty());
+    assert_eq!(confirmed["move_done"], true);
+    assert_eq!(confirmed["waiting"], rig.people(&dana)["waiting"]);
+    let one = Confirmation {
+        lines: vec!["00000000".into()],
+        ..Confirmation::default()
+    };
+    let error = rig.act("dana", &Act::Confirm(team.clone(), one)).unwrap_err();
+    assert_eq!(error.details["field"], "lines");
+
+    assert_eq!(rig.act("dana", &acts[1]).unwrap()["person_id"], json!(lee));
+    let error = rig.act("dana", &acts[1]).unwrap_err();
+    assert_eq!(error.details["field"], "person_id");
+    let sams = rig.person(&sam);
+    let parted = rig.act("dana", &acts[2]).unwrap();
+    assert_eq!(rig.person(&laptop).as_deref(), parted["person_id"].as_str());
+    assert_ne!(rig.person(&laptop), sams);
+
+    // Whoever owned the team until now does not settle it any more, in or out of the app.
+    let to = json!({"principal_ref": sam.principal});
+    rig.of_member(&dana, "/v1/team/transfer", to).unwrap();
+    assert_eq!(reason(&rig.act("dana", &acts[0]).unwrap_err()), "not_owner");
+    let danas = rig.person(&dana).unwrap();
+    rig.of_member(&sam, "/v1/board/remove", json!({"person_id": danas}))
+        .unwrap();
+    let entries = rig.log.len();
+    for act in &acts {
+        assert!(rig.act("dana", act).is_err());
+    }
+    assert_eq!(rig.log.len(), entries);
     rig.done();
 }
 

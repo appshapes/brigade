@@ -9,6 +9,7 @@ use brigade_core::{Code, Error};
 fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
     Some(match (code, reason, field) {
         (Code::Unauthenticated, _, _) => "Sign in to go on.",
+        (Code::Unauthorized, "not_owner", _) => "Only the team's owner can do this.",
         (Code::Unauthorized, _, _) => {
             "You are not let in to this team's board. If somebody removed you, ask the team's owner for a new link."
         }
@@ -53,10 +54,23 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "That invitation is not open any more: somebody used it, it ended, or it was withdrawn."
         }
         (Code::InvalidInput, _, "mine") => "Say first that the link is yours.",
-        (Code::InvalidInput, "malformed_json" | "required" | "invalid_value" | "out_of_range", _) => {
+        (Code::InvalidInput, "malformed_json", _) => {
+            "The server could not read what this page sent, so nothing was changed. If you wrote or pasted a text, there is \
+             something in it that is no character: take it out and try again."
+        }
+        (Code::InvalidInput, _, "lines") => {
+            "That was settled meanwhile, or two of the lines say different things. Look at the list as it is now."
+        }
+        (Code::InvalidInput, _, "into" | "principal_ref") => {
+            "That is not in the team any more. Load the page again."
+        }
+        (Code::InvalidInput, "required" | "invalid_value" | "out_of_range", _) => {
             "This page asked for something that the server does not take. Load the page again."
         }
 
+        (Code::RateLimited, "board_bytes", _) => {
+            "You have written as much in this hour as the server takes. What you did is sent again by itself."
+        }
         (Code::RateLimited, "waiting", _) => {
             "The board is open in as many places as the server keeps up with. It goes on here in a moment."
         }
@@ -130,11 +144,16 @@ mod tests {
             Error::not_a_post(),
             Error::body_over(1),
             Error::not_member(),
+            Error::not_owner(),
             Error::unknown_credential(),
             Error::no_such_endpoint(),
             Error::no_such_work_item(),
             Error::no_board(),
             Error::rate_limited("waiting", 1),
+            Error::rate_limited("board_bytes", 1),
+            Error::refused_value("lines", "lines that wait for the owner"),
+            Error::refused_value("into", "a person of the team"),
+            Error::refused_value("principal_ref", "an installation of the team"),
             Error::internal("x"),
             Error::unavailable("the server is stopping"),
         ] {

@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"math/big"
@@ -216,10 +217,13 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 //     nobody in.
 //  2. In a session `board invite` prints the path of a private file and not
 //     the link. The link lets one person in, whom the board then names.
-//  3. alice sees the account and who invited it. The address, the account's
+//  3. What the person and alice do to a work item in their browsers, each act
+//     sent twice, alice's session reads with `brigade work-item show`: once,
+//     with who did it.
+//  4. alice sees the account and who invited it. The address, the account's
 //     number, the links and the server's secret are in no log, in no file of
 //     the board, and nothing but the two private files has a link.
-//  4. She removes the person in her session, and the browser is out with the
+//  5. She removes the person in her session, and the browser is out with the
 //     answer. There `invite --person` lets the same person in again, by a
 //     link that is in a private file and not in what is printed.
 func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
@@ -332,6 +336,46 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	})
 
 	// --- 3 ---
+	acts := 0
+	act := func(who *appBrowser, act map[string]any) (id string) {
+		t.Helper()
+		acts++
+		ask := map[string]any{"team_ref": b.teamRef, "act_id": fmt.Sprintf("0b5c1a52-7d0e-4c55-9b1e-%012d", acts), "act": act}
+		var answer struct {
+			Changed bool `json:"changed"`
+			Item    struct {
+				ID string `json:"id"`
+			} `json:"item"`
+		}
+		for range 2 {
+			if why := who.ask("act", ask, &answer); why != "" || !answer.Changed {
+				t.Fatalf("%v: changed %v, %s", act, answer.Changed, why)
+			}
+		}
+		return answer.Item.ID
+	}
+	id := act(danas, map[string]any{"do": "add", "title": "From the browser", "description": "Two\r\nlines."})
+	act(danas, map[string]any{"do": "assign", "id": id, "to": map[string]any{"person_id": aliceID}})
+	act(danas, map[string]any{"do": "tag", "id": id, "add": []string{"web, mail"}, "remove": []string{}})
+	act(danas, map[string]any{"do": "comment", "id": id, "text": "Seen on the train."})
+	act(hers, map[string]any{"do": "move", "id": id, "list": "doing"})
+	act(danas, map[string]any{"do": "close", "id": id})
+	var shown string
+	testutil.Eventually(t, waitLong, pollEvery, func() bool {
+		shown = b.mustRun(b.restEnv(alice), "", "work-item", "show", "2").stdout
+		return strings.Contains(shown, "closed")
+	})
+	t.Logf("what the app wrote, by `brigade work-item show`:\n%s", shown)
+	for _, want := range []string{"From the browser", "Two\n    lines.", "Dana Li", "assigned to " + aliceLabel, "web, mail", "Seen on the train.", "moved to Doing"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("`brigade work-item show` has no %q", want)
+		}
+	}
+	if n := strings.Count(shown, "Seen on the train."); n != 1 {
+		t.Errorf("a comment sent twice is there %d times", n)
+	}
+
+	// --- 4 ---
 	res = board("people")
 	if res.exit != 0 || !strings.Contains(res.stdout, "dana@accounts.example") || !strings.Contains(res.stdout, "invited by "+aliceLabel) {
 		t.Errorf("board people: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
@@ -369,7 +413,7 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	nowhere(folder, func(string) bool { return false })
 	nowhere(filepath.Join(dir, "server.log"), func(string) bool { return false })
 
-	// --- 4 ---
+	// --- 5 ---
 	if res := session("remove", danaID[:8]); res.exit != 0 {
 		t.Fatalf("board remove in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}

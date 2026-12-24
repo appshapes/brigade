@@ -24,6 +24,20 @@ export class Failed extends Error {
 
 const unreached: Refusal = { code: "unavailable", message: "The server could not be reached.", retryable: true };
 
+/**
+ * Waits for a task of its own. WebKit may run what waits for an answer between two listeners of one key press, and React
+ * then draws the field as it was before the key: the letter is gone.
+ */
+const ownTask = (): Promise<void> =>
+  new Promise((then) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      then();
+    };
+    port2.postMessage(0);
+  });
+
 export async function ask<Name extends keyof Requests>(
   name: Name,
   body: Requests[Name]["asks"],
@@ -40,6 +54,8 @@ export async function ask<Name extends keyof Requests>(
     answer = (await response.json()) as typeof answer;
   } catch {
     throw new Failed(unreached);
+  } finally {
+    await ownTask();
   }
   if (!answer.ok) throw new Failed(answer.error);
   return answer.result;

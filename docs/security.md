@@ -1791,6 +1791,15 @@ page, no request and no command that lets anyone in.
   themselves. The rest of the accounts, the installations and what waits for the owner are the owner's alone. Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is
   answered, so a removal ends it with nothing in it.
+- **What somebody who is let in writes**: whatever `brigade work-item` and `brigade roadmap` write, under the same limits and
+  with the same refusal of what looks like a credential (work item 588,
+  [ADR 0066](decisions/0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)). The server signs it
+  with the person's name and id, so nobody writes as somebody else in the app. **So somebody who was invited, and
+  never had the join secret, writes texts that the team's sessions read.** To a session such a text is what a teammate's is: a work item to do when its own user says
+  so, and no approval of anything (section 19). Invite whom you would let write on the board. The person must be let in at
+  the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and
+  a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining and parting are the owner's alone,
+  asked at that moment too.
 - **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is at
   the provider a second one, sealed by the server, for 10 minutes. A request that does
   anything must also come from the app's own address with the app's own header, so no other page can make one. The pages

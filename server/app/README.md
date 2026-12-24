@@ -4,7 +4,7 @@ The front end of the board's web app (work item 591; the design is section 6 of
 [the plan](../../.context/plans/brigade-board-web-app.md)). The Brigade server has it in its binary (work item 587,
 [ADR 0063](../../docs/decisions/0063-serve-the-app-from-the-servers-own-binary.md)), as the files of `built/`: **after a change
 of the sources run `make server-app` and commit what it writes.** CI builds them again and compares. For work on the page
-there is a stand-in server here. The real one takes no act yet: that is work item 588.
+there is a stand-in server here.
 
 ## Run it
 

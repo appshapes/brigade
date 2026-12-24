@@ -114,9 +114,13 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
                 } else {
                     ""
                 };
+                let owner = if principal_ref.is_empty() {
+                    "the owner, in the app,".to_owned()
+                } else {
+                    format!("member {}", plain(principal_ref))
+                };
                 Some(format!(
-                    "member {} said who is who on the board of {}{done}",
-                    plain(principal_ref),
+                    "{owner} said who is who on the board of {}{done}",
                     team(state, team_ref)
                 ))
             }

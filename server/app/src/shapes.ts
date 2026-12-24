@@ -309,7 +309,8 @@ export type Act =
 /** `act`. */
 export interface ActAsk {
   team_ref: string;
-  /** A UUID of the browser's. The same one again is answered as the first time, and nothing is done twice. */
+  /** A UUID of the browser's. An act that was done is not done again when it is sent again under the same one, and is
+   * answered with the board as it is by then. One that wrote nothing, or was refused, is judged anew. */
   act_id: string;
   act: Act;
 }

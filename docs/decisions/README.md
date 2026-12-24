@@ -72,6 +72,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0062. Let the owner's session say who is who on the board](0062-let-the-owners-session-say-who-is-who.md)
 - [0063. Serve the app from the server's own binary, and keep a team's board folded beside the engine](0063-serve-the-app-from-the-servers-own-binary.md)
 - [0065. Remove a work item's scratch when it lands](0065-remove-a-work-items-scratch-when-it-lands.md)
+- [0066. Judge an act on the folded board, and take it only if the board still stands there](0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)
 
 ## Record a decision
 

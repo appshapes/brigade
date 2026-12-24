@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
 use brigade_core::access::{self, Act, Reader, SignIn};
-use brigade_core::board::BoardRequest;
+use brigade_core::board::{BoardRequest, Change};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -94,6 +94,7 @@ pub enum AppAsk {
 }
 
 /// What the app asks of a team's board for a browser.
+#[derive(Clone)]
 pub struct BoardAsk {
     /// The hash of the browser's cookie.
     pub browser: Option<String>,
@@ -103,6 +104,18 @@ pub struct BoardAsk {
     /// The board that is folded already, by its name, and up to which position: the answer then has the changes
     /// after it. None when only the board's stand is asked for.
     pub folded: Option<(String, u64)>,
+}
+
+/// A change that somebody's act in the app came to, made of the board as it stood at one position.
+pub struct Put {
+    /// The hash of the browser's cookie.
+    pub browser: Option<String>,
+    pub team_ref: String,
+    /// The person the change says it is by.
+    pub person_id: String,
+    /// The board it was made of, by its name, and the position it stood at.
+    pub made_of: (String, u64),
+    pub change: Change,
 }
 
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
@@ -137,6 +150,8 @@ enum Work {
     App(AppAsk),
     /// To answer the app about a team's board.
     Board(BoardAsk),
+    /// To put the change of an act on it.
+    Put(Put),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -258,6 +273,17 @@ impl Client {
             Done::Board(board) => Ok(*board),
             Done::Result(_) => Err(Error::internal("the server could not read the team's board")),
         }
+    }
+
+    /// Puts the change of an act on a team's board, if the board still stands where the change was made of it and the
+    /// person is still let in: both are asked, and the change taken, in one step of the engine. False when the board
+    /// went on meanwhile, and nothing was written then. The answer comes once the log holds the change.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for a browser that is not let in any more, `rate_limited` for an account
+    /// that has pushed its bytes of the hour, and `unavailable` when the server is stopping.
+    pub async fn put(&self, put: Put) -> Result<bool, Error> {
+        Ok(self.hand(Work::Put(put)).await? == true)
     }
 
     /// Has the engine take in a team that exists elsewhere, under `team_name`, keeping `join_secret`. The
@@ -731,17 +757,7 @@ impl Engine {
                 changes,
             } => {
                 let pushed = self.boards.push(&team_ref, &principal_ref, changes, now)?;
-                let mut name = [0_u8; 16];
-                self.entropy.fill(&mut name);
-                let entries = board::commit(
-                    &mut self.state,
-                    &team_ref,
-                    &principal_ref,
-                    &hex(&name),
-                    pushed.fresh,
-                    now,
-                    &mut self.entropy,
-                );
+                let entries = self.commit(&team_ref, &principal_ref, pushed.fresh, now);
                 Ok((pushed.result, entries))
             }
             BoardRequest::Changes {
@@ -753,6 +769,32 @@ impl Engine {
                 Vec::new(),
             )),
         }
+    }
+
+    fn commit(&mut self, team_ref: &str, by: &str, fresh: Vec<Change>, now: Timestamp) -> Vec<Entry> {
+        let mut name = [0_u8; 16];
+        self.entropy.fill(&mut name);
+        let (state, entropy) = (&mut self.state, &mut self.entropy);
+        board::commit(state, team_ref, by, &hex(&name), fresh, now, entropy)
+    }
+
+    /// Puts the change of an act on the board, or nothing when the board or the person is another than it was made of.
+    fn put(&mut self, put: &Put, now: Timestamp) -> Result<(bool, Vec<Entry>), Error> {
+        let reader = access::reader(&self.state, put.browser.as_deref(), &put.team_ref, now)?;
+        let stand = self
+            .boards
+            .stand(&put.team_ref, None)
+            .ok_or_else(Error::no_board)?;
+        if (stand.board, stand.position) != put.made_of || reader.person_id != put.person_id {
+            return Ok((false, Vec::new()));
+        }
+        // The bytes of an hour are the account's, as they are an installation's that pushes.
+        let changes = vec![put.change.clone()];
+        let pushed = self.boards.push(&put.team_ref, &reader.account, changes, now)?;
+        if pushed.fresh.is_empty() {
+            return Err(Error::internal("the server made a change that it does not take"));
+        }
+        Ok((true, self.commit(&put.team_ref, "", pushed.fresh, now)))
     }
 
     fn asked_by_app(&mut self, ask: &AppAsk, now: Timestamp) -> Result<Outcome, Error> {
@@ -838,6 +880,7 @@ impl Engine {
                         }
                     }
                     Work::App(ask) => self.asked_by_app(ask, now).map(one),
+                    Work::Put(put) => self.put(put, now).map(|(put, entries)| (put.into(), entries)),
                     Work::Board(ask) => {
                         let board = self.board_for_app(ask, now);
                         answers.push(board.map(|board| Done::Board(Box::new(board))));

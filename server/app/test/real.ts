@@ -90,6 +90,7 @@ export class Real {
   /** Whom the provider signs in. */
   who = "Kim";
   #owner = "";
+  #secret = "";
   #port = 0;
   #agent = new Agent({ rejectUnauthorized: false, keepAlive: true });
   #process!: ChildProcess;
@@ -124,14 +125,15 @@ export class Real {
     const made = await real.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
     real.#owner = made.credential as string;
     real.team = made.team_ref as string;
+    real.#secret = made.join_secret as string;
     await real.push(files);
     return real;
   }
 
-  /** Asks as a member's Brigade does. */
-  #ask(path: string, body: unknown): Promise<Record<string, unknown>> {
+  /** Asks as the Brigade of the team's owner does, or as one that is in no team yet. */
+  #ask(path: string, body: unknown, credential = this.#owner): Promise<Record<string, unknown>> {
     return new Promise((done, failed) => {
-      const headers = { "Content-Type": "application/json", ...(this.#owner && { Authorization: `Bearer ${this.#owner}` }) };
+      const headers = { "Content-Type": "application/json", ...(credential && { Authorization: `Bearer ${credential}` }) };
       const asked = request({ host: "127.0.0.1", port: this.#port, path, method: "POST", headers, agent: this.#agent }, (answer) => {
         let text = "";
         answer.on("data", (part) => (text += part));
@@ -155,6 +157,11 @@ export class Real {
       const changes = files.slice(from, from + 100).map(({ path, text }) => ({ path, content: text }));
       await this.member("push", { changes });
     }
+  }
+
+  /** Another computer joins the team, and calls its user so. */
+  async joins(human_label: string): Promise<void> {
+    await this.#ask("/v1/team/join", { join_secret: this.#secret, human_label }, "");
   }
 
   async invitation(name: string): Promise<string> {

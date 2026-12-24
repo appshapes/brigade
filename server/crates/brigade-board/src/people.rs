@@ -170,6 +170,21 @@ impl People {
             .filter(|who| self.now(&who.id).is_some_and(|now| now.id == who.id))
     }
 
+    /// The people a name or a label stands for now: those shown by it, and those who go by it.
+    #[must_use]
+    pub fn called(&self, name: &str) -> Vec<&Person> {
+        let named = |who: &&Person| same_member(&who.name, name) || who.goes_by(name);
+        let mut found: Vec<&Person> = self
+            .all
+            .values()
+            .filter(named)
+            .filter_map(|who| self.now(&who.id))
+            .collect();
+        found.sort_by(|a, b| a.id.cmp(&b.id));
+        found.dedup_by(|a, b| a.id == b.id);
+        found
+    }
+
     /// Each id whose person is somebody else by now, and who that is.
     pub fn former(&self) -> impl Iterator<Item = (&str, &str)> {
         let ids = self.all.keys();

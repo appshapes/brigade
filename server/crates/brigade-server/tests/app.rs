@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -817,13 +817,14 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
             .status,
         404
     );
-    let (status, error) = kim.ask(&world, "act", json!({}));
+    let anything = act(&world, 1, json!({"do": "add", "title": "x"})).to_string();
+    let forged = [("Origin", "https://evil.example"), ("Brigade-App", "1")];
     assert_eq!(
-        (status, error["retryable"].as_bool()),
-        (409, Some(false)),
-        "{error}"
+        kim.send(&world, "POST", "/app/api/act", &forged, &anything)
+            .status,
+        400
     );
-    assert!(text(&error, "message").contains("`brigade work-item`"), "{error}");
+    assert!(!world.changes().keys().any(|path| path.starts_with("items/")));
     assert_eq!(
         kim.send(&world, "POST", "/app/api/me", &headers, "[]").status,
         400
@@ -933,6 +934,26 @@ impl Line {
             body.len()
         );
         self.stream.write_all(request.as_bytes()).unwrap();
+    }
+
+    /// Sends a body whose control character is the byte `with` instead, and reads the answer.
+    fn sends_bytes(&mut self, target: &str, body: &[u8], with: u8) -> (u16, Value) {
+        let body: Vec<u8> = body
+            .iter()
+            .map(|byte| if *byte == 1 { with } else { *byte })
+            .collect();
+        assert!(body.contains(&with));
+        let head = format!(
+            "POST {target} HTTP/1.1\r\n{}Content-Length: {}\r\n\r\n",
+            self.head,
+            body.len()
+        );
+        self.stream.write_all(head.as_bytes()).unwrap();
+        self.stream.write_all(&body).unwrap();
+        let (head, body) = self.answer();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let envelope: Value = serde_json::from_slice(&body).unwrap();
+        (status, envelope["error"].clone())
     }
 
     /// The head and the body of one answer, and nothing of the next.
@@ -1072,6 +1093,306 @@ fn a_board_is_read_and_followed() {
         json!({"team_ref": world.team, "after": "x", "wait_seconds": 31}),
     );
     assert_eq!(status, 400);
+}
+
+/// An act of the app's, with an id of its own when `act_id` is a number.
+fn act(world: &World, act_id: u32, act: Value) -> Value {
+    json!({"team_ref": world.team, "act_id": format!("0b5c1a52-7d0e-4c55-9b1e-{act_id:012x}"), "act": act})
+}
+
+impl World {
+    /// The changes the server has of the board, by path.
+    fn changes(&self) -> BTreeMap<String, Value> {
+        let (mut had, mut after) = (BTreeMap::new(), Value::Null);
+        loop {
+            let read = self.member("changes", json!({"after": after}));
+            let changes = read["changes"].as_array().unwrap();
+            if changes.is_empty() {
+                return had;
+            }
+            for change in changes {
+                let content = serde_json::from_str(change["content"].as_str().unwrap()).unwrap();
+                had.insert(text(change, "path"), content);
+            }
+            after = read["cursor"].clone();
+        }
+    }
+}
+
+/// A person's act is one file of the board, whatever is sent again: a colleague's change and a server that was cut off
+/// may be between the two.
+#[test]
+fn an_act_is_done_once() {
+    let mut world = World::new("app-act");
+    let mut kim = world.invited("kim");
+    let you = kim.me(&world)["teams"][0]["person_id"].clone();
+    let add = act(&world, 1, json!({"do": "add", "title": "  Send   the mail "}));
+    let added = kim.ok(&world, "act", add.clone());
+    assert_eq!(
+        (&added["changed"], &added["item"]["title"]),
+        (&json!(true), &json!("Send the mail"))
+    );
+    let id = text(&added["item"], "id");
+    let path = |changes: &BTreeMap<String, Value>| {
+        let mut paths = changes.keys().filter(|path| path.starts_with("items/"));
+        (paths.next().unwrap().clone(), paths.count())
+    };
+    let changes = world.changes();
+    let (first, more) = path(&changes);
+    assert_eq!(more, 0);
+    let change = &changes[&first];
+    assert_eq!((&change["by"], &change["by_id"]), (&json!("kim"), &you));
+    assert_eq!(change.get("session"), None);
+    // Nobody changed this board's lists, so no file says which they are.
+    let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
+    let lists = board["lists"].as_array().unwrap().iter();
+    let keys: Vec<String> = lists.map(|list| text(list, "key")).collect();
+    assert_eq!(keys, ["todo", "doing", "done"]);
+    assert_eq!(added["item"]["list"], "todo");
+
+    // The colleague's change comes from their machine, and the server ends as in a power cut.
+    let closes = json!({"v": 1, "item": id, "seq": 2, "at": "2026-12-24T00:00:00Z", "by": "sam", "session": "s",
+                        "set": {"closed": true}});
+    let theirs = json!({"path": format!("items/{id}/000000002-1767225600000-00000001.json"), "content": closes.to_string()});
+    world.member("push", json!({"changes": [theirs]}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let mut upper = add.clone();
+    upper["act_id"] = json!(text(&add, "act_id").to_uppercase());
+    for again in [&add, &upper] {
+        let again = kim.ok(&world, "act", again.clone());
+        assert_eq!(
+            (&again["changed"], &again["item"]["id"], &again["item"]["closed"]),
+            (&json!(true), &json!(id), &json!(true))
+        );
+        assert!(
+            again.get("lists").is_some(),
+            "it is told all it may have missed: {again}"
+        );
+    }
+    assert_eq!(path(&world.changes()).1, 1);
+
+    // The same id is another act of another person, on their own.
+    let mut lee = world.invited("lee");
+    let theirs = lee.ok(&world, "act", add.clone());
+    assert_ne!(theirs["item"]["id"], json!(id));
+    assert_eq!(theirs["item"]["number"], 2);
+
+    // What the server does not take, it says, and it writes nothing.
+    let entries = world.changes().len();
+    let comment = |body: &str| act(&world, 2, json!({"do": "comment", "id": id, "text": body}));
+    let headers = [("Origin", world.address), ("Brigade-App", "1")];
+    let half = comment("cut").to_string().replace("cut", "\\ud83d");
+    let page = kim.send(&world, "POST", "/app/api/act", &headers, &half);
+    assert_eq!(page.status, 400);
+    assert!(
+        text(&page.json()["error"], "message").contains("no character"),
+        "{}",
+        page.body
+    );
+    let mut line = Line::to(&world, &kim);
+    let (status, error) = line.sends_bytes(
+        "/app/api/act",
+        &comment("cut").to_string().replace("cut", "\u{1}").into_bytes(),
+        0xff,
+    );
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (400, &json!("malformed_json"))
+    );
+    let mut unnamed = comment("x");
+    unnamed["act_id"] = json!("not-a-uuid");
+    let unknown = act(&world, 3, json!({"do": "delete", "id": id}));
+    let nobody = act(&world, 3, json!({"do": "assign", "id": id}));
+    for (body, field) in [(unnamed, "act_id"), (unknown, "act"), (nobody, "act")] {
+        let (status, error) = kim.ask(&world, "act", body);
+        assert_eq!(
+            (status, &error["details"]["field"]),
+            (400, &json!(field)),
+            "{error}"
+        );
+    }
+    let (status, error) = kim.ask(&world, "act", comment(&"x".repeat(1 << 20)));
+    assert_eq!((status, &error["details"]["field"]), (400, &json!("body")));
+    let (status, error) = kim.ask(&world, "act", comment(" "));
+    assert_eq!(
+        (status, &error["message"]),
+        (400, &json!("The comment is empty."))
+    );
+    assert_eq!(world.changes().len(), entries);
+
+    // The longest text there can be, over the longest there was.
+    let long = |of: &str| of.repeat(65_536);
+    for (n, was, is) in [
+        (4, String::new(), long("\u{1d11e}")),
+        (5, long("\u{1d11e}"), long("\u{1d122}")),
+    ] {
+        let edit = json!({"do": "edit", "id": id, "description": {"was": was, "is": is}});
+        assert_eq!(kim.ok(&world, "act", act(&world, n, edit))["changed"], true);
+    }
+    let whole = kim.ok(&world, "item", json!({"team_ref": world.team, "id": id}));
+    assert_eq!(whole["item"]["description"], json!(long("\u{1d122}")));
+}
+
+/// Two people at one work item, and members' machines that push all the while: each act is there once, and what one
+/// wrote over the other's text is refused.
+#[test]
+fn acts_of_several_people_meet_the_pushes_of_members() {
+    let world = World::new("app-acts-meet");
+    let (mut kim, mut lee) = (world.invited("kim"), world.invited("lee"));
+    let added = kim.ok(
+        &world,
+        "act",
+        act(&world, 1, json!({"do": "add", "title": "Shared"})),
+    );
+    let id = text(&added["item"], "id");
+    let world = &world;
+    std::thread::scope(|scope| {
+        for (who, browser) in [(1, &mut kim), (2, &mut lee)] {
+            let id = &id;
+            scope.spawn(move || {
+                for n in 0..25 {
+                    let comment = json!({"do": "comment", "id": id, "text": format!("{who} {n}")});
+                    let said = browser.ok(world, "act", act(world, who * 100 + n, comment));
+                    assert_eq!(said["changed"], true);
+                }
+            });
+        }
+        scope.spawn(|| {
+            for n in 0..60 {
+                let item = format!("{n:016x}");
+                let content = json!({"v": 1, "item": item, "seq": 1, "at": "2026-12-24T00:00:00Z", "by": "sam",
+                                     "set": {"number": 100 + n, "title": "t", "list": "todo"}});
+                let path = format!("items/{item}/000000001-1767225600000-00000001.json");
+                world.member("push", json!({"changes": [{"path": path, "content": content.to_string()}]}));
+            }
+        });
+    });
+    let whole = kim.ok(world, "item", json!({"team_ref": world.team, "id": id}));
+    let comments = whole["item"]["comments"].as_array().unwrap().iter();
+    let mut said: Vec<String> = comments.map(|comment| text(comment, "text")).collect();
+    said.sort();
+    let mut wanted: Vec<String> = (1..=2)
+        .flat_map(|who| (0..25).map(move |n| format!("{who} {n}")))
+        .collect();
+    wanted.sort();
+    assert_eq!(said, wanted);
+
+    let title = |n, was: &str, is: &str| {
+        act(
+            world,
+            n,
+            json!({"do": "edit", "id": id, "title": {"was": was, "is": is}}),
+        )
+    };
+    kim.ok(world, "act", title(2, "Shared", "Kim's"));
+    let (status, error) = lee.ask(world, "act", title(3, "Shared", "Lee's"));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("text_changed"))
+    );
+    lee.ok(world, "act", title(4, "Kim's", "Lee's"));
+}
+
+/// The owner settles in the browser who is who, and no line of the log says who that was.
+#[test]
+fn the_owner_settles_the_list_in_the_app() {
+    let world = World::new("app-owner");
+    let content = json!({"v": 1, "item": "00000000000000aa", "seq": 1, "at": "2026-12-24T00:00:00Z", "by": "sam",
+                         "set": {"number": 1, "title": "t", "list": "todo"}});
+    let path = "items/00000000000000aa/000000001-1767225600000-00000001.json";
+    world.member(
+        "push",
+        json!({"changes": [{"path": path, "content": content.to_string()}]}),
+    );
+    let mut dana = world.owner_in();
+    let mut kim = world.invited("kim");
+    let all = json!({"team_ref": world.team, "all": true, "move_done": true});
+    let (status, error) = kim.ask(&world, "confirm-list", all.clone());
+    assert_eq!(
+        (status, &error["message"]),
+        (403, &json!("Only the team's owner can do this."))
+    );
+    let confirmed = dana.ok(&world, "confirm-list", all);
+    assert_eq!(confirmed["move_done"], true, "{confirmed}");
+    assert!(confirmed["confirmed"].is_array());
+    let person = |name: &str| {
+        let people = confirmed["people"].as_array().unwrap();
+        people.iter().find(|person| person["name"] == name).unwrap()["person_id"].clone()
+    };
+    let join = json!({"team_ref": world.team, "person_id": person("sam"), "into": person("kim")});
+    let (status, _) = kim.ask(&world, "join-persons", join.clone());
+    assert_eq!(status, 403);
+    assert_eq!(
+        dana.ok(&world, "join-persons", join.clone())["person_id"],
+        person("kim")
+    );
+    let (status, error) = dana.ask(&world, "join-persons", join);
+    assert_eq!(status, 400, "{error}");
+    let part = json!({"team_ref": world.team, "principal_ref": "nobody"});
+    let (status, error) = dana.ask(&world, "part-installation", part);
+    assert_eq!(
+        (status, &error["details"]["field"]),
+        (400, &json!("principal_ref"))
+    );
+    let log = world.log();
+    assert!(
+        log.contains("the owner, in the app, said who is who on the board of"),
+        "{log}"
+    );
+}
+
+/// A page that is open is told every work item of somebody who turned out to be somebody else, though no file of any of
+/// them changed.
+#[test]
+fn an_open_page_follows_two_who_are_one() {
+    let world = World::new("app-two-are-one");
+    let mut dana = world.owner_in();
+    let (mut kim, mut pia) = (world.invited("kim"), world.invited("pia"));
+    let person = |browser: &mut Browser| text(&browser.me(&world)["teams"][0], "person_id");
+    let (kims, pias) = (person(&mut kim), person(&mut pia));
+    let mut hers: Vec<String> = Vec::new();
+    for n in 1..=5 {
+        let add = json!({"do": "add", "title": format!("t{n}"), "assignee": {"person_id": pias}});
+        hers.push(text(&kim.ok(&world, "act", act(&world, n, add))["item"], "id"));
+    }
+    kim.ok(
+        &world,
+        "act",
+        act(&world, 6, json!({"do": "add", "title": "nobody's"})),
+    );
+    let sent = act(&world, 7, json!({"do": "add", "title": "From Pia"}));
+    pia.ok(&world, "act", sent.clone());
+    let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
+    let mut after = board["cursor"].clone();
+    let mut told: BTreeMap<String, Value> = BTreeMap::new();
+    std::thread::scope(|scope| {
+        let waits = scope.spawn(|| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while told.len() < hers.len() && Instant::now() < end {
+                let ask = json!({"team_ref": world.team, "after": after, "wait_seconds": 5});
+                let changed = kim.ok(&world, "changes", ask);
+                after = changed["cursor"].clone();
+                for item in changed["items"].as_array().into_iter().flatten() {
+                    told.insert(text(item, "id"), item["assignee_id"].clone());
+                }
+            }
+        });
+        let join = json!({"team_ref": world.team, "person_id": pias, "into": kims});
+        dana.ok(&world, "join-persons", join);
+        waits.join().unwrap();
+    });
+    // What she sent before the two were one, and sends again now, is done already.
+    let changes = world.changes().len();
+    let again = pia.ok(&world, "act", sent);
+    assert_eq!(
+        (&again["changed"], &again["item"]["title"]),
+        (&json!(true), &json!("From Pia"))
+    );
+    assert_eq!(world.changes().len(), changes);
+    hers.sort();
+    let wanted: BTreeMap<String, Value> = hers.into_iter().map(|id| (id, json!(kims))).collect();
+    assert_eq!(told, wanted);
 }
 
 #[test]

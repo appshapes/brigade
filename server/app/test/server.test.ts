@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, column, KINDS, panel, until } from "./browser.ts";
+import { BROWSERS, card, column, dialog, KINDS, panel, until } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 
 for (const name of BROWSERS) {
@@ -57,13 +57,74 @@ for (const name of BROWSERS) {
       await real.push(files.files.slice(files.board));
       // Nothing is loaded anew for it.
       await column(page, "done").locator(`[data-id="${id}"]`).waitFor();
-      // This server takes no change of a work item yet, and says so.
-      await panel(page).getByRole("button", { name: "Close work item" }).click();
-      await page.getByText("The app shows the board and does not change a work item yet.").waitFor();
-      await column(page, "done").locator(`[data-id="${id}"]`).waitFor();
       // Every word is looked for in the texts too, which only the server has.
       await page.goto(`${real.address}/app/${real.team}/search?words=screen+reader`);
       await card(page, id).getByText("Say which field of the sign-up form is wrong").waitFor();
+      await context.close();
+    });
+
+    test("what one person does the other has, and of two who write one description each sees both texts", async () => {
+      const [ann, ben] = [await invited("Ann"), await invited("Ben")];
+      await ann.page.getByRole("button", { name: "Add C" }).click();
+      const adds = dialog(ann.page);
+      await adds.getByLabel("Title").fill("Water the plants");
+      await adds.getByLabel("Description").fill("On Mondays");
+      await adds.getByLabel("Tags, with commas between").fill("office");
+      await adds.getByRole("button", { name: "Add", exact: true }).click();
+      const there = (page: Page, list: string) => column(page, list).locator("[data-id]", { hasText: "Water the plants" });
+      await there(ben.page, "todo").click();
+      await panel(ben.page).getByText("On Mondays").waitFor();
+      await panel(ben.page).getByPlaceholder("Comment").fill("I am away this week");
+      await panel(ben.page).getByPlaceholder("Comment").press("ControlOrMeta+Enter");
+      await there(ann.page, "todo").click();
+      await panel(ann.page).locator(".comment", { hasText: "I am away this week" }).waitFor();
+
+      for (const { page } of [ann, ben]) await panel(page).getByRole("button", { name: /^Edit/ }).click();
+      await panel(ann.page).getByLabel("Description").fill("On Tuesdays");
+      await panel(ann.page).getByRole("button", { name: "Save" }).click();
+      await panel(ann.page).getByText("On Tuesdays").waitFor();
+      await panel(ben.page).getByLabel("Description").fill("On Fridays");
+      await panel(ben.page).getByRole("button", { name: "Save" }).click();
+      const both = dialog(ben.page);
+      await both.locator("[data-theirs=description]", { hasText: "On Tuesdays" }).waitFor();
+      assert.equal(await both.locator("[data-mine=description]").inputValue(), "On Fridays");
+      await both.locator("[data-mine=description]").fill("On Tuesdays and Fridays");
+      await both.getByRole("button", { name: "Use mine" }).click();
+      await panel(ann.page).getByText("On Tuesdays and Fridays").waitFor();
+
+      await panel(ann.page).getByRole("button", { name: "Close work item" }).click();
+      await there(ben.page, "todo").waitFor({ state: "detached" });
+      await panel(ben.page).getByRole("button", { name: "Reopen" }).click();
+      await there(ann.page, "todo").waitFor();
+      // Each change has the name of who made it in every member's folder, and is there once.
+      const { changes } = (await real.member("changes", { after: null })) as { changes: { path: string; content: string }[] };
+      const theirs = changes.map(({ content }) => JSON.parse(content)).filter(({ by }) => by === "Ann" || by === "Ben");
+      assert.deepEqual(theirs.map(({ by }) => by), ["Ann", "Ben", "Ann", "Ben", "Ann", "Ben"]);
+      for (const { context } of [ann, ben]) await context.close();
+    });
+
+    test("an invited person invites another, and withdraws a link", async () => {
+      const { context, page } = await invited("Eve");
+      const invites = async (name: string) => {
+        await page.goto(`${real.address}/app/${real.team}/people`);
+        await page.getByLabel("Their name").fill(name);
+        await page.getByRole("button", { name: "Make a link" }).click();
+        return page.getByLabel(`The link for ${name}`).inputValue();
+      };
+      const link = await invites("Finn");
+      const withdrawn = await invites("Gus");
+      await page.getByRole("button", { name: "Withdraw the invitation of Gus" }).click();
+      await page.getByRole("button", { name: "Withdraw the invitation of Gus" }).waitFor({ state: "detached" });
+      const gus = await person();
+      await gus.page.goto(withdrawn);
+      await gus.page.getByText(/lets nobody in/).waitFor();
+      await gus.context.close();
+      const finn = await person();
+      await finn.page.goto(link);
+      real.who = "Finn";
+      await finn.page.getByRole("button", { name: "Continue with Google" }).click();
+      await finn.page.locator("#main [data-id]").first().waitFor();
+      await finn.context.close();
       await context.close();
     });
 
@@ -91,7 +152,9 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
-    test("whom the owner removes is told within a second", async () => {
+    test("the owner meets who is who at the first sign-in, and whom they remove is told within a second", async () => {
+      // One label is one computer's alone, and two computers have the other.
+      for (const label of ["sam@example.com", "pat@example.com", "pat@example.com", "dana@example.com"]) await real.joins(label);
       const { context, page } = await invited("Max");
       const owner = await person();
       await owner.page.goto(await real.own());
@@ -100,11 +163,20 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: "Yes, it is mine" }).click();
       await owner.page.getByRole("button", { name: "Continue with Google" }).click();
       await owner.page.locator("#main [data-id]").first().waitFor();
-      await owner.page.goto(`${real.address}/app/${real.team}/people`);
+      await owner.page.getByText("2 questions about who is who wait for you").waitFor();
+      await owner.page.getByRole("button", { name: "Answer them" }).click();
+      await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
+      await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
+      await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
+      const { people: all } = (await real.member("people", {})) as { people: { name: string; installations: unknown[] }[] };
+      assert.deepEqual(all.filter(({ name }) => /dana|pat@/.test(name)).map(({ name, installations }) => `${name} ${installations.length}`).sort(), [
+        "dana@example.com 2", "pat@example.com 1", "pat@example.com 1",
+      ]);
       await owner.page.getByText("max@example.com").waitFor();
       // Who is not the owner is told who there is, and no address.
       await page.goto(`${real.address}/app/${real.team}/people`);
       await page.locator("#main").getByText("dana@example.com").first().waitFor();
+      assert.equal(await page.getByText("who is who").count(), 0);
       assert.equal(await page.getByText("lou@example.com").count(), 0, "addresses are the owner's to see");
       const gone = page.getByRole("heading", { name: "You are signed out here" }).waitFor().then(() => Date.now());
       const people = (await owner.page.evaluate(async (team_ref) => {

@@ -6,12 +6,13 @@
 //! together (ADR 0055): the cases beside the Go package, and in `make server-test` 1,500 random ones.
 //!
 //! - [`Board`] is what a team's change files add up to.
-//! - [`write::Author`] makes the change file of an act.
+//! - [`write::Author`] makes the change file of an act, and [`act`] judges those of a person in the board's app.
 //! - [`view`] is what the board's app reads of a board.
 //! - [`change`] reads one file, and [`text`] has the rules every string of it goes through.
 //!
 //! The crate does no I/O and reads no clock: the caller hands it the files, the time and the randomness.
 
+pub mod act;
 pub mod board;
 pub mod change;
 pub mod item;

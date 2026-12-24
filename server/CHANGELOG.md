@@ -50,10 +50,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   browsers trust.
 - **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
   the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
-  under a second. So far it reads: a work item is still changed with `brigade work-item` or by a session. The app is
+  under a second. The app is
   part of the server's binary and loads nothing from anywhere else. A board that somebody has open takes memory, about
   five times the size of its changes, until an hour after the last request
   ([Memory and ports](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/run-the-server.md#memory-and-ports)).
+- **A person changes the board in the browser** (work item 588, ADR 0066): everything that `brigade work-item` and `brigade
+  roadmap` change, with their rules. A change is one more file of the board, signed with the person's name, and is on every
+  member's machine as any other; plugin 0.65.0 reads it. What is sent twice is done once, also over a restart of the server.
+  Of two people who write one title or one description, the second sees both texts and chooses. One account may write 64 MiB
+  in an hour. The team's owner is told in the app what waits for their word, and says there who is who and that everyone has
+  arrived. A board whose lists nobody ever changed shows its three lists.
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

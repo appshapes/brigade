@@ -213,6 +213,27 @@ impl Document {
         }))
     }
 
+    /// A required member of any shape, which `must_be` says in words.
+    ///
+    /// # Errors
+    /// `invalid_input` naming the member when it is absent or not of that shape; `malformed_json` when a string in it
+    /// is no text.
+    pub fn required_shape<T: serde::de::DeserializeOwned>(
+        &self,
+        name: &str,
+        must_be: &str,
+    ) -> Result<T, Error> {
+        let text = self.raw(name).ok_or_else(|| Error::required(&self.field(name)))?;
+        serde_json::from_str(text).map_err(|error| {
+            if error.is_data() {
+                Error::wrong_type(&self.field(name), must_be)
+            } else {
+                // Half of a character: the body was read as JSON, and its strings only now as text.
+                Error::malformed_json()
+            }
+        })
+    }
+
     /// A required list with at least one element, of a BAP/1 shape.
     ///
     /// # Errors

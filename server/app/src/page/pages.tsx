@@ -211,6 +211,46 @@ export function PeoplePage(): ReactNode {
     <div className="page">
       <header><h1>People</h1></header>
       {error && <p role="alert" className="warn">{error}</p>}
+      {lines.length > 0 && (
+        <section>
+          <h2>These wait for your word</h2>
+          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer.</p>
+          <ul className="settings">
+            {lines.map((line) => (
+              <li key={line.line}>
+                <span>{askedOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span className="space" />
+                {line.principal_ref && (
+                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
+                    No, somebody new<span className="said"> is {line.human_label}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
+                    else void run(ask("confirm-list", { team_ref: team, lines: [line.line] }), setPeople);
+                  }}
+                >
+                  Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {alone.length > 1 && (
+            <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) }), setPeople)}>
+              Yes to the {alone.length} that can mean nobody else
+            </button>
+          )}
+        </section>
+      )}
+      {people?.move_done === false && (
+        <section>
+          <h2>The team is moving here</h2>
+          <p>Until you say that everyone has arrived, a new member's label says nothing about who they are.</p>
+          <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, move_done: true }), setPeople)}>Everyone has arrived</button>
+        </section>
+      )}
       <section>
         <h2>Invite somebody</h2>
         <p className="quiet">You get a link that lets one person in, once. They sign in with a Google or Microsoft account, and need no Brigade.</p>
@@ -249,46 +289,6 @@ export function PeoplePage(): ReactNode {
           </>
         )}
       </section>
-      {lines.length > 0 && (
-        <section>
-          <h2>These wait for your word</h2>
-          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer.</p>
-          <ul className="settings">
-            {lines.map((line) => (
-              <li key={line.line}>
-                <span>{askedOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
-                <span className="space" />
-                {line.principal_ref && (
-                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
-                    No, somebody new<span className="said"> is {line.human_label}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
-                    else void run(ask("confirm-list", { team_ref: team, lines: [line.line] }), setPeople);
-                  }}
-                >
-                  Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {alone.length > 1 && (
-            <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, all: true }), setPeople)}>
-              Yes to the {alone.length} that can mean nobody else
-            </button>
-          )}
-        </section>
-      )}
-      {people?.move_done === false && (
-        <section>
-          <h2>The team is moving here</h2>
-          <p>Until you say that everyone has arrived, a new member's label says nothing about who they are.</p>
-          <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, move_done: true }), setPeople)}>Everyone has arrived</button>
-        </section>
-      )}
       <section>
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}

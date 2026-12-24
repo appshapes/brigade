@@ -32,8 +32,21 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
 - **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command.
 
-So far it reads. Somebody can be invited and taken out there, and a work item is changed with `brigade work-item` or by a session:
-the app says so when you try.
+## What you can do there
+
+Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, assign, tag, comment, close and reopen a
+work item, order the roadmap, and name, order and hide the lists. Drag a card to another list, or press the key that `?` shows.
+
+- **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
+  reads any other.
+- **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment.
+- **When somebody changed a title or a description while you wrote**, nothing is lost: you see both texts, and choose or put
+  them together.
+- **When the board does not take a change**, it goes back to how it was, and the page says why. What you wrote is still
+  there to copy.
+- **With no connection** the page says so and sends what you did once it is back, for an hour. Leave the tab open until then.
+- **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
+  waits for the owner, every page of the app says so.
 
 ## When it does not let you in
 

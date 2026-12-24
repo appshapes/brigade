@@ -22,6 +22,7 @@ use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
+use brigade_core::people::Confirmation;
 use brigade_core::{Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -63,6 +64,9 @@ const APP_HEADER: &str = "brigade-app";
 /// The longest body of a request of the app's, in bytes.
 const MAX_BODY_BYTES: usize = 64 << 10;
 
+/// The longest body of an act, which has a text and the one it was written over, in bytes.
+const MAX_ACT_BYTES: usize = 1 << 20;
+
 /// How many sign-ins are at a provider for the server at once.
 const PLACES: usize = 32;
 
@@ -99,10 +103,19 @@ fn may_be_repeated(name: &str) -> bool {
     matches!(name, "providers" | "me" | "people") || of_a_board(name)
 }
 
-/// The requests about what a board says. Nothing secret is in their answers, so these are compressed, and no other
+/// The requests about what a board says, and the one that changes it: an act that is sent again is done once. Nothing secret is in their answers, so these are compressed, and no other
 /// one: an answer with a link in it that is compressed tells of the link by its length.
 fn of_a_board(name: &str) -> bool {
-    matches!(name, "board" | "item" | "changes" | "search")
+    matches!(name, "board" | "item" | "changes" | "search" | "act")
+}
+
+/// Whether a text has a UUID's form.
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
 }
 
 /// Whether a browser takes gzip.
@@ -485,24 +498,10 @@ impl App {
                 | "remove"
                 | "sign-out"
                 | "people"
+                | "join-persons"
+                | "part-installation"
+                | "confirm-list"
         ) || of_a_board(name);
-        // The app has these, and this server does not take them yet (work item 588).
-        match name {
-            "act" => {
-                return refused(Error::conflict(
-                    "The app shows the board and does not change a work item yet. Change it with `brigade work-item`, or ask \
-                     a session to.",
-                    "not_yet",
-                ));
-            }
-            "join-persons" | "part-installation" | "confirm-list" => {
-                return refused(Error::conflict(
-                    "The app does not do this yet. Do it with `brigade board`, or ask a session to.",
-                    "not_yet",
-                ));
-            }
-            _ => {}
-        }
         if !known {
             return refused(Error::no_such_endpoint());
         }
@@ -523,7 +522,12 @@ impl App {
         if headers.get(APP_HEADER).is_none_or(|value| value != "1") {
             return refused(Error::refused_value("the header Brigade-App", "1"));
         }
-        let asked = match body_of(request, MAX_BODY_BYTES).await {
+        let most = if name == "act" {
+            MAX_ACT_BYTES
+        } else {
+            MAX_BODY_BYTES
+        };
+        let asked = match body_of(request, most).await {
             Ok(body) => Document::parse(&body).map(Asked),
             Err(error) => Err(error),
         };
@@ -561,6 +565,14 @@ impl App {
         headers: &HeaderMap,
     ) -> Result<String, Error> {
         let (team_ref, browser) = (asked.must("team_ref")?, browser(headers));
+        if name == "act" {
+            let act_id = asked.must("act_id")?.to_ascii_lowercase();
+            if !is_uuid(&act_id) {
+                return Err(Error::refused_value("act_id", "a UUID"));
+            }
+            let act = asked.0.required_shape("act", "an act of the app")?;
+            return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
+        }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
             "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
@@ -614,6 +626,13 @@ impl App {
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),
             "remove" => Act::Remove(asked.must("team_ref")?, asked.must("person_id")?),
             "people" => Act::People(asked.must("team_ref")?),
+            "confirm-list" => Act::Confirm(asked.must("team_ref")?, Confirmation::read(&asked.0)?),
+            "join-persons" => Act::Join(
+                asked.must("team_ref")?,
+                asked.must("into")?,
+                asked.must("person_id")?,
+            ),
+            "part-installation" => Act::Part(asked.must("team_ref")?, asked.must("principal_ref")?),
             "sign-out" => Act::SignOut {
                 everywhere: asked.says("everywhere")?,
             },

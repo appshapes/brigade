@@ -439,7 +439,7 @@ pub enum Event {
     PeopleSettled {
         /// The team.
         team_ref: String,
-        /// The owner.
+        /// The owner's installation; empty when they said it in the app.
         principal_ref: String,
         /// Whether the owner said that everyone has moved in.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -509,7 +509,8 @@ pub enum Event {
     BoardChanged {
         /// The team.
         team_ref: String,
-        /// The principal that pushed them, which need not be who a change says made it. For the file of a person,
+        /// The principal that pushed them, which need not be who a change says made it; nobody for an act of the app.
+        /// For the file of a person,
         /// which the server writes, the owner whose word it is, or nobody.
         principal_ref: String,
         /// The changes.

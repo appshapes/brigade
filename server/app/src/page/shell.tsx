@@ -62,6 +62,7 @@ function Frame({ over, setOver }: { over: Open | undefined; setOver: (over: Open
       </nav>
       <main id="main" tabIndex={-1}>
         <State />
+        <Asked />
         <Outlet />
       </main>
       <Told />
@@ -109,6 +110,44 @@ function State() {
   if (state === "live" && !late) return null;
   const waits = unsent === 0 ? "" : unsent === 1 ? " One change of yours waits to be sent." : ` ${unsent} changes of yours wait to be sent.`;
   return <p className="state-bar" role="status">{state === "lost" ? "The server does not answer. This is what it said last, and it is asked again." : ""}{waits}</p>;
+}
+
+/** What only the team's owner can say, put before them wherever they are, until they have said it. */
+function Asked() {
+  const { me } = useTeam();
+  const { people } = useShown();
+  const { team, page } = useWhere();
+  const navigate = useNavigate();
+  const [asks, setAsks] = useState(0);
+  const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  useEffect(() => {
+    if (!own || page === "people") return;
+    let left = false;
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      ask("people", { team_ref: team }).then(
+        ({ waiting = [], move_done }) => left || setAsks(waiting.length + (move_done === false ? 1 : 0)),
+        // The page of the people says what is wrong, when there is something.
+        () => undefined,
+      );
+    };
+    look();
+    // A computer that joins can wait for the owner and change nothing that the board shows.
+    const often = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      left = true;
+      clearInterval(often);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [own, team, page, people]);
+  if (!own || page === "people" || asks === 0) return null;
+  return (
+    <p className="state-bar" role="status">
+      {asks === 1 ? "One question about who is who waits" : `${asks} questions about who is who wait`} for you, the team's owner.{" "}
+      <button type="button" onClick={() => void navigate({ to: "/$team/people", params: { team } })}>{asks === 1 ? "Answer it" : "Answer them"}</button>
+    </p>
+  );
 }
 
 const RELOADED = "brigade-reloaded";

@@ -672,8 +672,20 @@ having confirmed the choices on 2026-12-24:
   cached, the median of 20 new browsers: 413 ms in Chromium, 521 ms in WebKit, 572 ms in Firefox. ADR 0063 has the rest.
 - **A fault of 591's was found and mended**: in WebKit a page that was left while it waited for all tabs kept its lock, and
   the next page never finished.
-- **Open:** Apple's Safari itself, and `act`, `join-persons`, `part-installation` and `confirm-list`, which are work item
-  588's: until then the app reads, invites, withdraws and removes.
+- **Open:** Apple's Safari itself.
+
+**As built** (work item 588, ADR 0066), the advisor session having ruled on 2026-12-24:
+
+- **An act is judged beside the engine and taken by it only if the board has not moved**, eight times at the most.
+- **An act that comes twice finds its own file on the board**, by a hash of the person, the team and `act_id`, so it is known
+  for good and not for a day. One that wrote nothing is judged anew.
+- **What an act writes and refuses is held to the real commands** by 83 cases, `testdata/acts.json`, whose answers `make
+  board-cases` writes.
+- **The owner meets the list of 4.5 as a line on every page** that says how many questions wait and leads to them, and not as a
+  page put before the board. The list is first on the page of the people while there is one, and one act confirms it but for the lines
+  that share a label.
+- **Two faults of 587's were found and mended**: a board whose lists nobody ever changed had none in the app, where it has the three
+  every board begins with; and in WebKit an answer that came between two listeners of one key press could take the letter away.
 
 **Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
 work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let

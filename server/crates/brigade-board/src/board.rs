@@ -144,7 +144,6 @@ impl Board {
     /// The board that files make: each its path below the board's folder, and its content.
     pub fn of<'a>(files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Self {
         let mut board = Self::default();
-        board.fold_lists();
         board.put(files);
         board
     }
@@ -293,6 +292,26 @@ impl Board {
     #[must_use]
     pub fn item(&self, id: &str) -> Option<&Item> {
         self.folded.get(id).filter(|_| self.within(id))
+    }
+
+    /// Whether the board has an entry of that id already, whatever is in it.
+    pub(crate) fn has_entry(&self, id: &str) -> bool {
+        self.item_files.contains_key(id)
+    }
+
+    /// Whether a directory has a change of that person's, made in no session, whose name ends in `ending`.
+    pub(crate) fn has_change(&self, directory: &str, ending: &str, person: &str) -> bool {
+        let entries = match directory.split_once('/') {
+            Some(("items", id)) => self.item_files.get(id),
+            _ if directory == "lists" => Some(&self.lists_files),
+            _ if directory == "roadmap" => Some(&self.roadmap_files),
+            _ => None,
+        };
+        let mut changes = entries.into_iter().flat_map(|of| of.entries.values().flatten());
+        changes.any(|change| {
+            let name = change.name.strip_suffix(".json").unwrap_or(&change.name);
+            name.ends_with(ending) && change.by_id == person && change.session.is_empty()
+        })
     }
 
     /// Whether there is more on the board than a reader takes: one more work item can then put another one out.
