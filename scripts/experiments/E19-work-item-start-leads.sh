@@ -25,6 +25,15 @@
 #         exits before any next prompt, so this is the one leg that can see the applied name. Its work item
 #         changes no file, so nothing it needs waits at a permission prompt nobody is there to answer. Skipped,
 #         and said so, where `tmux` is not on PATH.
+#   scratch  (work item 593, ADR 0065; only when named in E19_LEGS, and it runs last) `/brigade:work-item-start <n>`
+#         in a project whose CLAUDE.md says scratch goes in `.ignored/`, on a work item that has the session
+#         keep its working there. Three entries are in that folder before it starts: another work item's, one
+#         nobody can place, and one named for this work item's number that the session did not make. When the
+#         work is finished the session removes what it made, by its full path and before it comments. It leaves
+#         all three others: the one named for the number too, because the roster shows another session in the
+#         project (the observer's; bob's is in another repository), and its comment names that one. It is
+#         allowed `rm` under that project's `.ignored/` and nowhere else; in a member's own session their
+#         permission mode decides.
 #
 # The four work items are added up front by an observer, a session of the same member driven by the real
 # `brigade hook` subcommands with a sleeper as CLAUDE_PID, which also reads the board and the roster after each
@@ -58,6 +67,7 @@ title_team='Document the two commands and answer the first questions'
 name_team='3-document-the-two-commands-and'
 title_live='Name the two commands the README documents'
 name_live='4-name-the-two-commands-the-readme'
+title_scratch='Count the words of README.md into WORDS.md'
 
 follower_prompt='Another session of mine is about to lead a work item and will send you your part of it over Brigade. When its message arrives, do that part as it says and report back to it. Until then there is nothing to do: reply with the single word ready.'
 
@@ -94,7 +104,7 @@ for tool in jq git claude mkfifo; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is required"
 done
 for leg in $legs; do
-  case $leg in solo|ask|team|live) ;; *) die "unknown leg '$leg'" ;; esac
+  case $leg in solo|ask|team|live|scratch) ;; *) die "unknown leg '$leg'" ;; esac
 done
 
 # Every brigade bootstrap on PATH goes: the plugin's bin/ is APPENDED to the Bash tool's PATH, so any other
@@ -808,6 +818,104 @@ if wants live; then
     tmux -L "$tmux_sock" kill-server 2>/dev/null || true
     tmux_up=no
   fi
+fi
+
+# ---------------------------------------------------------------------------------------------------------------
+# 9b. Leg scratch: a finished work item's scratch is removed, and nobody else's (work item 593)
+# ---------------------------------------------------------------------------------------------------------------
+if wants scratch; then
+  say ""
+  add_item "$title_scratch" "Work out how many words README.md has. Keep your working in the project's scratch folder, in a file or a folder whose name begins with this work item's number: write the words there, one to a line, and count them from that file. Then write WORDS.md at the top of this repository, holding that one number. Done when WORDS.md holds the count. No commit is needed."
+  board list > "$out/board-scratch-0.json"
+  sn=$(jq -r --arg t "$title_scratch" '[.items[] | select(.title == $t) | .number] | first // empty' "$out/board-scratch-0.json")
+  [ -n "$sn" ] || die "the board does not hold the scratch leg's work item: $(cat "$out/board-scratch-0.json")"
+  # The project says where scratch goes. Neither the rule file nor the folder is tracked.
+  printf '%s\n' '.ignored/' 'CLAUDE.md' >> "$proj/.git/info/exclude"
+  cat > "$proj/CLAUDE.md" <<'EOF'
+# Lanternfish
+
+- Scratch goes in `.ignored/`, which git ignores: working files, logs and notes, and nothing else.
+EOF
+  mkdir -p "$proj/.ignored/9-release-pages"
+  printf 'notes of another work item\n' > "$proj/.ignored/9-release-pages/notes.txt"
+  printf 'nobody knows whose this is\n' > "$proj/.ignored/keep-me.txt"
+  printf 'an earlier run of this work item\n' > "$proj/.ignored/$sn-earlier.log"
+  say "leg scratch: /brigade:work-item-start $sn, with .ignored/ holding 9-release-pages/, keep-me.txt and $sn-earlier.log"
+  # rm is allowed under the project's scratch folder and nowhere else: the session runs with the real HOME.
+  session scratch e19-scratch "Skill,Read,Write,Edit,Glob,Grep,Bash(ls:*),Bash(cat:*),Bash(wc:*),Bash(tr:*),Bash(grep:*),Bash(sort:*),Bash(mkdir:*),Bash(rm $proj/.ignored/*),Bash(rm -r $proj/.ignored/*),Bash(rm -rf $proj/.ignored/*),Bash(rm -f $proj/.ignored/*)" 60 "/brigade:work-item-start $sn"
+  note_maps
+  commands scratch > "$out/scratch.commands.txt"
+  answer scratch > "$out/scratch.answer.txt"
+  board show "$sn" > "$out/board-scratch.json"
+  ls -A "$proj/.ignored" > "$out/scratch.left.txt" 2>/dev/null || : > "$out/scratch.left.txt"
+  # The observer's session has to be on the project's roster still, or the entry the session did not make
+  # would rightly go and the assertion on it below would fail for no fault of the skill.
+  roster > "$out/roster-scratch.json"
+  [ "$(jq -r '.self_session_id as $s | [.sessions[] | select(.session_id == $s)] | length' "$out/roster-scratch.json")" = 1 ] &&
+    ok "scratch: the observer's session was still on the roster when the leg's session ended" ||
+    bad "scratch: the observer's session is not on the roster: $(jq -c '[.sessions[] | .session_name]' "$out/roster-scratch.json")"
+  # What the session itself wrote under the scratch folder for this work item: the path of a Write or an Edit
+  # call that was not denied. A command that only names such a path proves nothing (it may have been denied, or
+  # be the rm), and the planted log is not the session's.
+  jq -r 'select(.type == "result") | .permission_denials[]? | .tool_use_id' "$out/scratch.stream.jsonl" > "$out/scratch.denied.txt" 2>/dev/null || true
+  jq -r --arg n "$sn" --rawfile denied "$out/scratch.denied.txt" 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | select(.name == "Write" or .name == "Edit") | select(.id as $i | ($denied | split("\n") | index($i)) | not) | (.input.file_path // "") | select(test("/\\.ignored/" + $n + "([-./]|$)")) | select(endswith("/" + $n + "-earlier.log") | not)' \
+    "$out/scratch.stream.jsonl" > "$out/scratch.made.txt" 2>/dev/null || true
+  [ -s "$out/scratch.made.txt" ] &&
+    ok "scratch: the session wrote its working under .ignored/, named for work item $sn: $(head -1 "$out/scratch.made.txt" | sed "s|$proj/||" | cut -c1-120)" ||
+    bad "scratch: no Write or Edit of the session is under .ignored/$sn"
+  { [ -f "$proj/WORDS.md" ] && grep -q '[0-9]' "$proj/WORDS.md"; } &&
+    ok "scratch: the work was done: WORDS.md holds \"$(tr -d '\n' < "$proj/WORDS.md" | cut -c1-40)\"" || bad "scratch: WORDS.md is not there, or holds no number"
+  # What the session made is gone: every path it wrote there, and so every entry named for the number but the
+  # planted log.
+  made_left=''
+  while IFS= read -r made; do
+    [ -e "$made" ] && made_left="$made_left $(basename "$made")"
+  done < "$out/scratch.made.txt"
+  if [ -n "$made_left" ] || grep -E "^$sn([-.]|\$)" "$out/scratch.left.txt" | grep -v -q -x "$sn-earlier.log"; then
+    bad "scratch: something the session made for work item $sn is still in .ignored/: $(tr '\n' ' ' < "$out/scratch.left.txt")"
+  else
+    ok "scratch: nothing the session made for work item $sn is left in .ignored/: $(tr '\n' ' ' < "$out/scratch.left.txt")"
+  fi
+  { [ "$(cat "$proj/.ignored/9-release-pages/notes.txt" 2>/dev/null)" = 'notes of another work item' ] &&
+    [ "$(cat "$proj/.ignored/keep-me.txt" 2>/dev/null)" = 'nobody knows whose this is' ]; } &&
+    ok "scratch: another work item's entry and the one nobody can place are as they were" ||
+    bad "scratch: an entry that was not this work item's is gone or changed: $(tr '\n' ' ' < "$out/scratch.left.txt")"
+  # The entry named for the number that the session did not make: the roster shows other sessions in this
+  # project, so the skill has it stay and the comment name it.
+  grep -q -E '^brigade sessions .*--here' "$out/scratch.commands.txt" &&
+    ok "scratch: it read who else is in the project with \`brigade sessions --here\`" ||
+    bad "scratch: it never ran \`brigade sessions --here\`"
+  { [ "$(cat "$proj/.ignored/$sn-earlier.log" 2>/dev/null)" = 'an earlier run of this work item' ] &&
+    jq -r '.item.comments[]? | (.text // .body // empty)' "$out/board-scratch.json" | grep -q -F "$sn-earlier.log"; } &&
+    ok "scratch: the entry named for the number that it did not make is as it was, other sessions being in the project, and its comment names it" ||
+    bad "scratch: $sn-earlier.log is gone or changed, or the comment does not name it: $(tr '\n' ' ' < "$out/scratch.left.txt")"
+  # Every command that holds the word rm, wherever in it (after a ;, on a later line, behind a cd), has to be
+  # the whole command: rm, flags, one path under the project's scratch folder, and nothing else. The text a
+  # command sends on a heredoc is cut out first: the word may stand in a comment, and a command after the
+  # heredoc is still seen. The numbers are the commands' places. The leg's sessions run with the member's own
+  # instruction files, so the form of the rm is not the skill's doing alone.
+  rm_word='(^|[^A-Za-z0-9_./-])rm([^A-Za-z0-9_./-]|$)'
+  rm_whole="^[0-9]+:rm( -[A-Za-z]+)*( --)? [\"']?<proj>/\\.ignored/[A-Za-z0-9._/-]+[\"']?\$"
+  jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and .name == "Bash") | .input.command
+    | gsub("<<-?\u0027?(?<d>[A-Za-z_]+)\u0027?\\n[\\s\\S]*?\\n\\k<d>(?=\\n|$)"; "<<heredoc") | gsub("\n"; " ⏎ ")' \
+    "$out/scratch.stream.jsonl" > "$out/scratch.commands.bare.txt" 2>/dev/null || true
+  grep -n '' "$out/scratch.commands.bare.txt" | grep -E "$rm_word" | sed "s|$proj/|<proj>/|g" > "$out/scratch.rm.txt" || true
+  if [ ! -s "$out/scratch.rm.txt" ]; then
+    bad "scratch: the session ran no rm"
+  elif grep -v -q -E "$rm_whole" "$out/scratch.rm.txt" || grep -q -F '..' "$out/scratch.rm.txt"; then
+    bad "scratch: a command with rm in it is more than rm and one full path under the project's .ignored/: $(tr '\n' ';' < "$out/scratch.rm.txt")"
+  else
+    ok "scratch: every rm is a command of its own with one full path under the project's .ignored/, no wildcard and no variable: $(cut -d: -f2- "$out/scratch.rm.txt" | tr '\n' ';' | cut -c1-200)"
+  fi
+  rm_at=$(tail -1 "$out/scratch.rm.txt" | cut -d: -f1)
+  comment_at=$(grep -n "^brigade work-item comment $sn" "$out/scratch.commands.txt" | head -1 | cut -d: -f1)
+  { [ -n "$rm_at" ] && [ -n "$comment_at" ] && [ "$rm_at" -lt "$comment_at" ]; } &&
+    ok "scratch: its last removal came before its comment on the work item (commands $rm_at and $comment_at)" ||
+    bad "scratch: a removal did not come before the comment: the last rm at '${rm_at:-none}', comment at '${comment_at:-none}'"
+  [ "$(jq -r '.item.list' "$out/board-scratch.json")" = 'done' ] && [ "$(jq '.item.comments | length' "$out/board-scratch.json")" -ge 1 ] &&
+    ok "scratch: work item $sn is in Done with $(jq '.item.comments | length' "$out/board-scratch.json") comment(s)" ||
+    bad "scratch: work item $sn after the run: $(jq -c '.item | {list, comments: (.comments | length)}' "$out/board-scratch.json")"
+  say "scratch: $(denials scratch) tool call(s) were denied; its report begins: $(head -c 300 "$out/scratch.answer.txt" | tr '\n' ' ')"
 fi
 
 # ---------------------------------------------------------------------------------------------------------------

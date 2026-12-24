@@ -11,10 +11,15 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** nothing to do. On a team on a Brigade server that keeps boards (server 0.11.0 or later), a session
-  that was running before the update exchanges the board with the server only from the next session on; until then its
-  board travels as it did, and its changes carry its member's label alone. See "The board of a team on a Brigade server
-  comes through the server" and "A person of a team has an id" below.
+- **Team Member:** if you keep something lasting in your project's scratch folder under a work item's number, move it
+  out before a session next finishes that work item. A session that works a work item through with `work-item-start` now
+  removes, when the work is finished, the scratch files it made for it, and with them, when no other session is in the
+  project, any entry in the folder your project's rules name for scratch whose name is the work item's number (`41`,
+  `41-notes.md`, `41.log`) and which git does not track; it keeps them when you say so. See "A finished work item's
+  scratch is removed" below. Nothing else: on a team on a Brigade server that keeps boards (server 0.11.0 or later), a
+  session that was running before the update exchanges the board with the server only from the next session on; until
+  then its board travels as it did, and its changes carry its member's label alone. See "The board of a team on a
+  Brigade server comes through the server" and "A person of a team has an id" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
@@ -92,6 +97,24 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **`brigade work-item` can refuse with `unavailable`, `board_arriving`**: this machine has nothing of the board yet, and
   it is still on its way from the team's server, or the server could not be reached. Nothing was read or changed, and
   the command is run again.
+
+### Changed
+
+- **A finished work item's scratch is removed** (work item 593, ADR 0065), in every package's `work-item-start` skill.
+  Before its landing comment, a session that finished a work item removes the scratch it made for it: notes, logs,
+  screenshots and test output that are no part of what the work item asked for, and a copy of the repository made for
+  the work, with what was built inside that copy. Your project's own build folders are not scratch and stay. An entry it
+  did not make goes only when it is in the folder your project's rules name for scratch, inside the working tree, git
+  does not track it, its name is the work item's number (`41`, `41-qa`, `41.log`), the number has not been two work
+  items', and `brigade sessions --here` shows no other session in the project; otherwise it stays, and the comment names
+  it. Each entry goes by its full path; a git worktree goes through `git worktree remove`, and a worktree or a clone
+  with uncommitted or unpushed work stays. First the session moves out what has to outlast the work item (a check
+  becomes a test or a script and is committed, a document goes with the project's plans) and corrects a note that points
+  into what it removes. While it works, it keeps the work item's working files in that folder under a name that begins
+  with the number. It skips the step when you say to keep the files or the project's rules say so, and leaves the
+  scratch while something of the work is still open; its comment says what was kept. A session that leads others tells
+  each at the start that its working files go at the end, and at the end to remove its own; it deletes nothing of a
+  follower that still runs.
 
 ### Fixed
 

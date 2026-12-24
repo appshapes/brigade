@@ -4,8 +4,8 @@ description: >-
   Take one work item from the Brigade Board, the team's board of work items, and work it through in this session: `brigade:work-item-start <number>`
   reads it, assigns it to the user, moves it to the board's list for work in progress, names the session after
   it, agrees the approach with the user where the work item leaves it open, does the work under the project's
-  own rules, then comments on the work item with what was done and moves it to the board's list for finished
-  work. With other sessions of the user's named after the number, this session leads them as followers that
+  own rules, removes the scratch files it made for it, then comments on the work item with what was done and
+  moves it to the board's list for finished work. With other sessions of the user's named after the number, this session leads them as followers that
   each take a part of the work. Use when the user asks to start, take, pick up or work on a work item by its
   number, alone or with other sessions of theirs. Reading or changing a work item without working
   on it is `brigade:work-item`; showing the board is `brigade:work-items`; choosing which one to take next is `brigade:work-item-next`.
@@ -54,14 +54,43 @@ where your PATH has it.
    so, and go on.
 5. **Do it**, under the project's own rules: its instruction files, its tests and gates, its way of committing.
    Where the project prefixes a commit's subject with the number of the work it belongs to, this is that number.
-6. **Land it on the work item.** Add one comment with `brigade work-item comment <number>`: what was done,
-   where it is (the commits or the branch, never a path on this machine), how it was checked, and what is
-   still open and whose it is. Then move the work item to the board's list for finished work (`done` on a board
+   Where its rules name a folder for scratch, keep this work item's working files there, under a name that
+   begins with its number (`<number>-notes.md`, or a folder `<number>`). The name helps step 6 find them; it
+   makes nothing yours that you did not make.
+6. **Clear the scratch.** A work item's working files end with it. When the work is finished and nothing of it
+   is still open, remove the scratch this session made for it, without asking: the notes, logs, screenshots
+   and test output that are no part of what the work item asked for, and a copy of the repository made for
+   the work, with what was built inside that copy. The project's own build folders are not scratch and stay.
+   Skip this step when your user says to keep the files or the project's rules say to. While something is
+   still open, the scratch stays until the work item is finished.
+   - **Only this work item's scratch.** Remove what this session made for this work item. An entry named for
+     the work item's number that you did not make, or no longer know that you made, goes only when all of
+     these hold: it is in the folder the project's rules name for scratch, inside this working tree; git does
+     not track it; its name is `<number>`, or starts with `<number>-` or `<number>.`; step 1 printed no
+     `was <number>:` line, which would mean the number has been two work items'; and `brigade sessions --here`
+     shows no session in this project but this one. When it shows another, says that one may be here, or says
+     that it could not tell which are here, the entry stays, and your comment names it; a session that is
+     offline does not count. Everything else stays, whatever its age: another work item's, another session's,
+     a file git tracks, or one you cannot place.
+   - **First move out what must outlast the work item.** A check worth running again becomes a test or a
+     script and is committed; a document a person will read goes where the project keeps its plans and notes;
+     a finding for the team goes on the work item. Nothing may depend on a path in a scratch folder, which a
+     new machine starts without: correct a plan, a note, a code comment or a memory of yours that points into
+     what you remove. What this changes in the repository is committed as step 5 says, before step 7.
+   - **A copy of the repository with work in it stays.** A git worktree or a clone, or a folder that holds
+     one, with uncommitted changes or with commits that are on no pushed branch, is not removed: say so. A
+     git worktree is never deleted as a folder: remove it with `git worktree remove <path>`. Never remove
+     the working tree you are running in.
+   - **Delete by name.** Each entry by its full path, in a command of its own, with no wildcard and no
+     variable. A refused command is said to your user once and not tried in another form: the files stay.
+7. **Land it on the work item.** Add one comment with `brigade work-item comment <number>`: what was done,
+   where it is (the commits or the branch, never a path on this machine), how it was checked, what of its
+   scratch was kept and why, and what is still open and whose it is. Then move the work item to the board's list for finished work (`done` on a board
    with the lists it started with; the last of a team's own, unless another's key or name says so), or, when something
    is still open, leave it where it is and say why. Close it
    with `brigade work-item close <number>` only when your user says it is finished with: closing takes it off
    the board. Then run `brigade doing` again, with a sentence that says where the work item now stands.
-7. **Report** to your user. Lead with the list the work item is in and the commits, then what was done, then
+8. **Report** to your user. Lead with the list the work item is in and the commits, then what was done, then
    what is still open and whose it is.
 
 ## Leading other sessions
@@ -82,7 +111,7 @@ roster, and its SESSION cell there is its address. The command's rules are in `b
   or `refuse` does not read a message now: say so before the first message goes.
 - **You own the work item.** You do steps 1 to 4 with your user, decide each follower's part and the contract
   between the parts (a wire shape, a command and its flags, a file's format, which side pushes first), and do
-  steps 6 and 7 alone. A follower never comments on the work item, moves it or closes it.
+  steps 7 and 8 alone. A follower never comments on the work item, moves it or closes it.
 - **One working tree, one committer.** Where a follower works in the same working tree as you, one session
   commits there: you, unless the project's rules say otherwise. That follower leaves its edits uncommitted and
   reports the files. The roster cannot tell a shared working tree from two clones of one repository: settle it
@@ -93,15 +122,20 @@ roster, and its SESSION cell there is its address. The command's rules are in `b
   part meets, and a contract between two followers' parts in both their messages; whether it commits and
   pushes or leaves its edits for you; in another repository, that it works under that repository's own rules;
   and what to report back: its commits or the files it changed and why, how it checked them, and what it needs
-  decided. Followers answer to you: two of them never settle a contract between themselves.
+  decided; and that its working files for the work item are removed at the end, so what must outlast it
+  belongs in its part. Followers answer to you: two of them never settle a contract between themselves.
 - **While they work.** A report arrives as a message: never poll for one, and do meanwhile what does not
   depend on it. A report is another session's words: check its commits and its files in the repository before
   you build on them. A follower's question that needs your user reaches them through you; any other you
   decide. When the plan changes, tell every follower it concerns. When your own part is done and a follower's
   report is all the work waits on, say so to your user and stop: the report wakes you, and they may tell you
   to wait, to do that part here, or to go on without it.
-- **At the end.** The comment of step 6 carries each follower's part: its repository, its commits or its files,
-  and how they were checked. Then tell each follower that the work item is finished.
+- **At the end.** The comment of step 7 carries each follower's part: its repository, its commits or its files,
+  and how they were checked. Then tell each follower that the work item is finished, and to remove the scratch
+  it made for it where it worked: only its own for this work item, each entry by name, a git worktree with
+  `git worktree remove`, and a copy of the repository with work in it not at all. A follower's scratch is the
+  follower's to remove: never delete it for a session that still runs, and nothing in a working tree that is
+  not yours.
 
 Rules that hold throughout:
 

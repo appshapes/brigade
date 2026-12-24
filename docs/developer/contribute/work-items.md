@@ -43,14 +43,15 @@ Done on its own, asking you only where the work item leaves a real choice. Its s
 the session named after it, the scope and approach agreed with you, the work built under the rule files and
 proven against each done criterion (a green build alone proves nothing), an agent review, the push to `master`
 with `ci.yml` watched to green (Brigade has no development environment, and a release is not part of it), the
-landing comment on the work item, and the work item moved to Done. Further arguments name other sessions of yours
+work item's scratch removed from `.ignored/`, the landing comment on the work item, and the work item moved to Done. Further arguments name other sessions of yours
 that this one leads over Brigade.
 
 ## When a work item is finished
 
 Its done criteria are met, the work is on `master` with `ci.yml` green (a research or decision work item: its
-answer is on it), and nothing on it is open. Then write the landing comment (where the work landed, what changed,
-how each done criterion was checked, what is still open and whose it is) and move the work item to Done, without
+answer is on it), and nothing on it is open. Then remove its scratch from `.ignored/`, moving out first what has
+to outlast it, write the landing comment (where the work landed, what changed, how each done criterion was checked,
+what of its scratch was kept, what is still open and whose it is) and move the work item to Done, without
 being asked. When something is still open, say what it is and leave the work item where it is; never report one
 as finished without having moved it. Done is not closed: `brigade work-item close <n>` takes a work item off the
 board's lists, and whoever cuts the release that carries the work does that, once it is published
@@ -60,7 +61,7 @@ closing is the owner's.
 ## A typical cycle
 
 ```
-1.  /brigade:work-item-start 265      read, take, agree the scope, build, prove, review, push, CI, comment, Done
+1.  /brigade:work-item-start 265      read, take, agree the scope, build, prove, review, push, CI, clear the scratch, comment, Done
 ```
 
 The same by hand:
@@ -69,8 +70,9 @@ The same by hand:
 1.  brigade work-item show 265        read it (or add one with brigade work-item add --tag brigade)
 2.  brigade work-item assign 265 --mine
 3.  brigade work-item move 265 doing
-4.  work, in conversation             plans in .context/plans/, scratch in .ignored/, make test
+4.  work, in conversation             plans in .context/plans/, scratch in .ignored/265/, make test
 5.  /commit 265                       commit and push to master, then watch ci.yml until it is green
-6.  brigade work-item comment 265     the landing comment, on stdin
-7.  brigade work-item move 265 done   when every criterion is met and nothing is open
+6.  rm -rf <checkout>/.ignored/265    its scratch, by its absolute path, once what has to last is moved out
+7.  brigade work-item comment 265     the landing comment, on stdin
+8.  brigade work-item move 265 done   when every criterion is met and nothing is open
 ```
