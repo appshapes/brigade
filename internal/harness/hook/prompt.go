@@ -434,7 +434,9 @@ func (r *run) heldNotice(f facts, m *sessionmap.ByPID) {
 // registration killed at 5 s) silenced every prompt for the next minute
 // with nothing on screen. A killed attempt now leaves no stamp and the next
 // prompt tries again; a RETURNED failure still stamps, so a backend that is
-// down is asked once a minute, not once a prompt.
+// down is asked once a minute, not once a prompt. One attempt leaves none: a
+// prompt that only said that the last follow came back without following
+// asked nothing (toldUnvouched), and the next prompt starts the next follow.
 func (r *run) retryConnect(ctx context.Context, f facts, in input) {
 	stamp := retryStampPath(f.stateDir, f.pid)
 	if data, err := adapterkit.ReadStrict(stamp); err == nil {
@@ -449,6 +451,9 @@ func (r *run) retryConnect(ctx context.Context, f facts, in input) {
 		// The session is attached now: what its conversation was told while
 		// it was not (that a follow was started for it, move.go) is over.
 		r.forgetTold(f)
+	}
+	if r.toldUnvouched {
+		return
 	}
 	if err := adapterkit.MkdirPrivate(filepath.Join(f.stateDir, "state")); err == nil {
 		if werr := adapterkit.WriteAtomic(stamp, []byte(r.deps.Now().Format(time.RFC3339Nano)+"\n")); werr != nil {

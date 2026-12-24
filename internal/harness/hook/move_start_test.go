@@ -527,9 +527,10 @@ func TestAStartWhoseNewAdapterCannotDescribeKeepsTheSession(t *testing.T) {
 // nothing, and its registration retry starts the follow as a child, which
 // may join the new backend before the session's next prompt. The retry
 // that starts it says so, once in a conversation and echoing nothing from
-// the file, before the drift line it has always said. A retry that starts
-// no child, because the member's option keeps the session from following,
-// says the drift line alone. When the child has followed, the next prompt
+// the file, and leaves out the drift line, which it said beside it until
+// work item 594: the retry after the child came back says that. A retry that
+// starts no child, because the member's option keeps the session from
+// following, says the drift line alone. When the child has followed, the next prompt
 // registers the session in the checkout the retry resolved.
 func TestTheRetryOfASessionAttachedToNothingSaysThatBrigadeIsAsking(t *testing.T) {
 	t.Parallel()
@@ -556,7 +557,7 @@ func TestTheRetryOfASessionAttachedToNothingSaysThatBrigadeIsAsking(t *testing.T
 		f, seam := unattached(t)
 		before, tf := f.checkoutPin(), f.movedFile()
 		got := f.prompted()
-		if !slices.Equal(got, []string{movedRetryLine, driftLine}) || len(f.spawner.followed()) != 1 {
+		if !slices.Equal(got, []string{movedRetryLine}) || len(f.spawner.followed()) != 1 {
 			t.Fatalf("the retry: lines %q, %d follows", got, len(f.spawner.followed()))
 		}
 		if strings.Contains(got[0], "brigade.example") || strings.Contains(got[0], "sha256:") || strings.Contains(got[0], teamName) {
@@ -566,20 +567,24 @@ func TestTheRetryOfASessionAttachedToNothingSaysThatBrigadeIsAsking(t *testing.T
 		if got := f.prompted(); len(got) != 0 {
 			t.Fatalf("a prompt within the minute: %q", got)
 		}
-		// A minute later it is, and starts a child again: the conversation
-		// has heard that Brigade is asking, and hears the drift line alone.
+		// A minute later it is: the child came back without following, so
+		// this one says the drift line and starts none.
 		f.now = f.now.Add(registerRetryInterval)
-		if got := f.prompted(); !slices.Equal(got, []string{driftLine}) || len(f.spawner.followed()) != 2 {
+		if got := f.prompted(); !slices.Equal(got, []string{driftLine}) || len(f.spawner.followed()) != 1 {
 			t.Fatalf("the retry a minute later: lines %q, %d follows", got, len(f.spawner.followed()))
 		}
 		// Another conversation of the process has heard nothing.
 		first := f.nativeID
 		f.nativeID = otherConversation
 		f.now = f.now.Add(registerRetryInterval)
-		if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine, driftLine}) {
+		if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine}) {
 			t.Fatalf("another conversation's retry: %q", got)
 		}
 		f.nativeID = first
+		f.now = f.now.Add(registerRetryInterval)
+		if got := f.prompted(); !slices.Equal(got, []string{driftLine}) || len(f.spawner.followed()) != 2 {
+			t.Fatalf("the retry after the second child: lines %q, %d follows", got, len(f.spawner.followed()))
+		}
 		// The administrator records the move: the next child follows, after
 		// the retry that started it has returned, and the prompt after it
 		// registers the session.
@@ -610,7 +615,7 @@ func TestTheRetryOfASessionAttachedToNothingSaysThatBrigadeIsAsking(t *testing.T
 	t.Run("the member joins before the record", func(t *testing.T) {
 		t.Parallel()
 		f, _ := unattached(t)
-		if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine, driftLine}) {
+		if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine}) {
 			t.Fatalf("the retry: %q", got)
 		}
 		if !exists(config.TeamMovedStamp(f.stateDir, f.pid)) {

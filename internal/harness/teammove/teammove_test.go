@@ -1681,3 +1681,32 @@ func TestFollowGivesTheNewBackendsAnswerABoundOfItsOwn(t *testing.T) {
 		t.Fatalf("the pin moved (%+v) or the machine joined: %v", pin, r.b.verbs())
 	}
 }
+
+// TestAtWorkSaysWhetherTheStoresLockIsHeld: it answers at once in both
+// cases and holds nothing afterwards, and a store that is not there is no
+// follow at work.
+func TestAtWorkSaysWhetherTheStoresLockIsHeld(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if teammove.AtWork(dir) {
+		t.Fatal("a follow is said to be at work in a store nobody uses")
+	}
+	lock, err := teammove.Lock(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !teammove.AtWork(dir) {
+		t.Fatal("a held lock is not told")
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if teammove.AtWork(dir) {
+			t.Fatal("the lock is free, or AtWork itself still holds it")
+		}
+	}
+	if teammove.AtWork(filepath.Join(dir, "none")) {
+		t.Fatal("a store that is not there is said to have a follow at work")
+	}
+}

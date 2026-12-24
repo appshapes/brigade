@@ -1257,6 +1257,11 @@ func (r *run) resolveTeam(ctx context.Context, f facts, opts config.Options, in 
 		// file in front of us is unconsented input until a human reviews
 		// the change in a terminal, or until the backend the member joined
 		// says the team went where the file says (followMove).
+		// A prompt that finds a follow at work says nothing here: the file may
+		// be vouched for before the next one (work item 594).
+		if r.followAtWork {
+			return nil, "", "", false
+		}
 		// Two answers of the follow have a line of their own: the two
 		// backends each record that the team moved to the other, and the one
 		// the team moved to did not answer. Where a line names a command it
@@ -1294,10 +1299,9 @@ func (r *run) resolveTeam(ctx context.Context, f facts, opts config.Options, in 
 // own: a session that does has one adapter for everything, and a follow
 // asks two. A session's start follows here, in its own run. The prompt
 // hook's registration retry, which runs the same resolution in a few
-// seconds, does not: it starts the follow as a child (startFollow, work
-// item 327, ADR 0008), says once that the backend the member joined is
-// being asked, reports the pin as it is, and a later prompt finds the pin
-// the child wrote. Every other outcome is silence here and the
+// seconds, does not: it starts the follow as a child (followAtPrompt, work
+// item 327, ADR 0008), and a later prompt finds the pin the child wrote.
+// Every other outcome is silence here and the
 // drift line in the caller, with the reason in the log and never in a
 // line: the file is unconsented input, and why it was not followed is the
 // member's to read in their own terminal.
@@ -1320,32 +1324,14 @@ func (r *run) followMove(ctx context.Context, f facts, in input, opts config.Opt
 			// starts.
 			return false
 		}
-		// The session is attached to nothing, and the child may join the
-		// new backend before its next prompt: it is told that the old one
-		// is being asked, once in a conversation, as a session that is
-		// attached is (moveSession).
-		if last := r.lastNotFollowed(f, opts, canon, tf); last == teammove.ReasonEachOther {
-			// The last follow of the checkout, this session's start or a
-			// child, found the two backends naming each other: the prompt
-			// says that in place of the drift line, as a start does.
-			r.notFollowed = last
-		} else if r.refusalUntold(f, opts, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef)) {
-			// A follow found that the backend the file names refuses this
-			// machine's membership and the join made under it, and the
-			// member has not been told: this prompt says so, once.
-			r.notFollowed = teammove.ReasonRejoinRefused
-		} else if last != "" {
-			// The last follow of the checkout, this session's start or a
-			// child, found the backend the team moved to silent, or
-			// refusing the membership this machine holds there: the prompt
-			// says the line a start says of it, not that the file does not
-			// match. The follow started below finds what is so now.
-			r.notFollowed = last
-		}
-		if r.startFollow(ctx, f, opts, canon) {
-			r.tell(f, in, toldAsked, movedRetryLine)
-		}
-		return false
+		return r.followAtPrompt(ctx, f, in, opts, tf, canon)
+	}
+	// What a child left for the prompts, that nothing vouched for the file, is
+	// taken away before this start asks again: nothing but the store's lock
+	// shows a start's follow to a prompt, and it asks its adapter who it is
+	// before it takes that (work item 594).
+	if mark, marked := readFollowedMark(config.MoveNotFollowedMark(f.stateDir, opts.ConfigDir, canon), teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef)); marked && mark.Reason == unvouched {
+		r.dropNotFollowedMark(f.stateDir, opts.ConfigDir, canon)
 	}
 	out, err := teammove.Follow(ctx, teammove.Inputs{
 		ConfigDir: opts.ConfigDir, Checkout: canon, File: tf, Pin: pin,
@@ -1356,7 +1342,7 @@ func (r *run) followMove(ctx context.Context, f facts, in input, opts config.Opt
 	// prompt has the same line to say, the two backends naming each other
 	// included, and taken back by any other outcome that learned something:
 	// a start that follows leaves nothing of what an earlier follow said.
-	r.markNotFollowed(f.stateDir, opts.ConfigDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out.Reason)
+	r.markNotFollowed(f.stateDir, opts.ConfigDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out, false)
 	if !out.Followed {
 		attrs := []any{slog.String("reason", out.Reason)}
 		if err != nil {
