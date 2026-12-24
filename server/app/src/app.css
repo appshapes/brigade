@@ -518,7 +518,10 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .lines .end { flex: none; margin-left: auto; padding-left: 8px; }
 .lines .more { padding: 6px 9px; }
 .change { display: grid; flex: 1; min-width: 0; }
-.changes a, .lines a:has(.change) { min-height: 48px; }
+.changes a, .lines a:has(.change), .lines .asked a, .lines .room { min-height: 48px; padding-block: 3px; }
+/* The end of a list whose room is held while it is filled, as high with words as with a button. */
+.lines .last { display: flex; align-items: center; min-height: var(--control); }
+.lines .last.quiet, .lines .last .more { padding: 0 9px; }
 .fresh-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
 .goals a { flex-wrap: wrap; gap: 4px 9px; padding-block: 8px; }
 .goals .title { flex: 1 0 100%; }

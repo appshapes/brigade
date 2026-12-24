@@ -169,7 +169,7 @@ export class Store {
     this.team = { team_name: board.team_name, you: board.you, limits: board.limits };
     this.stand(board);
     this.changed();
-    this.readAgain([...this.wholes.keys()], board.position);
+    this.readAgain([...new Set([...this.wholes.keys(), ...this.open.keys()])], board.position);
   }
 
   /** The server begins its board's positions anew: nothing from before can be held against what comes. */
@@ -180,6 +180,7 @@ export class Store {
     // What was answered is in whatever is read from now on.
     for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
     this.wanted.clear();
+    this.missing.clear();
     this.position = -1;
   }
 

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ask } from "../core/ask.ts";
+import { keepAsks } from "../core/own.ts";
+import { useWhose } from "./bar.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -11,6 +13,7 @@ export function useAsks(): number | undefined {
   const { people } = useShown();
   const { team, page } = useWhere();
   const [asks, setAsks] = useState<number>();
+  const whose = useWhose();
   const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
   const there = page === "people";
   useEffect(() => {
@@ -19,7 +22,12 @@ export function useAsks(): number | undefined {
     const look = () => {
       if (document.visibilityState !== "visible") return;
       ask("people", { team_ref: team }).then(
-        ({ waiting = [], move_done }) => left || setAsks(waiting.length + (move_done === false ? 1 : 0)),
+        ({ waiting = [], move_done }) => {
+          if (left) return;
+          const all = waiting.length + (move_done === false ? 1 : 0);
+          keepAsks(whose, all > 0);
+          setAsks(all);
+        },
         // The page of the people says what is wrong, when there is something.
         () => left || setAsks((had) => had ?? 0),
       );
@@ -33,7 +41,7 @@ export function useAsks(): number | undefined {
       clearInterval(often);
       document.removeEventListener("visibilitychange", look);
     };
-  }, [own, team, there, people]);
+  }, [own, team, there, people, whose]);
   return own ? asks : 0;
 }
 

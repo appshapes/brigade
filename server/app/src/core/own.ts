@@ -93,7 +93,8 @@ function markOf({ at, session, text }: Comment): string {
   return mark.toString(36);
 }
 
-const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
+/** A comment written on a slow clock leaves the time as it was, and is one more. */
+export const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
 /** Whether everything in a work item was seen as it now is. */
 export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
 
@@ -160,6 +161,10 @@ export function see(whose: string, wholes: readonly ItemWhole[], isAsRead: (whol
   set(`brigade-seen ${whose}`, JSON.stringify(now));
   tell();
 }
+
+/** Whether questions waited for the owner the last time that this browser heard of it, and yes when it never did. */
+export const hadAsks = (whose: string): boolean => get(`brigade-asked ${whose}`) !== "no";
+export const keepAsks = (whose: string, has: boolean): void => set(`brigade-asked ${whose}`, has ? "yes" : "no");
 
 export const lookedAt = (whose: string): string | undefined => get(`brigade-looked ${whose}`) ?? undefined;
 export const looked = (whose: string, at: string): void => set(`brigade-looked ${whose}`, at);

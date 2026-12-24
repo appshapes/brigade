@@ -1,10 +1,10 @@
 // Home: what waits for the person, their own work, what changed, and where the roadmap stands.
 
-import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
-import { isBy, isSeen, looked, lookedAt, see, waitsIn } from "../core/own.ts";
+import { hadAsks, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
 import { above, isFinished, isOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
@@ -15,8 +15,8 @@ import { useOpenItem, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
 const READS = 10;
-/** How long the page waits for what is on it, in milliseconds, before it is there without. */
-const PATIENCE = 400;
+/** How long the lines are filled in their order, in milliseconds: a text that cannot be read does not hold back the others for ever. */
+const FILLING = 10_000;
 const WAITING = 6;
 const lastFirst = (a: Item, b: Item): number => (a.updated_at < b.updated_at ? 1 : -1);
 
@@ -77,18 +77,16 @@ export function HomePage(): ReactNode {
           <button type="button" onClick={waiting.take}><Icon is="up" />{waiting.late === 1 ? "Something new waits for you" : `${waiting.late} new things wait for you`}</button>
         )}
       </div>
-      {waiting.isReady && (
-        <div className="home-parts">
-          <div>
-            <Waits {...waiting} />
-            <Mine shown={shown} items={mine} />
-            <Changed items={changed} since={since} />
-          </div>
-          <div>
-            <Goals shown={shown} />
-          </div>
+      <div className="home-parts">
+        <div>
+          <Waits {...waiting} />
+          <Mine shown={shown} items={mine} />
+          <Changed items={changed} since={since} />
         </div>
-      )}
+        <div>
+          <Goals shown={shown} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -96,18 +94,26 @@ export function HomePage(): ReactNode {
 interface Waiting {
   asks: number;
   said: { item: Item; last: Comment }[];
-  /** The first few are in sight, and the others once somebody unfolds them. */
-  isUnfolded: boolean;
+  /** How many lines the page has room for, whatever comes of them, so that nothing under them moves. */
+  room: number;
+  isLooking: boolean;
+  /** So many are in sight, and the others are folded away until somebody asks for them. */
+  most: number;
   unfold: () => void;
 }
 
 /**
- * What somebody else is waiting for. The page stands still under the pointer: it is there once this is known, or after a
- * moment, and what comes later is announced over the page and taken in when the person asks for it, or is not looking.
+ * What somebody else is waiting for. The page is there at once and stands still under the pointer: it has room for the lines,
+ * which are filled in from the first one on. What comes after that is announced over the page, and taken in when the person
+ * asks for it, or is not looking.
  */
-function useWaiting(): Waiting & { reads: string[]; isReady: boolean; late: number; take: () => void } {
+function useWaiting(): Waiting & { reads: string[]; late: number; take: () => void } {
   const { store } = useTeam();
-  const shown = useShown();
+  // A board that is read anew has nothing for a moment, or an item that an act answered: until it is there, the last one is.
+  const now = useShown();
+  const last = useRef(now);
+  if (store.position >= 0) last.current = now;
+  const shown = last.current;
   const { you } = shown;
   const whose = useWhose();
   const seen = useSeen();
@@ -117,9 +123,9 @@ function useWaiting(): Waiting & { reads: string[]; isReady: boolean; late: numb
   useEffect(() => store.subscribe(again), [store]);
 
   // The lines on the page, in their order: each stays where it is until nobody waits there any more.
-  const [taken, setTaken] = useState<readonly string[]>();
-  const isTaken = (id: string) => !!taken?.includes(id);
-  const [isUnfolded, setUnfolded] = useState(false);
+  const [taken, setTaken] = useState<readonly string[]>([]);
+  const isTaken = (id: string) => taken.includes(id);
+  const [most, setMost] = useState(WAITING);
 
   // The person's own work items in which a comment may wait. A closed one asks nothing of who has never seen it. The one that is
   // open keeps its line for as long as it is.
@@ -128,8 +134,12 @@ function useWaiting(): Waiting & { reads: string[]; isReady: boolean; late: numb
     return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastFirst);
   }, [shown, you, seen, beside]);
   // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
+  const [atOnce, setAtOnce] = useState(READS);
   const unread = own.filter(({ id }) => !store.whole(id) && !store.missing.has(id));
-  const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, READS).includes(item));
+  const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, atOnce).includes(item));
+  // What was there when the page was opened is no news, however late it is read.
+  const [atFirst] = useState(() => new Map(own.map((item) => [item.id, stateOf(item, item.comments)])));
+  const isOld = (item: Item) => atFirst.get(item.id) === stateOf(item, item.comments);
 
   const before = useRef(new Map<string, Comment>());
   const nothing: ItemWhole[] = [];
@@ -149,44 +159,93 @@ function useWaiting(): Waiting & { reads: string[]; isReady: boolean; late: numb
     return [];
   });
 
+  // The questions of the owner have a line when there were some the last time.
+  const [isAsker] = useState(() => asks === undefined && hadAsks(whose));
+  const areAsksOut = isAsker && asks === undefined;
+  // The lines in sight are certain before everything is read: whatever is read later is older, and goes to those folded away.
+  const [next] = unread;
+  const certain = areAsksOut ? [] : next ? said.filter(({ item }) => own.indexOf(item) < own.indexOf(next)) : said;
+  const isKnown = !areAsksOut && (!next || certain.length > WAITING);
+  const isAllRead = !areAsksOut && !next;
   const all = [...(asks ? ["asks"] : []), ...said.map(({ item }) => item.id)];
-  const isKnown = asks !== undefined && unread.length === 0 && nothing.length === 0;
-  const now = useRef(all);
-  now.current = all;
-  const lines = (taken ?? []).flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
-  useEffect(() => {
+  // How many lines there is room for while something is still read: only where there are more comments than were seen can one
+  // wait. And whether the lines are filled in their order.
+  const [room, setRoom] = useState(() => Math.min(own.filter(({ id, comments }) => comments > (seen[id]?.comments.length ?? 0)).length, WAITING) + (isAsker ? 1 : 0));
+  const [isFilling, setFilling] = useState(true);
+  const lines = taken.flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
+  const older = said.filter(({ item }) => !isTaken(item.id) && isOld(item)).map(({ item }) => item.id);
+  const ready = isFilling ? older.filter((id) => certain.some(({ item }) => item.id === id)) : older;
+  // They go where there is room for them, or to those folded away under a line that is there already.
+  const places = room - (isAsker ? 1 : 0);
+  const joining: string[] = [];
+  for (const id of ready) {
+    const nth = lines.length + joining.length;
+    if (room > 0 && (nth < places || nth >= most)) joining.push(id);
+  }
+  const wereAsksOut = useRef(areAsksOut);
+  if (asks && wereAsksOut.current && !isTaken("asks") && lines.length === 0) joining.unshift("asks");
+  const news = all.filter((id) => !isTaken(id) && !joining.includes(id) && (ready.includes(id) || !older.includes(id)));
+  const isFirst = useRef(true);
+  useLayoutEffect(() => {
     // What is gone is no more on the page, and is announced when it comes back. So is what came to a line that is folded away.
     const isNews = (id: string) => {
       const at = lines.findIndex(({ item }) => item.id === id);
-      return !isUnfolded && at >= WAITING && before.current.get(id)?.at !== lines[at]!.last.at;
+      return at >= most && before.current.get(id)?.at !== lines[at]!.last.at;
     };
-    const takes = taken ? document.visibilityState !== "visible" : isKnown;
-    const next = takes ? all : taken?.filter((id) => all.includes(id) && !isNews(id));
+    const isAway = document.visibilityState !== "visible";
+    // What is known already is there from the first moment on, and needs no room.
+    const isThere = isFirst.current && isKnown;
+    isFirst.current = false;
+    const to = isThere || isAway ? all : [...taken.filter((id) => all.includes(id) && !isNews(id)), ...joining];
+    wereAsksOut.current = areAsksOut;
     before.current = new Map(said.map(({ item, last }) => [item.id, last]));
     see(whose, nothing, store.isAsRead);
-    // A board that is read anew has nothing for a moment, and its lines come back where they were.
-    if (next && next.join() !== taken?.join() && (!taken || shown.items.length > 0)) setTaken(next);
+    if (to.join() !== taken.join()) setTaken(to);
+    if (isFilling && isKnown) setFilling(false);
+    if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);
   });
   useEffect(() => {
-    const late = setTimeout(() => setTaken((had) => had ?? now.current), PATIENCE);
-    const away = () => document.visibilityState !== "visible" && setTaken(now.current);
-    document.addEventListener("visibilitychange", away);
-    return () => {
-      clearTimeout(late);
-      document.removeEventListener("visibilitychange", away);
-    };
+    if (!isFilling) return;
+    const end = setTimeout(() => setFilling(false), FILLING);
+    return () => clearTimeout(end);
+  }, [isFilling]);
+  // Ten that cannot be read, or are slow, do not keep the ones behind them from being read.
+  const stuck = unread.length > atOnce ? unread.slice(0, atOnce).map(({ id }) => id).join() : "";
+  useEffect(() => {
+    if (!stuck) return;
+    const more = setTimeout(() => setAtOnce(atOnce + READS), FILLING);
+    return () => clearTimeout(more);
+  }, [stuck, atOnce]);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
   }, []);
+  // The page changes its shape when a work item opens beside it, and gives back the room that nothing came to.
+  const was = useRef(beside);
+  useEffect(() => {
+    if (was.current !== beside && isAllRead) setRoom(0);
+    was.current = beside;
+  }, [beside]);
 
   return {
     reads: reads.map(({ id }) => id),
-    isReady: !!taken,
+    room,
+    isLooking: room > 0 && !isAllRead,
     asks: isTaken("asks") ? asks! : 0,
     said: lines,
-    late: taken ? all.filter((id) => !isTaken(id)).length : 0,
+    // Nothing is announced before the lines in sight are there.
+    late: isFilling ? 0 : news.length,
     // What is new stands first, so that nobody has to look for it among what is folded away.
-    take: () => setTaken([...all.filter((id) => !isTaken(id)), ...(taken ?? [])]),
-    isUnfolded,
-    unfold: () => setUnfolded(true),
+    take: () => {
+      setTaken([...news, ...taken]);
+      if (most > WAITING) setMost(most + news.length);
+    },
+    most,
+    // What is read after that is folded away again, under a line that has its room.
+    unfold: () => {
+      setMost(lines.length);
+      if (!isAllRead) setRoom(lines.length + (isAsker ? 1 : 0));
+    },
   };
 }
 
@@ -215,14 +274,16 @@ function Part({ name, icon, count, to, all, children }: { name: string; icon: Ic
 }
 
 /** Nothing stands here when nobody waits. */
-function Waits({ asks, said, isUnfolded, unfold }: Waiting) {
+function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   const shown = useShown();
-  if (asks + said.length === 0) return null;
+  const count = asks + said.length;
+  if (count === 0 && room === 0) return null;
+  const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
   return (
-    <Part name="Waits for you" icon="empty" count={asks + said.length}>
+    <Part name="Waits for you" icon="empty" count={isLooking || count === 0 ? undefined : count}>
       <ul className="lines">
         {asks > 0 && <Ask asks={asks} />}
-        {(isUnfolded ? said : said.slice(0, WAITING)).map(({ item, last }) => (
+        {said.slice(0, most).map(({ item, last }) => (
           <Row key={item.id} item={item}>
             <Face name={last.by} />
             <span className="change">
@@ -232,9 +293,10 @@ function Waits({ asks, said, isUnfolded, unfold }: Waiting) {
             <span className="quiet small end"><When at={last.at} /></span>
           </Row>
         ))}
-        {!isUnfolded && said.length > WAITING && (
-          <li><button type="button" className="plain more" onClick={unfold}>Show {said.length - WAITING} more<Icon is="open" /></button></li>
-        )}
+        {said.length > most ? (
+          <li className="last"><button type="button" className="plain more" onClick={unfold}>Show {said.length - most} more<Icon is="open" /></button></li>
+        ) : room > 0 && <li className="last quiet small">{isLooking ? "Looking for what waits for you…" : count > 0 ? "Nothing else waits for you." : "Nothing waits for you."}</li>}
+        {Array.from({ length: Math.max(0, room - inSight) }, (_, nth) => <li key={nth} className="room" aria-hidden="true" />)}
       </ul>
     </Part>
   );
@@ -244,7 +306,7 @@ function Ask({ asks }: { asks: number }) {
   const { team } = useWhere();
   const navigate = useNavigate();
   return (
-    <li>
+    <li className="asked">
       <a href={`/app/${team}/people`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team } }))}>
         <Icon is="people" /><span className="title">{asked(asks)}</span><span className="end"><Icon is="next" /></span>
       </a>

@@ -90,8 +90,8 @@ change the look, change a value there. To add one, say in that block what it is 
 - **Nothing of another product is in it**: no icon, picture, wording, colour or code.
 
 What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: the stars, when they last
-looked at Home, and which comments they have seen, as a mark of each with no text and no name. It stays there when they sign
-out, so a star is an address alone: a work item's id, or a board's filters, which are the ids of people, the names of tags and the words that were typed.
+looked at Home, whether questions waited for the owner then, and which comments they have seen, as a mark of each with no text and
+no name. It stays there when they sign out, so a star is an address alone: a work item's id, or a board's filters, which are the ids of people, the names of tags and the words that were typed.
 
 ## What the server places
 

@@ -392,6 +392,32 @@ test("a text that the board cleans is put back, and can be changed again at once
   assert.equal(board().lists.find(({ key }) => key === "todo")!.name, "Todo");
 });
 
+test("a work item that the server did not have for a while is read once its board has it again", async () => {
+  const { id } = some(() => true);
+  const had = board().held.get(id)!;
+  board().held.delete(id);
+  const anew = async () => {
+    board().forget();
+    store.forget();
+    store.load(await ask("board", { team_ref: TEAMS.ours }));
+  };
+  const close = store.opened(id);
+  await until(() => store.missing.has(id), "it missing");
+  await anew();
+  await until(() => store.missing.has(id), "it missing still, and asked for again while it is open");
+  board().held.set(id, had);
+  await anew();
+  await until(() => !!store.whole(id), "the work item whole");
+  close();
+  board().held.delete(id);
+  await anew();
+  store.opened(id)();
+  await until(() => store.missing.has(id), "it missing again");
+  board().held.set(id, had);
+  await anew();
+  assert.equal(store.missing.has(id), false, "nor is one that is not open");
+});
+
 test("a comment is there once when the positions begin anew before its work item is read again", async () => {
   const { id } = some(() => true);
   const close = store.opened(id);
