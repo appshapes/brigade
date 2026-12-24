@@ -45,6 +45,8 @@ for (const name of BROWSERS) {
       real.who = who;
       await of.page.getByRole("button", { name: "Continue with Google" }).click();
       await of.page.locator("#main [data-id]").first().waitFor();
+      await of.page.getByRole("link", { name: "Board", exact: true }).first().click();
+      await of.page.locator(".board [data-id]").first().waitFor();
       return of;
     };
 
@@ -172,8 +174,7 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: "Yes, it is mine" }).click();
       await owner.page.getByRole("button", { name: "Continue with Google" }).click();
       await owner.page.locator("#main [data-id]").first().waitFor();
-      await owner.page.getByText("2 questions about who is who wait for you").waitFor();
-      await owner.page.getByRole("button", { name: "Answer them" }).click();
+      await owner.page.getByRole("region", { name: "Waits for you" }).getByRole("link", { name: "2 questions about who is who wait for you" }).click();
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });

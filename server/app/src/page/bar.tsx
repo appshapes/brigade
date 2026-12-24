@@ -2,15 +2,15 @@
 
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { onOwn, star, starsOf, type Star } from "../core/own.ts";
+import { onOwn, star, starsOf } from "../core/own.ts";
 import {
-  columns, inOrder, isFiltered, NOBODY, NONE, personNow, unfiltered, written, type Many, type Sort, type View,
+  columns, inOrder, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { called, listName, numbered } from "./looks.tsx";
-import { useShown, useTeam } from "./team.tsx";
+import { useShown } from "./team.tsx";
 import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
 
 export const PAGES: Record<Page, { name: string; icon: IconName }> = {
@@ -28,26 +28,26 @@ export const isPlain = (event: MouseEvent): boolean => event.button === 0 && !ev
 // What is starred
 
 export function useWhose(): string {
-  const { me: { account } } = useTeam();
+  const { you } = useShown();
   const { team } = useWhere();
-  return `${team} ${account.provider} ${account.address}`;
+  return `${team} ${you}`;
 }
 
-export function useStars(): Star[] {
+export function useStars(): string[] {
   const whose = useWhose();
   return useSyncExternalStore(onOwn, () => starsOf(whose));
 }
 
 /** What an address in the team is called: a work item by its title, the board by what it is filtered by. */
-export function calledNow(shown: Shown, { to, name }: Star): { name: string; icon: IconName; list?: string; gone?: boolean } {
+export function calledNow(shown: Shown, to: string): { name: string; icon: IconName; list?: string; gone?: boolean } {
   const [path = "", query = ""] = to.split("?");
   const [page = "board", id] = path.split("/");
   if (id) {
     const item = shown.byId.get(id);
-    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name, icon: "empty", gone: true };
+    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name: "A work item that is gone", icon: "empty", gone: true };
   }
-  if (page === "board" && query) return { name, icon: "filter" };
-  return PAGES[page as Page] ?? { name, icon: "star" };
+  if (page === "board" && query) return { name: saying(shown, viewOf(parsed(query))), icon: "filter" };
+  return PAGES[page as Page] ?? PAGES.board;
 }
 
 function Starred() {
@@ -57,13 +57,13 @@ function Starred() {
   const whose = useWhose();
   const stars = useStars();
   const item = id === undefined ? undefined : shown.byId.get(id);
-  const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : page === "board" ? `board${written({ ...view })}` : page;
-  const name = item ? item.title : page === "board" && isFiltered(view) ? saying(shown, view) : PAGES[page].name;
-  const on = stars.some((one) => one.to === to);
-  // The pages stand in the side bar in any case.
-  if (!item && !(page === "board" && isFiltered(view))) return null;
+  // The pages stand in the side bar in any case, and one that the server has not named yet has no address that stays.
+  if (item ? item.id.startsWith("new-") : !(page === "board" && isFiltered(view))) return null;
+  const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : `board${written({ ...view })}`;
+  const name = item ? item.title : saying(shown, view);
+  const on = stars.includes(to);
   return (
-    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => star(whose, { to, name })}>
+    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => star(whose, to)}>
       <Icon is="star" filled={on} />
     </button>
   );
@@ -116,7 +116,7 @@ function namesOf(shown: Shown, view: View, by: Many): string[] {
     if (key === NOBODY) return "Nobody";
     if (key === NONE) return "None";
     if (by === "list") return listName(shown, key);
-    if (by === "assignee") return called(shown.people.find(({ id }) => id === personNow(shown, key))?.name) ?? "somebody the board does not know";
+    if (by === "assignee") return called(shown, shown.people.find(({ id }) => id === personNow(shown, key))?.name) ?? "somebody the board does not know";
     const item = by === "roadmap" ? shown.byId.get(key) : undefined;
     return item ? `${item.number} ${item.title}` : key;
   });

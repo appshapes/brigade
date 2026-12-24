@@ -63,6 +63,8 @@ export function Dialog({ label, close, wide, as, at, children }: Frame) {
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
+        // One that was opened from another closes alone.
+        event.stopPropagation();
         close();
       }}
       onCancel={(event) => {
@@ -96,8 +98,8 @@ interface Common {
   /** What stands in the box before anything is typed. */
   hint?: string;
   at?: At | undefined;
-  /** Digits are looked for, as in the numbers of work items, and take nothing. */
-  numbers?: boolean;
+  /** The first nine are taken by their digits, where nobody would type one to find something. */
+  digits?: boolean;
   options: Option[];
   close: () => void;
   /** The words so far, for options that come from elsewhere. */
@@ -163,7 +165,7 @@ export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[
 
 const SHOWN = 100;
 
-function Options({ label, about, hint, keys, numbers, options, chosen, take: taken, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
+function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
   chosen: string[];
   take: (key: string) => void;
   many?: boolean;
@@ -199,8 +201,7 @@ function Options({ label, about, hint, keys, numbers, options, chosen, take: tak
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  // The first nine are taken by their digits, until something is typed.
-  const digits = !numbers && words === "" && found.length === 0;
+  const digits = byDigit && words === "";
   const onKeyDown = (event: KeyboardEvent) => {
     const digit = digits && !event.metaKey && !event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key) ? shown[Number(event.key) - 1] : undefined;
     if (digit) {

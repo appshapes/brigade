@@ -115,7 +115,7 @@ function Goal({ item, under, place, start }: { item: Item; under: Item[]; place?
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
         </a>
         <span className="in"><ListMark shown={shown} list={item.list} />{item.closed ? "Closed" : listName(shown, item.list)}</span>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(item.assignee)}` : "Assigned to nobody"}</span>
+        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(shown, item.assignee)}` : "Assigned to nobody"}</span>
         <span className="far">
           <progress max={Math.max(1, under.length)} value={finished} aria-label={words} />
           <span className="quiet" aria-hidden="true" title={words}>{under.length === 0 ? "–" : `${finished}/${under.length}`}</span>

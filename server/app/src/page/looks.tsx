@@ -26,8 +26,22 @@ export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finish
   );
 }
 
-/** What a person is called where they are named in passing: whoever has no name but an address, by what is before the at sign. */
-export const called = <Name extends string | undefined>(name: Name): Name => (name?.replace(/(.)@.*/, "$1") as Name);
+const short = (name: string): string => name.replace(/(.)@.*/, "$1");
+const shorts = new WeakMap<Shown["people"], Map<string, number>>();
+
+/**
+ * What a person is called where they are named in passing: whoever has no name but an address, by what is before the at sign,
+ * unless that is somebody else's too.
+ */
+export function called<Name extends string | undefined>({ people }: Shown, name: Name): Name {
+  if (name === undefined) return name;
+  let times = shorts.get(people);
+  if (!times) {
+    shorts.set(people, (times = new Map()));
+    for (const one of new Set(people.map(({ name }) => name))) times.set(short(one), (times.get(short(one)) ?? 0) + 1);
+  }
+  return ((times.get(short(name)) ?? 0) > 1 ? name : short(name)) as Name;
+}
 
 export function Face({ name }: { name: string | undefined }) {
   if (!name) return <span className="face nobody" aria-hidden="true" />;

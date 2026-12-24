@@ -35,6 +35,7 @@ function Nothing({ view, hidden }: { view: View; hidden: number }) {
   const set = useSetView();
   return (
     <Empty icon="filter" title={hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}>
+      {hidden > 0 && <button type="button" className="first" onClick={() => set({ ...view, hidden: true })}>Show the hidden lists</button>}
       <button type="button" onClick={() => set(unfiltered(view))}>Take the filters off</button>
     </Empty>
   );
@@ -333,7 +334,7 @@ function PastList({ name }: { name: string }) {
 
 function cardOf({ shown, open, beside, stop, onFocus, start }: Common, item: Item) {
   return {
-    under: above(shown, item)?.title, address: open.address(item.id), click: open.click, onFocus, start,
+    under: above(shown, item)?.title, who: called(shown, item.assignee), address: open.address(item.id), click: open.click, onFocus, start,
     isOpen: item.id === beside, isStop: item.id === stop,
   };
 }
@@ -349,7 +350,7 @@ function rest(then?: () => void): void {
   if (then) resting = window.setTimeout(then, 60);
 }
 
-const Card = memo(function Card({ item, under, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Card = memo(function Card({ item, under, who, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
@@ -365,12 +366,12 @@ const Card = memo(function Card({ item, under, address, click, onFocus, start, i
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} />
+      <About item={item} under={under} who={who} />
     </a>
   );
 });
 
-function About({ item, under }: { item: Item; under: string | undefined }) {
+function About({ item, under, who }: { item: Item; under: string | undefined; who: string | undefined }) {
   return (
     <>
       <span className="number">{numbered(item)}{item.closed && " · closed"}</span>
@@ -380,8 +381,8 @@ function About({ item, under }: { item: Item; under: string | undefined }) {
         {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
         {under && <span className="tag under" title={`Under ${under}`}><Icon is="goal" /><span className="cut">{under}</span></span>}
       </span>
-      <span className="who" title={called(item.assignee) ?? "Nobody"}>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(item.assignee)}` : "Assigned to nobody"}</span>
+      <span className="who" title={item.assignee ?? "Nobody"}>
+        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${who}` : "Assigned to nobody"}</span>
       </span>
     </>
   );
@@ -430,7 +431,7 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
   );
 }
 
-const Line = memo(function Line({ item, under, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Line = memo(function Line({ item, under, who, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
@@ -446,7 +447,7 @@ const Line = memo(function Line({ item, under, address, click, onFocus, start, i
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} />
+      <About item={item} under={under} who={who} />
       <span className="quiet changed"><When at={item.updated_at} /></span>
     </a>
   );

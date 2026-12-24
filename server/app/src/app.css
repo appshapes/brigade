@@ -79,7 +79,7 @@
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
-body { overflow: hidden; }
+body:has(> * > .app) { overflow: hidden; }
 h1, h2, h3, p, ul, ol, dl, dd, pre, fieldset { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 fieldset { min-width: 0; padding: 0; border: 0; }
@@ -396,6 +396,7 @@ dialog.at { width: 320px; margin: 0; }
 dialog .inside { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; overflow-y: auto; }
 dialog h2 { font-size: var(--read); }
 dialog.picker .inside { gap: 0; padding: 0; overflow: hidden; }
+.inside > :is(.display, .account-menu) { min-height: 0; overflow-y: auto; }
 .some { display: flex; flex-direction: column; min-height: 0; }
 .about-it { flex: none; margin: 10px 10px 0; padding: 3px 8px; border-radius: var(--round-in); background: var(--chosen); color: var(--quiet); font-size: var(--small); justify-self: start; align-self: flex-start; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asks { display: flex; flex: none; align-items: center; padding-right: 14px; border-bottom: 1px solid var(--line); }
@@ -557,7 +558,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }
   .column { scroll-snap-align: start; }
-  .count, .board-bar .hidden-ones { display: none; }
+  .count { display: none; }
+  .board-bar { flex-wrap: wrap; }
+  .board-bar .hidden-ones { order: 1; }
+  .board-bar .hidden-ones .cut { max-width: 80vw; }
   .pills { flex-wrap: nowrap; overflow-x: auto; }
   .pills > * { flex: none; }
   .pill { height: 34px; }

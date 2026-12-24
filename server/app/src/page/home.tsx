@@ -1,6 +1,6 @@
 // Home: what waits for the person, their own work, what changed, and where the roadmap stands.
 
-import { useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { Item } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
@@ -37,13 +37,29 @@ export function HomePage(): ReactNode {
   const whose = useWhose();
   // When this page was looked at before, and not now: what changed since stays marked while it is open.
   const [since] = useState(() => lookedAt(whose));
+  const newest = useRef("");
+  newest.current = shown.items.reduce((last, { updated_at }) => (updated_at > last ? updated_at : last), "");
   useEffect(() => {
-    const now = () => looked(whose, new Date().toISOString());
+    // Whichever is earlier, of the last change that was there and of now: a clock that is ahead, here or at a colleague's,
+    // would have what comes next count as seen.
+    const seen = () => {
+      const now = new Date().toISOString();
+      looked(whose, newest.current && newest.current < now ? newest.current : now);
+    };
+    const inSight = () => document.visibilityState === "visible";
+    // A page that loads itself anew behind other tabs has shown nobody anything: only what was in sight, or is now, was seen.
+    let was = inSight();
+    const now = () => {
+      if (was || inSight()) seen();
+      was = inSight();
+    };
     now();
     addEventListener("pagehide", now);
+    document.addEventListener("visibilitychange", now);
     return () => {
       now();
       removeEventListener("pagehide", now);
+      document.removeEventListener("visibilitychange", now);
     };
   }, [whose]);
   const mine = useMemo(() => shown.items.filter((item) => item.assignee_id === shown.you && !item.kind && !isFinished(shown, item)), [shown]);
@@ -100,7 +116,8 @@ function Part({ name, icon, count, to, all, children }: { name: string; icon: Ic
 /** Only what somebody else is waiting for: nothing stands here when nobody is. */
 function Waits({ items, since }: { items: Item[]; since: string | undefined }) {
   const { store } = useTeam();
-  const { you } = useShown();
+  const shown = useShown();
+  const { you } = shown;
   const asks = useAsks();
   // The person's own work is under this, and has to be in sight.
   const [whole, setWhole] = useState(false);
@@ -121,7 +138,7 @@ function Waits({ items, since }: { items: Item[]; since: string | undefined }) {
             <Face name={last.by} />
             <span className="change">
               <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-              <span className="quiet small cut"><b>{called(last.by) ?? "Somebody"}</b> “{inShort(last.text)}”</span>
+              <span className="quiet small cut"><b>{called(shown, last.by) ?? "Somebody"}</b> “{inShort(last.text)}”</span>
             </span>
             <span className="quiet small end"><When at={last.at} /></span>
           </Row>
@@ -200,6 +217,7 @@ function Changed({ items, since }: { items: Item[]; since: string | undefined })
 function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   // The line stands with what the board says; who did what comes when it is read.
   const { store } = useTeam();
+  const shown = useShown();
   const whole = useSyncExternalStore(store.subscribe, () => store.whole(item.id));
   const last = whole?.history.at(-1);
   const comment = whole?.comments.at(-1);
@@ -209,7 +227,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
       <Face name={last?.by} />
       <span className="change">
         <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-        <span className="quiet small cut">{last ? <><b>{called(last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? <><b>{called(shown, last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <span className="fresh-dot"><span className="said">new</span></span>}
       <span className="quiet small end"><When at={item.updated_at} /></span>

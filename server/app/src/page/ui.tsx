@@ -41,7 +41,7 @@ export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people";
 /** Which page is open, with which work item beside it. */
 export function useWhere(): { team: string; page: Page; item: string | undefined } {
   const params = useParams({ strict: false }) as { team: string; item?: string };
-  const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] ?? "home" });
+  const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] || "home" });
   return { team: params.team, page: page as Page, item: params.item };
 }
 

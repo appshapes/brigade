@@ -79,11 +79,12 @@ change the look, change a value there. To add one, say in that block what it is 
 - **Icons** are drawn here (`src/page/icons.tsx`): a grid of 16, a line of 1.5, round ends. Each stands beside its word, or its
   button has a name.
 - **No control has the browser's own look.** A choice is made in a picker (`Pick` and `PickSome` in `src/page/dialog.tsx`):
-  it opens at what was clicked, says what it changes and by which key it opens, and is typed into, walked by arrows or taken by a digit.
+  it opens at what was clicked, says what it changes and by which key it opens, and is typed into or walked by
+  arrows. A digit takes a choice only where nobody would type one to find something (`digits`).
 - **Nothing of another product is in it**: no icon, picture, wording, colour or code.
 
 What is a person's own here, the stars and when they last looked at Home, is in their browser (`src/core/own.ts`), and the
-board has nothing of it.
+board has nothing of it. It stays there when they sign out, so a star is an address alone, with no title and nobody's name.
 
 ## What the server places
 

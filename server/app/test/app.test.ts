@@ -175,7 +175,7 @@ describe("the shell", () => {
     await starred.first().hover();
     await starred.first().getByRole("button", { name: /^Take the star from/ }).click();
     await until(async () => (await starred.count()) === 1, "one star less");
-    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    on.board().people.unshift(on.board().people.pop()!);
     await page.reload();
     await page.locator("#main [data-id]").first().waitFor();
     assert.equal(await starred.count(), 0);
@@ -191,8 +191,8 @@ describe("the shell", () => {
     assert.equal(await lists.getAttribute("data-more-after"), null, "all lists fit");
     await card(page, near.id).click();
     await panel(page).waitFor();
+    await until(async () => (await lists.getAttribute("data-more-after")) === "", "the board seen to go on");
     assert.deepEqual(await at(), before);
-    assert.equal(await lists.getAttribute("data-more-after"), "", "the board is seen to go on");
     const inSight = async (id: string) => {
       const [is, box] = [(await card(page, id).boundingBox())!, (await lists.boundingBox())!];
       return is.x >= box.x && is.x + is.width <= box.x + box.width + 1;
@@ -232,6 +232,96 @@ describe("the shell", () => {
     }
     await page.keyboard.press(send);
     await until(() => ["first one", "second one"].every((tag) => on.there(id).tags.includes(tag)), "both tags");
+  });
+
+  test("Escape in a picker of the form closes the picker alone, and a tag can begin with a digit", async () => {
+    const page = await on.open();
+    await page.getByRole("button", { name: "New work item" }).click();
+    await dialog(page).getByLabel("Title").fill("Water the plants");
+    await chip(page, "Tags").click();
+    await dialog(page).nth(1).waitFor();
+    await page.keyboard.press("Escape");
+    await until(async () => (await dialog(page).count()) === 1, "the form alone");
+    assert.equal(await dialog(page).getByLabel("Title").inputValue(), "Water the plants");
+    await chip(page, "Tags").click();
+    await page.keyboard.type("2026-q1");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(send);
+    await until(async () => (await dialog(page).count()) === 1, "the form again");
+    await page.keyboard.press(send);
+    await until(() => [...on.board().held.values()].some(({ whole }) => whole.title === "Water the plants" && whole.tags.join() === "2026-q1"), "it, with one tag");
+  });
+
+  test("the menu of filters finds a work item by its number, and leads to the words that are there", async () => {
+    const page = await on.open("board?words=invoice");
+    await page.locator("#main [data-id]").first().waitFor();
+    await page.keyboard.press("f");
+    await dialog(page).getByRole("option", { name: "Words in the title" }).click();
+    const words = page.getByLabel("Words in the title, or a number");
+    await until(() => words.evaluate((box) => box === document.activeElement), "the focus in them");
+    assert.equal(await words.inputValue(), "invoice");
+    const { number } = on.some(({ list }) => list === "todo");
+    await on.open();
+    await page.locator("#main [data-id]").first().waitFor();
+    await page.keyboard.press("f");
+    await page.keyboard.type(String(number));
+    await page.keyboard.press("Enter");
+    await until(() => page.url().endsWith(`words=${number}`), "the number in the address");
+  });
+
+  test("two who share the first part of their address are told apart wherever they are named", async () => {
+    const people = on.board().people;
+    people.push({ ...people.find(({ name }) => name === "sam@example.com")!, id: "p-0000000000000001", name: "sam@example.org" });
+    const item = on.some(({ assignee }) => assignee === "sam@example.com");
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).getByText("sam@example.com").first().waitFor();
+    await page.keyboard.press("f");
+    await dialog(page).getByRole("option", { name: "Assigned to" }).click();
+    for (const name of ["sam@example.com", "sam@example.org"]) assert.equal(await dialog(page).getByRole("option", { name }).count(), 1, name);
+    assert.equal(await dialog(page).getByRole("option", { name: /^pat/ }).count(), 1);
+  });
+
+  test("a comment that comes behind other tabs waits still after the page has loaded itself anew", async () => {
+    const page = await on.open("home");
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+    const hide = () => page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await hide();
+    const you = on.board().people[0]!.id;
+    const mine = on.some(({ assignee_id }) => assignee_id === you);
+    elsewhere(on.board(), { do: "comment", id: mine.id, text: "Is it done?" });
+    await page.getByRole("region", { name: "What changed" }).getByText("Is it done?").waitFor();
+    await page.reload();
+    await page.getByRole("region", { name: "Waits for you" }).getByText("Is it done?").waitFor();
+  });
+
+  test("no title and no address of a person is kept in the browser by a star", async () => {
+    const item = on.some(() => true);
+    const page = await on.open(`board/${item.id}`);
+    await page.locator(".top button[aria-pressed]").click();
+    await page.getByRole("list", { name: "Starred" }).waitFor();
+    const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
+    assert.ok(kept.includes(item.id));
+    for (const text of [item.title, "@"]) assert.ok(!kept.includes(text), `${text} in ${kept}`);
+  });
+
+  test("an address that ends after the team leads Home, with a slash too", async () => {
+    const page = await on.open();
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/`);
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+  });
+
+  test("on a phone the hidden lists are still named, and the account's menu scrolls where it is low", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.locator(".board-bar .hidden-ones").waitFor();
+    await page.setViewportSize({ width: 740, height: 340 });
+    await page.getByRole("button", { name: "Where to go" }).click();
+    await page.locator(".side .account").click();
+    await dialog(page).getByRole("button", { name: "Sign out everywhere" }).click({ trial: true });
+    await page.keyboard.press("Escape");
   });
 
   test("on a phone the side bar is a drawer that Escape closes", async () => {

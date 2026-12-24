@@ -53,8 +53,8 @@ function useOptions() {
     return {
       list: shown.lists.map(({ key, name, hidden }): Option => ({ key, name, mark: <ListMark shown={shown} list={key} />, ...(hidden ? { hint: "hidden" } : {}) })),
       assignee: people.map(({ id, name }): Option => ({
-        key: id, name: called(name), also: id === shown.you ? `me ${name}` : name, mark: <Face name={name} />,
-        ...(id === shown.you ? { hint: "you" } : called(name) === name ? {} : { hint: name }),
+        key: id, name: called(shown, name), also: id === shown.you ? `me ${name}` : name, mark: <Face name={name} />,
+        ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? {} : { hint: name }),
       })),
       tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
       roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <ListMark shown={shown} list={item.list} /> })),
@@ -75,19 +75,19 @@ function Change({ what, id: asked, at, close }: { what: "move" | "assign" | "tag
   switch (what) {
     case "move":
       return (
-        <Pick {...common} label={`Move ${name} to a list`} hint="Move to…" keys={<Keys keys="s" />} options={options.list} chosen={item.list} pick={(list) => list !== item.list && act({ do: "move", id, list })} />
+        <Pick {...common} label={`Move ${name} to a list`} hint="Move to…" keys={<Keys keys="s" />} digits options={options.list} chosen={item.list} pick={(list) => list !== item.list && act({ do: "move", id, list })} />
       );
     case "assign":
       return (
         <Pick
-          {...common} label={`Assign ${name} to somebody`} hint="Assign to…" keys={<Keys keys="a" />} options={[...options.assignee, none("Nobody")]} chosen={item.assignee_id ?? (item.assignee ? undefined : NONE)}
+          {...common} label={`Assign ${name} to somebody`} hint="Assign to…" keys={<Keys keys="a" />} digits options={[...options.assignee, none("Nobody")]} chosen={item.assignee_id ?? (item.assignee ? undefined : NONE)}
           pick={(key) => key !== (item.assignee_id ?? (item.assignee ? undefined : NONE)) && act({ do: "assign", id, to: key === NONE ? null : { person_id: key } })}
         />
       );
     case "put":
       return (
         <Pick
-          {...common} label={`Put ${name} under a roadmap item`} hint="Put under…" keys={<Keys keys="p" />} numbers options={[...options.roadmap, { key: NONE, name: "None" }]} chosen={item.roadmap ?? NONE}
+          {...common} label={`Put ${name} under a roadmap item`} hint="Put under…" keys={<Keys keys="p" />} options={[...options.roadmap, { key: NONE, name: "None" }]} chosen={item.roadmap ?? NONE}
           pick={(key) => key !== (item.roadmap ?? NONE) && act({ do: "put", id, roadmap: key === NONE ? null : key })}
         />
       );
@@ -125,11 +125,15 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
   }, [typed, shown, view, values]);
   return (
     <Pick
-      label="Filter by" hint="Filter by a word, a person, a tag…" keys={<Keys keys="f" />} at={at} numbers={typed !== ""} options={options} words={setWords}
+      label="Filter by" hint="Filter by a word, a person, a tag…" keys={<Keys keys="f" />} at={at} options={options} words={setWords}
       close={close}
       pick={(key) => {
         if (key === "mine") return set({ ...view, assignee: [shown.you] });
-        if (key === "title") return set({ ...view, words: typed });
+        if (key === "title") {
+          if (typed || view.words === undefined) return set({ ...view, words: typed });
+          // They are there already and are changed in their pill, once this has closed and given the focus back.
+          return void requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".pill input")?.select());
+        }
         const [first = "", ...rest] = key.split(" ");
         if (first === "by") return ui.setOver({ is: "filter", by: rest[0] as Many, at });
         const by = first as Many;
@@ -168,7 +172,7 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
   const chosen = (view[by] ?? []).map((key) => (by === "assignee" ? personNow(shown, key) : key));
   return (
     <PickSome
-      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} numbers={by === "roadmap"}
+      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} digits={by === "list" || by === "assignee"}
       pick={(keys) => {
         const { [by]: _, ...rest } = view;
         set(keys.length > 0 ? { ...rest, [by]: keys } : rest);
@@ -207,7 +211,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   );
   return (
     <Pick
-      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} numbers options={options} found={texts} words={setWords}
+      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} words={setWords}
       none={words ? "Nothing has these words." : "Type a word or a number."}
       pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : open.go(key))}
     />
@@ -351,7 +355,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
         <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={setDescription} />
         <div className="chips">
           <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>
-          <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(who_) ?? "Nobody"}</Chip>
+          <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(shown, who_) ?? "Nobody"}</Chip>
           <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
         </div>
@@ -361,12 +365,12 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
           <button type="submit" className="first">{kind ? "Add the roadmap item" : "Add the work item"} <Keys keys="mod+Enter" /></button>
         </footer>
       </form>
-      {picks?.is === "list" && <Pick label="List" hint="Which list?" at={picks.at} close={done} options={options.list} chosen={list} pick={(list) => set({ list })} />}
+      {picks?.is === "list" && <Pick label="List" hint="Which list?" at={picks.at} close={done} digits options={options.list} chosen={list} pick={(list) => set({ list })} />}
       {picks?.is === "assignee" && (
-        <Pick label="Assigned to" hint="Assign to…" at={picks.at} close={done} options={[...options.assignee, { key: "", name: "Nobody", mark: <Face name={undefined} /> }]} chosen={assignee} pick={(assignee) => set({ assignee })} />
+        <Pick label="Assigned to" hint="Assign to…" at={picks.at} close={done} digits options={[...options.assignee, { key: "", name: "Nobody", mark: <Face name={undefined} /> }]} chosen={assignee} pick={(assignee) => set({ assignee })} />
       )}
       {picks?.is === "roadmap" && (
-        <Pick label="Under the roadmap item" hint="Put under…" at={picks.at} close={done} numbers options={[...options.roadmap, { key: "", name: "None" }]} chosen={above} pick={(above) => set({ above })} />
+        <Pick label="Under the roadmap item" hint="Put under…" at={picks.at} close={done} options={[...options.roadmap, { key: "", name: "None" }]} chosen={above} pick={(above) => set({ above })} />
       )}
       {picks?.is === "tag" && <PickSome label="Tags" hint="Tags…" at={picks.at} close={done} options={options.tag} chosen={all} make={newTag(options.tag, shown.limits.tag)} pick={(tags) => set({ tags: tags.join(", ") })} />}
     </Dialog>

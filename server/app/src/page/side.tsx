@@ -89,8 +89,8 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
         {stars.map((one) => {
           const { name, icon, list, gone } = calledNow(shown, one);
           return (
-            <li key={one.to} className={gone ? "gone" : undefined}>
-              <a href={`/app/${team}/${one.to}`} title={name} aria-current={here === one.to ? "page" : undefined} onClick={(event) => go(event, one.to)}>
+            <li key={one} className={gone ? "gone" : undefined}>
+              <a href={`/app/${team}/${one}`} title={name} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
                 {list === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={list} />}<span className="cut">{name}{gone && <span className="said">, which the board has no more</span>}</span>
               </a>
               <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={() => star(whose, one)}><Icon is="star" filled /></button>

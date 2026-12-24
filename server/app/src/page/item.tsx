@@ -93,7 +93,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
             <h1>{item.title}</h1>
             <dl>
               <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>
-              <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(item.assignee) ?? "Nobody"}</Fact>
+              <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
               <Fact name="Tags" change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
               {!item.kind && <Fact name="Roadmap item" change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
             </dl>
@@ -243,6 +243,7 @@ type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?:
 
 /** The comments, with what else happened between them. */
 function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
+  const shown = useShown();
   const [everything, setEverything] = useState(false);
   const all = useMemo(() => {
     if (!whole) return [];
@@ -264,7 +265,7 @@ function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined
       <ol className="story">
         {seen.map(({ comment, event }, at) => {
           const of = (comment ?? event)!;
-          const by = <><b>{called(of.by) ?? "Somebody"}</b>{of.session && <span className="quiet"> in {of.session}</span>}</>;
+          const by = <><b>{called(shown, of.by) ?? "Somebody"}</b>{of.session && <span className="quiet"> in {of.session}</span>}</>;
           return comment ? (
             <li key={at} className="comment">
               <p className="by"><Face name={comment.by} />{by} <span className="quiet"><When at={comment.at} /></span></p>
