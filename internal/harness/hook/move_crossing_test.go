@@ -331,6 +331,41 @@ func TestNoPromptSaysAMismatchBesideAStartThatHasNotTakenTheLock(t *testing.T) {
 	}
 }
 
+// TestAWordThatIsTakenAwayBesideAPromptIsNotToldAsAMismatch: a follow came
+// back without following and left its word, and a prompt has read it. Before
+// the prompt says it, a second session's start takes it away, as a start does
+// before it follows, or another session's prompt does as it says it. The
+// prompt that finds it gone says that Brigade is asking and nothing of a
+// mismatch, for the start may see the file vouched for.
+func TestAWordThatIsTakenAwayBesideAPromptIsNotToldAsAMismatch(t *testing.T) {
+	t.Parallel()
+	f := newMemberFixture(t)
+	f.labelOldBinding()
+	f.moveTeamFile("team-1")
+	tf := f.movedFile()
+	f.useMoveSeam(movedDoc(movedURL, movedPin), answersOfTheServer())
+	if err := adapterkit.MkdirPrivate(filepath.Join(f.stateDir, "state")); err != nil {
+		t.Fatal(err)
+	}
+	path := config.MoveNotFollowedMark(f.stateDir, f.configDir, f.canon())
+	mark := mustJSON(followedMark{Version: followedMarkVersion, TeamKey: teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), FollowedAt: f.now, Reason: unvouched})
+	if err := adapterkit.WriteAtomic(path, mark); err != nil {
+		t.Fatal(err)
+	}
+	taken := false
+	f.deps.MoveRead = func(what string) {
+		if what == moveReadAttempt {
+			taken = os.Remove(path) == nil
+		}
+	}
+	if got := f.prompted(); !taken || !slices.Equal(got, []string{movedRetryLine}) {
+		t.Fatalf("a prompt whose word was taken away (%v): %q, want that Brigade is asking and nothing more", taken, got)
+	}
+	if n := len(f.spawner.followed()); n != 1 {
+		t.Fatalf("%d follows were started, want 1", n)
+	}
+}
+
 // dropRetryStamp has the session's next prompt try its registration again
 // within the minute, as a session that has not tried yet would.
 func (f *fixture) dropRetryStamp() {
