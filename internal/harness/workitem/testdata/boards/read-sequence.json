@@ -42,6 +42,7 @@
         "id": "00000000000000aa",
         "number": 1,
         "title": "sequence 999999999",
+        "title_version": "00000004",
         "list": "todo",
         "list_name": "Todo",
         "tags": [],

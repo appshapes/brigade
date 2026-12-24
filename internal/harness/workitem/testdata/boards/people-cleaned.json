@@ -50,6 +50,7 @@
         "id": "0000000000000001",
         "number": 1,
         "title": "Item 1",
+        "title_version": "0000002f",
         "list": "todo",
         "list_name": "Todo",
         "assignee": "l31",

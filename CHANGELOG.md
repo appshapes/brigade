@@ -56,6 +56,13 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   a member and what for on stdin, `none` to end it. A wait on a work item is over by itself once that one is done; when it was
   dropped the board asks whether it is still needed. The listing and `show` say it, `list --waiting` lists what waits, and
   `work-item-next` passes over it.
+- **Two people who change one title or description at once lose neither** (work item 579, ADR 0069). The later text is shown
+  and the other stands beside it, where it used to be gone from sight. `show` and `edit` say so, `brigade work-item show
+  <number> --beside` prints them all, and `edit <number> --settle <versions>` keeps the text it is sent in place of those, and
+  is refused when somebody wrote another since. `show <number>
+  --description` prints a version on stderr, and `edit <number> --over <version>` is refused (`text_changed`) when somebody
+  changed the text since; the skill uses it. A change made by an older Brigade takes the place of every text before it, as it
+  did. In `--json` a work item has `title_version`, `description_version`, `title_beside` and `description_beside`.
 - **The board of a team on a Brigade server comes through the server** (work item 584, ADR 0058). Every session of such a
   team exchanges the Brigade Board with the team's server: a change is on every teammate's machine that runs a session in
   well under a second (275 ms, measured at a simulated round trip of 58 ms), and one made while a machine was off

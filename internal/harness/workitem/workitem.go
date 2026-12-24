@@ -206,6 +206,9 @@ type Fields struct {
 	// A reader from before work item 592 does not know it and shows the
 	// list by number.
 	Place *Place `json:"place,omitzero"`
+	// Over is which versions of the title and of the description this change
+	// was written over (texts.go).
+	Over *Over `json:"over,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -222,6 +225,15 @@ type Item struct {
 	Title  string `json:"title"`
 	// Description is free text, line breaks kept.
 	Description string `json:"description,omitzero"`
+	// TitleVersion and DescriptionVersion name the version of each that is
+	// shown, and the two others are the versions written at the same time,
+	// the latest first, which nobody has settled (texts.go).
+	TitleVersion       string        `json:"title_version"`
+	DescriptionVersion string        `json:"description_version,omitzero"`
+	TitleBeside        []TextVersion `json:"title_beside,omitzero"`
+	DescriptionBeside  []TextVersion `json:"description_beside,omitzero"`
+	// titles and descriptions are what those four are read from.
+	titles, descriptions versions
 	// List is the key of the list the item is in, as its last move
 	// wrote it; ListName that list's name on the board now, "" for a list
 	// the board no longer has.
@@ -586,6 +598,9 @@ func (c *Change) sanitize() {
 			s.Title = nil
 		}
 	}
+	if s.Over != nil {
+		s.Over.sanitize()
+	}
 	if s.Description != nil {
 		d := protocol.TruncateRunes(Block(*s.Description), MaxDescriptionChars)
 		s.Description = &d
@@ -695,6 +710,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	it := &Item{ID: id, State: StateOpen, Tags: []string{}, Comments: []Comment{}, History: []Event{}, changes: len(changes)}
 	it.CreatedAt = changes[0].At
 	it.CreatedBy, it.CreatedByID = b.writer(changes[0])
+	var titles, descriptions versions
 	for i, c := range changes {
 		it.seq = max(it.seq, c.Seq)
 		if c.At.After(it.UpdatedAt) {
@@ -703,6 +719,21 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		by, byID := b.writer(c)
 		b.nameWaits(c)
 		what := it.apply(c.Set, shown, b.assignee(c))
+		if c.Set != nil {
+			write := func(vs versions, text *string, named *[]string, word string) versions {
+				if text == nil {
+					return vs
+				}
+				now := vs.write(TextVersion{Version: c.version(), At: c.At, By: by, ByID: byID, Session: c.Session, Text: *text}, named)
+				if named != nil && len(vs) > 1 && len(now) == 1 {
+					what = append(what, word+" settled")
+				}
+				return now
+			}
+			over := cmp.Or(c.Set.Over, &Over{})
+			titles = write(titles, c.Set.Title, over.Title, "title")
+			descriptions = write(descriptions, c.Set.Description, over.Description, "description")
+		}
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
 			what = []string{"created"}
@@ -727,6 +758,9 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	if it.Number == 0 || it.Title == "" || it.List == "" {
 		return nil
 	}
+	it.titles, it.descriptions = titles, descriptions
+	it.TitleVersion, it.TitleBeside = titles.shown()
+	it.DescriptionVersion, it.DescriptionBeside = descriptions.shown()
 	if l, ok := byKey(lists, it.List); ok {
 		it.ListName = l.Name
 	}
@@ -739,6 +773,12 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	}
 	it.Former = former
 	return it
+}
+
+// version is the name a text that the change wrote goes by.
+func (c *Change) version() string {
+	name := strings.TrimSuffix(c.name, ".json")
+	return name[max(0, len(name)-8):]
 }
 
 // writer is who a change is by: the name to show, and the person's id.

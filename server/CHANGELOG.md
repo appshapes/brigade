@@ -30,6 +30,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The board's app is told how each work item stands and what it waits on** (work item 609, ADR 0068). Each work item has
   `state`, `stands` and `waits_on` beside `closed`, a change of a list or of a roadmap item tells of every work item that
   stands another way after it, and the server takes two acts more, `state` and `waits`. The app shows none of it yet.
+- **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
+  or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
+  edit in the app takes the place of the one it shows alone. The app does not show the other yet.
 - **The server keeps each team's Brigade Board** (work item 583, ADRs 0056 and 0057). A member's machine can push the
   board's change files to the server and read what is new, and a receive that waits also ends when the board moves:
   section 3d of [the contract](../docs/backend-rest-v1.md). The server keeps every change it is given, in the order it

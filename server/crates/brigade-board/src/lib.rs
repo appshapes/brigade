@@ -24,6 +24,7 @@ pub mod stands;
 mod tables;
 pub mod text;
 pub mod time;
+pub mod versions;
 pub mod view;
 pub mod write;
 

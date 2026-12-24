@@ -72,6 +72,7 @@
           8
         ],
         "title": "Plain title",
+        "title_version": "00000001",
         "list": "todo",
         "list_name": "Todo",
         "tags": [],

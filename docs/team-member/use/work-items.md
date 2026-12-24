@@ -83,6 +83,7 @@ Fix the login redirect
 Signing in from the invite link returns to the invite, not the dashboard.
 Done when the dashboard opens after a sign-in from any link.
 EOF
+brigade work-item show 41 --beside           # a title or a description that somebody else wrote at the same time, whole
 brigade work-item edit 41 <<'EOF'            # a title alone changes the title: the description stays
 Fix the login redirect loop
 EOF
@@ -124,7 +125,7 @@ blank line and the description as written, which is what `edit` reads.
 ```
 $ brigade work-item edit 41 < shorter.txt
 edited: 41 "Fix the login redirect loop"; the description is shorter, 212 characters where it had 4310: brigade work-item show 41 --earlier 1 prints the one it had
-$ brigade work-item show 41 --earlier 1 | brigade work-item edit 41
+$ brigade work-item show 41 --earlier 1 | brigade work-item edit 41 --over 3f2a90c1.7be0114d
 edited: 41 "Fix the login redirect loop"
 ```
 
@@ -143,6 +144,27 @@ Todo   43      Add a board             -                 -
 Doing  41      Fix the login redirect  rjae@example.com  bug, web
 open by list: Todo (1), Doing (1), Done (0)
 ```
+
+### When two people change one text at once
+
+Neither text is lost. The later one is shown, and the other stands beside it until somebody settles it; at most eight
+stand there, and the history has them all. `show` and `edit` say so:
+
+```
+$ brigade work-item edit 41 < mine.txt
+edited: 41 "Fix the login redirect loop"
+41 has another description too, written at the same time by dana@example.com (session web-dana): brigade work-item show 41 --beside prints it, and how to settle which one stands
+```
+
+`show 41 --beside` prints the title and the description that are shown and each other one, whole. Its last line is the
+command that settles them, `brigade work-item edit 41 --settle <versions>`: send it the title and the description that are
+to stand, the one shown, the other, or one made of both. The versions are the ones you just read. When somebody wrote
+another since, the command is refused with `text_changed`, so that nothing goes from sight unread. Any other edit leaves the
+other text where it is.
+
+`show 41 --description` prints on stderr the version there is now. `edit 41 --over <version>` writes only while that
+version still stands, and is refused with `text_changed` when somebody changed it since: use it when time passes
+between the reading and the writing. An edit without it takes the place of whatever is shown when it runs.
 
 ## Order a list
 
@@ -441,7 +463,8 @@ command. Read the two titles: a comment or a move meant for the other one landed
 both titles and asks which is meant. A new work item never takes a number that was another's.
 
 Two members who change one work item at the same moment both keep what they wrote: each change is its own file.
-Where both set the same field, the later change wins.
+Where both set the same field, the later change wins, but for a title and a description, which
+[both keep](#when-two-people-change-one-text-at-once).
 
 ## Where the board is, and when it travels
 
@@ -500,6 +523,9 @@ Where both set the same field, the later change wins.
 | `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which is shared with every teammate |
 | `invalid_input`, `no_directory` | `page --out` named a directory, or a file in a directory that does not exist |
 | `invalid_input`, `empty`, `too_long`, `not_utf8`, `secret_shaped` | the text: nothing there, past its cap, not UTF-8, or carrying a credential's shape |
+| `conflict`, `text_changed` | `edit --over` or `--settle`: somebody wrote another version since the one named was read; nothing was changed, so read it again |
+| `invalid_input`, `description_needed` | `edit --settle` was sent a title alone, and it is the description that has another beside it |
+| `invalid_input`, `version` | `--over` and `--settle` take versions as `show` prints them |
 | `conflict`, `number_taken_twice` | two work items still carry one number: run the command again |
 | `conflict`, `no_room` | `place`: so many work items were put at that spot that nothing fits in it; the message names the one to place elsewhere and back |
 | `conflict`, `board_full` | the work item, or the board, is at its limit and takes no further change |

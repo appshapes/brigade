@@ -284,11 +284,31 @@ reads "replaced by R41". One that does not hold yet is edited as any text.
 
 ### The text a change started from
 
-Each change of a title, a description, a project's texts or a requirement's says `over`: the eight characters of the
-change that text came from, empty for the first. When that is not the text standing there, both are kept: the later one is
-shown, the other beside it as "written at the same time by …", until a change is written over the one shown. A change
-from before has no `over` and never clashes. The app refuses such an act already (ADR 0066, point 6); this gives the commands
-and an offline folder the same answer.
+Each change of a title, a description, a project's texts or a requirement's says `over`: for each text it sets, the versions
+that **its writer was given**, by the eight characters of the changes that wrote those: `"over": {"description": ["3f2a90c1"]}`,
+inside `set`, an empty list for a first text. By itself that is the one version shown. What the command read and the writer did
+not see is not named, or it would be lost unseen: Dana and Sam write over A at once, Kim is shown Sam's alone and writes over
+that, and Dana's goes on standing beside Kim's.
+
+- **How it reads.** A text has the versions nobody has written over. A change takes away the ones it names and adds its own; the
+  latest is shown, the others stand beside it as "written at the same time by …". A version with the same words as another is
+  no other version, and who read the one has read the other. At most eight are kept beside, the latest; what is more is in the
+  history alone and does not come back.
+- **How it is settled.** `edit --settle <versions>` names the ones its writer read, as `show --beside` prints them, and is
+  refused when another stands there (the review of the build, 2026-12-24: a settle that names whatever it finds loses a text
+  written between the reading and the settling): with a new text that text stands alone, and with the text that is
+  shown it says "this one". Without the word the same text is no change, as today, so an `edit` of a description, which always
+  carries the title too, settles nothing of the title. The line after an `edit` says who else's version still stands beside it,
+  how to read it (`show --beside`) and how to settle it.
+- **A change from before** has no `over`. It takes away every version before it, as it does today, and never clashes.
+- **Where it is written**: in `Store.Change` and in `brigade-board`'s act, which name the version shown, so no command can forget it.
+  The app's act names the same until its lane shows the others, so an edit there clears nothing unseen.
+- **Two test boards**: Kim's case with both versions on Kim's machine; and an edit of the description while the title has two.
+- **What it does not catch**: a session that reads a description, thinks for ten minutes and pipes its text to `edit` names what
+  stands at that moment and not what it read. So `show --description` ends with the version on stderr, and
+  `edit --over <version>` refuses (`conflict`, `text_changed`) when another stands there now. The skill uses it.
+- The app refuses such an act already, by the text it was made of (ADR 0066, point 6). It gets the versions beside in the whole item,
+  and showing them is its lane's.
 
 ### Now, Next, Later
 
@@ -345,7 +365,7 @@ and an offline folder the same answer.
   owner, who approves the words; nothing is taken from the two drawings without that.
 - **`internal/boardcarry`** copies a board to another team and knows today's directories only: it learns the three new ones,
   and its comparison of the two boards with them, or a PRD would stay behind.
-- **ADR 0069**: "Keep a project's PRD on the board, apart from its roadmap". It supersedes 0027 in part (a roadmap item's list) and
+- **ADR 0070**: "Keep a project's PRD on the board, apart from its roadmap". It supersedes 0027 in part (a roadmap item's list) and
   0046 in part (who closes, and how).
 
 ### The order of the build
@@ -353,7 +373,7 @@ and an offline folder the same answer.
 Step 2 lands on `master` in five parts, each with both halves of the rules, its test boards, its commands and its pages, and
 each a commit of 579 that is green by itself.
 
-1. **Texts that keep what they replaced** (`over`): it changes what exists, for every title and description, and the rest
+1. **Texts that keep what they replaced** (`over`, ADR 0069): it changes what exists, for every title and description, and the rest
    writes texts in the same way.
 2. **Projects and requirements**: the two directories, `project`, `serves` and `breaks` on an item, labels, places, the
    import, `project show` with no marks, and `work-item show` with what the work has to satisfy.
@@ -393,7 +413,7 @@ QA holds each part against this.
   its eight characters, and it says who is next: a `waits_on`, or none.
 - `brigade decision --card <n>` writes the open one, and its `--close` the answer, so that one ask is one decision.
 - A mark, a new demand and a state may name the decision behind them.
-- **ADR 0070**: "Give a decision its form on the board". Whether it supersedes ADR 0002's step "The record" is settled there.
+- **ADR 0071**: "Give a decision its form on the board". Whether it supersedes ADR 0002's step "The record" is settled there.
 
 ## What a Brigade from before makes of it
 

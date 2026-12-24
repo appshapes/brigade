@@ -56,6 +56,12 @@ type WorkItemOptions struct {
 	// NoDescription makes an `edit` whose stdin is a title alone remove
 	// the description; without it such an edit keeps it (work item 390).
 	NoDescription bool
+	// Over is the version an `edit` was made from, which has to stand there
+	// still; Settle the versions its writer read, which it takes the place of;
+	// Beside makes a `show` print those.
+	Over   string
+	Settle string
+	Beside bool
 	// Description makes `show` print the title, a blank line and the
 	// description alone, the form `edit` reads; Earlier, with it or
 	// alone, the description as it was that many changes of it ago. A
@@ -225,9 +231,9 @@ const (
 const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
-	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n>], " +
+	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] (title, a blank line and the description on stdin), " +
-		"edit <number> [--no-description] (the same on stdin; a title alone keeps the description), " +
+		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… | none (what it waits on; with --to, what for on stdin, one line for each), lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
@@ -317,8 +323,12 @@ type workItemAsk struct {
 	// (or its --earlier, which asks for the same form) and earlier its
 	// --earlier.
 	noDescription bool
-	alone         bool
-	earlier       int
+	// over, settle and beside are edit's --over and --settle and show's
+	// --beside (workitem_texts.go).
+	over, settle string
+	versions     bool
+	alone        bool
+	earlier      int
 }
 
 // WorkItem implements `brigade work-item <verb> …` (card 263): the
@@ -619,6 +629,10 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if ask.alone {
 			return inv.showWorkItemDescription(ask, store, board, it, res)
 		}
+		if ask.versions {
+			res.Stands = board.Stands(it)
+			return showWorkItemBeside(it), nil
+		}
 		if r := board.RoadmapOf(it); r != nil {
 			res.Under = &roadmapRef{ID: r.ID, Number: r.Number, Title: r.Title}
 		}
@@ -644,6 +658,11 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		// it, for every teammate and with nothing said (work item 390).
 		// What removes one is the flag.
 		sent := ask.description != "" || ask.noDescription
+		if ask.over != "" {
+			if err := workItemChangedSince(it, ask.over, sent); err != nil {
+				return nil, err
+			}
+		}
 		if sent && ask.description != it.Description {
 			set.Description = &ask.description
 		}
@@ -662,8 +681,22 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			shorter = &workItemShorter{WasChars: was, NowChars: now}
 			done += "; the description is shorter, " + itoa(now) + " characters where it had " + itoa(was) + ": " + earlier + " prints the one it had"
 		}
+		if ask.settle != "" {
+			if err := workItemUnread(it, ask.settle, sent); err != nil {
+				return nil, err
+			}
+			// Settled with the very text that is shown too: "this one".
+			if len(it.TitleBeside) > 0 {
+				set.Title = &ask.title
+			}
+			if sent && len(it.DescriptionBeside) > 0 {
+				set.Description = &ask.description
+			}
+			it.Settling(set)
+		}
 		if set.Title == nil && set.Description == nil {
 			set = nil
+			more = append(more, workItemBesideLines(it)...)
 		}
 	case workItemMove:
 		list, err := workItemListNamed(board, ask.list)
@@ -791,6 +824,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		board.Has(it)
 	}
 	res.Item, res.Stands = it, board.Stands(it)
+	if ask.verb == workItemEdit {
+		more = append(more, workItemBesideLines(it)...)
+	}
 	if res.Stands == workitem.StateLater {
 		done = strings.TrimSuffix(done, workItemTakenUp)
 	}
@@ -1234,6 +1270,9 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 		out = append(out, "", "description:")
 		out = append(out, workItemBlock(it.Description)...)
 	}
+	if beside := workItemBesideLines(it); len(beside) > 0 {
+		out = append(append(out, ""), beside...)
+	}
 	if len(it.Comments) > 0 {
 		out = append(out, "", "comments:")
 		for _, c := range it.Comments {
@@ -1285,6 +1324,13 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 	if d.Text != "" {
 		out = append(out, "")
 		out = append(out, strings.Split(protocol.Sanitize(d.Text), "\n")...)
+	}
+	// On stderr, so that what is piped to edit is the text alone.
+	if inv.Err != nil {
+		_, _ = io.WriteString(inv.Err, "version: "+workItemVersion(it)+" (brigade work-item edit "+itoa(it.Number)+" --over "+workItemVersion(it)+" writes only while the title and the description of now still stand)\n")
+		for _, line := range workItemBesideLines(it) {
+			_, _ = io.WriteString(inv.Err, line+"\n")
+		}
 	}
 	return out, nil
 }
@@ -1483,7 +1529,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 	}
 	ask := &workItemAsk{
 		verb: inv.Args[0], closed: opts.Closed, later: opts.Later, waiting: opts.Waiting, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
-		noDescription: opts.NoDescription, alone: opts.Description || opts.Earlier != nil,
+		noDescription: opts.NoDescription, over: opts.Over, settle: opts.Settle, versions: opts.Beside, alone: opts.Description || opts.Earlier != nil,
 	}
 	if opts.Earlier != nil {
 		ask.earlier = *opts.Earlier
@@ -1499,7 +1545,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
-			{"no-description", opts.NoDescription}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
+			{"no-description", opts.NoDescription}, {"over", opts.Over != ""}, {"settle", opts.Settle != ""}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1579,8 +1625,11 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			ask.tag = tag
 		}
 	case workItemShow:
-		if err := cmp.Or(uses("description", "earlier"), numbered(false)); err != nil {
+		if err := cmp.Or(uses("description", "earlier", "beside"), numbered(false)); err != nil {
 			return nil, err
+		}
+		if ask.versions && ask.alone {
+			return nil, usage("work-item show takes --beside alone: it prints the versions that stand beside the title and the description shown; " + WorkItemUsage)
 		}
 		if ask.earlier < 0 {
 			return nil, usage("work-item show --earlier counts the changes of the description back from the one the work item has now, 1 or more; " + WorkItemUsage)
@@ -1633,8 +1682,17 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			return nil, err
 		}
 	case workItemEdit:
-		if err := cmp.Or(uses("no-description"), numbered(false)); err != nil {
+		if err := cmp.Or(uses("no-description", "over", "settle"), numbered(false)); err != nil {
 			return nil, err
+		}
+		if ask.over != "" && !workItemVersionPattern.MatchString(ask.over) {
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--over takes the version that brigade work-item show <number> --description prints on stderr", Details: map[string]string{"field": "over", "reason": ReasonVersion}}
+		}
+		if ask.settle != "" && !workItemVersionsPattern.MatchString(ask.settle) {
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--settle takes the versions that brigade work-item show <number> --beside prints in its last line", Details: map[string]string{"field": "settle", "reason": ReasonVersion}}
+		}
+		if ask.over != "" && ask.settle != "" {
+			return nil, usage("work-item edit takes --over or --settle, not both: --settle names every version it takes the place of; " + WorkItemUsage)
 		}
 		var err error
 		if ask.title, ask.description, err = inv.readWorkItemText(secret); err != nil {

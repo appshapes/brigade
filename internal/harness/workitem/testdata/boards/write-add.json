@@ -113,6 +113,7 @@
         "id": "00000000000000aa",
         "number": 41,
         "title": "Plain title",
+        "title_version": "00000001",
         "list": "todo",
         "list_name": "Todo",
         "tags": [],

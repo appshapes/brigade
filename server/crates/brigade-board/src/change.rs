@@ -10,6 +10,7 @@ use crate::place::{Place, valid_point};
 use crate::stands::{Wait, clean_waits, settable};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
+use crate::versions::Over;
 
 pub const VERSION: i64 = 1;
 pub const MAX_CHANGE_BYTES: usize = 1 << 20;
@@ -79,6 +80,9 @@ pub struct Fields {
     /// Where in its list the work item was put by hand.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
+    /// Which versions of the title and of the description this change was written over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<Over>,
 }
 
 /// One change.
@@ -214,6 +218,15 @@ impl Fields {
                     })
                 })
                 .transpose()?,
+            over: members
+                .get::<Members<'_>>("over")?
+                .map(|over| -> Result<Over, Malformed> {
+                    Ok(Over {
+                        title: over.texts("title")?,
+                        description: over.texts("description")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -228,6 +241,9 @@ impl Fields {
             .description
             .take()
             .map(|text| cut(block(&text), MAX_DESCRIPTION));
+        if let Some(over) = &mut self.over {
+            over.sanitize();
+        }
         self.list = self.list.take().filter(|key| valid_key(key));
         self.assignee = self.assignee.take().map(|label| clean_label(&label));
         self.assignee_id = self.assignee_id.take().filter(|id| valid_id(id));
@@ -271,6 +287,12 @@ impl Change {
         name.clone_into(&mut change.name);
         change.sanitize();
         Some(change)
+    }
+
+    /// The name a text that the change wrote goes by.
+    pub(crate) fn version(&self) -> &str {
+        let name = self.name.strip_suffix(".json").unwrap_or(&self.name);
+        name.get(name.len().saturating_sub(8)..).unwrap_or_default()
     }
 
     fn decode(bytes: &[u8]) -> Result<Self, Malformed> {

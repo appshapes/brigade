@@ -76,6 +76,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0066. Judge an act on the folded board, and take it only if the board still stands there](0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)
 - [0067. Write a text when its writer leaves it, and undo an edit as one](0067-write-a-text-when-its-writer-leaves-it-and-undo-an-edit-as-one.md)
 - [0068. Say how work ended and what it waits on, and read the rest](0068-say-how-work-ended-and-what-it-waits-on.md)
+- [0069. Keep both texts when two people write one at once](0069-keep-both-texts-when-two-people-write-one-at-once.md)
 
 ## Record a decision
 

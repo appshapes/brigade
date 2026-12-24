@@ -30,6 +30,7 @@
         "id": "0000000000000001",
         "number": 1,
         "title": "T",
+        "title_version": "00000002",
         "list": "todo",
         "list_name": "Todo",
         "assignee": "Dana Reed",

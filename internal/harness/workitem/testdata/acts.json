@@ -99,6 +99,18 @@
     {
       "path": "items/00000000000000bc/000000001-1767225644000-00000019.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:44Z\",\"item\":\"00000000000000bc\",\"by\":\"alice@example.com\",\"set\":{\"number\":15,\"title\":\"Number 15\",\"list\":\"todo\",\"state\":\"dropped\",\"waits_on\":[{\"item\":\"00000000000000b1\"}]}}"
+    },
+    {
+      "path": "items/00000000000000bd/000000001-1767225645000-0000001a.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:45Z\",\"item\":\"00000000000000bd\",\"by\":\"alice@example.com\",\"set\":{\"number\":16,\"title\":\"Number 16\",\"list\":\"todo\",\"description\":\"A.\"}}"
+    },
+    {
+      "path": "items/00000000000000bd/000000002-1767225646000-0000001b.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:46Z\",\"item\":\"00000000000000bd\",\"by\":\"alice@example.com\",\"set\":{\"description\":\"Dana's.\",\"over\":{\"description\":[\"0000001a\"]}}}"
+    },
+    {
+      "path": "items/00000000000000bd/000000002-1767225647000-0000001c.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:47Z\",\"item\":\"00000000000000bd\",\"by\":\"alice@example.com\",\"set\":{\"description\":\"Sam's.\",\"over\":{\"description\":[\"0000001a\"]}}}"
     }
   ],
   "acts": [
@@ -119,7 +131,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 16,
+            "number": 17,
             "title": "A new one"
           }
         }
@@ -161,7 +173,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 16,
+            "number": 17,
             "tags": [
               "a",
               "b",
@@ -197,7 +209,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 16,
+            "number": 17,
             "title": "x"
           }
         }
@@ -228,7 +240,7 @@
             "description": "Why.",
             "kind": "roadmap",
             "list": "doing",
-            "number": 16,
+            "number": 17,
             "title": "A goal"
           }
         }
@@ -379,6 +391,11 @@
           "item": "00000000000000b1",
           "seq": 2,
           "set": {
+            "over": {
+              "title": [
+                "0000000e"
+              ]
+            },
             "title": "Send it"
           }
         }
@@ -411,6 +428,14 @@
           "seq": 2,
           "set": {
             "description": "Now.",
+            "over": {
+              "description": [
+                "0000000e"
+              ],
+              "title": [
+                "0000000e"
+              ]
+            },
             "title": "Send it"
           }
         }
@@ -442,7 +467,12 @@
           "item": "00000000000000b1",
           "seq": 2,
           "set": {
-            "description": "Now."
+            "description": "Now.",
+            "over": {
+              "description": [
+                "0000000e"
+              ]
+            }
           }
         }
       }
@@ -476,7 +506,12 @@
           "item": "00000000000000b1",
           "seq": 2,
           "set": {
-            "description": ""
+            "description": "",
+            "over": {
+              "description": [
+                "0000000e"
+              ]
+            }
           }
         }
       }
@@ -723,7 +758,7 @@
           "seq": 2,
           "set": {
             "place": {
-              "at": "50000000150001",
+              "at": "50000000160001",
               "list": "todo"
             }
           }
@@ -3539,6 +3574,60 @@
           }
         }
       }
+    },
+    {
+      "rule": "Beside another: an edit is written over the version shown.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "title": {
+          "was": "Number 16",
+          "is": "Number 16"
+        },
+        "description": {
+          "was": "Sam's.",
+          "is": "Kim's."
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nKim's.",
+      "gives": {
+        "in": "items/00000000000000bd",
+        "change": {
+          "item": "00000000000000bd",
+          "seq": 3,
+          "set": {
+            "description": "Kim's.",
+            "over": {
+              "description": [
+                "0000001c"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Beside another: the text shown, sent again, changes nothing.",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000bd",
+        "description": {
+          "was": "Sam's.",
+          "is": "Sam's."
+        }
+      },
+      "command": [
+        "work-item",
+        "edit",
+        "16"
+      ],
+      "stdin": "Number 16\n\nSam's.",
+      "gives": {}
     }
   ]
 }

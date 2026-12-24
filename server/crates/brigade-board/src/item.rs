@@ -9,6 +9,7 @@ use crate::people::{People, Who};
 use crate::place::Place;
 use crate::stands::{OPEN, Wait, state_words};
 use crate::time::Instant;
+use crate::versions::{Over, TextVersion, Versions};
 
 /// One comment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -47,6 +48,15 @@ pub struct Item {
     pub title: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// The versions of both that are shown, and those written at the same time which nobody has settled
+    /// ([`crate::versions`]).
+    pub title_version: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description_version: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub title_beside: Vec<TextVersion>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub description_beside: Vec<TextVersion>,
     /// The key of its list, and that list's name; no name for a list the board no longer has.
     pub list: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -122,6 +132,7 @@ impl Item {
             extent: Extent::of(changes),
             ..Self::default()
         };
+        let (mut titles, mut descriptions) = (Versions::default(), Versions::default());
         for (index, change) in changes.iter().enumerate() {
             item.updated_at = item.updated_at.max(change.at);
             let by = people.who(&change.by, &change.by_id, change.at);
@@ -147,6 +158,15 @@ impl Item {
                 });
                 item.apply(set, lists, to, waits)
             });
+            if let Some(set) = &change.set {
+                let Over { title, description } = set.over.clone().unwrap_or_default();
+                if titles.write(set.title.as_ref(), title.as_ref(), change, &by) {
+                    what.push("title settled".to_owned());
+                }
+                if descriptions.write(set.description.as_ref(), description.as_ref(), change, &by) {
+                    what.push("description settled".to_owned());
+                }
+            }
             if index == 0 {
                 what = item.creation(lists);
             }
@@ -173,6 +193,8 @@ impl Item {
         if item.number == 0 || item.title.is_empty() || item.list.is_empty() {
             return None;
         }
+        (item.title_version, item.title_beside) = titles.told();
+        (item.description_version, item.description_beside) = descriptions.told();
         item.list_name = by_key(lists, &item.list).map_or_else(String::new, |list| list.name.clone());
         // A number the item carries now, or carried twice, is told once.
         let mut former = Vec::new();

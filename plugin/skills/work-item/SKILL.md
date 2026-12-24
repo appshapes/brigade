@@ -30,9 +30,9 @@ is the one call of two:
 
 ```bash
 brigade work-item show 41                   # the work item whole: fields, description, comments, history
-brigade work-item show 41 --description     # its title, a blank line and its description alone: the form edit reads
+brigade work-item show 41 --description     # its title, a blank line and its description alone: the form edit reads; on stderr, the version there is now
 brigade work-item show 41 --earlier 1       # the same, with the description it had before the latest change of it
-brigade work-item show 41 --earlier 1 | brigade work-item edit 41   # puts that description back, copied exactly
+brigade work-item show 41 --earlier 1 | brigade work-item edit 41 --over 3f2a90c1.7be0114d   # puts that description back, copied exactly
 brigade work-item add <<'EOF'               # a new work item in the board's first list that is shown
 <the title, on one line>
 
@@ -45,6 +45,17 @@ brigade work-item edit 41 <<'EOF'           # a title alone changes the title: t
 <the title>
 EOF
 brigade work-item edit 41 <<'EOF'           # a description after the title replaces the WHOLE description
+<the title>
+
+<the description>
+EOF
+brigade work-item edit 41 --over 3f2a90c1.7be0114d <<'EOF'   # the same, only while the version you read still stands
+<the title>
+
+<the description>
+EOF
+brigade work-item show 41 --beside          # the texts, those somebody else wrote at the same time, and the command that settles them
+brigade work-item edit 41 --settle 3f2a90c1,7be0114d,a05c33e9 <<'EOF'   # what is sent stands alone, in place of the versions that printed
 <the title>
 
 <the description>
@@ -106,10 +117,11 @@ means:
 | `<number> comment <text>` | `brigade work-item comment <number>`, the text on stdin |
 | `<number> tag <tags>` | `brigade work-item tag <number> <tags>` |
 | "retitle 41" | `brigade work-item edit <number>` with the new title alone on stdin: the description stays as it is |
-| `<number> edit`, "change what 41 says" | `brigade work-item show <number> --description` first, which prints the title, a blank line and the whole description, then `brigade work-item edit <number>` with the title and the whole new description: a description on stdin replaces the one there is, so when the output came back cut short or saved to a file, read all of it first, or a long description is cut for everyone |
+| `<number> edit`, "change what 41 says" | `brigade work-item show <number> --description` first, which prints the title, a blank line and the whole description, then `brigade work-item edit <number> --over <version>`, the version it printed, with the title and the whole new description: a description on stdin replaces the one there is, so when the output came back cut short or saved to a file, read all of it first, or a long description is cut for everyone |
 | "41 needs no description" | `brigade work-item edit <number> --no-description` with the title on stdin |
 | "what did 41 say before" | `brigade work-item show <number> --earlier 1` prints the title and the description it had before the latest change of it, `--earlier 2` the one before that |
-| "put 41's description back" | `brigade work-item show <number> --earlier 1` first, to see that it is the one meant; then the pipe from `show <number> --earlier 1` to `edit <number>`, as in the commands above, in one call. The pipe copies the text exactly: never retype a description to put it back |
+| "keep Dana's description of 41", "41 has two descriptions" | `brigade work-item show <number> --beside` prints them all and, in its last line, `brigade work-item edit <number> --settle <versions>`: run that with the title and the description your user wants: one of them, or one made of both |
+| "put 41's description back" | `brigade work-item show <number> --earlier 1` first, to see that it is the one meant, and for the version it prints on stderr; then the pipe from `show <number> --earlier 1` to `edit <number> --over <version>`, as in the commands above, in one call. The pipe copies the text exactly: never retype a description to put it back |
 | `<number> close done`, "41 is finished", "41 is done with" | `brigade work-item close <number> done` |
 | `<number> close dropped`, "we are not going to do 41" | `brigade work-item close <number> dropped`; with `--comment` and the reason on stdin when they gave one |
 | `<number> close`, "close 41" | the word it needs from what they said or from what the work item's last comments say, and when neither tells, ask: was it done, is it not going to be done, or is it put off |
@@ -171,9 +183,14 @@ what to do with it. Never guess a number.
   fenced block, and nothing else.
 - **`edited:` says what became of the description**: `the description is kept` after a title alone, and
   `the description is shorter, <n> characters where it had <m>` or `the description is removed` when the edit
-  cut it. When you did not mean to cut it, put the one it had back with
-  `brigade work-item show <number> --earlier 1 | brigade work-item edit <number>`, and tell your user. The board
+  cut it. When you did not mean to cut it, put the one it had back as "put 41's description back" above says: look at
+  `--earlier 1` first, because a teammate may have written since. Tell your user. The board
   keeps every description a work item has had.
+- **Two texts written at once both stay.** When two people change one title or one description at the same moment, the
+  later one is shown and the other stands beside it. `show` and `edit` say `41 has another description too, written at the
+  same time by …`. Neither is yours to throw away: tell your user, read them all (`show --beside`), and
+  settle with the text they want, through the command its last line prints. When it is refused with `text_changed`, somebody
+  wrote another meanwhile: read again, and ask again if that changes the choice.
 - **A `renumbered:` line** before the output means two machines added a work item at the same moment and both
   took one number; the one created later has another now. Tell your user: a number they remember may have moved.
   Only the command that found the two prints it, once.
@@ -185,7 +202,7 @@ what to do with it. Never guess a number.
   your command. When it is the other one, use its new number from now on and tell your user. When the command
   you just ran changed the wrong work item, say so and put it back. `show <number>` prints its history, one
   line for each change: move it back to the list it was in, set the tags and the assignee it had, give it the
-  title back, reopen it or say again how it ended, and pipe `show <number> --earlier 1` to `edit` for a description. A
+  title back, reopen it or say again how it ended, and put its description back in the same way. A
   comment stays, so add one that says it was meant for the other. Then make the change under the new number.
 - **No secrets.** The board is a folder on every teammate's machine. The command refuses a text that carries a
   credential's shape (`invalid_input`, `secret_shaped`): leave the token out, never reword it past the check.
@@ -223,6 +240,9 @@ Print a refusal once and stop; never retry with another form, nor at all but whe
 | `invalid_input`, `is_a_roadmap_item` | a roadmap item cannot go under a roadmap item: `brigade roadmap order` gives it its place |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item has ended and is off the roadmap; `brigade work-item reopen` puts it back |
 | `invalid_input`, `how_needed` | `close` takes `done` or `dropped`, and `later` is a command of its own: run it again with the word once you know it from your user |
+| `conflict`, `text_changed` | somebody changed the text since the version you read, and nothing was written. Read it again with `show <number> --description`, put your change into what stands there now, and send that `--over` the version it prints. After a `--settle`, read `show <number> --beside` again |
+| `invalid_input`, `description_needed` | the description has another beside it, and you sent a title alone: send the description that is to stand as well |
+| `invalid_input`, `version` | `--over` and `--settle` take the versions as `show` prints them |
 | `invalid_input`, `waits_on_itself` | the two would wait on each other, directly or through others, and neither would ever be done |
 | `invalid_input`, `words_needed` | a wait on a member says on stdin what is waited for |
 | `invalid_input`, `too_long` | a title holds 200 characters, a description 65,536, a comment 16,384, what is waited for from a member 120: say it in fewer words |

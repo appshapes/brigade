@@ -267,6 +267,12 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		// A time is an instant here: the offset a writer gave it says
 		// nothing about the board.
 		item.CreatedAt, item.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
+		for _, beside := range []*[]workitem.TextVersion{&item.TitleBeside, &item.DescriptionBeside} {
+			*beside = slices.Clone(*beside)
+			for i := range *beside {
+				(*beside)[i].At = (*beside)[i].At.UTC()
+			}
+		}
 		item.Comments, item.History = slices.Clone(it.Comments), slices.Clone(it.History)
 		for i := range item.Comments {
 			item.Comments[i].At = item.Comments[i].At.UTC()

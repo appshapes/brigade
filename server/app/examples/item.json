@@ -16,6 +16,8 @@
           "number": 3,
           "title": "Say which field of the sign-up form is wrong",
           "description": "The form says \"something is wrong\" and no more.\n\nDone when:\n- each wrong field has its own sentence;\n- a screen reader reads it.",
+          "title_version": "0000000f",
+          "description_version": "0000000c",
           "list": "doing",
           "place": "500000000200000000000000b2",
           "list_name": "Doing",

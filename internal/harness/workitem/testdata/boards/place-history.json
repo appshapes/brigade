@@ -53,6 +53,7 @@
           1
         ],
         "title": "Work item 1",
+        "title_version": "00000001",
         "list": "todo",
         "list_name": "Todo",
         "tags": [],

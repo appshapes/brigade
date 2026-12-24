@@ -155,7 +155,7 @@ func init() {
 		},
 		{
 			Name:    "work-item",
-			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… | none | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
+			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… | none | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
 			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a member with what for on stdin, or none), place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
@@ -173,6 +173,9 @@ func init() {
 				fs.Bool("description", false, "show: the title, a blank line and the description alone, as written: the form edit reads")
 				fs.Int("earlier", 0, "show: as --description, with the description as it was this many changes of it ago: 1 is the one before the one it has now")
 				fs.Bool("no-description", false, "edit: remove the description; stdin carries the title alone (without this flag a title alone keeps the description)")
+				fs.String("over", "", "edit: the `version` the text was made from, as show --description prints it on stderr; the edit is refused when another stands there now")
+				fs.String("settle", "", "edit: the text on stdin stands alone from now on, in place of the `versions` named, as show --beside prints them; refused when another was written since")
+				fs.Bool("beside", false, "show: the title and the description, those written at the same time as the ones shown, and the command that settles which one stands")
 			},
 			Run: runWorkItem,
 		},
@@ -496,6 +499,9 @@ func runWorkItem(cx *Context, args []string) error {
 		NoOpen:  cx.Bool("no-open"),
 
 		NoDescription: cx.Bool("no-description"),
+		Over:          stringFlag(cx, "over"),
+		Settle:        stringFlag(cx, "settle"),
+		Beside:        cx.Bool("beside"),
 		Description:   cx.Bool("description"),
 		Earlier:       intFlagGiven(cx, "earlier"),
 	})

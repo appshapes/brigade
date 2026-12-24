@@ -86,14 +86,20 @@
         ],
         "closed": false,
         "kind": "",
-        "roadmap": "00000000000000bb"
+        "roadmap": "00000000000000bb",
+        "over": {
+          "title": [
+            "00000001"
+          ],
+          "description": []
+        }
       },
       "comment": "Both",
       "gives": {
         "files": [
           {
             "path": "items/00000000000000aa/000000008-1770091506007-00112233.json",
-            "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":9,\"title\":\"T\",\"description\":\"\",\"list\":\"done\",\"assignee\":\"sam@example.com\",\"tags\":[\"x\"],\"closed\":false,\"kind\":\"\",\"roadmap\":\"00000000000000bb\"},\"comment\":\"Both\"}\n"
+            "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":9,\"title\":\"T\",\"description\":\"\",\"list\":\"done\",\"assignee\":\"sam@example.com\",\"tags\":[\"x\"],\"closed\":false,\"kind\":\"\",\"roadmap\":\"00000000000000bb\",\"over\":{\"title\":[\"00000001\"],\"description\":[]}},\"comment\":\"Both\"}\n"
           }
         ]
       }
@@ -135,6 +141,7 @@
         "id": "00000000000000aa",
         "number": 1,
         "title": "Plain title",
+        "title_version": "00000001",
         "list": "todo",
         "list_name": "Todo",
         "tags": [],

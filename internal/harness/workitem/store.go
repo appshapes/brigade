@@ -95,6 +95,9 @@ func (s Store) Change(it *Item, set *Fields, comment string, who Author) error {
 	if it.seq >= MaxSeq || it.changes >= MaxChanges {
 		return ErrFull
 	}
+	if set != nil && set.Over == nil {
+		set.Over = it.over(set, false)
+	}
 	c := &Change{Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: set, Comment: comment}
 	return s.write(c, ItemsDir, it.ID)
 }

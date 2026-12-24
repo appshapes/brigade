@@ -166,9 +166,25 @@ export interface Event {
   what: string;
 }
 
+/** One version of a title or a description, and who wrote it. An empty text is one that was removed. */
+export interface TextVersion {
+  version: string;
+  at: Time;
+  by?: string;
+  by_id?: PersonId;
+  session?: string;
+  text: string;
+}
+
 /** One work item whole, as `brigade work-item show --json` has it. */
 export interface ItemWhole extends Omit<Item, "comments"> {
   description?: string;
+  /** The versions of the title and the description that are shown. The stand-in server names none. */
+  title_version?: string;
+  description_version?: string;
+  /** What was written at the same time as the one shown, the latest first, and settled by nobody: at most eight. */
+  title_beside?: TextVersion[];
+  description_beside?: TextVersion[];
   /** The name of its list; absent for a list the board no longer has. */
   list_name?: string;
   created_by?: string;

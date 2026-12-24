@@ -388,10 +388,12 @@ type boardPageItem struct {
 	// Closed is true for an item that ended, and Later for one that is put
 	// off and in no hidden list, which has a switch of its own; How says how
 	// it stands in words, "" where its list does, and Waits what it waits on.
+	// Beside says that another title or description stands beside the one shown.
 	Closed      bool               `json:"closed"`
 	Later       bool               `json:"later"`
 	How         string             `json:"how"`
 	Waits       string             `json:"waits"`
+	Beside      string             `json:"beside"`
 	Description string             `json:"description"`
 	Comments    []boardPageComment `json:"comments"`
 	Updated     string             `json:"updated"`
@@ -467,6 +469,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Closed:      it.Ended(),
 			How:         workItemStandsWords(board, it),
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
+			Beside:      workItemBesideWords(it),
 			Description: protocol.Sanitize(it.Description),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
@@ -640,7 +643,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 4
+const pageFormat = 5
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -902,6 +905,7 @@ const pageScript = `
     m.textContent = "";
     m.appendChild(meta(it, listName(it.list)));
     if (it.waits) { m.appendChild(el("div", "waits", it.waits)); }
+    if (it.beside) { m.appendChild(el("div", "waits", it.beside)); }
     var body = byId("d-body");
     body.textContent = "";
     if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }

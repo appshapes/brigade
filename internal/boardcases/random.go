@@ -35,6 +35,8 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 type generator struct {
 	r *rand.Rand
 	c Case
+	// versions is the names of the changes made so far, as a text's versions.
+	versions []string
 }
 
 // bits are what a random text is made of: words, every kind of space, what
@@ -87,7 +89,9 @@ func (g *generator) at() any {
 
 func (g *generator) name(seq int) string {
 	if g.one(0.96) {
-		return fmt.Sprintf("%09d-%013d-%08x.json", seq, 1767225600000+g.r.Int64N(1e10), g.r.Uint32())
+		at, version := 1767225600000+g.r.Int64N(1e10), fmt.Sprintf("%08x", g.r.Uint32())
+		g.versions = append(g.versions, version)
+		return fmt.Sprintf("%09d-%013d-%s.json", seq, at, version)
 	}
 	return pick(g, "x.json", ".stfolder", fmt.Sprintf("%09d-%013d-%08X.json", seq, 1, 0xABCDEF01), fmt.Sprintf("%09d-%013d-%08x.sync-conflict.json", seq, 1, 2), fmt.Sprintf("%09d-%013d-%08x.json~", seq, 1, 2))
 }
@@ -141,6 +145,15 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		}
 		set["waits_on"] = pick[any](g, waits, waits, waits, waits, nil)
 	}
+	if g.one(0.6) {
+		over := map[string]any{}
+		for _, text := range []string{"title", "description"} {
+			if g.one(0.8) {
+				over[text] = g.over()
+			}
+		}
+		set["over"] = pick[any](g, over, over, over, over, over, over, over, over, nil)
+	}
 	if g.one(0.12) {
 		set["kind"] = pick[any](g, "roadmap", "roadmap", "", "epic", nil)
 	}
@@ -152,6 +165,29 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["place"] = pick[any](g, p, p, p, p, p, p, p, p, p, p, p, p, nil, map[string]any{"list": "todo"})
 	}
 	return set
+}
+
+// over is the versions a change says a text was written over: mostly some of
+// the changes made just before it.
+func (g *generator) over() any {
+	named := []any{}
+	if g.one(0.2) {
+		// All of them, which settles a text that has several.
+		for _, v := range g.versions[max(0, len(g.versions)-8):] {
+			named = append(named, v)
+		}
+		return named
+	}
+	for range g.r.IntN(3) {
+		recent := g.versions[max(0, len(g.versions)-8):]
+		if len(recent) > 0 {
+			named = append(named, pick(g, recent...))
+		}
+	}
+	if g.one(0.1) {
+		named = append(named, pick[any](g, "ABCDEF01", "abc", "", nil, "00000000"))
+	}
+	return pick[any](g, named, named, named, named, named, named, named, nil)
 }
 
 // wait is one thing a change says its item waits on.

@@ -39,6 +39,8 @@
         "number": 7,
         "title": "Fix the nightly export",
         "description": "One\n\nTwo",
+        "title_version": "00000003",
+        "description_version": "00000001",
         "list": "doing",
         "list_name": "Doing",
         "assignee": "dana@example.com",

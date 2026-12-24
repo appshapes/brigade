@@ -10,6 +10,7 @@ use crate::lists::List;
 use crate::place::{Misplaced, Spot};
 use crate::text::{block, carries_credential, line};
 use crate::time::Instant;
+use crate::versions::Over;
 
 /// Why an act is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +155,12 @@ impl Author<'_> {
     /// # Errors
     /// When the work item is at a cap, or the change is too large.
     pub fn change(&mut self, item: &Item, set: Option<Fields>, comment: &str) -> Result<File, Refused> {
+        let set = set.map(|mut set| {
+            if set.over.is_none() {
+                set.over = Over::shown(item, &set);
+            }
+            set
+        });
         let change = Change {
             item: item.id.clone(),
             set,

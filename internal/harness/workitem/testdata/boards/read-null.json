@@ -43,6 +43,8 @@
         "number": 1,
         "title": "Plain title",
         "description": "Kept",
+        "title_version": "00000001",
+        "description_version": "00000001",
         "list": "todo",
         "list_name": "Todo",
         "tags": [
