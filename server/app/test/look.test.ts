@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, column, dialog, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, card, column, dialog, KINDS, panel, Session, until } from "./browser.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
 const SHOTS = process.env.SHOTS;
@@ -129,7 +129,7 @@ test("on a phone everything fits, and a card is moved with taps", async () => {
 });
 
 describe("the other browsers", () => {
-  for (const kind of ["firefox", "webkit"] as const) {
+  for (const kind of BROWSERS.filter((name) => name !== "chromium")) {
     test(`${kind} opens the board, does an act, and keeps two tabs live`, async () => {
       const other = await KINDS[kind].launch();
       try {
@@ -152,6 +152,13 @@ describe("the other browsers", () => {
         await card(page, id).click();
         await panel(page).getByRole("button", { name: /^Edit/ }).waitFor();
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${kind}.png` });
+        // A page that is loaded again is there again, and the tabs go on with one waiting request.
+        await page.reload();
+        await second.reload();
+        await column(second, "review").locator(`[data-id="${theirs}"]`).waitFor();
+        elsewhere(on.board(), { do: "move", id: theirs, list: "todo" });
+        await Promise.all([page, second].map((page) => column(page, "todo").locator(`[data-id="${theirs}"]`).waitFor()));
+        assert.equal(on.board().waiters(), 1);
       } finally {
         await on.context.close();
         await other.close();

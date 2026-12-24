@@ -45,10 +45,15 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   is off until you set it up: a client at one provider or both, a JSON file that names the server's address and each secret's
   file, and `--app-config <file>`
   ([Let people sign in to the board](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)).
-  Nobody gets in by an address: each person needs a link that a member made for them, once. The app is under `/app/` and
-  shows who you are so far. Four requests are new, `/v1/board/open`, `invite`, `withdraw` and `remove` (section 3f of
+  Nobody gets in by an address: each person needs a link that a member made for them, once. The app is under `/app/`. Four requests are new, `/v1/board/open`, `invite`, `withdraw` and `remove` (section 3f of
   [the contract](../docs/backend-rest-v1.md)), and `board.app` is named where people can sign in. It needs a certificate that
   browsers trust.
+- **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
+  the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
+  under a second. So far it reads: a work item is still changed with `brigade work-item` or by a session. The app is
+  part of the server's binary and loads nothing from anywhere else. A board that somebody has open takes memory, about
+  five times the size of its changes, until an hour after the last request
+  ([Memory and ports](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/run-the-server.md#memory-and-ports)).
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

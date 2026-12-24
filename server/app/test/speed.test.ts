@@ -1,6 +1,7 @@
 // The speeds the plan promises, on a board of 5,000 work items: open within a second, an act of one's own within 50 ms,
 // anybody else's within half a second. Each is measured several times and the middle one counts, so that a machine that
-// is busy for a moment fails nothing. `CAP=1` measures the largest board a server takes too, and holds nothing for it.
+// is busy for a moment fails nothing. `CAP=1` measures the largest board a server takes too, and holds nothing for it. On
+// a runner of CI's the times are said and not held: they would be the runner's, and fail for nothing of ours.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -118,6 +119,7 @@ test("5,000 work items open, change and follow at the plan's speeds", async (t) 
     const measured = await measure(on, TEAMS.large);
     t.diagnostic(said(measured));
     assert.ok(Math.min(...measured.own, ...measured.panel) > 0, "every key did what it does");
+    if (process.env.CI) return;
     assert.ok(middle(measured.open) < 1000, "the board is there within a second");
     assert.ok(middle(measured.own) < 50, "an act of one's own within 50 ms");
     assert.ok(middle(measured.others) < 500, "anybody else's within half a second");

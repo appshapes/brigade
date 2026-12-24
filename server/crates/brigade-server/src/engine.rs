@@ -22,7 +22,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
-use brigade_core::access::{self, Act, SignIn};
+use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::BoardRequest;
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Seen};
@@ -38,7 +38,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 
-use crate::boards::Boards;
+use crate::boards::{Boards, Stand, Unread};
 use crate::note::{self, note};
 use crate::options::LogKind;
 use crate::said;
@@ -93,6 +93,32 @@ pub enum AppAsk {
     },
 }
 
+/// What the app asks of a team's board for a browser.
+pub struct BoardAsk {
+    /// The hash of the browser's cookie.
+    pub browser: Option<String>,
+    pub team_ref: String,
+    /// The cursor the browser goes on from, when it has one.
+    pub after: Option<String>,
+    /// The board that is folded already, by its name, and up to which position: the answer then has the changes
+    /// after it. None when only the board's stand is asked for.
+    pub folded: Option<(String, u64)>,
+}
+
+/// What a browser that is let in is told of a team's board, all of it as of one moment.
+pub struct Board {
+    pub reader: Reader,
+    /// None while no member has pushed one.
+    pub stand: Option<Stand>,
+    pub unread: Option<Unread>,
+}
+
+/// What a piece of work comes to.
+enum Done {
+    Result(Value),
+    Board(Box<Board>),
+}
+
 /// What the engine is asked to do.
 enum Work {
     /// To answer one request of the contract, as it arrived.
@@ -109,6 +135,8 @@ enum Work {
     },
     /// To answer the app.
     App(AppAsk),
+    /// To answer the app about a team's board.
+    Board(BoardAsk),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -157,7 +185,7 @@ enum Work {
 /// One piece of work for the engine, and where its answer goes.
 struct Job {
     work: Work,
-    reply: oneshot::Sender<Result<Value, Error>>,
+    reply: oneshot::Sender<Result<Done, Error>>,
 }
 
 impl Job {
@@ -217,6 +245,19 @@ impl Client {
     /// The failure the rules answer with; `unavailable` when the server is stopping.
     pub async fn app(&self, ask: AppAsk) -> Result<Value, Error> {
         self.hand(Work::App(ask)).await
+    }
+
+    /// Asks for a team's board as a browser may read it. The engine reads nothing of the board for it: what is to be
+    /// read and folded is the caller's to read, on a thread of its own.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for a browser that is not let in, and `unavailable` when the server is
+    /// stopping.
+    pub async fn board(&self, ask: BoardAsk) -> Result<Board, Error> {
+        match self.done(Work::Board(ask)).await? {
+            Done::Board(board) => Ok(*board),
+            Done::Result(_) => Err(Error::internal("the server could not read the team's board")),
+        }
     }
 
     /// Has the engine take in a team that exists elsewhere, under `team_name`, keeping `join_secret`. The
@@ -306,6 +347,13 @@ impl Client {
 
     /// Puts one piece of work on the engine's queue and waits for its answer.
     async fn hand(&self, work: Work) -> Result<Value, Error> {
+        match self.done(work).await? {
+            Done::Result(result) => Ok(result),
+            Done::Board(_) => Err(Error::internal("the server answered another question")),
+        }
+    }
+
+    async fn done(&self, work: Work) -> Result<Done, Error> {
         let stopping = || Error::unavailable("the server is stopping");
         let (reply, answered) = oneshot::channel();
         self.jobs
@@ -723,6 +771,16 @@ impl Engine {
         }
     }
 
+    fn board_for_app(&self, ask: &BoardAsk, now: Timestamp) -> Result<Board, Error> {
+        let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
+        let folded = ask.folded.as_ref();
+        Ok(Board {
+            reader,
+            stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
+            unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),
+        })
+    }
+
     /// The time to stamp a request with: the machine's clock, and never earlier than a record before it,
     /// whatever the clock did while the server ran or was down.
     fn now(&self) -> Timestamp {
@@ -780,6 +838,11 @@ impl Engine {
                         }
                     }
                     Work::App(ask) => self.asked_by_app(ask, now).map(one),
+                    Work::Board(ask) => {
+                        let board = self.board_for_app(ask, now);
+                        answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
                     Work::Import {
                         team_name,
                         join_secret,
@@ -814,7 +877,7 @@ impl Engine {
                             lines.extend(said::of_entry(&self.state, entry));
                         }
                     }
-                    result
+                    Done::Result(result)
                 }));
                 step("a request is run");
             }
@@ -878,7 +941,7 @@ mod tests {
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
 
-    use super::{Engine, Job, Settings, Work};
+    use super::{Done, Engine, Job, Settings, Work};
     use crate::boards::tests::ON_DISK;
     use crate::options::LogKind;
 
@@ -948,7 +1011,8 @@ mod tests {
         drop(jobs);
         engine.run(queue, &watch::channel(0).0);
         match answered.try_recv().unwrap() {
-            Ok(result) => json!({"ok": result}),
+            Ok(Done::Result(result)) => json!({"ok": result}),
+            Ok(Done::Board(_)) => panic!("a board, and nobody asked for one"),
             Err(error) => error.object(),
         }
     }

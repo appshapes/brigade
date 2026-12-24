@@ -159,12 +159,12 @@ export interface Frame {
 /**
  * Where a board stood when it was read.
  *
- * `position` grows with every change the server takes, so of two answers with one work item the one with the higher
- * position is the newer, in whatever order they arrive.
+ * `position` is how many changes the server has of the board, every change that can make it read differently counted. So
+ * of two answers with one work item the one with the higher position is the newer, in whatever order they arrive.
  */
 export interface Stand {
   position: number;
-  /** What `changes` goes on from: the board's cursor, which is opaque. */
+  /** What `changes` goes on from: the board's cursor, the one that a member's `/v1/board/changes` has too. It is opaque. */
   cursor: string;
 }
 
@@ -226,7 +226,10 @@ export interface Changes extends Stand, Partial<Frame> {
    */
   items: Item[];
 }
-/** The server cannot go on from this cursor, as after its disk was put back: the app asks for the `board` again. */
+/**
+ * The server cannot go on from this cursor: it is not one of this board, as after the server's disk was put back; or the
+ * server has begun to read the board since, and who the people are has changed between. The app asks for the `board` again.
+ */
 export interface Reset {
   reset: true;
 }

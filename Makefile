@@ -364,6 +364,32 @@ server-check: ## rustfmt and clippy on server/ with warnings denied, with and wi
 	cd server && cargo clippy --workspace --all-targets --locked -- -D warnings
 	cd server && cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
 
+# The board's app (server/app) is built when it changes, and what is built is committed: the server has it in its
+# binary, and building the server needs no Node. `BROWSERS` names the browsers that a test opens, and is all three when
+# it is empty; CI has Chromium alone.
+app_packages := server/app/node_modules/.package-lock.json
+$(app_packages): server/app/package-lock.json
+	cd server/app && npm ci --ignore-scripts
+	touch $@
+
+.PHONY: server-app
+server-app: $(app_packages) ## Build the board's app into server/app/built, which the server has in its binary, and commit it (needs Node 24)
+	cd server/app && node build.ts
+
+.PHONY: server-app-check
+server-app-check: $(app_packages) ## The types of the board's app, and server/app/built rebuilt from its sources and compared (needs Node 24) (CI)
+	cd server/app && npm run check
+	cd server/app && node build.ts --check
+
+.PHONY: server-app-test
+server-app-test: $(app_packages) ## The tests of the board's app on its stand-in server, in browsers with no window (BROWSERS=chromium for that one alone; needs Node 24 and Playwright's browsers) (CI)
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER= npm test
+
+.PHONY: server-app-e2e
+server-app-e2e: $(app_packages) ## The board's app on the built server, in browsers with no window: a link, a sign-in with a stand-in provider, a board that follows what members change, and somebody the owner removes (BROWSERS=chromium for that one alone; needs cargo, Node 24 and Playwright's browsers) (CI)
+	cd server && cargo build --locked -p brigade-server
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test test/server.test.ts
+
 # The second line runs the tests marked ignored: the conformance suite through bin/brigade's rest adapter against a
 # running server, on the file log and then with --slow on the Cavalry feed (the contract's section 6), and a take-in
 # by bin/brigade's rest adapter whose answer is lost on the way back and that owns the team when it is run again

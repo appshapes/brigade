@@ -1786,10 +1786,17 @@ page, no request and no command that lets anyone in.
 - **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
   the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
+- **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
+  member's machine has it; and who is in the team, who owns it, and with which accounts those came whom they invited
+  themselves. The rest of the accounts, the installations and what waits for the owner are the owner's alone. Each request
+  asks who may read in the same step that says what there is to read, and one that waited asks again before it is
+  answered, so a removal ends it with nothing in it.
 - **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is at
   the provider a second one, sealed by the server, for 10 minutes. A request that does
   anything must also come from the app's own address with the app's own header, so no other page can make one. The pages
-  load nothing from anywhere else, may not be framed, and show what people wrote as text.
+  load nothing from anywhere else, may not be framed, and show what people wrote as text. An answer with a link in it is
+  never compressed, because its length would tell of the link. After a sign-in the browser goes back to the
+  page it came from, which can only be one of the app's own addresses.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number; of a
   browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages (section
   20), and in no log line and no file of the board. Every member's machine has the names of invited people, since they

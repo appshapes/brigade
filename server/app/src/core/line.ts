@@ -29,7 +29,12 @@ export class Line {
   private build: string;
   private channel: BroadcastChannel;
   private heard = Date.now();
-  private leads = false;
+  /** This tab's turn to wait for all of them, while it has it. */
+  private turn: symbol | undefined;
+  /** Ends the turn at once, whatever is still on its way. */
+  private letGo: (() => void) | undefined;
+  /** The page was left while it had the turn. */
+  private left = false;
   private ended = false;
   private wait: AbortController | undefined;
   private timer: ReturnType<typeof setInterval>;
@@ -45,6 +50,8 @@ export class Line {
     this.timer = setInterval(() => this.look(), 5000);
     document.addEventListener("visibilitychange", this.back);
     addEventListener("online", this.back);
+    addEventListener("pagehide", this.leave);
+    addEventListener("pageshow", this.come);
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -67,7 +74,27 @@ export class Line {
     this.channel.close();
     document.removeEventListener("visibilitychange", this.back);
     removeEventListener("online", this.back);
+    removeEventListener("pagehide", this.leave);
+    removeEventListener("pageshow", this.come);
   }
+
+  /**
+   * A page that is left lets go of the lock by itself: WebKit never finishes the next page of the tab when it is still
+   * held, so a reload would show nothing.
+   */
+  private leave = (): void => {
+    if (!this.turn) return;
+    this.left = true;
+    this.turn = undefined;
+    this.wait?.abort();
+    this.letGo?.();
+  };
+
+  /** The browser had kept the page, and shows it again. */
+  private come = (): void => {
+    if (this.left && !this.ended) void this.queue(false);
+    this.left = false;
+  };
 
   private async load(): Promise<void> {
     const board = await ask("board", { team_ref: this.store.team_ref });
@@ -88,23 +115,23 @@ export class Line {
     const name = `brigade-board ${this.build} ${this.store.team_ref}`;
     const lead = async () => {
       if (this.ended) return;
-      this.leads = true;
-      await this.lead();
+      const turn = (this.turn = Symbol());
+      await Promise.race([this.lead(turn), new Promise<void>((over) => (this.letGo = over))]);
     };
     try {
       if (!("locks" in navigator)) return await lead();
       await navigator.locks.request(name, steal ? { steal: true } : {}, lead);
     } catch {
       // Another tab took the lock, because it had heard nothing from this one for long.
-      this.leads = false;
+      this.turn = undefined;
       this.wait?.abort();
       if (!this.ended) void this.queue(false);
     }
   }
 
-  private async lead(): Promise<void> {
+  private async lead(turn: symbol): Promise<void> {
     let pause = 500;
-    while (!this.ended && this.leads) {
+    while (!this.ended && this.turn === turn) {
       const from = this.store.position;
       this.wait = new AbortController();
       const late = setTimeout(() => this.wait?.abort(), (WAIT_SECONDS + 10) * 1000);
@@ -113,12 +140,12 @@ export class Line {
         const wait_seconds = this.state === "live" ? WAIT_SECONDS : 0;
         const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds };
         const answer = await ask("changes", asks, this.wait.signal);
-        if (!this.leads) break;
+        if (this.turn !== turn) break;
         pause = 500;
         this.say({ from, answer });
         await this.hearAnswer(from, answer);
       } catch (error) {
-        if (this.ended || !this.leads) break;
+        if (this.ended || this.turn !== turn) break;
         if (isOut(error)) {
           this.say({ state: "out" });
           this.is("out");
@@ -186,14 +213,14 @@ export class Line {
     this.store.hurry();
     if (Date.now() - this.heard < 5000) return;
     void this.catchUp();
-    if (this.leads) {
+    if (this.turn) {
       this.hurried = true;
       this.wait?.abort();
     }
   };
 
   private look(): void {
-    if (this.leads || this.ended || this.state === "out" || document.visibilityState !== "visible") return;
+    if (this.turn || this.ended || this.state === "out" || document.visibilityState !== "visible") return;
     if (Date.now() - this.heard < SILENCE) return;
     void this.catchUp();
     void this.queue(true);

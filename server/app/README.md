@@ -1,9 +1,10 @@
 # The Brigade Board in a browser
 
 The front end of the board's web app (work item 591; the design is section 6 of
-[the plan](../../.context/plans/brigade-board-web-app.md)). It runs against a stand-in server that is part of it.
-**Nothing of it is in a release yet**: no `make` target, no step of CI and no part of the server binary reads this
-directory. Items 6 and 7 of the plan do that.
+[the plan](../../.context/plans/brigade-board-web-app.md)). The Brigade server has it in its binary (work item 587,
+[ADR 0063](../../docs/decisions/0063-serve-the-app-from-the-servers-own-binary.md)), as the files of `built/`: **after a change
+of the sources run `make server-app` and commit what it writes.** CI builds them again and compares. For work on the page
+there is a stand-in server here. The real one takes no act yet: that is work item 588.
 
 ## Run it
 
@@ -13,13 +14,17 @@ Node 24 or later. From this directory:
 npm ci --ignore-scripts
 node standin/server.ts          # prints the address to open; --sessions 0 for a board on which nobody else works
 npm run check                   # the types, the examples among them
-npm test                        # everything, in browsers with no window
+npm test                        # everything on the stand-in, in browsers with no window
+node build.ts                   # writes built/; with --check it says whether built/ is what the sources make
 ```
 
 The browser tests take Playwright's own browsers from its cache; `npx playwright-core install chromium
 chromium-headless-shell firefox webkit` puts them there. `SHOTS=<directory> node --test test/look.test.ts` keeps a
 picture of every page, light, dark and on a phone. `CAP=1 node --test test/speed.test.ts` also measures a board of 20,000
-work items, the most a board takes. `node build.ts <directory>` writes the three files a server serves.
+work items, the most a board takes. `BROWSERS=chromium` opens one of the three browsers alone, as CI does.
+
+`make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
+directory>` says how long it takes to open over a line of 58 ms.
 
 The stand-in has made-up boards alone: `harbour`, about the size of our own, where the reader is a member; and `lantern`, with
 5,000 work items, which the reader owns. `--cap` adds `breakwater`, with 20,000. It takes any text but one with
@@ -34,7 +39,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
 | `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
 | `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `server.ts` the answers, and what a test can have go wrong. |
-| `test/` | `node --test`. `browser.ts` is what the tests of the page share. |
+| `test/` | `node --test`. `browser.ts` is what the tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules
 
@@ -49,11 +55,12 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.
 
-## What the server has to place
+## What the server places
 
-- `/app/sign-in`: the page that a browser with no session is led to. The app links to it and has none of its own.
-- `/app/join`: the page of an invitation's link.
-- The three built files under `/app/`: `index.html` for every other path, with `no-store`; the script and the style, whose
-  names change with their content, for as long as a browser likes.
+- `/app/sign-in`: the page that a browser with no session is led to, with the address to come back to. The app links to
+  it and has none of its own. It adds another account too. `/app/join`: the page of an invitation's link. Both are plain
+  pages of the server's (`crates/brigade-server/src/app/pages/`).
+- The built files under `/app/`: `index.html` for every other path, with `no-store`; the script and the style, whose names
+  change with their content, for as long as a browser likes; and `licences.txt`.
 - `app` in the answers of `board` and `changes`: the name of the build it serves, which the page has in its
   `<meta name="brigade-app">`. A page whose build is another loads itself anew.

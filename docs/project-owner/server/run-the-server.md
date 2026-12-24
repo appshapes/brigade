@@ -130,5 +130,8 @@ volume: it is the data directory.
   for as long as its data directory holds what 0.9.0 or an earlier release recorded, which a start reads back.
   It checks before it goes on; without the room, it ends with the number it found. A container gets 64 MiB
   unless you pass `--shm-size`; 256 MiB serves both. `--driver-dir <dir>` names another place.
+- **Memory.** From server 0.11.0, a board that somebody has open in the app is kept in memory for an hour after the last
+  request, at about five times the size of its changes: 17 MB for a board of 355 work items, 250 MB for one of 5,000 that is
+  as busy. A server without `--app-config` keeps none.
 - **Ports.** Members reach the TCP port of `--listen`. The log uses UDP ports 8744 and 8745 on loopback; they are
   the server's own and are not to be opened to anyone.

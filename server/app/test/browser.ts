@@ -7,6 +7,8 @@ import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
 
 export const KINDS = { chromium, firefox, webkit };
+/** The browsers a test is to open: `BROWSERS=chromium` is one of the three alone. */
+export const BROWSERS = Object.keys(KINDS).filter((name) => !process.env.BROWSERS || process.env.BROWSERS.split(",").includes(name)) as (keyof typeof KINDS)[];
 let built: Promise<Built> | undefined;
 
 /** One server and one browser session, with nothing left of any other test's. */

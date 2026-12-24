@@ -153,7 +153,7 @@ export function SignedOut({ again }: { again: () => void }) {
       <p>Sign in again to see the board. If somebody removed you from the team, ask its owner for a new link.</p>
       {holds && !other && <p>What you wrote is still here. Sign in in the new tab, come back to this one, and it is where you left it.</p>}
       {other && <p role="alert">{other}</p>}
-      <a className="button first" href="/app/sign-in" {...(holds ? { target: "_blank", rel: "noopener" } : {})}>Sign in{holds && " in a new tab"}</a>
+      <a className="button first" href={`/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`} {...(holds ? { target: "_blank", rel: "noopener" } : {})}>Sign in{holds && " in a new tab"}</a>
       {!other && <Kept />}
     </main>
   );

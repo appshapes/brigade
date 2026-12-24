@@ -8,23 +8,29 @@
 //! nowhere here: strangers begin as many as they like and fill nothing. Who is let in is `brigade_core::access`'s to
 //! say, and this module only carries it. No line of the log has an account, an address, a link or a cookie.
 
+mod board;
 pub mod config;
+mod files;
 mod provider;
+mod words;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
+use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
-use brigade_core::{Error, Timestamp};
+use brigade_core::{Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
+use flate2::Compression;
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, COOKIE, HeaderMap, HeaderName, HeaderValue,
-    LOCATION, ORIGIN, REFERRER_POLICY, SET_COOKIE, STRICT_TRANSPORT_SECURITY, X_CONTENT_TYPE_OPTIONS,
+    ACCEPT_ENCODING, CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION, ORIGIN, REFERRER_POLICY, SET_COOKIE,
+    STRICT_TRANSPORT_SECURITY, VARY, X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::{Method, Request, Response};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -32,12 +38,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
+use self::board::{Folds, Question};
 use self::config::Config;
+use self::files::Files;
 use self::provider::{Provider, Refused};
 use crate::engine::{AppAsk, Client};
 use crate::gateway::client::Outbound;
 use crate::gateway::refusals::Refusals;
-use crate::http::{body_of, respond, response};
+use crate::http::{body_of, response};
 use crate::note::{note, now};
 
 /// The cookie of a browser that is signed in.
@@ -67,12 +75,64 @@ const WARNED_AHEAD: i64 = 30 * 24 * 60 * 60 * 1_000_000_000;
 /// How often that is looked at.
 const LOOKED_AT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// What a page may load and do: its own files, and nothing of anybody else's.
-const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
+/// How often the boards that nobody asked for lately are looked for.
+const LET_GO_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// The longest a request waits for a change of a board, in seconds.
+const MOST_WAIT_SECONDS: i64 = 30;
+
+/// The longest address of the app's that somebody comes back to after a sign-in, in bytes.
+const MOST_BACK_BYTES: usize = 512;
+
+/// An answer that is shorter goes as it is: compressed it is no shorter on the way.
+const PACKED_FROM_BYTES: usize = 1024;
+
+/// What a page may load and do: its own files, the icon that its own style has in it, and nothing of anybody else's.
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; \
                       base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const HTML: &str = "text/html; charset=utf-8";
-const SCRIPT: &str = "text/javascript; charset=utf-8";
+
+/// The app's requests that a browser may make twice, when its connection ended under one, and nothing is done twice:
+/// their connection is kept. Every other one closes it with its answer.
+fn may_be_repeated(name: &str) -> bool {
+    matches!(name, "providers" | "me" | "people") || of_a_board(name)
+}
+
+/// The requests about what a board says. Nothing secret is in their answers, so these are compressed, and no other
+/// one: an answer with a link in it that is compressed tells of the link by its length.
+fn of_a_board(name: &str) -> bool {
+    matches!(name, "board" | "item" | "changes" | "search")
+}
+
+/// Whether a browser takes gzip.
+fn takes_gzip(headers: &HeaderMap) -> bool {
+    let mut offered = headers
+        .get_all(ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','));
+    offered.any(|one| {
+        let mut parts = one.split(';').map(str::trim);
+        parts.next() == Some("gzip")
+            && !parts.any(|part| matches!(part, "q=0" | "q=0.0" | "q=0.00" | "q=0.000"))
+    })
+}
+
+/// The address of the app's that somebody comes back to after they signed in: a path below `/app/` and its query, and
+/// nothing that a browser could read as another place.
+fn way_back(address: &str) -> Option<&str> {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/-_.~?&=%+,@!*".contains(&byte);
+    let path = address.split('?').next().unwrap_or_default().to_ascii_lowercase();
+    let fits = address.len() <= MOST_BACK_BYTES
+        && address.starts_with("/app/")
+        && address.bytes().all(plain)
+        && !address.contains("//")
+        // What leads up and out of `/app/`, also as `%2e`; and a `/` that is written another way.
+        && !["/.", "%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
+        && !["/app/api/", "/app/signed-in/"].iter().any(|not| path.starts_with(not));
+    fits.then_some(address)
+}
 
 /// The app, on a server whose operator set up who signs in to it.
 pub struct App {
@@ -85,6 +145,9 @@ pub struct App {
     places: Semaphore,
     /// The sign-ins that failed, said at most once a minute for each reason.
     refusals: Refusals,
+    files: Files,
+    /// The boards that somebody asked for lately.
+    folds: Folds,
 }
 
 /// A sign-in while its browser is at the provider.
@@ -98,6 +161,9 @@ struct Pending {
     link: Option<String>,
     /// The hash of the cookie of the browser whose person gets this account too.
     added_to: Option<String>,
+    /// The address of the app's that the browser goes to then.
+    #[serde(default)]
+    back: Option<String>,
     ends_at: Timestamp,
 }
 
@@ -146,8 +212,8 @@ fn head(response: &mut Response<Full<Bytes>>, name: HeaderName, value: &str) {
     }
 }
 
-/// One file of the app's.
-fn file(status: u16, kind: &str, body: String) -> Response<Full<Bytes>> {
+/// One page or file of the app's.
+fn file(status: u16, kind: &str, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
     let mut file = response(status, body);
     head(&mut file, CONTENT_TYPE, kind);
     file
@@ -237,6 +303,7 @@ impl App {
         SystemRandom::new()
             .fill(&mut key)
             .map_err(|_| "the system gives no randomness".to_owned())?;
+        let files = Files::new();
         Ok(Self {
             address: config.address,
             providers: config.providers,
@@ -244,6 +311,8 @@ impl App {
             sealer: Sealer::new(&key).map_err(|error| error.to_string())?,
             places: Semaphore::new(PLACES),
             refusals: Refusals::default(),
+            folds: Folds::new(&files.build),
+            files,
         })
     }
 
@@ -286,14 +355,21 @@ impl App {
             .collect()
     }
 
-    /// Says once a day what the operator is to be told, until the server stops.
+    /// Says once a day what the operator is to be told, and lets go of the boards that nobody asked for lately, until
+    /// the server stops.
     pub async fn watch(&self, mut stopping: watch::Receiver<bool>) {
+        let (mut told, mut let_go) = (
+            tokio::time::interval(LOOKED_AT_EVERY),
+            tokio::time::interval(LET_GO_EVERY),
+        );
         loop {
-            for line in self.warnings(now()) {
-                note(&line);
-            }
             tokio::select! {
-                () = tokio::time::sleep(LOOKED_AT_EVERY) => {}
+                _ = told.tick() => {
+                    for line in self.warnings(now()) {
+                        note(&line);
+                    }
+                }
+                _ = let_go.tick() => self.folds.let_go(Instant::now()),
                 _ = stopping.wait_for(|stopping| *stopping) => return,
             }
         }
@@ -336,34 +412,49 @@ impl App {
     }
 
     /// Answers one request under `/app`.
-    pub async fn answer(&self, engine: &Client, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    pub async fn answer(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        request: Request<Incoming>,
+    ) -> Response<Full<Bytes>> {
         let path = request.uri().path().to_owned();
+        let mut for_good = false;
         let mut answer = if let Some(name) = path.strip_prefix("/app/api/") {
-            self.asked(engine, name, request).await
+            self.asked(engine, stopping, name, request).await
         } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
             sorry(405, "This address is a page.")
         } else if let Some(provider) = path.strip_prefix("/app/signed-in/") {
             let query = request.uri().query().unwrap_or_default().to_owned();
             self.signed_in(engine, provider, &query, request.headers()).await
         } else {
-            match path.as_str() {
-                "/app" => sent_to("/app/"),
-                "/app/" => file(200, HTML, include_str!("pages/home.html").to_owned()),
-                "/app/join" => file(200, HTML, include_str!("pages/join.html").to_owned()),
-                "/app/home.js" => file(200, SCRIPT, include_str!("pages/home.js").to_owned()),
-                "/app/join.js" => file(200, SCRIPT, include_str!("pages/join.js").to_owned()),
-                "/app/app.js" => file(200, SCRIPT, include_str!("pages/app.js").to_owned()),
-                "/app/app.css" => file(
-                    200,
-                    "text/css; charset=utf-8",
-                    include_str!("pages/app.css").to_owned(),
-                ),
-                _ => sorry(404, "There is no such page."),
+            let name = path.strip_prefix("/app/");
+            match (name, name.and_then(|name| self.files.get(name))) {
+                (None, _) => sent_to("/app/"),
+                (_, None) => sorry(404, "There is no such page."),
+                (_, Some(found)) => {
+                    for_good = found.for_good;
+                    let mut answer = if takes_gzip(request.headers()) {
+                        let mut answer = file(200, found.kind, found.packed.clone());
+                        head(&mut answer, CONTENT_ENCODING, "gzip");
+                        answer
+                    } else {
+                        file(200, found.kind, found.bytes.clone())
+                    };
+                    head(&mut answer, VARY, "Accept-Encoding");
+                    answer.headers_mut().remove(CONNECTION);
+                    answer
+                }
             }
         };
         // `same-origin` and not `no-referrer`, with which some browsers send no Origin that says anything.
         head(&mut answer, REFERRER_POLICY, "same-origin");
-        head(&mut answer, CACHE_CONTROL, "no-store");
+        let kept = if for_good {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        };
+        head(&mut answer, CACHE_CONTROL, kept);
         head(&mut answer, CONTENT_SECURITY_POLICY, POLICY);
         head(&mut answer, X_CONTENT_TYPE_OPTIONS, "nosniff");
         if self.address.starts_with("https://") {
@@ -373,8 +464,15 @@ impl App {
     }
 
     /// Answers one request of the app's own.
-    async fn asked(&self, engine: &Client, name: &str, request: Request<Incoming>) -> Response<Full<Bytes>> {
+    async fn asked(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        name: &str,
+        request: Request<Incoming>,
+    ) -> Response<Full<Bytes>> {
         let headers = request.headers().clone();
+        let refused = |error| enveloped(Err(error), false);
         let known = matches!(
             name,
             "providers"
@@ -386,35 +484,64 @@ impl App {
                 | "withdraw"
                 | "remove"
                 | "sign-out"
-        );
+                | "people"
+        ) || of_a_board(name);
+        // The app has these, and this server does not take them yet (work item 588).
+        match name {
+            "act" => {
+                return refused(Error::conflict(
+                    "The app shows the board and does not change a work item yet. Change it with `brigade work-item`, or ask \
+                     a session to.",
+                    "not_yet",
+                ));
+            }
+            "join-persons" | "part-installation" | "confirm-list" => {
+                return refused(Error::conflict(
+                    "The app does not do this yet. Do it with `brigade board`, or ask a session to.",
+                    "not_yet",
+                ));
+            }
+            _ => {}
+        }
         if !known {
-            return respond(Err(Error::no_such_endpoint()));
+            return refused(Error::no_such_endpoint());
         }
         if request.method() != Method::POST {
-            return respond(Err(Error::not_a_post()));
+            return refused(Error::not_a_post());
         }
         // Another site's page can have a browser send a request here, with its cookie. It cannot say that it is this
         // site's, and it cannot add a header without asking first, which nothing here grants.
         if headers.get(ORIGIN).and_then(|origin| origin.to_str().ok()) != Some(self.address.as_str()) {
-            return respond(Err(Error::refused_value(
-                "the page's address",
-                &format!("the server's own, {}", self.address),
-            )));
+            return enveloped(
+                Err(Error::invalid_value(
+                    "origin",
+                    &format!("the server's own address, {}", self.address),
+                )),
+                false,
+            );
         }
         if headers.get(APP_HEADER).is_none_or(|value| value != "1") {
-            return respond(Err(Error::refused_value("the header Brigade-App", "1")));
+            return refused(Error::refused_value("the header Brigade-App", "1"));
         }
         let asked = match body_of(request, MAX_BODY_BYTES).await {
             Ok(body) => Document::parse(&body).map(Asked),
             Err(error) => Err(error),
         };
+        let read = asked.is_ok();
         let mut kept = None;
         let answered = match asked {
-            Ok(asked) => self.carried(engine, name, &asked, &headers, &mut kept).await,
+            Ok(asked) if of_a_board(name) => self.of_board(engine, stopping, name, &asked, &headers).await,
+            Ok(asked) => {
+                let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                carried.map(|result| result.to_string())
+            }
             Err(error) => Err(error),
         };
         let signed_out = name == "sign-out" && answered.is_ok();
-        let mut answer = respond(answered);
+        let mut answer = enveloped(answered, of_a_board(name) && takes_gzip(&headers));
+        if read && may_be_repeated(name) {
+            answer.headers_mut().remove(CONNECTION);
+        }
         if let Some(pending) = kept {
             keep(&mut answer, PENDING_COOKIE, &pending, PENDING_SECONDS);
         }
@@ -422,6 +549,35 @@ impl App {
             keep(&mut answer, BROWSER_COOKIE, "", 0);
         }
         answer
+    }
+
+    /// Answers a request about what a team's board says.
+    async fn of_board(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        name: &str,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let (team_ref, browser) = (asked.must("team_ref")?, browser(headers));
+        let question = match name {
+            "item" => Question::Item(asked.must("id")?),
+            "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
+            "changes" => {
+                let after = asked.must("after")?;
+                let wait = asked.0.named_integer("wait_seconds", 0, 0, MOST_WAIT_SECONDS)?;
+                let wait = Duration::from_secs(wait.unsigned_abs());
+                let mut stopping = stopping.clone();
+                let of = (team_ref.as_str(), after.as_str());
+                self.folds
+                    .moved(engine, browser.as_ref(), of, wait, &mut stopping)
+                    .await?;
+                Question::Changes(after)
+            }
+            _ => Question::Board,
+        };
+        self.folds.answer(engine, browser, &team_ref, question).await
     }
 
     /// Does what a request of the app's asks. `kept` is what the browser keeps while it is at the provider.
@@ -457,6 +613,7 @@ impl App {
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),
             "remove" => Act::Remove(asked.must("team_ref")?, asked.must("person_id")?),
+            "people" => Act::People(asked.must("team_ref")?),
             "sign-out" => Act::SignOut {
                 everywhere: asked.says("everywhere")?,
             },
@@ -482,6 +639,12 @@ impl App {
             .provider(&name)
             .ok_or_else(|| Error::refused_value("provider", "one that this server has"))?;
         let link = asked.link()?;
+        // Whoever came with an address that is not the app's signs in all the same, and goes to the board.
+        let back = asked
+            .text("back")?
+            .as_deref()
+            .and_then(way_back)
+            .map(str::to_owned);
         if let Some(link) = &link {
             let looked = engine.app(AppAsk::Look(link.clone())).await?;
             // An installation's own link says who its member is, so they said that it is theirs.
@@ -509,6 +672,7 @@ impl App {
             verifier: unguessable()?,
             link,
             added_to,
+            back,
             ends_at: now().plus_seconds(PENDING_SECONDS),
         };
         let secrets = (
@@ -546,20 +710,21 @@ impl App {
         headers: &HeaderMap,
     ) -> Response<Full<Bytes>> {
         let mut answer = match self.completed(engine, name, query, headers).await {
-            Ok((result, browser)) => {
+            Ok((result, browser, back)) => {
                 let mut sent = sent_to(if result["already_in"] == true {
-                    "/app/#already-in"
+                    "/app/sign-in#already-in"
                 } else if result["added"] == true {
-                    "/app/#added"
+                    "/app/sign-in#added"
                 } else {
-                    "/app/"
+                    // It was held to the same when the sign-in was begun, and the cookie is sealed.
+                    back.as_deref().and_then(way_back).unwrap_or("/app/")
                 });
                 if let Some(browser) = browser {
                     keep(&mut sent, BROWSER_COOKIE, &browser, BROWSER_SECONDS);
                 }
                 sent
             }
-            Err(error) => sorry(error.code.http_status(), &sentence(&error.message)),
+            Err(error) => sorry(error.code.http_status(), &words::said(error).message),
         };
         // It has served, whatever came of it.
         keep(&mut answer, PENDING_COOKIE, "", 0);
@@ -573,7 +738,7 @@ impl App {
         name: &str,
         query: &str,
         headers: &HeaderMap,
-    ) -> Result<(Value, Option<String>), Error> {
+    ) -> Result<(Value, Option<String>, Option<String>), Error> {
         let begin_again = || {
             Error::conflict(
                 "This sign-in was not begun in this browser, or it took too long. Begin again.",
@@ -622,19 +787,34 @@ impl App {
             browser: sha256_hex(&secret),
         };
         let result = engine.app(AppAsk::SignIn(Box::new(who))).await?;
-        Ok((result, (!adds).then_some(secret)))
+        Ok((result, (!adds).then_some(secret), pending.back))
     }
 }
 
-/// A sentence of the rules as a page shows it.
-fn sentence(message: &str) -> String {
-    let mut characters = message.chars();
-    let first = characters.next().map(|first| first.to_uppercase().to_string());
-    let mut said = first.unwrap_or_default() + characters.as_str();
-    if !said.ends_with('.') {
-        said.push('.');
+/// The envelope of an answer, whose result is written already, with a refusal in words for a person.
+fn enveloped(answered: Result<String, Error>, pack: bool) -> Response<Full<Bytes>> {
+    let (status, text) = match answered {
+        Ok(result) => (
+            200,
+            format!("{{\"ok\":true,\"protocol_version\":\"{PROTOCOL_VERSION}\",\"result\":{result}}}\n"),
+        ),
+        Err(error) => {
+            let error = words::said(error);
+            (error.code.http_status(), format!("{}\n", envelope_error(&error)))
+        }
+    };
+    let long = pack && text.len() >= PACKED_FROM_BYTES;
+    match long
+        .then(|| files::packed(text.as_bytes(), Compression::fast()))
+        .flatten()
+    {
+        Some(packed) => {
+            let mut answer = response(status, packed);
+            head(&mut answer, CONTENT_ENCODING, "gzip");
+            answer
+        }
+        None => response(status, text),
     }
-    said
 }
 
 #[cfg(test)]
@@ -661,6 +841,7 @@ mod tests {
             verifier: "v".into(),
             link: None,
             added_to: None,
+            back: None,
             ends_at: Timestamp(100),
         };
         assert!(pending.is_answered(Some("s"), "google", Timestamp(99)));
@@ -668,6 +849,59 @@ mod tests {
         assert!(!pending.is_answered(Some("s"), "microsoft", Timestamp(99)));
         assert!(!pending.is_answered(Some("t"), "google", Timestamp(99)));
         assert!(!pending.is_answered(None, "google", Timestamp(99)));
+    }
+
+    /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.
+    #[test]
+    fn the_way_back_is_an_address_of_the_app() {
+        for good in [
+            "/app/",
+            "/app/t/7c1d1c1e/board?list=doing&tag=a%20b",
+            "/app/t/7c1d1c1e/i/00000000000000b2",
+        ] {
+            assert_eq!(way_back(good), Some(good));
+        }
+        let long = format!("/app/{}", "x".repeat(MOST_BACK_BYTES));
+        for bad in [
+            "",
+            "/",
+            "/app",
+            "/apparently",
+            "//evil.example/app/",
+            "https://evil.example/app/",
+            "/app//evil.example",
+            "/app/?next=//evil.example",
+            "/app/\\evil.example",
+            "/\\evil.example",
+            "/app/../",
+            "/app/..",
+            "/app/%2e%2e/v1/info",
+            "/app/%2E%2E/",
+            "/app/a%2F..%2F",
+            "/app/%5cevil",
+            "/app/api/me",
+            "/app/signed-in/google?code=x",
+            "/app/\r\nSet-Cookie: a=b",
+            "/app/ x",
+            "/app/\u{e9}",
+            "/app/#x",
+            "javascript:alert(1)",
+            long.as_str(),
+        ] {
+            assert_eq!(way_back(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn gzip_is_for_a_browser_that_says_it_takes_it() {
+        let takes = |offered: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(ACCEPT_ENCODING, HeaderValue::from_str(offered).unwrap());
+            takes_gzip(&headers)
+        };
+        assert!(takes("gzip, deflate, br, zstd") && takes("br;q=1.0,gzip;q=0.8"));
+        assert!(!takes("br") && !takes("gzip;q=0") && !takes("x-gzip") && !takes("identity"));
+        assert!(!takes_gzip(&HeaderMap::new()));
     }
 
     #[test]
@@ -684,8 +918,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sentence_of_the_rules_is_shown_as_one() {
-        assert_eq!(sentence("this link has ended"), "This link has ended.");
+    fn what_a_page_says_is_text() {
         assert_eq!(escaped("<a href=\"x\">&"), "&lt;a href=&quot;x&quot;&gt;&amp;");
     }
 

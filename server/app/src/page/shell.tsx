@@ -86,6 +86,7 @@ function Account() {
     <details className="account">
       <summary>{account.name || account.address}</summary>
       <p className="quiet small">{account.address}</p>
+      <a href="/app/sign-in">Add another account</a>
       {written.length > 0 && <p className="small">What you have written and not sent goes when you sign out.</p>}
       <button type="button" onClick={out(false)}>Sign out</button>
       <button type="button" onClick={out(true)}>Sign out everywhere</button>

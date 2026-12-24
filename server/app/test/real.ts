@@ -1,0 +1,177 @@
+// The built server with a team's board in it, and a provider that signs in whoever a test says: what the tests of the
+// app on the real server need. `BRIGADE_SERVER` names the binary, as `target/debug/brigade-server`.
+
+import assert from "node:assert/strict";
+import { spawn, type ChildProcess } from "node:child_process";
+import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { Agent, request } from "node:https";
+import { createServer as listener, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+
+export const BINARY = process.env.BRIGADE_SERVER;
+const SECRET = "a-client-secret-for-tests";
+
+export interface File {
+  path: string;
+  text: string;
+}
+
+interface Example {
+  board: number;
+  files: File[];
+}
+
+export async function example(): Promise<Example> {
+  const example = JSON.parse(await readFile(join(import.meta.dirname, "../examples/files.json"), "utf8")) as Example;
+  // Who is who is the server's to say, so a member pushes no such change.
+  const others = (files: File[]) => files.filter(({ path }) => !path.startsWith("people/"));
+  const before = others(example.files.slice(0, example.board));
+  return { board: before.length, files: others(example.files) };
+}
+
+const free = (): Promise<number> =>
+  new Promise((found) => {
+    const server = listener().listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => found(port));
+    });
+  });
+
+const listening = (server: Server): Promise<string> =>
+  new Promise((found) => server.listen(0, "127.0.0.1", () => found(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)));
+
+/** Google, as far as a sign-in goes: its page signs in `who` at once, and its token says so. */
+async function google(who: () => string): Promise<{ url: string; server: Server }> {
+  const key = createPrivateKey({
+    key: await readFile(join(import.meta.dirname, "../../testdata/app/signing-key.der")),
+    format: "der",
+    type: "pkcs8",
+  });
+  const codes = new Map<string, { challenge: string; nonce: string; who: string }>();
+  const server = createServer((asked, answer) => {
+    const url = new URL(asked.url!, `http://${asked.headers.host}`);
+    const says = (value: unknown, status = 200) => answer.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(value));
+    if (url.pathname.endsWith("/openid-configuration")) {
+      const { origin } = url;
+      return says({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/keys` });
+    }
+    if (url.pathname === "/keys") return says({ keys: [{ ...createPublicKey(key).export({ format: "jwk" }), kid: "k1", use: "sig" }] });
+    if (url.pathname === "/authorize") {
+      const of = (name: string) => url.searchParams.get(name)!;
+      const code = `code-${codes.size}`;
+      codes.set(code, { challenge: of("code_challenge"), nonce: of("nonce"), who: who() });
+      return answer.writeHead(302, { Location: `${of("redirect_uri")}?${new URLSearchParams({ state: of("state"), code })}` }).end();
+    }
+    let body = "";
+    asked.on("data", (part) => (body += part));
+    asked.on("end", () => {
+      const form = new URLSearchParams(body);
+      const code = codes.get(form.get("code") ?? "");
+      const challenge = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
+      if (!code || code.challenge !== challenge || form.get("client_secret") !== SECRET) return says({ error: "invalid_grant" }, 400);
+      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+      const claims = {
+        iss: url.origin, aud: form.get("client_id"), sub: `id of ${code.who}`, nonce: code.nonce, name: code.who,
+        email: `${code.who.toLowerCase()}@example.com`, exp: Math.floor(Date.now() / 1000) + 3600,
+      };
+      const signed = `${part({ alg: "RS256", kid: "k1" })}.${part(claims)}`;
+      says({ id_token: `${signed}.${sign("sha256", Buffer.from(signed), key).toString("base64url")}` });
+    });
+  });
+  return { url: await listening(server), server };
+}
+
+export class Real {
+  address = "";
+  team = "";
+  /** Whom the provider signs in. */
+  who = "Kim";
+  #owner = "";
+  #port = 0;
+  #agent = new Agent({ rejectUnauthorized: false, keepAlive: true });
+  #process!: ChildProcess;
+  #provider!: Server;
+  #scratch = "";
+
+  /** `at` is the address people know the server by, when something stands before it. */
+  static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`): Promise<Real> {
+    const real = new Real();
+    const scratch = (real.#scratch = await mkdtemp(join(tmpdir(), "brigade-app-")));
+    const { url, server } = await google(() => real.who);
+    real.#provider = server;
+    const port = await free();
+    real.address = await at(port);
+    await writeFile(join(scratch, "secret"), SECRET);
+    const provider = { name: "google", client_id: "us-at-google", client_secret_file: join(scratch, "secret"), stand_in: url };
+    await writeFile(join(scratch, "app.json"), JSON.stringify({ address: real.address, providers: [provider] }));
+    real.#process = spawn(
+      resolve(BINARY!),
+      ["--data", join(scratch, "data"), "--listen", `127.0.0.1:${port}`, "--address-file", join(scratch, "address"),
+        "--log", "file", "--tls-self-signed", "--app-config", join(scratch, "app.json")],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    let said = "";
+    real.#process.stderr!.on("data", (part) => (said += part));
+    const end = Date.now() + 30_000;
+    while (!(await readFile(join(scratch, "address"), "utf8").catch(() => "")).endsWith("\n")) {
+      assert.ok(real.#process.exitCode === null && Date.now() < end, `the server did not start:\n${said}`);
+      await new Promise((then) => setTimeout(then, 20));
+    }
+    real.#port = port;
+    const made = await real.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
+    real.#owner = made.credential as string;
+    real.team = made.team_ref as string;
+    await real.push(files);
+    return real;
+  }
+
+  /** Asks as a member's Brigade does. */
+  #ask(path: string, body: unknown): Promise<Record<string, unknown>> {
+    return new Promise((done, failed) => {
+      const headers = { "Content-Type": "application/json", ...(this.#owner && { Authorization: `Bearer ${this.#owner}` }) };
+      const asked = request({ host: "127.0.0.1", port: this.#port, path, method: "POST", headers, agent: this.#agent }, (answer) => {
+        let text = "";
+        answer.on("data", (part) => (text += part));
+        answer.on("end", () => {
+          const { ok, result, error } = JSON.parse(text);
+          if (ok) done(result);
+          else failed(new Error(`${path}: ${JSON.stringify(error)}`));
+        });
+      });
+      asked.on("error", failed);
+      asked.end(JSON.stringify(body));
+    });
+  }
+
+  member(name: string, body: object): Promise<Record<string, unknown>> {
+    return this.#ask(`/v1/board/${name}`, { team_ref: this.team, ...body });
+  }
+
+  async push(files: File[]): Promise<void> {
+    for (let from = 0; from < files.length; from += 100) {
+      const changes = files.slice(from, from + 100).map(({ path, text }) => ({ path, content: text }));
+      await this.member("push", { changes });
+    }
+  }
+
+  async invitation(name: string): Promise<string> {
+    return (await this.member("invite", { name })).link as string;
+  }
+
+  /** The owner's own link, for a browser of theirs. */
+  async own(): Promise<string> {
+    return (await this.member("open", {})).link as string;
+  }
+
+  async close(): Promise<void> {
+    this.#agent.destroy();
+    this.#provider.close();
+    const ended = new Promise((then) => this.#process.once("exit", then));
+    this.#process.kill("SIGTERM");
+    await ended;
+    await rm(this.#scratch, { recursive: true, force: true });
+  }
+}

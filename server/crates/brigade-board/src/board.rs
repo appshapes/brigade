@@ -295,6 +295,12 @@ impl Board {
         self.folded.get(id).filter(|_| self.within(id))
     }
 
+    /// Whether there is more on the board than a reader takes: one more work item can then put another one out.
+    #[must_use]
+    pub fn is_past_the_cap(&self) -> bool {
+        self.items_end.is_some()
+    }
+
     /// How many entries a reader leaves out: what is no change and no work item, and what is past a cap.
     #[must_use]
     pub fn skipped(&self) -> usize {

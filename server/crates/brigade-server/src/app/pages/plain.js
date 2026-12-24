@@ -16,14 +16,9 @@ export async function ask(name, body = {}) {
     throw Object.assign(new Error("The server could not be reached. Try again."), { code: "unavailable" });
   }
   if (!answer.ok) {
-    throw Object.assign(new Error(sentence(answer.error.message)), { code: answer.error.code });
+    throw Object.assign(new Error(answer.error.message), { code: answer.error.code });
   }
   return answer.result;
-}
-
-function sentence(text) {
-  const said = text.charAt(0).toUpperCase() + text.slice(1);
-  return said.endsWith(".") ? said : `${said}.`;
 }
 
 /** An element with its text and its children: nothing of anybody's is ever read as HTML. */

@@ -648,6 +648,33 @@ the advisor session having confirmed each choice on 2026-12-24:
   in none of these: item 6 measures it.
 - **The app is one script of about 450 KB, 140 KB compressed**, so nothing of it is loaded apart.
 
+**As built** (work item 587, ADR 0063). What differs from the text above, or was left open in it, the advisor session
+having confirmed the choices on 2026-12-24:
+
+- **A board is folded once and kept beside the engine**, never on its thread, for an hour after the last request. After a
+  change the server folds that change alone and answers from the texts it kept.
+- **`position` is the number of changes in the board's file**, each one that can make the board read differently counted, and
+  the cursor is that of `/v1/board/changes`. `changes` answers `reset` for a cursor that is not this board's, and for one from
+  before the server's fold when the people have changed between.
+- **Whether a browser is let in is asked in the same step that says what is new**, and again before a waiting request is
+  answered. Sixteen of one person's in one team may wait, and 512 of everybody's.
+- **`people` for somebody who is not the owner** has who is in the team, who owns it, the invitations they made themselves,
+  and the accounts of those they let in. The line under item 6 that said the open invitations with no account was
+  written before `shapes.ts`.
+- **The built files are `server/app/built/`**, under fixed names, and served under names with their hash. The licences of
+  the packages in the script are a fourth file.
+- **`/app/sign-in` is what the plain page of work item 586 became.** It takes the address to come back to, which travels in
+  the sealed cookie, and adds another account.
+- **Every refusal is a sentence for a person** (`app/words.rs`), and a test fails for a reason that has none.
+- **In CI** the app's types, built files and tests are steps of `lint`, and the app on the built server is one of `server`,
+  in Chromium alone.
+- **Measured on 2026-12-24** at a simulated round trip of 58 ms, from the address to the first card, our own board, nothing
+  cached, the median of 20 new browsers: 413 ms in Chromium, 521 ms in WebKit, 572 ms in Firefox. ADR 0063 has the rest.
+- **A fault of 591's was found and mended**: in WebKit a page that was left while it waited for all tabs kept its lock, and
+  the next page never finished.
+- **Open:** Apple's Safari itself, and `act`, `join-persons`, `part-installation` and `confirm-list`, which are work item
+  588's: until then the app reads, invites, withdraws and removes.
+
 **Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
 work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let
 in by a link has neither; the server could give such a person an installation of its own and count the open app as its
@@ -697,7 +724,7 @@ answers any it does not have.
 4. Write the board's rules in Rust too, held to Go by one set of test boards.
 5. Give a person an id, and let what the server holds, not the board, decide who signs in.
 6. Let a person in by a one-time link and a Google or Microsoft account, never by an email address.
-7. Serve the app from the server's own binary, with its built files committed.
+7. Serve the app from the server's own binary, with its built files committed (ADR 0063).
 
 ADRs 0012, 0042 and 0047 stand: the page on a member's own machine stays, for every team.
 
@@ -823,8 +850,8 @@ a test of the server reads:
 - `past_lists` and `finished_list` in the frame, and each person's `former_ids`: the crate folds what they are read from
   and has no reader for them yet.
 - `search` over titles, descriptions and comments, with the words around the first one that fits.
-- `people` for somebody who is not the owner: who is in the team, who owns it and the invitations that are open, with no
-  account, label, installation or line that waits. `owner` on the person who owns the team, which no answer has today.
+- `people` for somebody who is not the owner: who is in the team, who owns it, the invitations they made and the accounts of
+  those they let in, with no label, installation or line that waits. `owner` on the person who owns the team, which no answer has today.
 - The sentence of every refusal, written for a person in a browser: today's name commands.
 - The files, `/app/sign-in` and `/app/join`, as `server/app/README.md` says under "What the server has to place"; the check
   that holds the built files, and `npm run check` and `npm test`, as a step of CI and a `make` target.

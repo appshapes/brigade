@@ -1,18 +1,20 @@
-// Who you are here, and in which teams. The board itself takes this page's place when it is built.
+// Signs somebody in, and tells who is signed in already who they are here and lets them add another account.
 
-import { acts, ask, heading, made, quiet, run, show, signIn } from "/app/app.js";
+import { acts, ask, heading, made, quiet, run, show, signIn } from "/app/plain.js";
 
 const said = {
   "#already-in": "You were in that team already. The link you opened still waits for the person it is for.",
   "#added": "That account is yours here too now.",
 }[location.hash];
-history.replaceState(null, "", location.pathname);
+// The page they come back to. The server takes an address of the app's and no other, so nothing is followed here.
+const back = new URLSearchParams(location.search).get("back") ?? undefined;
+history.replaceState(null, "", location.pathname + location.search);
 
 async function signedOut() {
   show(
     heading("Sign in to the Brigade Board"),
     quiet("The first time, you need a link from somebody in the team."),
-    await signIn(),
+    await signIn({ back }),
   );
 }
 
@@ -41,6 +43,7 @@ async function home() {
     ),
     acts(
       [
+        ["To the board", async () => location.assign("/app/")],
         ["Sign out", out(false)],
         ["Sign out everywhere", out(true)],
         [
@@ -54,7 +57,6 @@ async function home() {
           },
         ],
       ],
-      false,
     ),
   );
 }

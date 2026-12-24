@@ -18,6 +18,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use brigade_core::board::{CURSOR_HASH_DIGITS, Change, Mark, Pieces, cursor, read_cursor, refusal};
 use brigade_core::hash::sha256_hex;
@@ -28,6 +29,7 @@ use serde_json::{Value, json};
 use crate::note::note;
 
 /// Where one change is in its board's file, and what is held against a push and a cursor.
+#[derive(Clone)]
 struct Place {
     offset: u64,
     length: usize,
@@ -40,7 +42,7 @@ struct Place {
 /// One team's board.
 struct Board {
     path: PathBuf,
-    file: File,
+    file: Arc<File>,
     /// How long the file is: the next change goes here.
     end: u64,
     mark: Mark,
@@ -107,7 +109,7 @@ impl Board {
             .map_err(|error| failed(&path, "made", &error))?;
         Ok(Self {
             path,
-            file,
+            file: Arc::new(file),
             end: 0,
             mark: Mark::new(name),
             places: Vec::new(),
@@ -130,7 +132,7 @@ impl Board {
             by_path: HashMap::new(),
             end: 0,
             written: false,
-            file,
+            file: Arc::new(file),
             path,
         };
         let mut reader = BufReader::new(
@@ -192,24 +194,65 @@ impl Board {
         Ok(())
     }
 
-    /// Reads one change back. One that is not what was written is handed to nobody: a member's machine would keep
-    /// it. The operator is told which file it is, and the member that there is a fault.
     fn change(&self, place: &Place) -> Result<Change, Error> {
-        let mut line = vec![0; place.length];
-        let read = self
-            .file
-            .read_exact_at(&mut line, place.offset)
-            .map_err(|error| error.to_string())
-            .and_then(|()| serde_json::from_slice::<Change>(&line).map_err(|error| error.to_string()))
-            .and_then(|change| {
-                let same = sha256_hex(&change.content) == place.content;
-                same.then_some(change)
-                    .ok_or_else(|| "a change in it is not what was written".to_owned())
-            });
-        read.map_err(|why| {
-            note(&failed(&self.path, "read", &why));
-            Error::internal("the server could not read the team's board")
-        })
+        change_at(&self.file, &self.path, place)
+    }
+
+    /// Where a cursor stands, when it is one of this board: its hash is the one there.
+    fn position_of(&self, cursor: &str) -> Option<usize> {
+        let (position, hash) = read_cursor(cursor)?;
+        let position = usize::try_from(position).ok()?;
+        match position.checked_sub(1) {
+            None => Some(0),
+            Some(at) => (self.places.get(at)?.hash == hash).then_some(position),
+        }
+    }
+}
+
+/// Reads one change back. One that is not what was written is handed to nobody: a member's machine would keep
+/// it. The operator is told which file it is, and the member that there is a fault.
+fn change_at(file: &File, path: &Path, place: &Place) -> Result<Change, Error> {
+    let mut line = vec![0; place.length];
+    let read = file
+        .read_exact_at(&mut line, place.offset)
+        .map_err(|error| error.to_string())
+        .and_then(|()| serde_json::from_slice::<Change>(&line).map_err(|error| error.to_string()))
+        .and_then(|change| {
+            let same = sha256_hex(&change.content) == place.content;
+            same.then_some(change)
+                .ok_or_else(|| "a change in it is not what was written".to_owned())
+        });
+    read.map_err(|why| {
+        note(&failed(path, "read", &why));
+        Error::internal("the server could not read the team's board")
+    })
+}
+
+/// How far a team's board goes, for a reader that folds it.
+pub struct Stand {
+    /// The board's own name, which no other board and no later one of the same team has.
+    pub board: String,
+    /// How many changes it has.
+    pub position: u64,
+    pub cursor: String,
+    /// The position of the reader's own cursor; none for a cursor that is not this board's.
+    pub from: Option<u64>,
+}
+
+/// The changes of a board after a position, still in its file: whoever has this reads them on a thread of its own.
+/// What is in the file is never written again, and a board that is removed meanwhile is read to its end.
+pub struct Unread {
+    file: Arc<File>,
+    path: PathBuf,
+    places: Vec<Place>,
+}
+
+impl Unread {
+    /// # Errors
+    /// `internal` when one is not what was written.
+    pub fn read(&self) -> Result<Vec<Change>, Error> {
+        let read = |place| change_at(&self.file, &self.path, place);
+        self.places.iter().map(read).collect()
     }
 }
 
@@ -434,6 +477,33 @@ impl Boards {
         Ok(())
     }
 
+    /// How far a team's board goes, and where the cursor `after` stands in it; none for a team with no board.
+    #[must_use]
+    pub fn stand(&self, team_ref: &str, after: Option<&str>) -> Option<Stand> {
+        let board = self.held.get(team_ref)?;
+        Some(Stand {
+            board: board.mark.file.clone(),
+            position: board.mark.position,
+            cursor: board.mark.cursor(),
+            from: after
+                .and_then(|after| board.position_of(after))
+                .map(|position| position as u64),
+        })
+    }
+
+    /// The changes after a position of the board of that name, or all of them for a reader that has another board.
+    #[must_use]
+    pub fn unread(&self, team_ref: &str, (name, position): (&str, u64)) -> Option<Unread> {
+        let board = self.held.get(team_ref)?;
+        let had = if name == board.mark.file { position } else { 0 };
+        let had = usize::try_from(had).unwrap_or(usize::MAX);
+        Some(Unread {
+            file: Arc::clone(&board.file),
+            path: board.path.clone(),
+            places: board.places.get(had..).unwrap_or_default().to_vec(),
+        })
+    }
+
     /// The changes after a cursor, as many as an answer holds.
     ///
     /// # Errors
@@ -441,18 +511,11 @@ impl Boards {
     pub fn changes(&self, team_ref: &str, after: Option<&str>, limit: usize) -> Result<Value, Error> {
         let board = self.held.get(team_ref);
         let places = board.map_or(&[][..], |board| &board.places);
-        // Where a cursor stands, when it is one of this board: its hash is the one there.
-        let known = |cursor: &str| {
-            let (position, hash) = read_cursor(cursor)?;
-            let position = usize::try_from(position).ok()?;
-            match position.checked_sub(1) {
-                None => Some(0),
-                Some(at) => (places.get(at)?.hash == hash).then_some(position),
-            }
-        };
-        let from = match after {
-            None => Some(0),
-            Some(after) => known(after),
+        let from = match (after, board) {
+            (None, _) => Some(0),
+            (Some(after), Some(board)) => board.position_of(after),
+            // Of a board that holds nothing only the beginning is known.
+            (Some(after), None) => read_cursor(after).filter(|(at, _)| *at == 0).map(|_| 0),
         };
         let (mut changes, mut room) = (Vec::new(), limits::MAX_CHANGE_BYTES);
         let mut to = from.unwrap_or(0);

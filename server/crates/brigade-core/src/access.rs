@@ -526,13 +526,6 @@ fn removed() -> Error {
     )
 }
 
-fn no_board() -> Error {
-    Error::conflict(
-        "the team's board is not on the server yet: it comes with the first change of it",
-        "no_board",
-    )
-}
-
 fn not_signed_in() -> Error {
     Error {
         message: "sign in first".to_owned(),
@@ -632,7 +625,7 @@ pub fn open(
 ) -> Result<Outcome, Error> {
     let team = team(state, team_ref)?;
     if !team.people.made {
-        return Err(no_board());
+        return Err(Error::no_board());
     }
     if !team.installation_stands(principal_ref) {
         return Err(removed());
@@ -695,7 +688,7 @@ pub fn invite(
 ) -> Result<Outcome, Error> {
     let team = team(state, team_ref)?;
     if !team.people.made {
-        return Err(no_board());
+        return Err(Error::no_board());
     }
     if !team.maker_stands(&maker) {
         return Err(removed());
@@ -1108,6 +1101,8 @@ pub enum Act {
     Withdraw(String, String),
     /// Remove a person.
     Remove(String, String),
+    /// Who is in the team.
+    People(String),
 }
 
 /// Answers a browser that is signed in.
@@ -1160,7 +1155,72 @@ pub fn act(
             of_team(state, team_ref)?;
             remove(state, team_ref, &maker, person_id, now)
         }
+        Act::People(team_ref) => {
+            of_team(state, team_ref)?;
+            Ok(Outcome::read(everybody(&state.teams[team_ref], &maker, now)))
+        }
     }
+}
+
+/// Whoever reads a team's board in a browser.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reader {
+    /// The person of the board they are.
+    pub person_id: String,
+    /// The team's name.
+    pub team_name: String,
+}
+
+/// Who a browser is in a team whose board it asks for.
+///
+/// # Errors
+/// As [`act`]'s: it is not signed in, or not let in to that team.
+pub fn reader(state: &State, browser: Option<&str>, team_ref: &str, now: Timestamp) -> Result<Reader, Error> {
+    let account = state.browser(browser, now).ok_or_else(not_signed_in)?;
+    let of_team = |team: &Team| {
+        Some(Reader {
+            person_id: team.person_of_account(account)?.to_owned(),
+            team_name: team.team_name.clone(),
+        })
+    };
+    let reader = state.teams.get(team_ref).and_then(of_team);
+    reader.ok_or_else(Error::not_member)
+}
+
+/// Who is in the team: everything the owner has to know, and to anyone else who there is, whom they let in
+/// themselves and the invitations they made. A colleague's invitation can have the name of somebody who is not in the
+/// team yet.
+fn everybody(team: &Team, maker: &Maker, now: Timestamp) -> Value {
+    let owner = team.owner().and_then(|owner| team.people.person_of(owner));
+    let is_owner = |id: &Value| owner.is_some_and(|owner| *id == *owner);
+    let me = team.person_of_maker(maker).unwrap_or_default();
+    let mine = |by: &Value| by["person_id"] == *me;
+    let mut listed = Value::Object(people::listing(team, now));
+    let all = team.is_owner(maker);
+    for person in listed["people"].as_array_mut().into_iter().flatten() {
+        if !all {
+            let theirs = |account: &&Value| mine(&account["invited_by"]);
+            let accounts = person["accounts"].as_array().into_iter().flatten();
+            let accounts: Vec<Value> = accounts.filter(theirs).cloned().collect();
+            *person = json!({"person_id": person["person_id"], "name": person["name"]});
+            if !accounts.is_empty() {
+                person["accounts"] = json!(accounts);
+            }
+        }
+        if is_owner(&person["person_id"]) {
+            person["owner"] = json!(true);
+        }
+    }
+    if all {
+        return listed;
+    }
+    let mut shown = json!({"team_ref": listed["team_ref"], "people": listed["people"]});
+    let open = listed["invitations"].as_array().into_iter().flatten();
+    let open: Vec<&Value> = open.filter(|invitation| mine(&invitation["by"])).collect();
+    if !open.is_empty() {
+        shown["invitations"] = json!(open);
+    }
+    shown
 }
 
 /// The account, and every other one of whom it is in a team.

@@ -7,6 +7,7 @@
 //!
 //! - [`Board`] is what a team's change files add up to.
 //! - [`write::Author`] makes the change file of an act.
+//! - [`view`] is what the board's app reads of a board.
 //! - [`change`] reads one file, and [`text`] has the rules every string of it goes through.
 //!
 //! The crate does no I/O and reads no clock: the caller hands it the files, the time and the randomness.
@@ -20,6 +21,7 @@ pub mod people;
 mod tables;
 pub mod text;
 pub mod time;
+pub mod view;
 pub mod write;
 
 pub use board::Board;

@@ -23,8 +23,17 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **A second account of yours**, one at work and one of your own for example: `Add another account` in the app.
 - `Sign out` ends this browser, `Sign out everywhere` each one you are signed in with.
 
-So far the app shows who you are and which teams you are in, and lets you sign out. The board's page follows. Until then
-`/brigade:work-items page` shows the board in your browser, read-only.
+## What the app shows
+
+- **The board**, as columns or as rows, with filters by list, person, tag and roadmap item. The filters are in the address, so
+  an address you send shows the same to a colleague who is let in. A click opens a work item with its description, its
+  comments and its history.
+- **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
+- **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
+- **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command.
+
+So far it reads. Somebody can be invited and taken out there, and a work item is changed with `brigade work-item` or by a session:
+the app says so when you try.
 
 ## When it does not let you in
 

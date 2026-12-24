@@ -57,7 +57,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   gateway, and is never printed. `brigade board withdraw` ends an invitation, and `brigade board remove`, for the team's
   owner, lets a person in no more and names how to end their membership too. `brigade board people` shows
   who signs in. It needs server 0.11.0 or later whose operator has set up sign-in, and a team whose board is on; any other
-  team is told by `open` and `invite` what is missing, and by nothing else. The app shows who you are so far
+  team is told by `open` and `invite` what is missing, and by nothing else. The app shows the board and stays current by itself; a work
+  item is still changed with `brigade work-item` or by a session (work item 587, ADR 0063)
   ([Open the board in a browser](docs/team-member/use/board-in-a-browser.md),
   [Say who opens the board in a browser](docs/team-admin/members/app.md)).
 - **A session does all of this when you ask it: the skill `board-people`** (work item 586, ADR 0062), in every package:

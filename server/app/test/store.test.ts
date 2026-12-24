@@ -13,7 +13,7 @@ let notices: Notice[];
 const real = globalThis.fetch;
 
 before(async () => {
-  server = await standIn({ built: { app: "app-test", files: new Map() } });
+  server = await standIn({ built: { app: "app-test", files: new Map(), committed: new Map() } });
   // What a browser adds by itself: the page's address before the path, and its origin.
   globalThis.fetch = (path, options) =>
     real(`${server.address}${String(path)}`, { ...options, headers: { ...options?.headers, Origin: server.address } });

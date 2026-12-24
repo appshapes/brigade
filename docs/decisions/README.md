@@ -70,6 +70,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0060. Let a person in by a one-time link and a Google or Microsoft account, never by an email address](0060-let-a-person-in-by-a-one-time-link-and-an-account.md)
 - [0061. Let no sign-in join two persons for good](0061-let-no-sign-in-join-two-persons-for-good.md)
 - [0062. Let the owner's session say who is who on the board](0062-let-the-owners-session-say-who-is-who.md)
+- [0063. Serve the app from the server's own binary, and keep a team's board folded beside the engine](0063-serve-the-app-from-the-servers-own-binary.md)
 
 ## Record a decision
 

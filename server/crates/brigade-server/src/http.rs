@@ -208,7 +208,7 @@ fn empty(result: &Value) -> bool {
 /// the client can see. The client can only send it again, so on a kept connection it sends nothing that does harm
 /// when it is made twice (the contract's section 1). These are the requests that a client makes one after another
 /// and may repeat: a receive, which changes nothing, and a board's two, of which a push made twice is known. Every
-/// other path closes its connection with its answer.
+/// other path of the contract closes its connection with its answer. The app says for itself which of its paths do.
 fn keeps_the_connection(path: &str) -> bool {
     path == RECEIVE_PATH || board::known_path(path)
 }
@@ -432,7 +432,7 @@ async fn gateway_reply(gateways: Arc<Gateways>, route: Route, request: Request<I
 }
 
 /// Writes an envelope with the status the contract's section 1 pairs with it.
-pub fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
+fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
     let (status, envelope) = match outcome {
         Ok(result) => (200, envelope_ok(result)),
         Err(error) => (error.code.http_status(), envelope_error(&error)),
@@ -443,14 +443,14 @@ pub fn respond(outcome: Result<Value, Error>) -> Response<Full<Bytes>> {
 }
 
 /// One answer: a status and a JSON body, on a connection that closes after it.
-pub fn response(status: u16, body: String) -> Response<Full<Bytes>> {
-    let mut response = Response::new(Full::new(Bytes::from(body)));
+pub fn response(status: u16, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
+    let mut response = Response::new(Full::new(body.into()));
     *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     response.headers_mut().insert(
         CONTENT_TYPE,
         hyper::header::HeaderValue::from_static("application/json"),
     );
-    // One request per connection, but on the paths of `keeps_the_connection`.
+    // One request per connection, but on the paths of `keeps_the_connection` and those the app keeps.
     response
         .headers_mut()
         .insert(CONNECTION, hyper::header::HeaderValue::from_static("close"));
@@ -473,7 +473,7 @@ where
             let response = match gateway_route(&shared, &request) {
                 Some((gateways, route)) => gateway_answer(gateways, route, request).await,
                 None if shared.app.is_some() && App::takes(request.uri().path()) => match &shared.app {
-                    Some(app) => app.answer(&shared.engine, request).await,
+                    Some(app) => app.answer(&shared.engine, &shared.stopping, request).await,
                     None => respond(Err(Error::no_such_endpoint())),
                 },
                 None => {

@@ -3,3 +3,5 @@
 # rewrite every line ending. -text turns the conversion off for every path; the diff and merge
 # attributes are untouched.
 * -text
+# What `make server-app` builds from server/app/src: a pull request folds it away, and its own diff says nothing.
+server/app/built/* -text linguist-generated -diff

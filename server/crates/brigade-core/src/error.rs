@@ -158,6 +158,21 @@ impl Error {
         Self::new(Code::Conflict, message).with("reason", reason)
     }
 
+    /// A team whose board has not reached the server.
+    #[must_use]
+    pub fn no_board() -> Self {
+        Self::conflict(
+            "the team's board is not on the server yet: it comes with the first change of it",
+            "no_board",
+        )
+    }
+
+    /// A work item that the team's board does not have.
+    #[must_use]
+    pub fn no_such_work_item() -> Self {
+        Self::new(Code::NotFound, "the board has no such work item").with("reason", "no_such_work_item")
+    }
+
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1
     /// 4.6 and a wait that is always above zero.
     #[must_use]
@@ -172,6 +187,7 @@ impl Error {
                 "this principal has failed too many joins, and its next is not heard yet".to_owned()
             }
             "board_bytes" => "this principal has pushed as much of boards as one may in an hour".to_owned(),
+            "waiting" => "too many requests wait for the board already".to_owned(),
             "principal_per_minute" | "principal_per_hour" => send_limit("principal"),
             "sender_quota_for_recipient" | "recipient_inbox_full" => send_limit("recipient inbox"),
             _ => send_limit("session"),

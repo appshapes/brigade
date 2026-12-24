@@ -201,6 +201,25 @@ jobs:
             .golangci.yml
       - run: make setup-lint              # golangci-lint via install.sh into ./bin (pinned)
       - run: make lint
+      # The board's app (server/app, work item 587): this is the job with room for it, and a job of its own would
+      # change the ruleset. So a red `lint` is also a type error in the app, `server/app/built` that is not what its
+      # sources make on this machine, or a test of the app that failed. It is no `go test`, so nothing of the
+      # header's rule about hung ones is in the sum: this job took 2.1 minutes before, and the steps below end by
+      # themselves after 2 + 2 + 3, so the job's 10 minutes stay above both. The tests took one minute on 18 cores.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/app/package-lock.json
+      - run: make server-app-check
+        timeout-minutes: 2
+      # Chromium alone. Firefox and WebKit are held by no job: `make server-app-test` and `make server-app-e2e` open
+      # all three on a developer's machine.
+      - run: npx --no-install playwright-core install --only-shell chromium
+        working-directory: server/app
+        timeout-minutes: 2                # six jobs of the house's hung in this step for hours in August 2026
+      - run: make server-app-test BROWSERS=chromium
+        timeout-minutes: 3
 
   # Native Windows (card 133, .context/plans/native-windows.md): the binary builds, vets and tests on a GitHub-hosted
   # Windows runner, as every job in this file is a GitHub-hosted one (ADR 0043: a public repository's minutes are free).
@@ -421,6 +440,18 @@ jobs:
         with: {tool: cargo-deny@0.20.2}   # the version server/deny.toml was written against
       - run: make server-deps-check
       - run: make server-test
+      # The board's app on the binary that the step before built. Last, and no `go test`: a hang ends by the steps'
+      # own 2 + 2, after the 6 minutes that this job took before them, inside the job's 15.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/app/package-lock.json
+      - run: npm ci --ignore-scripts && npx --no-install playwright-core install --only-shell chromium
+        working-directory: server/app
+        timeout-minutes: 2
+      - run: make server-app-e2e BROWSERS=chromium
+        timeout-minutes: 2
 
   deploy-staging:                         # Phase 5; only when a hosted staging project exists
     if: github.ref == 'refs/heads/master' && vars.BRIGADE_STAGING == 'true'

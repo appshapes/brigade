@@ -32,6 +32,8 @@ brigade-board = { path = "crates/brigade-board" }
 brigade-core = { path = "crates/brigade-core" }
 brigade-gateway = { path = "crates/brigade-gateway" }
 brigade-log = { path = "crates/brigade-log", default-features = false }
+# The app's files and a board's answers, in gzip: in Rust alone, with no C library.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 http-body-util = "0.1"
 # `client` is the gateways' one way out: a request to Slack or to a mail provider, over a connection of its own.
 hyper = { version = "1", features = ["client", "http1", "server"] }

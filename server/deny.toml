@@ -76,6 +76,13 @@ allow = [
     "tinyvec",
     "unicode-normalization",
 
+    # What a browser is sent of the board's app, in gzip: flate2 on its backend in Rust, with no C library.
+    "adler2",
+    "crc32fast",
+    "flate2",
+    "miniz_oxide",
+    "simd-adler32",
+
     # HTTP: hyper on tokio.
     "atomic-waker",
     "bytes",

@@ -684,7 +684,12 @@ fn a_members_own_link_asks_whether_it_is_theirs() {
 
     // Another account of hers, which signs in alone afterwards.
     let page = dana.sign_in(&world, "dana-at-home", json!({"provider": "google", "add": true}));
-    assert_eq!(page.header("location"), Some("/app/#added"), "{}", page.body);
+    assert_eq!(
+        page.header("location"),
+        Some("/app/sign-in#added"),
+        "{}",
+        page.body
+    );
     let mut home = Browser::default();
     assert_eq!(
         home.sign_in(&world, "dana-at-home", json!({"provider": "google"}))
@@ -742,7 +747,7 @@ fn who_is_signed_in_invites_and_the_owner_removes() {
         "kim",
         json!({"provider": "google", "link": secret_of(&link)}),
     );
-    assert_eq!(page.header("location"), Some("/app/#already-in"));
+    assert_eq!(page.header("location"), Some("/app/sign-in#already-in"));
     kim.ok(&world, "link", json!({"link": secret_of(&link)}));
 
     // A restart signs nobody out, and only the owner removes.
@@ -808,9 +813,17 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     let headers = [ours, ("Brigade-App", "1")];
     assert_eq!(kim.send(&world, "GET", "/app/api/me", &headers, "").status, 400);
     assert_eq!(
-        kim.send(&world, "POST", "/app/api/board", &headers, "{}").status,
+        kim.send(&world, "POST", "/app/api/nothing", &headers, "{}")
+            .status,
         404
     );
+    let (status, error) = kim.ask(&world, "act", json!({}));
+    assert_eq!(
+        (status, error["retryable"].as_bool()),
+        (409, Some(false)),
+        "{error}"
+    );
+    assert!(text(&error, "message").contains("`brigade work-item`"), "{error}");
     assert_eq!(
         kim.send(&world, "POST", "/app/api/me", &headers, "[]").status,
         400
@@ -818,10 +831,13 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     for path in [
         "/app/",
         "/app/join",
-        "/app/app.js",
-        "/app/home.js",
+        "/app/sign-in",
+        "/app/sign-in.js",
         "/app/join.js",
-        "/app/app.css",
+        "/app/plain.js",
+        "/app/plain.css",
+        "/app/licences.txt",
+        "/app/7c1d1c1e/board",
     ] {
         let page = kim.get(&world, path);
         assert_eq!(page.status, 200, "{path}");
@@ -841,7 +857,14 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
         }
     }
     assert_eq!(kim.get(&world, "/app").header("location"), Some("/app/"));
-    assert_eq!(kim.get(&world, "/app/nothing").status, 404);
+    for path in [
+        "/app/nothing.js",
+        "/app/app-00000000.js",
+        "/application",
+        "/app/sign-in/x.html",
+    ] {
+        assert_eq!(kim.get(&world, path).status, 404, "{path}");
+    }
 
     // A page says what the rules say, and never as HTML.
     let info = world.server.post(None, "/v1/info", &json!({})).1;
@@ -876,6 +899,338 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     }
     let data = std::fs::read_dir(world.scratch.path("data")).unwrap();
     assert!(data.count() > 0);
+}
+
+/// A request with its headers, answered as bytes, on a connection that may be used again.
+struct Line {
+    stream: TcpStream,
+    head: String,
+}
+
+impl Line {
+    fn to(world: &World, browser: &Browser) -> Self {
+        let authority = world.server.url.strip_prefix("http://").unwrap();
+        let stream = TcpStream::connect(authority).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        let cookies: Vec<String> = browser
+            .cookies
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let head = format!(
+            "Host: {authority}\r\nOrigin: {}\r\nBrigade-App: 1\r\nCookie: {}\r\n",
+            world.address,
+            cookies.join("; ")
+        );
+        Self { stream, head }
+    }
+
+    fn sends(&mut self, target: &str, more: &str, body: &Value) {
+        let body = body.to_string();
+        let request = format!(
+            "POST {target} HTTP/1.1\r\n{}{more}Content-Length: {}\r\n\r\n{body}",
+            self.head,
+            body.len()
+        );
+        self.stream.write_all(request.as_bytes()).unwrap();
+    }
+
+    /// The head and the body of one answer, and nothing of the next.
+    fn answer(&mut self) -> (String, Vec<u8>) {
+        let mut head = Vec::new();
+        let mut byte = [0];
+        while !head.ends_with(b"\r\n\r\n") {
+            self.stream.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .unwrap();
+        let mut body = vec![0; length.parse().unwrap()];
+        self.stream.read_exact(&mut body).unwrap();
+        (head, body)
+    }
+
+    /// Whether the server has closed it.
+    fn is_closed(&mut self) -> bool {
+        matches!(self.stream.read(&mut [0]), Ok(0) | Err(_))
+    }
+}
+
+fn example(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../app/examples/{name}.json"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The members of a work item that do not say who a person is: a server gives its own ids.
+fn told(item: &Value) -> Value {
+    let mut item = item.clone();
+    for member in ["assignee_id", "assignee_may_be"] {
+        item.as_object_mut().unwrap().remove(member);
+    }
+    item
+}
+
+/// The board that the app's examples are folded from, pushed by a member, reads over HTTP as they do.
+#[test]
+fn a_board_is_read_and_followed() {
+    let world = World::new("app-board");
+    let mut kim = world.invited("kim");
+    let team = json!({"team_ref": world.team});
+    let files = example("files");
+    let first = usize::try_from(files["board"].as_u64().unwrap()).unwrap();
+    let pushed = |files: &[Value]| {
+        let changes: Vec<Value> = files
+            .iter()
+            .filter(|file| !text(file, "path").starts_with("people/"))
+            .map(|file| json!({"path": file["path"], "content": file["text"]}))
+            .collect();
+        world.member("push", json!({"changes": changes}));
+    };
+    let files = files["files"].as_array().unwrap();
+    pushed(&files[..first]);
+
+    let board = kim.ok(&world, "board", team.clone());
+    let wanted = &example("board")[0]["answers"]["result"];
+    let items = |of: &Value| {
+        of["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(told)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(items(&board), items(wanted));
+    assert_eq!(board["limits"], wanted["limits"]);
+    assert_eq!(board["you"], kim.me(&world)["teams"][0]["person_id"]);
+    assert_eq!(board["team_name"], "ops");
+    let page = kim.get(&world, "/app/").body;
+    let build = text(&board, "app");
+    for name in [format!("/app/{build}.js"), format!("/app/{build}.css")] {
+        assert!(page.contains(&name), "{page}");
+        let page = kim.get(&world, &name);
+        assert_eq!(page.status, 200);
+        assert_eq!(
+            page.header("cache-control"),
+            Some("public, max-age=31536000, immutable")
+        );
+    }
+
+    // Nothing new: at once, and after a wait.
+    let mut asked = json!({"team_ref": world.team, "after": board["cursor"], "wait_seconds": 1});
+    let nothing = kim.ok(&world, "changes", asked.clone());
+    assert_eq!(
+        (&nothing["items"], &nothing["cursor"]),
+        (&json!([]), &board["cursor"])
+    );
+    assert_eq!(nothing.get("lists"), None, "{nothing}");
+
+    // What a member changes reaches a browser that waits.
+    asked["wait_seconds"] = json!(30);
+    let mut line = Line::to(&world, &kim);
+    line.sends("/app/api/changes", "", &asked);
+    std::thread::sleep(Duration::from_millis(200));
+    let began = std::time::Instant::now();
+    pushed(&files[first..]);
+    let (_, body) = line.answer();
+    assert!(began.elapsed() < Duration::from_secs(10));
+    let changed: Value = serde_json::from_slice(&body).unwrap();
+    let wanted = &example("changes")[0]["answers"]["result"];
+    assert_eq!(items(&changed["result"]), items(wanted));
+    let again = kim.ok(&world, "board", team.clone());
+    assert_eq!(changed["result"]["cursor"], again["cursor"]);
+    assert!(again["position"].as_u64() > board["position"].as_u64());
+
+    // A cursor that is nobody's has the board read whole again.
+    asked["after"] = json!("b1.1.00000000000000000000000000000000");
+    assert_eq!(kim.ok(&world, "changes", asked.clone()), json!({"reset": true}));
+
+    let id = text(&items(wanted)[0], "id");
+    let item = kim.ok(&world, "item", json!({"team_ref": world.team, "id": id}));
+    assert_eq!(
+        (&item["item"]["id"], &item["position"]),
+        (&json!(id), &again["position"])
+    );
+    let (status, error) = kim.ask(&world, "item", json!({"team_ref": world.team, "id": "nobody"}));
+    assert_eq!(
+        (status, error["message"].as_str()),
+        (404, Some("The board has no such work item."))
+    );
+    let found = kim.ok(
+        &world,
+        "search",
+        json!({"team_ref": world.team, "query": "field"}),
+    );
+    assert_eq!(found["found"][0]["in"], "title", "{found}");
+
+    // Nobody waits longer than half a minute.
+    let (status, _) = kim.ask(
+        &world,
+        "changes",
+        json!({"team_ref": world.team, "after": "x", "wait_seconds": 31}),
+    );
+    assert_eq!(status, 400);
+}
+
+#[test]
+fn a_board_is_for_whoever_is_let_in_to_its_team() {
+    let world = World::new("app-let-in");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!({"team_ref": world.team});
+    let elsewhere = world
+        .server
+        .post(None, "/v1/team/create", &json!({"team_name": "others"}))
+        .1;
+    let others = json!({"team_ref": elsewhere["result"]["team_ref"], "id": "x", "after": "x", "query": "x"});
+    for name in ["board", "item", "changes", "search", "people"] {
+        let mut asked = others.clone();
+        let (status, _) = kim.ask(&world, name, asked.clone());
+        assert_eq!(status, 403, "{name}");
+        asked["team_ref"] = json!(world.team);
+        let (status, _) = Browser::default().ask(&world, name, asked);
+        assert_eq!(status, 401, "{name}");
+    }
+    let board = kim.ok(&world, "board", team.clone());
+
+    // As many wait as may; the next one is told to come again, and the owner still gets a place.
+    let asked = json!({"team_ref": world.team, "after": board["cursor"], "wait_seconds": 30});
+    let mut lines: Vec<Line> = (0..16).map(|_| Line::to(&world, &kim)).collect();
+    for line in &mut lines {
+        line.sends("/app/api/changes", "", &asked);
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let (status, error) = kim.ask(&world, "changes", asked.clone());
+    assert_eq!(
+        (status, error["code"].as_str()),
+        (429, Some("rate_limited")),
+        "{error}"
+    );
+    assert!(error["retry_after_ms"].as_u64().unwrap() > 0, "{error}");
+    let mut short = asked.clone();
+    short["wait_seconds"] = json!(1);
+    dana.ok(&world, "changes", short);
+
+    // Whoever is removed is let out of every request that waits, within a second.
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    let began = std::time::Instant::now();
+    dana.ok(
+        &world,
+        "remove",
+        json!({"team_ref": world.team, "person_id": kims}),
+    );
+    for line in &mut lines {
+        let (head, body) = line.answer();
+        assert!(head.starts_with("http/1.1 401"), "{head}");
+        let body = String::from_utf8(body).unwrap();
+        assert!(!body.contains("items"), "{body}");
+    }
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    kim.is_signed_out(&world);
+}
+
+/// Who is in the team is everybody's to read, and how somebody signs in is only the owner's and theirs who let
+/// them in.
+#[test]
+fn everybody_reads_who_is_in_the_team() {
+    let world = World::new("app-people");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!({"team_ref": world.team});
+    let invited = kim.ok(&world, "invite", json!({"team_ref": world.team, "name": "Lou"}));
+    let mut lou = Browser::default();
+    lou.sign_in(
+        &world,
+        "lou",
+        json!({"provider": "google", "link": secret_of(&text(&invited, "link"))}),
+    );
+    world.member("invite", json!({"name": "Pat"}));
+    let read = |browser: &mut Browser| browser.ok(&world, "people", team.clone());
+    let all = read(&mut dana).to_string();
+    for one in ["kim@example.com", "lou@example.com", "dana@example.com", "Pat"] {
+        assert!(all.contains(one), "{one}: {all}");
+    }
+    let kims = read(&mut kim).to_string();
+    assert!(kims.contains("lou@example.com"), "{kims}");
+    let lous = read(&mut lou).to_string();
+    for said in [&kims, &lous] {
+        assert!(
+            said.contains("dana") && !said.contains("dana@example.com") && !said.contains("Pat"),
+            "{said}"
+        );
+    }
+    assert!(
+        lous.contains("kim") && !lous.contains("kim@example.com"),
+        "{lous}"
+    );
+}
+
+/// A connection is kept where asking twice does nothing twice, and nothing with a secret in it is compressed.
+#[test]
+fn a_connection_is_kept_and_a_board_is_compressed() {
+    let world = World::new("app-line");
+    let dana = world.owner_in();
+    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim"});
+    let mut line = Line::to(&world, &dana);
+    for name in ["me", "providers", "people", "board", "changes", "search", "me"] {
+        line.sends(&format!("/app/api/{name}"), "", &team);
+        let (head, _) = line.answer();
+        assert!(
+            head.starts_with("http/1.1 200") && !head.contains("connection: close"),
+            "{name}: {head}"
+        );
+    }
+    let files = example("files");
+    let changes: Vec<Value> = files["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|file| !text(file, "path").starts_with("people/"))
+        .map(|file| json!({"path": file["path"], "content": file["text"]}))
+        .collect();
+    world.member("push", json!({"changes": changes}));
+    let gzip = "Accept-Encoding: gzip, br\r\n";
+    line.sends("/app/api/people", gzip, &team);
+    assert!(!line.answer().0.contains("content-encoding"));
+    line.sends("/app/api/board", "", &team);
+    let (_, plain) = line.answer();
+    line.sends("/app/api/board", gzip, &team);
+    let (head, packed) = line.answer();
+    assert!(plain.len() > 1024, "{} bytes are too few to show it", plain.len());
+    assert!(head.contains("content-encoding: gzip"), "{head}");
+    let mut read = Vec::new();
+    flate2::read::GzDecoder::new(packed.as_slice())
+        .read_to_end(&mut read)
+        .unwrap();
+    assert_eq!(read, plain);
+    line.sends("/app/api/invite", gzip, &team);
+    let (head, _) = line.answer();
+    assert!(
+        head.contains("connection: close") && !head.contains("content-encoding"),
+        "{head}"
+    );
+    assert!(line.is_closed());
+}
+
+/// Whoever signs in is sent back to the page they were on.
+#[test]
+fn a_sign_in_goes_back_to_where_it_was_begun() {
+    let world = World::new("app-back");
+    let mut kim = world.invited("kim");
+    let back = format!("/app/{}/board?tag=web", world.team);
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google", "back": back}));
+    assert_eq!(page.header("location"), Some(back.as_str()));
+    // To no place that is not the app's, and signed in all the same.
+    for back in [
+        "https://evil.example/app/",
+        "//evil.example/app/",
+        "/app/../v1/info",
+        "",
+    ] {
+        let page = kim.sign_in(&world, "kim", json!({"provider": "google", "back": back}));
+        assert_eq!(page.header("location"), Some("/app/"), "{back}");
+        kim.me(&world);
+    }
 }
 
 #[test]

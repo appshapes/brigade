@@ -170,6 +170,13 @@ impl People {
             .filter(|who| self.now(&who.id).is_some_and(|now| now.id == who.id))
     }
 
+    /// Each id whose person is somebody else by now, and who that is.
+    pub fn former(&self) -> impl Iterator<Item = (&str, &str)> {
+        let ids = self.all.keys();
+        ids.filter_map(|id| Some((id.as_str(), self.now(id)?.id.as_str())))
+            .filter(|(id, now)| id != now)
+    }
+
     /// Reads a change's label and id at the time of the change. An id the board has nobody for yet stays that id,
     /// under the label.
     #[must_use]
