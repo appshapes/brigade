@@ -6,11 +6,11 @@ import {
 } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import { keysOf } from "../core/acts.ts";
-import { above, columns, isFiltered, unfiltered, type Column, type View } from "../core/view.ts";
+import { above, columns, hasEnded, isFiltered, seenIn, unfiltered, type Column, type View } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, numbered, Tag } from "./looks.tsx";
+import { called, Face, ListMark, numbered, standWord, Tag, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -20,23 +20,24 @@ export function BoardPage(): ReactNode {
   const shown = useShown();
   const view = useView();
   const all = useMemo(() => columns(shown, view), [shown, view]);
-  const hidden = useMemo(() => inHidden(shown, view), [shown, view]);
+  const out = useMemo(() => leftOut(shown, view, all), [shown, view, all]);
   const found = all.reduce((sum, { items }) => sum + items.length, 0);
   return (
     <div className="board">
       <h1 className="said">The board of {shown.team_name}</h1>
-      <BoardBar found={found} hidden={hidden} />
+      <BoardBar found={found} out={out} />
       <Pills found={found} />
-      {found === 0 && isFiltered(view) ? <Nothing view={view} hidden={hidden} /> : <Lists shown={shown} view={view} all={all} />}
+      {found === 0 && isFiltered(view) ? <Nothing view={view} out={out} /> : <Lists shown={shown} view={view} all={all} />}
     </div>
   );
 }
 
-function Nothing({ view, hidden }: { view: View; hidden: number }) {
+function Nothing({ view, out: { off, hidden } }: { view: View; out: LeftOut }) {
   const set = useSetView();
   return (
-    <Empty icon="filter" title={hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}>
-      {hidden > 0 && <button type="button" className="first" onClick={() => set({ ...view, hidden: true })}>Show the hidden lists</button>}
+    <Empty icon="filter" title={off > 0 ? "Only what is put off fits these filters." : hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}>
+      {off > 0 && <button type="button" className="first" onClick={() => set({ ...view, state: "later" })}>Show what is put off</button>}
+      {hidden > 0 && <button type="button" className={off > 0 ? undefined : "first"} onClick={() => set({ ...view, hidden: true })}>Show the hidden lists</button>}
       <button type="button" onClick={() => set(unfiltered(view))}>Take the filters off</button>
     </Empty>
   );
@@ -193,11 +194,20 @@ function beside_(all: Column[], column: number, by: 1 | -1): string | undefined 
   return undefined;
 }
 
-/** How many work items of this view are in lists that are left out of it. */
-function inHidden(shown: Shown, view: View): number {
-  if (view.hidden || view.list) return 0;
+/** How many work items fit this view and are left out of it: those put off, and the others that are in a hidden list. */
+export interface LeftOut {
+  off: number;
+  hidden: number;
+}
+
+function leftOut(shown: Shown, view: View, all: Column[]): LeftOut {
+  const here = new Set(all.flatMap(({ items }) => items));
+  const off = view.state ? [] : seenIn(shown, { ...view, state: "later" }).filter((item) => !here.has(item));
   const keys = shown.lists.filter(({ hidden }) => hidden).map(({ key }) => key);
-  return keys.length === 0 ? 0 : columns(shown, { ...view, list: keys }).reduce((sum, { items, past }) => sum + (past ? 0 : items.length), 0);
+  if (view.hidden || view.list || view.state === "later" || keys.length === 0) return { off: off.length, hidden: 0 };
+  // What is finished stands as done in a hidden list too, and is not put off.
+  const isOff = new Set(off);
+  return { off: off.length, hidden: seenIn(shown, { ...view, list: keys }).filter((item) => !isOff.has(item)).length };
 }
 
 interface Common {
@@ -380,7 +390,7 @@ function PastList({ name }: { name: string }) {
 
 function cardOf({ shown, open, beside, stop, onFocus, start }: Common, item: Item) {
   return {
-    under: above(shown, item)?.title, who: called(shown, item.assignee), address: open.address(item.id), click: open.click, onFocus, start,
+    under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
     isOpen: item.id === beside, isStop: item.id === stop,
   };
 }
@@ -396,12 +406,12 @@ function rest(then?: () => void): void {
   if (then) resting = window.setTimeout(then, 60);
 }
 
-const Card = memo(function Card({ item, under, who, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Card = memo(function Card({ item, under, who, waits, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
       href={address}
-      className={item.closed ? "card closed" : "card"}
+      className={hasEnded(item) ? "card ended" : "card"}
       data-id={item.id}
       aria-current={isOpen || undefined}
       tabIndex={isStop ? 0 : -1}
@@ -412,19 +422,21 @@ const Card = memo(function Card({ item, under, who, address, click, onFocus, sta
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} who={who} />
+      <About item={item} under={under} who={who} waits={waits} />
     </a>
   );
 });
 
-function About({ item, under, who }: { item: Item; under: string | undefined; who: string | undefined }) {
+function About({ item, under, who, waits }: { item: Item; under: string | undefined; who: string | undefined; waits: string | undefined }) {
+  const word = standWord(item);
   return (
     <>
-      <span className="number">{numbered(item)}{item.closed && " · closed"}</span>
+      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}</span>
       <span className="title">{item.title}</span>
       <span className="about">
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
         {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
+        {waits && <span className="talk" title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on {waits}</span></span>}
         {under && <span className="tag under" title={`Under ${under}`}><Icon is="goal" /><span className="cut">{under}</span></span>}
       </span>
       <span className="who" title={item.assignee ?? "Nobody"}>
@@ -487,12 +499,12 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
   );
 }
 
-const Line = memo(function Line({ item, under, who, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Line = memo(function Line({ item, under, who, waits, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
       href={address}
-      className={item.closed ? "line closed" : "line"}
+      className={hasEnded(item) ? "line ended" : "line"}
       data-id={item.id}
       aria-current={isOpen || undefined}
       tabIndex={isStop ? 0 : -1}
@@ -503,7 +515,7 @@ const Line = memo(function Line({ item, under, who, address, click, onFocus, sta
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} who={who} />
+      <About item={item} under={under} who={who} waits={waits} />
       <span className="quiet changed"><When at={item.updated_at} /></span>
     </a>
   );

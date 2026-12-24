@@ -29,6 +29,7 @@ const DRAWN = {
   tag: <><path d="M2.5 3.75v3.6c0 .35.14.68.38.92l5.1 5.1a1.3 1.3 0 0 0 1.84 0l3.55-3.55a1.3 1.3 0 0 0 0-1.84l-5.1-5.1a1.3 1.3 0 0 0-.92-.38h-3.6c-.7 0-1.25.55-1.25 1.25Z" /><path d="M5.5 5.5h.01" /></>,
   theme: <><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" /></>,
   up: <path d="M8 12.75v-9.5m-4 4 4-4 4 4" />,
+  waits: <path d="M4.25 2.75h7.5M4.25 13.25h7.5M5.25 2.75v1.6L8 8l2.75-3.65v-1.6M5.25 13.25v-1.6L8 8l2.75 3.65v1.6" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof DRAWN;

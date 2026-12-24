@@ -563,7 +563,8 @@ same release.
 - `item/<id>`: one work item whole. `search`: over titles, descriptions and comments, on the server.
 - `changes`: waits, then answers with the **folded** work items that changed. The browser never folds, so the rules
   are not written a third time.
-- `act`: one change: add, edit, move, assign, tag, comment, close, reopen, lists, roadmap. The server writes the
+- `act`: one change: add, edit, move, assign, tag, comment, state, waits, lists, roadmap (`close` and
+  `reopen` until ADR 0068). The server writes the
   change file with the Rust writer. Each act carries an id, so one sent twice is done once.
 - `people`, `invite`, `withdraw`, `remove`, `join-persons`, `part-installation`, `confirm-list` (lines, or
   all of it, and that the move is done), `sign-out`.

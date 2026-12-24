@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, Reason, Refusal, SearchAnswer, Spot, Stands,
+  Person, Reason, Refusal, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 
 export const LIMITS: Limits = {
@@ -218,6 +218,9 @@ export class Board {
           const words = put === byNumber(held.whole.number) ? "put back by its number in" : "placed in";
           if (said.length === 0) said.push(`${words} ${list.name}`);
         }
+        // Whoever moves what was put off takes it up; who only gives it a place does not.
+        const taken = held.whole.state === "later" && (held.whole.list !== list.key || !act.place);
+        if (taken) said.push(this.state(held.whole, "open"));
         if (said.length === 0) return held;
         Object.assign(held.whole, { list: list.key, list_name: list.name, place: standing(held, list.key) });
         return this.write(held, by, said.join("; "));
@@ -245,14 +248,18 @@ export class Board {
         held.whole.comments.push({ at: now(), ...said(by), text });
         return this.write(held, by, "commented");
       }
-      case "close":
-      case "reopen": {
+      case "state": {
         const held = this.of(act.id);
-        const closed = act.do === "close";
-        if (held.whole.closed === closed) return held;
-        held.whole.closed = closed;
-        held.whole.state = closed ? "ended" : "open";
-        return this.write(held, by, closed ? "closed" : "reopened");
+        if (held.whole.state === act.is) return held;
+        return this.write(held, by, this.state(held.whole, act.is));
+      }
+      case "waits": {
+        const held = this.of(act.id);
+        const on = this.waitsOf(held.whole, act.on);
+        if (JSON.stringify(on) === JSON.stringify(held.whole.waits_on ?? [])) return held;
+        if (on.length > 0) held.whole.waits_on = on;
+        else delete held.whole.waits_on;
+        return this.write(held, by, on.length > 0 ? "waits on something else now" : "waits on nothing now");
       }
       case "put": {
         const held = this.of(act.id);
@@ -458,6 +465,46 @@ export class Board {
     if (!whole.kind) refuse("invalid_input", "not_a_roadmap_item", "That is a work item, and no roadmap item.", "roadmap");
     if (whole.closed) refuse("invalid_input", "roadmap_item_closed", "That roadmap item is closed.", "roadmap");
     return whole;
+  }
+
+  /** Says the state, and hands back the history's words for it. */
+  private state(whole: Whole, is: Item["state"]): string {
+    const was = whole.state;
+    Object.assign(whole, { state: is, closed: is !== "open" && is !== "later" });
+    if (is === "open") return was === "later" ? "taken up again" : "reopened";
+    return is === "later" ? "put off" : `ended: ${is}`;
+  }
+
+  /** `Board::waits_of` of the crate. */
+  private waitsOf(whole: Whole, on: Wait[]): Wait[] {
+    if (on.length > LIMITS.waits) refuse("invalid_input", "too_many", `A work item waits on ${LIMITS.waits} things at most.`, "waits_on");
+    const had = whole.waits_on ?? [];
+    const waits: Wait[] = [];
+    for (const wait of on) {
+      const same = had.find((one) => ("item" in one ? "item" in wait && one.item === wait.item : !("item" in wait) && one.for === wait.for && (one.member_id ?? one.member) === (wait.member_id ?? wait.member)));
+      // One on a work item is looked at again each time, as the crate does, since two machines can have made a circle.
+      const made = "item" in wait ? this.onItem(whole, wait.item) : (same ?? this.onMember(wait));
+      if (!waits.some((one) => JSON.stringify(one) === JSON.stringify(made))) waits.push(made);
+    }
+    return waits;
+  }
+
+  private onItem(whole: Whole, id: string): Wait {
+    if (!this.held.has(id)) refuse("not_found", "no_such_work_item", "The board has no such work item.", "waits_on");
+    const [next, seen] = [[id], new Set<string>()];
+    for (let at = next.pop(); at !== undefined; at = next.pop()) {
+      if (at === whole.id) refuse("invalid_input", "waits_on_itself", "The two would wait on each other, and neither would ever be done.", "waits_on");
+      if (seen.has(at)) continue;
+      seen.add(at);
+      for (const wait of this.held.get(at)?.whole.waits_on ?? []) if ("item" in wait) next.push(wait.item);
+    }
+    return { item: id };
+  }
+
+  private onMember({ member, member_id, for: words = "" }: Exclude<Wait, { item: string }>): Wait {
+    const { assignee, assignee_id } = this.who(member_id ? { person_id: member_id } : { label: member });
+    if (!oneLine(words)) refuse("invalid_input", "words_needed", "Say in a few words what it waits for.", "for");
+    return { member: assignee ?? member, ...(assignee_id && { member_id: assignee_id }), for: checked(words, LIMITS.wait, "for", oneLine)! };
   }
 
   private who(to: Assignee): Pick<Item, "assignee" | "assignee_id"> {

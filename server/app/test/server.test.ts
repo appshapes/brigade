@@ -103,13 +103,22 @@ for (const name of BROWSERS) {
       await panel(ann.page).getByText("On Tuesdays and Fridays").waitFor();
 
       await panel(ann.page).getByRole("button", { name: "Close work item" }).click();
+      await dialog(ann.page).getByRole("option", { name: /^Done/ }).click();
       await there(ben.page, "todo").waitFor({ state: "detached" });
       await panel(ben.page).getByRole("button", { name: "Reopen" }).click();
       await there(ann.page, "todo").waitFor();
+      await panel(ann.page).getByRole("button", { name: "Waits on: Nothing" }).click();
+      await dialog(ann.page).getByRole("option", { name: /Ben$/ }).click();
+      await dialog(ann.page).getByRole("textbox").fill("the key of the office");
+      await ann.page.keyboard.press("Enter");
+      // One that comes while Home is open is announced there, so it is on the other's board first.
+      await there(ben.page, "todo").getByText(/^Waits on/).first().waitFor({ state: "attached" });
+      await ben.page.getByRole("link", { name: "Home" }).first().click();
+      await ben.page.getByRole("region", { name: "Work that waits on you" }).getByText("the key of the office").waitFor();
       // Each change has the name of who made it in every member's folder, and is there once.
       const { changes } = (await real.member("changes", { after: null })) as { changes: { path: string; content: string }[] };
       const theirs = changes.map(({ content }) => JSON.parse(content)).filter(({ by }) => by === "Ann" || by === "Ben");
-      assert.deepEqual(theirs.map(({ by }) => by), ["Ann", "Ben", "Ann", "Ann", "Ann", "Ben", "Ann", "Ben"]);
+      assert.deepEqual(theirs.map(({ by }) => by), ["Ann", "Ben", "Ann", "Ann", "Ann", "Ben", "Ann", "Ben", "Ann"]);
       for (const { context } of [ann, ben]) await context.close();
     });
 

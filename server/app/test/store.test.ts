@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { Store, type Notice } from "../src/core/store.ts";
 import type { Act, Changes, Item } from "../src/shapes.ts";
-import { columns, seenIn } from "../src/core/view.ts";
+import { columns, countsOf, hasEnded, inWords, isLost, seenIn, waitsOf, withWait } from "../src/core/view.ts";
 import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
@@ -38,7 +38,7 @@ afterEach(() => store.drop());
 const board = () => server.boards.get(TEAMS.ours)!;
 const shown = (id: string) => store.shown!.byId.get(id)!;
 const there = (id: string) => board().held.get(id)!.whole;
-const some = (fits: (item: Item) => boolean) => store.shown!.items.find((item) => !item.kind && !item.closed && fits(item))!;
+const some = (fits: (item: Item) => boolean) => store.shown!.items.find((item) => !item.kind && !hasEnded(item) && item.stands !== "later" && fits(item))!;
 const refused = () => notices.filter(({ kind }) => kind !== "done");
 async function until(true_: () => boolean, what: string): Promise<void> {
   const end = Date.now() + 10_000;
@@ -145,7 +145,10 @@ const undone: [string, (item: Item) => Act][] = [
   ["assign", ({ id }) => ({ do: "assign", id, to: null })],
   ["tag", ({ id, tags }) => ({ do: "tag", id, add: ["one more", ...tags.slice(-1)], remove: [] })],
   ["edit", ({ id, title }) => ({ do: "edit", id, title: { was: title, is: "Other words" } })],
-  ["close", ({ id }) => ({ do: "close", id })],
+  ["done", ({ id }) => ({ do: "state", id, is: "done" })],
+  ["dropped", ({ id }) => ({ do: "state", id, is: "dropped" })],
+  ["put off", ({ id }) => ({ do: "state", id, is: "later" })],
+  ["waits", ({ id }) => ({ do: "waits", id, on: [{ item: some((item) => item.id !== id).id }] })],
   ["put", ({ id }) => ({ do: "put", id, roadmap: null })],
 ];
 for (const [name, make] of undone) {
@@ -193,11 +196,176 @@ test("an undo of dropping a hidden list brings it back hidden", async () => {
   assert.deepEqual(board().lists, was);
 });
 
+test("an undo gives back how it stood: what was done is done again, and what a move took up is put off again", async () => {
+  const { id, list } = some((item) => item.list === "todo");
+  const is = async (state: Item["state"]) => {
+    await answered();
+    assert.deepEqual([shown(id).state, board().held.get(id)!.whole.state], [state, state]);
+  };
+  store.act({ do: "state", id, is: "done" });
+  store.act({ do: "state", id, is: "open" });
+  await is("open");
+  store.undo();
+  await is("done");
+  store.act({ do: "state", id, is: "later" });
+  store.act({ do: "move", id, list: "doing" });
+  await is("open");
+  store.undo();
+  await until(() => shown(id).state === "later", "it put off again");
+  await is("later");
+  assert.equal(shown(id).list, list);
+  // Its place is no work: who gives it one leaves it put off.
+  store.act({ do: "move", id, list, place: "top" });
+  await is("later");
+  store.act({ do: "state", id, is: "dropped" });
+  store.undo();
+  await is("later");
+});
+
+test("an undo of a move keeps what a colleague has said of it since", async () => {
+  const { id, list } = some((item) => item.list === "todo");
+  const is = async (state: Item["state"], where: string) => {
+    await answered();
+    const at = there(id);
+    assert.deepEqual([shown(id).state, shown(id).list, at.state, at.list], [state, where, state, where]);
+  };
+  // Put off, given a place in its list, and taken up by somebody else: it stays taken up.
+  store.act({ do: "state", id, is: "later" });
+  store.act({ do: "move", id, list, place: "top" });
+  await answered();
+  elsewhere(board(), { do: "state", id, is: "open" });
+  await current();
+  store.undo();
+  await is("open", list);
+  // Moved, and put off by somebody else: it goes back, and stays put off.
+  store.act({ do: "move", id, list: "doing" });
+  await answered();
+  elsewhere(board(), { do: "state", id, is: "later" });
+  await current();
+  store.undo();
+  await is("later", list);
+  elsewhere(board(), { do: "state", id, is: "open" });
+});
+
+test("what is taken up under a roadmap item that is put off stays put off at once, and that is said", async () => {
+  const { id, roadmap } = some((item) => !!item.roadmap && item.list === "todo" && !hasEnded(shown(item.roadmap)));
+  store.act({ do: "state", id: roadmap!, is: "later" });
+  store.act({ do: "state", id, is: "later" });
+  await answered();
+  await current();
+  server.switches.slow = 50;
+  store.act({ do: "state", id, is: "open" });
+  assert.equal(shown(id).stands, "later");
+  assert.match(notices.at(-1)!.text, new RegExp(`taken up again, but stays put off with ${shown(roadmap!).number} `));
+  store.act({ do: "move", id, list: "doing" });
+  assert.equal(shown(id).stands, "lists", "work under way is not put off");
+  store.act({ do: "move", id, list: "todo" });
+  assert.equal(shown(id).stands, "later");
+  assert.match(notices.at(-1)!.text, /and is now put off with/);
+  store.act({ do: "put", id, roadmap: null });
+  assert.equal(shown(id).stands, "lists");
+  await answered();
+  assert.equal(there(id).stands, "lists");
+  store.act({ do: "put", id, roadmap: roadmap! });
+  store.act({ do: "state", id: roadmap!, is: "open" });
+  await answered();
+  await current();
+});
+
+test("one wait more keeps what is written of the others, and what is over goes only where there is no room", () => {
+  const items = Array.from({ length: 14 }, (_, at) => ({ ...some(() => true), id: `n${at}`, stands: at === 1 ? "done" : "lists" }) as Item);
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const has = (to: number) => ({ ...items[0]!, waits_on: items.slice(1, to + 1).map(({ id }) => ({ item: id })) });
+  const more = (to: number) => withWait({ byId, limits: { ...store.shown!.limits, waits: 12 } }, has(to), { item: "n13" }).map((wait) => "item" in wait && wait.item);
+  assert.deepEqual(more(2), ["n1", "n2", "n13"]);
+  assert.deepEqual([more(12).length, more(12)[0]], [12, "n2"]);
+});
+
+test("a wait is told of by what still holds", async () => {
+  const { id } = some((item) => !item.waits_on && item.list === "todo");
+  const done = some((item) => item.id !== id && item.list === "doing" && !item.waits_on);
+  store.act({ do: "state", id: done.id, is: "done" });
+  const pat = { member: "pat", member_id: "00000000000000c2" };
+  store.act({ do: "waits", id, on: [{ item: done.id }, { ...pat, for: "a price" }, { ...pat, for: "a date" }] });
+  assert.match(notices.at(-1)!.text, /waits on pat$/);
+  store.act({ do: "waits", id, on: [{ item: done.id }] });
+  assert.match(notices.at(-1)!.text, /waits on nothing now$/);
+  await answered();
+});
+
+test("an undo of a wait knows it by the words the board made of it", async () => {
+  const { id } = some((item) => !item.waits_on);
+  store.act({ do: "waits", id, on: [{ member: "pat", member_id: "00000000000000c2", for: "the cafe\u0301  on   the corner" }] });
+  await answered();
+  assert.equal(shown(id).waits_on!.length, 1);
+  store.undo();
+  await answered();
+  assert.deepEqual([shown(id).waits_on, refused()], [undefined, []]);
+});
+
+test("how something ended that nobody had said cannot be put back, and is said", async () => {
+  const { id } = some(() => true);
+  Object.assign(board().held.get(id)!.whole, { state: "ended", closed: true });
+  elsewhere(board(), { do: "comment", id, text: "Closed long ago" });
+  await current();
+  await until(() => shown(id).state === "ended", "it ended");
+  store.act({ do: "state", id, is: "open" });
+  await answered();
+  store.undo();
+  assert.equal(shown(id).state, "open");
+});
+
+test("a list that is hidden or finished says how what moves there stands, before the server does", async () => {
+  const { id } = some((item) => item.list === "todo");
+  server.switches.slow = 100;
+  const stands = (list: string) => (store.act({ do: "move", id, list }), shown(id).stands);
+  assert.deepEqual([stands("later"), stands("done"), stands("doing")], ["later", "done", "lists"]);
+  await answered();
+  assert.equal(shown(id).stands, "lists");
+});
+
+test("a roadmap item that is put off puts off what is under it and not under way", async () => {
+  const { roadmap } = some((item) => !!item.roadmap && item.list === "todo" && !hasEnded(shown(item.roadmap)));
+  const under = (list: string) => store.shown!.items.filter((item) => item.roadmap === roadmap && item.list === list && !hasEnded(item));
+  store.act({ do: "state", id: roadmap!, is: "later" });
+  await answered();
+  await current();
+  await until(() => under("todo").every(({ stands }) => stands === "later"), "those that nobody began");
+  assert.ok(under("doing").every(({ stands }) => stands === "lists"));
+  assert.ok(store.shown!.roadmap.includes(roadmap!), "it keeps its place");
+  store.undo();
+  await answered();
+});
+
+test("what it waits on: over once that is done, asked about once it is dropped, and never itself", async () => {
+  const { id } = some((item) => item.list === "todo" && !item.waits_on);
+  const on = some((item) => item.list === "doing");
+  store.act({ do: "waits", id, on: [{ item: on.id }] });
+  await answered();
+  const waits = () => waitsOf(store.shown!, shown(id));
+  assert.deepEqual([waits().length, waits().some((wait) => isLost(store.shown!, wait))], [1, false]);
+  store.act({ do: "state", id: on.id, is: "dropped" });
+  assert.deepEqual([waits().length, waits().some((wait) => isLost(store.shown!, wait))], [1, true]);
+  store.act({ do: "state", id: on.id, is: "done" });
+  assert.equal(waits().length, 0);
+  await answered();
+  store.act({ do: "waits", id: on.id, on: [{ item: id }] });
+  await until(() => refused().length === 1, "a refusal");
+  assert.match(refused()[0]!.text, /wait on each other/);
+  assert.equal(shown(on.id).waits_on, undefined);
+});
+
+test("the counts are words, and what counts none is left out but for the two", () => {
+  assert.equal(inWords(countsOf([])), "0 done, 0 on the lists");
+  const all = (["done", "done", "dropped", "later", "ended", "lists"] as const).map((stands) => ({ stands }));
+  assert.equal(inWords(countsOf(all)), "2 done, 1 dropped, 1 later, 1 ended, not said how, 1 on the lists");
+});
+
 test("an undo says that the roadmap item it was under is closed", async () => {
-  const { id, roadmap } = some((item) => !!item.roadmap && !shown(item.roadmap).closed);
+  const { id, roadmap } = some((item) => !!item.roadmap && !hasEnded(shown(item.roadmap)));
   store.act({ do: "put", id, roadmap: null });
   await answered();
-  elsewhere(board(), { do: "close", id: roadmap! });
+  elsewhere(board(), { do: "state", id: roadmap!, is: "done" });
   await current();
   store.undo();
   assert.match(refused()[0]!.text, /which is closed\. Reopen that roadmap item first/);
@@ -265,7 +433,7 @@ test("what was written on a new work item is told of when that is refused", asyn
   store.act({ do: "add", title: "New" });
   const { id } = store.shown!.items.find(({ number }) => number === 0)!;
   store.act({ do: "comment", id, text: "Long thoughts" });
-  store.act({ do: "close", id });
+  store.act({ do: "state", id, is: "done" });
   await until(() => refused().length === 2, "two refusals");
   assert.deepEqual(refused().map(({ act }) => act?.do), ["add", "comment"]);
 });
@@ -444,7 +612,7 @@ test("a comment is there once when the positions begin anew before its work item
 const listed = (list: string) => seenIn(store.shown!, { list: [list] }).map(({ id }) => id);
 /** The same as the server has them. */
 const listedThere = (list: string) =>
-  [...board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.closed && !one.kind)
+  [...board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && one.state === "open" && one.stands !== "later" && !one.kind)
     .sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
 const moved = (ids: string[], id: string, to: number) => ids.filter((one) => one !== id).toSpliced(to, 0, id);
 
@@ -554,7 +722,7 @@ test("a new work item comes last, and one can be put after it before it has a nu
 });
 
 test("a roadmap item's move is put back, with no place", async () => {
-  const { id } = store.shown!.items.find((item) => item.kind && !item.closed && item.list === "todo")!;
+  const { id } = store.shown!.items.find((item) => item.kind && !hasEnded(item) && item.list === "todo")!;
   store.act({ do: "move", id, list: "doing" });
   await answered();
   store.undo();
@@ -660,7 +828,7 @@ test("what was done to a card just added is put back, though it had another name
 });
 
 test("two undos one right after the other take a roadmap item back over both its moves", async () => {
-  const { id } = store.shown!.items.find((item) => item.kind && !item.closed && item.list === "todo")!;
+  const { id } = store.shown!.items.find((item) => item.kind && !hasEnded(item) && item.list === "todo")!;
   for (const list of ["doing", "review"]) {
     store.act({ do: "move", id, list });
     await answered();
@@ -702,7 +870,7 @@ test("an undo pressed before a refusal takes the card back to where it was befor
 test("whatever is done to a few cards, the page has the server's order, and undoing it all gives the first one back", async () => {
   const lists = ["todo", "doing", "review", "done"];
   const orders = (items: Item[]) =>
-    lists.map((list) => items.filter((item) => item.list === list && !item.kind && !item.closed).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id));
+    lists.map((list) => items.filter((item) => item.list === list && !item.kind && !hasEnded(item)).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id));
   const page = () => orders([...store.shown!.byId.values()]);
   const atServer = () => orders([...board().held.values()].map(({ whole }) => ({ ...whole, comments: 0 })));
   const cards = lists.flatMap((list) => listed(list).slice(0, 2));
@@ -720,7 +888,7 @@ test("whatever is done to a few cards, the page has the server's order, and undo
         store.act({ do: "add", title: `Seed ${seed}`, list });
         own.push(listed(list).at(-1)!);
       } else if (kind === 1) store.undo();
-      else if (shown(id).closed) continue;
+      else if (hasEnded(shown(id))) continue;
       else if (kind < 4) store.act({ do: "move", id, list });
       else {
         const others = listed(list).filter((one) => one !== id);

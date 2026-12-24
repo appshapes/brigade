@@ -578,14 +578,15 @@
     }
   },
   {
-    "shows": "Closed.",
+    "shows": "Ended: it was done.",
     "request": "act",
     "asks": {
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
       "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000e",
       "act": {
-        "do": "close",
-        "id": "00000000000000b3"
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "done"
       }
     },
     "answers": {
@@ -606,7 +607,7 @@
           "assignee": "sam@example.com",
           "assignee_id": "fedcba9876543210",
           "tags": [],
-          "state": "ended",
+          "state": "done",
           "stands": "done",
           "closed": true,
           "created_at": "2026-12-01T09:20:00Z",
@@ -623,8 +624,9 @@
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
       "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000f",
       "act": {
-        "do": "reopen",
-        "id": "00000000000000b5"
+        "do": "state",
+        "id": "00000000000000b5",
+        "is": "open"
       }
     },
     "answers": {
@@ -647,6 +649,162 @@
           "created_at": "2026-12-03T12:00:00Z",
           "updated_at": "2026-12-07T08:00:00Z",
           "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Put off: not for now, and not ended.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000001a",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b5",
+        "is": "later"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b5",
+          "number": 6,
+          "title": "Take the old sign-up page down",
+          "list": "todo",
+          "place": "500000000600000000000000b5",
+          "tags": [],
+          "state": "later",
+          "stands": "later",
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-03T12:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "It waits on another work item, and on somebody for something.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000001b",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b2"
+          },
+          {
+            "member": "",
+            "member_id": "00000000000000c1",
+            "for": "a yes to the wording"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "place": "500000000200000000000000b1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "state": "open",
+          "stands": "lists",
+          "closed": false,
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0,
+          "roadmap": "00000000000000a1",
+          "waits_on": [
+            {
+              "item": "00000000000000b2"
+            },
+            {
+              "member": "Kim Ortiz",
+              "member_id": "00000000000000c1",
+              "for": "a yes to the wording"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "shows": "It would wait on itself.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000001c",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "item": "00000000000000b1"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "The two would wait on each other, and neither would ever be done.",
+        "retryable": false,
+        "details": {
+          "reason": "waits_on_itself",
+          "field": "waits_on"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Nobody said what it waits for.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000001d",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "member": "Kim Ortiz",
+            "member_id": "00000000000000c1"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "Say in a few words what it waits for.",
+        "retryable": false,
+        "details": {
+          "reason": "words_needed",
+          "field": "for"
         }
       }
     }
@@ -966,8 +1124,9 @@
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
       "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000018",
       "act": {
-        "do": "close",
-        "id": "00000000000000b3"
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "done"
       }
     },
     "answers": {
@@ -988,8 +1147,9 @@
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
       "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000019",
       "act": {
-        "do": "close",
-        "id": "00000000000000b3"
+        "do": "state",
+        "id": "00000000000000b3",
+        "is": "done"
       }
     },
     "answers": {

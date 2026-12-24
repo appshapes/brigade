@@ -25,15 +25,21 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the comments on your work items that wait for you, your own work, what changed last, and how
-  far each roadmap item is. A comment waits until you open its work item or answer it. In a browser that is new to you, that
-  is every comment since your own last one.
+- **Home**, where the app starts: the work that waits on you and what for, the comments on your work items that wait for you,
+  your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
+  until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order
   ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history.
+- **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
+  what is done or dropped, and everything. Beside `Open` the bar says how many more are put off.
+- **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
+  was dropped, the page asks whether it is still needed.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
+- **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of it. The
+  roadmap items that are put off, and those that ended, are under the others. When nothing of one is left on the lists, the page asks whether it has ended.
 - **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Your stars are in this
   browser alone.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
@@ -41,13 +47,17 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What you can do there
 
-Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close and reopen a
-work item, order the roadmap, and name, order and hide the lists. Drag a card to another list
+Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close, put off and reopen a
+work item, say what it waits on, order the roadmap, and name, order and hide the lists. Drag a card to another list
 or to another place in its own, or press the key that `?` shows. The other cards make room where the one you hold would go; where a
 list has an order that is not the team's, the card says so and which list it goes to. Escape puts it back.
 
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.
+- **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
+  it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
+- **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
+  then on that person's Home.
 - **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment.
 - **Click a title or a description to edit it**, or press `e`: the cursor is where you clicked, and Markdown is read. Nothing
   needs saving. Your text goes to the board when you leave it, with a click somewhere else, Escape, or Cmd+Enter or

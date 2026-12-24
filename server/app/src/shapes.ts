@@ -99,8 +99,7 @@ export interface Person {
 }
 
 /**
- * What was said of an item last. `ended` is one that was closed and nobody said how: an older Brigade writes that, and
- * the acts `close` and `reopen`.
+ * What was said of an item last. `ended` is one that was closed and nobody said how: an older Brigade writes that.
  */
 export type State = "open" | "later" | "done" | "dropped" | "ended";
 
@@ -339,8 +338,13 @@ export type Act =
   /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
   | { do: "tag"; id: ItemId; add: string[]; remove: string[] }
   | { do: "comment"; id: ItemId; text: string }
-  | { do: "close"; id: ItemId }
-  | { do: "reopen"; id: ItemId }
+  /** How it is said to stand: work, put off, or ended and how. */
+  | { do: "state"; id: ItemId; is: Exclude<State, "ended"> }
+  /**
+   * Everything it waits on, the whole of it each time, and nothing for none. A member is somebody of the board, by the id or
+   * by a label, with what it waits for from them; one that is there already needs no words.
+   */
+  | { do: "waits"; id: ItemId; on: Wait[] }
   /** Under a roadmap item, or under none. */
   | { do: "put"; id: ItemId; roadmap: ItemId | null }
   /** The open roadmap items in order; one that is left out follows. */

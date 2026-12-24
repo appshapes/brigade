@@ -45,6 +45,16 @@ for (const colorScheme of ["light", "dark"] as const) {
   test(`every page has names and contrast, ${colorScheme}`, async () => {
     on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
     const item = on.some(({ comments, tags }) => comments.length > 1 && tags.length > 1);
+    // One of each kind: what waits, on something dropped too, what is put off and what ended.
+    const others = [...on.board().held.values()].map(({ whole }) => whole).filter(({ id, closed, kind, list }) => id !== item.id && !closed && !kind && list === "doing");
+    const you = on.board().people[0]!;
+    const goals = on.board().order.slice(-3);
+    elsewhere(on.board(), { do: "waits", id: item.id, on: [{ item: others[0]!.id }, { item: others[1]!.id }, { member: "pat", member_id: "00000000000000c2", for: "a price" }] });
+    elsewhere(on.board(), { do: "waits", id: others[1]!.id, on: [{ member: you.name, member_id: you.id, for: "a yes to the wording" }] });
+    elsewhere(on.board(), { do: "state", id: others[0]!.id, is: "dropped" });
+    elsewhere(on.board(), { do: "state", id: others[2]!.id, is: "later" });
+    elsewhere(on.board(), { do: "state", id: goals[1]!, is: "later" });
+    elsewhere(on.board(), { do: "state", id: goals[2]!, is: "done" });
     const see = async (name: string, path: string, act?: (page: Page) => Promise<unknown>, team?: string) => {
       const page = await on.open(path, team);
       await page.locator("#main :is([data-id], h1)").first().waitFor({ state: "attached" });
@@ -59,6 +69,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       await on.open("home");
       await waiting(page, /^Show \d+ more/);
+      await page.getByRole("region", { name: "Work that waits on you" }).waitFor();
     });
     await see("board", "board");
     await see("filter", "board", async (page) => {
@@ -92,7 +103,27 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("editing", `board/${item.id}`, async (page) => {
       await panel(page).getByRole("button", { name: /^Edit/ }).click();
     });
-    await see("roadmap", "roadmap", (page) => page.getByRole("button", { name: /^Show the/ }).first().click());
+    await see("roadmap", "roadmap", async (page) => {
+      await page.locator(".goal button[aria-expanded]").first().click();
+      await page.getByRole("button", { name: /^Show the \d+ put off/ }).click();
+      await page.getByRole("button", { name: /^Show the \d+ that ended/ }).click();
+    });
+    await see("put off", "board?state=later");
+    await see("ended", "board?state=ended&as=list");
+    await see("how it ended", `board/${item.id}`, async (page) => {
+      await page.keyboard.press("x");
+      await over(page);
+    });
+    await see("what it waits on", `board/${item.id}`, async (page) => {
+      await panel(page).getByRole("note").waitFor();
+      await page.keyboard.press("w");
+      await over(page);
+    });
+    await see("what for", `board/${item.id}`, async (page) => {
+      await page.keyboard.press("w");
+      await dialog(page).getByRole("option", { name: /pat$/ }).click();
+      await dialog(page).getByRole("textbox").waitFor();
+    });
     await see("roadmap item", `roadmap/${on.board().order[0]}`, (page) => panel(page).locator(".short a").first().waitFor());
     await see("search", "search?words=customer", (page) => page.locator(".hits a").first().waitFor());
     await see("search for nothing", "search");
@@ -137,7 +168,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("refused", "board", async (page) => {
       on.server.switches.refuse = { code: "invalid_input", message: "The board has as many work items as it can hold.", retryable: false, details: { reason: "board_full" } };
       await page.locator("#main [data-id]").first().focus();
-      await page.keyboard.press("x");
+      await page.keyboard.press("l");
       await page.getByText("This was not done.").waitFor();
     });
     await see("opened", "board", async (page) => {

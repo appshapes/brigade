@@ -3,12 +3,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
-import { columns, inOrder, isFiltered, unfiltered } from "../core/view.ts";
+import { columns, hasEnded, inOrder, isFiltered, reordered, unfiltered } from "../core/view.ts";
+import { standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { useOpenItem, useSetView, useUi, useView, useWhere, type Page } from "./ui.tsx";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type Page } from "./ui.tsx";
 
 export interface Command {
   name: string;
@@ -38,7 +39,7 @@ export function useCommands(): () => Command[] {
     const all: Command[] = [];
     if (item) {
       const on = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "This work item", run });
-      const over = (is: "move" | "assign" | "tag" | "put") => () => ui.setOver({ is, id: item.id });
+      const over = (is: ChangeOf) => () => ui.setOver({ is, id: item.id });
       if (beside !== item.id) on("Open", "Enter", () => open.go(item.id));
       on("Move to a list", "s", over("move"));
       const at = shown.lists.findIndex(({ key }) => key === item.list);
@@ -64,7 +65,7 @@ export function useCommands(): () => Command[] {
         put("Move up in its list", "Alt+ArrowUp", here > 0, spotAt(others, here - 1));
         put("Move down in its list", "Alt+ArrowDown", here < others.length, spotAt(others, here + 1));
         // The ends are the whole list's, whatever of it the filters leave.
-        const whole = shown.items.filter((one) => one.list === item.list && !one.kind && one.closed === item.closed);
+        const whole = shown.items.filter((one) => one.list === item.list && !one.kind && hasEnded(one) === hasEnded(item));
         put("Move to the top of its list", "Alt+Shift+ArrowUp", whole.some((one) => one.place < item.place), "top");
         put("Move to the bottom of its list", "Alt+Shift+ArrowDown", whole.some((one) => one.place > item.place), "bottom");
       }
@@ -79,18 +80,21 @@ export function useCommands(): () => Command[] {
       };
       on("Edit the title and the description", "e", write("edit"));
       on("Comment", "m", write("comment"));
-      if (item.closed) on("Reopen", "x", () => act({ do: "reopen", id: item.id }));
-      else on("Close", "x", () => act({ do: "close", id: item.id }));
-      if (item.kind && !item.closed) {
-        const place = shown.roadmap.indexOf(item.id);
-        const swap = (by: number) => () => {
-          const roadmap = [...shown.roadmap];
-          roadmap.splice(place, 1);
-          roadmap.splice(place + by, 0, item.id);
-          act({ do: "order", roadmap });
-        };
-        if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", swap(-1));
-        if (place < shown.roadmap.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", swap(1));
+      const state = (is: "open" | "later") => () => act({ do: "state", id: item.id, is });
+      if (hasEnded(item)) on("Reopen", "x", state("open"));
+      else on("Close, and say how it ended", "x", over("end"));
+      if (item.state === "ended") on("Say how it ended", "Shift+E", over("end"));
+      if (item.state === "later") on("Take up again", "l", state("open"));
+      // Its list or its roadmap item puts it off, and is what takes it up.
+      else if (item.stands === "later") on("Take up again", "l", () => store.say(`${standing(shown, item)}. ${takenUpBy(shown, item)}`, false));
+      else if (!hasEnded(item)) on("Put off", "l", state("later"));
+      if (!hasEnded(item) && item.stands !== "done") on("Say what it waits on", "w", over("waits"));
+      if (item.kind && !hasEnded(item) && item.stands !== "later") {
+        const others = shown.roadmap.filter((id) => shown.byId.get(id)?.stands !== "later");
+        const place = others.indexOf(item.id);
+        const before = (id: string | undefined) => () => act({ do: "order", roadmap: reordered(shown, item.id, id) });
+        if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", before(others[place - 1]));
+        if (place < others.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", before(others[place + 2]));
         on("Add a work item under it", "Shift+C", () => ui.setOver({ is: "add", under: item.id }));
       }
       const address = `${location.origin}/app/${team}/${item.kind ? "roadmap" : "board"}/${item.id}`;
@@ -117,9 +121,10 @@ export function useCommands(): () => Command[] {
       const { as, ...rest } = view;
       on(as ? "Show columns" : "Show rows", "v", () => seen(as ? rest : { ...rest, as: "list" }));
       const { state: _, ...open_ } = view;
-      if (view.state !== "closed") on("Show the closed ones", "Shift+X", () => seen({ ...open_, state: "closed" }));
-      if (view.state) on("Show the open ones", view.state === "closed" ? "Shift+X" : undefined, () => seen(open_));
-      if (view.state !== "all") on("Show open and closed", undefined, () => seen({ ...open_, state: "all" }));
+      if (view.state !== "ended") on("Show what ended", "Shift+X", () => seen({ ...open_, state: "ended" }));
+      if (view.state !== "later") on("Show what is put off", "Shift+L", () => seen({ ...open_, state: "later" }));
+      if (view.state) on("Show the open ones", { ended: "Shift+X", later: "Shift+L", all: undefined }[view.state], () => seen(open_));
+      if (view.state !== "all") on("Show all of it, whatever became of it", undefined, () => seen({ ...open_, state: "all" }));
       const { sort } = view;
       if (sort) on("Show the board's order", "Shift+S", () => seen(inOrder(view)));
       if (sort !== "changed") on("Order by the last change", sort ? undefined : "Shift+S", () => seen({ ...view, sort: "changed" }));
@@ -151,7 +156,8 @@ export function useCommands(): () => Command[] {
     if (beside) {
       about("Close the work item beside the page", "Escape", () => open.go(undefined));
       const order = {
-        roadmap: () => [shown.roadmap],
+        // What is put off stands under the others, and is gone through by itself.
+        roadmap: () => [false, true].map((isOff) => shown.roadmap.filter((id) => (shown.byId.get(id)?.stands === "later") === isOff)),
         // What was found is the server's answer, and stands on the page alone.
         search: () => [onPage(".hits [data-id]")],
         home: () => [onPage(".home [data-id]")],

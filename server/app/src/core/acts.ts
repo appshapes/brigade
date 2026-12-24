@@ -1,6 +1,7 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act, Assignee, Frame, Item, ItemWhole, List } from "../shapes.ts";
+import type { Act, Assignee, Frame, Item, ItemWhole, List, State, Wait } from "../shapes.ts";
+import { above, hasEnded, standsOf, waitsOf } from "./view.ts";
 
 /** The parts of a board that an act can change. */
 export interface Seen extends Frame {
@@ -27,6 +28,7 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (named.id) named.id = now(named.id);
   if (typeof named.roadmap === "string") named.roadmap = now(named.roadmap);
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
+  if (act.do === "waits") return { ...act, id: now(act.id), on: act.on.map((wait) => ("item" in wait ? { item: now(wait.item) } : wait)) };
   if (act.do === "move" && typeof act.place === "object") {
     const place = Object.fromEntries(Object.entries(act.place).map(([word, id]) => [word, now(id)]));
     return { ...named, place } as Act;
@@ -53,8 +55,11 @@ function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "ass
   return { assignee: people.find(({ id }) => id === to.person_id)?.name ?? "", assignee_id: to.person_id };
 }
 
-/** A work item as an act leaves it. */
-export function after<Of extends Item | ItemWhole>(item: Of, act: Act, frame: Frame): Of {
+const stated = <Of extends Item | ItemWhole>(item: Of, state: State, seen: Seen): Of =>
+  ({ ...item, state, stands: standsOf(seen, { ...item, state }), closed: hasEnded({ state }) });
+
+/** A work item as an act leaves it: always one of its own, which the store gives its place and its time. */
+export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen): Of {
   switch (act.do) {
     case "edit": {
       const next = { ...item };
@@ -62,22 +67,29 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, frame: Fr
       if (act.description && Array.isArray(next.comments)) (next as ItemWhole).description = act.description.is;
       return next;
     }
-    case "move":
-      return { ...item, list: act.list };
+    case "move": {
+      // Whoever moves what was put off takes it up. Who only gives it a place does not.
+      const taken = item.state === "later" && (act.list !== item.list || act.place === undefined);
+      if (act.list === item.list && !taken) return { ...item };
+      return stated({ ...item, list: act.list }, taken ? "open" : item.state, seen);
+    }
     case "assign": {
       const { assignee: _, assignee_id: __, assignee_may_be: ___, ...rest } = item;
-      return { ...rest, ...assigned(act.to, frame) } as Of;
+      return { ...rest, ...assigned(act.to, seen) } as Of;
     }
     case "tag":
       return { ...item, tags: tagged(item.tags, act) };
     case "comment":
       return typeof item.comments === "number" ? { ...item, comments: item.comments + 1 } : item;
-    case "close":
-    case "reopen":
-      return { ...item, closed: act.do === "close" };
+    case "state":
+      return act.is === item.state ? { ...item } : stated(item, act.is, seen);
+    case "waits": {
+      const { waits_on: _, ...rest } = item;
+      return (act.on.length === 0 ? rest : { ...rest, waits_on: act.on }) as Of;
+    }
     case "put": {
       const { roadmap: _, ...rest } = item;
-      return (act.roadmap === null ? rest : { ...rest, roadmap: act.roadmap }) as Of;
+      return stated((act.roadmap === null ? rest : { ...rest, roadmap: act.roadmap }) as Of, item.state, seen);
     }
     default:
       return item;
@@ -120,15 +132,16 @@ export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen
 }
 
 /** A new work item before the server gave it a number. */
-export function added(act: ActOn<"add">, id: string, frame: Frame, at: string, place: string): Item {
-  const list = act.list ?? frame.lists.find(({ hidden }) => !hidden)?.key ?? frame.lists[0]?.key ?? "";
-  return {
+export function added(act: ActOn<"add">, id: string, seen: Seen, at: string, place: string): Item {
+  const list = act.list ?? seen.lists.find(({ hidden }) => !hidden)?.key ?? seen.lists[0]?.key ?? "";
+  const item: Item = {
     id, number: 0, title: act.title, list, place, tags: act.tags ?? [], state: "open", stands: "lists", closed: false,
     created_at: at, updated_at: at, comments: 0,
     ...(act.kind ? { kind: act.kind } : {}),
     ...(act.roadmap ? { roadmap: act.roadmap } : {}),
-    ...assigned(act.assignee ?? null, frame),
+    ...assigned(act.assignee ?? null, seen),
   };
+  return stated(item, "open", seen);
 }
 
 const bare = ({ key, name }: List): List => ({ key, name });
@@ -186,7 +199,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
   const since = { not: "Somebody has changed that since, so nothing was put back." };
   switch (act.do) {
     case "add":
-      return id && is && !is.closed ? { acts: [{ do: "close", id }] } : { not: "It is closed already." };
+      return id && is && !hasEnded(is) ? { acts: [{ do: "state", id, is: "dropped" }] } : { not: "It has ended already." };
     case "comment":
       return { not: "A comment cannot be taken back." };
     case "edit": {
@@ -204,7 +217,12 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
         return { not: `It came from the list ${name}, which the board does not have any more. Bring that list back first.` };
       }
       // A roadmap item's order is the roadmap's, and no act gives it a place in a list.
-      return { acts: [{ do: "move", id: act.id, list: was.list, ...(!was.kind && { place: { back: was.place } }) }] };
+      const back: Act = { do: "move", id: act.id, list: was.list, ...(!was.kind && { place: { back: was.place } }) };
+      // This move took up what was put off: to another list, or to its own with no place said, which left it where it was.
+      const took = was.state === "later" && (was.list !== act.list || is.place === was.place) && is.state === "open";
+      // Somebody has put it off since, and going back to another list would take it up.
+      const isOff = is.state === "later" && was.list !== act.list;
+      return { acts: took || isOff ? [back, { do: "state", id: act.id, is: "later" }] : [back] };
     }
     case "assign": {
       const to = assigned(act.to, now);
@@ -218,14 +236,18 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       const remove = act.add.filter((tag) => !hasTag(was.tags, tag) || hasTag(act.remove, tag));
       if (add.length + remove.length === 0) return { not: "It changed nothing, so there is nothing to put back." };
       return { acts: [{ do: "tag", id: act.id, add, remove }] };
-    case "close":
-      return is?.closed ? { acts: [{ do: "reopen", id: act.id }] } : since;
-    case "reopen":
-      return is && !is.closed ? { acts: [{ do: "close", id: act.id }] } : since;
+    case "state":
+      if (!was || is?.state !== act.is) return since;
+      if (was.state === act.is) return { not: "It changed nothing, so there is nothing to put back." };
+      if (was.state === "ended") return { not: "It had ended, and nobody had said how. Close it to say so." };
+      return { acts: [{ do: "state", id: act.id, is: was.state }] };
+    case "waits":
+      if (!was || !is || !sameWaits(is.waits_on, act.on)) return since;
+      return { acts: [{ do: "waits", id: act.id, on: was.waits_on ?? [] }] };
     case "put": {
       if (!was || (is?.roadmap ?? null) !== act.roadmap) return since;
       const above = was.roadmap ? now.byId.get(was.roadmap) : undefined;
-      if (above?.closed) {
+      if (above && hasEnded(above)) {
         return { not: `It was under ${above.number} "${above.title}", which is closed. Reopen that roadmap item first.` };
       }
       return { acts: [{ do: "put", id: act.id, roadmap: above ? above.id : null }] };
@@ -256,14 +278,29 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
   }
 }
 
+/** What is still to be said of a work item that somebody took up or moved, where its roadmap item is put off. */
+function withGoal(was: Item | undefined, id: string, seen: Seen): string {
+  const item = seen.byId.get(id);
+  const goal = item?.stands === "later" && !seen.lists.some(({ key, hidden }) => hidden && key === item.list) ? above(seen, item) : undefined;
+  return goal ? `, ${was?.stands === "later" ? "but stays" : "and is now"} put off with ${goal.number} "${goal.title}"` : "";
+}
+
+/** What a member is called whom something waits on: by the name of now. */
+export const nameOf = ({ member, member_id }: Exclude<Wait, { item: string }>, { people }: Pick<Frame, "people">): string =>
+  people.find(({ id }) => id === member_id)?.name ?? member;
+
+const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : JSON.stringify([wait.member_id ?? wait.member, wait.for]));
+export const sameWaits = (a: Wait[] = [], b: Wait[] = []): boolean => a.map(waitKey).join() === b.map(waitKey).join();
+
 export function assigneeOf({ assignee, assignee_id }: Item): Assignee {
   if (assignee_id) return { person_id: assignee_id };
   return assignee ? { label: assignee } : null;
 }
 
-/** Where a work item is in its list, in the board's order: an open one among the open ones, a closed one among the closed. */
-function rankOf({ id, list, place, closed }: Item, { byId }: Seen): string {
-  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && item.closed === closed && item.id !== id);
+/** Where a work item is in its list, in the board's order: one that ended among those that did. */
+function rankOf({ id, list, place, state }: Item, { byId }: Seen): string {
+  const ended = hasEnded({ state });
+  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && hasEnded(item) === ended && item.id !== id);
   return `${1 + others.filter((item) => item.place < place).length} of ${others.length + 1}`;
 }
 
@@ -279,7 +316,8 @@ export function said(act: Act, seen: Seen, then: Seen): string {
       return `${name} edited`;
     case "move": {
       const is = then.byId.get(act.id);
-      return item?.list === act.list && is ? `${name} is ${rankOf(is, then)} in ${list(act.list)}` : `${name} moved to ${list(act.list)}`;
+      if (item?.list === act.list && is) return `${name} is ${rankOf(is, then)} in ${list(act.list)}`;
+      return `${name} moved to ${list(act.list)}${withGoal(item, act.id, then)}`;
     }
     case "assign":
       return act.to === null ? `${name} is nobody's now` : `${name} assigned to ${assigned(act.to, seen).assignee}`;
@@ -288,10 +326,19 @@ export function said(act: Act, seen: Seen, then: Seen): string {
       return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
     case "comment":
       return `Commented on ${name}`;
-    case "close":
-      return `${name} closed`;
-    case "reopen":
-      return `${name} open again`;
+    case "state":
+      if (act.is === "open") {
+        const is = then.byId.get(act.id);
+        const still = is?.stands === "done" ? `, and stands as done in ${list(is.list)}` : withGoal(item, act.id, then);
+        return `${name} ${item?.state === "later" ? "taken up again" : "open again"}${still}`;
+      }
+      return `${name} ${{ later: "put off", done: "is done", dropped: "dropped" }[act.is]}`;
+    case "waits": {
+      // What is over for now is written still, and is no news.
+      const is = then.byId.get(act.id);
+      const on = [...new Set((is ? waitsOf(then, is) : []).map((wait) => ("item" in wait ? String(then.byId.get(wait.item)?.number || "a new one") : nameOf(wait, then))))];
+      return on.length > 0 ? `${name} waits on ${on.join(", ")}` : `${name} waits on nothing now`;
+    }
     case "put": {
       const above = act.roadmap ? seen.byId.get(act.roadmap) : undefined;
       return above ? `${name} put under ${above.number} "${above.title}"` : `${name} is under no roadmap item now`;

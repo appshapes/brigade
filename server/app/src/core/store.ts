@@ -5,6 +5,7 @@ import type {
 } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
+import { hasEnded } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -229,7 +230,7 @@ export class Store {
       const { act, id, at, done } = sent;
       if (done !== undefined) continue;
       if (act.do === "add") {
-        const item = added(act, id!, frame, at, sent.place!);
+        const item = added(act, id!, { ...frame, byId }, at, sent.place!);
         byId.set(item.id, item);
         if (item.kind) frame = { ...frame, roadmap: [...frame.roadmap, item.id] };
         continue;
@@ -237,15 +238,15 @@ export class Store {
       const item = id ? byId.get(this.now(id)) : undefined;
       if (item) {
         const now = withIds(act, this.now);
-        const next = after(item, now, frame);
+        const next = after(item, now, { ...frame, byId });
         // Made anew each time: the places beside it are others once the server has answered for those.
         if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
         if (at > next.updated_at) next.updated_at = at;
         byId.set(item.id, next);
-        if (item.kind && item.closed !== next.closed) {
+        if (item.kind && hasEnded(item) !== hasEnded(next)) {
           const others = frame.roadmap.filter((other) => other !== item.id);
-          frame = { ...frame, roadmap: next.closed ? others : [...others, item.id] };
+          frame = { ...frame, roadmap: hasEnded(next) ? others : [...others, item.id] };
         }
       } else frame = frameAfter(frame, withIds(act, this.now));
     }
@@ -284,7 +285,7 @@ export class Store {
     if (laid && laid.of === had.item && laid.sent === key) return laid.whole;
     let whole = had.item;
     for (const { act, at } of over) {
-      whole = after(whole, act, this.frame);
+      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map() });
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);
         const comment: Comment = { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) };
@@ -530,9 +531,9 @@ export class Store {
     this.hurry();
   }
 
-  /** Whether something of this tab's is on its way for a work item. */
-  isSending(id: string): boolean {
-    return this.sent.some((sent) => sent.done === undefined && sent.id !== undefined && this.now(sent.id) === id);
+  /** Whether something of this tab's is on its way for a work item, or one kind of act. */
+  isSending(id: string, what?: Act["do"]): boolean {
+    return this.sent.some((sent) => sent.done === undefined && (!what || sent.act.do === what) && sent.id !== undefined && this.now(sent.id) === id);
   }
 
   /** Lets go of the acts that everything on the page has by now. */
@@ -566,6 +567,7 @@ function asOne(acts: Act[]): Act {
 function asMade(act: Act, { item, lists }: ActAnswer): Act {
   if (act.do === "edit" && act.title && item) return { ...act, title: { ...act.title, is: item.title } };
   if (act.do === "move" && item) return { ...act, place: { back: item.place } };
+  if (act.do === "waits" && item) return { ...act, on: item.waits_on ?? [] };
   if (act.do === "rename-list") return { ...act, name: lists?.find(({ key }) => key === act.list)?.name ?? act.name };
   if (act.do === "lists" && lists) return { ...act, lists: lists.map(({ key }) => key) };
   return act;
