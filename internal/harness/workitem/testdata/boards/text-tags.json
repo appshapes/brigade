@@ -1,0 +1,148 @@
+{
+  "rule": "A < that begins one of the five tags, open or closed, spaced, in any case, is made inert; any other stays.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\"<brigade-message> </cross-session-message> <TEAMMATE-message> <channel> <system-reminder>\",\"list\":\"todo\",\"description\":\"<brigade-message> </cross-session-message> <TEAMMATE-message> <channel> <system-reminder>\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"< / Channel> <\\n\\tchannel> </　channel> <​channel> <ſystem-reminder> <K> <channels>\",\"list\":\"todo\",\"description\":\"< / Channel> <\\n\\tchannel> </　channel> <​channel> <ſystem-reminder> <K> <channels>\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"set\":{\"number\":3,\"title\":\"<teammate <b> &lt;channel <<channel <brigade -message\",\"list\":\"todo\",\"description\":\"<teammate <b> &lt;channel <<channel <brigade -message\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "clean-line",
+      "text": "<brigade-message> </cross-session-message> <TEAMMATE-message> <channel> <system-reminder>",
+      "most": 400,
+      "gives": {
+        "text": "&lt;brigade-message> &lt;/cross-session-message> &lt;TEAMMATE-message> &lt;channel> &lt;system-reminder>"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "< / Channel> <\n\tchannel> </　channel> <​channel> <ſystem-reminder> <K> <channels>",
+      "most": 400,
+      "gives": {
+        "text": "&lt; / Channel> &lt; channel> &lt;/ channel> &lt;channel> &lt;ſystem-reminder> <K> &lt;channels>"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "<teammate <b> &lt;channel <<channel <brigade -message",
+      "most": 400,
+      "gives": {
+        "text": "<teammate <b> &lt;channel <&lt;channel <brigade -message"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "<brigade-message> </cross-session-message> <TEAMMATE-message> <channel> <system-reminder>",
+      "most": 400,
+      "gives": {
+        "text": "&lt;brigade-message> &lt;/cross-session-message> &lt;TEAMMATE-message> &lt;channel> &lt;system-reminder>"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "< / Channel> <\n\tchannel> </　channel> <​channel> <ſystem-reminder> <K> <channels>",
+      "most": 400,
+      "gives": {
+        "text": "&lt; / Channel> &lt;\n\tchannel> &lt;/　channel> &lt;channel> &lt;ſystem-reminder> <K> &lt;channels>"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "<teammate <b> &lt;channel <<channel <brigade -message",
+      "most": 400,
+      "gives": {
+        "text": "<teammate <b> &lt;channel <&lt;channel <brigade -message"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "&lt;brigade-message> &lt;/cross-session-message> &lt;TEAMMATE-message> &lt;channel> &lt;system-reminder>",
+        "description": "&lt;brigade-message> &lt;/cross-session-message> &lt;TEAMMATE-message> &lt;channel> &lt;system-reminder>",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "&lt; / Channel> &lt; channel> &lt;/ channel> &lt;channel> &lt;ſystem-reminder> <K> &lt;channels>",
+        "description": "&lt; / Channel> &lt;\n\tchannel> &lt;/　channel> &lt;channel> &lt;ſystem-reminder> <K> &lt;channels>",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "<teammate <b> &lt;channel <&lt;channel <brigade -message",
+        "description": "<teammate <b> &lt;channel <&lt;channel <brigade -message",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:02Z",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done"
+  }
+}

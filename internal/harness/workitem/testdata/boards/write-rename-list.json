@@ -1,0 +1,134 @@
+{
+  "rule": "A list is renamed by its key or its name; another list that answers to the new name refuses it, and its own does not.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"rename\":{\"key\":\"doing\",\"name\":\"Under way\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "Next",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"todo\",\"name\":\"Next\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "UNDER WAY",
+      "name": " In  progress ",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"doing\",\"name\":\"In progress\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "done",
+      "gives": {
+        "refused": "clash: done"
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "under WAY",
+      "gives": {
+        "refused": "clash: under WAY"
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "Doing",
+      "gives": {
+        "refused": "clash: Doing"
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "TODO",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"todo\",\"name\":\"TODO\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "doing",
+      "name": "doing",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"doing\",\"name\":\"doing\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Under way"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

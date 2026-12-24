@@ -29,7 +29,11 @@
 - **The server** (work item 89, `.context/plans/brigade-server.md`). `server/` is a Rust workspace that shares no
   code with the Go side and is outside the acceptance gate: never make `make test`, `make push` or a Go package
   depend on it. Its gate is `make server-check server-test server-deps-check`; run it before pushing anything
-  under `server/`. Every crate it links is named in `server/deny.toml`, and a new one is added there in the same
+  under `server/`. **The board's rules are written twice** (work item 582, ADR 0055): a change to what
+  `internal/harness/workitem` reads or writes, to `protocol.Sanitize` or to `doing.CarriesCredential`, and a Go
+  toolchain with another version of Unicode, takes `make board-cases`, the same change in
+  `server/crates/brigade-board` and the server's gate, in one commit. Never edit an answer in
+  `internal/harness/workitem/testdata/boards` by hand. Every crate it links is named in `server/deny.toml`, and a new one is added there in the same
   change. Cavalry is a git dependency pinned to one commit in `server/crates/brigade-log/Cargo.toml`: a new pin
   has to open in place the directory the pin before it wrote, because no command starts a log again from a
   snapshot (ADR 0016), and `Shape` in `feed.rs` is the one place a pin's differences

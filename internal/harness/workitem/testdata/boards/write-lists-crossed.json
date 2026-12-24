@@ -1,0 +1,89 @@
+{
+  "rule": "Two lists of which one is called by the other's key cannot both be named, whichever is named first.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"lists\":[{\"key\":\"foo\",\"name\":\"Bar\"},{\"key\":\"x\",\"name\":\"Foo\"}]}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "x",
+        "foo"
+      ],
+      "gives": {
+        "refused": "clash: foo"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "foo",
+        "x"
+      ],
+      "gives": {
+        "refused": "clash: x"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "x"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"x\",\"name\":\"Foo\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "x",
+      "name": "Other",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"x\",\"name\":\"Other\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "foo",
+        "name": "Bar"
+      },
+      {
+        "key": "x",
+        "name": "Foo"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "x"
+  }
+}

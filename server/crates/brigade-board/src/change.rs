@@ -1,0 +1,282 @@
+//! A change: one file of the board, read, sanitised and written.
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::json::{Malformed, Members};
+use crate::text::{block, cut, line, same_without_case};
+use crate::time::Instant;
+
+pub const VERSION: i64 = 1;
+pub const MAX_CHANGE_BYTES: usize = 1 << 20;
+pub const MAX_TITLE: usize = 200;
+pub const MAX_DESCRIPTION: usize = 65_536;
+pub const MAX_COMMENT: usize = 16_384;
+pub const MAX_LISTS: usize = 24;
+pub const MAX_LIST_NAME: usize = 64;
+pub const MAX_LIST_KEY: usize = 32;
+pub const MAX_TAGS: usize = 12;
+pub const MAX_TAG: usize = 48;
+pub const MAX_ITEMS: usize = 20_000;
+pub const MAX_CHANGES: usize = 2000;
+pub const MAX_SEQ: i64 = 999_999_999;
+pub const MAX_NUMBER: i64 = 999_999_999;
+pub const MAX_ROADMAP: usize = 500;
+const MAX_LABEL: usize = 128;
+const MAX_SESSION_NAME: usize = 64;
+
+/// The kind of a roadmap item.
+pub const ROADMAP: &str = "roadmap";
+
+/// A list as a change names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListName {
+    pub key: String,
+    pub name: String,
+}
+
+/// Whether a list is left out of the default listing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Hide {
+    pub key: String,
+    pub hidden: bool,
+}
+
+/// The fields of a work item a change sets; a member that is absent is left as it was.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Fields {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub closed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roadmap: Option<String>,
+}
+
+/// One change.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Change {
+    pub v: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub item: String,
+    pub seq: i64,
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub set: Option<Fields>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lists: Option<Vec<ListName>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rename: Option<ListName>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hide: Option<Hide>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
+    /// The file's name, the last key of the fold's order.
+    #[serde(skip)]
+    pub name: String,
+}
+
+/// Whether a text can be a work item's id.
+#[must_use]
+pub fn valid_id(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether a text can be a list's key.
+#[must_use]
+pub fn valid_key(key: &str) -> bool {
+    (1..=MAX_LIST_KEY).contains(&key.len())
+        && !key.starts_with('-')
+        && key.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+}
+
+/// Whether a file's name is a change's: nine digits, thirteen, and eight hexadecimal ones.
+#[must_use]
+pub fn change_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() == 37
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            9 | 23 => *byte == b'-',
+            0..=22 => byte.is_ascii_digit(),
+            24..=31 => matches!(byte, b'0'..=b'9' | b'a'..=b'f'),
+            _ => *byte == b".json"[at - 32],
+        })
+}
+
+/// A list of names: each on one line, the empty ones and the repeats dropped, at most `most` of them.
+pub fn clean_names<'a>(names: impl IntoIterator<Item = &'a str>, most: usize, longest: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for name in names {
+        let name = cut(line(name), longest);
+        if !name.is_empty() && out.len() < most && !out.iter().any(|had| same_without_case(had, &name)) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// The tags of a change read from the board: as they were held, then split at their commas.
+fn clean_tags(tags: &[String]) -> Vec<String> {
+    let held = clean_names(tags.iter().map(String::as_str), MAX_TAGS, MAX_TAG);
+    clean_names(held.iter().flat_map(|tag| tag.split(',')), usize::MAX, MAX_TAG)
+}
+
+/// A list a reader makes something of: an empty one names nothing.
+fn some<T>(list: Vec<T>) -> Option<Vec<T>> {
+    (!list.is_empty()).then_some(list)
+}
+
+fn list_name(members: &Members<'_>) -> Result<ListName, Malformed> {
+    Ok(ListName {
+        key: members.text("key")?,
+        name: members.text("name")?,
+    })
+}
+
+impl Fields {
+    fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            number: members.integer("number")?,
+            title: members.get("title")?,
+            description: members.get("description")?,
+            list: members.get("list")?,
+            assignee: members.get("assignee")?,
+            tags: members.texts("tags")?,
+            closed: members.get("closed")?,
+            kind: members.get("kind")?,
+            roadmap: members.get("roadmap")?,
+        })
+    }
+
+    fn sanitize(&mut self) {
+        self.number = self.number.filter(|number| (1..=MAX_NUMBER).contains(number));
+        self.title = self
+            .title
+            .take()
+            .map(|title| cut(line(&title), MAX_TITLE))
+            .filter(|title| !title.is_empty());
+        self.description = self
+            .description
+            .take()
+            .map(|text| cut(block(&text), MAX_DESCRIPTION));
+        self.list = self.list.take().filter(|key| valid_key(key));
+        self.assignee = self.assignee.take().map(|label| clean_label(&label));
+        self.tags = self.tags.take().map(|tags| clean_tags(&tags));
+        self.kind = self.kind.take().filter(|kind| kind.is_empty() || kind == ROADMAP);
+        self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
+    }
+}
+
+/// A member's label as a change carries it.
+#[must_use]
+pub fn clean_label(label: &str) -> String {
+    cut(crate::text::sanitize(&line(label)), MAX_LABEL)
+}
+
+/// A session's name as a change carries it.
+#[must_use]
+pub fn clean_session(name: &str) -> String {
+    let cut = cut(crate::text::sanitize(name), MAX_SESSION_NAME);
+    cut.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+impl Change {
+    /// Reads a change of the work item `id` (of none when `id` is empty) from its file, sanitised. `None`
+    /// for a file that is no change this build knows.
+    #[must_use]
+    pub fn read(id: &str, name: &str, bytes: &[u8]) -> Option<Self> {
+        if bytes.len() > MAX_CHANGE_BYTES {
+            return None;
+        }
+        let mut change = Self::decode(bytes).ok()?;
+        if change.v != VERSION || !(1..=MAX_SEQ).contains(&change.seq) || change.item != id {
+            return None;
+        }
+        name.clone_into(&mut change.name);
+        change.sanitize();
+        Some(change)
+    }
+
+    fn decode(bytes: &[u8]) -> Result<Self, Malformed> {
+        let members = Members::parse(bytes)?;
+        let one = |name: &str| members.get::<Members<'_>>(name);
+        Ok(Self {
+            v: members.integer("v")?.unwrap_or_default(),
+            item: members.text("item")?,
+            seq: members.integer("seq")?.unwrap_or_default(),
+            at: Instant::parse(&members.text("at")?).ok_or(Malformed)?,
+            by: members.text("by")?,
+            session: members.text("session")?,
+            set: one("set")?.map(|set| Fields::read(&set)).transpose()?,
+            comment: members.text("comment")?,
+            lists: members
+                .objects("lists")?
+                .iter()
+                .map(list_name)
+                .collect::<Result<Vec<_>, _>>()
+                .map(some)?,
+            rename: one("rename")?.map(|renamed| list_name(&renamed)).transpose()?,
+            hide: one("hide")?
+                .map(|hide| -> Result<Hide, Malformed> {
+                    Ok(Hide {
+                        key: hide.text("key")?,
+                        hidden: hide.get("hidden")?.unwrap_or_default(),
+                    })
+                })
+                .transpose()?,
+            order: members.texts("order")?.and_then(some),
+            name: String::new(),
+        })
+    }
+
+    /// Caps and sanitises every text, and drops what cannot be used.
+    fn sanitize(&mut self) {
+        self.by = clean_label(&self.by);
+        self.session = clean_session(&self.session);
+        self.comment = cut(block(&self.comment), MAX_COMMENT);
+        let mut lists: Vec<ListName> = Vec::new();
+        for list in self.lists.take().unwrap_or_default() {
+            let name = cut(line(&list.name), MAX_LIST_NAME);
+            let taken = lists.iter().any(|had| had.key == list.key);
+            if valid_key(&list.key) && !name.is_empty() && !taken && lists.len() < MAX_LISTS {
+                lists.push(ListName { key: list.key, name });
+            }
+        }
+        self.lists = some(lists);
+        let mut seen = BTreeSet::new();
+        let mut order = self.order.take().unwrap_or_default();
+        order.retain(|id| valid_id(id) && seen.len() < MAX_ROADMAP && seen.insert(id.clone()));
+        self.order = some(order);
+        if let Some(renamed) = &mut self.rename {
+            renamed.name = cut(line(&renamed.name), MAX_LIST_NAME);
+        }
+        self.rename = self
+            .rename
+            .take()
+            .filter(|renamed| valid_key(&renamed.key) && !renamed.name.is_empty());
+        self.hide = self.hide.take().filter(|hide| valid_key(&hide.key));
+        if let Some(set) = &mut self.set {
+            set.sanitize();
+        }
+    }
+}

@@ -1,0 +1,402 @@
+// Package boardcases holds the two copies of the Brigade Board's rules
+// together (work item 582, ADR 0055): package workitem, which every
+// member's machine runs, and server/crates/brigade-board, the same rules
+// in Rust for a server that keeps a team's board.
+//
+// A case is a board's files, acts upon that board, and what package
+// workitem makes of both: the board, and for each act the file it writes,
+// to the byte, or its refusal. The committed cases are in
+// internal/harness/workitem/testdata/boards, one rule each. This package's
+// test makes every answer again and fails when a committed one differs, so
+// a changed rule lands with its cases written again (`make board-cases`);
+// the crate's test reads the same files and fails while the Rust rules give
+// another answer. `make server-test` holds the crate to random cases too
+// (random.go).
+package boardcases
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+)
+
+// Dir is where the committed cases are, below the repository's root.
+const Dir = "internal/harness/workitem/testdata/boards"
+
+// A Case is one board, what is done to it, and what Go makes of both.
+type Case struct {
+	// Rule says in one sentence what the case holds.
+	Rule string `json:"rule"`
+	// Files are the board's, and Acts what is done, each on the board as
+	// the files make it.
+	Files []File `json:"files,omitzero"`
+	Acts  []Act  `json:"acts,omitzero"`
+	// Counts asks for the board's counts alone: a board at a cap is too
+	// long to write down.
+	Counts bool `json:"counts,omitzero"`
+	// Board is the answer, which `make board-cases` writes, as it writes
+	// each act's Gives.
+	Board Board `json:"board"`
+}
+
+// A File is one file of a board, or many that differ in a number.
+type File struct {
+	Path string `json:"path"`
+	// Text is the content; Base64 is it for one that is not UTF-8.
+	Text   string `json:"text,omitzero"`
+	Base64 string `json:"base64,omitzero"`
+	// Fill stands in Text wherever `<fill>` does.
+	Fill *Fill `json:"fill,omitzero"`
+	// Copies makes that many files: `<n>` in Path and Text is the copy's
+	// number from 1, `<n9>` the same in nine digits, and `<n16>` in sixteen
+	// hexadecimal ones.
+	Copies int `json:"copies,omitzero"`
+}
+
+// A Fill is a text said many times over.
+type Fill struct {
+	With  string `json:"with"`
+	Times int    `json:"times"`
+}
+
+func (f *Fill) in(text string) string {
+	if f == nil {
+		return text
+	}
+	return strings.ReplaceAll(text, "<fill>", strings.Repeat(f.With, f.Times))
+}
+
+// An Act is one thing done to a board. Do says which, and which of the
+// other members it reads.
+type Act struct {
+	Do string `json:"do"`
+	// By, Session, At and Random are the writer's label, its session's
+	// name, its clock and its randomness in hexadecimal, read round and
+	// round.
+	By      string    `json:"by,omitzero"`
+	Session string    `json:"session,omitzero"`
+	At      time.Time `json:"at,omitzero"`
+	Random  string    `json:"random,omitzero"`
+
+	Number  int              `json:"number,omitzero"`
+	Item    string           `json:"item,omitzero"`
+	Set     *workitem.Fields `json:"set,omitzero"`
+	Comment string           `json:"comment,omitzero"`
+	List    string           `json:"list,omitzero"`
+	Hidden  bool             `json:"hidden,omitzero"`
+	// Names are the lists' names, or the ids of an order.
+	Names []string `json:"names,omitzero"`
+	// Name is a list's new name, and Text a text to clean, of at most Most
+	// code points. Fill stands in Text and in Comment.
+	Name string `json:"name,omitzero"`
+	Text string `json:"text,omitzero"`
+	Fill *Fill  `json:"fill,omitzero"`
+	Most int    `json:"most,omitzero"`
+
+	Gives Gives `json:"gives"`
+}
+
+// Gives is what an act gives: the files it writes, the text it cleans, or
+// why it is refused; a repair that stops half way gives files and a refusal.
+// In a file the act's Fill is `<fill>` again.
+type Gives struct {
+	Files   []File `json:"files,omitzero"`
+	Text    string `json:"text,omitzero"`
+	Refused string `json:"refused,omitzero"`
+}
+
+// Board is a board as package workitem reads it.
+type Board struct {
+	Lists []workitem.List `json:"lists,omitzero"`
+	Items []Item          `json:"items,omitzero"`
+	// Held is how many work items there are, for a case that asks for
+	// counts.
+	Held    int `json:"held,omitzero"`
+	Skipped int `json:"skipped"`
+	// Order is the ids the latest order names, Roadmap the open roadmap
+	// items and Clashes the items a repair gives another number, by id.
+	Order      []string `json:"order,omitzero"`
+	Roadmap    []string `json:"roadmap,omitzero"`
+	Clashes    []string `json:"clashes,omitzero"`
+	NextNumber int      `json:"next_number"`
+	// FinishedList is the key of the list for finished work.
+	FinishedList string `json:"finished_list,omitzero"`
+}
+
+// An Item is a work item, whether it is finished, and the id of the roadmap
+// item it is under when the board has that.
+type Item struct {
+	workitem.Item `json:",inline"`
+
+	Finished bool   `json:"finished"`
+	Under    string `json:"under,omitzero"`
+}
+
+// each hands put every file f stands for.
+func (f *File) each(put func(path string, content []byte) error) error {
+	for n := 1; n <= max(f.Copies, 1); n++ {
+		numbered := strings.NewReplacer("<n>", strconv.Itoa(n), "<n9>", fmt.Sprintf("%09d", n), "<n16>", fmt.Sprintf("%016x", n))
+		content := []byte(numbered.Replace(f.Fill.in(f.Text)))
+		if f.Base64 != "" {
+			raw, err := base64.StdEncoding.DecodeString(f.Base64)
+			if err != nil {
+				return err
+			}
+			content = raw
+		}
+		if err := put(numbered.Replace(f.Path), content); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Answer makes the case's board and every act's outcome with package
+// workitem, in dir, which is empty.
+func (c *Case) Answer(dir string) error {
+	b, err := c.read(dir)
+	if err != nil {
+		return err
+	}
+	return c.act(b, dir)
+}
+
+// read makes the case's folder and what package workitem reads in it.
+func (c *Case) read(dir string) (*workitem.Board, error) {
+	folder := filepath.Join(dir, "board")
+	made := map[string]bool{}
+	for i := range c.Files {
+		err := c.Files[i].each(func(path string, content []byte) error {
+			full := filepath.Join(folder, filepath.FromSlash(path))
+			if parent := filepath.Dir(full); !made[parent] {
+				if err := os.MkdirAll(parent, 0o700); err != nil {
+					return err
+				}
+				made[parent] = true
+			}
+			return os.WriteFile(full, content, 0o600)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	b, err := workitem.Read(folder)
+	if err != nil {
+		return nil, err
+	}
+	c.Board = boardOf(b, c.Counts)
+	return b, nil
+}
+
+// act makes every act's outcome on the board.
+func (c *Case) act(b *workitem.Board, dir string) error {
+	for i := range c.Acts {
+		if err := c.Acts[i].answer(b, filepath.Join(dir, "act"+strconv.Itoa(i))); err != nil {
+			return fmt.Errorf("act %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func boardOf(b *workitem.Board, counts bool) Board {
+	out := Board{Skipped: b.Skipped, NextNumber: b.NextNumber()}
+	if counts {
+		out.Held = len(b.Items)
+		return out
+	}
+	out.Lists, out.Order = b.Lists, b.Order()
+	for _, it := range b.RoadmapItems() {
+		out.Roadmap = append(out.Roadmap, it.ID)
+	}
+	for _, it := range b.Clashes() {
+		out.Clashes = append(out.Clashes, it.ID)
+	}
+	if l, ok := b.FinishedList(); ok {
+		out.FinishedList = l.Key
+	}
+	for _, it := range b.Items {
+		item := Item{Item: *it, Finished: b.Finished(it)}
+		if above := b.RoadmapOf(it); above != nil {
+			item.Under = above.ID
+		}
+		// A time is an instant here: the offset a writer gave it says
+		// nothing about the board.
+		item.CreatedAt, item.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
+		item.Comments, item.History = slices.Clone(it.Comments), slices.Clone(it.History)
+		for i := range item.Comments {
+			item.Comments[i].At = item.Comments[i].At.UTC()
+		}
+		for i := range item.History {
+			item.History[i].At = item.History[i].At.UTC()
+		}
+		out.Items = append(out.Items, item)
+	}
+	return out
+}
+
+// round reads its bytes round and round.
+type round struct {
+	bytes []byte
+	at    int
+}
+
+func (r *round) Read(p []byte) (int, error) {
+	if len(r.bytes) == 0 {
+		return 0, errors.New("the act names no random bytes")
+	}
+	for i := range p {
+		p[i] = r.bytes[r.at%len(r.bytes)]
+		r.at++
+	}
+	return len(p), nil
+}
+
+// The words for a refusal that package doing has none for.
+const (
+	refusedFull        = "full"
+	refusedNumberTaken = "number_taken"
+	refusedTooLarge    = "too_large"
+	refusedClash       = "clash: "
+)
+
+func (a *Act) answer(b *workitem.Board, folder string) error {
+	a.Gives = Gives{}
+	clean := map[string]func(string, int, ...string) (string, string){"clean-line": workitem.CleanLine, "clean-block": workitem.CleanBlock}
+	if f, ok := clean[a.Do]; ok {
+		a.Gives.Text, a.Gives.Refused = f(a.Fill.in(a.Text), a.Most)
+		return nil
+	}
+	random, err := hex.DecodeString(a.Random)
+	if err != nil {
+		return err
+	}
+	s := workitem.Store{Folder: folder, Now: func() time.Time { return a.At }, Rand: &round{bytes: random}}
+	refused, err := a.do(b, s)
+	switch {
+	case errors.Is(err, workitem.ErrFull):
+		refused = refusedFull
+	case errors.Is(err, workitem.ErrNumberTaken):
+		refused = refusedNumberTaken
+	case err != nil && strings.Contains(err.Error(), "larger than a change can be"):
+		refused = refusedTooLarge
+	case err != nil:
+		return err
+	}
+	a.Gives.Refused = refused
+	a.Gives.Files, err = written(folder)
+	if a.Fill != nil {
+		for i, f := range a.Gives.Files {
+			a.Gives.Files[i].Text = strings.ReplaceAll(f.Text, a.Fill.in("<fill>"), "<fill>")
+		}
+	}
+	return err
+}
+
+// do runs one act of the writer, and says why the lists were not as asked.
+func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error) {
+	who := workitem.Author{Member: a.By, Session: a.Session}
+	var set workitem.Fields
+	if a.Set != nil {
+		set = *a.Set
+	}
+	switch a.Do {
+	case "add":
+		_, err = s.Add(b, set, who)
+	case "add-numbered":
+		_, err = s.AddNumbered(b, a.Number, set, who)
+	case "change":
+		it := b.ByID(a.Item)
+		if it == nil {
+			return "", errors.New("the board has no work item " + a.Item)
+		}
+		err = s.Change(it, a.Set, a.Fill.in(a.Comment), who)
+	case "set-lists":
+		lists, clash, ok := b.Named(a.Names)
+		if !ok {
+			return refusedClash + clash, nil
+		}
+		err = s.SetLists(b, lists, who)
+	case "rename-list":
+		_, renamed, found, taken := b.Renamed(a.List, a.Name)
+		switch {
+		case !found:
+			return "", errors.New("the board has no list " + a.List)
+		case taken:
+			return refusedClash + workitem.Line(a.Name), nil
+		}
+		err = s.RenameList(b, renamed, who)
+	case "hide-list":
+		l, ok := b.List(a.List)
+		if !ok {
+			return "", errors.New("the board has no list " + a.List)
+		}
+		err = s.HideList(b, l.Key, a.Hidden, who)
+	case "set-order":
+		err = s.SetOrder(b, a.Names, who)
+	case "repair":
+		_, err = s.Repair(b, who)
+	default:
+		return "", errors.New("no such act: " + a.Do)
+	}
+	return "", err
+}
+
+// written is every file below folder, by path; none when it was not made.
+func written(folder string) ([]File, error) {
+	if _, err := os.Stat(folder); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	below := os.DirFS(folder)
+	var out []File
+	err := fs.WalkDir(below, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := fs.ReadFile(below, path)
+		out = append(out, File{Path: path, Text: string(content)})
+		return err
+	})
+	return out, err
+}
+
+// Read is the committed case at path.
+func Read(path string) (*Case, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var c Case
+	if err := json.Unmarshal(data, &c, json.RejectUnknownMembers(true)); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &c, nil
+}
+
+// Paths is every committed case below root, by name.
+func Paths(root string) ([]string, error) {
+	return filepath.Glob(filepath.Join(root, filepath.FromSlash(Dir), "*.json"))
+}
+
+// Bytes is the case as its file holds it.
+func (c *Case) Bytes() ([]byte, error) {
+	data, err := json.Marshal(c, jsontext.WithIndent("  "))
+	return append(data, '\n'), err
+}
+
+// Line is the case on one line.
+func (c *Case) Line() ([]byte, error) {
+	data, err := json.Marshal(c)
+	return append(data, '\n'), err
+}

@@ -22,6 +22,7 @@ Server](../../project-owner/server/README.md).
 | Crate | What |
 | --- | --- |
 | `brigade-core` | The rules, with no I/O and no clock. `answer` takes a request's path and body, checks it in the stand-in server's order, answers it against the `State` and makes its `Entry` of records; `State::replay` is what a restart and a standby run over the same entries. |
+| `brigade-board` | The rules of the Brigade Board, a second time: what a team's change files add up to, and the change file of each act, as `internal/harness/workitem` has them ([ADR 0055](../../decisions/0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)). "The board's rules" below says how the two are held together. |
 | `brigade-log` | The ordered log behind one trait, `Log`: `append` returns after the sync, `read_from` plays the entries after a position, `release` says what the kept snapshots cover. `FileLog` is one file, for tests; `CavalryLog` (feature `cavalry`) is a recorded Cavalry publication. `Sealer` seals each entry with AES-256-GCM. |
 | `brigade-gateway` | What the mail and Slack gateways decide and what they write, with no I/O: the directives at the top of a text, which session an argument means, the Brigade body of a mail or a Slack message and the mail or the post of a session's message, the roster's text, the signature checks, and for Slack's Web API, Resend and Postmark the request to make and the reading of its answer. It is the Edge Functions' shared TypeScript ported text for text, and its tests are theirs. |
 | `brigade-server` | The binary: the options, the one thread that owns the state and the log (`engine.rs`), snapshots, HTTP and TLS, and under `gateway/` the gateways' I/O: their configuration and state, the HTTPS client, the loop and the two endpoints. |
@@ -58,6 +59,29 @@ built `brigade` creates a team with `--adapter rest`, a second member joins from
 start, and a message one sends reaches the other's inbox. `make test` runs it against the stand-in server; `make
 server-test` runs it against `brigade-server` over TLS, with a certificate made for no address, so that only its
 fingerprint in the team file can make a member trust it.
+
+### The board's rules
+
+`brigade-board` answers as `internal/harness/workitem` does, and three things hold it there. A case is a board's
+files, acts upon that board, and what Go makes of both; `internal/boardcases` has its shape.
+
+- `internal/harness/workitem/testdata/boards` has a case for each rule. `make test` fails when an answer there is not
+  what the Go rules give, and `cargo test -p brigade-board` when it is not what the Rust rules give.
+- `make server-test` ends with 1,500 random cases and prints their seed.
+- `internal/harness/workitem/testdata/unicode.json` has a hash for each fact of Unicode the rules lean on.
+
+**To change a rule**: change the Go package, write a case for it (its `rule`, `files` and `acts`; no answers), run
+`make board-cases`, read what the answers became, and change the crate until its tests pass.
+
+**When a random board differs**, print it with the seed and the number the failure names, cut it down to the rule
+it shows, and commit it as a case:
+
+```sh
+go run ./cmd/brigade-board-cases random --seed <seed> --only <n>
+```
+
+**When the Go toolchain has another version of Unicode**, run `make board-cases`, which writes `tables.rs` too, and
+pin `unicode-normalization` in `server/Cargo.toml` to the release with that version.
 
 ## Run one
 

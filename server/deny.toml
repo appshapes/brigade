@@ -29,6 +29,7 @@ skip = [{ crate = "syn@2", reason = "zerocopy-derive is built with syn 2; serde_
 # With a list here, a crate that is not on it is refused.
 allow = [
     # The server's own.
+    "brigade-board",
     "brigade-core",
     "brigade-gateway",
     "brigade-log",
@@ -69,6 +70,11 @@ allow = [
     "regex",
     "regex-automata",
     "regex-syntax",
+
+    # The board's texts in Unicode's composed form (NFC), as the Go side writes and reads them: the Unicode
+    # tables, and the small vector they are worked on in.
+    "tinyvec",
+    "unicode-normalization",
 
     # HTTP: hyper on tokio.
     "atomic-waker",

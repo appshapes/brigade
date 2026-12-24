@@ -1,0 +1,108 @@
+{
+  "rule": "A line has every run of white space as one space; a block keeps its own and loses what is around it.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\" a \\t b\\n\\n c  　de \\n\",\"list\":\"todo\",\"description\":\" a \\t b\\n\\n c  　de \\n\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"\\n\\n first\\n\\n  second \\n\\t\",\"list\":\"todo\",\"description\":\"\\n\\n first\\n\\n  second \\n\\t\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "clean-line",
+      "text": " a \t b\n\n c  　de \n",
+      "most": 400,
+      "gives": {
+        "text": "a b c de"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "\n\n first\n\n  second \n\t",
+      "most": 400,
+      "gives": {
+        "text": "first second"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": " a \t b\n\n c  　de \n",
+      "most": 400,
+      "gives": {
+        "text": "a \t b\n\n c  　de"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "\n\n first\n\n  second \n\t",
+      "most": 400,
+      "gives": {
+        "text": "first\n\n  second"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "a b c de",
+        "description": "a \t b\n\n c  　de",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "first second",
+        "description": "first\n\n  second",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 3,
+    "finished_list": "done"
+  }
+}

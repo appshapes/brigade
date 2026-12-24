@@ -1,0 +1,108 @@
+{
+  "rule": "Control and format characters are removed, but for the line feed and the tab.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\"a\\u0000b\\u001b[31mcdef\",\"list\":\"todo\",\"description\":\"a\\u0000b\\u001b[31mcdef\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"g​h‮i﻿j­k⁦l󠀁m\\r\\nn\",\"list\":\"todo\",\"description\":\"g​h‮i﻿j­k⁦l󠀁m\\r\\nn\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "clean-line",
+      "text": "a\u0000b\u001b[31mcdef",
+      "most": 400,
+      "gives": {
+        "text": "ab[31mcdef"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "g​h‮i﻿j­k⁦l󠀁m\r\nn",
+      "most": 400,
+      "gives": {
+        "text": "ghijklm n"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "a\u0000b\u001b[31mcdef",
+      "most": 400,
+      "gives": {
+        "text": "ab[31mcdef"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "g​h‮i﻿j­k⁦l󠀁m\r\nn",
+      "most": 400,
+      "gives": {
+        "text": "ghijklm\nn"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "ab[31mcdef",
+        "description": "ab[31mcdef",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "ghijklm n",
+        "description": "ghijklm\nn",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 3,
+    "finished_list": "done"
+  }
+}

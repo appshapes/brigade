@@ -199,6 +199,13 @@ found, and the eleventh changes nothing, because a later step repeats the one it
 read all 2,856 files that the Rust writer made; that shows that they can be read, not that Go would have written the
 same, which the second half of the fixed set is for. Our real board (343 work items) folds the same on both sides.
 
+**As built** (work item 582, ADR 0055). A case is one JSON file, not a folder: its rule, its files, the acts upon the
+board and Go's answers, so that a rule can be read in one place and a board at a cap stays short. Each act has the
+author's bytes of randomness beside it, eight for a new id and four for a file's name. Unicode is held apart from the
+cases, by a hash for each fact over every character, and `unicode-normalization` is pinned to Go's version of it. The
+reader takes many files at once (`Board::put`) and folds each work item they touch once, and says which of them were
+new.
+
 ## 4. A person
 
 Today a change names its writer and its assignee by a free text, the roster label. A leader in the app has no

@@ -34,7 +34,7 @@ Makefile's `##` comment, never this page. A trailing ` (CI)` marks a target a wo
 | `conformance` | Run the conformance suite against an adapter (usage: make conformance adapter=<executable> [args="-- fixed args"]) |
 | `server-build` | Build server/target/release/brigade-server, the Brigade server (Rust; needs cargo, outside the acceptance gate) |
 | `server-check` | rustfmt and clippy on server/ with warnings denied, with and without the Cavalry feed (CI) |
-| `server-test` | The server's tests, conformance(server) through the rest adapter (file log, then --slow on the Cavalry feed), a team created, joined and used on the server over TLS, a team moved there with its join secret, its members following it there with no command, a team moved there by one command, and a team moved from one server to another (CI) |
+| `server-test` | The server's tests, conformance(server) through the rest adapter (file log, then --slow on the Cavalry feed), a team created, joined and used on the server over TLS, a team moved there with its join secret, its members following it there with no command, a team moved there by one command, a team moved from one server to another, and the board's rules held to the Go ones by 1,500 random boards, whose seed it prints (CI) |
 | `test-move-live` | A team moved from the local Supabase stack to the built server, by the record and by the one command, and its members following it with no command of theirs (needs `make supabase-start supabase-env` and cargo) |
 | `server-tag` | Tag master's head as the server release server/VERSION names and push the tag, once ci.yml's run on that head is green (a run in progress is waited for; release_over_ci=<run id\|missing:sha> is the owner's override of a red or missing one; DRY_RUN=1 stops before the tag); the server-release workflow then publishes the binaries and the image |
 | `server-deps-check` | Fail unless the server links only the crates, licences and sources server/deny.toml allows, with no known advisory (needs cargo-deny) (CI) |
@@ -51,6 +51,7 @@ Makefile's `##` comment, never this page. A trailing ` (CI)` marks a target a wo
 | `antigravity-plugin-check` | Validate the Antigravity CLI package, its three hooks, fifteen skills and canonical release assets (CI) |
 | `skills-generate` | Write the five packages' skills from their one source each, skills/<name>.md (work item 393, ADR 0024): after any change to a source; then `make muse-digest` |
 | `skills-check` | Fail when a package's copy of a skill is not what its source under skills/ renders: a copy is generated, never edited (CI) |
+| `board-cases` | Answer the test boards of internal/harness/workitem/testdata again from the Go rules, and write the Unicode tables of server/crates/brigade-board (work item 582, ADR 0055): after any change to the board's rules; then change the crate until its tests pass |
 | `docs-generate` | Regenerate docs/developer/reference/make-targets.md from this Makefile's help lines and commands.md from internal/cli's command table (docs-check fails when either is stale) |
 | `plugin-validate` | claude plugin validate on the marketplace and the plugin root |
 | `plugin-dev-pointer` | Write the dev-binary pointer (honours XDG_CONFIG_HOME) without launching anything; a prerequisite of plugin-dev and the manual step of docs/experiments/E3-interactive.md |

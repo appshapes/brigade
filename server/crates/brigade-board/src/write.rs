@@ -1,0 +1,237 @@
+//! The board's writer: every act is one new change file. The caller has the clock and the randomness, and puts
+//! what it is handed in the board and on the disk.
+
+use crate::board::{Board, Extent};
+use crate::change::{
+    Change, Fields, Hide, ListName, MAX_CHANGE_BYTES, MAX_CHANGES, MAX_ITEMS, MAX_NUMBER, MAX_SEQ, VERSION,
+};
+use crate::item::Item;
+use crate::lists::List;
+use crate::text::{block, carries_credential, line};
+use crate::time::Instant;
+
+/// Why an act is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The board, the work item, the lists or the numbers are at a cap.
+    Full,
+    /// Another work item has the number, or none can have it.
+    NumberTaken,
+    /// The change is larger than a reader takes.
+    TooLarge,
+    Empty,
+    TooLong,
+    SecretShaped,
+}
+
+/// Who a change is by, when, and where the random part of its names comes from.
+pub struct Author<'a> {
+    /// The member's label as the roster shows it, and the session's name; either may be empty.
+    pub member: &'a str,
+    pub session: &'a str,
+    pub at: Instant,
+    /// Fills what it is handed with random bytes.
+    pub random: &'a mut dyn FnMut(&mut [u8]),
+}
+
+/// A change file: its path below the board's folder, and its content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct File {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
+/// What a caller typed for a one-line field, as a change may carry it. Nothing is cut.
+///
+/// # Errors
+/// Why the text is refused.
+pub fn clean_line(raw: &str, most: usize) -> Result<String, Refused> {
+    checked(line(raw), most)
+}
+
+/// The same for a text that keeps its line breaks.
+///
+/// # Errors
+/// Why the text is refused.
+pub fn clean_block(raw: &str, most: usize) -> Result<String, Refused> {
+    checked(block(raw), most)
+}
+
+fn checked(text: String, most: usize) -> Result<String, Refused> {
+    if text.is_empty() {
+        Err(Refused::Empty)
+    } else if text.chars().count() > most {
+        Err(Refused::TooLong)
+    } else if carries_credential(&text) {
+        Err(Refused::SecretShaped)
+    } else {
+        Ok(text)
+    }
+}
+
+fn hexadecimal(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+impl Author<'_> {
+    /// The file of a change under `directory`, after the changes `seen` there.
+    fn write(&mut self, directory: &str, seen: Extent, change: Change) -> Result<File, Refused> {
+        if seen.seq >= MAX_SEQ || seen.changes >= MAX_CHANGES {
+            return Err(Refused::Full);
+        }
+        let change = Change {
+            v: VERSION,
+            seq: seen.seq + 1,
+            at: self.at,
+            by: self.member.to_owned(),
+            session: self.session.to_owned(),
+            ..change
+        };
+        let mut bytes = serde_json::to_vec(&change).map_err(|_| Refused::TooLarge)?;
+        bytes.push(b'\n');
+        if bytes.len() > MAX_CHANGE_BYTES {
+            return Err(Refused::TooLarge);
+        }
+        let mut random = [0; 4];
+        (self.random)(&mut random);
+        let name = format!(
+            "{:09}-{:013}-{}",
+            change.seq,
+            self.at.millis(),
+            hexadecimal(&random)
+        );
+        Ok(File {
+            path: format!("{directory}/{name}.json"),
+            bytes,
+        })
+    }
+
+    /// A new work item under the board's next number. `set` names its title and its list at least.
+    ///
+    /// # Errors
+    /// When the board or the numbers are at a cap.
+    pub fn add(&mut self, board: &Board, set: Fields) -> Result<File, Refused> {
+        self.add_numbered(board, board.next_number(), set)
+    }
+
+    /// A new work item under a number of the caller's: one carried over keeps the number it had.
+    ///
+    /// # Errors
+    /// When the board is at a cap, or the number cannot be had.
+    pub fn add_numbered(&mut self, board: &Board, number: i64, set: Fields) -> Result<File, Refused> {
+        if board.items().count() >= MAX_ITEMS || number > MAX_NUMBER && number == board.next_number() {
+            return Err(Refused::Full);
+        }
+        if !(1..=MAX_NUMBER).contains(&number) || board.items().any(|item| item.number == number) {
+            return Err(Refused::NumberTaken);
+        }
+        let mut random = [0; 8];
+        (self.random)(&mut random);
+        let item = hexadecimal(&random);
+        let set = Some(Fields {
+            number: Some(number),
+            ..set
+        });
+        self.write(
+            &format!("items/{item}"),
+            Extent::default(),
+            Change {
+                item,
+                set,
+                ..Change::default()
+            },
+        )
+    }
+
+    /// One change of a work item: the fields it sets, a comment, or both.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the change is too large.
+    pub fn change(&mut self, item: &Item, set: Option<Fields>, comment: &str) -> Result<File, Refused> {
+        let change = Change {
+            item: item.id.clone(),
+            set,
+            comment: comment.to_owned(),
+            ..Change::default()
+        };
+        self.write(&format!("items/{}", item.id), item.extent, change)
+    }
+
+    fn change_lists(&mut self, board: &Board, change: Change) -> Result<File, Refused> {
+        self.write("lists", board.lists_extent, change)
+    }
+
+    /// The board's lists, all of them and in order ([`crate::lists::Lists::named`] makes them).
+    ///
+    /// # Errors
+    /// When the lists are at a cap.
+    pub fn set_lists(&mut self, board: &Board, lists: &[List]) -> Result<File, Refused> {
+        let change = Change {
+            lists: Some(lists.iter().map(ListName::from).collect()),
+            ..Change::default()
+        };
+        self.change_lists(board, change)
+    }
+
+    /// One list's new name ([`crate::lists::Lists::renamed`] makes it).
+    ///
+    /// # Errors
+    /// When the lists are at a cap.
+    pub fn rename_list(&mut self, board: &Board, list: &List) -> Result<File, Refused> {
+        let change = Change {
+            rename: Some(list.into()),
+            ..Change::default()
+        };
+        self.change_lists(board, change)
+    }
+
+    /// Whether one list is left out of the default listing.
+    ///
+    /// # Errors
+    /// When the lists are at a cap.
+    pub fn hide_list(&mut self, board: &Board, key: &str, hidden: bool) -> Result<File, Refused> {
+        let change = Change {
+            hide: Some(Hide {
+                key: key.to_owned(),
+                hidden,
+            }),
+            ..Change::default()
+        };
+        self.change_lists(board, change)
+    }
+
+    /// The roadmap items' order, by id.
+    ///
+    /// # Errors
+    /// When the roadmap is at a cap.
+    pub fn set_order(&mut self, board: &Board, order: Vec<String>) -> Result<File, Refused> {
+        let change = Change {
+            order: (!order.is_empty()).then_some(order),
+            ..Change::default()
+        };
+        self.write("roadmap", board.order_extent, change)
+    }
+
+    /// Another number for each work item that carries one an older work item carries too: the changes made, and
+    /// why it stopped when it did not reach the last.
+    ///
+    /// # Errors
+    /// Beside the files made before it: when the numbers, or one of the work items, are at a cap.
+    pub fn repair(&mut self, board: &Board) -> (Vec<File>, Result<(), Refused>) {
+        let mut files = Vec::new();
+        for (number, item) in (board.next_number()..).zip(board.clashes()) {
+            if number > MAX_NUMBER {
+                return (files, Err(Refused::Full));
+            }
+            let set = Fields {
+                number: Some(number),
+                ..Fields::default()
+            };
+            match self.change(item, Some(set), "") {
+                Ok(file) => files.push(file),
+                Err(refused) => return (files, Err(refused)),
+            }
+        }
+        (files, Ok(()))
+    }
+}

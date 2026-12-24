@@ -1,0 +1,61 @@
+{
+  "rule": "A work item is shown once it has a number, a title and a list; until its first change arrives it is not.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000002-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":2,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"title\":\"No number yet\",\"list\":\"doing\"}}"
+    },
+    {
+      "path": "items/00000000000000bb/000000002-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000bb\",\"seq\":2,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":4,\"list\":\"doing\"}}"
+    },
+    {
+      "path": "items/00000000000000cc/000000002-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000cc\",\"seq\":2,\"at\":\"2026-01-01T00:00:02Z\",\"set\":{\"number\":5,\"title\":\"No list yet\"}}"
+    },
+    {
+      "path": "items/00000000000000ee/000000003-1767225603000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000ee\",\"seq\":3,\"at\":\"2026-01-01T00:00:03Z\",\"set\":{\"number\":6,\"title\":\"Enough\",\"list\":\"doing\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000ee",
+        "number": 6,
+        "title": "Enough",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:03Z",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "what": "created in Doing"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 7,
+    "finished_list": "done"
+  }
+}

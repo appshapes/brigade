@@ -1,8 +1,9 @@
 # The Brigade server: a backend for docs/backend-rest-v1.md that keeps a team on the file system and on a
 # Cavalry feed, with no Supabase project (work item 89, .context/plans/brigade-server.md).
 #
-# This workspace shares no code with the Go side of the repository. The contract page and the conformance
-# suite, run through the bundled `rest` adapter, are the only things the two have in common.
+# This workspace shares no code with the Go side of the repository. What the two have in common is the contract
+# page and the conformance suite, run through the bundled `rest` adapter, and the test boards that hold
+# brigade-board to the Go rules (ADR 0055).
 [workspace]
 resolver = "3"
 members = ["crates/*"]
@@ -25,6 +26,7 @@ all = { level = "deny", priority = -1 }
 
 # Every crate the server links is named in deny.toml. A new one is added there in the same change.
 [workspace.dependencies]
+brigade-board = { path = "crates/brigade-board" }
 brigade-core = { path = "crates/brigade-core" }
 brigade-gateway = { path = "crates/brigade-gateway" }
 brigade-log = { path = "crates/brigade-log", default-features = false }
@@ -43,6 +45,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+# The board's texts in NFC, as golang.org/x/text has them. Pinned: 0.1.25 has Unicode 17.0, as the Go toolchain of
+# go.mod has, and 0.1.26 has 18.0. It moves when Go does, and brigade-board's tests fail until the two agree.
+unicode-normalization = { version = "=0.1.25", default-features = false, features = ["std"] }
 # The authorities a gateway trusts when it calls Slack or a mail provider: Mozilla's list, as data in the binary,
 # so that the server needs nothing of the host's.
 webpki-roots = "1"
@@ -52,3 +57,9 @@ webpki-roots = "1"
 # panic ends the process, which is what a failed append must do (plan 4.5).
 codegen-units = 1
 panic = "abort"
+
+# The board's rules run over 1,500 random boards in `make server-test`: optimised, or most of that step is this.
+[profile.dev.package.brigade-board]
+opt-level = 2
+[profile.dev.package.unicode-normalization]
+opt-level = 2

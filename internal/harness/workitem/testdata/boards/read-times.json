@@ -1,0 +1,401 @@
+{
+  "rule": "A time is RFC 3339 and compared as an instant; a change with any other text, or with no time, is skipped.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\"utc\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T02:00:00+02:00\",\"set\":{\"number\":2,\"title\":\"offset ahead\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2025-12-31T12:30:00-11:30\",\"set\":{\"number\":3,\"title\":\"offset behind\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225603000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:00.5Z\",\"set\":{\"number\":4,\"title\":\"one digit\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1767225604000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000005\",\"seq\":1,\"at\":\"2026-01-01T00:00:00.123456789Z\",\"set\":{\"number\":5,\"title\":\"nine digits\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000006/000000001-1767225605000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000006\",\"seq\":1,\"at\":\"2026-01-01T00:00:00.1234567891Z\",\"set\":{\"number\":6,\"title\":\"ten digits\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000007/000000001-1767225606000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000007\",\"seq\":1,\"at\":\"2026-01-01T00:00:00-00:00\",\"set\":{\"number\":7,\"title\":\"zero offset\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000008/000000001-1767225607000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000008\",\"seq\":1,\"at\":\"2024-02-29T00:00:00Z\",\"set\":{\"number\":8,\"title\":\"leap day\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000009/000000001-1767225608000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000009\",\"seq\":1,\"at\":\"0000-01-01T00:00:00Z\",\"set\":{\"number\":9,\"title\":\"the year 0\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000a/000000001-1767225609000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000a\",\"seq\":1,\"at\":\"9999-12-31T23:59:59Z\",\"set\":{\"number\":10,\"title\":\"the last year\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000b/000000001-1767225610000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000b\",\"seq\":1,\"at\":\"2026-01-01T00:00:00+23:59\",\"set\":{\"number\":11,\"title\":\"farthest offset\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000c/000000001-1767225611000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000c\",\"seq\":1,\"at\":\"2026-01-01T00:00:00\",\"set\":{\"number\":12,\"title\":\"no offset\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000d/000000001-1767225612000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000d\",\"seq\":1,\"at\":\"2026-01-01T00:00:00,5Z\",\"set\":{\"number\":13,\"title\":\"a comma\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000e/000000001-1767225613000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000e\",\"seq\":1,\"at\":\"2026-01-01T00:00:00.Z\",\"set\":{\"number\":14,\"title\":\"an empty fraction\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000f/000000001-1767225614000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000f\",\"seq\":1,\"at\":\"2026-01-01t00:00:00z\",\"set\":{\"number\":15,\"title\":\"small letters\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000010/000000001-1767225615000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000010\",\"seq\":1,\"at\":\"2026-01-01T00:00:00z\",\"set\":{\"number\":16,\"title\":\"a small z\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000011/000000001-1767225616000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000011\",\"seq\":1,\"at\":\"2026-01-01 00:00:00Z\",\"set\":{\"number\":17,\"title\":\"a space\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000012/000000001-1767225617000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000012\",\"seq\":1,\"at\":\"2026-02-30T00:00:00Z\",\"set\":{\"number\":18,\"title\":\"30 February\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000013/000000001-1767225618000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000013\",\"seq\":1,\"at\":\"2000-02-29T00:00:00Z\",\"set\":{\"number\":19,\"title\":\"leap day of a century\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000014/000000001-1767225619000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000014\",\"seq\":1,\"at\":\"2100-02-29T00:00:00Z\",\"set\":{\"number\":20,\"title\":\"no leap year\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000015/000000001-1767225620000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000015\",\"seq\":1,\"at\":\"2026-01-01T23:59:60Z\",\"set\":{\"number\":21,\"title\":\"second 60\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000016/000000001-1767225621000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000016\",\"seq\":1,\"at\":\"2026-01-01T24:00:00Z\",\"set\":{\"number\":22,\"title\":\"hour 24\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000017/000000001-1767225622000-00000017.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000017\",\"seq\":1,\"at\":\"2026-13-01T00:00:00Z\",\"set\":{\"number\":23,\"title\":\"month 13\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000018/000000001-1767225623000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000018\",\"seq\":1,\"at\":\"2026-01-01T00:00:00+24:00\",\"set\":{\"number\":24,\"title\":\"offset hour 24\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000019/000000001-1767225624000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000019\",\"seq\":1,\"at\":\"2026-01-01T00:00:00+05:60\",\"set\":{\"number\":25,\"title\":\"offset minute 60\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001a/000000001-1767225625000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001a\",\"seq\":1,\"at\":\"2026-01-01T00:00:00+0200\",\"set\":{\"number\":26,\"title\":\"offset without a colon\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001b/000000001-1767225626000-0000001b.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001b\",\"seq\":1,\"at\":\"0001-01-01T00:00:00.5Z\",\"set\":{\"number\":27,\"title\":\"half a second after no time\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001c/000000001-1767225627000-0000001c.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001c\",\"seq\":1,\"at\":\"0001-01-01T00:00:00Z\",\"set\":{\"number\":28,\"title\":\"no time\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001d/000000001-1767225628000-0000001d.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001d\",\"seq\":1,\"at\":\"0001-01-01T01:00:00+01:00\",\"set\":{\"number\":29,\"title\":\"no time, elsewhere\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001e/000000001-1767225629000-0000001e.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001e\",\"seq\":1,\"at\":\"\",\"set\":{\"number\":30,\"title\":\"empty\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000001f/000000001-1767225630000-0000001f.json",
+      "text": "{\"v\":1,\"item\":\"000000000000001f\",\"seq\":1,\"at\":12,\"set\":{\"number\":31,\"title\":\"a number\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000020/000000001-1767225631000-00000020.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000020\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Zx\",\"set\":{\"number\":32,\"title\":\"trailing text\",\"list\":\"todo\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "utc",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "offset ahead",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "offset behind",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "one digit",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00.5Z",
+        "updated_at": "2026-01-01T00:00:00.5Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00.5Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "nine digits",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00.123456789Z",
+        "updated_at": "2026-01-01T00:00:00.123456789Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00.123456789Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000006",
+        "number": 6,
+        "title": "ten digits",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00.123456789Z",
+        "updated_at": "2026-01-01T00:00:00.123456789Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00.123456789Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000007",
+        "number": 7,
+        "title": "zero offset",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000008",
+        "number": 8,
+        "title": "leap day",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2024-02-29T00:00:00Z",
+        "updated_at": "2024-02-29T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2024-02-29T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000009",
+        "number": 9,
+        "title": "the year 0",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "0000-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "0000-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000a",
+        "number": 10,
+        "title": "the last year",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "9999-12-31T23:59:59Z",
+        "updated_at": "9999-12-31T23:59:59Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "9999-12-31T23:59:59Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000b",
+        "number": 11,
+        "title": "farthest offset",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2025-12-31T00:01:00Z",
+        "updated_at": "2025-12-31T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2025-12-31T00:01:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000013",
+        "number": 19,
+        "title": "leap day of a century",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2000-02-29T00:00:00Z",
+        "updated_at": "2000-02-29T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2000-02-29T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000001b",
+        "number": 27,
+        "title": "half a second after no time",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "0001-01-01T00:00:00.5Z",
+        "updated_at": "0001-01-01T00:00:00.5Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "0001-01-01T00:00:00.5Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 19,
+    "next_number": 28,
+    "finished_list": "done"
+  }
+}

@@ -1,0 +1,237 @@
+{
+  "rule": "A change is one JSON object of version 1 with no member named twice at any depth; an unknown member is passed over.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\"as written\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":2,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"version 2\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225602000-00000003.json",
+      "text": "{\"w\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"set\":{\"number\":3,\"title\":\"no version\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225603000-00000004.json",
+      "text": "{\"v\":\"1\",\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"set\":{\"number\":4,\"title\":\"version as text\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1767225604000-00000005.json",
+      "text": "{\"v\":1.0,\"item\":\"0000000000000005\",\"seq\":1,\"at\":\"2026-01-01T00:00:04Z\",\"set\":{\"number\":5,\"title\":\"version as a fraction\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000006/000000001-1767225605000-00000006.json",
+      "text": "{\"v\":1e0,\"item\":\"0000000000000006\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"set\":{\"number\":6,\"title\":\"version with an exponent\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000007/000000001-1767225606000-00000007.json",
+      "text": "{\"V\":1,\"item\":\"0000000000000007\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"set\":{\"number\":7,\"title\":\"version in capitals\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000008/000000001-1767225607000-00000008.json",
+      "text": "{\"v\":null,\"item\":\"0000000000000008\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"set\":{\"number\":8,\"title\":\"version null\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000009/000000001-1767225608000-00000009.json",
+      "text": "{\"v\":1,\"v\":1,\"item\":\"0000000000000009\",\"seq\":1,\"at\":\"2026-01-01T00:00:08Z\",\"set\":{\"number\":9,\"title\":\"a member twice\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000a/000000001-1767225609000-0000000a.json",
+      "text": "{\"v\":1,\"\\u007a\":0,\"z\":0,\"item\":\"000000000000000a\",\"seq\":1,\"at\":\"2026-01-01T00:00:09Z\",\"set\":{\"number\":10,\"title\":\"a member twice, once escaped\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000b/000000001-1767225610000-0000000b.json",
+      "text": "{\"v\":1,\"z\":{\"a\":1,\"a\":2},\"item\":\"000000000000000b\",\"seq\":1,\"at\":\"2026-01-01T00:00:10Z\",\"set\":{\"number\":11,\"title\":\"twice in an unknown member\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000c/000000001-1767225611000-0000000c.json",
+      "text": "{\"v\":1,\"z\":[[{\"b\":[{\"a\":1,\"a\":2}]}]],\"item\":\"000000000000000c\",\"seq\":1,\"at\":\"2026-01-01T00:00:11Z\",\"set\":{\"number\":12,\"title\":\"twice deep in an unknown member\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000d/000000001-1767225612000-0000000d.json",
+      "text": "{\"v\":1,\"z\":[[[{\"b\":[]}]],null,true],\"item\":\"000000000000000d\",\"seq\":1,\"at\":\"2026-01-01T00:00:12Z\",\"set\":{\"number\":13,\"title\":\"an unknown member\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000e/000000001-1767225613000-0000000e.json",
+      "text": "{\"v\":1,\"z\":1e999,\"item\":\"000000000000000e\",\"seq\":1,\"at\":\"2026-01-01T00:00:13Z\",\"set\":{\"number\":14,\"title\":\"a number past every range\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000f/000000001-1767225614000-0000000f.json",
+      "text": "{\"v\":1,\"z\":\"\\ud800\",\"item\":\"000000000000000f\",\"seq\":1,\"at\":\"2026-01-01T00:00:14Z\",\"set\":{\"number\":15,\"title\":\"half a surrogate pair\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000010/000000001-1767225615000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000010\",\"seq\":1,\"at\":\"2026-01-01T00:00:15Z\",\"set\":{\"number\":16,\"title\":\"a surrogate pair\",\"description\":\"\\ud83d\\ude00 \\u003c\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000011/000000001-1767225616000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000011\",\"seq\":1,\"at\":\"2026-01-01T00:00:16Z\",\"set\":{\"number\":99999999999999999999,\"title\":\"a number too long for one\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000012/000000001-1767225617000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000012\",\"seq\":1,\"at\":\"2026-01-01T00:00:17Z\",\"z\":{\"number\":18,\"title\":\"no set\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000028/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000028\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":40,\"title\":\"half\",\"list\":\"todo\"}"
+    },
+    {
+      "path": "items/0000000000000029/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000029\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":41,\"title\":\"half\",\"list\":\"todo\"}} \n"
+    },
+    {
+      "path": "items/000000000000002a/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"000000000000002a\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":42,\"title\":\"half\",\"list\":\"todo\"}}x"
+    },
+    {
+      "path": "items/000000000000002b/000000001-1767225600000-00000001.json",
+      "text": "[{\"v\":1,\"item\":\"000000000000002b\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":43,\"title\":\"half\",\"list\":\"todo\"}}]"
+    },
+    {
+      "path": "items/000000000000002c/000000001-1767225600000-00000001.json",
+      "text": "﻿{\"v\":1,\"item\":\"000000000000002c\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":44,\"title\":\"half\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000002d/000000001-1767225600000-00000001.json"
+    },
+    {
+      "path": "items/000000000000002e/000000001-1767225600000-00000001.json",
+      "text": "null"
+    },
+    {
+      "path": "items/000000000000002f/000000001-1767225600000-00000001.json",
+      "text": "{}"
+    },
+    {
+      "path": "items/0000000000000030/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000030\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":[{\"number\":48,\"title\":\"half\",\"list\":\"todo\"}]}"
+    },
+    {
+      "path": "items/0000000000000031/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000031\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":49,\"title\":12,\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/000000000000003c/000000001-1767225600000-00000001.json",
+      "base64": "eyJ2IjoxLCJpdGVtIjoiMDAwMDAwMDAwMDAwMDAzYyIsInNlcSI6MSwiYXQiOiIyMDI2LTAxLTAxVDAwOjAwOjAwWiIsInNldCI6eyJudW1iZXIiOjYwLCJ0aXRsZSI6Im5vdCBVVEYtOCD/IiwibGlzdCI6InRvZG8ifX0="
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "as written",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000d",
+        "number": 13,
+        "title": "an unknown member",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:12Z",
+        "updated_at": "2026-01-01T00:00:12Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:12Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000e",
+        "number": 14,
+        "title": "a number past every range",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:13Z",
+        "updated_at": "2026-01-01T00:00:13Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:13Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000010",
+        "number": 16,
+        "title": "a surrogate pair",
+        "description": "😀 <",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:15Z",
+        "updated_at": "2026-01-01T00:00:15Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:15Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000029",
+        "number": 41,
+        "title": "half",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 23,
+    "next_number": 42,
+    "finished_list": "done"
+  }
+}

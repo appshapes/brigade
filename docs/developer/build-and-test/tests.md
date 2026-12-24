@@ -85,7 +85,8 @@ make server-test         # cargo test, then the conformance suite against a runn
 builds the Go binaries, runs the workspace's tests, and then runs `brigade-conformance` through `bin/brigade`'s
 `rest` adapter against a server it starts: on the file log, and with `--slow` on the Cavalry feed. One more
 test there drives the built adapter against the built server through a front that loses an answer: a `team
-take-in` whose answer never arrives, run again, owns the team. It needs
+take-in` whose answer never arrives, run again, owns the team. It ends with 1,500 random boards that the Go and the
+Rust copy of the board's rules must read alike ([The board's rules](../change/server.md#the-boards-rules)). It needs
 `cargo`, Linux or macOS, and room in the temporary directory, where the tests put Cavalry's driver directory:
 21 MiB for each test on the feed that runs at a time, and 201 MiB for the one that reads back what the released
 0.9.0 recorded.

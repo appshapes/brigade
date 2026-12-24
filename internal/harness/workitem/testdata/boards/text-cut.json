@@ -1,0 +1,377 @@
+{
+  "rule": "A text past its cap is cut to it, three points among the characters it may have.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":1,\"title\":\"<fill>\",\"list\":\"todo\"}}",
+      "fill": {
+        "with": "漢",
+        "times": 200
+      }
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"set\":{\"number\":2,\"title\":\"<fill>\",\"list\":\"todo\"}}",
+      "fill": {
+        "with": "漢",
+        "times": 201
+      }
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"set\":{\"number\":3,\"title\":\"t3\",\"list\":\"todo\",\"assignee\":\"<fill>\"}}",
+      "fill": {
+        "with": "x",
+        "times": 128
+      }
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:04Z\",\"set\":{\"number\":4,\"title\":\"t4\",\"list\":\"todo\",\"assignee\":\"<fill>\"}}",
+      "fill": {
+        "with": "x",
+        "times": 129
+      }
+    },
+    {
+      "path": "items/0000000000000005/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000005\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"set\":{\"number\":5,\"title\":\"t5\",\"list\":\"todo\"},\"by\":\"<fill>\"}",
+      "fill": {
+        "with": "x",
+        "times": 128
+      }
+    },
+    {
+      "path": "items/0000000000000006/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000006\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"set\":{\"number\":6,\"title\":\"t6\",\"list\":\"todo\"},\"by\":\"<fill>\"}",
+      "fill": {
+        "with": "x",
+        "times": 129
+      }
+    },
+    {
+      "path": "items/0000000000000007/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000007\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"set\":{\"number\":7,\"title\":\"t7\",\"list\":\"todo\"},\"session\":\"<fill>\"}",
+      "fill": {
+        "with": "x",
+        "times": 64
+      }
+    },
+    {
+      "path": "items/0000000000000008/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000008\",\"seq\":1,\"at\":\"2026-01-01T00:00:08Z\",\"set\":{\"number\":8,\"title\":\"t8\",\"list\":\"todo\"},\"session\":\"<fill>\"}",
+      "fill": {
+        "with": "x",
+        "times": 65
+      }
+    },
+    {
+      "path": "items/0000000000000009/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000009\",\"seq\":1,\"at\":\"2026-01-01T00:00:09Z\",\"set\":{\"number\":9,\"title\":\"t9\",\"list\":\"todo\"},\"session\":\"<fill>\"}",
+      "fill": {
+        "with": "a ",
+        "times": 40
+      }
+    },
+    {
+      "path": "items/000000000000000a/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000a\",\"seq\":1,\"at\":\"2026-01-01T00:00:10Z\",\"set\":{\"number\":10,\"title\":\"t10\",\"list\":\"todo\"},\"session\":\"<fill>\"}",
+      "fill": {
+        "with": "a    ",
+        "times": 20
+      }
+    },
+    {
+      "path": "items/000000000000000b/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000b\",\"seq\":1,\"at\":\"2026-01-01T00:00:11Z\",\"set\":{\"number\":11,\"title\":\"<fill>\",\"list\":\"todo\"}}",
+      "fill": {
+        "with": "é",
+        "times": 201
+      }
+    },
+    {
+      "path": "items/000000000000000c/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"000000000000000c\",\"seq\":1,\"at\":\"2026-01-01T00:00:12Z\",\"set\":{\"number\":12,\"title\":\"<fill>\",\"list\":\"todo\"}}",
+      "fill": {
+        "with": "<channel ",
+        "times": 25
+      }
+    },
+    {
+      "path": "items/0000000000000014/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000014\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":20,\"title\":\"Tags and a list\",\"list\":\"todo\",\"tags\":[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"]}}"
+    },
+    {
+      "path": "lists/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"lists\":[{\"key\":\"a\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"},{\"key\":\"b\",\"name\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\"}]}"
+    },
+    {
+      "path": "lists/000000002-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:02Z\",\"rename\":{\"key\":\"a\",\"name\":\"ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "a",
+        "name": "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo..."
+      },
+      {
+        "key": "b",
+        "name": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm..."
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢...",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:02Z",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "t3",
+        "list": "todo",
+        "assignee": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:03Z",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "what": "created in todo; assigned to xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "t4",
+        "list": "todo",
+        "assignee": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:04Z",
+        "updated_at": "2026-01-01T00:00:04Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "what": "created in todo; assigned to xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx..."
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "t5",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000006",
+        "number": 6,
+        "title": "t6",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:06Z",
+        "created_by": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000007",
+        "number": 7,
+        "title": "t7",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:07Z",
+        "updated_at": "2026-01-01T00:00:07Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "session": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000008",
+        "number": 8,
+        "title": "t8",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:08Z",
+        "updated_at": "2026-01-01T00:00:08Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "session": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000009",
+        "number": 9,
+        "title": "t9",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:09Z",
+        "updated_at": "2026-01-01T00:00:09Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "session": "a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a a...",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000a",
+        "number": 10,
+        "title": "t10",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:10Z",
+        "updated_at": "2026-01-01T00:00:10Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "session": "a a a a a a a a a a a a a...",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000b",
+        "number": 11,
+        "title": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé...",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:11Z",
+        "updated_at": "2026-01-01T00:00:11Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:11Z",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "000000000000000c",
+        "number": 12,
+        "title": "&lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;channel &lt;c...",
+        "list": "todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:12Z",
+        "updated_at": "2026-01-01T00:00:12Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:12Z",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000014",
+        "number": 20,
+        "title": "Tags and a list",
+        "list": "todo",
+        "tags": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy..."
+        ],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 21,
+    "finished_list": "b"
+  }
+}

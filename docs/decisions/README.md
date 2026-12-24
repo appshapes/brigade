@@ -62,6 +62,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0052. Merge a labelled pull request at the commit the reviewer approved, and accept the agents' other reach](0052-merge-a-labelled-pull-request-at-the-commit-the-reviewer-approved.md)
 - [0053. Let a command's nearest host ancestor decide its session](0053-let-a-commands-nearest-host-ancestor-decide-its-session.md)
 - [0054. Know Antigravity CLI by its agy process](0054-know-antigravity-cli-by-its-agy-process.md)
+- [0055. Write the board's rules in Rust too, held to Go by one set of test boards](0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)
 
 ## Record a decision
 

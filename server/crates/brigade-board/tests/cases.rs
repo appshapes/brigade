@@ -1,0 +1,373 @@
+//! Holds the crate to the Go side's rules: a case is a board's files, acts upon that board, and what
+//! `internal/harness/workitem` makes of both (`internal/boardcases` writes them, ADR 0055).
+//!
+//! When a committed case fails, the two copies of the rules differ: the Go one was changed with its cases
+//! (`make board-cases`), and this crate has to follow in the same commit, or the reverse.
+
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+
+use brigade_board::Board;
+use brigade_board::change::Fields;
+use brigade_board::lists::{Clash, find};
+use brigade_board::time::Instant;
+use brigade_board::write::{Author, File, Refused, clean_block, clean_line};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+struct Case {
+    rule: String,
+    #[serde(default)]
+    files: Vec<Source>,
+    #[serde(default)]
+    acts: Vec<Act>,
+    #[serde(default)]
+    counts: bool,
+    board: Value,
+}
+
+#[derive(Deserialize)]
+struct Source {
+    path: String,
+    #[serde(default)]
+    text: String,
+    base64: Option<String>,
+    fill: Option<Fill>,
+    #[serde(default)]
+    copies: usize,
+}
+
+#[derive(Deserialize)]
+struct Fill {
+    with: String,
+    times: usize,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Act {
+    r#do: String,
+    by: String,
+    session: String,
+    at: String,
+    random: String,
+    number: i64,
+    item: String,
+    set: Option<Fields>,
+    comment: String,
+    list: String,
+    hidden: bool,
+    names: Vec<String>,
+    name: String,
+    text: String,
+    fill: Option<Fill>,
+    most: usize,
+    gives: Value,
+}
+
+fn filled(text: &str, fill: Option<&Fill>) -> String {
+    fill.map_or_else(
+        || text.to_owned(),
+        |fill| text.replace("<fill>", &fill.with.repeat(fill.times)),
+    )
+}
+
+/// The bytes of a text in base64, padded.
+fn base64(text: &str) -> Vec<u8> {
+    const DIGITS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut held, mut bits) = (0_u32, 0);
+    for byte in text.bytes().filter(|byte| *byte != b'=') {
+        let digit = DIGITS.iter().position(|digit| *digit == byte).expect("base64");
+        held = (held << 6 | digit as u32) & 0xffff;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((held >> bits) as u8);
+        }
+    }
+    out
+}
+
+impl Source {
+    fn files(&self) -> impl Iterator<Item = (String, Vec<u8>)> {
+        let text = filled(&self.text, self.fill.as_ref());
+        (1..=self.copies.max(1)).map(move |n| {
+            let numbered = |text: &str| {
+                text.replace("<n>", &n.to_string())
+                    .replace("<n9>", &format!("{n:09}"))
+                    .replace("<n16>", &format!("{n:016x}"))
+            };
+            let content = self
+                .base64
+                .as_ref()
+                .map_or_else(|| numbered(&text).into_bytes(), |raw| base64(raw));
+            (numbered(&self.path), content)
+        })
+    }
+}
+
+fn board_of(board: &Board, counts: bool) -> Value {
+    let mut out = json!({"skipped": board.skipped(), "next_number": board.next_number()});
+    let mut put = |name: &str, value: Value| {
+        if ![json!([]), json!(""), json!(0)].contains(&value) {
+            out[name] = value;
+        }
+    };
+    if counts {
+        put("held", board.items().count().into());
+        return out;
+    }
+    put("lists", json!(board.lists.current));
+    put("order", json!(board.order));
+    put(
+        "roadmap",
+        board.roadmap().iter().map(|item| item.id.as_str()).collect(),
+    );
+    put(
+        "clashes",
+        board.clashes().iter().map(|item| item.id.as_str()).collect(),
+    );
+    put(
+        "finished_list",
+        board.finished_list().map_or("", |list| &list.key).into(),
+    );
+    let items = board.by_number().into_iter().map(|item| {
+        let mut value = json!(item);
+        value["finished"] = board.finished(item).into();
+        if let Some(above) = board.roadmap_of(item) {
+            value["under"] = above.id.as_str().into();
+        }
+        value
+    });
+    put("items", items.collect());
+    out
+}
+
+fn word(refused: Refused) -> &'static str {
+    match refused {
+        Refused::Full => "full",
+        Refused::NumberTaken => "number_taken",
+        Refused::TooLarge => "too_large",
+        Refused::Empty => "empty",
+        Refused::TooLong => "too_long",
+        Refused::SecretShaped => "secret_shaped",
+    }
+}
+
+impl Act {
+    fn answer(&self, board: &Board) -> Value {
+        let clean = match self.r#do.as_str() {
+            "clean-line" => Some(clean_line as fn(&str, usize) -> _),
+            "clean-block" => Some(clean_block as fn(&str, usize) -> _),
+            _ => None,
+        };
+        if let Some(clean) = clean {
+            return match clean(&filled(&self.text, self.fill.as_ref()), self.most) {
+                Ok(text) => json!({"text": text}),
+                Err(refused) => json!({"refused": word(refused)}),
+            };
+        }
+        let (files, refused) = match self.act(board) {
+            Ok((files, refused)) => (files, refused.err().map(|refused| word(refused).to_owned())),
+            Err(Clash(name)) => (Vec::new(), Some(format!("clash: {name}"))),
+        };
+        let mut out = json!({});
+        if !files.is_empty() {
+            let mut files: Vec<(String, String)> = files
+                .into_iter()
+                .map(|file| {
+                    let text = String::from_utf8(file.bytes).expect("UTF-8");
+                    let run = self.fill.as_ref().map(|fill| fill.with.repeat(fill.times));
+                    let text = run.map_or_else(|| text.clone(), |run| text.replace(&run, "<fill>"));
+                    (file.path, text)
+                })
+                .collect();
+            files.sort();
+            out["files"] = files
+                .iter()
+                .map(|(path, text)| json!({"path": path, "text": text}))
+                .collect();
+        }
+        if let Some(refused) = refused {
+            out["refused"] = refused.into();
+        }
+        out
+    }
+
+    /// The files the act writes and why it stopped, or the name two lists would answer to.
+    fn act(&self, board: &Board) -> Result<(Vec<File>, Result<(), Refused>), Clash> {
+        let bytes: Vec<u8> = (0..self.random.len() / 2)
+            .map(|at| u8::from_str_radix(&self.random[2 * at..2 * at + 2], 16).expect("hexadecimal"))
+            .collect();
+        let mut stream = bytes.iter().cycle();
+        let mut who = Author {
+            member: &self.by,
+            session: &self.session,
+            at: Instant::parse(&self.at).expect("a time"),
+            random: &mut |out| out.fill_with(|| *stream.next().expect("random bytes")),
+        };
+        let set = || self.set.clone().unwrap_or_default();
+        let list = || find(&board.lists.current, &self.list).expect("a list of the board");
+        let made = match self.r#do.as_str() {
+            "add" => who.add(board, set()),
+            "add-numbered" => who.add_numbered(board, self.number, set()),
+            "change" => who.change(
+                board.item(&self.item).expect("a work item of the board"),
+                self.set.clone(),
+                &filled(&self.comment, self.fill.as_ref()),
+            ),
+            "set-lists" => {
+                let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
+                who.set_lists(board, &board.lists.named(&names)?)
+            }
+            "rename-list" => {
+                let renamed = board.lists.renamed(&self.list, &self.name)?;
+                who.rename_list(board, &renamed.expect("a list of the board"))
+            }
+            "hide-list" => who.hide_list(board, &list().key, self.hidden),
+            "set-order" => who.set_order(board, self.names.clone()),
+            "repair" => return Ok(who.repair(board)),
+            other => panic!("no such act: {other}"),
+        };
+        Ok(made.map_or_else(|refused| (Vec::new(), Err(refused)), |file| (vec![file], Ok(()))))
+    }
+}
+
+/// Where two values first differ.
+fn difference(at: &str, go: &Value, rust: &Value) -> Option<String> {
+    if go == rust {
+        return None;
+    }
+    match (go, rust) {
+        (Value::Object(a), Value::Object(b)) => a.keys().chain(b.keys()).find_map(|name| {
+            difference(
+                &format!("{at}.{name}"),
+                a.get(name).unwrap_or(&Value::Null),
+                b.get(name).unwrap_or(&Value::Null),
+            )
+        }),
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a
+            .iter()
+            .zip(b)
+            .enumerate()
+            .find_map(|(index, (a, b))| difference(&format!("{at}[{index}]"), a, b)),
+        _ => {
+            let short = |value: &Value| value.to_string().chars().take(300).collect::<String>();
+            Some(format!(
+                "{at}\n    Go:   {}\n    Rust: {}",
+                short(go),
+                short(rust)
+            ))
+        }
+    }
+}
+
+/// What the crate makes of a case otherwise than Go.
+fn differences(text: &str) -> Vec<String> {
+    let case: Case = serde_json::from_str(text).expect("a case");
+    let files: Vec<(String, Vec<u8>)> = case.files.iter().flat_map(Source::files).collect();
+    let board = Board::of(
+        files
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+    );
+    let mut found: Vec<String> = difference("board", &case.board, &board_of(&board, case.counts))
+        .into_iter()
+        .collect();
+    for (index, act) in case.acts.iter().enumerate() {
+        let at = format!("acts[{index}] ({})", act.r#do);
+        found.extend(difference(&at, &act.gives, &act.answer(&board)));
+    }
+    // A server takes the files one at a time and in any order. The boards at a cap would be folded thousands of
+    // times over.
+    if files.len() < 500 {
+        let mut grown = Board::of([]);
+        for (path, bytes) in files.iter().rev() {
+            let file = (path.as_str(), bytes.as_slice());
+            let ours = ["lists/", "roadmap/", "items/"]
+                .iter()
+                .any(|of| path.starts_with(of));
+            assert!(
+                grown.put([file]).len() <= usize::from(ours),
+                "{path} is another's"
+            );
+            assert!(grown.put([file]).is_empty(), "{path} is known");
+        }
+        if grown != board {
+            found.push("the files taken one at a time, the last first, make another board".to_owned());
+        }
+    }
+    found
+        .into_iter()
+        .map(|difference| format!("{}\n  {difference}", case.rule))
+        .collect()
+}
+
+#[test]
+fn the_committed_cases_read_as_go_reads_them() {
+    let root =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../internal/harness/workitem/testdata/boards");
+    let mut paths: Vec<_> = fs::read_dir(&root)
+        .expect("the committed cases")
+        .map(|entry| entry.expect("an entry").path())
+        .collect();
+    paths.sort();
+    assert!(!paths.is_empty(), "no case in {}", root.display());
+    let found: Vec<String> = paths
+        .iter()
+        .flat_map(|path| {
+            let name = path.file_name().unwrap_or_default().display().to_string();
+            differences(&fs::read_to_string(path).expect("a case"))
+                .into_iter()
+                .map(move |difference| format!("{name}: {difference}"))
+        })
+        .collect();
+    assert!(
+        found.is_empty(),
+        "the Rust rules differ from the Go rules:\n{}",
+        found.join("\n")
+    );
+}
+
+/// `make server-test` writes the file with `brigade-board-cases random`, which prints its seed.
+#[test]
+#[ignore = "needs the random cases that make server-test writes"]
+fn the_random_cases_read_as_go_reads_them() {
+    let path = std::env::var_os("BRIGADE_BOARD_CASES").expect("BRIGADE_BOARD_CASES names the file");
+    let mut read = 0;
+    let mut found = Vec::new();
+    for line in BufReader::new(fs::File::open(path).expect("the random cases")).lines() {
+        found.extend(differences(&line.expect("a line")));
+        read += 1;
+    }
+    assert!(read > 0, "no random case to read");
+    assert!(
+        found.is_empty(),
+        "the Rust rules differ from the Go rules in {} places of {read} random boards; print one with\n  go run \
+         ./cmd/brigade-board-cases random --seed <seed> --only <n>\ncut it down to the rule it shows, and commit it \
+         beside the others:\n{}",
+        found.len(),
+        found[..found.len().min(20)].join("\n")
+    );
+}
+
+/// The one cap no case holds: 40,000 files for one more rule are too many for the Go side to write in each run.
+#[test]
+fn a_reader_looks_at_no_more_than_40_000_entries_of_the_work_items() {
+    let id = "00000000000000aa";
+    let item = format!(
+        r#"{{"v":1,"item":"{id}","seq":1,"at":"2026-01-01T00:00:00Z","set":{{"number":1,"title":"t","list":"todo"}}}}"#
+    );
+    for (strays, read) in [(39_999, 1), (40_000, 0)] {
+        let strays: Vec<String> = (0..strays).map(|n| format!("items/!{n:05}")).collect();
+        let path = format!("items/{id}/000000001-1767225600000-00000001.json");
+        let files = strays.iter().map(|path| (path.as_str(), &b"x"[..]));
+        let board = Board::of(files.chain([(path.as_str(), item.as_bytes())]));
+        assert_eq!(board.items().count(), read);
+        assert_eq!(board.item(id).is_some(), read == 1);
+        assert_eq!(board.skipped(), strays.len() + 1 - read);
+    }
+}

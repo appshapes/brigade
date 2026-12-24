@@ -1,0 +1,148 @@
+{
+  "rule": "A text is composed (NFC), and composed again once what stood between two characters is removed.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":1,\"title\":\"é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞\",\"list\":\"todo\",\"description\":\"é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"set\":{\"number\":2,\"title\":\"e​́ ᄀ­ᅡ﻿ᆨ\",\"list\":\"todo\",\"description\":\"e​́ ᄀ­ᅡ﻿ᆨ\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"set\":{\"number\":3,\"title\":\"á̧ á̧\",\"list\":\"todo\",\"description\":\"á̧ á̧\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "clean-line",
+      "text": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞",
+      "most": 400,
+      "gives": {
+        "text": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "e​́ ᄀ­ᅡ﻿ᆨ",
+      "most": 400,
+      "gives": {
+        "text": "é 각"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "á̧ á̧",
+      "most": 400,
+      "gives": {
+        "text": "á̧ á̧"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞",
+      "most": 400,
+      "gives": {
+        "text": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "e​́ ᄀ­ᅡ﻿ᆨ",
+      "most": 400,
+      "gives": {
+        "text": "é 각"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "á̧ á̧",
+      "most": 400,
+      "gives": {
+        "text": "á̧ á̧"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞",
+        "description": "é 각 Ω ﬁ ̈́ 𐗉 𖄡𖄞",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "é 각",
+        "description": "é 각",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:01Z",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "á̧ á̧",
+        "description": "á̧ á̧",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:02Z",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done"
+  }
+}

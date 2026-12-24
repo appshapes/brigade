@@ -388,7 +388,9 @@ jobs:
                                           # which comes within a second (work item 387). The tests that read what released servers left
                                           # (work item 385) and start this build on the feed one left (work
                                           # item 387) run before it too, in under 3 s, inside the same
-                                          # allowance. cargo's own tests have no timeout:
+                                          # allowance, and so do the board's rules (work item 582), in
+                                          # about 3 s. Their random boards run after the Go test, last of
+                                          # the step. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:

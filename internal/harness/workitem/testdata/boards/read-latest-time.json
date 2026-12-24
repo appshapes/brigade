@@ -1,0 +1,100 @@
+{
+  "rule": "A work item was changed last at the latest time of its changes, whatever their order, and never before the year 1.",
+  "files": [
+    {
+      "path": "items/00000000000000aa/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":1,\"title\":\"Plain title\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000aa/000000002-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":2,\"at\":\"2026-05-01T00:00:00Z\",\"comment\":\"Late clock\"}"
+    },
+    {
+      "path": "items/00000000000000aa/000000003-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000aa\",\"seq\":3,\"at\":\"2026-03-01T00:00:00Z\",\"comment\":\"Early clock\"}"
+    },
+    {
+      "path": "items/00000000000000bb/000000001-1767225603000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000bb\",\"seq\":1,\"at\":\"0000-06-01T00:00:00Z\",\"set\":{\"number\":2,\"title\":\"Before every time\",\"list\":\"todo\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000aa",
+        "number": 1,
+        "title": "Plain title",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-05-01T00:00:00Z",
+        "comments": [
+          {
+            "at": "2026-05-01T00:00:00Z",
+            "text": "Late clock"
+          },
+          {
+            "at": "2026-03-01T00:00:00Z",
+            "text": "Early clock"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-05-01T00:00:00Z",
+            "what": "commented"
+          },
+          {
+            "at": "2026-03-01T00:00:00Z",
+            "what": "commented"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "00000000000000bb",
+        "number": 2,
+        "title": "Before every time",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "0000-06-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "0000-06-01T00:00:00Z",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 3,
+    "finished_list": "done"
+  }
+}
