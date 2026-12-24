@@ -308,6 +308,13 @@ type Deps struct {
 	// for a pidfile that never comes shows otherwise only on a clock, or in
 	// the wording of a log line (work item 336).
 	PidfileAwaited func()
+	// MoveRead, when set, is called by the registration retry of a session
+	// attached to nothing each time it has read one of the files a follow
+	// writes (followAtPrompt): moveReadPin, moveReadMark and moveReadAttempt. nil
+	// in production, which tells nobody. A test runs a whole follow there, so
+	// that it falls between two reads by order and not by waiting (work item
+	// 594).
+	MoveRead func(what string)
 	// FollowBudget bounds the whole follow of `brigade hook follow`, the
 	// child a prompt hook starts (move.go, work item 327); zero means
 	// followBudget. Only a test lowers it, to see a follow whose backend
@@ -637,6 +644,14 @@ type run struct {
 	// has a line of its own (notFollowedLine): the resolution then says that
 	// line where it would say the drift line.
 	notFollowed string
+	// followAtWork is true when this prompt's resolution leaves the drift
+	// line out: a follow of the checkout is at work, so whether the team file
+	// is vouched for is not known yet (followAtPrompt).
+	followAtWork bool
+	// toldUnvouched is true when this prompt said the drift line of a follow
+	// that came back and started none: it asked nobody anything, so it does
+	// not hold the next prompt's retry back (retryConnect).
+	toldUnvouched bool
 	// settingRefused is the line a start that keeps a running session says
 	// when what its resolution refused was the member's own settings and not
 	// the team: an option that cannot be read, a frame text that fails a

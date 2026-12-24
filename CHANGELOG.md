@@ -118,6 +118,15 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Fixed
 
+- **No prompt says that the team file does not match while a session follows its team's move** (work item 594). A
+  session that was not connected while its team moved could say, for one prompt, that `.brigade.json` does not match the
+  team you joined and that you need the file of the join secret, though the follow beside it had just succeeded or was
+  about to. The prompt read what a follow writes in two steps, and the follow ended between them. It now reads again at
+  the end, and a prompt that finds the follow finished connects at once. A prompt that starts the follow, or finds one at
+  work, says that Brigade is asking and nothing of a mismatch, where it said both. A file that nobody vouches for is
+  still told: when the session starts, and at the first prompt after a follow came back without following, which was at
+  every prompt that tried again. The prompt that says it asks nobody; the next one asks the backend you joined again
+  ([When your team moves](docs/team-member/join/follow-a-move.md)).
 - **A download that wrote nothing is reported as a failed download on macOS 27.3** (work item 578). The launcher gets the
   binary with curl at first use and after an update. The curl 8.14.1 that macOS 27.3 has exits with 0 after a
   transfer that failed, a 404 or a refused connection, when it is given `--retry`, so the launcher went on,

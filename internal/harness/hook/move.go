@@ -86,6 +86,17 @@ const (
 	followedMarkVersion = 1
 	// movedNoticeVersion is the version of the notice a move leaves.
 	movedNoticeVersion = 1
+	// unvouched is the reason in the mark of a follow that ended without
+	// following and has no line of its own (markNotFollowed): the prompt that
+	// reads it says the drift line (followAtPrompt).
+	unvouched = "unvouched"
+)
+
+// What a prompt reads of a follow's files, as Deps.MoveRead names it.
+const (
+	moveReadPin     = "pin"
+	moveReadMark    = "mark"
+	moveReadAttempt = "attempt"
 )
 
 // The lines a running session hears about its team's move, each once in a
@@ -185,6 +196,13 @@ type followedMark struct {
 	// Reason is set in the mark of a follow that did not follow
 	// (config.MoveNotFollowedMark): one of teammove's Reason words.
 	Reason string `json:"reason,omitzero"`
+}
+
+// moveRead tells a test that this run has read what (Deps.MoveRead).
+func (r *run) moveRead(what string) {
+	if r.deps.MoveRead != nil {
+		r.deps.MoveRead(what)
+	}
 }
 
 // readFollowedMark reads the mark at path under the strict private-file
@@ -330,14 +348,12 @@ func moveLogPath(stateDir string) string {
 func (r *run) startFollow(ctx context.Context, f facts, opts config.Options, canon string) bool {
 	stamp := config.MoveAttemptStamp(f.stateDir, opts.ConfigDir, canon)
 	now := r.deps.Now()
-	if data, err := adapterkit.ReadStrict(stamp); err == nil {
-		if last, perr := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(data))); perr == nil {
-			// A stamp from the future is a clock that was set back: it bounds
-			// nothing, and is written again below.
-			if since := now.Sub(last); since >= 0 && since < followInterval {
-				r.log.Debug("a follow of this checkout's move was started within the last minute; none is started now")
-				return true
-			}
+	if last, ok := followAttempted(stamp); ok {
+		// A stamp from the future is a clock that was set back: it bounds
+		// nothing, and is written again below.
+		if since := now.Sub(last); since >= 0 && since < followInterval {
+			r.log.Debug("a follow of this checkout's move was started within the last minute; none is started now")
+			return true
 		}
 	}
 	if err := adapterkit.MkdirPrivate(filepath.Dir(stamp)); err != nil {
@@ -375,6 +391,94 @@ func (r *run) startFollow(ctx context.Context, f facts, opts config.Options, can
 	}
 	r.log.Info("started the follow of the team's move; a later prompt finds its outcome", slog.Int("follow_pid", pid))
 	return true
+}
+
+// followAtPrompt is followMove for the registration retry of a session
+// attached to nothing. It reads what the checkout's last follow left, says
+// it where it has a line, and starts the next follow as a child. It reports
+// whether the checkout is where its team file says by now.
+//
+// A follow is a process of its own and writes while this prompt reads, so
+// the order of the reads is what keeps the prompt from speaking of two
+// states at once (work item 594). A follow writes the new pin and only then
+// takes back what an earlier one left. The caller read the pin; this reads
+// the mark, then whether a follow is at work, and the pin again, last. A
+// follow that ended anywhere in between is found by its pin, and the prompt
+// goes on as in a checkout that followed.
+//
+// The drift line is said in two cases. One is a follow that came back
+// without following, when no other is at work: once for each such follow,
+// in whichever session of the checkout is prompted first, and by a prompt
+// that starts none, so the line does not stand beside a follow that may yet
+// vouch for the file. The other is a follow that could not be started at
+// all.
+func (r *run) followAtPrompt(ctx context.Context, f facts, in input, opts config.Options, tf *teamfile.File, canon string) bool {
+	r.moveRead(moveReadPin)
+	teamKey := teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef)
+	mark, marked := readFollowedMark(config.MoveNotFollowedMark(f.stateDir, opts.ConfigDir, canon), teamKey)
+	r.moveRead(moveReadMark)
+	attempted, attempt := followAttempted(config.MoveAttemptStamp(f.stateDir, opts.ConfigDir, canon))
+	atWork := teammove.AtWork(opts.ConfigDir)
+	r.moveRead(moveReadAttempt)
+	if pin, pinned, err := teamstore.LookupPin(opts.ConfigDir, canon); err == nil && pinned && pin.Matches(tf) {
+		r.dropNotFollowedMark(f.stateDir, opts.ConfigDir, canon)
+		r.tellFollowed(f, opts, tf, canon, pin)
+		return true
+	}
+	// The mark is the last follow's word unless a follow was started after
+	// it was written.
+	over := marked && !atWork && (!attempt || !mark.FollowedAt.Before(attempted))
+	switch {
+	case marked && mark.Reason == teammove.ReasonEachOther:
+		// The last follow of the checkout, this session's start or a child,
+		// found the two backends naming each other: the prompt says that in
+		// place of the drift line, as a start does.
+		r.notFollowed = mark.Reason
+	case r.refusalUntold(f, opts, teamKey):
+		// A follow found that the backend the file names refuses this
+		// machine's membership and the join made under it, and the member
+		// has not been told: this prompt says so, once.
+		r.notFollowed = teammove.ReasonRejoinRefused
+	case marked && mark.Reason != unvouched:
+		// The last follow of the checkout, this session's start or a child,
+		// found the backend the team moved to silent, or refusing the
+		// membership this machine holds there: the prompt says the line a
+		// start says of it, not that the file does not match. The follow
+		// started below finds what is so now.
+		r.notFollowed = mark.Reason
+	case over:
+		// The last follow is over and nothing vouched for the file. The mark
+		// is removed with the telling, so the next prompt starts a follow, and
+		// removing it is what earns the line: a session's start takes it away
+		// before it follows (followMove), and a prompt that finds it gone by
+		// then says nothing of a file the start may see vouched for.
+		if os.Remove(config.MoveNotFollowedMark(f.stateDir, opts.ConfigDir, canon)) == nil {
+			r.toldUnvouched = true
+			return false
+		}
+		atWork = true
+	}
+	// The session is attached to nothing, and the child may join the new
+	// backend before its next prompt: it is told that the old one is being
+	// asked, once in a conversation, as a session that is attached is
+	// (moveSession).
+	started := r.startFollow(ctx, f, opts, canon)
+	if started {
+		r.tell(f, in, toldAsked, movedRetryLine)
+	}
+	r.followAtWork = r.notFollowed == "" && (started || atWork)
+	return false
+}
+
+// followAttempted is when a prompt last started a follow, as the attempt's
+// stamp at path says, and false where no stamp can be read.
+func followAttempted(path string) (time.Time, bool) {
+	data, err := adapterkit.ReadStrict(path)
+	if err != nil {
+		return time.Time{}, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(data)))
+	return at, err == nil
 }
 
 // follow is `brigade hook follow`, the child startFollow detaches: the
@@ -429,7 +533,7 @@ func (r *run) follow() int {
 	// Why it did not follow is this follow's to say or to take back, where a
 	// session has a line for it: the next prompt of the checkout reads the
 	// mark.
-	r.markNotFollowed(a.stateDir, a.configDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out.Reason)
+	r.markNotFollowed(a.stateDir, a.configDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out, true)
 	if !out.Followed {
 		attrs := []any{slog.String("reason", out.Reason)}
 		if err != nil {
@@ -447,24 +551,44 @@ func (r *run) follow() int {
 
 // markNotFollowed keeps the checkout's mark of why its last follow did not
 // follow (config.MoveNotFollowedMark) true to the follow that just ended.
+//
 // It is written for a reason the next prompt has a line of its own for:
 // the backend the team moved to not answering, refusing the membership
 // this machine holds there, or naming the backend the checkout joined as
-// that one names it. It is left as it is by a follow that learned nothing
-// about that backend, because it could not ask: one that did not get the
-// lock, and one whose own backend did not answer (learnedNothing).
+// that one names it. Such a mark is left as it is by a follow that learned
+// nothing about that backend, because it could not ask: one that did not get
+// the lock, and one whose own backend did not answer (learnedNothing).
 // Until that a follow that never reached the server removed what the last
 // one to reach it had left, and the next prompt said that the team file
-// does not match, of a server that was only down. Every other outcome
-// removes it, a follow that followed included. Best effort: without it a
-// prompt says what it always said, that the team file does not match.
-func (r *run) markNotFollowed(stateDir, configDir, canon, teamKey, reason string) {
+// does not match, of a server that was only down.
+//
+// A child (`brigade hook follow`) has nobody to tell, so where it did not
+// follow for any other reason it leaves the word unvouched: the next prompt
+// finds that the follow is over and says that the team file does not match
+// (followAtPrompt, work item 594). Without it a prompt could not tell a
+// follow that came back from one that is at work. One that did not get the
+// lock leaves nothing: another follow, or the member's join, has it. A
+// session's start says its own line, so it leaves no such word and removes
+// one that is there.
+//
+// Every other outcome removes the mark, a follow that followed included.
+// Best effort: where a child ends with no word at all (it was killed, or its
+// state directory cannot be written), the prompts say once in a conversation
+// that the backend is being asked, and only a start says the drift line.
+func (r *run) markNotFollowed(stateDir, configDir, canon, teamKey string, out teammove.Outcome, child bool) {
 	path := config.MoveNotFollowedMark(stateDir, configDir, canon)
-	if learnedNothing(reason) {
+	earlier, marked := readFollowedMark(path, teamKey)
+	reason := out.Reason
+	switch {
+	case hasOwnLine(reason):
+	case learnedNothing(reason) && marked && earlier.Reason != unvouched:
 		return
-	}
-	switch reason {
-	case teammove.ReasonNewBackendFailed, teammove.ReasonNewBackendRefused, teammove.ReasonEachOther:
+	case child && reason == teammove.ReasonBusy:
+		return
+	case child && !out.Followed:
+		reason = unvouched
+	case learnedNothing(reason) && !marked:
+		return
 	default:
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			r.log.Debug("the mark of a follow that did not follow was not removed", log.Err(err))
@@ -480,6 +604,18 @@ func (r *run) markNotFollowed(stateDir, configDir, canon, teamKey, reason string
 	if err != nil {
 		r.log.Debug("the mark of a follow that did not follow was not written", log.Err(err))
 	}
+}
+
+// hasOwnLine reports whether reason is one that the mark of a follow holds
+// for a prompt to say in a line of its own (notFollowedLine). A refused
+// join is not one: it is on record in the member's store and is told once
+// (refusalUntold).
+func hasOwnLine(reason string) bool {
+	switch reason {
+	case teammove.ReasonNewBackendFailed, teammove.ReasonNewBackendRefused, teammove.ReasonEachOther:
+		return true
+	}
+	return false
 }
 
 // dropSettledMark is dropNotFollowedMark for the common prompt, which
@@ -542,7 +678,8 @@ func (r *run) dropNotFollowedMark(stateDir, configDir, canon string) {
 
 // lastNotFollowed is why the last follow of the checkout did not follow,
 // where it left a mark for the backend the team file names now
-// (markNotFollowed), and "" otherwise. A mark has no age: a prompt says
+// (markNotFollowed), and "" otherwise. A mark whose reason has a line of its
+// own has no age (one that says unvouched has: followAtPrompt): a prompt says
 // what the last follow that learned something left, whenever that was. A
 // session that is prompted now and then while the backend its team moved
 // to is down reads, each time, what the follow of its last prompt left,
