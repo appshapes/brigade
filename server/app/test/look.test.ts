@@ -43,16 +43,48 @@ async function sound(page: Page, name: string): Promise<void> {
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`every page has names and contrast, ${colorScheme}`, async () => {
-    on = await Session.start({ browser, context: { colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
+    on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
     const item = on.some(({ comments, tags }) => comments.length > 1 && tags.length > 1);
     const see = async (name: string, path: string, act?: (page: Page) => Promise<unknown>, team?: string) => {
       const page = await on.open(path, team);
-      await page.locator("#main :is([data-id], h1)").first().waitFor();
+      await page.locator("#main :is([data-id], h1)").first().waitFor({ state: "attached" });
       await act?.(page);
       await sound(page, `${name} ${colorScheme}`);
     };
     const over = (page: Page) => dialog(page).waitFor();
+    await see("home", "home", async (page) => {
+      // Somebody who was here before has something that waits for them.
+      await on.open();
+      await card(page, item.id).or(page.locator("#main [data-id]").first()).first().waitFor();
+      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
+      await on.open("home");
+      await page.getByRole("heading", { name: /^Waits for you/ }).waitFor();
+    });
     await see("board", "board");
+    await see("filter", "board", async (page) => {
+      await page.keyboard.press("f");
+      await over(page);
+      await page.keyboard.type("we");
+      await dialog(page).getByRole("option", { name: /^Title has/ }).waitFor();
+    });
+    await see("display", "board", async (page) => {
+      await page.getByRole("button", { name: /^Display/ }).click();
+      await over(page);
+    });
+    await see("teams", "board", async (page) => {
+      await page.locator(".side .team").click();
+      await over(page);
+    });
+    await see("account", "board", async (page) => {
+      await page.locator(".side .account").click();
+      await over(page);
+    });
+    await see("starred", `board/${item.id}`, async (page) => {
+      await panel(page).locator(".comment").first().waitFor();
+      await page.locator(".top button[aria-pressed]").click();
+      await page.locator(".stars li").waitFor();
+    });
+    await see("starred page", `board?tag=${encodeURIComponent(item.tags[0]!)}`, (page) => page.locator(".top button[aria-pressed]").waitFor());
     await see("board with filters", "board?tag=web&assignee=nobody&state=all&hidden=yes");
     await see("rows", "board?as=list");
     await see("nothing fits", "board?words=quillwort");
@@ -63,7 +95,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("roadmap", "roadmap", (page) => page.getByRole("button", { name: /^Show the/ }).first().click());
     await see("roadmap item", `roadmap/${on.board().order[0]}`, (page) => panel(page).locator(".short a").first().waitFor());
     await see("search", "search?words=customer", (page) => page.locator(".hits a").first().waitFor());
+    await see("search for nothing", "search");
+    await see("search that finds nothing", "search?words=quillwort");
     await see("lists", "lists");
+    await see("the same as", "people", async (page) => {
+      await page.getByRole("button", { name: /^The same as/ }).first().click();
+      await over(page);
+    }, TEAMS.large);
     await see("people", "people", async (page) => {
       await page.getByLabel("Their name").fill("Robin");
       await page.keyboard.press("Enter");
@@ -72,6 +110,10 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("menu", `board/${item.id}`, async (page) => {
       await panel(page).locator(".comment").first().waitFor();
       await page.keyboard.press("ControlOrMeta+k");
+      await over(page);
+    });
+    await see("list", `board/${item.id}`, async (page) => {
+      await panel(page).locator("dl button").first().click();
       await over(page);
     });
     await see("tags", `board/${item.id}`, async (page) => {
@@ -99,6 +141,16 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.keyboard.press("x");
       await page.getByText("This was not done.").waitFor();
     });
+    await see("opened", "board", async (page) => {
+      let go = () => {};
+      const held = new Promise<void>((then) => (go = then));
+      await page.route("**/app/api/**", (route) => held.then(() => route.continue()));
+      await page.reload();
+      await page.locator(".opening").waitFor();
+      await sound(page, `opening ${colorScheme}`);
+      go();
+      await page.locator("#main [data-id]").first().waitFor();
+    });
     await see("signed out", `board/${item.id}`, async (page) => {
       await panel(page).getByPlaceholder("Comment").fill("It is the second address in the mail that is wrong, and nobody has looked at the first.");
       on.server.switches.signedOut = true;
@@ -112,9 +164,9 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("on a phone everything fits, and a card is moved with taps", async () => {
   on = await Session.start({ browser, context: { viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, bypassCSP: true } });
   const { id } = on.some(({ list }) => list === "todo");
-  for (const path of ["board", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
+  for (const path of ["home", "board", "board?tag=web&assignee=nobody", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
     const page = await on.open(path, path === "people" ? TEAMS.large : TEAMS.ours);
-    await page.locator("#main :is([data-id], h1, h2)").first().waitFor();
+    await page.locator("#main :is([data-id], h1, h2)").first().waitFor({ state: "attached" });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(over <= 0, `${path} is ${over} pixels too wide`);
     await sound(page, `phone ${path.replace(/\W+/g, " ")}`);

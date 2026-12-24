@@ -6,18 +6,19 @@ import { createRoot } from "react-dom/client";
 import type { MeAnswer } from "./shapes.ts";
 import { parsed, viewOf, written } from "./core/view.ts";
 import { BoardPage } from "./page/board.tsx";
+import { HomePage } from "./page/home.tsx";
 import { Beside } from "./page/item.tsx";
 import { ListsPage, PeoplePage, SearchPage } from "./page/pages.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
-import { me, Open, Trouble } from "./page/team.tsx";
+import { me, Open, Opening, Trouble } from "./page/team.tsx";
 
 const root = createRootRoute({ component: Outlet, notFoundComponent: NoPage });
 
 const start = createRoute({ getParentRoute: () => root, path: "/", component: Start });
 
 const team = createRoute({ getParentRoute: () => root, path: "$team", component: OfTeam });
-const first = createRoute({ getParentRoute: () => team, path: "/", component: ToBoard });
+const first = createRoute({ getParentRoute: () => team, path: "/", component: ToHome });
 
 const withItem = (Page: () => React.ReactNode) =>
   function PageWithItem() {
@@ -28,6 +29,8 @@ const withItem = (Page: () => React.ReactNode) =>
       </>
     );
   };
+const home = createRoute({ getParentRoute: () => team, path: "home", component: withItem(HomePage) });
+const homeItem = createRoute({ getParentRoute: () => home, path: "$item", component: Beside });
 const board = createRoute({ getParentRoute: () => team, path: "board", validateSearch: viewOf, component: withItem(BoardPage) });
 const boardItem = createRoute({ getParentRoute: () => board, path: "$item", component: Beside });
 const roadmap = createRoute({ getParentRoute: () => team, path: "roadmap", component: withItem(RoadmapPage) });
@@ -47,7 +50,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), lists, people,
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), lists, people,
     ]),
   ]),
   parseSearch: parsed,
@@ -59,9 +62,12 @@ declare module "@tanstack/react-router" {
   }
 }
 
-function ToBoard() {
+/** Where a person lands who asks for no page: one word, should it be the board. */
+const LANDS = "/$team/home";
+
+function ToHome() {
   const { team: team_ref } = team.useParams();
-  return <Navigate to="/$team/board" params={{ team: team_ref }} replace />;
+  return <Navigate to={LANDS} params={{ team: team_ref }} replace />;
 }
 
 function OfTeam() {
@@ -69,7 +75,7 @@ function OfTeam() {
   return <Open key={team_ref} team_ref={team_ref}><Shell /></Open>;
 }
 
-/** Goes to the board of the team that was open last. */
+/** Goes to the team that was open last. */
 function Start() {
   const [who, setWho] = useState<MeAnswer>();
   const [failed, setFailed] = useState<unknown>();
@@ -79,10 +85,10 @@ function Start() {
     me().then(setWho, setFailed);
   }, [again]);
   if (failed) return <Trouble error={failed} again={() => setAgain(again + 1)} />;
-  if (!who) return <p className="wait" role="status">Opening the board…</p>;
+  if (!who) return <Opening />;
   const last = localStorage.getItem("brigade-team");
   const to = who.teams.find(({ team_ref }) => team_ref === last) ?? who.teams[0];
-  if (to) return <Navigate to="/$team/board" params={{ team: to.team_ref }} replace />;
+  if (to) return <Navigate to={LANDS} params={{ team: to.team_ref }} replace />;
   return (
     <main className="alone">
       <h1>You are in no team here</h1>

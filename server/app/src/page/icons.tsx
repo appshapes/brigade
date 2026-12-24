@@ -1,0 +1,53 @@
+// The icons: one grid of 16, one stroke of 1.5, round ends. Each stands beside its word, or its button has a name.
+
+import type { ReactNode } from "react";
+
+const DRAWN = {
+  add: <path d="M8 3.25v9.5M3.25 8h9.5" />,
+  back: <path d="M9.75 3.75 5.5 8l4.25 4.25" />,
+  board: <><rect x="2.5" y="2.75" width="4.25" height="10.5" rx="1.25" /><rect x="9.25" y="2.75" width="4.25" height="6.75" rx="1.25" /></>,
+  check: <path d="m3.25 8.4 3.1 3.1 6.4-7" />,
+  close: <path d="m4 4 8 8M12 4l-8 8" />,
+  comment: <path d="M4.25 2.75h7.5a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.5l-3.25 2.5v-2.5a2 2 0 0 1-2-2v-4.5a2 2 0 0 1 2-2Z" />,
+  display: <><path d="M2.25 5h5.5M11.75 5h2M2.25 11h2M8.25 11h5.5" /><circle cx="9.75" cy="5" r="1.75" /><circle cx="6.25" cy="11" r="1.75" /></>,
+  down: <path d="M8 3.25v9.5m4-4-4 4-4-4" />,
+  empty: <><rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2" /><path d="M2.5 9h3l1 1.5h3l1-1.5h3" /></>,
+  filter: <path d="M2.25 3.25h11.5L9.5 8.4v4.85h-3V8.4L2.25 3.25Z" />,
+  goal: <><path d="M3.75 14V2.5" /><path d="M3.75 3.25h8.5L10.5 6l1.75 2.75h-8.5" /></>,
+  home: <path d="M2.5 7.25 8 2.6l5.5 4.65v5a1.25 1.25 0 0 1-1.25 1.25h-8.5a1.25 1.25 0 0 1-1.25-1.25v-5ZM8 10.5v3" />,
+  keys: <><rect x="1.75" y="4" width="12.5" height="8" rx="1.75" /><path d="M4.5 6.75h.01M7 6.75h.01M9.5 6.75h.01M11.75 6.75h.01M5.25 9.5h5.5" /></>,
+  link: <path d="M6.75 9.25a2.6 2.6 0 0 0 3.7 0l2.2-2.2a2.6 2.6 0 0 0-3.7-3.7l-.7.7M9.25 6.75a2.6 2.6 0 0 0-3.7 0l-2.2 2.2a2.6 2.6 0 0 0 3.7 3.7l.7-.7" />,
+  lists: <path d="M5.75 4h8M5.75 8h8M5.75 12h8M2.4 4h.01M2.4 8h.01M2.4 12h.01" />,
+  menu: <path d="M2.25 4.5h11.5M2.25 8h11.5M2.25 11.5h11.5" />,
+  mine: <><circle cx="8" cy="5.4" r="2.65" /><path d="M2.9 13.5c.5-2.6 2.5-4 5.1-4s4.6 1.4 5.1 4" /></>,
+  next: <path d="M6.25 3.75 10.5 8l-4.25 4.25" />,
+  open: <path d="m4 6.25 4 4 4-4" />,
+  people: <><circle cx="6" cy="5.5" r="2.4" /><path d="M1.75 13c.4-2.3 2-3.5 4.25-3.5s3.85 1.2 4.25 3.5M10.4 3.35a2.4 2.4 0 0 1 0 4.3M12 9.9c1.2.5 2 1.5 2.25 3.1" /></>,
+  search: <><circle cx="7" cy="7" r="4.4" /><path d="m10.4 10.4 3.35 3.35" /></>,
+  star: <path d="m8 2.1 1.8 3.75 4.1.55-3 2.85.75 4.1L8 11.35l-3.65 2 .75-4.1-3-2.85 4.1-.55L8 2.1Z" />,
+  tag: <><path d="M2.5 3.75v3.6c0 .35.14.68.38.92l5.1 5.1a1.3 1.3 0 0 0 1.84 0l3.55-3.55a1.3 1.3 0 0 0 0-1.84l-5.1-5.1a1.3 1.3 0 0 0-.92-.38h-3.6c-.7 0-1.25.55-1.25 1.25Z" /><path d="M5.5 5.5h.01" /></>,
+  theme: <><circle cx="8" cy="8" r="5.5" /><path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" /></>,
+  up: <path d="M8 12.75v-9.5m-4 4 4-4 4 4" />,
+} satisfies Record<string, ReactNode>;
+
+export type IconName = keyof typeof DRAWN;
+
+export function Icon({ is, filled }: { is: IconName; filled?: boolean }) {
+  return (
+    <svg className="icon" viewBox="0 0 16 16" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      {DRAWN[is]}
+    </svg>
+  );
+}
+
+/** The mark of the app: a card that is handed on. */
+export function Mark() {
+  return (
+    <svg className="our-mark" viewBox="0 0 20 20" aria-hidden="true">
+      <rect width="20" height="20" rx="5" className="field" />
+      <rect x="4" y="5" width="5" height="10" rx="1.25" className="card-of-it" />
+      <rect x="11" y="5" width="5" height="10" rx="1.25" className="card-of-it" />
+      <path d="M6.5 11.5h6m-2-2 2 2-2 2" className="hand-over" />
+    </svg>
+  );
+}

@@ -3,13 +3,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
+import type { At } from "./dialog.tsx";
 
-export type Over =
+/** `at`: beside what was clicked. What a key opens stands in the middle. */
+export type Over = { at?: At | undefined } & (
   | { is: "menu"; items: boolean }
   | { is: "keys" }
   | { is: "add"; roadmap?: boolean; list?: string; under?: string }
   | { is: "move" | "assign" | "tag" | "put"; id: string }
-  | { is: "filter"; by: Many };
+  /** Without `by`, all that can be filtered by. */
+  | { is: "filter"; by?: Many }
+  | { is: "display" }
+  | { is: "team" }
+  | { is: "account" }
+);
 
 export interface Writing {
   id: string;
@@ -29,12 +36,12 @@ export function useUi(): Ui {
   return useContext(UiContext)!;
 }
 
-export type Page = "board" | "roadmap" | "search" | "lists" | "people";
+export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people";
 
 /** Which page is open, with which work item beside it. */
 export function useWhere(): { team: string; page: Page; item: string | undefined } {
   const params = useParams({ strict: false }) as { team: string; item?: string };
-  const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] ?? "board" });
+  const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] || "home" });
   return { team: params.team, page: page as Page, item: params.item };
 }
 
@@ -55,7 +62,7 @@ export function useOpenItem(): OpenItem {
   const { team, page: at } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
-  const page = at === "roadmap" || at === "search" ? at : "board";
+  const page = at === "home" || at === "roadmap" || at === "search" ? at : "board";
   const query = useMemo(() => (page === at ? written(search) : ""), [page, at, search]);
   const address = useCallback((id: string) => `/app/${team}/${page}/${id}${query}`, [team, page, query]);
   const go = useCallback(

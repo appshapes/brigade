@@ -1,13 +1,14 @@
 // One work item, beside the page it was opened from.
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import type { Comment, Event, Item, ItemWhole } from "../shapes.ts";
 import { oneLine, type ActOn } from "../core/acts.ts";
 import { above, isFinished } from "../core/view.ts";
-import { Keys } from "./commands.tsx";
-import { isMac, isSend } from "./dialog.tsx";
+import { Keys, useCommands } from "./commands.tsx";
+import { atOf, isMac, isSend } from "./dialog.tsx";
 import { hasDraft, useDraft } from "./drafts.ts";
-import { Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
+import { Icon } from "./icons.tsx";
+import { called, Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, useTeam, useWhole, When } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
@@ -72,7 +73,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     ui.write(undefined);
   }, [writing, whole, ui]);
   const roadmap = above(shown, item);
-  const change = (is: "move" | "assign" | "tag" | "put") => () => ui.setOver({ is, id: item.id });
+  const change = (is: "move" | "assign" | "tag" | "put") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   return (
     <>
       <header>
@@ -81,9 +82,10 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {item.former_numbers && <span className="quiet"> was {item.former_numbers.join(", ")}</span>}
         </span>
         {item.closed && <span className="state">Closed</span>}
+        <button type="button" className="plain" onClick={() => act({ do: item.closed ? "reopen" : "close", id: item.id })}><Icon is={item.closed ? "back" : "check"} />{item.closed ? "Reopen" : "Close work item"}</button>
         <span className="space" />
-        <button type="button" onClick={() => act({ do: item.closed ? "reopen" : "close", id: item.id })}>{item.closed ? "Reopen" : "Close work item"}</button>
-        <button type="button" className="plain" aria-label="Close this panel" onClick={() => open.go(undefined)}>×</button>
+        <Beyond />
+        <button type="button" className="quiet-act" aria-label="Close this panel" title="Close this panel (Esc)" onClick={() => open.go(undefined)}><Icon is="close" /></button>
       </header>
       <div className="body">
         {editing && whole ? <Edit item={whole} draft={draft} end={() => setEditing(false)} /> : (
@@ -91,7 +93,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
             <h1>{item.title}</h1>
             <dl>
               <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>
-              <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{item.assignee ?? "Nobody"}</Fact>
+              <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
               <Fact name="Tags" change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
               {!item.kind && <Fact name="Roadmap item" change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
             </dl>
@@ -106,7 +108,21 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   );
 }
 
-function Fact({ name, change, children }: { name: string; change: () => void; children: ReactNode }) {
+/** The one before and the next, as `k` and `j` go to them. */
+function Beyond() {
+  const commands = useCommands();
+  const run = (key: string) => () => commands().find(({ keys }) => keys === key)?.run();
+  const all = commands();
+  const can = (key: string) => all.some(({ keys }) => keys === key);
+  return (
+    <>
+      <button type="button" className="quiet-act" aria-label="The one before" title="The one before (K)" disabled={!can("k")} onClick={run("k")}><Icon is="up" /></button>
+      <button type="button" className="quiet-act" aria-label="The next one" title="The next one (J)" disabled={!can("j")} onClick={run("j")}><Icon is="down" /></button>
+    </>
+  );
+}
+
+function Fact({ name, change, children }: { name: string; change: (event: MouseEvent) => void; children: ReactNode }) {
   return (
     <div>
       <dt>{name}</dt>
@@ -196,7 +212,7 @@ export function Grows({ value, set, box, ...rest }: { value: string; set: (text:
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight + 2}px`;
   }, [value, ref]);
-  return <textarea rows={1} {...rest} ref={ref} value={value} onChange={({ target }) => set(target.value)} />;
+  return <textarea rows={1} {...rest} data-first={rest.autoFocus || undefined} ref={ref} value={value} onChange={({ target }) => set(target.value)} />;
 }
 
 /** The work items under a roadmap item, those that are not finished first. */
@@ -227,6 +243,7 @@ type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?:
 
 /** The comments, with what else happened between them. */
 function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
+  const shown = useShown();
   const [everything, setEverything] = useState(false);
   const all = useMemo(() => {
     if (!whole) return [];
@@ -248,7 +265,7 @@ function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined
       <ol className="story">
         {seen.map(({ comment, event }, at) => {
           const of = (comment ?? event)!;
-          const by = <><b>{of.by ?? "Somebody"}</b>{of.session && <span className="quiet"> in {of.session}</span>}</>;
+          const by = <><b>{called(shown, of.by) ?? "Somebody"}</b>{of.session && <span className="quiet"> in {of.session}</span>}</>;
           return comment ? (
             <li key={at} className="comment">
               <p className="by"><Face name={comment.by} />{by} <span className="quiet"><When at={comment.at} /></span></p>

@@ -1,0 +1,157 @@
+// The side bar: the team, where to go, what is starred, and the person at its foot.
+
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ask, sentence } from "../core/ask.ts";
+import { star } from "../core/own.ts";
+import { written } from "../core/view.ts";
+import { calledNow, isPlain, PAGES, useStars, useWhose } from "./bar.tsx";
+import { Keys } from "./commands.tsx";
+import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
+import { useWritten } from "./drafts.ts";
+import { Icon, Mark, type IconName } from "./icons.tsx";
+import { Face, ListMark } from "./looks.tsx";
+import { leaveNothing } from "./stores.ts";
+import { useShown, useTeam } from "./team.tsx";
+import { useTheme } from "./theme.ts";
+import { useQuery, useUi, useWhere, type Page } from "./ui.tsx";
+
+const isMineAlone = (search: Record<string, unknown>, you: string): boolean => {
+  const { assignee, ...rest } = search;
+  return Object.keys(rest).length === 0 && [assignee].flat().join() === you;
+};
+
+export function SideBar({ out, close }: { out: boolean; close: () => void }) {
+  const { me } = useTeam();
+  const shown = useShown();
+  const ui = useUi();
+  const { team, page } = useWhere();
+  const search = useQuery();
+  const navigate = useNavigate();
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [out]);
+  const go = (event: MouseEvent, to: string) => {
+    if (!isPlain(event)) return;
+    event.preventDefault();
+    close();
+    void navigate({ href: `/app/${team}/${to}` });
+  };
+  const mine = page === "board" && isMineAlone(search, shown.you);
+  const link = (to: string, name: string, icon: IconName, here: boolean, keys?: string) => (
+    <li key={to}>
+      <a href={`/app/${team}/${to}`} aria-current={here ? "page" : undefined} onClick={(event) => go(event, to)}>
+        <Icon is={icon} /><span className="cut">{name}</span>{keys && <Keys keys={keys} />}
+      </a>
+    </li>
+  );
+  const of = (key: Page) => link(key, PAGES[key].name, PAGES[key].icon, page === key && !(key === "board" && mine));
+  const { account } = me;
+  return (
+    <nav
+      ref={bar} aria-label="The board" className={out ? "side out" : "side"}
+      onKeyDown={(event) => event.key === "Escape" && out && (event.preventDefault(), close())}
+    >
+      <button type="button" className="plain team" aria-haspopup="dialog" aria-label={`Team: ${shown.team_name}`} onClick={(event) => ui.setOver({ is: "team", at: atOf(event) })}>
+        <Mark /><b className="cut">{shown.team_name}</b><Icon is="open" />
+      </button>
+      <ul>
+        {of("home")}
+        {of("board")}
+        {link(`board${written({ assignee: shown.you })}`, "My work", "mine", mine)}
+        {of("roadmap")}
+        {of("search")}
+      </ul>
+      <Stars go={go} />
+      <h2>The team</h2>
+      <ul>{of("lists")}{of("people")}</ul>
+      <span className="space" />
+      <button type="button" className="plain account" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "account", at: atOf(event) })}>
+        <Face name={account.name || account.address} /><span className="said">Your account: </span><span className="cut">{account.name || account.address}</span><Icon is="open" />
+      </button>
+    </nav>
+  );
+}
+
+function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
+  const shown = useShown();
+  const { team, page, item } = useWhere();
+  const search = useQuery();
+  const whose = useWhose();
+  const stars = useStars();
+  if (stars.length === 0) return null;
+  const here = `${page}${item ? `/${item}` : ""}${item ? "" : written(search)}`;
+  return (
+    <>
+      <h2 id="starred">Starred</h2>
+      <ul aria-labelledby="starred" className="stars">
+        {stars.map((one) => {
+          const { name, icon, list, gone } = calledNow(shown, one);
+          return (
+            <li key={one} className={gone ? "gone" : undefined}>
+              <a href={`/app/${team}/${one}`} title={name} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
+                {list === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={list} />}<span className="cut">{name}{gone && <span className="said">, which the board has no more</span>}</span>
+              </a>
+              <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={() => star(whose, one)}><Icon is="star" filled /></button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
+export function Teams({ at, close }: { at?: At | undefined; close: () => void }) {
+  const { me } = useTeam();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  return (
+    <Pick
+      label="Team" hint="Go to a team…" keys={<Keys keys="g t" />} at={at} close={close} chosen={team}
+      options={me.teams.map(({ team_ref, team_name, owner }) => ({ key: team_ref, name: team_name, mark: <Face name={team_name} />, ...(owner ? { hint: "you own it" } : {}) }))}
+      pick={(ref) => ref !== team && void navigate({ to: "/$team", params: { team: ref } })}
+    />
+  );
+}
+
+const THEMES = [["auto", "As the system"], ["light", "Light"], ["dark", "Dark"]] as const;
+
+export function Account({ at, close }: { at?: At | undefined; close: () => void }) {
+  const { me: { account } } = useTeam();
+  const ui = useUi();
+  const { theme, set } = useTheme();
+  const [error, setError] = useState("");
+  const drafts = useWritten();
+  const out = (everywhere: boolean) => () => void ask("sign-out", { everywhere }).then(
+    () => {
+      leaveNothing();
+      location.reload();
+    },
+    (error) => setError(sentence(error)),
+  );
+  return (
+    <Dialog label="Your account" close={close} as="picker" at={at}>
+      <div className="account-menu">
+        <p className="who-it-is"><Face name={account.name || account.address} /><span><b>{account.name || account.address}</b>{account.name && <span className="quiet small">{account.address}</span>}</span></p>
+        <fieldset className="either">
+          <legend className="said">Dark or light</legend>
+          {THEMES.map(([key, name]) => (
+            <label key={key}><input type="radio" name="theme" checked={theme === key} onChange={() => set(key)} />{name}</label>
+          ))}
+        </fieldset>
+        <ul>
+          <li><button type="button" className="plain" onClick={() => ui.setOver({ is: "menu", items: false })}><Icon is="menu" />Commands <Keys keys="mod+k" /></button></li>
+          <li><button type="button" className="plain" onClick={() => ui.setOver({ is: "keys" })}><Icon is="keys" />Keys <Keys keys="?" /></button></li>
+        </ul>
+        <ul>
+          <li><a className="button plain" href="/app/sign-in">Add another account</a></li>
+          <li><button type="button" className="plain" onClick={out(false)}>Sign out</button></li>
+          <li><button type="button" className="plain" onClick={out(true)}>Sign out everywhere</button></li>
+        </ul>
+        {drafts.length > 0 && <p className="small quiet">What you have written and not sent goes when you sign out.</p>}
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </Dialog>
+  );
+}

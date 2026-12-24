@@ -25,11 +25,16 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **The board**, as columns or as rows, with filters by list, person, tag and roadmap item. The filters are in the address, so
+- **Home**, where the app starts: comments on your work items since you last looked, your own work, what changed last, and how
+  far each roadmap item is.
+- **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
+  the title as you type, and each filter stands above the board, where you change it or take it off. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order
   ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
+- **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Your stars are in this
+  browser alone.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
 - **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command.
 

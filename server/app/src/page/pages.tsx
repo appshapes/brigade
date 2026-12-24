@@ -6,7 +6,8 @@ import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts"
 import { ask, Failed, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { hasWords } from "../core/view.ts";
-import { Dialog } from "./dialog.tsx";
+import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
+import { Empty } from "./bar.tsx";
 import { Face, ListMark, listName, numbered } from "./looks.tsx";
 import { Excerpt, useSearch } from "./over.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -35,11 +36,19 @@ export function SearchPage(): ReactNode {
   ];
   return (
     <div className="page">
-      <header><h1>Search</h1></header>
+      <h1 className="said">Search</h1>
       <input type="search" autoFocus={!beside} aria-label="Words in titles, descriptions and comments, or a number" placeholder="Words in titles, descriptions and comments" value={words} onChange={({ target }) => type(target.value)} />
-      <p role="status" className="quiet">
-        {typeof state === "object" ? state.error : !words.trim() ? "Every word has to be somewhere in the work item." : state === "asks" ? "Searching…" : `${hits.length}${more ? " and more" : ""} found`}
+      <p role="status" className={words.trim() ? "quiet" : "said"}>
+        {typeof state === "object" ? state.error : !words.trim() ? "" : state === "asks" ? "Searching…" : `${hits.length}${more ? " and more" : ""} found`}
       </p>
+      {!words.trim() && (
+        <Empty icon="search" title="Search everything anybody wrote">
+          <p className="quiet">Titles, descriptions and comments, open and closed. Every word has to be somewhere in the work item.</p>
+        </Empty>
+      )}
+      {words.trim() && state !== "asks" && typeof state !== "object" && hits.length === 0 && (
+        <Empty icon="search" title="Nothing has all of these words"><p className="quiet">Try fewer words, or the beginning of one.</p></Empty>
+      )}
       <ul className="hits">
         {hits.map(({ item, excerpt }) => (
           <li key={item.id}>
@@ -80,7 +89,7 @@ export function ListsPage(): ReactNode {
   const asked = lists.find(({ key }) => key === asks);
   return (
     <div className="page">
-      <header><h1>Lists</h1></header>
+      <h1 className="said">Lists</h1>
       <p className="quiet">These are the columns of the board, for everyone in the team. A hidden list is left out until somebody asks for it.</p>
       <ol className="settings">
         {lists.map((list, at) => (
@@ -164,7 +173,7 @@ function Sure({ label, yes, close, run, children }: { label: string; yes: string
 // The people
 
 /** `line`: it is a line of the owner's list that joins the two. */
-type Asked = { is: "remove"; person: string } | { is: "join"; person: string; into: string; line?: string };
+type Asked = { is: "remove"; person: string } | { is: "same"; person: string; at: At } | { is: "join"; person: string; into: string; line?: string };
 
 export function PeoplePage(): ReactNode {
   const { team } = useWhere();
@@ -209,7 +218,7 @@ export function PeoplePage(): ReactNode {
   const alone = lines.filter(({ apart }) => !apart);
   return (
     <div className="page">
-      <header><h1>People</h1></header>
+      <h1 className="said">People</h1>
       {error && <p role="alert" className="warn">{error}</p>}
       {lines.length > 0 && (
         <section>
@@ -310,13 +319,9 @@ export function PeoplePage(): ReactNode {
               <span className="space" />
               {own && !person.owner && (
                 <>
-                  <select
-                    aria-label={`${nameOf(person.person_id)} is the same person as`} value=""
-                    onChange={({ target }) => setAsks({ is: "join", person: person.person_id, into: target.value })}
-                  >
-                    <option value="">Is the same as…</option>
-                    {people.people.filter((other) => other !== person).map((other) => <option key={other.person_id} value={other.person_id}>{nameOf(other.person_id)}</option>)}
-                  </select>
+                  <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: person.person_id, at: atOf(event) })}>
+                    The same as…<span className="said"> Who {nameOf(person.person_id)} also is</span>
+                  </button>
                   {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person: person.person_id })}>Remove<span className="said"> {nameOf(person.person_id)}</span></button>}
                 </>
               )}
@@ -324,6 +329,14 @@ export function PeoplePage(): ReactNode {
           ))}
         </ul>
       </section>
+      {asks?.is === "same" && people && (
+        <Pick
+          label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
+          options={people.people.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), mark: <Face name={other.name} /> }))}
+          close={() => setAsks((now) => (now?.is === "same" ? undefined : now))}
+          pick={(into) => setAsks({ is: "join", person: asks.person, into })}
+        />
+      )}
       {asks?.is === "remove" && (
         <Sure
           label={`Remove ${nameOf(asks.person)}?`} yes={`Remove ${nameOf(asks.person)}`} close={() => setAsks(undefined)}

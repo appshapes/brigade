@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-type Theme = "auto" | "light" | "dark";
+export type Theme = "auto" | "light" | "dark";
 const ORDER: Theme[] = ["auto", "light", "dark"];
 const KEY = "brigade-theme";
 const listeners = new Set<() => void>();
@@ -14,7 +14,7 @@ function show(): void {
 }
 show();
 
-export function useTheme(): { theme: Theme; next(): void } {
+export function useTheme(): { theme: Theme; set(theme: Theme): void; next(): void } {
   const now = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -22,11 +22,11 @@ export function useTheme(): { theme: Theme; next(): void } {
     },
     () => theme,
   );
-  const next = () => {
-    theme = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length]!;
+  const set = (chosen: Theme) => {
+    theme = chosen;
     localStorage.setItem(KEY, theme);
     show();
     for (const listener of listeners) listener();
   };
-  return { theme: now, next };
+  return { theme: now, set, next: () => set(ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length]!) };
 }

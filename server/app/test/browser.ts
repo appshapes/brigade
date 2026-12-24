@@ -86,6 +86,13 @@ export const column = (page: Page, list: string): Locator => page.locator(`secti
 export const panel = (page: Page): Locator => page.locator(".beside");
 export const dialog = (page: Page): Locator => page.locator("dialog[open]");
 
+/** What is chosen for a new work item: a chip of the form, and in what it opens the option. */
+export async function choose(page: Page, chip: string, option: string | RegExp): Promise<void> {
+  await dialog(page).getByRole("button", { name: new RegExp(`^${chip}: `) }).click();
+  await dialog(page).last().getByRole("option", { name: option }).first().click();
+}
+export const chip = (page: Page, name: string): Locator => dialog(page).first().getByRole("button", { name: new RegExp(`^${name}: `) });
+
 /** Waits until it is so, and says what never was. */
 export async function until(isSo: () => boolean | Promise<boolean>, what: string): Promise<void> {
   const end = Date.now() + 10_000;

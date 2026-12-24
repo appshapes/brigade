@@ -688,6 +688,16 @@ having confirmed the choices on 2026-12-24:
 - **Two faults of 587's were found and mended**: a board whose lists nobody ever changed had none in the app, where it has the three
   every board begins with; and in WebKit an answer that came between two listeners of one key press could take the letter away.
 
+**As built** (work item 597, the look and the shell; round one, 2026-12-24), the advisor session having ruled on each:
+
+- **The look is named values in one place**, `src/app.css`'s first block, held by a test; the README says what they are for.
+- **The app opens at Home** (`LANDS` in `src/main.tsx` is the one switch): what waits for the person, their own work, what
+  changed, the roadmap. It reads at most ten work items whole for that, the person's own changed ones first, and waits for none.
+- **Filters are pills**, with one way in that also finds words in a title; the box for them is gone.
+- **Stars and the last look are in the browser alone**; whether the server keeps them is for work items 600 and 601.
+- **Columns keep their width when a work item opens**, and a board that is wider than the window fades out at that edge.
+- **Open:** the owner's look, where a person lands, and a look on Windows, whose own type nobody has seen in it.
+
 **Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
 work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let
 in by a link has neither; the server could give such a person an installation of its own and count the open app as its

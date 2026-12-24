@@ -38,7 +38,7 @@ export function viewOf(asked: Record<string, unknown>): View {
     if (values.length > 0) view[name] = [...new Set(values)];
   }
   if (asked.state === "closed" || asked.state === "all") view.state = asked.state;
-  if (typeof asked.words === "string" && asked.words) view.words = asked.words;
+  if (typeof asked.words === "string") view.words = asked.words;
   if (asked.as === "list") view.as = "list";
   const sort = SORTS.find((sort) => sort === asked.sort);
   if (sort) view.sort = sort;
@@ -111,6 +111,21 @@ const byPlace = (a: Item, b: Item): number => (a.place < b.place ? -1 : 1);
 /** Why the work items of a list are not in the board's own order, where one can be put before another. */
 export function notByPlace({ finished_list }: Pick<Shown, "finished_list">, view: View, list: string): Sort | "finished" | undefined {
   return list === finished_list ? "finished" : view.sort;
+}
+
+/** How many work items each value of one filter would leave beside the others that are on. */
+export function tally(shown: Shown, view: View, by: Many): Map<string, number> {
+  const { [by]: _, ...others } = view;
+  const counts = new Map<string, number>();
+  const one = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
+  for (const item of seenIn(shown, others)) {
+    if (by === "list") one(item.list);
+    else if (by === "tag") item.tags.forEach(one);
+    else if (by === "roadmap") one(above(shown, item)?.id ?? NONE);
+    else if (item.assignee_id || item.assignee_may_be) [...new Set([item.assignee_id, ...(item.assignee_may_be ?? [])])].forEach((id) => id && one(id));
+    else if (!item.assignee) one(NOBODY);
+  }
+  return counts;
 }
 
 /** The work items of a view, in its order. */
