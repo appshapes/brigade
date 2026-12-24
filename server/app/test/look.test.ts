@@ -56,7 +56,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       // Somebody who was here before has something that waits for them.
       await on.open();
       await card(page, item.id).or(page.locator("#main [data-id]").first()).first().waitFor();
-      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
+      await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       await on.open("home");
       await page.getByRole("heading", { name: /^Waits for you/ }).waitFor();
     });

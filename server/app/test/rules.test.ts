@@ -17,14 +17,34 @@ const pages = await Promise.all(
 const found = (what: RegExp, but?: RegExp): string[] =>
   rest.split("\n").flatMap((line, at) => [...line.matchAll(what)].filter(([one]) => !but?.test(one)).map(([one]) => `app.css:${before + at}: ${one}`));
 
+// The names CSS has for colours.
+const NAMES = new RegExp(`(?<![-\\w.#])(?:${(
+  "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood " +
+  "cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod " +
+  "darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon " +
+  "darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray " +
+  "dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green " +
+  "greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon " +
+  "lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon " +
+  "lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta " +
+  "maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen " +
+  "mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive " +
+  "olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru " +
+  "pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen " +
+  "seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato " +
+  "turquoise violet wheat white whitesmoke yellow yellowgreen"
+).split(" ").join("|")})(?![-\\w])`, "gi");
+
 describe("nothing but the named values says", () => {
   // A person's or a tag's own hue is the one colour that is reckoned.
+  test("a colour by its name", () => assert.deepEqual(found(NAMES), []));
   test("a colour", () => assert.deepEqual(found(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch)\([^)]*\)?\)/gi, /var\(--hue\)/), []));
   test("a size, a weight or a kind of type", () =>
     assert.deepEqual(found(/\bfont(?:-size|-weight|-family)?:\s*[^;}]+/g, /^font(?:-size|-weight|-family)?:\s*(?:var\(--[a-z-]+\)(?:\/[\d.]+)?\s*)+$|: inherit$/), []));
-  test("a corner", () => assert.deepEqual(found(/\bborder-radius:\s*[^;}]+/g, /^border-radius:\s*(?:(?:var\(--(?:round|pill)[a-z-]*\)|0|50%)\s*)+$/), []));
+  test("a corner", () => assert.deepEqual(found(/\bborder(?:-[a-z]+)*-radius:\s*[^;}]+/g, /^border(?:-[a-z]+)*-radius:\s*(?:(?:var\(--(?:round|pill)[a-z-]*\)|0|50%)\s*)+$/), []));
   test("a shadow that is no line", () =>
     assert.deepEqual(found(/\bbox-shadow:\s*[^;}]+/g, /^box-shadow:\s*(?:none|var\(--(?:rests|lies|floats)\)|(?:inset )?(?:-?[\d.]+(?:px)? ){2}0(?: [\d.]+px)? (?:var\(--[a-z-]+\)|color-mix\(.*))$/), []));
+  test("a filter, which can draw a shadow or a colour", () => assert.deepEqual(found(/\b(?:backdrop-)?filter:\s*[^;}]+/g), []));
   test("how long something takes", () => assert.deepEqual(found(/\b[\d.]+m?s\b/g, /^0s$/), []));
 });
 
@@ -38,7 +58,10 @@ test("every named value is used, and every one that is used has a name", () => {
 
 test("no page has a control of the browser's own look, or says how something looks", () => {
   for (const { name, text } of pages) {
-    assert.deepEqual([...text.matchAll(/<select\b|<details\b|type="(?:date|color|range|number)"/g)].map(([one]) => `${name}: ${one}`), []);
+    assert.deepEqual([...text.matchAll(/<(?:select|details|datalist)\b|<input[^>]*? type="(?!(?:text|search|checkbox|radio)")[^"]*"/g)].map(([one]) => `${name}: ${one}`), []);
+    const drawn = [...text.matchAll(/\b(?:fill|stroke|color|stopColor)="([^"]*)"/g)].map(([, colour]) => colour!);
+    assert.deepEqual(drawn.filter((colour) => !/^(?:none|currentColor|var\(--[a-z-]+\))$/.test(colour)), [], name);
+    assert.deepEqual([...text.matchAll(/style=(?!\{\{).{0,20}/g)].map(([one]) => `${name}: ${one}`), []);
     // A place that is reckoned, and the hue of a name, are all that a page says itself.
     const styles = [...text.matchAll(/style=\{\{([^}]*\}?)/g)].map(([, style]) => style!.trim());
     assert.deepEqual(styles.filter((style) => !/^(?:height: |transform: |"--hue": |"--lists": )/.test(style)), [], name);

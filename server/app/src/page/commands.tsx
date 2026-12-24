@@ -138,13 +138,13 @@ export function useCommands(): () => Command[] {
     go("The people", "g p", to("people"));
     for (const { team_ref, team_name } of me.teams) {
       if (team_ref !== team) {
-        all.push({ name: `The team ${team_name}`, group: "Go to", run: () => void navigate({ to: "/$team/board", params: { team: team_ref } }) });
+        all.push({ name: `The team ${team_name}`, group: "Go to", run: () => void navigate({ to: "/$team", params: { team: team_ref } }) });
       }
     }
     if (me.teams.length > 1) {
       const at = me.teams.findIndex(({ team_ref }) => team_ref === team);
       const { team_ref } = me.teams[(at + 1) % me.teams.length]!;
-      go("The next team", "g t", () => void navigate({ to: "/$team/board", params: { team: team_ref } }));
+      go("The next team", "g t", () => void navigate({ to: "/$team", params: { team: team_ref } }));
     }
     const about = (name: string, keys: string | undefined, run: () => void) =>
       all.push({ name, group: "The page", run, ...(keys ? { keys } : {}) });

@@ -56,6 +56,12 @@ export function parsed(query: string): Record<string, unknown> {
   return members;
 }
 
+/** A view as one address, however it was come to: the same filters are the same star. */
+export function asStar({ words, ...view }: View): string {
+  const sorted = Object.entries(view).map(([name, value]) => [name, Array.isArray(value) ? [...value].sort() : value] as const);
+  return written({ ...Object.fromEntries(sorted.sort(([a], [b]) => (a < b ? -1 : 1))), ...(words?.trim() ? { words: words.trim() } : {}) });
+}
+
 export function written(members: Record<string, unknown>): string {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(members)) {
@@ -128,6 +134,9 @@ export function tally(shown: Shown, view: View, by: Many): Map<string, number> {
   return counts;
 }
 
+/** Whether a work item is assigned to a person, or may be: a label that two people have had says no more. */
+export const isOf = (item: Item, id: string): boolean => item.assignee_id === id || !!item.assignee_may_be?.includes(id);
+
 /** The work items of a view, in its order. */
 export function seenIn(shown: Shown, view: View): Item[] {
   const people = view.assignee?.map((id) => (id === NOBODY ? id : personNow(shown, id)));
@@ -137,10 +146,7 @@ export function seenIn(shown: Shown, view: View): Item[] {
     if (view.list && !view.list.includes(item.list)) return false;
     if (view.tag && !view.tag.some((tag) => item.tags.includes(tag))) return false;
     if (view.roadmap && !view.roadmap.includes(above(shown, item)?.id ?? NONE)) return false;
-    if (people) {
-      const theirs = [item.assignee_id, ...(item.assignee_may_be ?? [])];
-      if (!people.some((id) => (id === NOBODY ? !item.assignee && !item.assignee_id : theirs.includes(id)))) return false;
-    }
+    if (people && !people.some((id) => (id === NOBODY ? !item.assignee && !item.assignee_id : isOf(item, id)))) return false;
     return view.words === undefined || hasWords(item, view.words);
   };
   const items = shown.items.filter(fits);

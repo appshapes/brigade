@@ -61,7 +61,7 @@ export function SearchPage(): ReactNode {
             <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
               <span className="number">{numbered(item)}</span>
               <span className="title">{item.title}</span>
-              <span className="in"><ListMark shown={shown} list={item.list} />{item.closed ? "Closed" : listName(shown, item.list)}</span>
+              <span className="in"><ListMark shown={shown} list={item.list} /><span className="cut">{item.closed ? "Closed" : listName(shown, item.list)}</span></span>
               {excerpt && <Excerpt of={excerpt} />}
             </a>
           </li>
@@ -152,13 +152,18 @@ function Named({ name, label, most, save }: { name: string; label: string; most:
     else setText(name);
   };
   return (
-    <input
-      type="text" aria-label={label} value={text} maxLength={most} onChange={({ target }) => setText(target.value)} onBlur={end}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") end();
-        if (event.key === "Escape") setText(name);
-      }}
-    />
+    <label className="named">
+      <span className="as-wide" data-text={text}>
+        <input
+          type="text" size={1} aria-label={label} value={text} maxLength={most} onChange={({ target }) => setText(target.value)} onBlur={end}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") end();
+            if (event.key === "Escape") setText(name);
+          }}
+        />
+      </span>
+      <Icon is="edit" />
+    </label>
   );
 }
 

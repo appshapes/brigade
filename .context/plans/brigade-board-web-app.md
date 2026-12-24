@@ -692,9 +692,13 @@ having confirmed the choices on 2026-12-24:
 
 - **The look is named values in one place**, `src/app.css`'s first block, held by a test; the README says what they are for.
 - **The app opens at Home** (`LANDS` in `src/main.tsx` is the one switch): what waits for the person, their own work, what
-  changed, the roadmap. It reads at most ten work items whole for that, the person's own changed ones first, and waits for none.
+  changed, the roadmap. It reads at most twenty work items whole at a time for that: ten of the person's own
+  fifty that changed last, and the ten that changed last of all. It waits for none.
 - **Filters are pills**, with one way in that also finds words in a title; the box for them is gone.
-- **Stars and the last look are in the browser alone**; whether the server keeps them is for work items 600 and 601.
+- **A comment waits at Home until its work item was opened or answered**, by a mark of each comment seen and by no clock or count. In a browser with no
+  mark, what waits is what the board itself says is unanswered: what others wrote after the person's own last word, on their open
+  work items. A session's comment neither waits nor answers.
+- **Stars, the last look and those marks are in the browser alone**; whether the server keeps them is for work items 600 and 601.
 - **Columns keep their width when a work item opens**, and a board that is wider than the window fades out at that edge.
 - **Open:** the owner's look, where a person lands, and a look on Windows, whose own type nobody has seen in it.
 

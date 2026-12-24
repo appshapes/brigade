@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, sentence } from "../core/ask.ts";
 import { star } from "../core/own.ts";
-import { written } from "../core/view.ts";
+import { asStar, written } from "../core/view.ts";
 import { calledNow, isPlain, PAGES, useStars, useWhose } from "./bar.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
@@ -14,7 +14,7 @@ import { Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { useQuery, useUi, useWhere, type Page } from "./ui.tsx";
+import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
 
 const isMineAlone = (search: Record<string, unknown>, you: string): boolean => {
   const { assignee, ...rest } = search;
@@ -77,11 +77,11 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
 function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
   const shown = useShown();
   const { team, page, item } = useWhere();
-  const search = useQuery();
+  const view = useView();
   const whose = useWhose();
   const stars = useStars();
   if (stars.length === 0) return null;
-  const here = `${page}${item ? `/${item}` : ""}${item ? "" : written(search)}`;
+  const here = item ? `${page}/${item}` : `${page}${asStar(view)}`;
   return (
     <>
       <h2 id="starred">Starred</h2>

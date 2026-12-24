@@ -76,6 +76,9 @@ change the look, change a value there. To add one, say in that block what it is 
 - **Space** goes in steps of 4, a control is 28 pixels high, and 38 on a phone.
 - **A control has no frame** where an icon or its place in a bar says what it is; the pointer shows its field. One button of a page is
   filled: its main act.
+- **What can be changed where it stands** says so where there are several in rows, as on the lists' page: a pencil beside the
+  name, always there, for a phone has no pointer. On a work item's own page the title and the description are text until they
+  are clicked, tapped or `e` is typed.
 - **Lines are hairlines**, and a shadow is only under what floats. What opens takes 120 ms, and what a key does takes none;
   for whoever asks for less movement nothing moves.
 - **Icons** are drawn here (`src/page/icons.tsx`): a grid of 16, a line of 1.5, round ends. Each stands beside its word, or its
@@ -85,8 +88,9 @@ change the look, change a value there. To add one, say in that block what it is 
   arrows. A digit takes a choice only where nobody would type one to find something (`digits`).
 - **Nothing of another product is in it**: no icon, picture, wording, colour or code.
 
-What is a person's own here, the stars and when they last looked at Home, is in their browser (`src/core/own.ts`), and the
-board has nothing of it. It stays there when they sign out, so a star is an address alone, with no title and nobody's name.
+What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: the stars, when they last
+looked at Home, and which comments they have seen, as a mark of each with no text and no name. It stays there when they sign
+out, so a star is an address alone: a work item's id, or a board's filters, which are the ids of people, the names of tags and the words that were typed.
 
 ## What the server places
 

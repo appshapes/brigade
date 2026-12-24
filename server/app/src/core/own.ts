@@ -1,15 +1,23 @@
-// What is a person's own in this browser: what they starred, and when they last looked. The board has nothing of it.
+// What is a person's own in this browser: what they starred, when they last looked, and which
+// comments of a work item they have seen. The board has nothing of it.
 // A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is called is never kept
 // here: it is the team's, and this stays when somebody signs out.
+
+import type { Comment, Item, ItemWhole } from "../shapes.ts";
 
 const listeners = new Set<() => void>();
 export const onOwn = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-// Another tab of this browser starred something.
+// Another tab of this browser starred something, or opened a work item.
 globalThis.addEventListener?.("storage", ({ key }) => {
   if (key === null || key.startsWith("brigade-stars ")) heard();
+  const whose = key?.startsWith("brigade-seen ") ? key.slice("brigade-seen ".length) : undefined;
+  if (whose === undefined) return;
+  // What was seen here stays seen, also when this browser keeps nothing more.
+  seenOfAll.set(whose, together(seenOfAll.get(whose), kept(whose)));
+  tell();
 });
 
 const read = new Map<string, string[]>();
@@ -17,6 +25,10 @@ const NONE: string[] = [];
 
 function heard(): void {
   read.clear();
+  tell();
+}
+
+function tell(): void {
   for (const listener of listeners) listener();
 }
 
@@ -57,6 +69,96 @@ export function star(whose: string, one: string): void {
   const left = had.filter((to) => to !== one);
   set(`brigade-stars ${whose}`, JSON.stringify(left.length < had.length ? left : [one, ...had]));
   heard();
+}
+
+/**
+ * What the person has seen of one work item: its comments, and the states of it in which they were all seen, so that nothing
+ * is read again for nothing. Which comments and not how many: one that was written offline comes in between the others, and one
+ * of the person's own may be refused after they saw it.
+ */
+export interface Seen {
+  comments: readonly string[];
+  states: readonly string[];
+}
+type SeenOfAll = Readonly<Record<string, Seen>>;
+const seenOfAll = new Map<string, SeenOfAll>();
+
+/**
+ * A short name for a comment, made of what never changes in it: who wrote it is worked out anew when the owner says who
+ * somebody is. Neither its text nor a person can be read from it.
+ */
+function markOf({ at, session, text }: Comment): string {
+  let mark = 0x811c9dc5;
+  for (const letter of `${at} ${session} ${text}`) mark = Math.imul(mark ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
+  return mark.toString(36);
+}
+
+const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
+/** Whether everything in a work item was seen as it now is. */
+export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
+
+/** Whether the person did it with their own hand, and no session of theirs. */
+export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, id: string): boolean => by_id === id && !session;
+
+/**
+ * The comment that waits for the person: the last one by somebody else that they have not seen, unless they have answered it
+ * since. Where this browser has no mark, that is what the board itself says: whatever stands after their own last word.
+ */
+export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string): Comment | undefined {
+  const fresh = comments.filter((comment) => !seen?.comments.includes(markOf(comment)));
+  const last = fresh.findLast(({ by_id }) => by_id !== you);
+  return last && fresh.slice(fresh.indexOf(last)).some((one) => isBy(one, you)) ? undefined : last;
+}
+
+const NOTHING: SeenOfAll = {};
+function kept(whose: string): SeenOfAll {
+  try {
+    const kept: unknown = JSON.parse(get(`brigade-seen ${whose}`) ?? "{}");
+    if (!kept || typeof kept !== "object") return NOTHING;
+    return Object.fromEntries(Object.entries(kept).filter(([, one]) => Array.isArray(one?.comments) && Array.isArray(one.states)));
+  } catch {
+    return NOTHING; // Not written by this app.
+  }
+}
+
+export function seenOf(whose: string): SeenOfAll {
+  const seen = seenOfAll.get(whose) ?? kept(whose);
+  seenOfAll.set(whose, seen);
+  return seen;
+}
+
+const joined = (one: Seen | undefined, other: Seen | undefined): Seen => ({
+  comments: [...new Set([...(one?.comments ?? []), ...(other?.comments ?? [])])],
+  states: [...new Set([...(one?.states ?? []), ...(other?.states ?? [])])],
+});
+
+function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
+  const all: Record<string, Seen> = { ...had };
+  for (const [id, one] of Object.entries(other)) all[id] = joined(all[id], one);
+  return all;
+}
+
+/**
+ * Everything in these was seen. Nothing that was seen is ever taken back, so a tab that is behind does no harm. One
+ * with an act laid over it that the server has not made is no state of the board's: `isAsRead` says which is one.
+ */
+export function see(whose: string, wholes: readonly ItemWhole[], isAsRead: (whole: ItemWhole) => boolean): void {
+  const had = seenOf(whose);
+  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.map(markOf), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [] }] as const);
+  const isIn = (one: Seen, other: Seen | undefined) => !!other && one.comments.every((mark) => other.comments.includes(mark)) && one.states.every((state) => other.states.includes(state));
+  const fresh = all.filter(([id, one]) => !isIn(one, had[id]));
+  if (fresh.length === 0) return;
+  // What another tab kept meanwhile is kept too.
+  const now: Record<string, Seen> = { ...together(had, kept(whose)) };
+  for (const [id, one] of fresh) {
+    const { comments, states } = joined(one, now[id]);
+    // Two tabs may have two states of it for a while, and neither is to write for ever over the other's.
+    now[id] = { comments, states: states.slice(0, 4) };
+  }
+  // It holds in this tab also when the browser keeps nothing.
+  seenOfAll.set(whose, now);
+  set(`brigade-seen ${whose}`, JSON.stringify(now));
+  tell();
 }
 
 export const lookedAt = (whose: string): string | undefined => get(`brigade-looked ${whose}`) ?? undefined;

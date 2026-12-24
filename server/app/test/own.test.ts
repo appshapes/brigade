@@ -1,0 +1,105 @@
+// Which comment waits for the person, and what this browser keeps of what they have seen.
+
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { isSeen, onOwn, see, seenOf, star, waitsIn } from "../src/core/own.ts";
+import type { Comment, Item, ItemWhole } from "../src/shapes.ts";
+
+const [you, sam] = ["00000000000000aa", "00000000000000bb"];
+const said = (by_id: string, text: string, minute: number, session?: string): Comment => ({ at: `2026-12-24T10:${minute}:00Z`, by_id, text, ...(session ? { session } : {}) });
+const whole = (comments: Comment[], updated_at = comments.at(-1)?.at ?? "2026-12-24T09:00:00Z"): ItemWhole => ({ id: "b0a2000000000001", comments, updated_at }) as ItemWhole;
+const as = (one: ItemWhole): Item => ({ ...one, comments: one.comments.length }) as unknown as Item;
+
+let kept: Map<string, string>;
+let isFull: boolean;
+let nth = 0;
+let whose = "";
+beforeEach(() => {
+  kept = new Map();
+  isFull = false;
+  whose = `team ${++nth}`;
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (isFull) throw new Error("QuotaExceededError");
+      kept.set(key, value);
+    },
+  } });
+});
+const isAsRead = () => true;
+const waits = (one: ItemWhole) => waitsIn(one.comments, seenOf(whose)[one.id], you)?.text;
+
+test("in a browser that has no mark, what waits is what nobody answered", () => {
+  assert.equal(waits(whole([])), undefined);
+  assert.equal(waits(whole([said(sam, "One", 10), said(sam, "Two", 11)])), "Two");
+  assert.equal(waits(whole([said(sam, "One", 10), said(you, "Answered", 11)])), undefined);
+  assert.equal(waits(whole([said(you, "Mine", 10), said(sam, "One", 11)])), "One");
+  assert.equal(waits(whole([said(sam, "One", 10), said(you, "Half done", 11, "worker")])), "One", "a session of theirs answers nothing");
+  assert.equal(waits(whole([said(you, "Half done", 11, "worker")])), undefined, "and asks nothing");
+});
+
+test("what was seen waits no longer, and one that comes in between the others does", () => {
+  const before = whole([said(sam, "One", 10), said(you, "Answered", 20)]);
+  see(whose, [before], isAsRead);
+  assert.equal(isSeen(as(before), seenOf(whose)[before.id]), true);
+  const late = whole([said(sam, "Written offline", 5), ...before.comments], before.updated_at);
+  assert.equal(isSeen(as(late), seenOf(whose)[late.id]), false);
+  assert.equal(waits(late), "Written offline");
+});
+
+test("a comment of the person's own that was refused hides nobody's", () => {
+  const [one, mine] = [said(sam, "One", 10), said(you, "Refused", 11)];
+  const before = whole([one]);
+  see(whose, [before], isAsRead);
+  see(whose, [whole([one, mine], before.updated_at)], () => false);
+  const late = whole([said(sam, "Written offline", 5), one], before.updated_at);
+  assert.equal(isSeen(as(late), seenOf(whose)[late.id]), false, "as many as were shown, at the same time");
+  assert.equal(waits(late), "Written offline");
+  const next = whole([one, said(sam, "Two", 12)]);
+  assert.equal(isSeen(as(next), seenOf(whose)[next.id]), false);
+  assert.equal(waits(next), "Two");
+});
+
+test("who wrote a comment can be said later, and it was seen all the same", () => {
+  const [asked, answered] = [said(sam, "One", 10), said(you, "Answered", 11)];
+  see(whose, [whole([{ at: asked.at, by: "sam", text: asked.text }, answered])], isAsRead);
+  assert.equal(waits(whole([asked, answered], "2026-12-24T11:00:00Z")), undefined);
+});
+
+test("a tab that is behind takes back nothing, and two of them come to rest", () => {
+  const old = whole([said(sam, "One", 10)]);
+  const now = whole([said(sam, "One", 10), said(sam, "Two", 11)]);
+  see(whose, [now], isAsRead);
+  see(whose, [old], isAsRead);
+  assert.equal(waits(now), undefined);
+  let told = 0;
+  const end = onOwn(() => told++);
+  for (const one of [now, old, now, old]) see(whose, [one], isAsRead);
+  end();
+  assert.equal(told, 0);
+});
+
+test("in a browser that keeps nothing more, it holds for as long as the page is open, and is not told for ever", () => {
+  const [one, other] = [whole([said(sam, "One", 10)]), { ...whole([said(sam, "Two", 11)]), id: "b0a2000000000002" }];
+  see(whose, [whole([said(sam, "Before", 5)])], isAsRead);
+  isFull = true;
+  let told = 0;
+  const end = onOwn(() => told++);
+  for (let round = 0; round < 3; round++) for (const each of [one, other]) see(whose, [each], isAsRead);
+  end();
+  assert.equal(told, 2);
+  star(whose, "board?tag=web");
+  assert.deepEqual([waits(one), waits(other)], [undefined, undefined]);
+});
+
+test("no text and no person is kept, and what this app did not write is passed over", () => {
+  const one = whole([said(sam, "Which address?", 10)]);
+  see(whose, [one], isAsRead);
+  const written = [...kept.values()].join();
+  for (const not of ["address", sam, you]) assert.ok(!written.includes(not), not);
+  for (const bad of ["{", "null", "7", '{"b0a2000000000001":5}', '{"b0a2000000000001":{"comments":1}}']) {
+    whose = `team ${++nth}`;
+    kept.set(`brigade-seen ${whose}`, bad);
+    assert.equal(waits(one), "Which address?");
+  }
+});

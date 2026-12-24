@@ -294,6 +294,9 @@ export class Store {
     return whole;
   }
 
+  /** Whether it is what the server answered, with nothing laid over it that is on its way. */
+  isAsRead = (whole: ItemWhole): boolean => this.wholes.get(whole.id)?.item === whole;
+
   private readAgain(ids: string[], at: number): void {
     for (const id of ids) {
       const had = this.wholes.get(id);

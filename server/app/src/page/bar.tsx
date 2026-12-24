@@ -2,9 +2,9 @@
 
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { onOwn, star, starsOf } from "../core/own.ts";
+import { onOwn, seenOf, star, starsOf } from "../core/own.ts";
 import {
-  columns, inOrder, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
+  columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { atOf, Dialog, type At } from "./dialog.tsx";
@@ -38,6 +38,11 @@ export function useStars(): string[] {
   return useSyncExternalStore(onOwn, () => starsOf(whose));
 }
 
+export function useSeen(): ReturnType<typeof seenOf> {
+  const whose = useWhose();
+  return useSyncExternalStore(onOwn, () => seenOf(whose));
+}
+
 /** What an address in the team is called: a work item by its title, the board by what it is filtered by. */
 export function calledNow(shown: Shown, to: string): { name: string; icon: IconName; list?: string; gone?: boolean } {
   const [path = "", query = ""] = to.split("?");
@@ -58,8 +63,8 @@ function Starred() {
   const stars = useStars();
   const item = id === undefined ? undefined : shown.byId.get(id);
   // The pages stand in the side bar in any case, and one that the server has not named yet has no address that stays.
-  if (item ? item.id.startsWith("new-") : !(page === "board" && isFiltered(view))) return null;
-  const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : `board${written({ ...view })}`;
+  if (item ? item.id.startsWith("new-") : !(page === "board" && isFiltered(viewOf(parsed(asStar(view)))))) return null;
+  const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : `board${asStar(view)}`;
   const name = item ? item.title : saying(shown, view);
   const on = stars.includes(to);
   return (
@@ -216,7 +221,7 @@ function TitleHas({ view }: { view: View }) {
   return (
     <span className="pill">
       <span className="kind"><Icon is="search" />Title has</span>
-      <span className="grows" data-text={words || "words"}>
+      <span className="grows as-wide" data-text={words || "words"}>
         <input
           type="text" size={1} aria-label="Words in the title, or a number" placeholder="words" value={words} onChange={({ target }) => type(target.value)}
           autoFocus={view.words === ""}

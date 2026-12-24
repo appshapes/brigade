@@ -25,8 +25,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: comments on your work items since you last looked, your own work, what changed last, and how
-  far each roadmap item is.
+- **Home**, where the app starts: the comments on your work items that wait for you, your own work, what changed last, and how
+  far each roadmap item is. A comment waits until you open its work item or answer it. In a browser that is new to you, that
+  is every comment since your own last one.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order

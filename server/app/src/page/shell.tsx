@@ -2,16 +2,17 @@
 
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { see } from "../core/own.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
-import { PAGES, TopBar } from "./bar.tsx";
+import { PAGES, TopBar, useWhose } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
 import { conflictKey } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { SideBar } from "./side.tsx";
 import { read, useTelling } from "./stores.ts";
-import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam } from "./team.tsx";
+import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -48,6 +49,7 @@ function Frame({ over }: { over: Open | undefined }) {
         <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
       </main>
       <Told />
+      <Seeing />
       <Over commands={commands} />
       <Conflicts />
     </div>
@@ -98,6 +100,27 @@ function useNewBuild(over: boolean): void {
     sessionStorage.setItem(RELOADED, BUILD);
     location.reload();
   }, [newer, over, holds]);
+}
+
+/** Marks what the person has seen: the comments of the work item that is open, while the page is in sight. */
+function Seeing() {
+  const { byId } = useShown();
+  const { item } = useWhere();
+  return item && byId.has(item) && !item.startsWith("new-") ? <Opened key={item} id={item} /> : null;
+}
+
+function Opened({ id }: { id: string }) {
+  const whose = useWhose();
+  const { store } = useTeam();
+  const whole = useWhole(id);
+  useEffect(() => {
+    if (!whole) return;
+    const now = () => document.visibilityState === "visible" && see(whose, [whole], store.isAsRead);
+    now();
+    document.addEventListener("visibilitychange", now);
+    return () => document.removeEventListener("visibilitychange", now);
+  }, [store, whose, whole]);
+  return null;
 }
 
 /** What was done, with its undo, and what was refused, which stays until somebody has read it. */
