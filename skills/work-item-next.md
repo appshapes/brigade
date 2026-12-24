@@ -42,7 +42,8 @@ One `brigade` command per call. The board is the team's **Brigade Board**; its c
   one whose key or name says the work is under way. The list for finished work is `done`, or the last of a
   team's own unless another's key or name says so. A list the listing does not show (`hibernating` on a board
   with the lists it started with) holds work set aside.
-- `brigade work-item list`, with `--tag '<tag>'` when one was given: the open work items of the shown lists, each
+- `brigade work-item list`, with `--tag '<tag>'` when one was given: the open work items of the shown lists, each list
+  in the team's order, each
   one's number, list, assignee and tags. A title in the table may be cut short. Its last line counts the
   roadmap items it left out: a roadmap item is a goal, never work to pick up.
 - `brigade roadmap`: the team's roadmap, when it keeps one: the roadmap items in the order the team gave them,
@@ -91,8 +92,10 @@ Otherwise, highest first:
    under a roadmap item, by that roadmap item's place on the roadmap, then those under none, in the board's
    order of lists.
 
-Within one rule and one place, by number, lowest first: the roadmap orders the roadmap items, and nothing
-orders the work items under one or inside a list.
+Within one rule and one roadmap item, in the board's order of lists, and inside a list in the order
+`brigade work-item list` prints it. That order is the team's: somebody may have placed a work item before
+another by hand, and one that nobody placed stands by its number. `brigade roadmap` prints the work items under a
+roadmap item by number, which is no order to go by.
 
 ## 5. Report
 
@@ -106,7 +109,7 @@ For each candidate, in order:
 - `<title>` is the work item's own whole title, from `show`.
 - `<why>` is two to four sentences, under 80 words: what the work item asks for, in a clause; why it is next,
   naming its list, its assignee, the roadmap item it is under with that one's place, when it is under one, and
-  the rule of step 4 that placed it, or the project's instruction that did;
+  the rule of step 4 that chose it, or the project's instruction that did;
   for one in the list for work in progress, what its last comment says is left; and, with a count above 1, what
   it waits on among those listed before it. No code block.
 

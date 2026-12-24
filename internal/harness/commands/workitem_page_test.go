@@ -723,6 +723,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "", "move", "3", "parked")
 	f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "1")
 	f.workItem(t, WorkItemOptions{}, "", "close", "8")
+	// Inside a group they are by list, and in each list's own order.
+	f.workItem(t, WorkItemOptions{}, "", "place", "5", "before", "4")
 
 	data := boardPageFrom(readBoard(t, folder), "ops", fixtureNow)
 	want := []boardPageRoadmap{
@@ -753,8 +755,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 		f    pageFilters
 		want pageRoadmapView
 	}{
-		{"no filter", pageFilters{}, pageRoadmapView{[]pageGroup{group(7), group(6, 1, 2), group(0, 4, 5)}, 1}},
-		{"the hidden lists", pageFilters{Hidden: true}, pageRoadmapView{[]pageGroup{group(7, 3), group(6, 1, 2), group(0, 4, 5)}, 0}},
+		{"no filter", pageFilters{}, pageRoadmapView{[]pageGroup{group(7), group(6, 1, 2), group(0, 5, 4)}, 1}},
+		{"the hidden lists", pageFilters{Hidden: true}, pageRoadmapView{[]pageGroup{group(7, 3), group(6, 1, 2), group(0, 5, 4)}, 0}},
 		{"a list named", pageFilters{List: "done"}, pageRoadmapView{[]pageGroup{group(7), group(6, 2), group(0)}, 0}},
 		{"an assignee", pageFilters{Assignee: "=" + foldKey("alice@example.com")}, pageRoadmapView{[]pageGroup{group(7), group(6, 1), group(0)}, 0}},
 		// A closed roadmap item is a group with the closed work items, and

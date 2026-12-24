@@ -97,6 +97,8 @@ type Act struct {
 	Comment string           `json:"comment,omitzero"`
 	List    string           `json:"list,omitzero"`
 	Hidden  bool             `json:"hidden,omitzero"`
+	// Spot is where a place act puts Item in List, a list's key.
+	Spot workitem.Spot `json:"spot,omitzero"`
 	// Names are the lists' names, or the ids of an order.
 	Names []string `json:"names,omitzero"`
 	// Name is a list's new name, and Text a text to clean, of at most Most
@@ -145,6 +147,9 @@ type Item struct {
 
 	Finished bool   `json:"finished"`
 	Under    string `json:"under,omitzero"`
+	// Standing is what orders the item within its list, on a board where
+	// any item was placed by hand.
+	Standing string `json:"standing,omitzero"`
 }
 
 // each hands put every file f stands for.
@@ -237,8 +242,12 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		}
 		out.People = append(out.People, person)
 	}
+	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })
 	for _, it := range b.Items {
 		item := Item{Item: *it, Finished: b.Finished(it)}
+		if placed {
+			item.Standing = it.Standing()
+		}
 		if above := b.RoadmapOf(it); above != nil {
 			item.Under = above.ID
 		}
@@ -279,6 +288,9 @@ const (
 	refusedFull        = "full"
 	refusedNumberTaken = "number_taken"
 	refusedTooLarge    = "too_large"
+	refusedNoRoom      = "no_room"
+	refusedGone        = "neighbours_gone"
+	refusedNotItsPlace = "not_its_place"
 	refusedClash       = "clash: "
 )
 
@@ -300,6 +312,12 @@ func (a *Act) answer(b *workitem.Board, folder string) error {
 		refused = refusedFull
 	case errors.Is(err, workitem.ErrNumberTaken):
 		refused = refusedNumberTaken
+	case errors.Is(err, workitem.ErrNoRoom):
+		refused = refusedNoRoom
+	case errors.Is(err, workitem.ErrNeighboursGone):
+		refused = refusedGone
+	case errors.Is(err, workitem.ErrNotItsPlace):
+		refused = refusedNotItsPlace
 	case err != nil && strings.Contains(err.Error(), "larger than a change can be"):
 		refused = refusedTooLarge
 	case err != nil:
@@ -333,6 +351,12 @@ func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error
 			return "", errors.New("the board has no work item " + a.Item)
 		}
 		err = s.Change(it, a.Set, a.Fill.in(a.Comment), who)
+	case "place":
+		it := b.ByID(a.Item)
+		if it == nil {
+			return "", errors.New("the board has no work item " + a.Item)
+		}
+		_, err = s.Place(b, it, a.List, a.Spot, who)
 	case "set-lists":
 		lists, clash, ok := b.Named(a.Names)
 		if !ok {

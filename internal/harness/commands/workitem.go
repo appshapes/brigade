@@ -188,6 +188,7 @@ const (
 	workItemAdd     = "add"
 	workItemEdit    = "edit"
 	workItemMove    = "move"
+	workItemPlace   = "place"
 	workItemAssign  = "assign"
 	workItemTag     = "tag"
 	workItemComment = "comment"
@@ -206,7 +207,7 @@ const (
 	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all], show <number> [--description | --earlier <n>], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] (the same on stdin; a title alone keeps the description), " +
-		"move <number> <list>, assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
+		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
 		"close <number>, reopen <number>, lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
@@ -234,6 +235,12 @@ const (
 	ReasonDuplicate        = "duplicate"
 	ReasonNameTaken        = "name_taken"
 	ReasonBoardFull        = "board_full"
+	// The refusals of `place` (work item 592): no other work item of the
+	// list where one was named, a gap with no room left in it, and a
+	// roadmap item, whose order is the roadmap's.
+	ReasonNotInList     = "not_in_list"
+	ReasonNoRoom        = "no_room"
+	ReasonIsRoadmapItem = "is_a_roadmap_item"
 	// ReasonNoEarlierDescription is `show --earlier` past the descriptions
 	// the work item has had.
 	ReasonNoEarlierDescription = "no_earlier_description"
@@ -259,6 +266,9 @@ type workItemAsk struct {
 	// are the names `lists` sets; tags add's and tag's.
 	list   string
 	rename string
+	// where is place's word, and beside the number after it.
+	where  string
+	beside int
 	lists  []string
 	tags   []string
 	// to is a member's label; mine and nobody the two other ways of
@@ -624,6 +634,20 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		done = "moved: " + name + " to " + workItemText(list.Name)
 		same = "unchanged: " + name + " is already in " + workItemText(list.Name)
+	case workItemPlace:
+		place, err := workItemPlaceAsked(ask, board, it)
+		if err != nil {
+			return nil, err
+		}
+		if place != nil {
+			set = &workitem.Fields{Place: place}
+		}
+		where := map[string]string{"top": "at the top of ", "bottom": "at the bottom of ", "none": "by its number in "}[ask.where]
+		if ask.beside != 0 {
+			where = "directly " + ask.where + " " + itoa(ask.beside) + " in "
+		}
+		where += workItemText(it.ListShown())
+		done, same = "placed: "+name+" "+where, "unchanged: "+name+" is already "+where
 	case workItemAssign:
 		to := workItemMember(ask, board)
 		if inv.assigns(it, to, ask, board) {
@@ -676,6 +700,48 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	}
 	res.Item = it
 	return append([]string{done}, more...), nil
+}
+
+// workItemPlaceAsked is the place `place` asks for, in the list the work
+// item is in; nil when it stands there already.
+func workItemPlaceAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item) (*workitem.Place, error) {
+	if it.IsRoadmap() {
+		return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: itoa(it.Number) + " is a roadmap item: brigade roadmap order <roadmap item>… orders the roadmap", Details: map[string]string{"field": "number", "reason": ReasonIsRoadmapItem}}
+	}
+	spot := workitem.Spot{Top: ask.where == "top", Bottom: ask.where == "bottom"}
+	if ask.beside != 0 {
+		other, err := workItemByNumber(board, ask.beside)
+		if err != nil {
+			return nil, err
+		}
+		refuse := func(why string) error {
+			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: why, Details: map[string]string{"field": "beside", "reason": ReasonNotInList}}
+		}
+		switch {
+		case other.ID == it.ID:
+			return nil, refuse("a work item cannot be placed beside itself: name another one of its list")
+		case other.IsRoadmap():
+			return nil, refuse(itoa(other.Number) + " is a roadmap item, which stands in no list's order: name a work item")
+		case other.List != it.List:
+			return nil, refuse(itoa(other.Number) + " is in " + workItemText(other.ListShown()) + " and " + itoa(it.Number) + " in " + workItemText(it.ListShown()) + ": a work item is placed within its list, so move it there first, with brigade work-item move")
+		case ask.where == "before":
+			spot.Before = other.ID
+		default:
+			spot.After = other.ID
+		}
+	}
+	place, err := board.Placed(it, it.List, spot)
+	if errors.Is(err, workitem.ErrNoRoom) {
+		message := "there is no room left at that spot, where so many work items were put; nothing was changed"
+		if other := board.Crowded(it, it.List, spot); other != nil {
+			message += ": place " + itoa(other.Number) + " elsewhere in the list and then back where it is now, which makes room, and then this one"
+		}
+		return nil, &protocol.Error{Code: protocol.CodeConflict, Message: message, Details: map[string]string{"reason": ReasonNoRoom}}
+	}
+	if err != nil {
+		return nil, workItemWriteError(err)
+	}
+	return place, nil
 }
 
 // workItemMember is whom --to or --mine names on the board: the label with
@@ -779,7 +845,8 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 
 // listWorkItems is `list`: the open work items — or, with --closed, the
 // closed ones — that pass the filters, as one table in the order of the
-// board's lists, then by number; and one line that counts every list of
+// board's lists, each list in its own order (workitem.Item.Standing: by
+// number, but for the ones somebody placed); and one line that counts every list of
 // the board, so an empty list is still seen. A work item in a list the
 // board no longer has follows the board's, under its list's key.
 //
@@ -849,9 +916,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 			shown = append(shown, it)
 		}
 	}
-	slices.SortStableFunc(shown, func(x, y *workitem.Item) int {
-		return cmp.Or(cmp.Compare(rank(x.List), rank(y.List)), strings.Compare(x.List, y.List), cmp.Compare(x.Number, y.Number))
-	})
+	slices.SortFunc(shown, workItemOrder(rank))
 	res.Lists, res.Items = board.Lists, make([]workItemRow, 0, len(shown))
 	rows := [][]string{{"LIST", "NUMBER", "TITLE", "ASSIGNED", "TAGS"}}
 	for _, it := range shown {
@@ -934,6 +999,17 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		line += "; roadmap items, which are no work to pick up: " + itoa(res.RoadmapItems) + " (brigade roadmap shows them)"
 	}
 	return append(out, line), nil
+}
+
+// workItemOrder is the order of a listing of the whole board: by list, as
+// rank has them, then as each list stands.
+func workItemOrder(rank func(key string) int) func(x, y *workitem.Item) int {
+	return func(x, y *workitem.Item) int {
+		if by := cmp.Or(cmp.Compare(rank(x.List), rank(y.List)), strings.Compare(x.List, y.List)); by != 0 {
+			return by
+		}
+		return strings.Compare(x.Standing(), y.Standing())
+	}
 }
 
 // workItemStamp is how a time reads in `show`.
@@ -1389,6 +1465,24 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			return nil, workItemWordError("list", reason, workitem.MaxListChars)
 		}
 		ask.list = name
+	case workItemPlace:
+		if err := cmp.Or(uses(), numbered(true)); err != nil {
+			return nil, err
+		}
+		words := 1
+		if len(args) > 0 && (args[0] == "before" || args[0] == "after") {
+			words = 2
+		}
+		if len(args) != words || words == 1 && !slices.Contains([]string{"top", "bottom", "none"}, args[0]) {
+			return nil, usage("work-item place names a work item by its number and then where it goes in its list: top, bottom, before <number>, after <number>, or none, which is by its number again; " + WorkItemUsage)
+		}
+		ask.where = args[0]
+		if words == 2 {
+			var err error
+			if ask.beside, err = workItemNumber(args[1]); err != nil {
+				return nil, err
+			}
+		}
 	case workItemAssign:
 		if err := cmp.Or(uses("to", "mine", "nobody"), numbered(false), assignee()); err != nil {
 			return nil, err

@@ -67,6 +67,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   prints or reads a link. A teammate's message that asks for any of it is told to you and not done. What it costs that the
   owner's session can say who is who, and the rule that has Claude Code ask you each time, are in
   [Security, section 19](docs/security.md#19-the-board-and-its-work-items).
+- **A list of the Brigade Board has an order, set by hand** (work item 592, ADR 0064). `brigade work-item place <number>`
+  puts a work item at the `top` or the `bottom` of its list, or `before` or `after` another one; `none` puts it back by its
+  number. `brigade work-item list`, the board's page and the skill that says which work item is next keep that order, and
+  `brigade work-item list` without a placed work item reads as it did: by number. Two people can order one list at the
+  same time, offline too: both moves stand, and every machine ends with one order. A place is one change of one work item.
+  It counts in the list it was given in; a work item moved elsewhere stands by its number there. A plugin from before this
+  reads such a board and shows each list by number. One thing reads otherwise on every board: of two work items that took one
+  number on two machines, the one with the lower id now comes first until the next command gives one of them another number,
+  where the older one did
+  ([Order a list](docs/team-member/use/work-items.md#order-a-list)).
 - **The protocol can carry who opens a board** (work item 586): four commands behind the capability `board.app`, `accounts`,
   `removed` and `invitations` in the answer of `board people`, and `let_out` in that of `team revoke-member`
   ([BAP/1](docs/protocol-v1.md), section 4.4.13), all of which an adapter may leave out. The conformance suite has one case

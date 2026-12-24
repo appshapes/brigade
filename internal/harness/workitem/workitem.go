@@ -197,6 +197,10 @@ type Fields struct {
 	Closed     *bool     `json:"closed,omitzero"`
 	Kind       *string   `json:"kind,omitzero"`
 	Roadmap    *string   `json:"roadmap,omitzero"`
+	// Place is where in its list the work item was put by hand (place.go).
+	// A reader from before work item 592 does not know it and shows the
+	// list by number.
+	Place *Place `json:"place,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -234,6 +238,10 @@ type Item struct {
 	// last change wrote it: Board.RoadmapOf says whether the board has it.
 	Kind    string `json:"kind,omitzero"`
 	Roadmap string `json:"roadmap,omitzero"`
+	// Place is where the work item was last put by hand, which counts in
+	// the list it names alone (Standing); zero for one that never was, or
+	// that stands by its number again.
+	Place Place `json:"place,omitzero"`
 	// CreatedAt and CreatedBy are the first change's time and writer, by
 	// name as Assignee is; UpdatedAt the latest change's time.
 	CreatedAt   time.Time `json:"created_at"`
@@ -599,6 +607,9 @@ func (c *Change) sanitize() {
 	if s.Roadmap != nil && *s.Roadmap != "" && !ValidID(*s.Roadmap) {
 		s.Roadmap = nil
 	}
+	if p := s.Place; p != nil && (!ValidListKey(p.List) || p.At != "" && !validPoint(p.At)) {
+		s.Place = nil
+	}
 }
 
 // Line folds s onto one sanitised line: protocol.Sanitize (repair, NFC,
@@ -771,9 +782,24 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 		what = append(what, "description changed")
 		it.Description = *s.Description
 	}
-	if s.List != nil && *s.List != it.List {
+	moved := s.List != nil && *s.List != it.List
+	if moved {
 		what = append(what, "moved to "+shown(*s.List))
 		it.List = *s.List
+	}
+	if s.Place != nil {
+		place := *s.Place
+		if place.At == "" {
+			place = Place{}
+		}
+		if place != it.Place && !moved {
+			if place.At == "" {
+				what = append(what, "put back by its number in "+shown(s.Place.List))
+			} else {
+				what = append(what, "placed in "+shown(place.List))
+			}
+		}
+		it.Place = place
 	}
 	if to != nil {
 		// Two ids tell two people of one name apart; a label alone is told

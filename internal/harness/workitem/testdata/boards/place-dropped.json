@@ -1,0 +1,244 @@
+{
+  "rule": "A place whose point is not 10 to 256 characters of 0-9 and a-z, or whose list is no key, is dropped and the rest of its change stands; one of another JSON type makes the file no change.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1782295200001-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Work item 1\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1782295200002-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"5000000005\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1782295200003-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T2\",\"place\":{\"list\":\"todo\",\"at\":\"500000000\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1782295200004-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":4,\"at\":\"2026-12-24T10:04:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T3\",\"place\":{\"list\":\"todo\",\"at\":\"5000000A00\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1782295200005-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":5,\"at\":\"2026-12-24T10:05:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T4\",\"place\":{\"list\":\"todo\",\"at\":\"5000000 00\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000006-1782295200006-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":6,\"at\":\"2026-12-24T10:06:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T5\",\"place\":{\"list\":\"todo\",\"at\":\"500000000é\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000007-1782295200007-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":7,\"at\":\"2026-12-24T10:07:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T6\",\"place\":{\"list\":\"todo\",\"at\":\"-000000000\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000008-1782295200008-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":8,\"at\":\"2026-12-24T10:08:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"T7\",\"place\":{\"list\":\"todo\",\"at\":\"50000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000009-1782295200009-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":9,\"at\":\"2026-12-24T10:09:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"Bad Key\",\"at\":\"4zzzzzzzzz\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1782295200001-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Work item 2\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1782295200002-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1782295200001-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Work item 3\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1782295200002-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\",\"at\":\"4zzzzzzzzz\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1782295200003-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":null}}"
+    },
+    {
+      "path": "items/0000000000000003/000000004-1782295200004-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":4,\"at\":\"2026-12-24T10:04:00Z\",\"by\":\"dana@example.com\",\"set\":{\"place\":{\"list\":\"todo\"}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1782295200001-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"Work item 4\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1782295200002-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"Not read\",\"place\":\"4zzzzzzzzz\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000003-1782295200003-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"title\":\"Not read\",\"place\":{\"list\":\"todo\",\"at\":5}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "T7",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "place": {
+          "list": "todo",
+          "at": "5000000005"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:09:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "placed in Todo"
+          },
+          {
+            "at": "2026-12-24T10:03:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          },
+          {
+            "at": "2026-12-24T10:04:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          },
+          {
+            "at": "2026-12-24T10:05:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          },
+          {
+            "at": "2026-12-24T10:06:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          },
+          {
+            "at": "2026-12-24T10:07:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          },
+          {
+            "at": "2026-12-24T10:08:00Z",
+            "by": "dana@example.com",
+            "what": "retitled"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000050000000000000001"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Work item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "place": {
+          "list": "todo",
+          "at": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:02:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "placed in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz0000000000000002"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Work item 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:04:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "placed in Todo"
+          },
+          {
+            "at": "2026-12-24T10:04:00Z",
+            "by": "dana@example.com",
+            "what": "put back by its number in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000030000000000000003"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "Work item 4",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false,
+        "standing": "50000000040000000000000004"
+      }
+    ],
+    "skipped": 2,
+    "next_number": 5,
+    "finished_list": "done"
+  }
+}

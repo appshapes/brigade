@@ -1,0 +1,192 @@
+//! The order of the work items within a list, set by hand (ADR 0064): `internal/harness/workitem/place.go` says
+//! what a point is and why the id follows it.
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
+use crate::item::Item;
+
+/// The least characters a point has, and what the point of a number has.
+const HEAD: usize = 10;
+/// What a point has at the bottom, where nearly a million steps fit under the next number.
+const STEP: usize = 14;
+/// The most: over a thousand moves into one and the same gap.
+pub const MAX_POINT: usize = 256;
+const BASE: i64 = 36;
+
+/// Where a work item was put by hand: the list, by its key, and the point in it. An empty point is no place: where
+/// its number puts it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    pub list: String,
+    pub at: String,
+}
+
+/// Where to put a work item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spot<'a> {
+    /// By its number.
+    None,
+    Top,
+    Bottom,
+    /// Directly after the first work item or, when that is not in the list, directly before the second, each by
+    /// its id.
+    Beside(&'a str, &'a str),
+    /// Where it stood when [`Item::standing`] was this.
+    Back(&'a str),
+}
+
+/// Why a work item cannot be put somewhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Misplaced {
+    /// So many work items were put into the gap that no point is left in it.
+    NoRoom,
+    /// The work items to put it beside are not in the list.
+    NeighboursGone,
+    /// It cannot have stood there.
+    NotItsPlace,
+}
+
+pub(crate) fn valid_point(at: &str) -> bool {
+    (HEAD..=MAX_POINT).contains(&at.len()) && at.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'z'))
+}
+
+/// Where a number puts a work item.
+fn point_of(number: i64) -> String {
+    format!("5{number:09}")
+}
+
+/// The digit of a text at an index: 0 past its end.
+fn digit(text: &str, index: usize) -> i64 {
+    match text.as_bytes().get(index) {
+        Some(b @ b'0'..=b'9') => i64::from(b - b'0'),
+        Some(b @ b'a'..=b'z') => i64::from(b - b'a') + 10,
+        _ => 0,
+    }
+}
+
+/// The first `length` digits of a text and `add` more, which may be less than nothing: `None` when that is no
+/// number of so many digits.
+fn moved(text: &str, length: usize, mut add: i64) -> Option<String> {
+    let mut out = vec![b'0'; length];
+    for index in (0..length).rev() {
+        add += digit(text, index);
+        out[index] = b"0123456789abcdefghijklmnopqrstuvwxyz"[usize::try_from(add.rem_euclid(BASE)).ok()?];
+        add = add.div_euclid(BASE);
+    }
+    String::from_utf8(out).ok().filter(|_| add == 0)
+}
+
+/// The point halfway between two standings, at the shortest length that has one. An empty `hi` is above everything.
+fn between(lo: &str, hi: &str) -> Option<String> {
+    // How far the one is from the other at the length so far: 0 or 1 where there is no room.
+    let mut apart = i64::from(hi.is_empty());
+    (1..=MAX_POINT).find_map(|length| {
+        apart = apart * BASE + digit(hi, length - 1) - digit(lo, length - 1);
+        (length >= HEAD && apart >= 2).then(|| moved(lo, length, apart / 2))?
+    })
+}
+
+impl Item {
+    /// The text a list is ordered by, compared byte by byte: no two work items have the same one.
+    #[must_use]
+    pub fn standing(&self) -> String {
+        self.standing_in(&self.list)
+    }
+
+    fn standing_in(&self, list: &str) -> String {
+        let point = self
+            .place
+            .as_ref()
+            .filter(|place| place.list == list)
+            .map_or_else(|| point_of(self.number), |place| place.at.clone());
+        point + &self.id
+    }
+}
+
+impl Board {
+    /// The place that puts a work item at a spot of the list with that key, or `None` when it stands there, or
+    /// would, without another one. The closed work items of the list are neighbours too, and the roadmap items are
+    /// not.
+    ///
+    /// # Errors
+    /// Why it cannot be put there.
+    pub fn placed(&self, item: &Item, list: &str, spot: Spot<'_>) -> Result<Option<Place>, Misplaced> {
+        let now = item.standing_in(list);
+        let own = point_of(item.number);
+        let place = |at: String| {
+            Some(Place {
+                list: list.to_owned(),
+                at,
+            })
+        };
+        let (lo, mut hi) = match spot {
+            Spot::None => {
+                let there = now.strip_suffix(&item.id) == Some(&own);
+                return Ok(if there { None } else { place(String::new()) });
+            }
+            Spot::Back(standing) => {
+                let at = standing
+                    .strip_suffix(item.id.as_str())
+                    .filter(|at| valid_point(at))
+                    .ok_or(Misplaced::NotItsPlace)?;
+                if standing == now {
+                    return Ok(None);
+                }
+                return Ok(place(if at == own { String::new() } else { at.to_owned() }));
+            }
+            Spot::Top => (String::new(), self.nearest(item, list, "").1),
+            Spot::Bottom => (self.nearest(item, list, "~").0, String::new()),
+            Spot::Beside(after, before) => {
+                let there = |id: &str| {
+                    self.item(id)
+                        .filter(|other| other.id != item.id && other.list == list && !other.is_roadmap())
+                        .map(Item::standing)
+                };
+                if let Some(lo) = there(after) {
+                    let hi = self.nearest(item, list, &lo).1;
+                    (lo, hi)
+                } else {
+                    let hi = there(before).ok_or(Misplaced::NeighboursGone)?;
+                    (self.nearest(item, list, &hi).0, hi)
+                }
+            }
+        };
+        if now > lo && (hi.is_empty() || now < hi) {
+            return Ok(None);
+        }
+        // An end goes on by one step, so that no number of moves there uses the room up. The bottom is under the
+        // number the next work item gets, so that a new one comes after it: its steps are the smaller ones.
+        let end = point_of(self.next_number());
+        let mut at = None;
+        if lo.is_empty() {
+            at = moved(&hi, HEAD, -1);
+        } else if hi.is_empty() && lo < end {
+            at = moved(&lo, STEP, 1).filter(|at| *at < end);
+            hi = end;
+        } else if hi.is_empty() {
+            at = moved(&lo, HEAD, 1);
+        }
+        at.or_else(|| between(&lo, &hi))
+            .map(place)
+            .ok_or(Misplaced::NoRoom)
+    }
+
+    /// The standings right under and right above a text among a list's other work items: empty for none.
+    fn nearest(&self, item: &Item, list: &str, text: &str) -> (String, String) {
+        let (mut under, mut above) = (String::new(), String::new());
+        for other in self.items() {
+            if other.id == item.id || other.list != list || other.is_roadmap() {
+                continue;
+            }
+            let standing = other.standing();
+            if standing.as_str() < text && standing > under {
+                under = standing;
+            } else if standing.as_str() > text && (above.is_empty() || standing < above) {
+                above = standing;
+            }
+        }
+        (under, above)
+    }
+}

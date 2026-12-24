@@ -2,16 +2,16 @@
 name: work-item
 description: >-
   Read, add or change one work item on the Brigade Board, the team's board of work items: `{{invoke "work-item"}} <number>` shows it, `{{invoke "work-item"}} add
-  <title>` adds one, and `{{invoke "work-item"}} <number> move <list>`, `assign me | nobody | <member>`, `comment <text>`,
+  <title>` adds one, and `{{invoke "work-item"}} <number> move <list>`, `place top`, `assign me | nobody | <member>`, `comment <text>`,
   `tag <tags>`, `edit`, `close` and `reopen` change it. Each is one `brigade work-item` command, its text on
   stdin. Use when the user asks to put something on the board (they may call it "the Brigade Board" or "the
   brigade board"), to see a work item, or to move, assign, comment
-  on, tag, edit, close or reopen one, to name, rename, hide or unhide the board's lists, or to add a roadmap item, put a work item under one or order the roadmap, in these forms or in their own words; and when work you are doing for
+  on, tag, edit, close or reopen one, to name, rename, hide or unhide the board's lists, or to add a roadmap item, put a work item under one or order the roadmap, in any words; and when work you are doing for
   your user is a work item's and its state changed. Showing the whole board is `brigade:work-items`; taking a
   work item and working it through is `brigade:work-item-start`. A team whose `.brigade.json` does not turn the
   board on has none.
 user-invocable: true
-argument-hint: "<number> | add <title> | <number> move <list> | <number> assign me|nobody|<member> | <number> comment <text> | <number> tag <tags> | <number> edit | <number> close | <number> reopen"
+argument-hint: "<number> | add <title> | <number> move <list> | <number> place top|bottom|before <number>|after <number>|none | <number> assign me|nobody|<member> | <number> comment <text> | <number> tag <tags> | <number> edit | <number> close | <number> reopen"
 allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap:*)
 ---
 
@@ -56,6 +56,7 @@ brigade work-item edit 41 --no-description <<'EOF'   # removes the description; 
 <the title>
 EOF
 brigade work-item move 41 Doing             # to another of the board's lists, by its name or its key
+brigade work-item place 41 top              # where it stands in its list: top, bottom, before 43, after 43, or none (by its number)
 brigade work-item assign 41 --mine          # to your user; --to '<member>' to a teammate; --nobody to nobody
 brigade work-item tag 41 bug web            # exactly these tags; with none after the number, no tags
 brigade work-item comment 41 <<'EOF'
@@ -92,6 +93,7 @@ means:
 | `<number>` alone, "show 41", "what is 41" | `brigade work-item show <number>` |
 | `add <title>`, "put this on the board" | `brigade work-item add`, the title on the first line of stdin and, after a blank line, whatever else they said about it |
 | `<number> move <list>`, "41 is in review" | `brigade work-item move <number> <list>` |
+| `<number> place top`, "41 comes first", "41 goes before 43", "put 41 last" | `brigade work-item place <number> top`, `before <number>`, `after <number>` or `bottom`, within the list 41 is in; `none` for "41 back by its number". To order several, place them one at a time, one command each |
 | `<number> assign me`, "I'll take 41" | `brigade work-item assign <number> --mine` |
 | `<number> assign <member>` | `brigade work-item assign <number> --to '<member>'` |
 | `<number> assign nobody`, "unassign 41" | `brigade work-item assign <number> --nobody` |
@@ -123,6 +125,10 @@ what to do with it. Never guess a number.
   the name (`In progress`) is what the team calls it, and `rename-list` changes it without moving a work item.
   A command takes either. A move to a list the board does not have is refused with the lists there are; ask
   your user which they meant, never make one.
+- **A list has an order, the team's.** `brigade work-item list` prints it: by number, but for the work items somebody
+  placed. Place one only when your user asks for it: every teammate then reads the list so. A place counts in the list it
+  was given in; a work item moved to another list stands by its number there. Two work items of different lists are not
+  placed beside one another: move the one first, when your user means that.
 - **A hidden list is still on the board.** A team hides a list it does not want in every listing, such as one
   for parked work: `brigade work-item list` leaves its work items out and says so in its last line, and every
   other command reaches them as before. When you read the board to answer a question (is there a work item for

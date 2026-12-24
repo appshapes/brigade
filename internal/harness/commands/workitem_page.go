@@ -330,7 +330,7 @@ type boardPageData struct {
 	// longer has but a work item still names, by its key (Gone).
 	Lists []boardPageList `json:"lists"`
 	// Items is every work item, open and closed, in the order of Lists,
-	// then by number.
+	// then in the list's own.
 	Items []boardPageItem `json:"items"`
 	// Assignees and Tags are the filters' choices: each one once, by its
 	// fold key, sorted by it.
@@ -447,9 +447,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		data.Lists = append(data.Lists, boardPageList{Key: key, Name: workItemText(key), Gone: true})
 	}
 	items := slices.Clone(board.Items)
-	slices.SortStableFunc(items, func(x, y *workitem.Item) int {
-		return cmp.Or(cmp.Compare(rank(x.List), rank(y.List)), strings.Compare(x.List, y.List), cmp.Compare(x.Number, y.Number))
-	})
+	slices.SortFunc(items, workItemOrder(rank))
 	var latest time.Time
 	for _, it := range items {
 		if it.UpdatedAt.After(latest) {
@@ -635,7 +633,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 2
+const pageFormat = 3
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -758,8 +756,8 @@ const pageScript = `
     return !hidden || f.hidden;
   }
   // roadmapView: the work items the filters show, grouped by the roadmap
-  // item each is under, in the roadmap's order and by number inside a
-  // group; a last group, whose roadmap is null, holds the ones under none.
+  // item each is under, in the roadmap's order and inside a group in the
+  // data's: by list, and in each list's own; a last group, whose roadmap is null, holds the ones under none.
   // A roadmap item is a group's heading and never a card here. A closed
   // roadmap item is off the roadmap: it is a group only with the closed
   // work items, and without them what is under it is under none. left
@@ -775,7 +773,6 @@ const pageScript = `
       (at < 0 ? rest : groups[at]).items.push(it);
     });
     groups.push(rest);
-    groups.forEach(function (g) { g.items.sort(function (x, y) { return x.number - y.number; }); });
     return { groups: groups, left: left };
   }
   function none() { return { assignee: "", tag: "", list: "", hidden: false, closed: false, by: "" }; }

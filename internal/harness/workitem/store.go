@@ -99,6 +99,24 @@ func (s Store) Change(it *Item, set *Fields, comment string, who Author) error {
 	return s.write(c, ItemsDir, it.ID)
 }
 
+// Place puts the work item at spot in the list with that key, which is
+// another than its own when it moves there: one change with the list, the
+// place or both. It reports whether there was anything to write.
+func (s Store) Place(b *Board, it *Item, list string, spot Spot, who Author) (bool, error) {
+	place, err := b.Placed(it, list, spot)
+	if err != nil {
+		return false, err
+	}
+	set := Fields{Place: place}
+	if list != it.List {
+		set.List = &list
+	}
+	if set == (Fields{}) {
+		return false, nil
+	}
+	return true, s.Change(it, &set, "", who)
+}
+
 // SetLists writes the board's lists, in order: the whole list, which
 // replaces the one before (Board.Named makes one from the lists there
 // are). It says which lists the board has; a list the board knew keeps
