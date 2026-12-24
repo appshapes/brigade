@@ -1,11 +1,12 @@
 // The team whose board is open, and what every part of the page shares.
 
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
 import { ask, Failed, sentence } from "../core/ask.ts";
 import { Line, type State } from "../core/line.ts";
 import type { Store, Shown } from "../core/store.ts";
-import { storeOf } from "./stores.ts";
+import { useWritten, writes } from "./drafts.ts";
+import { storeOf, tellLeft, useTelling } from "./stores.ts";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
 
@@ -14,6 +15,8 @@ export interface Team {
   line: Line;
   me: MeAnswer;
   act(act: Act): void;
+  /** Reads the board again from the beginning, as after a time signed out. */
+  again(): void;
 }
 
 export const TeamContext = createContext<Team | undefined>(undefined);
@@ -45,17 +48,34 @@ export function useWhole(id: string): ItemWhole | null | undefined {
 }
 
 let who: Promise<MeAnswer> | undefined;
+const nameOf = ({ account: { provider, address } }: MeAnswer): string => `${provider} ${address}`;
 /** Who is signed in, asked once for as long as the page is open. */
 export function me(): Promise<MeAnswer> {
-  who ??= ask("me", {});
+  who ??= ask("me", {}).then((me) => {
+    tellLeft(writes(nameOf(me)));
+    return me;
+  });
   who.catch(() => (who = undefined));
   return who;
+}
+
+/** Whether the person who was here is signed in again. Somebody else in this browser does not get what they wrote. */
+async function isBack(): Promise<boolean> {
+  const before = await who?.catch(() => undefined);
+  const now = await ask("me", {});
+  if (before && nameOf(before) !== nameOf(now)) {
+    throw new Error("Another account is signed in here now. What was written here is shown to the person who wrote it alone.");
+  }
+  who = Promise.resolve(now);
+  tellLeft(writes(nameOf(now)));
+  return true;
 }
 
 export function Open({ team_ref, children }: { team_ref: string; children: ReactNode }) {
   const [team, setTeam] = useState<Team>();
   const [failed, setFailed] = useState<unknown>();
-  const [again, setAgain] = useState(0);
+  const [times, setTimes] = useState(0);
+  const again = useCallback(() => setTimes((times) => times + 1), []);
   useEffect(() => {
     const store = storeOf(team_ref);
     const line = new Line(store, BUILD);
@@ -67,7 +87,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       ([me]) => {
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
-        setTeam({ store, line, me, act: (act) => store.act(act) });
+        setTeam({ store, line, me, act: (act) => store.act(act), again });
       },
       (error) => {
         line.stop();
@@ -78,30 +98,63 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       left = true;
       line.stop();
     };
-  }, [team_ref, again]);
-  if (failed) return <Trouble error={failed} again={() => setAgain(again + 1)} />;
+  }, [team_ref, times, again]);
+  if (failed) return <Trouble error={failed} again={again} />;
   if (!team) return <p className="wait" role="status">Opening the board…</p>;
   return <TeamContext value={team}>{children}</TeamContext>;
 }
 
 /** Why there is nothing to see, and what to do about it. */
 export function Trouble({ error, again }: { error: unknown; again: () => void }) {
-  if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut />;
+  if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut again={again} />;
   return (
     <main className="alone">
       <h1>The board could not be opened</h1>
       <p>{sentence(error)}</p>
       <button type="button" className="first" onClick={again}>Try again</button>
+      <Kept />
     </main>
   );
 }
 
-export function SignedOut() {
+/** What somebody wrote and has not sent, when there is no board to show it on. */
+function Kept() {
+  const drafts = useWritten();
+  const { refused } = useTelling();
+  const texts = [...drafts, ...refused.flatMap(({ written }) => written)];
+  if (texts.length === 0) return null;
+  return (
+    <section className="kept">
+      <h2>You wrote this, and it is not on the board</h2>
+      {texts.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
+    </section>
+  );
+}
+
+export function SignedOut({ again }: { again: () => void }) {
+  const { holds } = useTelling();
+  const [other, setOther] = useState("");
+  // Signed in again in another tab: this one goes on where it was, with what was written in it.
+  useEffect(() => {
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      isBack().then(again, (error) => setOther(error instanceof Failed ? "" : sentence(error)));
+    };
+    addEventListener("focus", look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      removeEventListener("focus", look);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [again]);
   return (
     <main className="alone">
       <h1>You are signed out here</h1>
       <p>Sign in again to see the board. If somebody removed you from the team, ask its owner for a new link.</p>
-      <a className="button first" href="/app/sign-in">Sign in</a>
+      {holds && !other && <p>What you wrote is still here. Sign in in the new tab, come back to this one, and it is where you left it.</p>}
+      {other && <p role="alert">{other}</p>}
+      <a className="button first" href="/app/sign-in" {...(holds ? { target: "_blank", rel: "noopener" } : {})}>Sign in{holds && " in a new tab"}</a>
+      {!other && <Kept />}
     </main>
   );
 }

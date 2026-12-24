@@ -127,7 +127,7 @@ export function session(board: Board, roll: (sides: number) => number): void {
     { do: "move", id, list },
     { do: "comment", id, text: PARAGRAPHS[roll(PARAGRAPHS.length)]! },
     { do: "assign", id, to: { person_id: by.person.id } },
-    { do: "tag", id, tags: [TAGS[roll(TAGS.length)]!] },
+    { do: "tag", id, remove: [], add: [TAGS[roll(TAGS.length)]!] },
     { do: "edit", id, title: { was: title, is: `${title.replace(/ \(\d+\)$/, "")} (${roll(100)})` } },
   ] as const;
   board.act(`session ${board.position} ${roll(1e9)}`, structuredClone(acts[roll(acts.length)]!) as never, by);

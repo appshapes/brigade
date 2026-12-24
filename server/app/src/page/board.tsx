@@ -5,6 +5,7 @@ import {
   memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
 import type { Item } from "../shapes.ts";
+import { keysOf } from "../core/acts.ts";
 import {
   above, columns, isFiltered, NOBODY, NONE, personNow, unfiltered, type Column, type Many, type View,
 } from "../core/view.ts";
@@ -151,8 +152,13 @@ function Lists({ shown, all, hidden, asList }: { shown: Shown; all: Column[]; hi
     if (all.some(({ items }) => items.some((item) => item.id === id))) return go(id);
     const items = all[at.column]?.items ?? [];
     const next = items[Math.min(at.index, items.length - 1)] ?? all.find(({ items }) => items.length > 0)?.items[0];
-    if (next) go(next.id);
-    else place.current = undefined;
+    if (next && store.isSending(id)) return go(next.id);
+    // Somebody else took it away. Whoever is about to press a key means that card and not the next one, so no card has the
+    // focus until an arrow says where to.
+    place.current = undefined;
+    setTab(next?.id);
+    setWant(undefined);
+    root.current?.focus({ preventScroll: true });
   }, [all, go, store]);
 
   const now = useRef(all);
@@ -203,14 +209,18 @@ function Lists({ shown, all, hidden, asList }: { shown: Shown; all: Column[]; hi
   // An arrow with the focus nowhere goes to the card that Tab would.
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
-      if (!["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key) || event.metaKey || event.altKey) return;
+      const at = document.activeElement;
+      if ((at !== document.body && at !== root.current) || document.querySelector("dialog[open]")) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      // With a work item beside, these two go from one to the next there.
+      const isLetter = !beside && ["j", "k"].includes(event.key);
+      if (!isLetter && !["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
       event.preventDefault();
       go(stop);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [stop, go]);
+  }, [stop, go, beside]);
 
   // Closing the work item beside gives the focus back to its card, unless it is somewhere else by now.
   const was = useRef(beside);
@@ -223,6 +233,7 @@ function Lists({ shown, all, hidden, asList }: { shown: Shown; all: Column[]; hi
   return (
     <div
       ref={root}
+      tabIndex={-1}
       className={asList ? "lists as-list" : "lists as-columns"}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
@@ -343,7 +354,7 @@ function PastList({ name }: { name: string }) {
   const { act } = useTeam();
   const { lists } = useShown();
   return (
-    <button type="button" className="plain small" onClick={() => act({ do: "lists", lists: [...lists.map(({ key }) => key), name] })}>
+    <button type="button" className="plain small" onClick={() => act({ do: "lists", was: keysOf(lists), lists: [...keysOf(lists), name] })}>
       Not on the board any more. Bring it back
     </button>
   );

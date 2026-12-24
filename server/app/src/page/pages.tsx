@@ -1,10 +1,10 @@
 // The smaller pages: search in every text, the board's lists, and the team's people.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, sentence } from "../core/ask.ts";
-import { oneLine } from "../core/acts.ts";
+import { keysOf, oneLine } from "../core/acts.ts";
 import { hasWords } from "../core/view.ts";
 import { Dialog } from "./dialog.tsx";
 import { Face, ListMark, listName, numbered } from "./looks.tsx";
@@ -64,17 +64,17 @@ export function ListsPage(): ReactNode {
   const [name, setName] = useState("");
   const [asks, setAsks] = useState<string>();
   const { lists, past_lists, limits } = shown;
-  const keys = lists.map(({ key }) => key);
+  const keys = keysOf(lists);
   const move = (from: number, to: number) => {
     const next = [...keys];
     next.splice(to, 0, ...next.splice(from, 1));
-    act({ do: "lists", lists: next });
+    act({ do: "lists", was: keys, lists: next });
   };
   const count = (key: string) => shown.items.filter((item) => item.list === key && !item.closed && !item.kind).length;
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return;
-    act({ do: "lists", lists: [...keys, oneLine(name)] });
+    act({ do: "lists", was: keys, lists: [...keys, oneLine(name)] });
     setName("");
   };
   const asked = lists.find(({ key }) => key === asks);
@@ -107,7 +107,7 @@ export function ListsPage(): ReactNode {
             {past_lists.map((list) => (
               <li key={list.key}>
                 {list.name} <span className="quiet">{count(list.key)} open</span><span className="space" />
-                <button type="button" onClick={() => act({ do: "lists", lists: [...keys, list.key] })}>Bring back<span className="said"> {list.name}</span></button>
+                <button type="button" onClick={() => act({ do: "lists", was: keys, lists: [...keys, list.key] })}>Bring back<span className="said"> {list.name}</span></button>
               </li>
             ))}
           </ul>
@@ -116,7 +116,7 @@ export function ListsPage(): ReactNode {
       {asked && (
         <Sure
           label={`Take ${asked.name} off the board?`} yes="Take it off" close={() => setAsks(undefined)}
-          run={() => act({ do: "lists", lists: keys.filter((key) => key !== asked.key) })}
+          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key) })}
         >
           {count(asked.key) > 0
             ? `The ${count(asked.key)} open work items in it stay, and are shown under its name until somebody moves them.`
@@ -163,7 +163,8 @@ function Sure({ label, yes, close, run, children }: { label: string; yes: string
 
 // The people
 
-type Asked = { is: "remove"; person: TeamPerson } | { is: "join"; person: TeamPerson; into: TeamPerson };
+/** `line`: it is a line of the owner's list that joins the two. */
+type Asked = { is: "remove"; person: string } | { is: "join"; person: string; into: string; line?: string };
 
 export function PeoplePage(): ReactNode {
   const { team } = useWhere();
@@ -202,7 +203,8 @@ export function PeoplePage(): ReactNode {
       setName("");
     });
   };
-  const nameOf = (id: string) => people?.people.find(({ person_id }) => person_id === id)?.name ?? "somebody";
+  const names = useMemo(() => callEach(people?.people ?? []), [people]);
+  const nameOf = (id: string) => names.get(id) ?? "somebody";
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   return (
@@ -250,19 +252,25 @@ export function PeoplePage(): ReactNode {
       {lines.length > 0 && (
         <section>
           <h2>These wait for your word</h2>
-          <p className="quiet">You own the team, so only you can say who somebody is.</p>
+          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer.</p>
           <ul className="settings">
             {lines.map((line) => (
               <li key={line.line}>
-                <span>{saidOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {line.principal_ref && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
                     No, somebody new<span className="said"> is {line.human_label}</span>
                   </button>
                 )}
-                <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, lines: [line.line] }), setPeople)}>
-                  Yes<span className="said"> {line.human_label} is {nameOf(line.person_id)}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
+                    else void run(ask("confirm-list", { team_ref: team, lines: [line.line] }), setPeople);
+                  }}
+                >
+                  Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
                 </button>
               </li>
             ))}
@@ -289,7 +297,7 @@ export function PeoplePage(): ReactNode {
             <li key={person.person_id} className={person.removed ? "removed" : undefined}>
               <Face name={person.name} />
               <span>
-                {person.name || "Somebody with no name"}{person.person_id === shown.you && " (you)"}
+                {nameOf(person.person_id)}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
                 {person.accounts?.map((account) => (
@@ -297,21 +305,19 @@ export function PeoplePage(): ReactNode {
                     {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${account.invited_by.name}`}
                   </span>
                 ))}
+                {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
               </span>
               <span className="space" />
               {own && !person.owner && (
                 <>
                   <select
-                    aria-label={`${person.name} is the same person as`} value=""
-                    onChange={({ target }) => {
-                      const into = people.people.find(({ person_id }) => person_id === target.value);
-                      if (into) setAsks({ is: "join", person, into });
-                    }}
+                    aria-label={`${nameOf(person.person_id)} is the same person as`} value=""
+                    onChange={({ target }) => setAsks({ is: "join", person: person.person_id, into: target.value })}
                   >
                     <option value="">Is the same as…</option>
-                    {people.people.filter((other) => other !== person).map((other) => <option key={other.person_id} value={other.person_id}>{other.name}</option>)}
+                    {people.people.filter((other) => other !== person).map((other) => <option key={other.person_id} value={other.person_id}>{nameOf(other.person_id)}</option>)}
                   </select>
-                  {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person })}>Remove<span className="said"> {person.name}</span></button>}
+                  {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person: person.person_id })}>Remove<span className="said"> {nameOf(person.person_id)}</span></button>}
                 </>
               )}
             </li>
@@ -320,27 +326,59 @@ export function PeoplePage(): ReactNode {
       </section>
       {asks?.is === "remove" && (
         <Sure
-          label={`Remove ${asks.person.name}?`} yes={`Remove ${asks.person.name}`} close={() => setAsks(undefined)}
-          run={() => void run(ask("remove", { team_ref: team, person_id: asks.person.person_id }))}
+          label={`Remove ${nameOf(asks.person)}?`} yes={`Remove ${nameOf(asks.person)}`} close={() => setAsks(undefined)}
+          run={() => void run(ask("remove", { team_ref: team, person_id: asks.person }))}
         >
-          {asks.person.name} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
+          {nameOf(asks.person)} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
         </Sure>
       )}
       {asks?.is === "join" && (
         <Sure
-          label={`Is ${asks.person.name} the same person as ${asks.into.name}?`} yes="Yes, one person" close={() => setAsks(undefined)}
-          run={() => void run(ask("join-persons", { team_ref: team, person_id: asks.person.person_id, into: asks.into.person_id }))}
+          label={`Is ${nameOf(asks.person)} the same person as ${nameOf(asks.into)}?`} yes="Yes, one person" close={() => setAsks(undefined)}
+          run={() => {
+            if (asks.line) void run(ask("confirm-list", { team_ref: team, lines: [asks.line] }), setPeople);
+            else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
+          }}
         >
-          Everything {asks.person.name} did and is assigned to becomes {asks.into.name}'s. This cannot be undone.
+          Everything {nameOf(asks.person)} did and is assigned to becomes {nameOf(asks.into)}'s. This cannot be undone.
         </Sure>
       )}
     </div>
   );
 }
 
-function saidOf(line: Line, nameOf: (id: string) => string): ReactNode {
+/** What each person is called on this page: with a number when several have one name, the same number everywhere on it. */
+function callEach(people: TeamPerson[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  const names = people.map(({ name }) => name || "Somebody with no name");
+  return new Map(
+    people.map(({ person_id }, at) => {
+      const name = names[at]!;
+      const nth = (seen.get(name) ?? 0) + 1;
+      seen.set(name, nth);
+      return [person_id, names.filter((other) => other === name).length > 1 ? `${name} (${nth})` : name];
+    }),
+  );
+}
+
+const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });
+
+/**
+ * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
+ * joined on a day, work from before a day, or somebody in the list on this page.
+ */
+function askedOf(line: Line, nameOf: (id: string) => string): ReactNode {
   const name = <b>{nameOf(line.person_id)}</b>;
-  if (line.into) return <>Is {name} the same person as <b>{nameOf(line.into)}</b>?</>;
-  if (line.before) return <>Was what <b>{line.human_label}</b> did before {new Date(line.before).toLocaleDateString(undefined, { dateStyle: "long" })} done by {name}?</>;
-  return <>Is <b>{line.human_label}</b>, who joined on {new Date(line.joined_at!).toLocaleDateString(undefined, { dateStyle: "long" })}, {name}?</>;
+  if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
+  if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
+  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
+}
+
+/** How somebody is known, beside their accounts, which only the owner is told. */
+function knownBy({ accounts, installations }: TeamPerson): string | undefined {
+  if (!installations) return undefined;
+  const computers = installations.filter(({ active }) => active).length;
+  if (computers > 0) return computers === 1 ? "1 computer in the team" : `${computers} computers in the team`;
+  if (accounts?.length) return undefined;
+  return installations.length > 0 ? "no computer in the team any more" : "known from work on the board alone";
 }

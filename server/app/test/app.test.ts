@@ -221,7 +221,7 @@ describe("every act with the mouse", () => {
     assert.match(link, /\/app\/join#/);
     await page.getByRole("button", { name: "Withdraw the invitation of Robin" }).click();
     await page.getByLabel("The link for Robin").waitFor({ state: "detached" });
-    await page.getByRole("button", { name: /^Yes sam@example.com/ }).click();
+    await page.getByRole("button", { name: /^Yes , it is sam@example.com/ }).click();
     await page.getByRole("button", { name: /^No, somebody new/ }).click();
     await page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
 
@@ -240,6 +240,31 @@ describe("every act with the mouse", () => {
     await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
     await until(() => board.people.length === 5, "the two are one");
   });
+});
+
+test("each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
+  const board = on.board(TEAMS.large);
+  // Somebody who came by a link, and is called as the one who was there.
+  board.people.push({ id: "00000000000000f7", name: "pat" });
+  const page = await on.open("people", TEAMS.large);
+  const lines = page.locator("section", { hasText: "These wait for your word" }).locator("li");
+  await lines.first().waitFor();
+  const asked = await lines.evaluateAll((all) => all.map((line) => line.querySelector("span")!.innerText));
+  assert.deepEqual(asked, [
+    "Some work on the board is from before February 3, 2026 and is signed sam@example.com. Did sam@example.com in the list below do it?",
+    "A computer joined the team on March 2, 2026 and calls its user pat. Is that pat (1) in the list below? Somebody else could be meant.",
+    "Are pat (2) and pat (1), both in the list below, one person? Somebody else could be meant.",
+  ]);
+  const team = page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
+  for (const name of ["pat (1)", "pat (2)"]) assert.equal(await team.filter({ hasText: name }).locator(":scope > span").getByText(name).count(), 1);
+  await lines.nth(2).getByRole("button", { name: /^Yes/ }).click();
+  await dialog(page).getByText("Everything pat (2) did and is assigned to becomes pat (1)'s. This cannot be undone.").waitFor();
+  assert.equal(on.server.asked.get("confirm-list"), undefined);
+  await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
+  await until(() => board.people.length === 6, "the two are one");
+  const names = () => team.locator(":scope > span:not(.space)").allInnerTexts();
+  await until(async () => (await names()).filter((name) => /^pat\b/.test(name)).length === 1, "one pat is left");
+  assert.ok(!(await names()).some((name) => name.includes("(1)")), "one alone has no number");
 });
 
 describe("every act with the keyboard alone", () => {
@@ -411,7 +436,7 @@ describe("when an act does not go well", () => {
       await panel(page).getByLabel("Description").fill(mine);
       const was = on.there(item.id).description ?? "";
       elsewhere(on.board(), { do: "edit", id: item.id, description: { was, is: theirs } });
-      await panel(page).getByText("Somebody has changed this while you write.").waitFor();
+      await panel(page).getByText("Somebody has changed the description while you write. When you save, you see both and choose.").waitFor();
       await panel(page).getByRole("button", { name: "Save" }).click();
       await dialog(page).getByRole("heading", { name: `Two texts for work item ${item.number}` }).waitFor();
       await until(async () => (await dialog(page).locator("[data-theirs]").innerText()) === theirs, "their text");
@@ -482,7 +507,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(page).getByRole("heading", { name: other.title }).waitFor();
     elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description ?? "", is: "Theirs" } });
     await card(page, item.id).click();
-    await panel(page).getByText("Somebody has changed this while you write.").waitFor();
+    await panel(page).getByText("Somebody has changed the description while you write. When you save, you see both and choose.").waitFor();
     assert.equal(await panel(page).getByLabel("Description").inputValue(), "Mine");
     await panel(page).getByRole("button", { name: "Save" }).click();
     await dialog(page).getByRole("heading", { name: /^Two texts/ }).waitFor();
@@ -549,14 +574,275 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.deepEqual(asks, ["beforeunload"]);
   });
 
-  test("who is signed out while a comment is on its way still has its text", async () => {
+  test("who is signed out keeps what they write, and goes on with it once they are signed in", async () => {
+    const [item, other] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const page = await on.open(`board/${other.id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Not sent");
+    await card(page, item.id).click();
+    await panel(page).getByRole("heading", { name: item.title }).waitFor();
+    await panel(page).getByRole("button", { name: /^Edit/ }).click();
+    await panel(page).getByLabel("Description").fill("Half a thought");
+    await page.getByRole("button", { name: "Add C" }).click();
+    await dialog(page).getByLabel("Title").fill("A new one");
+    await dialog(page).getByLabel("Tags").fill("web, mail");
+    await dialog(page).getByLabel("Assigned to").selectOption({ index: 2 });
+    const who = await dialog(page).getByLabel("Assigned to").inputValue();
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    assert.deepEqual((await page.locator(".kept pre").allInnerTexts()).toSorted(), ["A new one", "Half a thought", "Not sent"]);
+    assert.equal(await page.getByRole("link", { name: "Sign in in a new tab" }).getAttribute("target"), "_blank");
+    // Still signed out: nothing changes.
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator(".kept pre").count(), 3);
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await panel(page).getByLabel("Description").inputValue(), "Half a thought");
+    await panel(page).getByRole("button", { name: "Save" }).click();
+    await until(() => on.there(item.id).description === "Half a thought", "the description");
+    await page.getByRole("button", { name: "Add C" }).click();
+    assert.equal(await dialog(page).getByLabel("Title").inputValue(), "A new one");
+    assert.equal(await dialog(page).getByLabel("Tags").inputValue(), "web, mail");
+    assert.equal(await dialog(page).getByLabel("Assigned to").inputValue(), who);
+    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
+    await until(() => [...on.board().held.values()].some(({ whole }) => whole.title === "A new one" && whole.assignee_id === who), "the new one");
+    await card(page, other.id).click();
+    await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "Not sent", "the comment");
+  });
+
+  test("who is signed out while a comment is on its way has it back in its box", async () => {
     const page = await on.open(`board/${on.some(() => true).id}`);
     await panel(page).getByPlaceholder("Comment").fill("On its way");
     on.server.switches.signedOut = true;
     await page.keyboard.press(send);
     for (const board of on.server.boards.values()) board.wake();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    await told().locator("pre").getByText("On its way").waitFor();
+    await page.locator(".kept pre").getByText("On its way").waitFor();
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "On its way");
+  });
+
+  test("a draft outlives its page, in its tab, for the one who wrote it", async () => {
+    const [item, other] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const page = await on.open(`board/${item.id}`);
+    page.on("dialog", (dialog) => void dialog.accept());
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("For later");
+    await page.reload();
+    await until(async () => (await box.inputValue()) === "For later", "the comment after a reload");
+    // Two texts that were shown when the page went: the edit is there again.
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Theirs" } });
+    await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
+    await card(page, other.id).click();
+    await panel(page).getByRole("heading", { name: other.title }).waitFor();
+    await panel(page).getByRole("button", { name: /^Edit/ }).click();
+    elsewhere(on.board(), { do: "edit", id: other.id, title: { was: other.title, is: "Theirs too" } });
+    await panel(page).getByLabel("Title").fill("Mine");
+    await panel(page).getByRole("button", { name: "Save" }).click();
+    await dialog(page).locator("[data-mine]").fill("Mine and theirs");
+    await page.reload();
+    await until(async () => (await panel(page).getByLabel("Title").inputValue()) === "Mine and theirs", "the edit after a reload");
+    await panel(page).getByRole("button", { name: "Cancel" }).click();
+    // Somebody else signs in in this tab.
+    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
+    await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+  });
+
+  test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
+    const id = on.some(() => true).id;
+    const [page, second] = [await on.open(`board/${id}`), await on.open(`board/${id}`, TEAMS.ours, await on.context.newPage())];
+    assert.notEqual(page, second);
+    for (const one of [page, second]) await panel(one).getByPlaceholder("Comment").fill("Private");
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.locator(".kept pre").getByText("Private").waitFor();
+    on.server.switches.signedOut = false;
+    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.locator(".kept").count(), 0);
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private");
+    await page.locator(".account summary").click();
+    await page.getByText("What you have written and not sent goes when you sign out.").waitFor();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    for (const one of [page, second]) await until(() => one.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing stored");
+    assert.equal(await page.locator(".kept").count(), 0);
+  });
+
+  test("signing out in one tab leaves no text, no refusal and no act of that person's in another", async () => {
+    const [one, two] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const page = await on.open(`board/${one.id}`);
+    const second = await on.open(`board/${two.id}`, TEAMS.ours, await on.context.newPage());
+    // Loaded while signed out, with something stored: this one does not know whose it is.
+    const third = await on.open(`board/${two.id}`, TEAMS.ours, await on.context.newPage());
+    third.on("dialog", (dialog) => void dialog.accept());
+    await panel(third).getByPlaceholder("Comment").fill("Third");
+    on.server.switches.signedOut = true;
+    await third.reload();
+    await third.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    // The second has two texts open, and a comment that nobody has answered.
+    await panel(second).getByRole("button", { name: /^Edit/ }).click();
+    elsewhere(on.board(), { do: "edit", id: two.id, title: { was: two.title, is: "Theirs" } });
+    await panel(second).getByLabel("Title").fill("Mine");
+    await panel(second).getByRole("button", { name: "Save" }).click();
+    await dialog(second).locator("[data-mine]").waitFor();
+    await page.locator(".account summary").click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    for (const tab of [page, second, third]) {
+      await tab.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await until(() => tab.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing stored");
+      assert.equal(await tab.locator(".kept").count(), 0);
+    }
+    on.server.switches.signedOut = false;
+    await second.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(second).waitFor();
+    assert.equal(await dialog(second).count(), 0);
+    assert.equal(on.there(two.id).title, "Theirs");
+  });
+
+  test("an act that is refused after its person signed out leaves no text", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    on.server.switches.slow = 600;
+    await panel(page).getByPlaceholder("Comment").fill("On its way");
+    on.server.switches.refuse = refusal;
+    await page.keyboard.press(send);
+    await second.locator(".account summary").click();
+    await second.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator(".kept").count(), 0);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+  });
+
+  test("a tag that somebody adds while the tags are being picked stays", async () => {
+    const item = on.some(({ tags }) => tags.length === 1);
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).waitFor();
+    await page.keyboard.press("t");
+    await dialog(page).waitFor();
+    elsewhere(on.board(), { do: "tag", id: item.id, add: ["theirs"], remove: [] });
+    await card(page, item.id).getByText("theirs").waitFor();
+    await page.keyboard.type("mine");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press(send);
+    await until(() => on.there(item.id).tags.includes("mine"), "the tag");
+    assert.deepEqual(on.there(item.id).tags, [...item.tags, "theirs", "mine"]);
+  });
+
+  test("two texts of one description are both there after a reload", async () => {
+    const item = on.some(() => true);
+    const page = await on.open(`board/${item.id}`);
+    page.on("dialog", (dialog) => void dialog.accept());
+    elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description ?? "", is: "Theirs" } });
+    await panel(page).getByText("Theirs").waitFor();
+    // As a page leaves them whose first save was refused while the second was being written.
+    await page.evaluate(([team, id]) => {
+      const draft = (text: string) => ({ text, of: "Old" });
+      const stored = {
+        writer: "google kim@example.com", choices: [],
+        drafts: [[`${team} ${id} description`, draft("The second")], [`${team} ${id} conflict 3 description`, draft("The first")], [`${team} new-1 comment`, draft("On a new one")]],
+      };
+      sessionStorage.setItem("brigade-drafts", JSON.stringify(stored));
+    }, [TEAMS.ours, item.id]);
+    await page.reload();
+    await told().locator("pre").first().waitFor();
+    assert.deepEqual((await told().locator("pre").allInnerTexts()).toSorted(), ["On a new one", "The first"]);
+    assert.equal(await panel(page).getByLabel("Description").inputValue(), "The second");
+  });
+
+  test("a comment on a new work item goes with it to the id it gets, wherever the page is by then", async () => {
+    const other = on.some(({ list }) => list === "todo");
+    const page = await on.open();
+    page.on("dialog", (dialog) => void dialog.accept());
+    const begin = async () => {
+      on.server.switches.slow = 1500;
+      await page.getByRole("button", { name: "Add C" }).click();
+      await dialog(page).getByLabel("Title").fill("Brand new");
+      await page.keyboard.press(send);
+      await told().getByRole("button", { name: "Open it" }).click();
+      await panel(page).getByPlaceholder("Comment").fill("Begun early");
+      await card(page, other.id).click();
+      await panel(page).getByRole("heading", { name: other.title }).waitFor();
+    };
+    await begin();
+    const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "Brand new")?.whole;
+    await until(() => !!made(), "the new one");
+    await card(page, made()!.id).waitFor();
+    await page.reload();
+    await card(page, made()!.id).click();
+    await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "Begun early", "the comment");
+    await panel(page).getByPlaceholder("Comment").fill("");
+    // One that is refused has no box, so its comment is shown.
+    on.server.switches.refuse = refusal;
+    await begin();
+    await told().locator("pre").getByText("Begun early").waitFor();
+  });
+
+  test("a new work item takes nothing that is gone, and nothing from a form that was left empty", async () => {
+    const page = await on.open();
+    const goal = on.there(on.board().order[0]!);
+    const form = dialog(page);
+    await page.keyboard.press("c");
+    await form.getByLabel("Title").fill("Kept");
+    await form.getByLabel("Under the roadmap item").selectOption(goal.id);
+    await page.keyboard.press("Escape");
+    elsewhere(on.board(), { do: "close", id: goal.id });
+    await page.waitForTimeout(100);
+    await page.keyboard.press("c");
+    assert.equal(await form.getByLabel("Under the roadmap item").inputValue(), "");
+    await page.keyboard.press(send);
+    const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "Kept")?.whole;
+    await until(() => !!made(), "the new one");
+    assert.equal(made()!.roadmap, undefined);
+    await page.keyboard.press("c");
+    await form.getByLabel(/^It is a roadmap item/).check();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("c");
+    assert.equal(await form.getByLabel(/^It is a roadmap item/).isChecked(), false);
+  });
+
+  test("a card that somebody else takes away leaves the focus on none, and an arrow goes on from there", async () => {
+    const page = await on.open();
+    const cards = column(page, "todo").locator("[data-id]");
+    await cards.nth(1).focus();
+    const ids = await cards.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!));
+    elsewhere(on.board(), { do: "close", id: ids[1]! });
+    await card(page, ids[1]!).waitFor({ state: "detached" });
+    await page.keyboard.press("x");
+    await page.waitForTimeout(100);
+    assert.equal(on.there(ids[2]!).closed, false);
+    await page.keyboard.press("j");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, ids[2]!), "the focus on the next");
+    // After one's own act the focus goes on by itself.
+    await page.keyboard.press("x");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, ids[3]!), "the focus on the one after");
+    assert.equal(on.there(ids[2]!).closed, true);
+  });
+
+  test("a form says what somebody else changed, and that theirs stays where this person changed nothing", async () => {
+    const item = on.some(() => true);
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).getByRole("button", { name: /^Edit/ }).click();
+    await panel(page).getByLabel("Description").fill("Mine");
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Theirs" } });
+    await panel(page).getByText("Somebody has changed the title while you write. You have not, so theirs stays.").waitFor();
+    await panel(page).getByRole("button", { name: "Save" }).click();
+    await until(() => on.there(item.id).description === "Mine", "saved");
+    assert.equal(on.there(item.id).title, "Theirs");
+    assert.equal(await dialog(page).count(), 0);
   });
 
   test("a hidden list is named when only it has what fits", async () => {

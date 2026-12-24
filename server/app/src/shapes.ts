@@ -45,6 +45,8 @@ export type Unknown = string & {};
 export type Reason =
   /** A title or a description is not what the browser had read. Nothing was written, and the app shows both texts. */
   | "text_changed"
+  /** The board's lists or their order are not those the browser had. Nothing was written. */
+  | "lists_changed"
   | "no_such_work_item"
   | "no_such_list"
   | "no_such_person"
@@ -256,7 +258,11 @@ export interface Found {
 /** Whom a work item is assigned to: a person, a label that is no one person's (which only an undo writes), or nobody. */
 export type Assignee = { person_id: PersonId } | { label: string } | null;
 
-/** A new text and the one the browser had read. When the board has another by now, the act is refused `text_changed`. */
+/**
+ * A new text and the one the browser had read. When the board has another by now, the act is refused `text_changed`. The
+ * server cleans `was` as it cleans a text it stores before it holds the two against each other: the browser may have what
+ * was typed, and not yet what the board made of it.
+ */
 export interface NewText {
   was: string;
   is: string;
@@ -279,8 +285,8 @@ export type Act =
   | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
   | { do: "move"; id: ItemId; list: ListKey }
   | { do: "assign"; id: ItemId; to: Assignee }
-  /** All the tags it has from now on. */
-  | { do: "tag"; id: ItemId; tags: string[] }
+  /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
+  | { do: "tag"; id: ItemId; add: string[]; remove: string[] }
   | { do: "comment"; id: ItemId; text: string }
   | { do: "close"; id: ItemId }
   | { do: "reopen"; id: ItemId }
@@ -288,8 +294,11 @@ export type Act =
   | { do: "put"; id: ItemId; roadmap: ItemId | null }
   /** The open roadmap items in order; one that is left out follows. */
   | { do: "order"; roadmap: ItemId[] }
-  /** The board's lists in order, each by the key or the name of one it has or had, or a new name. */
-  | { do: "lists"; lists: string[] }
+  /**
+   * The board's lists in order, each by the key or the name of one it has or had, or a new name. `was` has the keys of
+   * those the browser had, in order: when the board has others by now, the act is refused `lists_changed`.
+   */
+  | { do: "lists"; was: ListKey[]; lists: string[] }
   | { do: "rename-list"; list: ListKey; name: string }
   | { do: "hide-list"; list: ListKey }
   | { do: "unhide-list"; list: ListKey };

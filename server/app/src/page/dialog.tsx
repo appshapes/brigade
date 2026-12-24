@@ -81,11 +81,13 @@ export function Pick({ pick, chosen, ...common }: Common & { chosen?: string | u
 }
 
 /** Picks several, and hands them back when it is done. */
-export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[]; pick: (keys: string[]) => void }) {
-  const [keys, setKeys] = useState(chosen);
+export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[]; pick: (keys: string[], before: string[]) => void }) {
+  // What was chosen when this opened: somebody else can change it meanwhile, and that was not picked here.
+  const [before] = useState(chosen);
+  const [keys, setKeys] = useState(before);
   const done = () => {
     common.close();
-    pick(keys);
+    pick(keys, before);
   };
   const options = [
     ...common.options,

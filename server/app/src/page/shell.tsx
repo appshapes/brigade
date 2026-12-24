@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ask, sentence } from "../core/ask.ts";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
-import { read, useTelling } from "./stores.ts";
+import { conflictKey, useWritten } from "./drafts.ts";
+import { leaveNothing, read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { UiContext, useOpenItem, useWhere, type Over as Open, type Page, type Ui, type Writing } from "./ui.tsx";
@@ -20,7 +21,7 @@ export function Shell() {
 }
 
 function Frame({ over, setOver }: { over: Open | undefined; setOver: (over: Open | undefined) => void }) {
-  const { me } = useTeam();
+  const { me, again } = useTeam();
   const shown = useShown();
   const { state } = useLine();
   const { team, page, item } = useWhere();
@@ -34,14 +35,7 @@ function Frame({ over, setOver }: { over: Open | undefined; setOver: (over: Open
     const name = open ? `${open.number || "New"} ${open.title}` : PAGES.find(([key]) => key === page)?.[1];
     document.title = `${name} · ${shown.team_name}`;
   }, [item, page, shown]);
-  if (state === "out") {
-    return (
-      <>
-        <SignedOut />
-        <Told />
-      </>
-    );
-  }
+  if (state === "out") return <SignedOut again={again} />;
   const go = (event: MouseEvent, to: Page) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
@@ -80,11 +74,19 @@ function Frame({ over, setOver }: { over: Open | undefined; setOver: (over: Open
 function Account() {
   const { me: { account } } = useTeam();
   const [error, setError] = useState("");
-  const out = (everywhere: boolean) => () => void ask("sign-out", { everywhere }).then(() => location.reload(), (error) => setError(sentence(error)));
+  const written = useWritten();
+  const out = (everywhere: boolean) => () => void ask("sign-out", { everywhere }).then(
+    () => {
+      leaveNothing();
+      location.reload();
+    },
+    (error) => setError(sentence(error)),
+  );
   return (
     <details className="account">
       <summary>{account.name || account.address}</summary>
       <p className="quiet small">{account.address}</p>
+      {written.length > 0 && <p className="small">What you have written and not sent goes when you sign out.</p>}
       <button type="button" onClick={out(false)}>Sign out</button>
       <button type="button" onClick={out(true)}>Sign out everywhere</button>
       {error && <p role="alert">{error}</p>}
@@ -147,7 +149,7 @@ function Told() {
           <div key={key} className="refused">
             <div>
               <p>
-                {notice.kind === "refused" && <b>This was not done{its === store ? "" : ` in ${its.shown?.team_name}`}. </b>}
+                {notice.kind === "refused" && <b>This was not done{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
                 {notice.text} {kept}
               </p>
               {written.length > 0 && <p>This is what you wrote. Copy it before you put this away.</p>}
@@ -179,7 +181,7 @@ function Conflicts() {
   const { key, store, edit } = first;
   return (
     <TeamContext value={{ ...team, store, act: (act) => store.act(act) }}>
-      <Conflict key={key} edit={edit} close={() => read.conflict(key)} />
+      <Conflict key={key} edit={edit} draft={conflictKey(store.team_ref, edit.id, key)} close={() => read.conflict(key)} />
     </TeamContext>
   );
 }

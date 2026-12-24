@@ -184,7 +184,8 @@ export class Board {
         const { whole } = held;
         for (const field of ["title", "description"] as const) {
           const text = act[field];
-          if (text && text.was !== (whole[field] ?? "") && text.is !== (whole[field] ?? "")) {
+          const made = field === "title" ? oneLine : block;
+          if (text && made(text.was) !== (whole[field] ?? "") && made(text.is) !== (whole[field] ?? "")) {
             refuse("conflict", "text_changed", `Somebody changed the ${field} while you wrote.`, field);
           }
         }
@@ -221,7 +222,7 @@ export class Board {
         return this.write(held, by, to.assignee ? `assigned to ${to.assignee}` : "unassigned");
       }
       case "tag": {
-        const [held, tags] = [this.of(act.id), tagsOf(act.tags)];
+        const [held, tags] = [this.of(act.id), this.tagged(act)];
         if (JSON.stringify(tags) === JSON.stringify(held.whole.tags)) return held;
         held.whole.tags = tags;
         return this.write(held, by, tags.length > 0 ? `tagged ${tags.join(", ")}` : "tags removed");
@@ -261,6 +262,9 @@ export class Board {
         return undefined;
       }
       case "lists": {
+        if (act.was.join() !== this.lists.map(({ key }) => key).join()) {
+          refuse("conflict", "lists_changed", "Somebody else has changed the board's lists. Look at them as they are now, and do it again.", "lists");
+        }
         const lists = this.named(act.lists);
         if (JSON.stringify(lists) === JSON.stringify(this.lists)) return undefined;
         const gone = [...this.past, ...this.lists].filter(({ key }) => !lists.some((list) => list.key === key));
@@ -393,6 +397,13 @@ export class Board {
     return { assignee: person.name, assignee_id: person.id };
   }
 
+  /** The tags as they are, without those the act takes off and with those it puts on. */
+  private tagged(act: Extract<Act, { do: "tag" }>): string[] {
+    const { tags } = this.of(act.id).whole;
+    const remove = act.remove.map(oneLine);
+    return tagsOf([...tags.filter((tag) => !remove.some((one) => same(one, tag))), ...act.add]);
+  }
+
   private named(names: string[]): List[] {
     if (names.length > LIMITS.lists) refuse("invalid_input", "too_many", `A board has ${LIMITS.lists} lists at most.`, "lists");
     const lists: List[] = [];
@@ -423,8 +434,10 @@ function said({ person, session }: Author): { by?: string; by_id?: string; sessi
 
 const now = () => new Date().toISOString();
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** The board cleans more than this. One thing is enough to give the app another text than it sent. */
+const clean = (text: string) => text.replace(/\r\n?/g, "\n");
 const oneLine = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
-const block = (text: string) => text.trim();
+const block = (text: string) => clean(text).trim();
 
 function checked(raw: string, most: number, field: string, clean: (text: string) => string): string {
   const text = clean(raw);

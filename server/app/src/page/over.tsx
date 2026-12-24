@@ -7,9 +7,10 @@ import { oneLine, type ActOn } from "../core/acts.ts";
 import { hasWords, NOBODY, NONE, personNow, type Many } from "../core/view.ts";
 import { Keys, type Command } from "./commands.tsx";
 import { Dialog, isMac, isSend, Pick, PickSome, type Option } from "./dialog.tsx";
-import { useDraft } from "./drafts.ts";
+import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./item.tsx";
 import { Face, ListMark, numbered } from "./looks.tsx";
+import type { Choice } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere } from "./ui.tsx";
 
@@ -85,7 +86,10 @@ function Change({ what, id: asked, close }: { what: "move" | "assign" | "tag" | 
             const tag = oneLine(words).replaceAll(",", "").slice(0, shown.limits.tag);
             return tag && !options.tag.some(({ key }) => key.toLowerCase() === tag.toLowerCase()) ? { key: tag, name: tag, hint: "new tag" } : undefined;
           }}
-          pick={(tags) => tags.join() !== item.tags.join() && act({ do: "tag", id, tags })}
+          pick={(tags, before) => {
+            const [add, remove] = [tags.filter((tag) => !before.includes(tag)), before.filter((tag) => !tags.includes(tag))];
+            if (add.length + remove.length > 0) act({ do: "tag", id, add, remove });
+          }}
         />
       );
   }
@@ -219,16 +223,36 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
   const { team } = useWhere();
   const [title, setTitle] = useDraft(`${team} new title`);
   const [description, setDescription] = useDraft(`${team} new description`);
-  const [kind, setKind] = useState(asRoadmap);
   const first = shown.lists.find(({ hidden }) => !hidden) ?? shown.lists[0]!;
   const only = (by: Many) => (view[by]?.length === 1 ? view[by][0] : undefined);
   const real = (key: string | undefined) => (shown.lists.some((list) => list.key === key) ? key : undefined);
-  const [list, setList] = useState(real(given) ?? real(only("list")) ?? first.key);
   // What the board is filtered by is what the new one is, so that it stays in sight.
   const who = only("assignee");
-  const [assignee, setAssignee] = useState(who && who !== NOBODY ? personNow(shown, who) : "");
-  const [tags, setTags] = useState(only("tag") ?? "");
-  const [above, setAbove] = useState(under ?? (only("roadmap") !== NONE ? (only("roadmap") ?? "") : ""));
+  const [choice, setChoice] = useState((): Choice => {
+    const kept = title?.trim() || description?.trim() ? chosen<Choice>(`${team} new`) : {};
+    return {
+      list: real(given) ?? real(kept.list) ?? real(only("list")) ?? first.key,
+      assignee: kept.assignee ?? (who && who !== NOBODY ? personNow(shown, who) : ""),
+      tags: kept.tags ?? only("tag") ?? "",
+      above: under ?? kept.above ?? (only("roadmap") !== NONE ? (only("roadmap") ?? "") : ""),
+      kind: asRoadmap || (!under && (kept.kind ?? false)),
+    };
+  });
+  const { tags, kind } = choice;
+  // Somebody can take away what was chosen before this is sent.
+  const list = real(choice.list) ?? first.key;
+  const person = personNow(shown, choice.assignee);
+  const assignee = shown.people.some(({ id }) => id === person) ? person : "";
+  const above = shown.roadmap.includes(store.now(choice.above)) ? store.now(choice.above) : "";
+  // What is chosen is kept with the texts.
+  const set = (change: Partial<Choice>) => {
+    setChoice({ ...choice, ...change });
+    choose(`${team} new`, { ...choice, ...change });
+  };
+  const leave = () => {
+    if (!title?.trim() && !description?.trim()) choose(`${team} new`, undefined);
+    close();
+  };
   const add = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     const name = oneLine(title ?? "");
@@ -239,44 +263,45 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
     const all = tags.split(",").map(oneLine).filter(Boolean);
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
-    else if (above) named.roadmap = store.now(above);
+    else if (above) named.roadmap = above;
     act(named);
+    choose(`${team} new`, undefined);
     setTitle(undefined);
     setDescription(undefined);
     close();
   };
   return (
-    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={close} wide>
+    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} wide>
       <form className="edit" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
         <h2>{kind ? "Add a roadmap item" : "Add a work item"}</h2>
         <label>Title<Grows autoFocus required maxLength={shown.limits.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} /></label>
         <label>Description<Grows rows={5} maxLength={shown.limits.description} value={description ?? ""} set={setDescription} /></label>
         <div className="pairs">
           <label>List
-            <select value={list} onChange={({ target }) => setList(target.value)}>
+            <select value={list} onChange={({ target }) => set({ list: target.value })}>
               {shown.lists.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
             </select>
           </label>
           <label>Assigned to
-            <select value={assignee} onChange={({ target }) => setAssignee(target.value)}>
+            <select value={assignee} onChange={({ target }) => set({ assignee: target.value })}>
               <option value="">Nobody</option>
               {shown.people.map(({ id, name }) => <option key={id} value={id}>{id === shown.you ? `${name} (you)` : name}</option>)}
             </select>
           </label>
-          <label>Tags, with commas between<input type="text" value={tags} onChange={({ target }) => setTags(target.value)} /></label>
+          <label>Tags, with commas between<input type="text" value={tags} onChange={({ target }) => set({ tags: target.value })} /></label>
           {!kind && (
             <label>Under the roadmap item
-              <select value={above} onChange={({ target }) => setAbove(target.value)}>
+              <select value={above} onChange={({ target }) => set({ above: target.value })}>
                 <option value="">None</option>
                 {shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item) => <option key={item.id} value={item.id}>{numbered(item)} {item.title}</option>)}
               </select>
             </label>
           )}
         </div>
-        <label className="check"><input type="checkbox" checked={kind} onChange={({ target }) => setKind(target.checked)} />It is a roadmap item: a goal with work items under it</label>
+        <label className="check"><input type="checkbox" checked={kind} onChange={({ target }) => set({ kind: target.checked })} />It is a roadmap item: a goal with work items under it</label>
         <div className="acts">
           <button type="submit" className="first">Add</button>
-          <button type="button" onClick={close}>Keep for later</button>
+          <button type="button" onClick={leave}>Keep for later</button>
           <span className="quiet">{isMac ? "⌘" : "Ctrl"}+Enter adds</span>
         </div>
       </form>
@@ -287,7 +312,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
 // Two texts
 
 /** Somebody else changed a text while this person wrote theirs: both are here, and nothing is lost whichever is chosen. */
-export function Conflict({ edit, close }: { edit: ActOn<"edit">; close: () => void }) {
+export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; draft: string; close: () => void }) {
   const whole = useWhole(edit.id);
   const { act, store } = useTeam();
   // Read again: what this tab has may be older than what the act was refused for.
@@ -297,7 +322,16 @@ export function Conflict({ edit, close }: { edit: ActOn<"edit">; close: () => vo
     ask("item", { team_ref: store.team_ref, id: edit.id }).then(({ item }) => setTheirs(item), (error) => setFailed(sentence(error)));
   }, [edit, store]);
   const fields = (["title", "description"] as const).filter((field) => edit[field]);
-  const [mine, setMine] = useState({ title: edit.title?.is ?? "", description: edit.description?.is ?? "" });
+  const [title, setTitle] = useDraft(`${draft} title`);
+  const [description, setDescription] = useDraft(`${draft} description`);
+  // Without a draft it is what was sent, and never an empty text.
+  const mine = { title: title ?? edit.title?.is ?? "", description: description ?? edit.description?.is ?? "" };
+  const setMine = { title: setTitle, description: setDescription };
+  const close = () => {
+    closed();
+    setTitle(undefined);
+    setDescription(undefined);
+  };
   // They may change it again while this is open.
   const now = whole && theirs && whole.updated_at > theirs.updated_at ? whole : theirs;
   const last = now?.history.findLast(({ what }) => /retitled|description changed/.test(what));
@@ -325,7 +359,7 @@ export function Conflict({ edit, close }: { edit: ActOn<"edit">; close: () => vo
             <h3>The {field} on the board</h3>
             <pre tabIndex={0} data-theirs={field}>{now ? now[field] || "(empty)" : "Reading it…"}</pre>
           </section>
-          <label><h3>Yours</h3><Grows data-mine={field} value={mine[field]} set={(text) => setMine({ ...mine, [field]: text })} /></label>
+          <label><h3>Yours</h3><Grows data-mine={field} value={mine[field]} set={setMine[field]} /></label>
         </div>
       ))}
       <div className="acts">

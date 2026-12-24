@@ -371,7 +371,7 @@
     }
   },
   {
-    "shows": "The tags it has from now on.",
+    "shows": "A tag more, beside those it has by then.",
     "request": "act",
     "asks": {
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
@@ -379,10 +379,10 @@
       "act": {
         "do": "tag",
         "id": "00000000000000b2",
-        "tags": [
-          "web",
+        "add": [
           "texts"
-        ]
+        ],
+        "remove": []
       }
     },
     "answers": {
@@ -646,6 +646,12 @@
       "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000013",
       "act": {
         "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
         "lists": [
           "later",
           "todo",

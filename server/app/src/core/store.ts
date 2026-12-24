@@ -85,6 +85,8 @@ export class Store {
   private sending = false;
   private wake: (() => void) | undefined;
   private listeners = new Set<() => void>();
+  /** Hears the id that the server gave a new work item, before the page does. */
+  onNamed: ((from: string, to: string) => void) | undefined;
   private told = new Set<(notice: Notice) => void>();
 
   constructor(team_ref: string) {
@@ -135,6 +137,8 @@ export class Store {
     this.rows.clear();
     this.frameAt.clear();
     for (const whole of this.wholes.values()) whole.at = -1;
+    // What was answered is in whatever is read from now on.
+    for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
     this.wanted.clear();
     this.position = -1;
   }
@@ -326,7 +330,10 @@ export class Store {
       try {
         let act = withIds(next.act, this.now);
         // A list that the server refused to add is left out of what was done after it.
-        if (act.do === "lists") act = { ...act, lists: act.lists.filter((word) => !isKeyFor(word)) };
+        if (act.do === "lists") {
+          const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
+          act = { ...act, was: known(act.was), lists: known(act.lists) };
+        }
         const answer = await ask("act", { team_ref: this.team_ref, act_id: next.act_id, act }, AbortSignal.timeout(20_000));
         wait = 500;
         this.answered(next, answer);
@@ -356,9 +363,13 @@ export class Store {
   private answered(sent: Sent, answer: ActAnswer): void {
     sent.done = answer.position;
     if (answer.item) {
-      if (sent.act.do === "add") this.named.set(sent.id!, answer.item.id);
+      if (sent.act.do === "add") {
+        this.named.set(sent.id!, answer.item.id);
+        this.onNamed?.(sent.id!, answer.item.id);
+      }
       this.takeRow(answer.item, answer.position);
     }
+    sent.act = asMade(sent.act, answer);
     if (sent.act.do === "lists") {
       for (const { key, name } of answer.lists ?? []) this.named.set(keyFor(name), key);
     }
@@ -370,6 +381,7 @@ export class Store {
   }
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
+    if (!this.sent.includes(sent)) return;
     // What stood on a work item that never came is refused with it.
     const gone = (one: Sent) => one === sent || (sent.act.do === "add" && one.id === sent.id);
     const others = this.sent.filter((one) => one !== sent && gone(one));
@@ -394,6 +406,20 @@ export class Store {
     this.aside = [];
   }
 
+  /** Lets go of every act: the person signs out, and nothing of theirs stays on the page. */
+  drop(): void {
+    this.sent = [];
+    this.undoable = [];
+    this.unaside();
+    this.changed();
+    this.hurry();
+  }
+
+  /** Whether something of this tab's is on its way for a work item. */
+  isSending(id: string): boolean {
+    return this.sent.some((sent) => sent.done === undefined && sent.id !== undefined && this.now(sent.id) === id);
+  }
+
   /** Lets go of the acts that everything on the page has by now. */
   private settle(): void {
     this.sent = this.sent.filter(({ id, done }) => {
@@ -405,6 +431,14 @@ export class Store {
       return whole ? whole.at < done : this.reading.has(at);
     });
   }
+}
+
+/** The act with its words as the board has them: an undo is held against what the server made of them, not what was typed. */
+function asMade(act: Act, { item, lists }: ActAnswer): Act {
+  if (act.do === "edit" && act.title && item) return { ...act, title: { ...act.title, is: item.title } };
+  if (act.do === "rename-list") return { ...act, name: lists?.find(({ key }) => key === act.list)?.name ?? act.name };
+  if (act.do === "lists" && lists) return { ...act, lists: lists.map(({ key }) => key) };
+  return act;
 }
 
 export type { List };

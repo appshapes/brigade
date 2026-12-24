@@ -646,7 +646,7 @@ the advisor session having confirmed each choice on 2026-12-24:
   and somebody else's after 16 ms. At the cap of 20,000 the board is on screen after 114 ms, and the two changes take no longer than on
   the smaller board; its `board` answer is 5.9 MB, 0.7 MB compressed, and the page holds 25 MB. The network is
   in none of these: item 6 measures it.
-- **The app is one script of 440 KB, 140 KB compressed**, so nothing of it is loaded apart.
+- **The app is one script of about 450 KB, 140 KB compressed**, so nothing of it is loaded apart.
 
 **Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
 work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let
@@ -819,6 +819,7 @@ a test of the server reads:
   it begins anew, as after the log is started again, `changes` answers `reset`.
 - `app` in `board` and `changes`: the name of the build it serves. `you`: which person is asking.
 - `limits` in `board`, from the crate's own constants.
+- `changes` names a work item too when it reads differently because a person was renamed or joined with another.
 - `past_lists` and `finished_list` in the frame, and each person's `former_ids`: the crate folds what they are read from
   and has no reader for them yet.
 - `search` over titles, descriptions and comments, with the words around the first one that fits.
@@ -840,7 +841,13 @@ done.
 
 - `act_id`: an act that comes twice is done once and answered as it was, for a day at least. The app sends one again for
   an hour.
-- The check behind `text_changed`: an `edit` whose `was` is not what the board has is refused, and nothing is written.
+- The check behind `text_changed`: an `edit` whose `was` is not what the board has is refused, and nothing is written. The
+  server cleans `was` as it cleans a text it stores before it compares: the browser may have what was typed, and not yet
+  what the board made of it.
+- `tag` says what is added and what is removed, and the server puts that on the tags the work item has by then, so an act
+  that comes late leaves a colleague's tag alone.
+- `lists` carries the keys the browser had, in order, as `was`. When the board has others by then, it is refused with
+  `conflict` and the reason `lists_changed`, and nothing is written.
 - `changed: false` for an act that changes nothing, with no file written.
 - An act answers the work item as it is after it, and the lists, `finished_list` or the roadmap when it touched those.
 - The refusals about lists, persons and roadmap items, each with its reason in `details.reason` as `shapes.ts` names

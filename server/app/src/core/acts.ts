@@ -20,7 +20,8 @@ export const isKeyFor = (word: string): boolean => word.startsWith("\n");
 
 /** The same act on the ids and the keys at the server, for a work item or a list that was added here a moment ago. */
 export function withIds(act: Act, now: (id: string) => string): Act {
-  const named = { ...act } as { id?: string; list?: string; lists?: string[]; roadmap?: string | string[] | null };
+  const named = { ...act } as { id?: string; list?: string; lists?: string[]; was?: string[]; roadmap?: string | string[] | null };
+  if (act.do === "lists") named.was = act.was.map(now);
   if (named.list) named.list = now(named.list);
   if (named.lists) named.lists = named.lists.map(now);
   if (named.id) named.id = now(named.id);
@@ -28,6 +29,16 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
   return named as Act;
 }
+
+const hasTag = (tags: string[], tag: string): boolean => tags.some((one) => one.toLowerCase() === tag.toLowerCase());
+
+/** The tags of a work item after an act. The board does the same. */
+export function tagged(tags: string[], act: ActOn<"tag">): string[] {
+  const kept = tags.filter((tag) => !hasTag(act.remove, tag));
+  return [...kept, ...act.add.filter((tag) => !hasTag(kept, tag))];
+}
+
+export const keysOf = (lists: List[]): string[] => lists.map(({ key }) => key);
 
 export const oneLine = (text: string): string => text.split(/\s+/).filter(Boolean).join(" ");
 
@@ -54,7 +65,7 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, frame: Fr
       return { ...rest, ...assigned(act.to, frame) } as Of;
     }
     case "tag":
-      return { ...item, tags: act.tags };
+      return { ...item, tags: tagged(item.tags, act) };
     case "comment":
       return typeof item.comments === "number" ? { ...item, comments: item.comments + 1 } : item;
     case "close":
@@ -159,7 +170,12 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       return { acts: [{ do: "assign", id: act.id, to: assigneeOf(was) }] };
     }
     case "tag":
-      return was && is?.tags.join() === act.tags.join() ? { acts: [{ do: "tag", id: act.id, tags: was.tags }] } : since;
+      if (!was) return since;
+      const add = was.tags.filter((tag) => hasTag(act.remove, tag));
+      // A tag that was there already was not added, so it stays, unless it was there in other letters and taken off.
+      const remove = act.add.filter((tag) => !hasTag(was.tags, tag) || hasTag(act.remove, tag));
+      if (add.length + remove.length === 0) return { not: "It changed nothing, so there is nothing to put back." };
+      return { acts: [{ do: "tag", id: act.id, add, remove }] };
     case "close":
       return is?.closed ? { acts: [{ do: "reopen", id: act.id }] } : since;
     case "reopen":
@@ -176,7 +192,6 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       if (act.roadmap.some((id, at) => now.roadmap[at] !== id)) return since;
       return { acts: [{ do: "order", roadmap: before.roadmap.filter((id) => now.roadmap.includes(id)) }] };
     case "lists": {
-      const keys = (lists: List[]) => lists.map(({ key }) => key);
       const stands = act.lists.length === now.lists.length && act.lists.every((word, at) => {
         const { key, name } = now.lists[at]!;
         return key === word || name.toLowerCase() === word.toLowerCase();
@@ -185,7 +200,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       // One that was hidden and dropped comes back shown, so it is hidden again.
       const again = before.lists.filter(({ key, hidden }) => hidden && !now.lists.some((list) => list.key === key));
       return {
-        acts: [{ do: "lists", lists: keys(before.lists) }, ...again.map(({ key }): Act => ({ do: "hide-list", list: key }))],
+        acts: [{ do: "lists", was: keysOf(now.lists), lists: keysOf(before.lists) }, ...again.map(({ key }): Act => ({ do: "hide-list", list: key }))],
       };
     }
     case "rename-list": {
@@ -219,7 +234,8 @@ export function said(act: Act, seen: Seen): string {
     case "assign":
       return act.to === null ? `${name} is nobody's now` : `${name} assigned to ${assigned(act.to, seen).assignee}`;
     case "tag":
-      return act.tags.length > 0 ? `${name} tagged ${act.tags.join(", ")}` : `Tags taken off ${name}`;
+      if (act.add.length === 0) return `${act.remove.join(", ")} taken off ${name}`;
+      return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
     case "comment":
       return `Commented on ${name}`;
     case "close":

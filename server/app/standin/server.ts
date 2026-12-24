@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, Invitation, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import type { Account, Act, ActAnswer, Invitation, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
@@ -37,6 +37,8 @@ interface Switches {
   /** Holds every answer to an act for so many milliseconds. */
   slow: number;
   signedOut: boolean;
+  /** Who is signed in, when it is not the one who was. */
+  account?: Account | undefined;
   /** What the server says its build of the app is, when it is not the one it serves. */
   app?: string | undefined;
   sessions: number;
@@ -83,7 +85,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
   } = {
     me: () => ({
-      account: { provider: "google", name: "Kim Ortiz", address: "kim@example.com" },
+      account: switches.account ?? { provider: "google", name: "Kim Ortiz", address: "kim@example.com" },
       teams: [...boards.values()].map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
         owner: owner(board) === you(board),
@@ -132,13 +134,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
     "join-persons": ({ person_id, into }, board) => {
       owners(board);
-      const [one, other] = [person(board, person_id), person(board, into)];
-      board.people = board.people.filter((who) => who !== one);
-      other.former_ids = [...(other.former_ids ?? []), one.id, ...(one.former_ids ?? [])];
-      one.name = other.name;
-      for (const { whole } of board.held.values()) if (whole.assignee_id === one.id) whole.assignee_id = other.id;
-      board.rename(other, other.name);
-      return { team_ref: board.ref, person_id: other.id };
+      return join(board, person_id, into);
     },
     "part-installation": ({ principal_ref }, board) => {
       owners(board);
@@ -149,7 +145,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "confirm-list": ({ lines, all }, board) => {
       owners(board);
       const confirmed = waiting(board).filter((line) => lines?.includes(line.line) || (all && !line.apart));
-      for (const { line } of confirmed) settled.add(`${board.ref} ${line}`);
+      for (const { line, person_id, into } of confirmed) {
+        settled.add(`${board.ref} ${line}`);
+        if (into) join(board, person_id, into);
+      }
       return { ...people(board), confirmed };
     },
     "sign-out": () => {
@@ -159,6 +158,15 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
   };
 
+  const join = (board: Board, person_id: string, into: string): { team_ref: string; person_id: string } => {
+    const [one, other] = [person(board, person_id), person(board, into)];
+    board.people = board.people.filter((who) => who !== one);
+    other.former_ids = [...(other.former_ids ?? []), one.id, ...(one.former_ids ?? [])];
+    one.name = other.name;
+    for (const { whole } of board.held.values()) if (whole.assignee_id === one.id) whole.assignee_id = other.id;
+    board.rename(other, other.name);
+    return { team_ref: board.ref, person_id: other.id };
+  };
   const settled = new Set<string>();
   const person = (board: Board, id: string): Person =>
     board.people.find((one) => one.id === id) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.");
@@ -170,8 +178,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>
     [
       { line: "b7710c4e", person_id: "fedcba9876543210", human_label: "sam@example.com", before: "2026-02-03T08:00:00Z", apart: false },
-      { line: "3fa29c01", person_id: "00000000000000c2", human_label: "pat", principal_ref: "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22", joined_at: "2026-03-02T00:00:00Z", apart: true },
-    ].filter(({ line }) => !settled.has(`${board.ref} ${line}`));
+      { line: "3fa29c01", person_id: "00000000000000c2", human_label: "pat", principal_ref: "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22", joined_at: "2026-03-02T12:00:00Z", apart: true },
+      { line: "90ab12cd", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000c2", apart: true },
+    ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
   const people = (board: Board): PeopleAnswer => {
     const mine = owner(board) === you(board);
     const all = board.people.map((one) => ({

@@ -6,7 +6,7 @@ import { oneLine, type ActOn } from "../core/acts.ts";
 import { above, isFinished } from "../core/view.ts";
 import { Keys } from "./commands.tsx";
 import { isMac, isSend } from "./dialog.tsx";
-import { hasDraft, moved, useDraft } from "./drafts.ts";
+import { hasDraft, useDraft } from "./drafts.ts";
 import { Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, useTeam, useWhole, When } from "./team.tsx";
@@ -27,8 +27,6 @@ export function Beside() {
   const first = useRef(id);
   if (store.now(first.current) !== id) first.current = id;
   const key = first.current;
-  // Before anything below reads them, and a second time it does nothing.
-  moved(`${store.team_ref} ${key} `, `${store.team_ref} ${id} `);
   const panel = useRef<HTMLElement>(null);
   const ui = useUi();
   const writing = ui.writing?.id === id;
@@ -151,7 +149,11 @@ function Edit({ item, draft, end }: { item: ItemWhole; draft: string; end: () =>
     if (edit.title || edit.description) act(edit);
     stop();
   };
-  const others = item.title !== titleOf || (item.description ?? "") !== descriptionOf;
+  // What somebody else has changed meanwhile, and whether this person has changed the same.
+  const changed = [
+    { field: "title", others: item.title !== titleOf, mine: now !== titleOf },
+    { field: "description", others: (item.description ?? "") !== descriptionOf, mine: then !== descriptionOf },
+  ].filter(({ others }) => others);
   return (
     <form
       className="edit"
@@ -167,7 +169,11 @@ function Edit({ item, draft, end }: { item: ItemWhole; draft: string; end: () =>
     >
       <label>Title<Grows autoFocus required maxLength={shown.limits.title} value={now} set={(text) => setTitle(text.replace(/\n/g, " "))} /></label>
       <label>Description<Grows maxLength={shown.limits.description} value={then} set={setDescription} rows={8} /></label>
-      {others && <p role="status" className="warn">Somebody has changed this while you write. When you save, you see both and choose.</p>}
+      {changed.map(({ field, mine }) => (
+        <p key={field} role="status" className="warn">
+          Somebody has changed the {field} while you write. {mine ? "When you save, you see both and choose." : "You have not, so theirs stays."}
+        </p>
+      ))}
       <div className="acts">
         <button type="submit" className="first">Save</button>
         <button type="button" onClick={stop}>Cancel</button>

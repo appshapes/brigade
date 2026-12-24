@@ -4,11 +4,20 @@
 import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
 import { Store, type Notice } from "../core/store.ts";
-import { isWriting, keep, onDraft } from "./drafts.ts";
+import { choose, conflictKey, forgetDrafts, isWriting, keep, moved, onDraft, takeDrafts } from "./drafts.ts";
+
+/** What is chosen for a new work item, beside its texts. */
+export interface Choice {
+  list: string | undefined;
+  assignee: string;
+  tags: string;
+  above: string;
+  kind: boolean;
+}
 
 export interface Refused {
   key: number;
-  store: Store;
+  store?: Store;
   notice: Notice;
   /** Where what was written is now. */
   kept?: string | undefined;
@@ -50,6 +59,7 @@ export function storeOf(team_ref: string): Store {
     const own = store;
     store.onNotice((notice) => heard(own, notice));
     store.subscribe(() => tell({}));
+    store.onNamed = (from, to) => moved(`${team_ref} ${from} `, `${team_ref} ${to} `);
   }
   return store;
 }
@@ -57,12 +67,43 @@ export function storeOf(team_ref: string): Store {
 function heard(store: Store, notice: Notice): void {
   if (notice.kind === "done") return tell({ done: { store, notice } });
   const key = count++;
-  if (notice.conflict) tell({ done: undefined, conflicts: [...telling.conflicts, { key, store, edit: notice.conflict }] });
-  else tell({ done: undefined, refused: [...telling.refused, { key, store, notice, ...keepText(store, notice) }] });
+  if (notice.conflict) {
+    const { conflict } = notice;
+    keep((["title", "description"] as const).flatMap((field) => {
+      const text = conflict[field];
+      return text ? [{ key: `${conflictKey(store.team_ref, conflict.id, key)} ${field}`, text: text.is, of: text.was }] : [];
+    }));
+    tell({ done: undefined, conflicts: [...telling.conflicts, { key, store, edit: conflict }] });
+    return;
+  }
+  const { kept, written } = keepText(store, notice);
+  // What was being written on a new work item goes with it when that is refused.
+  const on = notice.act?.do === "add" ? takeDrafts(`${store.team_ref} ${notice.id} `) : [];
+  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on] }] });
 }
 
+/** Shows texts that were written before the page was loaded anew, and have no box in this one. */
+export function tellLeft(written: string[]): void {
+  if (written.length === 0) return;
+  const text = "This page was loaded anew, and something you had written has no place on it any more.";
+  tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });
+}
+
+/** Lets go of everything this person did and wrote and has not sent, here and in every other tab. */
+export function leaveNothing(): void {
+  elsewhere.postMessage("");
+  letGo();
+}
+const letGo = (): void => {
+  for (const store of stores.values()) store.drop();
+  forgetDrafts();
+  tell({ done: undefined, refused: [], conflicts: [] });
+};
+const elsewhere = new BroadcastChannel("brigade-signed-out");
+elsewhere.onmessage = letGo;
+
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
-function keepText({ team_ref, shown }: Store, { act, code }: Notice): Pick<Refused, "kept" | "written"> {
+function keepText({ team_ref, shown }: Store, { act }: Notice): Pick<Refused, "kept" | "written"> {
   const texts: { key: string; text: string; of: string }[] = [];
   const text = (key: string, text: string | undefined, of = "") => text && texts.push({ key: `${team_ref} ${key}`, text, of });
   let kept = "";
@@ -79,9 +120,16 @@ function keepText({ team_ref, shown }: Store, { act, code }: Notice): Pick<Refus
     kept = "Its text is there when you add one again.";
   }
   if (texts.length === 0) return { written: [] };
-  // Nobody who is signed out comes to a box, and a work item that was not added has none.
-  const isThere = code !== "unauthenticated" && (!act || !("id" in act) || !!shown?.byId.has(act.id));
-  return isThere && keep(texts) ? { kept, written: [] } : { written: texts.map(({ text }) => text) };
+  // A work item that was not added has no box.
+  const isThere = !act || !("id" in act) || !!shown?.byId.has(act.id);
+  if (!isThere || !keep(texts)) return { written: texts.map(({ text }) => text) };
+  if (act?.do === "add") {
+    const { list, tags = [], roadmap = "", kind, assignee } = act;
+    choose(`${team_ref} new`, {
+      list, tags: tags.join(", "), above: roadmap, kind: !!kind, assignee: assignee && "person_id" in assignee ? assignee.person_id : "",
+    } satisfies Partial<Choice>);
+  }
+  return { kept, written: [] };
 }
 
 export const read = {

@@ -84,7 +84,7 @@ test("a new work item is there once, whichever answer comes first", async () => 
   assert.equal(named().length, 1);
   const { id } = named()[0]!;
   // An act on it goes with it, by the id it gets.
-  store.act({ do: "tag", id, tags: ["web"] });
+  store.act({ do: "tag", id, add: ["web"], remove: [] });
   await until(() => [...board().held.values()].some(({ whole }) => whole.title === "A new one"), "it is at the server");
   await current();
   assert.equal(named().length, 1);
@@ -138,7 +138,7 @@ test("what is written stays on the page until the work item read again has it", 
 const undone: [string, (item: Item) => Act][] = [
   ["move", ({ id }) => ({ do: "move", id, list: "review" })],
   ["assign", ({ id }) => ({ do: "assign", id, to: null })],
-  ["tag", ({ id }) => ({ do: "tag", id, tags: ["texts", "urgent"] })],
+  ["tag", ({ id, tags }) => ({ do: "tag", id, add: ["one more", ...tags.slice(-1)], remove: [] })],
   ["edit", ({ id, title }) => ({ do: "edit", id, title: { was: title, is: "Other words" } })],
   ["close", ({ id }) => ({ do: "close", id })],
   ["put", ({ id }) => ({ do: "put", id, roadmap: null })],
@@ -180,7 +180,7 @@ test("an undo says that the list it came from is gone, and shows nothing as put 
 test("an undo of dropping a hidden list brings it back hidden", async () => {
   const was = store.shown!.lists;
   assert.ok(was.some(({ key, hidden }) => key === "later" && hidden));
-  store.act({ do: "lists", lists: ["todo", "doing", "review", "done"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"] });
   await answered();
   store.undo();
   assert.deepEqual(store.shown!.lists, was);
@@ -226,9 +226,9 @@ test("a list that the server has not answered for can be used at once", async ()
   const keys = () => store.shown!.lists.map(({ key }) => key);
   const { id } = some(({ list }) => list === "todo");
   server.switches.slow = 50;
-  store.act({ do: "lists", lists: [...keys(), "Blocked"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: [...keys(), "Blocked"] });
   const made = keys().at(-1)!;
-  store.act({ do: "lists", lists: [made, ...keys().slice(0, -1), "Waiting"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: [made, ...keys().slice(0, -1), "Waiting"] });
   store.act({ do: "move", id, list: made });
   store.act({ do: "rename-list", list: made, name: "Stuck" });
   assert.equal(shown(id).list, made);
@@ -238,7 +238,7 @@ test("a list that the server has not answered for can be used at once", async ()
   const { key, name } = board().lists[0]!;
   assert.deepEqual([name, board().lists.at(-1)!.name, there(id).list], ["Stuck", "Waiting", key]);
   assert.deepEqual(store.shown!.lists, board().lists);
-  store.act({ do: "lists", lists: ["todo", "doing", "review", "done"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"] });
   await answered();
 });
 
@@ -247,8 +247,8 @@ test("a list that was refused is not made by what was done after it", async () =
   const keys = () => store.shown!.lists.map(({ key }) => key);
   server.switches.slow = 50;
   server.switches.refuse = { code: "invalid_input", message: "That is no name.", retryable: false };
-  store.act({ do: "lists", lists: [...keys(), "Parked"] });
-  store.act({ do: "lists", lists: keys().toReversed() });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: [...keys(), "Parked"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: keys().toReversed() });
   await answered();
   assert.deepEqual(board().lists, lists.toReversed());
   assert.deepEqual(store.shown!.lists, board().lists);
@@ -309,4 +309,102 @@ test("a board that begins its positions anew is not asked for the old ones", asy
   store.opened(id)();
   await new Promise((over) => setTimeout(over, 300));
   assert.ok(server.asked.get("item")! - before <= 1);
+});
+
+const keys = () => store.shown!.lists.map(({ key }) => key);
+
+test("tags and lists that were changed with no server leave alone what somebody else did meanwhile", async () => {
+  const { id, tags } = some(({ tags }) => tags.length > 0);
+  const [first, ...rest] = tags;
+  server.switches.down = true;
+  store.act({ do: "tag", id, add: ["mine"], remove: [first!] });
+  store.act({ do: "lists", was: keys(), lists: keys().toReversed() });
+  elsewhere(board(), { do: "tag", id, add: ["theirs"], remove: [] });
+  const now = board().lists.map(({ key }) => key);
+  elsewhere(board(), { do: "lists", was: now, lists: [...now, "Blocked"] });
+  const lists = structuredClone(board().lists);
+  server.switches.down = false;
+  await current();
+  assert.deepEqual(shown(id).tags, [...rest, "theirs", "mine"]);
+  store.hurry();
+  await answered();
+  assert.deepEqual(there(id).tags, [...rest, "theirs", "mine"]);
+  assert.deepEqual(board().lists, lists);
+  assert.deepEqual(refused().map(({ text }) => text), ["Somebody else has changed the board's lists. Look at them as they are now, and do it again."]);
+  await until(() => keys().join() === lists.map(({ key }) => key).join(), "the lists as they are");
+  // The tags are put back without somebody else's.
+  store.undo();
+  await answered();
+  assert.deepEqual(there(id).tags.toSorted(), [first!, ...rest, "theirs"].toSorted());
+  store.act({ do: "lists", was: keys(), lists: keys().filter((key) => key !== "blocked") });
+  await answered();
+});
+
+test("an undo puts back a tag in its own letters, and says so when nothing was changed", async () => {
+  const { id } = some(() => true);
+  const tag = async (add: string[], remove: string[]) => {
+    store.act({ do: "tag", id, add, remove });
+    await answered();
+  };
+  await tag(["plain"], shown(id).tags);
+  await tag(["Plain"], ["plain"]);
+  assert.deepEqual(there(id).tags, ["Plain"]);
+  store.undo();
+  await answered();
+  assert.deepEqual(there(id).tags, ["plain"]);
+  await tag(["Plain"], []);
+  store.undo();
+  await answered();
+  assert.deepEqual(there(id).tags, ["plain"]);
+  assert.deepEqual(refused().map(({ text }) => text), ["It changed nothing, so there is nothing to put back."]);
+});
+
+test("a text that the board cleans is put back, and can be changed again at once", async () => {
+  const { id, title } = some(() => true);
+  const typed = "One line\r\nand another";
+  store.act({ do: "edit", id, title: { was: title, is: typed } });
+  await answered();
+  assert.notEqual(there(id).title, typed);
+  assert.equal(shown(id).title, there(id).title);
+  store.act({ do: "edit", id, description: { was: there(id).description ?? "", is: `One\r\n${typed}` } });
+  await answered();
+  store.act({ do: "edit", id, description: { was: `One\r\n${typed}`, is: "Two" } });
+  await answered();
+  assert.equal(there(id).description, "Two");
+  store.act({ do: "tag", id, add: [typed], remove: [] });
+  await answered();
+  for (let left = 4; left > 0; left--) {
+    store.undo();
+    await answered();
+  }
+  assert.deepEqual(refused(), []);
+  assert.equal(there(id).title, title);
+  store.act({ do: "rename-list", list: "todo", name: typed });
+  await answered();
+  store.undo();
+  await answered();
+  assert.deepEqual(refused(), []);
+  assert.equal(board().lists.find(({ key }) => key === "todo")!.name, "Todo");
+});
+
+test("a comment is there once when the positions begin anew before its work item is read again", async () => {
+  const { id } = some(() => true);
+  const close = store.opened(id);
+  await until(() => !!store.whole(id), "the work item whole");
+  server.switches.failing.set("item", { code: "unavailable", message: "Not now.", retryable: true });
+  store.act({ do: "comment", id, text: "Only once" });
+  await answered();
+  const count = () => store.whole(id)!.comments.filter(({ text }) => text === "Only once").length;
+  assert.equal(count(), 1);
+  board().position = 1;
+  board().forget();
+  store.forget();
+  store.load(await ask("board", { team_ref: TEAMS.ours }));
+  assert.equal(count(), 1);
+  server.switches.failing.delete("item");
+  const before = server.asked.get("item")!;
+  await until(() => server.asked.get("item")! > before, "it read again");
+  await new Promise((over) => setTimeout(over, 50));
+  assert.equal(count(), 1);
+  close();
 });

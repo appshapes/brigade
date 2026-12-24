@@ -45,7 +45,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
 - **The board's rules are the server's.** The app shows an act at once as `acts.ts` expects it, and takes the server's
   answer in its place. The limits come with the `board` answer and are written nowhere here.
 - **What somebody wrote is never lost**: a refused text goes back to where it was written, two texts that disagree are
-  both shown, and the page does not load itself anew over a draft.
+  both shown, and the page does not load itself anew over a draft. Drafts are in the tab's own storage too, under the
+  account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.
 
 ## What the server has to place

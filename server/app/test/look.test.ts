@@ -99,10 +99,12 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.keyboard.press("x");
       await page.getByText("This was not done.").waitFor();
     });
-    await see("signed out", "board", async (page) => {
+    await see("signed out", `board/${item.id}`, async (page) => {
+      await panel(page).getByPlaceholder("Comment").fill("It is the second address in the mail that is wrong, and nobody has looked at the first.");
       on.server.switches.signedOut = true;
       for (const board of on.server.boards.values()) board.wake();
       await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await page.locator(".kept pre").getByText("the second address").waitFor();
     });
   });
 }
