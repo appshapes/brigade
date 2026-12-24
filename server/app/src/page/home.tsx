@@ -15,8 +15,8 @@ import { useOpenItem, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
 const READS = 10;
-/** How many of the person's own work items are looked through for a comment that waits, the last changed first. */
-const OWN = 50;
+/** How long the page waits for what is on it, in milliseconds, before it is there without. */
+const PATIENCE = 400;
 const WAITING = 6;
 const lastFirst = (a: Item, b: Item): number => (a.updated_at < b.updated_at ? 1 : -1);
 
@@ -66,33 +66,128 @@ export function HomePage(): ReactNode {
   }, [whose]);
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && !isFinished(shown, item)), [shown]);
   const changed = useMemo(() => [...shown.items].sort(lastFirst).slice(0, CHANGED), [shown]);
-  const seen = useSeen();
-  const { item: beside } = useWhere();
-  // The person's own work items in which a comment may wait. A closed one asks nothing of who has never seen it. The one that is
-  // open stays for as long as it is.
-  const own = useMemo(() => {
-    const all = shown.items.filter((item) => isOf(item, shown.you) && item.comments > 0 && (!item.closed || !!seen[item.id]));
-    return all.sort(lastFirst).slice(0, OWN).filter((item) => item.id === beside || !isSeen(item, seen[item.id]));
-  }, [shown, seen, beside]);
+  const waiting = useWaiting();
   // The page reads no more texts than these: every line below what waits says who did it.
-  const [most, setMost] = useState(READS);
-  const reads = [...new Set([...own.slice(0, most), ...changed].map(({ id }) => id))];
-  useReads(reads);
+  useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
   return (
     <div className="page home">
       <h1 className="said">Home</h1>
-      <div className="home-parts">
-        <div>
-          <Waits items={own} seen={seen} beside={beside} most={most} further={() => setMost(most + READS)} />
-          <Mine shown={shown} items={mine} />
-          <Changed items={changed} since={since} />
-        </div>
-        <div>
-          <Goals shown={shown} />
-        </div>
+      <div className="late" role="status">
+        {waiting.late > 0 && (
+          <button type="button" onClick={waiting.take}><Icon is="up" />{waiting.late === 1 ? "Something new waits for you" : `${waiting.late} new things wait for you`}</button>
+        )}
       </div>
+      {waiting.isReady && (
+        <div className="home-parts">
+          <div>
+            <Waits {...waiting} />
+            <Mine shown={shown} items={mine} />
+            <Changed items={changed} since={since} />
+          </div>
+          <div>
+            <Goals shown={shown} />
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+interface Waiting {
+  asks: number;
+  said: { item: Item; last: Comment }[];
+  /** The first few are in sight, and the others once somebody unfolds them. */
+  isUnfolded: boolean;
+  unfold: () => void;
+}
+
+/**
+ * What somebody else is waiting for. The page stands still under the pointer: it is there once this is known, or after a
+ * moment, and what comes later is announced over the page and taken in when the person asks for it, or is not looking.
+ */
+function useWaiting(): Waiting & { reads: string[]; isReady: boolean; late: number; take: () => void } {
+  const { store } = useTeam();
+  const shown = useShown();
+  const { you } = shown;
+  const whose = useWhose();
+  const seen = useSeen();
+  const { item: beside } = useWhere();
+  const asks = useAsks();
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => store.subscribe(again), [store]);
+
+  // The lines on the page, in their order: each stays where it is until nobody waits there any more.
+  const [taken, setTaken] = useState<readonly string[]>();
+  const isTaken = (id: string) => !!taken?.includes(id);
+  const [isUnfolded, setUnfolded] = useState(false);
+
+  // The person's own work items in which a comment may wait. A closed one asks nothing of who has never seen it. The one that is
+  // open keeps its line for as long as it is.
+  const own = useMemo(() => {
+    const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!item.closed || !!seen[item.id]) && !item.id.startsWith("new-");
+    return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastFirst);
+  }, [shown, you, seen, beside]);
+  // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
+  const unread = own.filter(({ id }) => !store.whole(id) && !store.missing.has(id));
+  const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, READS).includes(item));
+
+  const before = useRef(new Map<string, Comment>());
+  const nothing: ItemWhole[] = [];
+  const said = own.flatMap((item) => {
+    const whole = store.whole(item.id);
+    if (!whole) return [];
+    const last = waitsIn(whole.comments, seen[item.id], you);
+    // A comment in the work item that is open is before the person's eyes already, unless its line was there first: that stays
+    // under the pointer, though it was seen the moment it was opened, until the work item is closed or answered.
+    if (item.id === beside) {
+      const had = isTaken(item.id) ? (last ?? before.current.get(item.id)) : undefined;
+      const at = whole.comments.findIndex((one) => one.at === had?.at && one.text === had.text);
+      return had && at >= 0 && !whole.comments.slice(at).some((one) => isBy(one, you)) ? [{ item, last: had }] : [];
+    }
+    if (last) return [{ item, last }];
+    nothing.push(whole);
+    return [];
+  });
+
+  const all = [...(asks ? ["asks"] : []), ...said.map(({ item }) => item.id)];
+  const isKnown = asks !== undefined && unread.length === 0 && nothing.length === 0;
+  const now = useRef(all);
+  now.current = all;
+  const lines = (taken ?? []).flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
+  useEffect(() => {
+    // What is gone is no more on the page, and is announced when it comes back. So is what came to a line that is folded away.
+    const isNews = (id: string) => {
+      const at = lines.findIndex(({ item }) => item.id === id);
+      return !isUnfolded && at >= WAITING && before.current.get(id)?.at !== lines[at]!.last.at;
+    };
+    const takes = taken ? document.visibilityState !== "visible" : isKnown;
+    const next = takes ? all : taken?.filter((id) => all.includes(id) && !isNews(id));
+    before.current = new Map(said.map(({ item, last }) => [item.id, last]));
+    see(whose, nothing, store.isAsRead);
+    // A board that is read anew has nothing for a moment, and its lines come back where they were.
+    if (next && next.join() !== taken?.join() && (!taken || shown.items.length > 0)) setTaken(next);
+  });
+  useEffect(() => {
+    const late = setTimeout(() => setTaken((had) => had ?? now.current), PATIENCE);
+    const away = () => document.visibilityState !== "visible" && setTaken(now.current);
+    document.addEventListener("visibilitychange", away);
+    return () => {
+      clearTimeout(late);
+      document.removeEventListener("visibilitychange", away);
+    };
+  }, []);
+
+  return {
+    reads: reads.map(({ id }) => id),
+    isReady: !!taken,
+    asks: isTaken("asks") ? asks! : 0,
+    said: lines,
+    late: taken ? all.filter((id) => !isTaken(id)).length : 0,
+    // What is new stands first, so that nobody has to look for it among what is folded away.
+    take: () => setTaken([...all.filter((id) => !isTaken(id)), ...(taken ?? [])]),
+    isUnfolded,
+    unfold: () => setUnfolded(true),
+  };
 }
 
 function Part({ name, icon, count, to, all, children }: { name: string; icon: IconName; count?: ReactNode; to?: string; all?: string; children: ReactNode }) {
@@ -119,52 +214,15 @@ function Part({ name, icon, count, to, all, children }: { name: string; icon: Ic
   );
 }
 
-/** Only what somebody else is waiting for: nothing stands here when nobody is. */
-interface OfWaits {
-  items: Item[];
-  seen: ReturnType<typeof useSeen>;
-  beside: string | undefined;
-  /** How many of them are read, and what reads more. */
-  most: number;
-  further: () => void;
-}
-
-function Waits({ items, seen, beside, most, further }: OfWaits) {
-  const { store } = useTeam();
+/** Nothing stands here when nobody waits. */
+function Waits({ asks, said, isUnfolded, unfold }: Waiting) {
   const shown = useShown();
-  const { you } = shown;
-  const asks = useAsks();
-  // The person's own work is under this, and has to be in sight.
-  const [whole, setWhole] = useState(false);
-  const [, again] = useReducer((times: number) => times + 1, 0);
-  useEffect(() => store.subscribe(again), [store]);
-  const whose = useWhose();
-  const waited = useRef(new Map<string, Comment>());
-  const nothing: ItemWhole[] = [];
-  const said = items.slice(0, most).flatMap((item) => {
-    const whole = store.whole(item.id);
-    if (!whole) return [];
-    const last = waitsIn(whole.comments, seen[item.id], you);
-    if (last) return [{ item, last }];
-    // It was seen the moment it was opened, and its line stays under the pointer until it is closed or answered.
-    const had = item.id === beside ? waited.current.get(item.id) : undefined;
-    const at = whole.comments.findIndex((one) => one.at === had?.at && one.text === had.text);
-    if (had && at >= 0 && !whole.comments.slice(at).some((one) => isBy(one, you))) return [{ item, last: had }];
-    nothing.push(whole);
-    return [];
-  });
-  useEffect(() => {
-    waited.current = new Map(said.map(({ item, last }) => [item.id, last]));
-    // One in which nothing waits is not read again until it changes.
-    see(whose, nothing, store.isAsRead);
-  });
-  const unread = items.slice(most).filter(({ id }) => id !== beside).length;
   if (asks + said.length === 0) return null;
   return (
     <Part name="Waits for you" icon="empty" count={asks + said.length}>
       <ul className="lines">
         {asks > 0 && <Ask asks={asks} />}
-        {(whole ? said : said.slice(0, WAITING)).map(({ item, last }) => (
+        {(isUnfolded ? said : said.slice(0, WAITING)).map(({ item, last }) => (
           <Row key={item.id} item={item}>
             <Face name={last.by} />
             <span className="change">
@@ -174,11 +232,8 @@ function Waits({ items, seen, beside, most, further }: OfWaits) {
             <span className="quiet small end"><When at={last.at} /></span>
           </Row>
         ))}
-        {!whole && said.length > WAITING && (
-          <li><button type="button" className="plain more" onClick={() => setWhole(true)}>Show {said.length - WAITING} more<Icon is="open" /></button></li>
-        )}
-        {(whole || said.length <= WAITING) && unread > 0 && (
-          <li><button type="button" className="plain more" onClick={() => (setWhole(true), further())}>Look through {unread} more of your work items<Icon is="open" /></button></li>
+        {!isUnfolded && said.length > WAITING && (
+          <li><button type="button" className="plain more" onClick={unfold}>Show {said.length - WAITING} more<Icon is="open" /></button></li>
         )}
       </ul>
     </Part>

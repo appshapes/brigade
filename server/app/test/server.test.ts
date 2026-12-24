@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, chip, column, dialog, edit, KINDS, panel, until } from "./browser.ts";
+import { BROWSERS, card, chip, column, dialog, edit, KINDS, panel, until, waiting } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 
 for (const name of BROWSERS) {
@@ -173,7 +173,7 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: "Yes, it is mine" }).click();
       await owner.page.getByRole("button", { name: "Continue with Google" }).click();
       await owner.page.locator("#main [data-id]").first().waitFor();
-      await owner.page.getByRole("region", { name: "Waits for you" }).getByRole("link", { name: "2 questions about who is who wait for you" }).click();
+      await (await waiting(owner.page, "2 questions about who is who wait for you")).click();
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });

@@ -78,7 +78,7 @@ function Asked() {
   const navigate = useNavigate();
   const asks = useAsks();
   // Home has it among what waits, and the page of the people has the questions themselves.
-  if (page === "people" || page === "home" || asks === 0) return null;
+  if (page === "people" || page === "home" || !asks) return null;
   return (
     <p className="state-bar" role="status">
       <span>{asked(asks)}</span>

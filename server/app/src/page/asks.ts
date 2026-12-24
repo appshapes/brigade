@@ -5,12 +5,12 @@ import { ask } from "../core/ask.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
-/** How many questions wait for this person: none for anybody but the owner. */
-export function useAsks(): number {
+/** How many questions wait for this person: none for anybody but the owner, and `undefined` until that is known. */
+export function useAsks(): number | undefined {
   const { me } = useTeam();
   const { people } = useShown();
   const { team, page } = useWhere();
-  const [asks, setAsks] = useState(0);
+  const [asks, setAsks] = useState<number>();
   const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
   const there = page === "people";
   useEffect(() => {
@@ -21,7 +21,7 @@ export function useAsks(): number {
       ask("people", { team_ref: team }).then(
         ({ waiting = [], move_done }) => left || setAsks(waiting.length + (move_done === false ? 1 : 0)),
         // The page of the people says what is wrong, when there is something.
-        () => undefined,
+        () => left || setAsks((had) => had ?? 0),
       );
     };
     look();

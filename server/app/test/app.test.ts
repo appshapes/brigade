@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, drag, edit, panel, Session, tabTo, until } from "./browser.ts";
+import { card, chip, choose, column, dialog, drag, edit, panel, Session, tabTo, until, waiting } from "./browser.ts";
 
 let browser: Browser;
 let on: Session;
@@ -154,12 +154,12 @@ describe("the shell", () => {
     for (const { whole } of others) elsewhere(on.board(), { do: "comment", id: whole.id, text: "Seen" });
     await on.open("home");
     const waits = page.getByRole("region", { name: "Waits for you" });
-    await waits.getByText("“Which address is meant?”").waitFor();
+    await waiting(page, "“Which address is meant?”");
     assert.equal(await waits.locator("[data-id]").count(), 1);
     assert.match(await waits.innerText(), /\bsam “/, "who has no name is called by the first part of the address");
     for (let nth = 0; nth < 2; nth++) {
       await page.reload();
-      await waits.getByText("“Which address is meant?”").waitFor();
+      await waiting(page, "“Which address is meant?”");
     }
     // It stays while it is open, so that nothing moves under the pointer, and goes with the panel.
     await waits.locator("[data-id]").click();
@@ -171,7 +171,14 @@ describe("the shell", () => {
     elsewhere(on.board(), { do: "comment", id: mine.id, text: "And which name?" });
     const late = on.board().held.get(mine.id)!.whole.comments.at(-1)!;
     late.at = new Date(Date.parse(late.at) - 3_600_000).toISOString();
-    await waits.getByText("“And which name?”").waitFor();
+    const work = page.getByRole("region", { name: "Your work" });
+    const { y } = (await work.boundingBox())!;
+    const more = page.getByRole("button", { name: "Something new waits for you" });
+    await more.waitFor();
+    assert.deepEqual([(await work.boundingBox())!.y, await waits.count()], [y, 0], "nothing moves under the pointer");
+    await more.click();
+    await waiting(page, "“And which name?”");
+    assert.equal(await more.count(), 0);
     await on.open(`board/${mine.id}`);
     await panel(page).getByText("And which name?").waitFor();
     await on.open("home");
@@ -190,7 +197,7 @@ describe("the shell", () => {
     on.board().held.get(answered.id)!.whole.comments = [{ at: at(1), by: sam!.name, by_id: "5a", text: "Which one?" }, { at: at(2), by: you!.name, by_id: you!.id, text: "The first" }];
     const page = await on.open("home");
     const waits = page.getByRole("region", { name: "Waits for you" });
-    await waits.getByText("Until when?").waitFor();
+    await waiting(page, "Until when?");
     assert.equal(await waits.locator("[data-id]").count(), 1);
     await waits.locator("[data-id]").click();
     await panel(page).getByText("Until when?").waitFor();
@@ -200,6 +207,103 @@ describe("the shell", () => {
     await panel(page).getByText("Until when?").waitFor();
     await page.getByRole("region", { name: "Your work" }).waitFor();
     assert.equal(await waits.count(), 0);
+  });
+
+  test("Home is there once it is known what waits, or after a moment without, and nothing on it moves then", async () => {
+    quiet();
+    const you = on.board().people[0]!.id;
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 3);
+    for (const { id } of mine) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
+    const { page } = on;
+    // The page's clock stands still, so the moment is over when this says so, and the texts come when this says so.
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    let answer = () => {};
+    let held = new Promise<void>((over) => (answer = over));
+    let asked = 0;
+    await page.route("**/item", async (route) => {
+      asked++;
+      await held;
+      await route.continue();
+    });
+    const [work, waits] = ["Your work", "Waits for you"].map((name) => page.getByRole("region", { name }));
+    await on.open("home");
+    await until(() => asked >= 3, "the texts asked for");
+    assert.equal(await work!.count(), 0);
+    answer();
+    await work!.waitFor();
+    assert.equal(await waits!.locator("[data-id]").count(), 3, "all at once");
+
+    held = new Promise<void>((over) => (answer = over));
+    asked = 0;
+    await page.reload();
+    await until(() => asked >= 3, "the texts asked for");
+    await page.clock.runFor(400);
+    await work!.waitFor();
+    const { y } = (await work!.boundingBox())!;
+    assert.equal(await waits!.count(), 0);
+    answer();
+    const late = page.getByRole("button", { name: "3 new things wait for you" });
+    await late.waitFor();
+    assert.equal((await work!.boundingBox())!.y, y);
+    await late.click();
+    assert.equal(await waits!.locator("[data-id]").count(), 3);
+
+    // One that is there already and has something new keeps its place.
+    const lines = () => waits!.locator("[data-id]").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id));
+    const before = await lines();
+    elsewhere(on.board(), { do: "comment", id: before.at(-1)!, text: "And this?" });
+    await waits!.getByText("“And this?”").waitFor();
+    assert.deepEqual(await lines(), before);
+    // What is said in the work item that is open is read there, and nothing announces it.
+    const own = await work!.locator("[data-id]").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!));
+    const other = own.find((id) => !before.includes(id))!;
+    await work!.locator(`[data-id="${other}"]`).click();
+    elsewhere(on.board(), { do: "comment", id: other, text: "Do you see this?" });
+    await panel(page).getByText("Do you see this?").waitFor();
+    await page.getByRole("region", { name: "What changed" }).getByText("“Do you see this?”").waitFor();
+    assert.deepEqual([await page.locator(".late button").count(), await lines()], [0, before]);
+  });
+
+  test("a line that waits stays when others come, however many there are", async () => {
+    quiet();
+    const you = on.board().people[0]!.id;
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 11);
+    for (const { id } of mine.slice(0, 10)) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
+    const page = await on.open("home");
+    await waiting(page, "Show 4 more");
+    const lines = page.getByRole("region", { name: "Waits for you" }).locator("[data-id]");
+    await page.getByRole("button", { name: "Show 4 more" }).click();
+    assert.equal(await lines.count(), 10);
+    elsewhere(on.board(), { do: "comment", id: mine[10]!.id, text: "And here?" });
+    const late = page.getByRole("button", { name: "Something new waits for you" });
+    await late.waitFor();
+    assert.equal(await lines.count(), 10);
+    await late.click();
+    assert.equal(await lines.count(), 11);
+  });
+
+  test("an old question is found behind however many in which nothing waits, and those are read once", async () => {
+    quiet();
+    const you = on.board().people[0]!;
+    const at = (minutes: number) => new Date(Date.now() - 86_400_000 - minutes * 60_000).toISOString();
+    const own = [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind }) => !closed && !kind).slice(0, 75);
+    own.forEach((whole, nth) => Object.assign(whole, {
+      assignee: you.name, assignee_id: you.id, updated_at: at(nth),
+      comments: [{ at: at(nth), text: `Said ${nth}`, ...(nth === 74 ? { by: "sam", by_id: "5a" } : { by: you.name, by_id: you.id }) }],
+    }));
+    const page = await on.open("home");
+    await waiting(page, "“Said 74”");
+    await page.mouse.move(0, 0);
+    await until(() => page.evaluate(() => {
+      const key = Object.keys(localStorage).find((key) => key.startsWith("brigade-seen "));
+      return !!key && Object.keys(JSON.parse(localStorage.getItem(key)!)).length >= 74;
+    }), "all looked through");
+    const reads = new Set<string>();
+    page.on("request", (request) => new URL(request.url()).pathname.endsWith("/item") && reads.add(JSON.parse(request.postData()!).id));
+    await page.reload();
+    await waiting(page, "“Said 74”");
+    assert.deepEqual(own.filter(({ id }, nth) => nth > 20 && nth < 74 && reads.has(id)), []);
   });
 
   test("a work item and a filtered board can be starred, and are in the side bar for this person alone", async () => {
@@ -428,7 +532,7 @@ describe("the shell", () => {
     delete held.assignee_id;
     held.assignee_may_be = [you, on.board().people[1]!.id];
     await on.open("home");
-    await part("Waits for you").getByText("Is it done?").waitFor();
+    await waiting(page, "Is it done?");
     assert.equal(await count(), before + 1);
     await until(async () => (await part("What changed").locator("h2").innerText()).includes("1 since you last looked"), "one that is new");
     await part("Waits for you").locator("[data-id]").click();
@@ -453,11 +557,13 @@ describe("the shell", () => {
     on.board().act("0123456789abcdef", { do: "comment", id: mine.at(-1)!.id, text: "Half done." }, { person: you, session: "worker" });
     await on.open("home");
     await until(async () => (await part("What changed").locator("h2").innerText()).includes("10 or more since you last looked"), "all ten as new");
-    await part("Waits for you").getByRole("button", { name: "Show 4 more" }).waitFor();
+    await waiting(page, "Show 5 more");
     assert.equal(await part("Waits for you").locator(`[data-id="${mine.at(-1)!.id}"]`).getByText("“Which of the two?”").count(), 1);
-    await part("Waits for you").getByRole("button", { name: "Show 4 more" }).click();
-    await part("Waits for you").getByRole("button", { name: "Look through 1 more of your work items" }).click();
-    await until(async () => (await part("Waits for you").locator("[data-id]").count()) === 11, "the eleventh");
+    // What comes to a line that is folded away is announced.
+    const folded = (await part("Waits for you").locator("[data-id]").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)));
+    const { id } = mine.find(({ id }) => !folded.includes(id))!;
+    elsewhere(on.board(), { do: "comment", id, text: "It is urgent." });
+    await waiting(page, "“It is urgent.”");
   });
 
   test("the same filters are one star, whichever came first, and a filter with no words is none", async () => {

@@ -301,6 +301,7 @@ export class Store {
     for (const id of ids) {
       const had = this.wholes.get(id);
       const isRead = this.open.has(id) || this.reading.has(id);
+      if (!isRead) this.missing.delete(id);
       if (had ? had.at >= at : !isRead) continue;
       if (isRead) {
         this.wanted.set(id, at);
@@ -329,7 +330,9 @@ export class Store {
         await new Promise((over) => setTimeout(over, again));
         again = Math.min(again * 2, 15_000);
       } catch (error) {
-        if (!(error instanceof Failed) || !error.retryable) {
+        // Only what the board says it does not have is missing. Whatever else went wrong, a sign-in that ran out too, may be over
+        // the next time.
+        if (error instanceof Failed && error.code === "not_found") {
           this.missing.add(id);
           this.changed();
           break;

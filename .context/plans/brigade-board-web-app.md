@@ -692,8 +692,10 @@ having confirmed the choices on 2026-12-24:
 
 - **The look is named values in one place**, `src/app.css`'s first block, held by a test; the README says what they are for.
 - **The app opens at Home** (`LANDS` in `src/main.tsx` is the one switch): what waits for the person, their own work, what
-  changed, the roadmap. It reads at most twenty work items whole at a time for that: ten of the person's own
-  fifty that changed last, and the ten that changed last of all. It waits for none.
+  changed, the roadmap. It reads whole, ten at a time, each of the person's own work items in which
+  something is unseen, once in a browser until it changes, and the ten that changed last of all. It is there once it is known
+  what waits, or after 400 ms without; what comes later is announced over the page and taken in at a click, so nothing on it
+  moves.
 - **Filters are pills**, with one way in that also finds words in a title; the box for them is gone.
 - **A comment waits at Home until its work item was opened or answered**, by a mark of each comment seen and by no clock or count. In a browser with no
   mark, what waits is what the board itself says is unanswered: what others wrote after the person's own last word, on their open

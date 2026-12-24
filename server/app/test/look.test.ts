@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, column, dialog, edit, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, card, column, dialog, edit, KINDS, panel, Session, until, waiting } from "./browser.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
 const SHOTS = process.env.SHOTS;
@@ -58,7 +58,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await card(page, item.id).or(page.locator("#main [data-id]").first()).first().waitFor();
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith("brigade-looked ")).forEach((key) => localStorage.setItem(key, "2026-01-01T00:00:00Z")));
       await on.open("home");
-      await page.getByRole("heading", { name: /^Waits for you/ }).waitFor();
+      await waiting(page, /^Show \d+ more/);
     });
     await see("board", "board");
     await see("filter", "board", async (page) => {

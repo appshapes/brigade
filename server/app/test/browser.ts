@@ -86,6 +86,18 @@ export const column = (page: Page, list: string): Locator => page.locator(`secti
 export const panel = (page: Page): Locator => page.locator(".beside");
 export const dialog = (page: Page): Locator => page.locator("dialog[open]");
 
+/** The line that waits at Home. On a slow machine Home is there before it, and says that something came. */
+export async function waiting(page: Page, text: string | RegExp): Promise<Locator> {
+  const line = page.getByRole("region", { name: "Waits for you" }).getByText(text);
+  const came = page.locator(".late button");
+  await until(async () => {
+    if ((await line.count()) > 0) return true;
+    if ((await came.count()) > 0) await came.click();
+    return false;
+  }, `${text} at Home`);
+  return line;
+}
+
 /** Writes a text of the open work item, and leaves the cursor at its end. */
 export async function edit(page: Page, text: string, field: "Title" | "Description" = "Description"): Promise<Locator> {
   if (field === "Title") await panel(page).getByRole("heading", { level: 1 }).click();
