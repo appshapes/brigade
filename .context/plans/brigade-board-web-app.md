@@ -14,7 +14,7 @@ person (4), a leader is let in and signs in (5), the app shows and changes the b
 (7), who gets it (8). The measurements are in 9 and the proposed work items in 10.
 
 Each choice here was put to the advisor and is accepted, or is the owner's own: his rulings are the numbered words on
-580, the last three (11 to 13) given on the first draft of this plan.
+580, the last four (11 to 14) given on the first draft of this plan.
 
 ## 1. How a change travels
 
@@ -32,16 +32,17 @@ reader has not seen yet. It never decides the board.
 
 | Request | Body | Answer |
 | --- | --- | --- |
-| `/v1/board/push` | `team_ref`, `changes: [{path, content}]`, `complete` | `accepted`, `known`, `differs: [{path, content}]`, `refused: [{path, reason}]` |
+| `/v1/board/push` | `team_ref`, `changes: [{path, content}]` | `accepted`, `known`, `differs: [{path, content}]`, `refused: [{path, reason}]` |
 | `/v1/board/changes` | `team_ref`, `after`, `limit`, `wait_seconds` | `changes: [{path, content}]`, `cursor`, `more`, `reset` |
 
 - **Pushing a file twice is harmless.** A name the server has, with the same content, is `known`.
 - **One name has one content: the first the server got.** Any member's machine can overwrite a file in a synced folder
   today. When a machine pushes other content under a known name, the answer is `differs` with the server's copy, and
   the watcher writes that copy into the folder. So all copies end the same.
-- **`complete`** says that the pusher has nothing more to send. Until a whole board has arrived the server only keeps
-  and hands on: it mends no number and makes no person, because half a board shows clashes and gaps that the other
-  half settles. This holds for a first push and for a refill after a restore.
+- **Half a board does no harm.** Nobody can tell the server that a board is whole: a new machine with a half-synced
+  folder believes that it has everything. So the server writes nothing that rests on the board being whole. It mends no
+  number (1.4), and a person made twice is the same person (4.1). It shows what has arrived, and the rest follows. A
+  machine with an empty folder has nothing to push; it reads.
 - **`cursor`** is an opaque string: the position, with a running hash of the names and contents up to it. A server
   restored from an older copy of its disk does not recognise it. It then answers from the start with `reset`, which
   tells the watcher to forget what it believed the server has, so that it pushes what the server lost. For our own
@@ -81,9 +82,9 @@ releases when its holder ends; another takes over at its next heartbeat. It:
 **A first read is written in bulk**: the files without a sync of each, then one sync, then the cursor. Syncing each file
 took 21 seconds for our board on one Mac, against half a second in bulk (section 9).
 
-**The adapter's watch fetches the changes itself** and hands them over in its event, up to 512 KiB; above that the
-event carries the cursor alone and the watcher asks. Having the watcher start a command for each fetch costs 131 ms
-more (section 9).
+**The adapter's watch fetches the changes itself** and hands them over in its event, up to 512 KiB as the line is
+encoded; a reader drops a line over 1 MiB (BAP/1 4.4.9). Above that the event carries the cursor alone and the watcher
+asks. Having the watcher start a command for each fetch costs 131 ms more (section 9).
 
 **The `brigade work-item` command** writes its file into the folder, as today, and then pushes that file itself.
 The push has **2 seconds**. Past them the command ends as it does today, with its change made, and the watcher
@@ -101,10 +102,13 @@ new first, and a member with no session uses the app. The other verbs in a plain
 
 - **A machine offline** goes on as today: its commands write files. When it is back, its watcher reads and pushes.
 - **Two offline writers take one number.** That is mended as today: one of the two work items gets the next number
-  and keeps the old one as a former number. The server mends a clash when it accepts the
-  change that makes it, once it has a whole board. A machine may mend the same clash at the same moment. Where the two
-  boards are equal both changes say the same; where they are not, the later change wins and the next repair finds what
-  is left, as between two machines today.
+  and keeps the old one as a former number. **The server never mends a clash
+  itself**, because it may hold half a board, where an old clash that was mended long ago shows again. The next command
+  of any session mends it, once its machine has read all that the server has. Until then the app shows two work items
+  with one number, and its links are right, since they carry the id. A work item added in the app takes the next number
+  the server knows, as an offline machine takes the next one it knows. Two machines may mend one clash at the same
+  moment. Where their boards are equal both changes say the same; where they are not, the later change wins and the
+  next repair finds what is left, as today.
 - **File sync goes on beside it, unchanged.** A file that arrived by file sync is pushed like any other, and one that
   came from the server is shared by file sync like any other. A file that came both ways has one name and is one file.
 - **Nothing is removed.** A file deleted from one machine's folder is still on the server, and the watcher puts it
@@ -167,11 +171,11 @@ All of `internal/harness/workitem` that makes a board from files, and all that m
 sanitising its text, folding, the lists, the roadmap, clashes and next numbers, and every act of the writer. Not
 written twice: files, locks, the page, the listing.
 
-**Measured** (a complete copy in scratch): 1,125 lines of Rust and 242 generated lines of Unicode tables, beside
-1,039 lines of Go in the package and 182 of the sanitiser (code only, without comments, blank lines or tests). Two
-new crates, `unicode-normalization` and `tinyvec`, named in `server/deny.toml`. The tables are generated from Go's,
-because Go and Rust must agree on the Unicode version: a move of Go to a new one means generating them again, and
-the test fails until it is done.
+**Measured** (a complete copy in scratch): 1,258 lines of Rust, formatted, and 242 generated lines of Unicode tables,
+beside 1,039 lines of Go in the package and 182 of the sanitiser (code only, without comments, blank lines or tests).
+Two new crates, `unicode-normalization` and `tinyvec`, named in `server/deny.toml`. The tables are generated from
+Go's, because Go and Rust must agree on the Unicode version: a move of Go to a new one means generating them again,
+and the test fails until it is done.
 
 ### 3.2 What holds Rust to Go
 
@@ -182,14 +186,18 @@ One set of test boards, in two parts:
    Go code. `make test` writes it again in memory and fails when the committed files differ, so a changed rule lands
    with the set written again in the same commit. `cargo test` reads the same files and fails when Rust gives another
    board, so a rule changed in Go alone turns the `server` job red. The Go side reads nothing under `server/`.
+   **The writer is held by the same set**, in a second half: a board, an act, a time and the eight random bytes, and
+   beside them the exact file that Go writes, or its refusal. It covers the next number, the repair, every limit and
+   the texts that are refused. Both sides must give the same bytes.
 2. **A random set**, made fresh by a small Go tool and compared in `make server-test`, whose CI job has Go already:
    1,500 boards, a new seed each run, the seed printed. A board that differs is added to the fixed set.
 
 **What the prototype showed.** With 4,500 random boards over three seeds, none differ in the end. The first run of the
 second seed did find a difference that the first seed and our real board had not: a change dated in the year 0. So the
 random part earns its place. Eleven faults planted in the Rust rules, one at a time, against 400 boards: ten were
-found, and the eleventh changes nothing, because a later step repeats the one it removed. In the other direction,
-Go read all 2,856 files that the Rust writer made. Our real board (343 work items) folds the same on both sides.
+found, and the eleventh changes nothing, because a later step repeats the one it removed. In the other direction, Go
+read all 2,856 files that the Rust writer made; that shows that they can be read, not that Go would have written the
+same, which the second half of the fixed set is for. Our real board (343 work items) folds the same on both sides.
 
 ## 4. A person
 
@@ -198,14 +206,15 @@ installation, and a label can change, so a person gets an id.
 
 ### 4.1 What a person is
 
-- **The id** is random, made by the server, one for each person of a team. It never changes.
+- **The id** is made by the server, one for each person of a team. It never changes, whatever becomes of the label.
 - **A person has** a display name, labels, installations (what the contract calls principals) and accounts.
 - **People are change files too**, under `people/<id>/` in the board's folder: the id, the display name, the labels.
   They travel and fold as the rest does. Older versions ignore the directory.
 - **The accounts and the installations stay on the server.** What Google or Microsoft returns is never written to a
   file of the board.
-- **The first whole board** (1.2) makes a person, where `people/` has none, for each different label, letter case
-  aside: the labels of the team's members and the labels the board's changes carry.
+- **The person a label stands for.** The server makes one for each different label, letter case aside: the labels of the
+  team's members, and those the board's changes carry. That person's id is made from the label, so making it twice, on
+  half a board or on another server, gives the same person. Every other person has a random id.
 
 ### 4.2 What a change carries
 
@@ -226,28 +235,40 @@ Said once, for the whole design:
   `people/` file included. It can change the name shown for a person, and it can say that a change is someone else's.
   This is so today for every change, and the page shows a label with no mark, as the roster does (the owner's ruling
   of 2026-11-09, card 193).
-- **What the server holds decides who may sign in:** which account and which confirmed installation is which person.
+- **What the server holds decides who may sign in:** which account and which installation, by a
+  confirmed tie (4.4), is which person.
   No file changes that. A member's machine cannot let anyone in, join two accounts or take over a person by writing a
   file.
 
 ### 4.4 Two people with one label
 
-Equal labels are shown as one person until someone signs in. A label is only what a member typed, so **a label never
-gives anyone a person's account or past**. The rules:
+A label is only what a member typed, and a member can change it by joining again. So **a label never gives anyone a
+person's account or past**. What does is a **tie** between an installation and a person, which the server records once
+and never works out again from a label or a time of joining. There are two kinds:
 
-- An installation is **confirmed** when a link it made for its own member is opened and the sign-in completes.
-- The person belongs to the installation that joined the team first among the active ones with that label. Its own link
-  ties the person to the account.
-- **Any other installation with that label** that makes its own link gets in at once, as a second person with the same
-  label. From then on they are two, and what was written before stays with the first.
-- **One member with two machines** may well open the app from the second machine first. When the first machine's link is
-  then opened with the **same** account, the server sees that both are one human and joins the two persons. Nobody has
-  to do anything about it.
-- **What the server cannot know**, the team's owner settles in the app or with a command: join two persons, or part an
-  installation from one. That is for a member whose first machine is gone, and for a team that has just moved, where the
-  order of joining is new.
-- **A person with no installation**, a name that only the board's past knows, is given to nobody by a link of a
-  member's. The owner joins it to a person.
+- **A shown tie** is made when the server makes a person: to every installation that has the person's label at that
+  moment. It decides what is shown, and that these installations may give the person its first account.
+- **A confirmed tie** is made by a sign-in or by the team's owner. An account stands on nothing else.
+
+What follows from it:
+
+- **The person's first account** comes from the own link of an installation that the person was made from, or from the
+  owner. A member with several machines opens the app from any of them; the others are confirmed when their own links
+  are opened with the same account.
+- **Any other own link** lets its member in at once as a new person, with the same label if that is theirs, unless the
+  sign-in is with an account that a person already has: then the installation is confirmed as that person's.
+- **A new installation** makes a new person when nobody has its label. When someone has, it is tied to nobody until its
+  member signs in or the owner says who it is.
+- **A changed label** changes what the installation's own person is called, and moves nothing.
+- **When an installation leaves,** its person keeps the past, and no label brings that person another installation.
+- **The owner settles the rest**, in the app or with a command: join two persons, or part an installation from one. That
+  is for a member whose old machines are gone, and for a name that only the board's past knows.
+
+So a member who joined long before Dana, takes her label and opens a link before she does gets in as a second Dana with
+no past, and she is Dana; and the same after she has left. One gap is left: a member who already had her label at the
+moment the server made the persons. The first of the two to sign in is then Dana, and the owner parts them.
+
+**The owner in the app** is the person that the owner's installation is confirmed for, never one with the owner's label.
 
 A member with both a Google and a Microsoft account adds the second one in the app, while signed in.
 
@@ -259,9 +280,11 @@ alone.
 
 ### 4.5 A team that moves to another server
 
-The ids go with the board, in `people/`, so names and history survive. Accounts do not: they belong to the server
-that saw the sign-in. At the new server the members' installations join as they do today, and leaders are invited
-again. The page about moving says so.
+The ids go with the board, in `people/`, so names and history survive. Accounts do not: they belong to the server that
+saw the sign-in. At the new server the members' installations join as they do today, and leaders are invited again.
+The new server made none of the persons that come with the board, so it ties nobody to them (4.4): the owner gets one
+list, each installation with the person its label names, and confirms it whole or line by line. The page about moving
+says so.
 
 ## 5. Letting a leader in
 
@@ -270,8 +293,9 @@ again. The page about moving says so.
 - **Who can make one:** a member with Brigade, by a command; and anyone in the app, a leader who was invited included
   (word 13). The server records who invited whom, so every person traces back to an installation that came in through
   the join secret, however many invitations lie between.
-- **How:** `brigade board invite 'Dana Li'` makes the link, in a session or in a terminal in the team's checkout. `brigade board open` opens the app for the member
-  who runs it, making a link for that member when one is needed. In the app: a name, and a button that copies the link.
+- **How:** `brigade board invite 'Dana Li'` makes the link, in a session or in a terminal in the team's checkout.
+  `brigade board open` opens the app for the member who runs it, making a link for that member when one is needed. In
+  the app: a name, and a button that copies the link.
 - **A member's own link** lives 5 minutes and is not printed where a browser can be opened. An address given to the
   system's opener stands on a command line, where a secret may not be, so the command writes a small page that only
   this user can read, which goes on to the link, and opens that file, as `brigade work-item page` opens its own.
@@ -291,8 +315,8 @@ again. The page about moving says so.
 - **How long:** 7 days, one use. It is used up when the sign-in completes, not when the link is fetched, so a mail
   scanner that opens it spends nothing. The maker and the owner can withdraw it before that.
 - **Whose word it stands on:** the maker's. When the link is opened, and again when the sign-in completes, the server
-  checks that the maker is still let in, by an installation in the team or by their own access to the app, and that their
-  secret version has not been swept (5.4). So whatever ends the maker's access ends the links they made.
+  checks that the maker is still let in, by an installation in the team or by their own access to the app, and that
+  their secret version has not been swept (5.4). So whatever ends the maker's access ends the links they made.
 - **What it proves:** that the person who opened it had the link. The one who makes it sends it to the right person;
   the app shows them who then signed in, and with which address.
 
@@ -329,8 +353,12 @@ Microsoft's own words, read on 2026-12-23:
 **So the server relies on `tid` and `oid` alone.** The address is shown beside a person's name and to whoever made
 the link, and nothing is decided by it. The server checks each ID token: its signature against the provider's
 published keys, the audience, the expiry, the nonce, and the issuer. For Microsoft the issuer is
-`https://login.microsoftonline.com/{tid}/v2.0` with the token's own `tid`
+`https://login.microsoftonline.com/{tid}/v2.0` with the token's own `tid`, and the signing key's own issuer is checked
+too: "Applications using the v2.0 tenant-independent metadata need to validate the signing key issuer"
 ([access tokens](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)).
+
+**Not settled by those pages:** what `oid` is for a personal Microsoft account. Work item 5 signs in with one for real
+before the server accepts them.
 
 Not read: Microsoft's page on moving away from the email claim. Its address returned another page on 2026-12-23. The
 two pages above say what this design needs.
@@ -340,7 +368,8 @@ two pages above say what this design needs.
 Once for each server, with one provider or both:
 
 1. The server needs a public name and a certificate that browsers trust. A pinned self-signed certificate serves
-   sessions and cannot serve the app. Google also refuses an address that is a bare IP.
+   sessions and cannot serve the app. Google too: "Hosts cannot be raw IP addresses."
+   ([redirect rules](https://developers.google.com/identity/protocols/oauth2/web-server)).
 2. At Google: a project, its consent screen, published (one left in testing admits only the users it names, 100 at
    most: [publishing status](https://support.google.com/cloud/answer/15549945)), and an OAuth client of type web, with
    the redirect address `https://<server>/app/signed-in/google`.
@@ -368,17 +397,22 @@ board all the same.
   in the app. Their sessions, their accounts and the links they made and nobody has opened end at once, and a request
   that waits is answered within a second, as a `receive` is. Until the owner lets them in again, their installations
   make no link, for themselves or for anyone else. It ends their access to the app and nothing else: the command names
-  the installations that are still in the team, each with the `team revoke-member` that ends it.
+  the installations that are still in the team, each with the `team revoke-member` that ends it. **A removed
+  person who still holds the join secret** can join again as a new installation and make a new link. To keep them out,
+  the owner bans their installations and rotates the secret, as for any member today; the command says so.
 - **`team revoke-member` on one of several installations** ends that installation, and the app goes on, because the
   person is still a member by another. When it was the last one of a person who came in with Brigade, their access to
   the app ends with it. Leaving the team does the same. People they invited stay, and the owner's list says who
   invited whom.
-- **After a rotated join secret**, `team revoke-member` by secret version reaches the app too. A person let in by a link
-  carries the secret version its maker had when the link was made: the maker's installation's own, or, for a maker who
-  was invited, the one they carry themselves. So the version of the installation a chain starts at goes down the whole
-  chain, and the sweep ends everyone the holder of a leaked secret let in, however long the chain is, with every link
-  they made. A person who also has an installation that joined later stays; whom they invited before that does not, and
-  is invited again.
+- **After a rotated join secret**, `team revoke-member` by secret version reaches the app too. A person let in by a
+  link carries the secret version its maker had when the link was made: the maker's installation's own, or, for a
+  maker who was invited, the one they carry themselves. So the version of the installation a chain starts at goes down
+  the whole chain, and the sweep ends everyone the holder of a leaked secret let in, however long the chain is, with
+  every link they made. A person who also has an installation that joined later stays; whom they invited before that
+  does not, and is invited again. It also ends the leaders whom honest members with that version invited: those
+  members join again with the new secret, and invite again. The command and the app say whom the sweep ended and who
+  had invited each, so that they can be invited again. **The owner is left out**, as today, and so is everyone whose
+  chain starts at the owner's own installation: that is the one hand the leak did not reach.
 - **The operator's command that takes a team back** ends every membership, and so every person's access to the app and
   every link.
 - **What it does not catch:** an account closed at Google or Microsoft keeps its session until the 30 days are over.
@@ -423,7 +457,13 @@ So a connection is kept only where a repeated request is harmless: the app's pat
 
 ### 6.3 What it is built with
 
-React (word 12), TypeScript and esbuild. The source is in `server/app/`. The built
+React with TanStack Router (words 12 and 14), TypeScript and esbuild. The router gives typed addresses, and keeps the
+filters of a view in them. TanStack Start is not used: what it adds needs a JavaScript server beside the Rust one. Other
+TanStack libraries come in as the build needs them, a virtual list for long columns likely the first. The router's
+plugin for esbuild does not split the code by itself, as its documentation was read on 2026-12-23, to be read again
+when the app is built; where the first load needs splitting, the app does it by hand.
+
+The source is in `server/app/`. The built
 files are committed and are inside the server binary, so the release stays one file, and building the server needs no
 Node. CI builds them again and fails when they differ, as it does for `brigade.exe`. The page loads nothing from
 another host, and its Content-Security-Policy says so. The board's texts reach the page as text, never as HTML.
@@ -447,6 +487,13 @@ another host, and its Content-Security-Policy says so. The board's texts reach t
 items at once, who else is looking, files on a work item, due dates and cycles; and signing in with a Claude
 account, a third provider (the team's audit note `2026-12-23-sign-in-with-claude-as-a-third-provider.md`).
 
+**Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
+work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let
+in by a link has neither; the server could give such a person an installation of its own and count the open app as its
+session, while the person's id, the link and the sign-in stay as they are. What needs its own decision is the trust:
+everyone who can message a session today came in through the join secret, and an invited person did not, though
+sessions act on what they are sent.
+
 ## 7. What else changes
 
 ### 7.1 The REST contract
@@ -463,10 +510,11 @@ The harness speaks to a server only through an adapter, so BAP/1 gains: `board p
 `person invite`, `person withdraw`, `person remove`, `person join` and `person part`; a `board` event and a
 `board_follow` command of `message watch`; the capabilities `board.exchange` and `board.app`. BAP/1 already has a
 receiver ignore an event or a command it does not know. Two caps change for the two board commands: the 1 MiB of a
-command's stdin (4.1) and the harness's 4 MiB of an adapter's output, both to 8 MiB. The answer to `session register`
-gains `server_capabilities` and `person_id`. The Go types, the schema, the conformance suite and both adapters change
-in one commit, as the invariant says; the Supabase adapter advertises neither capability and answers the commands as
-it answers any it does not have.
+command's stdin (4.1) and the harness's 4 MiB of an adapter's output, both to 8 MiB. The cap of 1 MiB on a line of
+`message watch` stays, and a `board` event keeps under it at 512 KiB. The answer to `session register` gains
+`server_capabilities` and `person_id`. The Go types, the schema, the conformance suite and both adapters change in one
+commit, as the invariant says; the Supabase adapter advertises neither capability and answers the commands as it
+answers any it does not have.
 
 ### 7.3 `docs/security.md`
 
@@ -550,18 +598,19 @@ before. Item 10 can start at once, beside them.
 Item 3 is the first that a team notices, and item 7 the first that gives a leader what 580 asks for.
 
 **1. Hold the Rust board rules to the Go rules by one set of test boards.** Section 3. Done when: a crate in `server/`
-folds and writes a board; the fixed set covers every rule and each of the eleven planted faults that changes a board;
-`make test` and `cargo test` both read it; the random comparison runs in `make server-test` and prints its seed; the
-two new crates are in `server/deny.toml`; a rule changed in Go alone turns CI red, shown once; the ADR is in.
+folds and writes a board; the fixed set covers every rule and each of the eleven planted faults that changes a board,
+and its second half every act and refusal of the writer, to the byte; `make test` and `cargo test` both read it; the
+random comparison runs in `make server-test` and prints its seed; the two new crates are in `server/deny.toml`; a rule
+changed in Go alone turns CI red, shown once; the ADR is in.
 
 **2. Let the server keep a team's board and hand it on.** Sections 1.2, 2 and 7.1. Done when: push, changes and
 `board_after` answer as the contract says, and it is changed; a file of an unknown shape comes back as it went in; a
 change over 104 KiB survives; the server killed at each step of a push and of a snapshot comes back with every change
-it answered for; a directory of the last release opens; a server restored from an older copy is filled again; half a
-board mends no number, and a whole one does; a path of any other form is refused; two contents under one name end as
-one; a removed team does not stop a start from an older snapshot; the server before refuses the new snapshot format
-and `keep-the-server.md` says the way back; connections are kept on the board's requests and `receive`, and on no path
-where a repeat does harm; ADRs 2 and 3 are in.
+it answered for; a directory of the last release opens; a server restored from an older copy is filled again; a board
+that arrives in halves ends the same as one that arrives whole, with no change written by the server; a path of any
+other form is refused; two contents under one name end as one; a removed team does not stop a start from an older
+snapshot; the server before refuses the new snapshot format and `keep-the-server.md` says the way back; connections
+are kept on the board's requests and `receive`, and on no path where a repeat does harm; ADRs 2 and 3 are in.
 
 **3. Exchange the board between every session and the server.** Sections 1.3 to 1.5, 7.2 and 7.5. Done when: a change
 made on one machine is in another's folder in under half a second on our hosted server, measured there; both work
@@ -578,14 +627,15 @@ whose label two people share writes its own id; ADR 5 is in.
 
 **5. Let a person in by a link and a Google or Microsoft account.** Section 5. Done when: against a stand-in provider,
 tests cover a link used twice, a link that ended, a token for another audience, a wrong nonce, a wrong issuer, an
-unknown account, two people with one label, one human with two labels, a member who takes someone else's label and
-signs in first, and a changed email; a link is dead after each act that ends its maker's membership; the owner joins
-two persons and parts an installation; a chain of three invitations is swept by
-the secret version it starts at; revoking one of two installations, the last one, and by secret version each
-does what section 5.4 says; a link made inside a session is not in what the command prints; a real sign-in with each
-provider has been made on a test server; each of section 8's sentences is shown to the team it is for; no address,
-account id or secret is in a log or in a file of the board; the operator's page is followed once by someone who did
-not write it; the security section and the ADR are in.
+unknown account, two people with one label, one human with two labels, a member who joined earlier, takes someone
+else's label and signs in first, the same after the other has left, and a changed email; a link is dead after each act
+that ends its maker's membership; the owner joins two persons and parts an installation; a chain of three invitations
+is swept by the secret version it starts at, and the owner's own chain is not; revoking one of two installations, the
+last one, and by secret version each does what section 5.4 says; a link made inside a session is not in what the
+command prints; a real sign-in with each provider, and with a personal Microsoft account, has been made on a test
+server; each of section 8's sentences is shown to the team it is for; no address, account id or secret is in a log or
+in a file of the board; the operator's page is followed once by someone who did not write it; the security section and
+the ADR are in.
 
 **6. Serve the app and let it read the board.**
 Sections 6.1 to 6.3. Done when: a signed-in person sees the board, a work item, the roadmap and search in Chrome, Safari
