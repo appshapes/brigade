@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, column, dialog, KINDS, panel, until } from "./browser.ts";
+import { BROWSERS, card, chip, column, dialog, KINDS, panel, until } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 
 for (const name of BROWSERS) {
@@ -65,12 +65,15 @@ for (const name of BROWSERS) {
 
     test("what one person does the other has, and of two who write one description each sees both texts", async () => {
       const [ann, ben] = [await invited("Ann"), await invited("Ben")];
-      await ann.page.getByRole("button", { name: "Add C" }).click();
+      await ann.page.getByRole("button", { name: "New work item" }).click();
       const adds = dialog(ann.page);
       await adds.getByLabel("Title").fill("Water the plants");
       await adds.getByLabel("Description").fill("On Mondays");
-      await adds.getByLabel("Tags, with commas between").fill("office");
-      await adds.getByRole("button", { name: "Add", exact: true }).click();
+      await chip(ann.page, "Tags").click();
+      await ann.page.keyboard.type("office");
+      await ann.page.keyboard.press("Enter");
+      await adds.last().getByRole("button", { name: "Done" }).click();
+      await adds.getByRole("button", { name: "Add the work item" }).click();
       const there = (page: Page, list: string) => column(page, list).locator("[data-id]", { hasText: "Water the plants" });
       await there(ben.page, "todo").click();
       await panel(ben.page).getByText("On Mondays").waitFor();
@@ -147,7 +150,7 @@ for (const name of BROWSERS) {
       await card(page, "00000000000000b2").waitFor();
       assert.equal(new URL(page.url()).search, "?tag=web");
       // Another account of theirs, from the account menu.
-      await page.locator("details.account summary").click();
+      await page.locator(".side .account").click();
       await page.getByRole("link", { name: "Add another account" }).click();
       await page.getByRole("button", { name: "Add another account" }).click();
       real.who = "Lou-at-home";

@@ -6,14 +6,14 @@ import {
 } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import { keysOf } from "../core/acts.ts";
-import {
-  above, columns, inOrder, isFiltered, NOBODY, NONE, personNow, unfiltered, type Column, type Many, type Sort, type View,
-} from "../core/view.ts";
+import { above, columns, isFiltered, unfiltered, type Column, type View } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
-import { Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
+import { BoardBar, Empty, Pills } from "./bar.tsx";
+import { Icon } from "./icons.tsx";
+import { called, Face, ListMark, numbered, Tag } from "./looks.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere, useWords, type OpenItem } from "./ui.tsx";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type OpenItem } from "./ui.tsx";
 
 export function BoardPage(): ReactNode {
   const shown = useShown();
@@ -22,96 +22,21 @@ export function BoardPage(): ReactNode {
   const hidden = useMemo(() => inHidden(shown, view), [shown, view]);
   const found = all.reduce((sum, { items }) => sum + items.length, 0);
   return (
-    <>
+    <div className="board">
       <h1 className="said">The board of {shown.team_name}</h1>
-      <Filters shown={shown} view={view} found={found} />
-      {found === 0 && isFiltered(view) ? <Nothing view={view} hidden={hidden} /> : <Lists shown={shown} view={view} all={all} hidden={hidden} />}
-    </>
+      <BoardBar found={found} hidden={hidden} />
+      <Pills found={found} />
+      {found === 0 && isFiltered(view) ? <Nothing view={view} hidden={hidden} /> : <Lists shown={shown} view={view} all={all} />}
+    </div>
   );
 }
 
 function Nothing({ view, hidden }: { view: View; hidden: number }) {
   const set = useSetView();
   return (
-    <div className="nothing">
-      <p>{hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}</p>
-      <HiddenOnes count={hidden} />
+    <Empty icon="filter" title={hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}>
       <button type="button" onClick={() => set(unfiltered(view))}>Take the filters off</button>
-    </div>
-  );
-}
-
-// The filters
-
-const BY: [Many, string][] = [["list", "List"], ["assignee", "Assigned to"], ["tag", "Tag"], ["roadmap", "Roadmap item"]];
-
-function Filters({ shown, view, found }: { shown: Shown; view: View; found: number }) {
-  const ui = useUi();
-  const set = useSetView();
-  const [words, type] = useWords(view.words ?? "", (text) => {
-    const { words: _, ...rest } = view;
-    set(text ? { ...rest, words: text } : rest);
-  });
-  const names = (by: Many): string =>
-    (view[by] ?? [])
-      .map((key) => {
-        if (key === NOBODY) return "Nobody";
-        if (key === NONE) return "None";
-        if (by === "list") return listName(shown, key);
-        if (by === "assignee") return shown.people.find(({ id }) => id === personNow(shown, key))?.name ?? "somebody the board does not know";
-        const item = by === "roadmap" ? shown.byId.get(key) : undefined;
-        return item ? `${item.number} ${item.title}` : key;
-      })
-      .join(", ");
-  const { state, sort, as, ...rest } = view;
-  const change = (next: View) => set({ ...view, ...next });
-  return (
-    <div className="filters" role="toolbar" aria-label="Filters and order">
-      <input type="search" aria-label="Words in the title, or a number" placeholder="Title or number" value={words} onChange={({ target }) => type(target.value)} />
-      {BY.map(([by, name]) => (
-        <span key={by} className={view[by] ? "filter on" : "filter"}>
-          <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "filter", by })}>
-            {name}{view[by] && <b>{names(by)}</b>}
-          </button>
-          {view[by] && (
-            <button
-              type="button"
-              aria-label={`Take off the filter: ${name} ${names(by)}`}
-              onClick={() => {
-                const { [by]: _, ...others } = view;
-                set(others);
-              }}
-            >×</button>
-          )}
-        </span>
-      ))}
-      <select
-        aria-label="Open or closed"
-        value={state ?? "open"}
-        onChange={({ target }) => {
-          const base = { ...rest, ...(sort && { sort }), ...(as && { as }) };
-          set(target.value === "open" ? base : { ...base, state: target.value as "closed" });
-        }}
-      >
-        <option value="open">Open</option>
-        <option value="closed">Closed</option>
-        <option value="all">Open and closed</option>
-      </select>
-      <select
-        aria-label="Order"
-        value={sort ?? "place"}
-        onChange={({ target }) => set(target.value === "place" ? inOrder(view) : { ...view, sort: target.value as Sort })}
-      >
-        <option value="place">The board's order</option>
-        <option value="number">Highest number first</option>
-        <option value="changed">Last changed first</option>
-      </select>
-      <span className="either" role="group" aria-label="Shown as">
-        <button type="button" aria-pressed={!as} onClick={() => as && set({ ...rest, ...(state && { state }), ...(sort && { sort }) })}>Columns</button>
-        <button type="button" aria-pressed={!!as} onClick={() => change({ as: "list" })}>Rows</button>
-      </span>
-      <span className="quiet count" role="status">{found} {found === 1 ? "work item" : "work items"}</span>
-    </div>
+    </Empty>
   );
 }
 
@@ -124,7 +49,7 @@ interface Place {
   index: number;
 }
 
-function Lists({ shown, view, all, hidden }: { shown: Shown; view: View; all: Column[]; hidden: number }) {
+function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }) {
   const asList = view.as === "list";
   const open = useOpenItem();
   const { item: beside } = useWhere();
@@ -229,18 +154,24 @@ function Lists({ shown, view, all, hidden }: { shown: Shown; view: View; all: Co
     was.current = beside;
   }, [beside, go]);
 
+  useMore(root, all.length, asList);
+  // A work item that opens can stand over its own card.
+  useLayoutEffect(() => {
+    if (beside) showColumn(root.current?.querySelector(`[data-id="${CSS.escape(beside)}"]`) ?? null);
+  }, [beside]);
+
   const common = { shown, open, beside, stop, want, onFocus, start: drag.start };
   return (
     <div
       ref={root}
       tabIndex={-1}
       className={asList ? "lists as-list" : "lists as-columns"}
+      style={{ "--lists": all.length } as React.CSSProperties}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
       onClickCapture={drag.click}
     >
       {asList ? <OneList all={all} {...common} /> : all.map((column) => <ColumnOf key={column.list.key} column={column} {...common} />)}
-      <HiddenOnes count={hidden} />
     </div>
   );
 }
@@ -260,19 +191,6 @@ function inHidden(shown: Shown, view: View): number {
   return keys.length === 0 ? 0 : columns(shown, { ...view, list: keys }).reduce((sum, { items, past }) => sum + (past ? 0 : items.length), 0);
 }
 
-/** Says so, so that nobody looks for a work item that is there. */
-function HiddenOnes({ count }: { count: number }) {
-  const shown = useShown();
-  const view = useView();
-  const set = useSetView();
-  if (count === 0) return null;
-  return (
-    <button type="button" className="hidden-ones" onClick={() => set({ ...view, hidden: true })}>
-      {count} more in {shown.lists.filter(({ hidden }) => hidden).map(({ name }) => name).join(", ")}
-    </button>
-  );
-}
-
 interface Common {
   shown: Shown;
   open: OpenItem;
@@ -281,6 +199,29 @@ interface Common {
   want: string | undefined;
   onFocus(id: string): void;
   start(event: PointerEvent, item: Item): void;
+}
+
+/** Brings the whole of a card's column in sight: the board can be wider than the window. */
+const showColumn = (card: Element | null): void => card?.closest(".column")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
+/** Says at which ends the board goes on, so that a list out of sight is known of. */
+function useMore(root: React.RefObject<HTMLElement | null>, lists: number, asList: boolean): void {
+  useLayoutEffect(() => {
+    const box = root.current;
+    if (!box || asList) return;
+    const look = () => {
+      box.toggleAttribute("data-more-before", box.scrollLeft > 4);
+      box.toggleAttribute("data-more-after", box.scrollWidth - box.clientWidth - box.scrollLeft > 4);
+    };
+    look();
+    box.addEventListener("scroll", look, { passive: true });
+    const sizes = new ResizeObserver(look);
+    sizes.observe(box);
+    return () => {
+      box.removeEventListener("scroll", look);
+      sizes.disconnect();
+    };
+  }, [root, lists, asList]);
 }
 
 /** Brings the wanted card on the page, and gives it the focus once it is there. */
@@ -294,7 +235,10 @@ function useWanted(want: string | undefined, index: number, scroll: (index: numb
     let tries = 0;
     const focus = () => {
       const card = box.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(want)}"]`);
-      if (card) return card.focus({ preventScroll: true });
+      if (card) {
+        card.focus({ preventScroll: true });
+        return showColumn(card);
+      }
       if (tries++ < 30) frame = requestAnimationFrame(focus);
     };
     focus();
@@ -357,7 +301,7 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
         <ListMark shown={shown} list={list.key} />
         <h2 id={name}>{list.name} <span className="quiet">{items.length}</span></h2>
         {!past && (
-          <button type="button" className="plain" aria-label={`Add a work item to ${list.name}`} onClick={() => ui.setOver({ is: "add", list: list.key })}>+</button>
+          <button type="button" className="quiet-act" aria-label={`Add a work item to ${list.name}`} title={`Add a work item to ${list.name}`} onClick={() => ui.setOver({ is: "add", list: list.key })}><Icon is="add" /></button>
         )}
       </header>
       {past && <PastList name={list.name} />}
@@ -432,12 +376,12 @@ function About({ item, under }: { item: Item; under: string | undefined }) {
       <span className="number">{numbered(item)}{item.closed && " · closed"}</span>
       <span className="title">{item.title}</span>
       <span className="about">
-        {under && <span className="under" title={`Under ${under}`}>{under}</span>}
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
-        {item.comments > 0 && <span className="talk" title="Comments">{item.comments}<span className="said"> comments</span></span>}
+        {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
+        {under && <span className="tag under" title={`Under ${under}`}><Icon is="goal" /><span className="cut">{under}</span></span>}
       </span>
-      <span className="who" title={item.assignee ?? "Nobody"}>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${item.assignee}` : "Assigned to nobody"}</span>
+      <span className="who" title={called(item.assignee) ?? "Nobody"}>
+        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(item.assignee)}` : "Assigned to nobody"}</span>
       </span>
     </>
   );

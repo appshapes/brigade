@@ -107,27 +107,29 @@ export function useCommands(): () => Command[] {
     on("Undo the last change", "mod+z", () => store.undo());
     on("Search", "/", () => ui.setOver({ is: "menu", items: true }));
     if (page === "board") {
-      for (const [by, name, keys] of [
-        ["list", "Filter by list", "f l"], ["assignee", "Filter by who it is assigned to", "f a"],
-        ["tag", "Filter by tag", "f t"], ["roadmap", "Filter by roadmap item", "f p"],
-      ] as const) on(name, keys, () => ui.setOver({ is: "filter", by }));
-      on("Show only mine", "f m", () => seen({ ...view, assignee: [shown.you] }));
-      if (isFiltered(view)) on("Take every filter off", "f x", () => seen(unfiltered(view)));
+      on("Filter", "f", () => ui.setOver({ is: "filter" }));
+      for (const [by, name] of [
+        ["list", "Filter by list"], ["assignee", "Filter by who it is assigned to"], ["tag", "Filter by tag"], ["roadmap", "Filter by roadmap item"],
+      ] as const) on(name, undefined, () => ui.setOver({ is: "filter", by }));
+      on("Show only mine", "Shift+I", () => seen({ ...view, assignee: [shown.you] }));
+      if (isFiltered(view)) on("Take every filter off", "Shift+F", () => seen(unfiltered(view)));
+      on("How the board is shown", "Shift+V", () => ui.setOver({ is: "display" }));
       const { as, ...rest } = view;
       on(as ? "Show columns" : "Show rows", "v", () => seen(as ? rest : { ...rest, as: "list" }));
       const { state: _, ...open_ } = view;
-      if (view.state !== "closed") on("Show the closed ones", "f c", () => seen({ ...open_, state: "closed" }));
-      if (view.state) on("Show the open ones", "f o", () => seen(open_));
+      if (view.state !== "closed") on("Show the closed ones", "Shift+X", () => seen({ ...open_, state: "closed" }));
+      if (view.state) on("Show the open ones", view.state === "closed" ? "Shift+X" : undefined, () => seen(open_));
       if (view.state !== "all") on("Show open and closed", undefined, () => seen({ ...open_, state: "all" }));
       const { sort } = view;
-      if (sort) on("Show the board's order", "f s", () => seen(inOrder(view)));
-      if (sort !== "changed") on("Order by the last change", sort ? undefined : "f s", () => seen({ ...view, sort: "changed" }));
+      if (sort) on("Show the board's order", "Shift+S", () => seen(inOrder(view)));
+      if (sort !== "changed") on("Order by the last change", sort ? undefined : "Shift+S", () => seen({ ...view, sort: "changed" }));
       if (sort !== "number") on("Order by number", undefined, () => seen({ ...view, sort: "number" }));
       const { hidden, ...without } = view;
       const more = shown.lists.some((list) => list.hidden);
-      if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "f h", () => seen(hidden ? without : { ...without, hidden: true }));
+      if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "Shift+H", () => seen(hidden ? without : { ...without, hidden: true }));
     }
     const go = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "Go to", run });
+    go("Home", "g h", to("home"));
     go("The board", "g b", to("board"));
     go("The roadmap", "g r", to("roadmap"));
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
@@ -151,7 +153,8 @@ export function useCommands(): () => Command[] {
       const order = {
         roadmap: () => [shown.roadmap],
         // What was found is the server's answer, and stands on the page alone.
-        search: () => [[...document.querySelectorAll<HTMLElement>(".hits [data-id]")].map(({ dataset }) => dataset.id!)],
+        search: () => [onPage(".hits [data-id]")],
+        home: () => [onPage(".home [data-id]")],
         board: () => columns(shown, view).map(({ items }) => items.map(({ id }) => id)),
       }[page as "board"]();
       const ids = order.find((ids) => ids.includes(beside));
@@ -165,6 +168,8 @@ export function useCommands(): () => Command[] {
     return all;
   };
 }
+
+const onPage = (which: string): string[] => [...new Set([...document.querySelectorAll<HTMLElement>(which)].map(({ dataset }) => dataset.id!))];
 
 const SHOWN: Record<string, string> = isMac
   ? { mod: "⌘", Alt: "⌥", Shift: "⇧", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc" }
@@ -207,7 +212,7 @@ export function useKeys(commands: () => Command[]): void {
       const before = first && Date.now() - first.at < 1500 ? `${first.key} ${key}` : undefined;
       first = undefined;
       const all = now.current();
-      const command = all.find(({ keys }) => keys?.replace("Shift+C", "Shift+c") === (before ?? key));
+      const command = all.find(({ keys }) => keys?.replace(/Shift\+([A-Z])$/, (_, letter: string) => `Shift+${letter.toLowerCase()}`) === (before ?? key));
       if (command) {
         // Enter on a card is its link's, and on a button the button's.
         if (command.keys === "Enter") return;

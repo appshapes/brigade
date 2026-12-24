@@ -1,99 +1,56 @@
 // The frame around every page: where to go, what is being told, and what is open over it.
 
 import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
-import { ask, sentence } from "../core/ask.ts";
+import { useEffect, useMemo, useState } from "react";
 import { inOrder } from "../core/view.ts";
+import { asked, useAsks } from "./asks.ts";
+import { PAGES, TopBar } from "./bar.tsx";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
-import { conflictKey, useWritten } from "./drafts.ts";
-import { leaveNothing, read, useTelling } from "./stores.ts";
+import { conflictKey } from "./drafts.ts";
+import { Icon } from "./icons.tsx";
+import { SideBar } from "./side.tsx";
+import { read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam } from "./team.tsx";
-import { useTheme } from "./theme.ts";
-import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Page, type Ui, type Writing } from "./ui.tsx";
-
-const PAGES: [Page, string][] = [["board", "Board"], ["roadmap", "Roadmap"], ["search", "Search"], ["lists", "Lists"], ["people", "People"]];
+import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
   const [writing, write] = useState<Writing>();
   const ui = useMemo<Ui>(() => ({ over, setOver, writing, write }), [over, writing]);
-  return <UiContext value={ui}><Frame over={over} setOver={setOver} /></UiContext>;
+  return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 
-function Frame({ over, setOver }: { over: Open | undefined; setOver: (over: Open | undefined) => void }) {
-  const { me, again } = useTeam();
+function Frame({ over }: { over: Open | undefined }) {
+  const { again } = useTeam();
   const shown = useShown();
   const { state } = useLine();
-  const { team, page, item } = useWhere();
-  const navigate = useNavigate();
+  const { page, item } = useWhere();
+  const [out, setOut] = useState(false);
   const commands = useCommands();
-  const { theme, next } = useTheme();
   useKeys(commands);
   useNewBuild(over !== undefined);
   useEffect(() => {
     const open = item ? shown.byId.get(item) : undefined;
-    const name = open ? `${open.number || "New"} ${open.title}` : PAGES.find(([key]) => key === page)?.[1];
+    const name = open ? `${open.number || "New"} ${open.title}` : PAGES[page]?.name;
     document.title = `${name} · ${shown.team_name}`;
   }, [item, page, shown]);
   if (state === "out") return <SignedOut again={again} />;
-  const go = (event: MouseEvent, to: Page) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    event.preventDefault();
-    void navigate({ to: `/$team/${to}` as "/$team/board", params: { team } });
-  };
   return (
-    <div className={item ? "app has-beside" : "app"}>
+    <div className="app">
       <a className="skip" href="#main">To the page</a>
-      <nav aria-label="The board">
-        <select aria-label="Team" value={team} onChange={({ target }) => void navigate({ to: "/$team/board", params: { team: target.value } })}>
-          {me.teams.map(({ team_ref, team_name }) => <option key={team_ref} value={team_ref}>{team_name}</option>)}
-        </select>
-        <button type="button" className="first" onClick={() => setOver({ is: "add", roadmap: page === "roadmap" })}>Add <Keys keys="c" /></button>
-        <ul>
-          {PAGES.map(([key, name]) => (
-            <li key={key}><a href={`/app/${team}/${key}`} aria-current={page === key ? "page" : undefined} onClick={(event) => go(event, key)}>{name}</a></li>
-          ))}
-        </ul>
-        <span className="space" />
-        <button type="button" className="plain" onClick={() => setOver({ is: "menu", items: false })}>Commands <Keys keys="mod+k" /></button>
-        <button type="button" className="plain" onClick={() => setOver({ is: "keys" })}>Keys <Keys keys="?" /></button>
-        <button type="button" className="plain" onClick={next}>{{ auto: "Dark or light: system", light: "Light", dark: "Dark" }[theme]}</button>
-        <Account />
-      </nav>
+      <SideBar out={out} close={() => setOut(false)} />
+      {out && <div className="behind" onClick={() => setOut(false)} />}
       <main id="main" tabIndex={-1}>
+        <TopBar menu={() => setOut(true)} />
         <State />
         <Asked />
-        <Outlet />
+        <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
       </main>
       <Told />
       <Over commands={commands} />
       <Conflicts />
     </div>
-  );
-}
-
-function Account() {
-  const { me: { account } } = useTeam();
-  const [error, setError] = useState("");
-  const written = useWritten();
-  const out = (everywhere: boolean) => () => void ask("sign-out", { everywhere }).then(
-    () => {
-      leaveNothing();
-      location.reload();
-    },
-    (error) => setError(sentence(error)),
-  );
-  return (
-    <details className="account">
-      <summary>{account.name || account.address}</summary>
-      <p className="quiet small">{account.address}</p>
-      <a href="/app/sign-in">Add another account</a>
-      {written.length > 0 && <p className="small">What you have written and not sent goes when you sign out.</p>}
-      <button type="button" onClick={out(false)}>Sign out</button>
-      <button type="button" onClick={out(true)}>Sign out everywhere</button>
-      {error && <p role="alert">{error}</p>}
-    </details>
   );
 }
 
@@ -115,37 +72,14 @@ function State() {
 
 /** What only the team's owner can say, put before them wherever they are, until they have said it. */
 function Asked() {
-  const { me } = useTeam();
-  const { people } = useShown();
   const { team, page } = useWhere();
   const navigate = useNavigate();
-  const [asks, setAsks] = useState(0);
-  const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
-  useEffect(() => {
-    if (!own || page === "people") return;
-    let left = false;
-    const look = () => {
-      if (document.visibilityState !== "visible") return;
-      ask("people", { team_ref: team }).then(
-        ({ waiting = [], move_done }) => left || setAsks(waiting.length + (move_done === false ? 1 : 0)),
-        // The page of the people says what is wrong, when there is something.
-        () => undefined,
-      );
-    };
-    look();
-    // A computer that joins can wait for the owner and change nothing that the board shows.
-    const often = setInterval(look, 60_000);
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      left = true;
-      clearInterval(often);
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, [own, team, page, people]);
-  if (!own || page === "people" || asks === 0) return null;
+  const asks = useAsks();
+  // Home has it among what waits, and the page of the people has the questions themselves.
+  if (page === "people" || page === "home" || asks === 0) return null;
   return (
     <p className="state-bar" role="status">
-      {asks === 1 ? "One question about who is who waits" : `${asks} questions about who is who wait`} for you, the team's owner.{" "}
+      <span>{asked(asks)}</span>
       <button type="button" onClick={() => void navigate({ to: "/$team/people", params: { team } })}>{asks === 1 ? "Answer it" : "Answer them"}</button>
     </p>
   );
@@ -199,7 +133,7 @@ function Told() {
               {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
             </div>
             {its === store && to(notice.id)}
-            <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}>×</button>
+            <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
           </div>
         ))}
       </div>

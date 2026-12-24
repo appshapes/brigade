@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import { chromium, type Browser, type Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, column, dialog, drag, panel, Session, tabTo, until } from "./browser.ts";
+import { card, chip, choose, column, dialog, drag, panel, Session, tabTo, until } from "./browser.ts";
 
 let browser: Browser;
 let on: Session;
@@ -36,17 +36,23 @@ describe("what is shown", () => {
 
   test("what is filtered, ordered and shown is in the address, and goes back with it", async () => {
     const page = await on.open();
-    await page.getByRole("button", { name: "Tag", exact: true }).click();
+    // A kind and then its values, or the words themselves at once.
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await dialog(page).getByRole("option", { name: "Tag", exact: true }).click();
     await page.keyboard.type("bill");
     await page.keyboard.press("Enter");
     await dialog(page).getByRole("button", { name: "Done" }).click();
-    await page.getByLabel("Words in the title").pressSequentially("the");
+    await page.keyboard.press("f");
+    await page.keyboard.type("the");
+    await page.keyboard.press("Enter");
     await until(() => new URL(page.url()).search === "?tag=billing&words=the", "the filters in the address");
     const fits = [...on.board().held.values()].filter(({ whole }) => !whole.closed && !whole.kind && whole.tags.includes("billing") && /the/i.test(whole.title));
     const hidden = new Set(on.board().lists.filter((list) => list.hidden).map(({ key }) => key));
     const seen = fits.filter(({ whole }) => !hidden.has(whole.list)).length;
     await page.getByText(`${seen} work items`).waitFor();
-    await page.getByRole("button", { name: "Rows" }).click();
+    await page.getByRole("button", { name: "Display" }).click();
+    await dialog(page).getByText("Rows").click();
+    await page.keyboard.press("Escape");
     await page.locator(".as-list").waitFor();
     const address = page.url();
     await page.locator("#main [data-id]").first().click();
@@ -57,7 +63,7 @@ describe("what is shown", () => {
     await page.reload();
     await page.getByText(`${seen} work items`).waitFor();
     assert.equal(await page.getByLabel("Words in the title").inputValue(), "the");
-    await page.getByRole("button", { name: "Take off the filter: Tag billing" }).click();
+    await page.getByRole("button", { name: /^Take off the filter: Tag/ }).click();
     await until(() => !page.url().includes("tag="), "the filter off");
   });
 
@@ -69,7 +75,7 @@ describe("what is shown", () => {
     await panel(page).getByRole("heading", { name: item.title }).waitFor();
     const comment = panel(page).locator(".comment").last();
     assert.equal(await comment.locator("strong").innerText(), "now");
-    assert.match(await comment.innerText(), /sam@example.com\s+in worker/);
+    assert.match(await comment.innerText(), /sam\s+in worker/);
     await comment.getByRole("link", { name: `work item ${other.number}` }).click();
     await panel(page).getByRole("heading", { name: other.title }).waitFor();
   });
@@ -107,25 +113,164 @@ describe("what is shown", () => {
   });
 });
 
+describe("the shell", () => {
+  test("the page starts at Home, with the person's own work, what changed and the roadmap", async () => {
+    await on.page.goto(`${on.server.address}/app/${TEAMS.ours}`);
+    const { page } = on;
+    await until(() => page.url().endsWith(`${TEAMS.ours}/home`), "Home");
+    const part = (name: string) => page.getByRole("region", { name });
+    const you = on.board().people[0]!.id;
+    const done = on.board().lists.at(-1)!.key;
+    const own = [...on.board().held.values()].filter(({ whole }) => whole.assignee_id === you && !whole.closed && !whole.kind && whole.list !== done).length;
+    assert.equal(await part("Your work").locator("h2").innerText(), `Your work ${own}`);
+    assert.equal(await part("Waits for you").count(), 0, "nothing waits on a first look");
+    // Ten texts and no more are read for it.
+    await part("What changed").getByText("Kim Ortiz").first().waitFor();
+    assert.ok((on.server.asked.get("item") ?? 0) <= 10, `${on.server.asked.get("item")} work items read`);
+    // A work item opens beside it, and closing it leaves Home.
+    await part("Your work").locator("[data-id]").first().click();
+    await panel(page).waitFor();
+    assert.match(page.url(), /\/home\/[0-9a-f]{16}$/);
+    await page.keyboard.press("Escape");
+    await until(() => page.url().endsWith("/home"), "Home again");
+  });
+
+  test("a comment on one's own work item waits at Home until it was seen there, however much else changed since", async () => {
+    const page = await on.open("home");
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+    await on.open();
+    const you = on.board().people[0]!.id;
+    const mine = on.some(({ assignee_id }) => assignee_id === you);
+    elsewhere(on.board(), { do: "comment", id: mine.id, text: "Which **address** is meant?" });
+    const others = [...on.board().held.values()].filter(({ whole }) => whole.assignee_id !== you && !whole.closed).slice(0, 12);
+    for (const { whole } of others) elsewhere(on.board(), { do: "comment", id: whole.id, text: "Seen" });
+    await on.open("home");
+    const waits = page.getByRole("region", { name: "Waits for you" });
+    await waits.getByText("“Which address is meant?”").waitFor();
+    assert.equal(await waits.locator("[data-id]").count(), 1);
+    assert.match(await waits.innerText(), /\bsam “/, "who has no name is called by the first part of the address");
+    await page.reload();
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+    await page.getByRole("region", { name: "What changed" }).getByText("Seen").first().waitFor();
+    assert.equal(await waits.count(), 0);
+  });
+
+  test("a work item and a filtered board can be starred, and are in the side bar for this person alone", async () => {
+    const item = on.some(({ tags }) => tags.length > 0);
+    const page = await on.open();
+    const starred = page.getByRole("list", { name: "Starred" }).getByRole("listitem");
+    const act = page.locator(".top button[aria-pressed]");
+    await page.locator("#main [data-id]").first().waitFor();
+    assert.equal(await act.count(), 0, "the board with no filter is in the side bar in any case");
+    await on.open(`board/${item.id}`);
+    await act.click();
+    await on.open(`board?tag=${item.tags[0]}`);
+    await act.click();
+    await until(async () => (await starred.count()) === 2, "both, the newest on top");
+    assert.equal(await starred.first().innerText(), item.tags[0]);
+    await starred.last().getByRole("link").click();
+    await panel(page).getByRole("heading", { name: item.title }).waitFor();
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Called otherwise" } });
+    await starred.last().getByText("Called otherwise").waitFor();
+    await starred.first().hover();
+    await starred.first().getByRole("button", { name: /^Take the star from/ }).click();
+    await until(async () => (await starred.count()) === 1, "one star less");
+    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    await page.reload();
+    await page.locator("#main [data-id]").first().waitFor();
+    assert.equal(await starred.count(), 0);
+  });
+
+  test("nothing on the board moves when a work item opens, its card is in sight, and what is out of sight is reached by keys", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const lists = page.locator(".as-columns");
+    const [near, far] = [on.some(({ list }) => list === "todo"), column(page, "done").locator("[data-id]").first()];
+    const at = async () => (await card(page, near.id).boundingBox())!;
+    const before = await at();
+    assert.equal(await lists.getAttribute("data-more-after"), null, "all lists fit");
+    await card(page, near.id).click();
+    await panel(page).waitFor();
+    assert.deepEqual(await at(), before);
+    assert.equal(await lists.getAttribute("data-more-after"), "", "the board is seen to go on");
+    const inSight = async (id: string) => {
+      const [is, box] = [(await card(page, id).boundingBox())!, (await lists.boundingBox())!];
+      return is.x >= box.x && is.x + is.width <= box.x + box.width + 1;
+    };
+    await card(page, near.id).focus();
+    for (let nth = 0; nth < 3; nth++) await page.keyboard.press("ArrowRight");
+    const id = (await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id))!;
+    assert.equal(on.there(id).list, "done");
+    await until(() => inSight(id), "the last list in sight");
+    // One that is opened at the far side comes from under the panel.
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
+    const last = (await far.getAttribute("data-id"))!;
+    await card(page, last).click();
+    await panel(page).waitFor();
+    await until(() => inSight(last), "its card in sight");
+  });
+
+  test("a choice is taken by its digit until something is typed, and several are found one after the other", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open();
+    await card(page, id).focus();
+    await page.keyboard.press("s");
+    await dialog(page).waitFor();
+    await page.keyboard.press("4");
+    await until(() => on.there(id).list === on.board().lists[3]!.key, "the fourth list");
+    // Numbers are what roadmap items are found by, so there a digit is a digit.
+    await page.keyboard.press("p");
+    await page.keyboard.type("12");
+    assert.equal(await dialog(page).getByRole("combobox").inputValue(), "12");
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.keyboard.press("t");
+    for (const tag of ["first one", "second one"]) {
+      await page.keyboard.type(tag);
+      await page.keyboard.press("Enter");
+    }
+    await page.keyboard.press(send);
+    await until(() => ["first one", "second one"].every((tag) => on.there(id).tags.includes(tag)), "both tags");
+  });
+
+  test("on a phone the side bar is a drawer that Escape closes", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 390, height: 780 });
+    const drawer = page.locator(".side");
+    await until(async () => !(await drawer.isVisible()), "it away");
+    await page.getByRole("button", { name: "Where to go" }).click();
+    await until(() => drawer.isVisible(), "it out");
+    assert.equal(await page.evaluate(() => !!document.activeElement!.closest(".side")), true);
+    await page.keyboard.press("Escape");
+    await until(async () => !(await drawer.isVisible()), "it away again");
+  });
+});
+
 describe("every act with the mouse", () => {
   test("add, from the frame and from a list", async () => {
     const page = await on.open();
-    await page.getByRole("button", { name: /^Add C?$/ }).click();
+    await page.getByRole("button", { name: "New work item" }).click();
     const form = dialog(page);
     await form.getByLabel("Title").fill("Written with the mouse");
     await form.getByLabel("Description").fill("And **more**.");
-    await form.getByRole("combobox", { name: "List", exact: true }).selectOption("doing");
-    await form.getByLabel("Assigned to").selectOption({ label: "Noor Haddad" });
-    await form.getByLabel("Tags").fill("web, new one");
-    await form.getByLabel("Under the roadmap item").selectOption({ index: 2 });
-    await form.getByRole("button", { name: "Add" }).click();
+    await choose(page, "List", "Doing");
+    await choose(page, "Assigned to", "Noor Haddad");
+    await chip(page, "Tags").click();
+    for (const tag of ["web", "new one"]) {
+      await page.keyboard.type(tag);
+      await page.keyboard.press("Enter");
+    }
+    await form.last().getByRole("button", { name: "Done" }).click();
+    await choose(page, "Under the roadmap item", on.there(on.board().order[1]!).title);
+    await form.getByRole("button", { name: "Add the work item" }).click();
     await column(page, "doing").getByText("Written with the mouse").waitFor();
     await until(() => [...on.board().held.values()].some(({ whole }) => whole.title === "Written with the mouse"), "the new one at the server");
     const added = on.some(({ title }) => title === "Written with the mouse");
     const { list, assignee, tags, roadmap, description } = on.there(added.id);
     assert.deepEqual([list, assignee, tags, roadmap, description], ["doing", "Noor Haddad", ["web", "new one"], on.board().order[1], "And **more**."]);
     await page.getByRole("button", { name: "Add a work item to Review" }).click();
-    assert.equal(await dialog(page).getByRole("combobox", { name: "List", exact: true }).inputValue(), "review");
+    assert.match(await chip(page, "List").innerText(), /Review/);
   });
 
   test("move by dragging a card, and nothing by a drag that Escape ends", async () => {
@@ -182,7 +327,7 @@ describe("every act with the mouse", () => {
     const page = await on.open("roadmap");
     const [first, second, third] = on.board().order;
     const rows = page.locator(".roadmap > li");
-    await drag(page, rows.nth(0).locator(".handle"), rows.nth(3).locator(".handle"));
+    await drag(page, rows.nth(0).locator(".handle"), rows.nth(3).locator(".handle"), "above");
     await until(() => on.board().order[0] === second, "the order at the server");
     assert.deepEqual(on.board().order.slice(0, 3), [second, third, first]);
     assert.equal(await rows.nth(2).locator("[data-id]").getAttribute("data-id"), first);
@@ -198,7 +343,7 @@ describe("every act with the mouse", () => {
     await page.getByRole("button", { name: "Move Blocked up" }).click();
     await until(() => names() === "Later,Todo,Doing,Review,Blocked,Done", "the new order");
     await page.getByLabel("The name of the list Review").fill("Check");
-    await page.getByRole("heading", { name: "Lists" }).click();
+    await page.keyboard.press("Tab");
     await until(() => names() === "Later,Todo,Doing,Check,Blocked,Done", "the new name");
     await page.getByRole("button", { name: "Hide Blocked" }).click();
     await until(() => !!lists()[4]!.hidden, "it hidden");
@@ -233,7 +378,8 @@ describe("every act with the mouse", () => {
     await dialog(page).getByRole("button", { name: "Remove pat" }).click();
     await page.getByText("was removed, and cannot open the board here").waitFor();
 
-    await page.getByLabel("Noor Haddad is the same person as").selectOption({ label: "sam@example.com" });
+    await page.getByRole("button", { name: "The same as… Who Noor Haddad also is" }).click();
+    await dialog(page).getByRole("option", { name: "sam@example.com" }).click();
     await dialog(page).getByText("This cannot be undone.").waitFor();
     assert.match(await dialog(page).innerText(), /Everything Noor Haddad did and is assigned to becomes sam@example.com's/);
     assert.equal(board.people.length, 6);
@@ -534,8 +680,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const page = await on.open(`board/${item.id}`);
     await panel(page).waitFor();
     const acts = on.server.asked.get("act") ?? 0;
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await page.keyboard.type("invoice", { delay: 30 });
+    await page.keyboard.press("Enter");
     await page.getByLabel("Words in the title").click();
-    await page.keyboard.type("invoice x", { delay: 30 });
+    await page.keyboard.press("End");
+    await page.keyboard.type(" x", { delay: 30 });
     assert.equal(await page.getByLabel("Words in the title").inputValue(), "invoice x");
     assert.equal(on.server.asked.get("act") ?? 0, acts);
     assert.equal(await panel(page).count(), 1);
@@ -610,7 +760,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     on.server.switches.refuse = refusal;
     await panel(page).getByPlaceholder("Comment").fill("For harbour");
     await page.keyboard.press(send);
-    await page.getByLabel("Team", { exact: true }).selectOption({ label: "lantern" });
+    await page.locator(".side .team").click();
+    await dialog(page).getByRole("option", { name: "lantern" }).click();
     await told().getByText("This was not done in harbour.").waitFor();
     // Leaving the page would lose it, so the browser asks.
     await page.reload();
@@ -625,11 +776,15 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(page).getByRole("heading", { name: item.title }).waitFor();
     await panel(page).getByRole("button", { name: /^Edit/ }).click();
     await panel(page).getByLabel("Description").fill("Half a thought");
-    await page.getByRole("button", { name: "Add C" }).click();
+    await page.getByRole("button", { name: "New work item" }).click();
     await dialog(page).getByLabel("Title").fill("A new one");
-    await dialog(page).getByLabel("Tags").fill("web, mail");
-    await dialog(page).getByLabel("Assigned to").selectOption({ index: 2 });
-    const who = await dialog(page).getByLabel("Assigned to").inputValue();
+    await chip(page, "Tags").click();
+    for (const tag of ["web", "mail"]) {
+      await page.keyboard.type(tag);
+      await page.keyboard.press("Enter");
+    }
+    await page.keyboard.press(send);
+    await choose(page, "Assigned to", "Noor Haddad");
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
@@ -645,12 +800,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await panel(page).getByLabel("Description").inputValue(), "Half a thought");
     await panel(page).getByRole("button", { name: "Save" }).click();
     await until(() => on.there(item.id).description === "Half a thought", "the description");
-    await page.getByRole("button", { name: "Add C" }).click();
+    await page.getByRole("button", { name: "New work item" }).click();
     assert.equal(await dialog(page).getByLabel("Title").inputValue(), "A new one");
-    assert.equal(await dialog(page).getByLabel("Tags").inputValue(), "web, mail");
-    assert.equal(await dialog(page).getByLabel("Assigned to").inputValue(), who);
-    await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
-    await until(() => [...on.board().held.values()].some(({ whole }) => whole.title === "A new one" && whole.assignee_id === who), "the new one");
+    assert.match(await chip(page, "Tags").innerText(), /web\s*mail/);
+    assert.match(await chip(page, "Assigned to").innerText(), /Noor Haddad/);
+    await dialog(page).getByRole("button", { name: "Add the work item" }).click();
+    await until(() => [...on.board().held.values()].some(({ whole }) => whole.title === "A new one" && whole.assignee === "Noor Haddad"), "the new one");
     await card(page, other.id).click();
     await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "Not sent", "the comment");
   });
@@ -715,7 +870,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await panel(page).waitFor();
     assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private");
-    await page.locator(".account summary").click();
+    await page.locator(".side .account").click();
     await page.getByText("What you have written and not sent goes when you sign out.").waitFor();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
@@ -741,7 +896,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(second).getByLabel("Title").fill("Mine");
     await panel(second).getByRole("button", { name: "Save" }).click();
     await dialog(second).locator("[data-mine]").waitFor();
-    await page.locator(".account summary").click();
+    await page.locator(".side .account").click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     for (const tab of [page, second, third]) {
       await tab.getByRole("heading", { name: "You are signed out here" }).waitFor();
@@ -762,7 +917,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(page).getByPlaceholder("Comment").fill("On its way");
     on.server.switches.refuse = refusal;
     await page.keyboard.press(send);
-    await second.locator(".account summary").click();
+    await second.locator(".side .account").click();
     await second.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
     await page.waitForTimeout(800);
@@ -812,7 +967,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     page.on("dialog", (dialog) => void dialog.accept());
     const begin = async () => {
       on.server.switches.slow = 1500;
-      await page.getByRole("button", { name: "Add C" }).click();
+      await page.getByRole("button", { name: "New work item" }).click();
       await dialog(page).getByLabel("Title").fill("Brand new");
       await page.keyboard.press(send);
       await told().getByRole("button", { name: "Open it" }).click();
@@ -842,21 +997,21 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const form = dialog(page);
     await page.keyboard.press("c");
     await form.getByLabel("Title").fill("Kept");
-    await form.getByLabel("Under the roadmap item").selectOption(goal.id);
+    await choose(page, "Under the roadmap item", goal.title);
     await page.keyboard.press("Escape");
     elsewhere(on.board(), { do: "close", id: goal.id });
     await page.waitForTimeout(100);
     await page.keyboard.press("c");
-    assert.equal(await form.getByLabel("Under the roadmap item").inputValue(), "");
+    assert.match(await chip(page, "Under the roadmap item").innerText(), /Roadmap item$/);
     await page.keyboard.press(send);
     const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "Kept")?.whole;
     await until(() => !!made(), "the new one");
     assert.equal(made()!.roadmap, undefined);
     await page.keyboard.press("c");
-    await form.getByLabel(/^It is a roadmap item/).check();
+    await form.getByRole("button", { name: "Roadmap item", exact: true }).click();
     await page.keyboard.press("Escape");
     await page.keyboard.press("c");
-    assert.equal(await form.getByLabel(/^It is a roadmap item/).isChecked(), false);
+    assert.equal(await form.getByRole("button", { name: "Work item", exact: true }).getAttribute("aria-pressed"), "true");
   });
 
   test("a card that somebody else takes away leaves the focus on none, and an arrow goes on from there", async () => {
@@ -1019,7 +1174,7 @@ describe("over time", () => {
     await until(() => page.url().includes(TEAMS.large), "the other team");
     await page.locator("#main [data-id]").first().waitFor();
     await page.goto(`${on.server.address}/app/`);
-    await until(() => page.url().includes(`${TEAMS.large}/board`), "the team that was open last");
+    await until(() => page.url().includes(`${TEAMS.large}/home`), "the team that was open last");
   });
 });
 

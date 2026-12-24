@@ -58,6 +58,33 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.
 
+## The look
+
+It is written once: the named values in the first block of `src/app.css`. Nothing below that block names a colour, a size
+or weight of type, a corner, a shadow or a time of its own, and no page says how it looks; `test/rules.test.ts` holds both. To
+change the look, change a value there. To add one, say in that block what it is for.
+
+- **Two planes.** `--ground` has the side bar; `--sheet` is the one page on it. What lies on the sheet is `--raised` (a card,
+  a menu), what is let into it is `--sunk` (a column). Every colour is a pair, for light and for dark.
+- **Colour says something.** Navy (`--act`) is the act of the page, what is chosen and the ring of the focus. Amber is a star,
+  what is new, and a list that is under way. Green is finished. The rest is grey: `--text` and `--quiet` for words, `--faint`
+  for signs alone. A person and a tag have a hue of their own, all at one lightness.
+- **Type** is the machine's own, which adds nothing to the page's weight: 13 pixels, 12 for what stands beside, 14 for
+  what is read at length, 20 for a title; and two weights.
+- **Space** goes in steps of 4, a control is 28 pixels high, and 38 on a phone.
+- **A control has no frame** where an icon or its place in a bar says what it is; the pointer shows its field. One button of a page is
+  filled: its main act.
+- **Lines are hairlines**, and a shadow is only under what floats. What opens takes 120 ms, and what a key does takes none;
+  for whoever asks for less movement nothing moves.
+- **Icons** are drawn here (`src/page/icons.tsx`): a grid of 16, a line of 1.5, round ends. Each stands beside its word, or its
+  button has a name.
+- **No control has the browser's own look.** A choice is made in a picker (`Pick` and `PickSome` in `src/page/dialog.tsx`):
+  it opens at what was clicked, says what it changes and by which key it opens, and is typed into, walked by arrows or taken by a digit.
+- **Nothing of another product is in it**: no icon, picture, wording, colour or code.
+
+What is a person's own here, the stars and when they last looked at Home, is in their browser (`src/core/own.ts`), and the
+board has nothing of it.
+
 ## What the server places
 
 - `/app/sign-in`: the page that a browser with no session is led to, with the address to come back to. The app links to

@@ -6,6 +6,7 @@ import { ask, Failed, sentence } from "../core/ask.ts";
 import { Line, type State } from "../core/line.ts";
 import type { Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
+import { Mark } from "./icons.tsx";
 import { storeOf, tellLeft, useTelling } from "./stores.ts";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
@@ -100,8 +101,22 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     };
   }, [team_ref, times, again]);
   if (failed) return <Trouble error={failed} again={again} />;
-  if (!team) return <p className="wait" role="status">Opening the board…</p>;
+  if (!team) return <Opening />;
   return <TeamContext value={team}>{children}</TeamContext>;
+}
+
+/** The page's own outline, so that nothing jumps when the board is there. */
+export function Opening() {
+  return (
+    <div className="app opening">
+      <div className="side" aria-hidden="true"><i /><i /><i /><i /></div>
+      <main>
+        <h1 className="said">Opening the board…</h1>
+        <div className="top" aria-hidden="true"><i /></div>
+        <div className="stage" aria-hidden="true"><i /><i /><i /><i /></div>
+      </main>
+    </div>
+  );
 }
 
 /** Why there is nothing to see, and what to do about it. */
@@ -109,6 +124,7 @@ export function Trouble({ error, again }: { error: unknown; again: () => void })
   if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut again={again} />;
   return (
     <main className="alone">
+      <Mark />
       <h1>The board could not be opened</h1>
       <p>{sentence(error)}</p>
       <button type="button" className="first" onClick={again}>Try again</button>
@@ -149,6 +165,7 @@ export function SignedOut({ again }: { again: () => void }) {
   }, [again]);
   return (
     <main className="alone">
+      <Mark />
       <h1>You are signed out here</h1>
       <p>Sign in again to see the board. If somebody removed you from the team, ask its owner for a new link.</p>
       {holds && !other && <p>What you wrote is still here. Sign in in the new tab, come back to this one, and it is where you left it.</p>}

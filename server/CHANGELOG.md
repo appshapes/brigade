@@ -50,7 +50,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   browsers trust.
 - **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
   the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
-  under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). The app is
+  under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). It starts at a page with the
+  person's own work, what changed and the roadmap, and a person can star a work item or a filtered board (work item 597). The app is
   part of the server's binary and loads nothing from anywhere else. A board that somebody has open takes memory, about
   five times the size of its changes, until an hour after the last request
   ([Memory and ports](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/run-the-server.md#memory-and-ports)).

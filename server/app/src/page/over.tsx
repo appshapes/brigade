@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Act, Found, Item, ItemWhole } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, type ActOn } from "../core/acts.ts";
-import { hasWords, NOBODY, NONE, personNow, type Many } from "../core/view.ts";
+import { hasWords, NOBODY, NONE, personNow, seenIn, tally, type Many } from "../core/view.ts";
+import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
-import { Dialog, isMac, isSend, Pick, PickSome, type Option } from "./dialog.tsx";
+import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
+import { Icon } from "./icons.tsx";
 import { Grows } from "./item.tsx";
-import { Face, ListMark, numbered } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, Tag } from "./looks.tsx";
+import { Account, Teams } from "./side.tsx";
 import type { Choice } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere } from "./ui.tsx";
@@ -26,9 +29,15 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "add":
       return <Add {...over} close={close} />;
     case "filter":
-      return <Filter by={over.by} close={close} />;
+      return over.by ? <Filter key={over.by} by={over.by} at={over.at} close={close} /> : <Filters at={over.at} close={close} />;
+    case "display":
+      return <Display at={over.at} close={close} />;
+    case "team":
+      return <Teams at={over.at} close={close} />;
+    case "account":
+      return <Account at={over.at} close={close} />;
     default:
-      return <Change what={over.is} id={over.id} close={close} />;
+      return <Change what={over.is} id={over.id} at={over.at} close={close} />;
   }
 }
 
@@ -43,14 +52,17 @@ function useOptions() {
     for (const { tags: all } of shown.items) for (const tag of all) tags.set(tag, (tags.get(tag) ?? 0) + 1);
     return {
       list: shown.lists.map(({ key, name, hidden }): Option => ({ key, name, mark: <ListMark shown={shown} list={key} />, ...(hidden ? { hint: "hidden" } : {}) })),
-      assignee: people.map(({ id, name }): Option => ({ key: id, name, mark: <Face name={name} />, ...(id === shown.you ? { also: "me", hint: "you" } : {}) })),
-      tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, hint: count })),
-      roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}` })),
+      assignee: people.map(({ id, name }): Option => ({
+        key: id, name: called(name), also: id === shown.you ? `me ${name}` : name, mark: <Face name={name} />,
+        ...(id === shown.you ? { hint: "you" } : called(name) === name ? {} : { hint: name }),
+      })),
+      tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
+      roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <ListMark shown={shown} list={item.list} /> })),
     };
   }, [shown]);
 }
 
-function Change({ what, id: asked, close }: { what: "move" | "assign" | "tag" | "put"; id: string; close: () => void }) {
+function Change({ what, id: asked, at, close }: { what: "move" | "assign" | "tag" | "put"; id: string; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const options = useOptions();
@@ -58,34 +70,32 @@ function Change({ what, id: asked, close }: { what: "move" | "assign" | "tag" | 
   const item = shown.byId.get(id);
   if (!item) return null;
   const name = numbered(item);
-  const none = (name: string): Option => ({ key: NONE, name });
+  const common = { about: `${name}  ${item.title}`, at, close };
+  const none = (name: string): Option => ({ key: NONE, name, mark: <Face name={undefined} /> });
   switch (what) {
     case "move":
       return (
-        <Pick label={`Move ${name} to a list`} close={close} options={options.list} chosen={item.list} pick={(list) => list !== item.list && act({ do: "move", id, list })} />
+        <Pick {...common} label={`Move ${name} to a list`} hint="Move to…" keys={<Keys keys="s" />} options={options.list} chosen={item.list} pick={(list) => list !== item.list && act({ do: "move", id, list })} />
       );
     case "assign":
       return (
         <Pick
-          label={`Assign ${name} to somebody`} close={close} options={[...options.assignee, none("Nobody")]} chosen={item.assignee_id ?? (item.assignee ? undefined : NONE)}
+          {...common} label={`Assign ${name} to somebody`} hint="Assign to…" keys={<Keys keys="a" />} options={[...options.assignee, none("Nobody")]} chosen={item.assignee_id ?? (item.assignee ? undefined : NONE)}
           pick={(key) => key !== (item.assignee_id ?? (item.assignee ? undefined : NONE)) && act({ do: "assign", id, to: key === NONE ? null : { person_id: key } })}
         />
       );
     case "put":
       return (
         <Pick
-          label={`Put ${name} under a roadmap item`} close={close} options={[...options.roadmap, none("None")]} chosen={item.roadmap ?? NONE}
+          {...common} label={`Put ${name} under a roadmap item`} hint="Put under…" keys={<Keys keys="p" />} numbers options={[...options.roadmap, { key: NONE, name: "None" }]} chosen={item.roadmap ?? NONE}
           pick={(key) => key !== (item.roadmap ?? NONE) && act({ do: "put", id, roadmap: key === NONE ? null : key })}
         />
       );
     case "tag":
       return (
         <PickSome
-          label={`The tags of ${name}`} close={close} options={options.tag} chosen={item.tags}
-          make={(words) => {
-            const tag = oneLine(words).replaceAll(",", "").slice(0, shown.limits.tag);
-            return tag && !options.tag.some(({ key }) => key.toLowerCase() === tag.toLowerCase()) ? { key: tag, name: tag, hint: "new tag" } : undefined;
-          }}
+          {...common} label={`The tags of ${name}`} hint="Change the tags…" keys={<Keys keys="t" />} options={options.tag} chosen={item.tags}
+          make={newTag(options.tag, shown.limits.tag)}
           pick={(tags, before) => {
             const [add, remove] = [tags.filter((tag) => !before.includes(tag)), before.filter((tag) => !tags.includes(tag))];
             if (add.length + remove.length > 0) act({ do: "tag", id, add, remove });
@@ -95,22 +105,70 @@ function Change({ what, id: asked, close }: { what: "move" | "assign" | "tag" | 
   }
 }
 
-function Filter({ by, close }: { by: Many; close: () => void }) {
+/** Everything that can be filtered by: a kind, or at once a value of any kind, found by its words. */
+function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
+  const ui = useUi();
+  const shown = useShown();
+  const view = useView();
+  const set = useSetView();
+  const values = useValues();
+  const [words, setWords] = useState("");
+  const typed = words.trim();
+  const options = useMemo((): Option[] => {
+    const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, view, "assignee").get(shown.you) ?? 0 };
+    const kinds = (Object.keys(BY) as Many[]).map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
+    if (!typed) return [mine, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
+    const title: Option = {
+      key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: seenIn(shown, { ...view, words: typed }).length,
+    };
+    return [title, mine, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
+  }, [typed, shown, view, values]);
+  return (
+    <Pick
+      label="Filter by" hint="Filter by a word, a person, a tag…" keys={<Keys keys="f" />} at={at} numbers={typed !== ""} options={options} words={setWords}
+      close={close}
+      pick={(key) => {
+        if (key === "mine") return set({ ...view, assignee: [shown.you] });
+        if (key === "title") return set({ ...view, words: typed });
+        const [first = "", ...rest] = key.split(" ");
+        if (first === "by") return ui.setOver({ is: "filter", by: rest[0] as Many, at });
+        const by = first as Many;
+        set({ ...view, [by]: [...new Set([...(view[by] ?? []), rest.join(" ")])] });
+      }}
+    />
+  );
+}
+
+/** The values of each filter, with how many work items each would leave. */
+function useValues(): (by: Many) => Option[] {
   const shown = useShown();
   const view = useView();
   const options = useOptions();
+  return useMemo(() => {
+    const extra: Record<Many, Option[]> = {
+      list: shown.past_lists.map(({ key, name }) => ({ key, name, also: "not on the board any more", mark: <ListMark shown={shown} list={key} /> })),
+      assignee: [{ key: NOBODY, name: "Nobody", mark: <Face name={undefined} /> }],
+      tag: [],
+      roadmap: [{ key: NONE, name: "None" }],
+    };
+    return (by) => {
+      const counts = tally(shown, view, by);
+      return [...options[by], ...extra[by]].map((one) => ({ ...one, hint: counts.get(one.key) ?? 0 }));
+    };
+  }, [shown, view, options]);
+}
+
+function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () => void }) {
+  const shown = useShown();
+  const view = useView();
+  const values = useValues();
+  const options = useMemo(() => values(by), [values, by]);
   const set = useSetView();
-  const extra: Record<Many, Option[]> = {
-    list: shown.past_lists.map(({ key, name }) => ({ key, name, hint: "not on the board any more" })),
-    assignee: [{ key: NOBODY, name: "Nobody" }],
-    tag: [],
-    roadmap: [{ key: NONE, name: "None" }],
-  };
   const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item" }[by];
   const chosen = (view[by] ?? []).map((key) => (by === "assignee" ? personNow(shown, key) : key));
   return (
     <PickSome
-      label={label} close={close} options={[...options[by], ...extra[by]]} chosen={chosen}
+      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} numbers={by === "roadmap"}
       pick={(keys) => {
         const { [by]: _, ...rest } = view;
         set(keys.length > 0 ? { ...rest, [by]: keys } : rest);
@@ -124,7 +182,8 @@ function Filter({ by, close }: { by: Many; close: () => void }) {
 function Menu({ items, commands, close }: { items: boolean; commands: () => Command[]; close: () => void }) {
   const shown = useShown();
   const open = useOpenItem();
-  const [all] = useState(commands);
+  // What two keys do stands here once.
+  const [all] = useState(() => commands().filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
   const [words, setWords] = useState("");
   const { found } = useSearch(words);
   const options = useMemo(() => {
@@ -148,7 +207,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   );
   return (
     <Pick
-      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} words={setWords}
+      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} numbers options={options} found={texts} words={setWords}
       none={words ? "Nothing has these words." : "Type a word or a number."}
       pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : open.go(key))}
     />
@@ -201,8 +260,8 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
           <section key={group}>
             <h3>{group}</h3>
             <dl>
-              {all.filter((one) => one.group === group).map(({ name, keys }) => (
-                <div key={keys}><dt>{name}</dt><dd><Keys keys={keys!} /></dd></div>
+              {[...new Set(all.filter((one) => one.group === group).map(({ name }) => name))].map((name) => (
+                <div key={name}><dt>{name}</dt><dd>{all.filter((one) => one.group === group && one.name === name).map(({ keys }) => <Keys key={keys} keys={keys!} />)}</dd></div>
               ))}
             </dl>
           </section>
@@ -219,6 +278,7 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
 function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadmap?: boolean; list?: string; under?: string; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
+  const options = useOptions();
   const view = useView();
   const { team } = useWhere();
   const [title, setTitle] = useDraft(`${team} new title`);
@@ -253,6 +313,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
     if (!title?.trim() && !description?.trim()) choose(`${team} new`, undefined);
     close();
   };
+  const all = tags.split(",").map(oneLine).filter(Boolean);
   const add = (event: FormEvent | React.KeyboardEvent) => {
     event.preventDefault();
     const name = oneLine(title ?? "");
@@ -260,7 +321,6 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
     const named: ActOn<"add"> = { do: "add", title: name, list };
     if (description?.trim()) named.description = description.trim();
     if (assignee) named.assignee = { person_id: assignee };
-    const all = tags.split(",").map(oneLine).filter(Boolean);
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
     else if (above) named.roadmap = above;
@@ -270,44 +330,58 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
     setDescription(undefined);
     close();
   };
+  const { name: listed } = shown.lists.find(({ key }) => key === list)!;
+  const above_ = above ? shown.byId.get(above) : undefined;
+  const [picks, setPicks] = useState<{ is: Many; at: At }>();
+  const picker = (is: Many) => (event: React.MouseEvent) => setPicks({ is, at: atOf(event) });
+  const done = () => setPicks(undefined);
+  const who_ = shown.people.find(({ id }) => id === assignee)?.name;
   return (
     <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} wide>
-      <form className="edit" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
-        <h2>{kind ? "Add a roadmap item" : "Add a work item"}</h2>
-        <label>Title<Grows autoFocus required maxLength={shown.limits.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} /></label>
-        <label>Description<Grows rows={5} maxLength={shown.limits.description} value={description ?? ""} set={setDescription} /></label>
-        <div className="pairs">
-          <label>List
-            <select value={list} onChange={({ target }) => set({ list: target.value })}>
-              {shown.lists.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
-            </select>
-          </label>
-          <label>Assigned to
-            <select value={assignee} onChange={({ target }) => set({ assignee: target.value })}>
-              <option value="">Nobody</option>
-              {shown.people.map(({ id, name }) => <option key={id} value={id}>{id === shown.you ? `${name} (you)` : name}</option>)}
-            </select>
-          </label>
-          <label>Tags, with commas between<input type="text" value={tags} onChange={({ target }) => set({ tags: target.value })} /></label>
-          {!kind && (
-            <label>Under the roadmap item
-              <select value={above} onChange={({ target }) => set({ above: target.value })}>
-                <option value="">None</option>
-                {shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item) => <option key={item.id} value={item.id}>{numbered(item)} {item.title}</option>)}
-              </select>
-            </label>
-          )}
+      <form className="composer" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
+        <header>
+          <span className="either" role="group" aria-label="What it is">
+            <button type="button" aria-pressed={!kind} onClick={() => set({ kind: false })}>Work item</button>
+            <button type="button" aria-pressed={kind} onClick={() => set({ kind: true })}>Roadmap item</button>
+          </span>
+          <span className="space" />
+          <button type="button" className="quiet-act" aria-label="Keep for later" title="Close this: what you wrote is kept" onClick={leave}><Icon is="close" /></button>
+        </header>
+        <Grows autoFocus required className="title" aria-label="Title" placeholder={kind ? "What is the goal?" : "What is to be done?"} maxLength={shown.limits.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} />
+        <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={setDescription} />
+        <div className="chips">
+          <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>
+          <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(who_) ?? "Nobody"}</Chip>
+          <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
+          {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
         </div>
-        <label className="check"><input type="checkbox" checked={kind} onChange={({ target }) => set({ kind: target.checked })} />It is a roadmap item: a goal with work items under it</label>
-        <div className="acts">
-          <button type="submit" className="first">Add</button>
-          <button type="button" onClick={leave}>Keep for later</button>
-          <span className="quiet">{isMac ? "⌘" : "Ctrl"}+Enter adds</span>
-        </div>
+        <footer>
+          <span className="quiet small">{kind ? "A roadmap item is a goal with work items under it." : "What you write is kept until you add it."}</span>
+          <span className="space" />
+          <button type="submit" className="first">{kind ? "Add the roadmap item" : "Add the work item"} <Keys keys="mod+Enter" /></button>
+        </footer>
       </form>
+      {picks?.is === "list" && <Pick label="List" hint="Which list?" at={picks.at} close={done} options={options.list} chosen={list} pick={(list) => set({ list })} />}
+      {picks?.is === "assignee" && (
+        <Pick label="Assigned to" hint="Assign to…" at={picks.at} close={done} options={[...options.assignee, { key: "", name: "Nobody", mark: <Face name={undefined} /> }]} chosen={assignee} pick={(assignee) => set({ assignee })} />
+      )}
+      {picks?.is === "roadmap" && (
+        <Pick label="Under the roadmap item" hint="Put under…" at={picks.at} close={done} numbers options={[...options.roadmap, { key: "", name: "None" }]} chosen={above} pick={(above) => set({ above })} />
+      )}
+      {picks?.is === "tag" && <PickSome label="Tags" hint="Tags…" at={picks.at} close={done} options={options.tag} chosen={all} make={newTag(options.tag, shown.limits.tag)} pick={(tags) => set({ tags: tags.join(", ") })} />}
     </Dialog>
   );
 }
+
+function Chip({ name, open, none, children }: { name: string; open: (event: React.MouseEvent) => void; none?: boolean; children: React.ReactNode }) {
+  return <button type="button" className={none ? "chip none" : "chip"} aria-haspopup="dialog" onClick={open}><span className="said">{name}: </span>{children}</button>;
+}
+
+/** Words that no tag has yet are a new one. */
+const newTag = (had: Option[], most: number) => (words: string): Option | undefined => {
+  const tag = oneLine(words).replaceAll(",", "").slice(0, most);
+  return tag && !had.some(({ key }) => key.toLowerCase() === tag.toLowerCase()) ? { key: tag, name: tag, mark: <Icon is="add" />, hint: "new tag" } : undefined;
+};
 
 // Two texts
 

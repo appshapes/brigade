@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, panel, Session, until } from "./browser.ts";
+import { card, dialog, panel, Session, until } from "./browser.ts";
 
 const middle = (all: number[]): number => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)]!;
 
@@ -15,6 +15,7 @@ interface Measured {
   own: number[];
   panel: number[];
   others: number[];
+  filter: number[];
   typing: number[];
   scrolling: number[];
   megabytes: number;
@@ -36,7 +37,7 @@ const seen = (selector: string) =>
 
 async function measure(on: Session, team: string): Promise<Measured> {
   const { page } = on;
-  const all: Measured = { open: [], own: [], panel: [], others: [], typing: [], scrolling: [], megabytes: 0 };
+  const all: Measured = { open: [], own: [], panel: [], others: [], filter: [], typing: [], scrolling: [], megabytes: 0 };
   await page.addInitScript(`window.seen = ${seen}; window.opened = seen("#main [data-id]")`);
   for (let nth = 0; nth < 7; nth++) {
     await on.open("board", team);
@@ -88,7 +89,13 @@ async function measure(on: Session, team: string): Promise<Measured> {
   await panel(page).waitFor();
   for (let nth = 0; nth < 11; nth++) all.panel.push(await press("j", "document.querySelector('.beside header .number')?.textContent !== was"));
   await page.keyboard.press("Escape");
+  await page.keyboard.press("f");
+  await dialog(page).getByRole("combobox").waitFor();
+  // In the menu, until the line that offers these words says how many have them.
+  for (const letter of "customer's") all.filter.push(await press(letter, `document.querySelector('.options li')?.textContent.includes(document.querySelector('dialog input').value)`));
+  await page.keyboard.press("Enter");
   await page.getByLabel("Words in the title").focus();
+  await page.keyboard.press("ControlOrMeta+a");
   // A letter that takes nothing away changes nothing.
   for (const letter of "customer's") all.typing.push(await press(letter, "document.querySelector('.count').textContent !== was"));
   all.scrolling = await page.evaluate(async () => {

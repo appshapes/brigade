@@ -2,24 +2,63 @@
 // Escape and gives the focus back.
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Icon } from "./icons.tsx";
 
 export const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
 export const isSend = (event: { key: string; metaKey: boolean; ctrlKey: boolean }): boolean =>
   event.key === "Enter" && (event.metaKey || event.ctrlKey);
 
-export function Dialog({ label, close, wide, children }: { label: string; close: () => void; wide?: boolean; children: ReactNode }) {
+/** Where something opens: at what was clicked. Without it, in the middle of the page, as when a key opened it. */
+export interface At {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
+  const { left, top, right, bottom } = currentTarget.getBoundingClientRect();
+  return { left, top, right, bottom };
+};
+
+/** Puts a box under what it belongs to, or over it where there is more room, and always whole on the page. */
+function stand(element: HTMLElement, at: At): void {
+  const { offsetWidth: width, offsetHeight: height } = element;
+  const [edge, gap] = [8, 4];
+  // By its left side, or by its right one where it would leave the page.
+  const left = at.left + width > innerWidth - edge ? Math.max(edge, at.right - width) : at.left;
+  const under = at.bottom + gap;
+  const top = under + height <= innerHeight - edge || at.top < innerHeight - at.bottom ? under : Math.max(edge, at.top - gap - height);
+  element.style.left = `${left}px`;
+  element.style.top = `${Math.max(edge, Math.min(top, innerHeight - edge - height))}px`;
+}
+
+interface Frame {
+  label: string;
+  close: () => void;
+  wide?: boolean;
+  /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. */
+  as?: "picker" | undefined;
+  at?: At | undefined;
+  children: ReactNode;
+}
+
+export function Dialog({ label, close, wide, as, at, children }: Frame) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Before anything in it is measured, and closed while it is still there, or the focus would not go back.
   useLayoutEffect(() => {
     const element = dialog.current!;
     if (!element.open) element.showModal();
+    // The browser gives the focus to the first control in it, which is not always the one that is meant.
+    element.querySelector<HTMLElement>("[data-first]")?.focus();
+    // On a phone there is no room beside anything.
+    if (at && innerWidth > 760) stand(element, at);
     return () => element.close();
   }, []);
   return (
     <dialog
       ref={dialog}
       aria-label={label}
-      className={wide ? "wide" : undefined}
+      className={[as, at && "at", wide && "wide"].filter(Boolean).join(" ") || undefined}
       // The browser lets a page hold back its own closing only once, so Escape never comes to it.
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
@@ -52,6 +91,13 @@ export interface Option {
 
 interface Common {
   label: string;
+  /** What the choice is for, when it is a work item: its number and its title. */
+  about?: string | undefined;
+  /** What stands in the box before anything is typed. */
+  hint?: string;
+  at?: At | undefined;
+  /** Digits are looked for, as in the numbers of work items, and take nothing. */
+  numbers?: boolean;
   options: Option[];
   close: () => void;
   /** The words so far, for options that come from elsewhere. */
@@ -62,12 +108,14 @@ interface Common {
   found?: Option[];
   none?: string;
   initial?: string;
+  /** The key that opens this, shown where the words are typed. */
+  keys?: ReactNode;
 }
 
 /** Picks one, at once. */
 export function Pick({ pick, chosen, ...common }: Common & { chosen?: string | undefined; pick: (key: string) => void }) {
   return (
-    <Dialog label={common.label} close={common.close}>
+    <Dialog label={common.label} close={common.close} as="picker" at={common.at}>
       <Options
         {...common}
         chosen={chosen === undefined ? [] : [chosen]}
@@ -94,8 +142,8 @@ export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[
     ...keys.filter((key) => !common.options.some((option) => option.key === key)).map((key) => ({ key, name: key })),
   ];
   return (
-    <Dialog label={common.label} close={common.close}>
-      <div onKeyDown={(event) => isSend(event) && (event.preventDefault(), done())}>
+    <Dialog label={common.label} close={common.close} as="picker" at={common.at}>
+      <div className="some" onKeyDown={(event) => isSend(event) && (event.preventDefault(), done())}>
         <Options
           {...common}
           options={options}
@@ -103,9 +151,10 @@ export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[
           chosen={keys}
           take={(key) => setKeys(keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key])}
         />
-        <div className="acts">
+        <div className="foot">
+          <span className="quiet small">Enter picks, {isMac ? "⌘" : "Ctrl"}+Enter is done</span>
+          <span className="space" />
           <button type="button" className="first" onClick={done}>Done</button>
-          <span className="quiet">Enter picks, {isMac ? "⌘" : "Ctrl"}+Enter is done</span>
         </div>
       </div>
     </Dialog>
@@ -114,7 +163,7 @@ export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[
 
 const SHOWN = 100;
 
-function Options({ label, options, chosen, take, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
+function Options({ label, about, hint, keys, numbers, options, chosen, take: taken, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
   chosen: string[];
   take: (key: string) => void;
   many?: boolean;
@@ -122,6 +171,12 @@ function Options({ label, options, chosen, take, words: tell, make, found = [], 
   const [words, setWords] = useState(initial);
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const take = (key: string) => {
+    taken(key);
+    // Where several are picked, the next words take the place of these.
+    if (many) input.current?.select();
+  };
   const shown = useMemo(() => {
     const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
     const fits = options.filter(({ name, also }) => {
@@ -144,7 +199,15 @@ function Options({ label, options, chosen, take, words: tell, make, found = [], 
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
+  // The first nine are taken by their digits, until something is typed.
+  const digits = !numbers && words === "" && found.length === 0;
   const onKeyDown = (event: KeyboardEvent) => {
+    const digit = digits && !event.metaKey && !event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key) ? shown[Number(event.key) - 1] : undefined;
+    if (digit) {
+      event.preventDefault();
+      setAt(Number(event.key) - 1);
+      return take(digit.key);
+    }
     const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
     if (move) {
       event.preventDefault();
@@ -156,25 +219,30 @@ function Options({ label, options, chosen, take, words: tell, make, found = [], 
   };
   return (
     <>
-      <input
-        type="text"
-        role="combobox"
-        aria-label={label}
-        aria-expanded="true"
-        aria-controls={id}
-        aria-activedescendant={shown[active] ? `${id}-${active}` : undefined}
-        aria-autocomplete="list"
-        autoFocus
-        autoComplete="off"
-        placeholder={label}
-        value={words}
-        onKeyDown={onKeyDown}
-        onChange={({ target }) => {
-          setWords(target.value);
-          setAt(0);
-          tell?.(target.value);
-        }}
-      />
+      {about && <p className="about-it">{about}</p>}
+      <div className="asks">
+        <input
+          ref={input}
+          type="text"
+          role="combobox"
+          aria-label={label}
+          aria-expanded="true"
+          aria-controls={id}
+          aria-activedescendant={shown[active] ? `${id}-${active}` : undefined}
+          aria-autocomplete="list"
+          autoFocus
+          autoComplete="off"
+          placeholder={hint ?? label}
+          value={words}
+          onKeyDown={onKeyDown}
+          onChange={({ target }) => {
+            setWords(target.value);
+            setAt(0);
+            tell?.(target.value);
+          }}
+        />
+        {keys}
+      </div>
       <ul id={id} ref={list} role="listbox" aria-label={label} aria-multiselectable={many} className="options">
         {shown.map((option, index) => (
           <li
@@ -190,8 +258,9 @@ function Options({ label, options, chosen, take, words: tell, make, found = [], 
             {many && <span className={chosen.includes(option.key) ? "box done" : "box"} />}
             {option.mark}
             <span className="name">{option.name}</span>
-            {!many && chosen.includes(option.key) && <span className="hint">now</span>}
             {option.hint !== undefined && <span className="hint">{option.hint}</span>}
+            {!many && chosen.includes(option.key) && <><Icon is="check" /><span className="said">now</span></>}
+            {digits && index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
           </li>
         ))}
       </ul>

@@ -3,7 +3,9 @@
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Item } from "../shapes.ts";
 import { above, isFinished } from "../core/view.ts";
-import { Face, ListMark, listName, numbered } from "./looks.tsx";
+import { Empty } from "./bar.tsx";
+import { Icon } from "./icons.tsx";
+import { called, Face, ListMark, listName, numbered } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
@@ -74,11 +76,13 @@ export function RoadmapPage(): ReactNode {
 
   return (
     <div className="page">
-      <header>
-        <h1>Roadmap</h1>
-        <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add a roadmap item</button>
-      </header>
-      {open.length === 0 && <p className="quiet">The roadmap is empty. A roadmap item is a goal with work items under it.</p>}
+      <h1 className="said">Roadmap</h1>
+      {open.length === 0 && (
+        <Empty icon="goal" title="The roadmap is empty">
+          <p className="quiet">A roadmap item is a goal with work items under it.</p>
+          <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
+        </Empty>
+      )}
       <ol className="roadmap" ref={list}>
         {open.map((item, at) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} place={at + 1} start={start} />)}
       </ol>
@@ -111,14 +115,14 @@ function Goal({ item, under, place, start }: { item: Item; under: Item[]; place?
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
         </a>
         <span className="in"><ListMark shown={shown} list={item.list} />{item.closed ? "Closed" : listName(shown, item.list)}</span>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${item.assignee}` : "Assigned to nobody"}</span>
+        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(item.assignee)}` : "Assigned to nobody"}</span>
         <span className="far">
           <progress max={Math.max(1, under.length)} value={finished} aria-label={words} />
-          <span className="quiet">{words}</span>
+          <span className="quiet" aria-hidden="true" title={words}>{under.length === 0 ? "–" : `${finished}/${under.length}`}</span>
         </span>
         {rest.length > 0 && (
           <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}>
-            {wide ? "Hide" : "Show"} the {rest.length} open<span className="said"> under {item.title}</span>
+            <span className="said">{wide ? "Hide" : "Show"} the </span>{rest.length} open<span className="said"> under {item.title}</span><Icon is="next" />
           </button>
         )}
       </div>

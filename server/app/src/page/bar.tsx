@@ -1,0 +1,287 @@
+// What stands over every page: where the person is and what can be done there; and over the board, what it leaves out.
+
+import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { onOwn, star, starsOf, type Star } from "../core/own.ts";
+import {
+  columns, inOrder, isFiltered, NOBODY, NONE, personNow, unfiltered, written, type Many, type Sort, type View,
+} from "../core/view.ts";
+import type { Shown } from "../core/store.ts";
+import { atOf, Dialog, type At } from "./dialog.tsx";
+import { Icon, type IconName } from "./icons.tsx";
+import { called, listName, numbered } from "./looks.tsx";
+import { useShown, useTeam } from "./team.tsx";
+import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
+
+export const PAGES: Record<Page, { name: string; icon: IconName }> = {
+  home: { name: "Home", icon: "home" },
+  board: { name: "Board", icon: "board" },
+  roadmap: { name: "Roadmap", icon: "goal" },
+  search: { name: "Search", icon: "search" },
+  lists: { name: "Lists", icon: "lists" },
+  people: { name: "People", icon: "people" },
+};
+
+/** A click that this page answers itself, and not one that asks for a tab of its own. */
+export const isPlain = (event: MouseEvent): boolean => event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
+// What is starred
+
+export function useWhose(): string {
+  const { me: { account } } = useTeam();
+  const { team } = useWhere();
+  return `${team} ${account.provider} ${account.address}`;
+}
+
+export function useStars(): Star[] {
+  const whose = useWhose();
+  return useSyncExternalStore(onOwn, () => starsOf(whose));
+}
+
+/** What an address in the team is called: a work item by its title, the board by what it is filtered by. */
+export function calledNow(shown: Shown, { to, name }: Star): { name: string; icon: IconName; list?: string; gone?: boolean } {
+  const [path = "", query = ""] = to.split("?");
+  const [page = "board", id] = path.split("/");
+  if (id) {
+    const item = shown.byId.get(id);
+    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name, icon: "empty", gone: true };
+  }
+  if (page === "board" && query) return { name, icon: "filter" };
+  return PAGES[page as Page] ?? { name, icon: "star" };
+}
+
+function Starred() {
+  const shown = useShown();
+  const { page, item: id } = useWhere();
+  const view = useView();
+  const whose = useWhose();
+  const stars = useStars();
+  const item = id === undefined ? undefined : shown.byId.get(id);
+  const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : page === "board" ? `board${written({ ...view })}` : page;
+  const name = item ? item.title : page === "board" && isFiltered(view) ? saying(shown, view) : PAGES[page].name;
+  const on = stars.some((one) => one.to === to);
+  // The pages stand in the side bar in any case.
+  if (!item && !(page === "board" && isFiltered(view))) return null;
+  return (
+    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => star(whose, { to, name })}>
+      <Icon is="star" filled={on} />
+    </button>
+  );
+}
+
+// The top bar
+
+export function TopBar({ menu }: { menu: () => void }) {
+  const shown = useShown();
+  const ui = useUi();
+  const navigate = useNavigate();
+  const { team, page, item: id } = useWhere();
+  const search = useQuery();
+  const item = id === undefined ? undefined : shown.byId.get(id);
+  const go = (event: MouseEvent, to: Page, kept?: object) => {
+    if (!isPlain(event)) return;
+    event.preventDefault();
+    void navigate({ to: `/$team/${to}` as "/$team/board", params: { team }, search: (kept ?? {}) as never });
+  };
+  return (
+    <header className="top">
+      <button type="button" className="quiet-act on-phone" aria-label="Where to go" onClick={menu}><Icon is="menu" /></button>
+      <nav aria-label="Where you are" className="crumbs">
+        <ol>
+          <li className="of-team"><a href={`/app/${team}/home`} onClick={(event) => go(event, "home")}>{shown.team_name}</a></li>
+          <li><a href={`/app/${team}/${page}${written(search)}`} aria-current={item ? undefined : "page"} onClick={(event) => go(event, page, search)}>{PAGES[page].name}</a></li>
+          {item && <li className="of-item"><span aria-current="page"><span className="number">{numbered(item)}</span> {item.title}</span></li>}
+        </ol>
+      </nav>
+      <Starred />
+      <span className="space" />
+      {page === "roadmap" && <button type="button" className="plain on-desk" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add a roadmap item</button>}
+      <button type="button" className="first" onClick={() => ui.setOver({ is: "add" })}><Icon is="add" /><span className="in-full">New work item</span></button>
+    </header>
+  );
+}
+
+// The board's own bar
+
+export const BY: Record<Many, { name: string; icon: IconName }> = {
+  assignee: { name: "Assigned to", icon: "mine" },
+  tag: { name: "Tag", icon: "tag" },
+  list: { name: "List", icon: "lists" },
+  roadmap: { name: "Roadmap item", icon: "goal" },
+};
+const EACH = Object.keys(BY) as Many[];
+
+function namesOf(shown: Shown, view: View, by: Many): string[] {
+  return (view[by] ?? []).map((key) => {
+    if (key === NOBODY) return "Nobody";
+    if (key === NONE) return "None";
+    if (by === "list") return listName(shown, key);
+    if (by === "assignee") return called(shown.people.find(({ id }) => id === personNow(shown, key))?.name) ?? "somebody the board does not know";
+    const item = by === "roadmap" ? shown.byId.get(key) : undefined;
+    return item ? `${item.number} ${item.title}` : key;
+  });
+}
+
+/** What a view leaves, in a few words. */
+export function saying(shown: Shown, view: View): string {
+  const parts = EACH.flatMap((by) => (view[by] ? [namesOf(shown, view, by).join(" or ")] : []));
+  if (view.words) parts.unshift(`“${view.words}”`);
+  if (view.state) parts.push(view.state === "closed" ? "closed" : "open and closed");
+  return parts.join(", ") || "Board";
+}
+
+const STATES: [View["state"] | "open", string][] = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
+
+/** Says so, so that nobody looks for a work item that is there. */
+function HiddenOnes({ count }: { count: number }) {
+  const shown = useShown();
+  const view = useView();
+  const set = useSetView();
+  if (count === 0) return null;
+  return (
+    <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, hidden: true })}>
+      <span className="cut">{count} more in {shown.lists.filter(({ hidden }) => hidden).map(({ name }) => name).join(", ")}</span>
+    </button>
+  );
+}
+
+export function BoardBar({ found, hidden }: { found: number; hidden: number }) {
+  const ui = useUi();
+  const view = useView();
+  const set = useSetView();
+  const { state, ...rest } = view;
+  const changed = view.sort || view.as || view.hidden;
+  return (
+    <div className="board-bar" role="toolbar" aria-label="Filters and order">
+      <span className="either" role="group" aria-label="Open or closed">
+        {STATES.map(([key, name]) => (
+          <button key={key} type="button" aria-pressed={(state ?? "open") === key} onClick={() => set(key === "open" ? rest : { ...rest, state: key as "closed" })}>{name}</button>
+        ))}
+      </span>
+      <span className="quiet count" role="status">{found} {found === 1 ? "work item" : "work items"}</span>
+      <HiddenOnes count={hidden} />
+      <span className="space" />
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="filter" />Filter</button>
+      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "display", at: atOf(event) })}>
+        <Icon is="display" />Display{changed && <span className="changed-dot"><span className="said">, changed</span></span>}
+      </button>
+    </div>
+  );
+}
+
+/** Each filter that is on, as a pill: its value is changed where it stands, and it is taken away by itself. */
+export function Pills({ found }: { found: number }) {
+  const shown = useShown();
+  const ui = useUi();
+  const view = useView();
+  const set = useSetView();
+  const all = useMemo(() => columns(shown, unfiltered(view)).reduce((sum, { items }) => sum + items.length, 0), [shown, view]);
+  if (!isFiltered(view)) return null;
+  return (
+    <div className="pills" role="group" aria-label="The filters that are on">
+      {view.words !== undefined && <TitleHas view={view} />}
+      {EACH.filter((by) => view[by]).map((by) => {
+        const names = namesOf(shown, view, by);
+        return (
+          <span key={by} className="pill">
+            <span className="kind"><Icon is={BY[by].icon} />{BY[by].name}</span>
+            <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", by, at: atOf(event) })}>
+              <span className="said">{BY[by].name}: </span><b>{names.length > 2 ? `${names.length} of them` : names.join(" or ")}</b>
+            </button>
+            <button
+              type="button" aria-label={`Take off the filter: ${BY[by].name} ${names.join(", ")}`}
+              onClick={() => {
+                const { [by]: _, ...others } = view;
+                set(others);
+              }}
+            ><Icon is="close" /></button>
+          </span>
+        );
+      })}
+      <button type="button" className="quiet-act" aria-haspopup="dialog" aria-label="Add a filter" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="add" /></button>
+      <button type="button" className="plain" onClick={() => set(unfiltered(view))}>Clear</button>
+      {all > found && <span className="quiet small">{all - found} hidden</span>}
+    </div>
+  );
+}
+
+/** The words of the title are changed in their pill, and the board follows each key. */
+function TitleHas({ view }: { view: View }) {
+  const set = useSetView();
+  const [words, type] = useWords(view.words ?? "", (words) => set({ ...view, words }));
+  const off = () => {
+    const { words: _, ...rest } = view;
+    set(rest);
+  };
+  return (
+    <span className="pill">
+      <span className="kind"><Icon is="search" />Title has</span>
+      <span className="grows" data-text={words || "words"}>
+        <input
+          type="text" size={1} aria-label="Words in the title, or a number" placeholder="words" value={words} onChange={({ target }) => type(target.value)}
+          autoFocus={view.words === ""}
+          onBlur={() => words.trim() === "" && off()}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== "ArrowDown") return;
+            const card = document.querySelector<HTMLElement>('.lists [data-id][tabindex="0"]');
+            if (!card) return;
+            event.preventDefault();
+            card.focus();
+          }}
+        />
+      </span>
+      <button type="button" aria-label={`Take off the filter: Title has ${words}`} onClick={off}><Icon is="close" /></button>
+    </span>
+  );
+}
+
+// How the board is shown
+
+const SORTS: [Sort | "place", string][] = [["place", "The board's order"], ["changed", "Last changed first"], ["number", "Highest number first"]];
+
+export function Display({ at, close }: { at?: At | undefined; close: () => void }) {
+  const shown = useShown();
+  const view = useView();
+  const set = useSetView();
+  const { as, hidden, ...rest } = view;
+  const more = shown.lists.filter((list) => list.hidden);
+  return (
+    <Dialog label="How the board is shown" close={close} as="picker" at={at}>
+      <div className="display">
+        <Choice name="Shown as" of={[["columns", "Columns"], ["list", "Rows"]]} is={as ?? "columns"} set={(as) => set({ ...rest, ...(hidden && { hidden }), ...(as === "list" && { as }) })} />
+        <Choice name="Order" of={SORTS} is={view.sort ?? "place"} set={(sort) => set(sort === "place" ? inOrder(view) : { ...view, sort: sort as Sort })} />
+        {more.length > 0 && (
+          <label className="switch-row">
+            <span>Hidden lists<span className="quiet small">{more.map(({ name }) => name).join(", ")}</span></span>
+            <input type="checkbox" role="switch" checked={!!hidden} onChange={({ target }) => set({ ...rest, ...(as && { as }), ...(target.checked && { hidden: true }) })} />
+          </label>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function Choice({ name, of, is, set }: { name: string; of: [string, string][]; is: string; set: (key: string) => void }) {
+  const [group] = useState(() => `of-${name.replaceAll(" ", "-")}`);
+  return (
+    <fieldset>
+      <legend>{name}</legend>
+      {of.map(([key, name]) => (
+        <Fragment key={key}>
+          <label className="one-of"><input type="radio" name={group} checked={is === key} onChange={() => set(key)} />{name}<Icon is="check" /></label>
+        </Fragment>
+      ))}
+    </fieldset>
+  );
+}
+
+export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <Icon is={icon} />
+      <p><b>{title}</b></p>
+      {children}
+    </div>
+  );
+}
+
