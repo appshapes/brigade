@@ -1257,6 +1257,20 @@ describe("the order in a list", () => {
     await starts(page, "todo", [d, c], "the same on the page");
   });
 
+  test("Escape lets go of a card that is held, and nothing is moved or opened", async () => {
+    const page = await on.open();
+    const before = there("todo");
+    const [a, , c] = before as [string, string, string];
+    await drag(page, card(page, a), card(page, c), false);
+    await page.locator("[data-above], [data-below]").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".ghost, [data-above], [data-below]").count(), 0);
+    await page.mouse.up();
+    await starts(page, "todo", before.slice(0, 3), "the order it had");
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+    assert.equal(await panel(page).count(), 0);
+  });
+
   test("what cannot be put before another says why, and offers the board's order", async () => {
     const page = await on.open("board?sort=number");
     const shown = async (list: string) => {
@@ -1281,9 +1295,17 @@ describe("the order in a list", () => {
     await drag(page, card(page, e), card(page, g), "below");
     await told().getByText("Nothing is put before another in Done: in the board's order it shows the last changed first.").waitFor();
     assert.equal(await told().getByRole("button", { name: "Show the board's order" }).count(), 0);
-    await card(page, e).focus();
-    await page.keyboard.press("Alt+ArrowDown");
+    // By keys it says so too.
+    await on.open("board?sort=changed");
+    await shown("todo");
+    for (const [list, words] of [["done", "Nothing is put before another in Done"], ["todo", "This page shows the last changed first."]] as const) {
+      await card(page, (await shown(list))[1]).focus();
+      await page.keyboard.press("Alt+ArrowDown");
+      await told().getByText(words).waitFor();
+    }
     assert.equal(on.server.asked.get("act") ?? 0, 0);
+    await on.open();
+    await card(page, there("todo")[0]!).waitFor();
     // It goes to such a list as before.
     await drag(page, card(page, there("todo")[0]!), column(page, "done"));
     await until(() => (on.server.asked.get("act") ?? 0) === 1, "the move");

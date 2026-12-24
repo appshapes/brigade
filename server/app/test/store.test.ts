@@ -659,6 +659,20 @@ test("an undo takes no card to a list that a refused act would have taken it to"
   assert.deepEqual([there(id).list, listedThere("todo").indexOf(id)], ["todo", 3]);
 });
 
+test("an undo pressed before a refusal takes the card back to where it was before the refused move", async () => {
+  const before = listed("todo");
+  const id = before[3]!;
+  server.switches.slow = 30;
+  server.switches.refuse = { code: "conflict", message: "No.", retryable: false, details: { reason: "no_room" } };
+  store.act({ do: "move", id, list: "todo", place: "top" });
+  store.act({ do: "move", id, list: "todo", place: "bottom" });
+  // Back to the place of the first move, which the server has not refused yet.
+  store.undo();
+  await answered();
+  assert.deepEqual(refused().map(({ text }) => text), ["No."]);
+  assert.deepEqual([listed("todo"), listedThere("todo")], [before, before]);
+});
+
 test("whatever is done to a few cards, the page has the server's order, and undoing it all gives the first one back", async () => {
   const lists = ["todo", "doing", "review", "done"];
   const orders = (items: Item[]) =>
