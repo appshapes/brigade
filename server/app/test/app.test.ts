@@ -1147,14 +1147,23 @@ describe("the order in a list", () => {
     await until(isInSight, "the focus on it there");
     // It was put at the bottom of the one before, which only the server knows.
     await page.keyboard.press("[");
-    await until(() => there("todo").at(-1) === id, "it back at the bottom");
+    await until(async () => there("todo").at(-1) === id && (await drawn(page, "todo")).at(-1) === id, "it back at the bottom");
     await until(isInSight, "it in sight there");
     on.server.switches.slow = 1500;
+    const scrolled = () => cards.evaluate((cards) => cards.scrollTop);
     await page.keyboard.press("Alt+ArrowUp");
+    await told().getByText(`is ${there("todo").length - 1} of`).waitFor();
+    // The list takes some frames to come to rest, and what a person scrolls after that is theirs.
+    for (let was = -1, same = 0; same < 5; await page.evaluate(() => new Promise(requestAnimationFrame))) {
+      const is = await scrolled();
+      same = is === was ? same + 1 : 0;
+      was = is;
+    }
     await cards.evaluate((cards) => cards.scrollTo(0, 0));
+    await until(async () => (await drawn(page, "todo")).includes(other), "the first cards on the page");
     elsewhere(on.board(), { do: "move", id: other, list: "doing" });
     await until(async () => !(await drawn(page, "todo")).includes(other), "somebody else's change on the page");
-    assert.ok((await cards.evaluate((cards) => cards.scrollTop)) < 100, "the page stays where it was scrolled to");
+    assert.ok((await scrolled()) < 100, "the page stays where it was scrolled to");
     on.server.switches.slow = 0;
   });
 
