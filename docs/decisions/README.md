@@ -68,6 +68,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0058. Keep every team's board on its Brigade server, with no switch](0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)
 - [0059. Give a person an id, and let the server, not the board, hold who is who](0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)
 - [0060. Let a person in by a one-time link and a Google or Microsoft account, never by an email address](0060-let-a-person-in-by-a-one-time-link-and-an-account.md)
+- [0061. Let no sign-in join two persons for good](0061-let-no-sign-in-join-two-persons-for-good.md)
 
 ## Record a decision
 

@@ -41,7 +41,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   [the contract](../docs/backend-rest-v1.md)). For a team that moved in, and for one that was on the server before this
   release, a label ties nobody until its owner has confirmed the list. A team whose board is not on the server has none
   of this. `/v1/info` and the answer to a registration name it: `board.people`.
-- **People can sign in to a team's board in a browser, with a Google or a Microsoft account** (work item 586, ADR 0060). It
+- **People can sign in to a team's board in a browser, with a Google or a Microsoft account** (work item 586, ADRs 0060 and 0061). It
   is off until you set it up: a client at one provider or both, a JSON file that names the server's address and each secret's
   file, and `--app-config <file>`
   ([Let people sign in to the board](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)).

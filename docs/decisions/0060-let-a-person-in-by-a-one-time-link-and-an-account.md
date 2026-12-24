@@ -1,6 +1,6 @@
 # 0060. Let a person in by a one-time link and a Google or Microsoft account, never by an email address
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0061
 - **Date:** 2026-12-24
 - **Supersedes:** none
 

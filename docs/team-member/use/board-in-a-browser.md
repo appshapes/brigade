@@ -19,7 +19,7 @@ checkout of the team, or ask your session to.
 - **With no browser on the machine**, or with `--no-open`: a terminal prints the link, for the browser of another machine
   of yours. A session prints the path of the file instead, because its output stays in the transcript.
 - **A second machine of yours**: run it there too and sign in with the same account. Then both are you, whatever their
-  labels are.
+  labels are. If the labels differ, what the second one did before is yours once the team's owner has confirmed it.
 - **A second account of yours**, one at work and one of your own for example: `Add another account` in the app.
 - `Sign out` ends this browser, `Sign out everywhere` each one you are signed in with.
 

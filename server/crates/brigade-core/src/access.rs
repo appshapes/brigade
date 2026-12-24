@@ -122,9 +122,9 @@ pub struct Account {
     pub address: String,
     /// When it was let in.
     pub since: Timestamp,
-    /// The installation whose own link it came by; empty for one that was invited.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub through: String,
+    /// The installations whose own links it came by, those that are its person's still; none for one that was invited.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub through: BTreeSet<String>,
     /// The invitation it came by, while that stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invited: Option<Invited>,
@@ -450,7 +450,7 @@ impl Team {
     }
 
     /// The accounts that go with an installation when the owner parts it from its person: those that came by its own
-    /// link, and those that nothing else would let in.
+    /// link and by no other that is the person's still, and those that nothing else would let in.
     pub(crate) fn accounts_with(&self, principal_ref: &str) -> Vec<(String, Account)> {
         let Some(person_id) = self.people.person_of(principal_ref) else {
             return Vec::new();
@@ -458,12 +458,16 @@ impl Team {
         let alone = self
             .confirmed_installations(person_id)
             .all(|of| of == principal_ref);
+        let goes = |through: &BTreeSet<String>| {
+            let mut others = through.iter().filter(|of| *of != principal_ref);
+            through.contains(principal_ref) && !others.any(|of| self.people.person_of(of) == Some(person_id))
+        };
         let accounts = self.access.accounts.iter();
         accounts
             .filter(|(_, account)| {
                 self.people.now(&account.person_id) == person_id
                     && account.invited.is_none()
-                    && (alone || account.through == principal_ref)
+                    && (alone || goes(&account.through))
             })
             .map(|(key, account)| (key.clone(), account.clone()))
             .collect()
@@ -941,9 +945,15 @@ pub fn sign_in(
             } else {
                 (Vec::new(), team.people.now(&link.person_id).to_owned())
             };
-            // An account that comes by an own link comes through that installation, the last one it did so by.
+            // An account that comes by an own link comes through that installation too.
             if known.is_none() || own {
                 let had = team.let_in(&who.identity.account);
+                let before = had.into_iter().flat_map(|had| &had.through);
+                let mut machines: BTreeSet<String> = before
+                    .filter(|of| team.people.person_of(of) == Some(person_id.as_str()))
+                    .cloned()
+                    .collect();
+                machines.extend(own.then(|| link.installation.clone()));
                 let let_in = Event::AccountLetIn {
                     team_ref: team.team_ref.clone(),
                     account: who.identity.account.clone(),
@@ -953,7 +963,7 @@ pub fn sign_in(
                         name: who.identity.name.clone(),
                         address: who.identity.address.clone(),
                         since: had.map_or(now, |had| had.since),
-                        through: link.installation.clone(),
+                        through: machines,
                         invited: had.map_or_else(
                             || {
                                 (!own).then(|| Invited {
@@ -1011,7 +1021,7 @@ fn own_link(
     let tie = team.people.ties.get(principal_ref);
     let theirs = tie.map(|tie| team.people.now(&tie.person_id));
     if let Some(person_id) = known {
-        // The account says who the installation is. Whom a label made of it goes with it when nobody else is them.
+        // The account says who the installation is. Whom a label made of it may be the same, which the owner says.
         let alone = theirs.filter(|theirs| *theirs != person_id && !team.has_account(theirs));
         let events = people::signed_in(team, principal_ref, person_id, alone, now, entropy);
         return Ok((events, person_id.to_owned()));

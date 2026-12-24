@@ -1742,7 +1742,9 @@ page, no request and no command that lets anyone in.
   is given a local page that goes on to it.
 - **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,
   and the page names the installation and asks whether it is theirs, because a member can be talked into sending one. A
-  colleague who says yes to a question about somebody else's machine is not held off by it.
+  colleague who says yes to a question about somebody else's machine is not held off by it. That yes gives them the
+  machine's place and, when they had an account, nothing of what the member did: a sign-in joins no two persons, and the
+  owner can take the yes back whole ([ADR 0061](decisions/0061-let-no-sign-in-join-two-persons-for-good.md)).
 - **A label taken later gives nobody an account.** Somebody who joins under a colleague's label and signs in is a new
   person, with nothing of the colleague's, and the owner alone says that the two are one. The gap that section 19 names
   is here too: of two members who had one label already when the server made the persons, the one who signs in first is

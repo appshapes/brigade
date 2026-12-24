@@ -266,7 +266,7 @@ func TestBoardForgedLabels(t *testing.T) {
 	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"mallory"`, 1)+`,"waiting":[`+forged+`,`+strings.Replace(apartLine, "Alice", "mallory", 1)+`]}`))
 	got, err := f.board(BoardOptions{}, "people")
 	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"bob","into":"a11ce00000000001","apart":true}],"more":true}`))
-	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), by the label they both have or as the board that moved in says; it cannot be undone\n"+boardMore+"\n") {
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), by their label, by a sign-in or by the board that moved in; it cannot be undone\n"+boardMore+"\n") {
 		t.Errorf("a person that is another: %v\n%s", err, got)
 	}
 	for _, want := range []string{

@@ -269,7 +269,7 @@ fn of_two_people_with_one_label_the_owner_parts_the_one_who_signed_in_first() {
 }
 
 #[test]
-fn one_human_with_two_labels_becomes_one_person_by_signing_in_on_both_machines() {
+fn one_human_with_two_labels_is_one_person_when_the_owner_says_what_the_sign_in_did() {
     let (mut rig, dana) = Rig::new("dana");
     let (laptop, desktop) = (rig.join("sam"), rig.join("sam@desk"));
     rig.clock = 200;
@@ -279,9 +279,19 @@ fn one_human_with_two_labels_becomes_one_person_by_signing_in_on_both_machines()
     rig.sign_in("sam", Some(&link)).unwrap();
     let link = rig.open(&desktop).unwrap();
     rig.sign_in("sam", Some(&link)).unwrap();
+    // The machine is theirs from now on. That what it did before is too waits for the owner, by itself.
     assert_eq!(rig.person(&desktop).as_ref(), Some(&sam));
-    let board = rig.board();
-    assert_eq!(found(&board, 1).created_by_id, sam, "what {other} did is hers");
+    assert_eq!(found(&rig.board(), 1).created_by_id, other);
+    rig.confirm(&dana, json!({"all": true}));
+    let lines = waiting(&rig.people(&dana));
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (&lines[0]["person_id"], &lines[0]["into"], &lines[0]["apart"]),
+        (&json!(other), &json!(sam), &json!(true))
+    );
+    rig.confirm(&dana, json!({"lines": [lines[0]["line"]]}));
+    assert_eq!(found(&rig.board(), 1).created_by_id, sam);
+    assert!(waiting(&rig.people(&dana)).is_empty());
     // One that has an account of its own is joined by the owner alone.
     let phone = rig.join("sam@phone");
     let link = rig.open(&phone).unwrap();
@@ -381,6 +391,15 @@ fn two_members_with_no_label_are_two_persons_with_an_account_each() {
     }
     assert_ne!(rig.person_of("first"), rig.person_of("second"));
     assert_eq!(rig.people(&dana)["people"].as_array().unwrap().len(), 4);
+    // One of them says yes to the link of a third, and the owner takes it back.
+    let third = rig.join("");
+    let link = rig.open(&third).unwrap();
+    rig.sign_in("first", Some(&link)).unwrap();
+    assert_eq!(waiting(&rig.people(&dana)).len(), 1);
+    let part = json!({"principal_ref": third.principal});
+    rig.of_member(&dana, "/v1/board/part", part).unwrap();
+    assert!(waiting(&rig.people(&dana)).is_empty());
+    assert_eq!(rig.person_of("first"), rig.person(&first));
     rig.done();
 }
 
@@ -915,5 +934,111 @@ fn a_file_says_nothing_of_a_person_who_is_let_in() {
     rig.join_again(&owner, "Dana Reed");
     assert_ne!(rig.person(&owner).as_ref(), Some(&second));
     assert_eq!(rig.act("m", &Act::Me).unwrap()["teams"][0]["owner"], false);
+    rig.done();
+}
+
+/// Bob, who is in, says yes on the page of Kim's link. The owner parts her machine from him and joins it to her: each
+/// is who they were, with all they did.
+#[test]
+fn a_yes_to_a_colleagues_link_is_taken_back_whole() {
+    let (mut rig, dana, bob) = with_a_board();
+    let kim = rig.join("kim");
+    let (bobs, kims) = (rig.person(&bob).unwrap(), rig.person(&kim).unwrap());
+    rig.push(
+        &dana,
+        vec![item(2, 310, "sam", None, None), item(3, 320, "kim", None, None)],
+    );
+    rig.clock = 400;
+    let theirs = |rig: &Rig| {
+        let board = rig.board();
+        [2, 3].map(|n| found(&board, n).created_by_id.clone())
+    };
+    for machine in [&bob, &kim] {
+        let link = rig.open(machine).unwrap();
+        rig.sign_in("bob", Some(&link)).unwrap();
+    }
+    // The yes gives the machine and nothing of what Kim did; and no confirmation of the whole list gives it.
+    assert_eq!(rig.person(&kim).as_ref(), Some(&bobs));
+    assert_eq!(theirs(&rig), [bobs.clone(), kims.clone()]);
+    rig.confirm(&dana, json!({"all": true}));
+    let lines = waiting(&rig.people(&dana));
+    assert_eq!(lines.len(), 1);
+    assert_eq!(
+        (&lines[0]["person_id"], &lines[0]["into"]),
+        (&json!(kims), &json!(bobs))
+    );
+    let part = json!({"principal_ref": kim.principal});
+    let parted = rig.of_member(&dana, "/v1/board/part", part).unwrap();
+    assert!(waiting(&rig.people(&dana)).is_empty(), "the line went with it");
+    assert_eq!(rig.person_of("bob").as_ref(), Some(&bobs));
+    let join = json!({"into": kims, "person_id": parted["person_id"]});
+    rig.of_member(&dana, "/v1/board/join", join).unwrap();
+    let link = rig.open(&kim).unwrap();
+    rig.sign_in("kim", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("kim").as_ref(), Some(&kims));
+    assert!(rig.open(&bob).is_none());
+    assert_eq!(theirs(&rig), [bobs, kims]);
+    rig.done();
+}
+
+/// The same when Bob had no account: he is let in as Kim. The owner removes that person and invites her as herself.
+#[test]
+fn a_colleague_who_was_let_in_as_somebody_else_is_put_right() {
+    let (mut rig, dana, bob) = with_a_board();
+    let kim = rig.join("kim");
+    let (bobs, kims) = (rig.person(&bob).unwrap(), rig.person(&kim).unwrap());
+    rig.push(
+        &dana,
+        vec![item(2, 310, "sam", None, None), item(3, 320, "kim", None, None)],
+    );
+    let link = rig.open(&kim).unwrap();
+    rig.sign_in("bob", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("bob").as_ref(), Some(&kims));
+    let remove = json!({"person_id": kims});
+    rig.of_member(&dana, "/v1/board/remove", remove).unwrap();
+    assert_eq!(rig.person_of("bob"), None);
+    let link = invites_as(&mut rig, &dana, &kims);
+    rig.sign_in("kim", Some(&link)).unwrap();
+    let link = rig.open(&bob).unwrap();
+    rig.sign_in("bob", Some(&link)).unwrap();
+    assert_eq!(rig.person_of("kim").as_ref(), Some(&kims));
+    assert_eq!(rig.person_of("bob").as_ref(), Some(&bobs));
+    let board = rig.board();
+    assert_eq!(
+        [2, 3].map(|n| found(&board, n).created_by_id.clone()),
+        [bobs, kims]
+    );
+    rig.done();
+}
+
+/// Somebody took Sam's label and signed in before him. The owner has a line for each of the two.
+#[test]
+fn each_newcomer_with_one_label_has_a_line_for_the_owner() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    let mut came = Vec::new();
+    for account in ["wrong", "right"] {
+        let new = rig.join("sam");
+        let link = rig.open(&new).unwrap();
+        rig.sign_in(account, Some(&link)).unwrap();
+        came.push(rig.person_of(account).unwrap());
+    }
+    let lines = waiting(&rig.people(&dana));
+    for person in &came {
+        let line = lines.iter().find(|line| line["person_id"] == json!(person));
+        let line = line.unwrap_or_else(|| panic!("no line for {person}: {lines:?}"));
+        assert_eq!((&line["into"], &line["apart"]), (&json!(sams), &json!(true)));
+    }
+    // Parting the installation they may be takes neither line back.
+    let part = json!({"principal_ref": sam.principal});
+    rig.of_member(&dana, "/v1/board/part", part).unwrap();
+    assert_eq!(waiting(&rig.people(&dana)).len(), 2);
+    let right = lines
+        .iter()
+        .find(|line| line["person_id"] == json!(came[1]))
+        .unwrap();
+    rig.confirm(&dana, json!({"lines": [right["line"]]}));
+    assert_eq!(rig.person_of("right"), Some(sams));
+    assert_eq!(rig.person_of("wrong"), Some(came[0].clone()));
     rig.done();
 }

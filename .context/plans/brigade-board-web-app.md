@@ -324,9 +324,9 @@ A member with both a Google and a Microsoft account adds the second one in the a
 
 **Two persons that are one human** also come about when a member's two machines have different labels. The same rule
 joins them: when the second machine's link is opened with the first person's account, that installation becomes the
-first person's. If the second person then has no other installation and no account, its file says that it is now the
-first, and everything it did reads as the first person's. Two persons that each have an account are joined by the owner
-alone.
+first person's. If the second person then has no other installation and no account, a line that says the two are one waits
+for the owner, and everything it did reads as the first person's once they confirm it (ADR 0061; until 2026-12-24 this
+section had the sign-in join them). Two persons that each have an account are joined by the owner alone.
 
 ### 4.5 A team that moves to another server
 
@@ -541,6 +541,9 @@ from the text above, or was left open in it, the advisor session having confirme
   could else make an invited account the team's owner, in a team that is moving in.
 - **Of a Microsoft account the name it signs in with is shown**, and not its email address, which its organization can write
   as it likes.
+- **No sign-in joins two persons**, and an account goes with a parted installation only when it came by no other that is
+  still its person's (ADR 0061, from QA's finding: a colleague's yes to a member's own link gave them that member's past).
+- **Each of two newcomers with one label has a line** for the owner, not only the first.
 - **The app is one plain page** that says who is signed in and in which teams, with `me`, `invite`, `withdraw`, `remove`,
   `sign-in` and `sign-out`. `invite`, `withdraw` and `remove` have no button yet. The board itself is work item 587's and
   591's, and the owner's list in the app 588's.

@@ -6,6 +6,8 @@ import { acts, ask, day, heading, made, quiet, run, show, signIn } from "/app/ap
 // browser's history, before anything else happens.
 const link = location.hash.slice(1);
 history.replaceState(null, "", location.pathname);
+// A link that is pasted while this page is open changes only what is after the "#", which loads nothing by itself.
+addEventListener("hashchange", () => location.reload());
 
 run(async () => {
   if (!link) {

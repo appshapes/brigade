@@ -53,6 +53,32 @@ When a member whose label somebody else has signs in, they are let in as a perso
 done under the label. A line then waits for you: `<person> is <person>`. Confirm it when the two are one
 ([Say who is who on the board](people.md)).
 
+The same line comes when a member signs in on a second machine whose label is another: the machine is theirs at once, and
+what it did before waits for your word.
+
+## When somebody said yes to a colleague's link
+
+A member's own link asks whether the installation is theirs. When Bob opens Kim's by mistake and says yes, look at
+`brigade board people`:
+
+- **Bob had signed in before.** Kim's machine is Bob's now, and a line says that Kim is Bob. Do not confirm it. Part the
+  machine, and join the new person this makes, whose id the command prints, to Kim:
+
+  ```sh
+  brigade board part <Kim's installation>
+  brigade board join <the new person> <Kim>     # in your own terminal; it cannot be undone
+  ```
+
+- **Bob had not.** He is in as Kim. Let that person in no more, and send Kim the link that the second command prints:
+
+  ```sh
+  brigade board remove <Kim>                    # both in your own terminal
+  brigade board invite --person <Kim>
+  ```
+
+Then each of the two signs in as themselves, with what they did: Kim with that link in the second case, and otherwise
+with `brigade board open` on their own machine.
+
 ## Let somebody in no more
 
 ```sh

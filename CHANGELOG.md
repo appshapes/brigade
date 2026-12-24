@@ -51,7 +51,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   is not enough: a second machine, a label somebody had before, a team that moved
   ([Say who is who on the board](docs/team-admin/members/people.md)). `confirm` and `join` refuse inside a session.
 - **The board of a team on a Brigade server can be opened in a browser, by a link and a Google or Microsoft account** (work
-  item 586, ADR 0060). `brigade board open` opens the app for a member, who signs in once and is known from then on.
+  item 586, ADRs 0060 and 0061). `brigade board open` opens the app for a member, who signs in once and is known from then on.
   `brigade board invite 'Dana Li'` makes a link that lets one person without a session in, once, within 7 days; in a session
   the link goes to a file that only the user can read, or to the person with `--email` or `--slack` through the team's
   gateway, and is never printed. `brigade board withdraw` ends an invitation, and `brigade board remove`, for the team's

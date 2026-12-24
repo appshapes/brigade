@@ -137,7 +137,7 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
                 None => format!(
                     "a person signed in to the board of {}, as member {}",
                     team(state, team_ref),
-                    plain(&access.through)
+                    access.through.iter().map(|of| plain(of)).collect::<Vec<_>>().join(" and ")
                 ),
             }),
             Event::PersonRemoved { team_ref, .. } => Some(format!(

@@ -286,7 +286,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return personLine(people, l.PersonID) + " is " + personLine(people, l.Into) + ", by the label they both have or as the board that moved in says; it cannot be undone"
+		return personLine(people, l.PersonID) + " is " + personLine(people, l.Into) + ", by their label, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }

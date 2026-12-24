@@ -429,9 +429,12 @@ keeps the secret's hash. Its name, `invitation_id`, is the first 8 characters of
 
 - **An installation's own link** lives 5 minutes, and the next one ends it. It confirms the tie of §3e: whoever signs in
   with it is the installation's person. The app names the installation first, by its label and the time it joined, and
-  signs in nobody who has not said that it is theirs. For an installation that waits for the owner, the account becomes a
-  new person with it, and when one person alone goes by its label a line `into` waits for the owner. No `link` is in the
-  answer when the tie is confirmed and the person has an account.
+  signs in nobody who has not said that it is theirs. **It joins no two persons**: when the account is another person's
+  already, the installation is tied to that one, and the person it was stays apart. When no other installation and no
+  account is that person's, a line `into` waits for the owner, and `/v1/board/part` of the installation takes it back. For
+  an installation that waits for the owner, the account becomes a new person with it, and when one person alone goes by
+  its label a line `into` waits for the owner. Others that have such a line themselves are not counted. No `link` is in
+  the answer when the tie is confirmed and the person has an account.
 - **An invitation** lives 7 days and is for a new person, by the name it gives, or for a person of the team, which only
   the owner makes. Opened by an account that is in the team already it lets nobody in, and is not used up.
 - **A link is used up** when the sign-in completes, not when it is opened. It opens nothing once its maker is let in no
@@ -439,6 +442,8 @@ keeps the secret's hash. Its name, `invitation_id`, is the first 8 characters of
 - **One person, one way in.** A link for a person who has an account by now opens nothing.
 - A team has at most 500 invitations that nobody has opened: `conflict` with `reason` `too_many_links`. An installation's
   own link is not counted.
+- **`/v1/board/part`** moves with the installation each account that came by its own link and by no other that is still the
+  person's, and each that nothing else would let in.
 
 **An account is let in** for as long as the invitation it came by stands, or its person has an active installation whose
 tie is confirmed. A tie that a label made lets nobody in. The name and the address that a provider gives are shown and

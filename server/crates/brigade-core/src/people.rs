@@ -81,7 +81,8 @@ pub struct Person {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub into: String,
     /// The person this one may turn out to be, which waits for the owner: whom a file of a team that moved in says it
-    /// is, or who goes by the label of an installation that signed in before the owner said whose it is.
+    /// is, who goes by the label of an installation that signed in before the owner said whose it is, or whose account
+    /// signed in from the one installation that this one was.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub said: String,
     /// The number of the last file of the person on the board.
@@ -727,6 +728,26 @@ impl<'a> Work<'a> {
         Ok(id)
     }
 
+    /// Takes back that whom an installation's label had made is the person it is: a sign-in from it said so. A person
+    /// that has an installation of its own said so by itself, and goes on waiting for the owner.
+    fn unsay(&mut self, principal_ref: &str) {
+        let was = self.people.person_of(principal_ref).map(str::to_owned);
+        let (Some(was), Some(of)) = (was, self.installations.get(principal_ref)) else {
+            return;
+        };
+        let persons = self.people.persons.iter();
+        let same = persons.filter(|(id, person)| {
+            let of_label = person.label(&of.key).is_some() || of.key.is_empty() && person.labels.is_empty();
+            of_label && !self.is_tied(id) && self.is_said(id) == Some(was.as_str())
+        });
+        let same: Vec<String> = same.map(|(id, _)| id.clone()).collect();
+        for id in same {
+            if let Some(person) = self.people.persons.get_mut(&id) {
+                person.said.clear();
+            }
+        }
+    }
+
     /// Makes one person another, in all it did and with all its installations.
     fn join(&mut self, into: &str, person_id: &str) {
         let is_theirs: Vec<String> = self
@@ -957,8 +978,9 @@ pub fn invited(
     Ok((work.events("", entropy), id))
 }
 
-/// A sign-in says for certain that an installation is a person. The person that only its label made of it is them
-/// too, when it is given as `alone` and has no other installation.
+/// A sign-in says for certain that an installation is a person. The person that only its label made of it is `alone`:
+/// when nobody else is that one, the owner is shown the two as one, until they say so. The sign-in joins nobody, because
+/// a join cannot be undone and whoever signed in may have said yes to a colleague's link.
 #[must_use]
 pub fn signed_in(
     team: &Team,
@@ -974,38 +996,39 @@ pub fn signed_in(
     };
     let (label, key, joined_at) = (of.label.clone(), of.key.clone(), of.joined_at);
     work.tie(principal_ref, person_id, true);
-    let mut keys = BTreeSet::from([key.clone()]);
-    if let Some(alone) = alone.filter(|alone| !work.is_tied(alone)) {
-        let labels = work.people.persons[alone].labels.iter();
-        keys.extend(labels.map(|label| without_case(&label.label)));
-        work.join(person_id, alone);
+    let alone = alone.filter(|alone| !work.is_tied(alone) && work.is_said(person_id) != Some(alone));
+    if let Some(person) = alone.and_then(|alone| work.people.persons.get_mut(alone)) {
+        person_id.clone_into(&mut person.said);
     }
+    // What the label did until now stays that one's, whatever the owner says.
+    let since = if alone.is_some() { now } else { joined_at };
     let called = work.called(&key);
     if !key.is_empty() && !called.contains(person_id) {
-        let shared_from = (!called.is_empty()).then_some(joined_at);
+        let shared_from = (!called.is_empty()).then_some(since);
         if shared_from.is_some() {
-            work.share(&key, joined_at);
+            work.share(&key, since);
         }
         if let Some(person) = work.people.persons.get_mut(person_id)
             && person.labels.len() < board::MAX_PERSON_LABELS
         {
             person.labels.push(Label {
                 label: label.clone(),
-                from: Some(joined_at),
+                from: Some(since),
                 shared_from,
                 first: None,
             });
             work.holds(person_id, &label);
         }
     }
-    for key in keys.iter().filter(|key| !key.is_empty()) {
-        work.settle(key);
+    if !key.is_empty() {
+        work.settle(&key);
     }
     work.events("", entropy)
 }
 
 /// A sign-in says that an installation is nobody the team knows: a new person, with its label and none of the past.
-/// One that waited for the owner is shown to them as the one person who goes by its label, until they say so.
+/// One that waited for the owner is shown to them as the one person who goes by its label, until they say so. Others
+/// who are shown to them already are no second one: each of two newcomers with a label has a line.
 ///
 /// # Errors
 /// `conflict` when the team can have no more persons.
@@ -1023,10 +1046,17 @@ pub fn stands_alone(
     let waited = !team.people.ties.contains_key(principal_ref);
     let called: Vec<String> = work.called(&key).into_iter().collect();
     let id = work.new_person_of(principal_ref, entropy)?;
-    if let ([said], true) = (&called[..], waited)
+    let settled = |id: &&String| work.people.persons[*id].said.is_empty() || !work.is_tied(id);
+    let settled: Vec<&String> = called.iter().filter(settled).collect();
+    let one = match (&called[..], &settled[..]) {
+        ([one], _) => Some(one.clone()),
+        (_, [one]) => Some((*one).clone()),
+        _ => None,
+    };
+    if let (Some(said), true) = (one, waited)
         && let Some(person) = work.people.persons.get_mut(&id)
     {
-        person.said.clone_from(said);
+        person.said = said;
     }
     Ok((work.events("", entropy), id))
 }
@@ -1172,6 +1202,7 @@ pub fn part(
     entropy: &mut dyn Entropy,
 ) -> Result<(Vec<Event>, String), Error> {
     let mut work = Work::new(team, now);
+    work.unsay(principal_ref);
     let id = work.new_person_of(principal_ref, entropy)?;
     let mut events = vec![acted(team, by, false)];
     events.extend(work.events(by, entropy));
