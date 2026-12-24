@@ -254,6 +254,8 @@ func TestByPIDValidate(t *testing.T) {
 			m.SyncFolders = nil
 			m.BoardFolder = "/home/u/.local/state/brigade/boards/0123456789abcdef0123456789abcdef"
 		}},
+		{name: "a person of the board", mutate: func(m *sessionmap.ByPID) { m.PersonID = "a11ce00000000001" }},
+		{name: "a person that can be none", mutate: func(m *sessionmap.ByPID) { m.PersonID = "../" + evilMarker }, wantField: "person_id"},
 		{name: "board folder without the rest", mutate: func(m *sessionmap.ByPID) { m.BoardFolder = "/home/u/boards/x" }, wantField: "sync_adapter"},
 		{name: "board folder relative", mutate: func(m *sessionmap.ByPID) {
 			withSync(m)

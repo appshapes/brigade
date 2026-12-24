@@ -242,6 +242,18 @@ func TestBoardWordsThatNameTwo(t *testing.T) {
 	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"human_label":"bob"`, `"human_label":"p-alice"`, 1)+`,"waiting":[]}`))
 	_, err = f.board(BoardOptions{}, "part", "p-alice")
 	wantBoardError(t, err, protocol.CodeInvalidInput, "no one installation")
+
+	// The whole of an id is that person's, whatever anybody is called.
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"`+bobID+`"`, 1)+`,"waiting":[]}`)).
+		on("board join", okAnswer(`{"team_ref":"t","person_id":"`+aliceID+`"}`))
+	if _, err := f.board(BoardOptions{}, "join", bobID, aliceID); err != nil {
+		t.Errorf("join by the whole id: %v", err)
+	}
+	sent := f.rec.specsOf("board join")
+	if len(sent) != 1 {
+		t.Fatalf("%d joins were sent", len(sent))
+	}
+	wantDoc(t, sent[0].Stdin, map[string]any{"person_id": bobID, "into": aliceID})
 }
 
 // TestBoardForgedLabels: a label made of what the lines are made of is in

@@ -1190,3 +1190,479 @@ fn the_servers_word_is_the_last() {
     assert_eq!(found(&rig.board(), 2).created_by, "kim");
     rig.done();
 }
+
+/// Who the item is assigned to on the board, and whom a filter finds it by when that is nobody in particular.
+fn assigned(rig: &Rig, n: u32) -> (String, Vec<String>) {
+    let board = rig.board();
+    let item = found(&board, n);
+    (item.assignee_id.clone(), item.assignee_may_be.clone())
+}
+
+/// The key of the line that an installation waits with.
+fn line_of(rig: &mut Rig, owner: &Member, who: &Member) -> String {
+    let lines = waiting(&rig.people(owner));
+    let line = lines
+        .iter()
+        .find(|line| line["principal_ref"] == json!(who.principal))
+        .unwrap_or_else(|| panic!("no line waits for it: {lines:?}"));
+    text(line, "line")
+}
+
+/// The label is both's from the time the second one has it, and what the first did before stays the first one's.
+#[test]
+fn a_member_who_joins_again_under_somebodys_label_shares_it_from_then_on() {
+    let (mut rig, owner) = Rig::new("owner");
+    let (alice, mallory) = (rig.join("alice"), rig.join("mallory"));
+    rig.push(&owner, vec![item(1, 150, "alice", None, Some("alice"))]);
+    let (a, m) = (rig.person(&alice).unwrap(), rig.person(&mallory).unwrap());
+    rig.clock = 300;
+    rig.join_again(&mallory, "Alice");
+    assert_eq!(rig.person(&mallory).as_ref(), Some(&m));
+    assert_eq!(rig.person(&alice).as_ref(), Some(&a));
+    rig.push(
+        &owner,
+        vec![
+            item(2, 250, "owner", None, Some("alice")),
+            item(3, 350, "owner", None, Some("alice")),
+        ],
+    );
+    assert_eq!(assigned(&rig, 1), (a.clone(), vec![]));
+    assert_eq!(assigned(&rig, 2), (a.clone(), vec![]));
+    let mut both = vec![a, m];
+    both.sort();
+    assert_eq!(assigned(&rig, 3), (String::new(), both));
+    rig.done();
+}
+
+#[test]
+fn a_label_stays_shared_from_the_first_time_somebody_else_had_it() {
+    let (mut rig, owner) = Rig::new("owner");
+    rig.join("alice");
+    rig.push(&owner, vec![item(1, 150, "alice", None, None)]);
+    for at in [300, 400] {
+        rig.clock = at;
+        rig.join("alice");
+    }
+    rig.push(&owner, vec![item(2, 350, "owner", None, Some("alice"))]);
+    assert_eq!(assigned(&rig, 2).0, "");
+    rig.done();
+}
+
+/// A label is one person's again when every installation that has it is that person, and only one goes by it.
+#[test]
+fn a_label_is_one_persons_again_only_when_nobody_else_has_it() {
+    // Two installations wait with it, and one of them is confirmed.
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let (first, second) = (rig.join("dana"), rig.join("dana"));
+    let past = vec![
+        item(1, 10, "dana", None, None),
+        item(2, 450, "owner", None, Some("dana")),
+    ];
+    rig.push(&owner, past);
+    let line = line_of(&mut rig, &owner, &first);
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert_eq!(assigned(&rig, 2).0, "");
+    let line = line_of(&mut rig, &owner, &second);
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert_eq!(assigned(&rig, 2).0, id_of_label(&rig.team, "dana"));
+    rig.done();
+
+    // Another person took the label later than the installation that is confirmed.
+    let (mut rig, owner) = Rig::new("owner");
+    let (_, sam) = (rig.join("dana"), rig.join("sam"));
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    rig.clock = 300;
+    let third = rig.join("dana");
+    rig.push(&owner, vec![item(2, 400, "owner", None, Some("dana"))]);
+    rig.clock = 500;
+    rig.join_again(&sam, "dana");
+    let lines = waiting(&rig.people(&owner));
+    let dana = id_of_label(&rig.team, "dana");
+    let line = lines
+        .iter()
+        .find(|line| line["principal_ref"] == json!(third.principal) && line["person_id"] == json!(dana))
+        .unwrap();
+    let line = text(line, "line");
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert_eq!(assigned(&rig, 2).0, "");
+    rig.done();
+
+    // Two persons with one label are joined.
+    let (mut rig, owner) = Rig::new("owner");
+    let alice = rig.join("alice");
+    rig.push(&owner, vec![item(1, 150, "alice", None, None)]);
+    rig.clock = 200;
+    let other = rig.join("alice");
+    let parted = rig
+        .owner(
+            &owner,
+            "/v1/board/part",
+            json!({"principal_ref": other.principal}),
+        )
+        .unwrap();
+    rig.push(&owner, vec![item(2, 250, "owner", None, Some("alice"))]);
+    assert_eq!(assigned(&rig, 2).0, "");
+    let a = rig.person(&alice).unwrap();
+    let join = json!({"into": a, "person_id": parted["person_id"]});
+    rig.owner(&owner, "/v1/board/join", join).unwrap();
+    assert_eq!(assigned(&rig, 2).0, a);
+    rig.done();
+}
+
+#[test]
+fn a_label_beside_an_id_makes_nobody() {
+    let (mut rig, owner) = Rig::new("owner");
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    let id = rig.person(&owner).unwrap();
+    let mut change = item(2, 20, "a-writer", Some(&id), Some("an-assignee"));
+    let mut content: Value = serde_json::from_str(&change.content).unwrap();
+    content["set"]["assignee_id"] = json!(id);
+    change.content = content.to_string();
+    rig.push(&owner, vec![change]);
+    assert_eq!(rig.state.teams[&rig.team].people.persons.len(), 1);
+    // The labels alone make two.
+    rig.push(&owner, vec![item(3, 20, "a-writer", None, Some("an-assignee"))]);
+    assert_eq!(rig.state.teams[&rig.team].people.persons.len(), 3);
+    rig.done();
+}
+
+/// The first change of a label is the earliest one, wherever in a push it is.
+#[test]
+fn a_past_is_found_wherever_in_a_push_it_is() {
+    for order in [[50, 150], [150, 50]] {
+        let (mut rig, owner) = Rig::new("owner");
+        rig.join("dana");
+        let push = [1, 2]
+            .into_iter()
+            .zip(order)
+            .map(|(n, at)| item(n, at, "dana", None, None));
+        rig.push(&owner, push.collect());
+        assert_eq!(waiting(&rig.people(&owner)).len(), 1, "{order:?}");
+        rig.done();
+    }
+}
+
+#[test]
+fn the_labels_of_a_board_leave_room_for_the_teams_members() {
+    let (mut rig, owner) = Rig::new("owner");
+    for push in 0..6 {
+        let items = (0..100).map(|n| item(push * 100 + n + 1, 20, &format!("label-{push}-{n}"), None, None));
+        rig.push(&owner, items.collect());
+    }
+    assert_eq!(rig.state.teams[&rig.team].people.persons.len(), 500);
+    let member = rig.join("somebody");
+    assert!(rig.person(&member).is_some());
+    rig.done();
+}
+
+#[test]
+fn a_team_has_at_most_a_thousand_persons_and_a_person_at_most_thirty_two_labels() {
+    let (mut rig, owner) = Rig::new("owner");
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    let members: Vec<Member> = (0..1000).map(|n| rig.join(&format!("member-{n}"))).collect();
+    assert_eq!(rig.state.teams[&rig.team].people.persons.len(), 1000);
+    assert_eq!(rig.person(&members[999]), None);
+    let part = json!({"principal_ref": members[0].principal});
+    let error = rig.owner(&owner, "/v1/board/part", part).unwrap_err();
+    assert_eq!(error.code, Code::Conflict);
+
+    let id = rig.person(&members[0]).unwrap();
+    for n in 1..40 {
+        rig.join_again(&members[0], &format!("label-{n}"));
+    }
+    let person = &rig.state.teams[&rig.team].people.persons[&id];
+    assert_eq!((person.labels.len(), person.name.as_str()), (32, "label-39"));
+    rig.board();
+    rig.done();
+}
+
+/// The server writes nothing past the last number a file can have; who the installation is stays as it was.
+#[test]
+fn a_file_with_the_last_number_ties_and_breaks_nothing() {
+    let (mut rig, owner) = Rig::new("owner");
+    let alice = rig.join("alice");
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    let id = rig.person(&alice).unwrap();
+    rig.push(
+        &alice,
+        vec![claim(&id, 999_999_999, json!({"name": "somebody else"}))],
+    );
+    rig.join_again(&alice, "Alice Two");
+    assert_eq!(rig.person(&alice), Some(id));
+    // The board is still read whole.
+    rig.board();
+    rig.done();
+}
+
+/// A person whose file came with the id that a label would make is not written over by who joins with the label.
+#[test]
+fn a_new_member_is_nobody_that_a_file_put_under_the_labels_id() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let id = id_of_label(&rig.team, "zoe");
+    let person = json!({"name": "kim", "labels": [{"label": "kim"}]});
+    rig.push(&owner, vec![claim(&id, 1, person)]);
+    rig.confirm(&owner, json!({"all": true, "move_done": true}));
+    let zoe = rig.join("zoe");
+    assert!(rig.person(&zoe).is_some_and(|person| person != id));
+    assert_eq!(rig.board().people.now(&id).unwrap().name, "kim");
+    rig.done();
+}
+
+/// A later file of a person that says nothing of the person takes nothing back.
+#[test]
+fn a_file_with_no_person_in_it_takes_nothing_back() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let id = "00000000000000ee";
+    let mut empty = claim(id, 6, json!({}));
+    let mut content: Value = serde_json::from_str(&empty.content).unwrap();
+    content.as_object_mut().unwrap().remove("person");
+    empty.content = content.to_string();
+    let named = claim(id, 5, json!({"name": "kim", "labels": [{"label": "kim"}]}));
+    rig.push(&owner, vec![named, empty]);
+    let kim = &rig.state.teams[&rig.team].people.persons[id];
+    assert_eq!((kim.name.as_str(), kim.labels.len()), ("kim", 1));
+    rig.done();
+}
+
+/// A person who is another by now has nothing left that a file could give a label to.
+#[test]
+fn a_file_of_a_person_who_is_another_gives_that_one_no_label() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let (dana, kim) = (rig.join("dana"), rig.join("kim"));
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    rig.confirm(&owner, json!({"all": true}));
+    let (d, k) = (rig.person(&dana).unwrap(), rig.person(&kim).unwrap());
+    let join = json!({"into": d, "person_id": k});
+    rig.owner(&owner, "/v1/board/join", join).unwrap();
+    let labels = json!([{"label": "kim"}, {"label": "newbie"}]);
+    rig.push(
+        &kim,
+        vec![claim(&k, 60, json!({"name": "kim", "labels": labels}))],
+    );
+    rig.confirm(&owner, json!({"move_done": true}));
+    let newbie = rig.join("newbie");
+    assert!(rig.person(&newbie).is_some_and(|person| person != d));
+    rig.done();
+}
+
+/// A file cannot say that a label which two have is one's alone, nor bring a claim that is not shared.
+#[test]
+fn a_file_makes_no_shared_label_one_persons() {
+    // The label is a person's whom only the board knows, and an installation's that was parted from that person.
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    rig.push(&owner, vec![item(1, 10, "dana", None, None)]);
+    rig.clock = 300;
+    let dana = rig.join("dana");
+    let part = json!({"principal_ref": dana.principal});
+    rig.owner(&owner, "/v1/board/part", part).unwrap();
+    let old = id_of_label(&rig.team, "dana");
+    let person = json!({"name": "dana", "labels": [{"label": "dana"}]});
+    rig.push(
+        &dana,
+        vec![
+            claim(&old, 60, person.clone()),
+            item(2, 400, "owner", None, Some("dana")),
+        ],
+    );
+    assert_eq!(assigned(&rig, 2).0, "");
+    rig.done();
+
+    // A new person with the label of somebody who waits.
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let (_, mallory) = (rig.join("dana"), rig.join("mallory"));
+    rig.push(&owner, vec![item(1, 10, "dana", None, None)]);
+    rig.push(&mallory, vec![claim("00000000000000ee", 1, person)]);
+    rig.push(&owner, vec![item(2, 400, "owner", None, Some("dana"))]);
+    assert_eq!(assigned(&rig, 2).0, "");
+    rig.done();
+}
+
+/// What the owner of a team that moves in is without a word, and what the owner is not.
+#[test]
+fn an_owner_is_tied_at_once_to_nobody_but_a_person_of_that_label_alone() {
+    // An owner who waits, because two have the label, joins again under another one.
+    let waits = || {
+        let mut rig = Rig::moving();
+        let owner = rig.join("sam");
+        let dana = rig.join("dana");
+        let past = vec![item(1, 10, "sam", None, None), item(2, 10, "kim", None, None)];
+        let twice = json!({"name": "sam", "labels": [{"label": "sam"}, {"label": "samuel"}]});
+        let sam = id_of_label(&rig.team, "sam");
+        rig.push(&owner, [vec![claim(&sam, 1, twice)], past].concat());
+        assert_eq!(rig.person(&owner), None);
+        (rig, owner, dana)
+    };
+    // One that the board alone has: the owner is that person, by the server's own word.
+    let (mut rig, owner, _) = waits();
+    rig.join_again(&owner, "kim");
+    let kim = id_of_label(&rig.team, "kim");
+    assert_eq!(rig.person(&owner).as_ref(), Some(&kim));
+    assert!(rig.state.teams[&rig.team].people.ties[&owner.principal].confirmed);
+    rig.done();
+    // One that nobody had.
+    let (mut rig, owner, _) = waits();
+    rig.join_again(&owner, "new");
+    assert_eq!(rig.person(&owner), Some(id_of_label(&rig.team, "new")));
+    assert!(rig.state.teams[&rig.team].people.ties[&owner.principal].confirmed);
+    rig.done();
+    // One of a person that another installation is.
+    let (mut rig, owner, dana) = waits();
+    let line = line_of(&mut rig, &owner, &dana);
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert!(rig.person(&dana).is_some());
+    rig.join_again(&owner, "dana");
+    assert_eq!(rig.person(&owner), None);
+    rig.done();
+
+    // A file says that the owner's person is another.
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let mallory = rig.join("mallory");
+    let (o, m) = (id_of_label(&rig.team, "owner"), id_of_label(&rig.team, "mallory"));
+    let person = json!({"name": "owner", "labels": [{"label": "owner"}], "into": m});
+    rig.push(&mallory, vec![claim(&o, 1, person)]);
+    assert_eq!(rig.person(&owner), None);
+    rig.done();
+
+    // Once everyone has moved in, an owner waits as anybody does.
+    let (mut rig, owner) = Rig::new("owner");
+    rig.push(
+        &owner,
+        vec![item(1, 10, "sam", None, None), item(2, 10, "kim", None, None)],
+    );
+    let sam = rig.join("sam");
+    let to = json!({"principal_ref": sam.principal});
+    rig.owner(&owner, "/v1/team/transfer", to).unwrap();
+    assert_eq!(rig.register(&sam, None), None);
+    rig.join_again(&sam, "kim");
+    assert_eq!(rig.person(&sam), None);
+    rig.done();
+}
+
+/// A member who left has no say in whose a label is, and none in what the whole list confirms.
+#[test]
+fn a_member_who_left_shares_no_label_and_keeps_no_line_apart() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let gone = rig.join("gone");
+    let was = rig.join("dana");
+    rig.leave(&gone);
+    rig.leave(&was);
+    let dana = rig.join("dana");
+    rig.push(
+        &owner,
+        vec![
+            item(1, 10, "dana", None, None),
+            item(2, 150, "owner", None, Some("gone")),
+        ],
+    );
+    assert_eq!(assigned(&rig, 2).0, id_of_label(&rig.team, "gone"));
+    rig.confirm(&owner, json!({"all": true}));
+    assert_eq!(rig.person(&dana), Some(id_of_label(&rig.team, "dana")));
+    rig.done();
+}
+
+/// Installations of one label that were there at the making: the label is theirs from when the first of them joined.
+#[test]
+fn a_label_is_a_persons_from_when_the_first_installation_joined() {
+    let (mut rig, owner) = Rig::new("owner");
+    let labels: Vec<String> = (0..8).map(|n| format!("member-{n}")).collect();
+    for at in [100, 300] {
+        rig.clock = at;
+        for label in &labels {
+            rig.join(label);
+        }
+    }
+    let between = (1..).zip(&labels);
+    let between = between.map(|(n, label)| item(n, 200, "owner", None, Some(label)));
+    rig.push(&owner, between.collect());
+    for (n, label) in (1..).zip(&labels) {
+        assert_eq!(assigned(&rig, n).0, id_of_label(&rig.team, label));
+    }
+    rig.done();
+}
+
+/// What a label did before is no part of a confirmation of the whole list once its person has two labels.
+#[test]
+fn a_past_of_a_person_with_two_labels_is_confirmed_by_itself() {
+    let (mut rig, owner) = Rig::new("owner");
+    let dana = rig.join("dana");
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    rig.join_again(&dana, "Dana Reed");
+    rig.push(&owner, vec![item(2, 50, "dana", None, Some("dana"))]);
+    let confirmed = rig.confirm(&owner, json!({"all": true}));
+    assert_eq!(confirmed["confirmed"], json!([]));
+    let lines = waiting(&confirmed);
+    assert_eq!((lines.len(), &lines[0]["apart"]), (1, &json!(true)));
+    rig.done();
+}
+
+/// Two files of a team that moved in each say that their person is the other. Both lines confirmed is one join.
+#[test]
+fn two_persons_that_files_make_each_other_are_one() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let (dana, kim) = (rig.join("dana"), rig.join("kim"));
+    let (d, k) = (id_of_label(&rig.team, "dana"), id_of_label(&rig.team, "kim"));
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    rig.confirm(&owner, json!({"all": true}));
+    let said = |id: &str, label: &str, into: &str| {
+        let person = json!({"name": label, "labels": [{"label": label}], "into": into});
+        claim(id, 60, person)
+    };
+    rig.push(&owner, vec![said(&d, "dana", &k), said(&k, "kim", &d)]);
+    let lines = waiting(&rig.people(&owner));
+    let lines: Vec<String> = lines
+        .iter()
+        .filter(|line| line.get("into").is_some())
+        .map(|line| text(line, "line"))
+        .collect();
+    assert_eq!(lines.len(), 2);
+    rig.confirm(&owner, json!({"lines": lines}));
+    assert_eq!(rig.person(&dana), rig.person(&kim));
+    let board = rig.board();
+    assert_eq!(board.people.now(&d).unwrap().id, board.people.now(&k).unwrap().id);
+    rig.done();
+}
+
+/// An installation that was a person has the label for itself from now on, and one that waited from when it was shared.
+#[test]
+fn a_parted_installation_has_none_of_what_was_done_before() {
+    let (mut rig, owner) = Rig::new("owner");
+    let (first, sam) = (rig.join("dana"), rig.join("sam"));
+    rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
+    rig.clock = 300;
+    let waits = rig.join("dana");
+    rig.clock = 500;
+    rig.join_again(&sam, "dana");
+    rig.push(&owner, vec![item(2, 400, "owner", None, Some("dana"))]);
+    rig.clock = 600;
+    let mut part = |who: &Member| {
+        let part = json!({"principal_ref": who.principal});
+        let parted = rig.owner(&owner, "/v1/board/part", part).unwrap();
+        text(&parted, "person_id")
+    };
+    let (was_waiting, was_dana) = (part(&waits), part(&first));
+    let board = rig.board();
+    assert!(is_found_by(found(&board, 2), &was_waiting));
+    assert!(!is_found_by(found(&board, 2), &was_dana));
+    rig.done();
+}
+
+/// A member whose join is a take-in of a team that is here: what it ties is in the log, as what a join ties is.
+#[test]
+fn a_take_in_of_a_team_that_is_here_ties_as_a_join_does() {
+    let (mut rig, owner) = Rig::new("owner");
+    rig.push(&owner, vec![item(1, 10, "owner", None, None)]);
+    let body = json!({"join_secret": rig.secret, "team_name": "ops", "human_label": "dana"});
+    let answered = rig.ask(None, "/v1/team/take-in", body);
+    let dana = member(&answered);
+    assert_eq!(rig.person(&dana), Some(id_of_label(&rig.team, "dana")));
+    rig.done();
+}

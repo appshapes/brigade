@@ -167,3 +167,58 @@ func TestWorkItemPageTellsNamesApartInAnyLetters(t *testing.T) {
 		t.Errorf("the choices are %+v", data.Assignees)
 	}
 }
+
+// TestWorkItemMineGivesNobodysID: bob's machine waits for the owner under
+// alice's label. The label is hers alone on the board, and his --mine still
+// writes it with no id: who he is is not his label's to say.
+func TestWorkItemMineGivesNobodysID(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	writePerson(t, folder, "a11ce00000000001", "alice@example.com", "alice@example.com")
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
+	m.BoardFolder, m.LabelOption = folder, "alice@example.com"
+	f.writeMap(t, m)
+	f.workItem(t, WorkItemOptions{Mine: true}, "Whose", "add")
+	if raw := boardText(t, folder); strings.Contains(raw, "assignee_id") || strings.Contains(raw, "by_id") {
+		t.Errorf("a session with no id wrote one:\n%s", raw)
+	}
+}
+
+// TestWorkItemAssignKeepsAnIDTheBoardHasNobodyFor: a change can come before
+// the file of its person. The label it shows, asked for again, is no other
+// assignee, and the id stays.
+func TestWorkItemAssignKeepsAnIDTheBoardHasNobodyFor(t *testing.T) {
+	t.Parallel()
+	const carol = "ca401000000000ff"
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
+	m.BoardFolder, m.LabelOption, m.PersonID = folder, "carol@example.com", carol
+	f.writeMap(t, m)
+	f.workItem(t, WorkItemOptions{Mine: true}, "Hers", "add")
+	got := f.workItem(t, WorkItemOptions{To: "carol@example.com"}, "", "assign", "1")
+	if id := readBoard(t, folder).Items[0].AssigneeID; !strings.HasPrefix(got, "unchanged: ") || id != carol {
+		t.Errorf("assign = %q, and the work item is %q's", got, id)
+	}
+}
+
+// boardText is every change of a work item, one after another.
+func boardText(t *testing.T, folder string) string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(folder, workitem.ItemsDir, "*", "*.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no change under %s: %v", folder, err)
+	}
+	var out strings.Builder
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(raw)
+	}
+	return out.String()
+}
