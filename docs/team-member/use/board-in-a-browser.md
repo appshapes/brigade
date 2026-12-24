@@ -26,7 +26,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 ## What the app shows
 
 - **The board**, as columns or as rows, with filters by list, person, tag and roadmap item. The filters are in the address, so
-  an address you send shows the same to a colleague who is let in. A click opens a work item with its description, its
+  an address you send shows the same to a colleague who is let in. Each list is in the team's own order
+  ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.

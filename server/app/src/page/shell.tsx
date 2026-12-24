@@ -3,13 +3,14 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import { ask, sentence } from "../core/ask.ts";
+import { inOrder } from "../core/view.ts";
 import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
 import { conflictKey, useWritten } from "./drafts.ts";
 import { leaveNothing, read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { UiContext, useOpenItem, useWhere, type Over as Open, type Page, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Page, type Ui, type Writing } from "./ui.tsx";
 
 const PAGES: [Page, string][] = [["board", "Board"], ["roadmap", "Roadmap"], ["search", "Search"], ["lists", "Lists"], ["people", "People"]];
 
@@ -131,6 +132,8 @@ function Told() {
   const { store } = useTeam();
   const open = useOpenItem();
   const { item } = useWhere();
+  const view = useView();
+  const set = useSetView();
   const { done, refused } = useTelling();
   const [still, setStill] = useState(false);
   useEffect(() => {
@@ -166,6 +169,7 @@ function Told() {
           <div>
             <p>{done.notice.text}</p>
             {done.notice.id?.startsWith("new-") && to(done.notice.id)}
+            {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {done.notice.undo && <button type="button" className="plain" onClick={() => (read.done(), store.undo())}>Undo <Keys keys="z" /></button>}
           </div>
         )}

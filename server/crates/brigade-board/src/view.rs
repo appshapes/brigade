@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
+use serde_json::{Value, json};
 
 use crate::board::Board;
 use crate::change::{
@@ -47,6 +48,8 @@ pub struct Row<'a> {
     pub former_numbers: &'a [i64],
     pub title: &'a str,
     pub list: &'a str,
+    /// Where it stands in its list: a text to compare as it is with the others' there.
+    pub place: String,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub assignee: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -73,6 +76,7 @@ impl Item {
             former_numbers: &self.former_numbers,
             title: &self.title,
             list: &self.list,
+            place: self.standing(),
             assignee: &self.assignee,
             assignee_id: &self.assignee_id,
             assignee_may_be: &self.assignee_may_be,
@@ -84,6 +88,14 @@ impl Item {
             updated_at: self.updated_at,
             comments: self.comments.len(),
         }
+    }
+
+    /// The work item with its texts, its place as [`Row::place`] has it.
+    #[must_use]
+    pub fn whole(&self) -> Value {
+        let mut whole = json!(self);
+        whole["place"] = self.standing().into();
+        whole
     }
 }
 

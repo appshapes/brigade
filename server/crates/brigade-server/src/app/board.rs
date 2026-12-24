@@ -211,7 +211,7 @@ impl Fold {
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(item)?
+            text(&item.whole())?
         ))
     }
 

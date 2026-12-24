@@ -2,8 +2,10 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { columns, isFiltered, unfiltered } from "../core/view.ts";
+import type { Spot } from "../shapes.ts";
+import { columns, inOrder, isFiltered, unfiltered } from "../core/view.ts";
 import { isMac } from "./dialog.tsx";
+import { spotAt, whyNot } from "./placing.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -50,6 +52,22 @@ export function useCommands(): () => Command[] {
       const [back, on_] = at < 0 ? [] : [step(-1), step(1)];
       if (on_) on(`Move on to ${on_.name}`, "]", () => act({ do: "move", id: item.id, list: on_.key }));
       if (back) on(`Move back to ${back.name}`, "[", () => act({ do: "move", id: item.id, list: back.key }));
+      if (page === "board" && at >= 0) {
+        const items = columns(shown, view).find(({ list }) => list.key === item.list)?.items ?? [];
+        const here = items.indexOf(item);
+        const others = items.filter((one) => one !== item);
+        const why = whyNot(shown, view, item.list);
+        const put = (name: string, keys: string, can: boolean, place: Spot | undefined) => {
+          if (here < 0 || !(can || why)) return;
+          on(name, keys, () => (why ? store.say(why.text, why.order) : act({ do: "move", id: item.id, list: item.list, ...(place && { place }) })));
+        };
+        put("Move up in its list", "Alt+ArrowUp", here > 0, spotAt(others, here - 1));
+        put("Move down in its list", "Alt+ArrowDown", here < others.length, spotAt(others, here + 1));
+        // The ends are the whole list's, whatever of it the filters leave.
+        const whole = shown.items.filter((one) => one.list === item.list && !one.kind && one.closed === item.closed);
+        put("Move to the top of its list", "Alt+Shift+ArrowUp", whole.some((one) => one.place < item.place), "top");
+        put("Move to the bottom of its list", "Alt+Shift+ArrowDown", whole.some((one) => one.place > item.place), "bottom");
+      }
       on("Assign to somebody", "a", over("assign"));
       if (item.assignee_id === shown.you) on("Take my name off", "i", () => act({ do: "assign", id: item.id, to: null }));
       else on("Assign to me", "i", () => act({ do: "assign", id: item.id, to: { person_id: shown.you } }));
@@ -101,8 +119,10 @@ export function useCommands(): () => Command[] {
       if (view.state !== "closed") on("Show the closed ones", "f c", () => seen({ ...open_, state: "closed" }));
       if (view.state) on("Show the open ones", "f o", () => seen(open_));
       if (view.state !== "all") on("Show open and closed", undefined, () => seen({ ...open_, state: "all" }));
-      const { sort, ...order } = view;
-      on(sort ? "Order by number" : "Order by the last change", "f s", () => seen(sort ? order : { ...order, sort: "changed" }));
+      const { sort } = view;
+      if (sort) on("Show the board's order", "f s", () => seen(inOrder(view)));
+      if (sort !== "changed") on("Order by the last change", sort ? undefined : "f s", () => seen({ ...view, sort: "changed" }));
+      if (sort !== "number") on("Order by number", undefined, () => seen({ ...view, sort: "number" }));
       const { hidden, ...without } = view;
       const more = shown.lists.some((list) => list.hidden);
       if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "f h", () => seen(hidden ? without : { ...without, hidden: true }));

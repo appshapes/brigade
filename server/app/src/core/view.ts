@@ -6,6 +6,9 @@ import type { Shown } from "./store.ts";
 export const NOBODY = "nobody";
 export const NONE = "none";
 
+const SORTS = ["number", "changed"] as const;
+export type Sort = (typeof SORTS)[number];
+
 export interface View {
   /** Within one of these any fits; all that are named have to. */
   list?: string[];
@@ -18,8 +21,8 @@ export interface View {
   words?: string;
   /** Without it, columns. */
   as?: "list";
-  /** Without it, the highest number first. */
-  sort?: "changed";
+  /** Without it, the board's own order. */
+  sort?: Sort;
   /** The hidden lists too. */
   hidden?: true;
 }
@@ -37,7 +40,8 @@ export function viewOf(asked: Record<string, unknown>): View {
   if (asked.state === "closed" || asked.state === "all") view.state = asked.state;
   if (typeof asked.words === "string" && asked.words) view.words = asked.words;
   if (asked.as === "list") view.as = "list";
-  if (asked.sort === "changed") view.sort = "changed";
+  const sort = SORTS.find((sort) => sort === asked.sort);
+  if (sort) view.sort = sort;
   if (asked.hidden === "1" || asked.hidden === true) view.hidden = true;
   return view;
 }
@@ -70,6 +74,11 @@ export function unfiltered({ as, sort, hidden, state }: View): View {
   return { ...(as && { as }), ...(sort && { sort }), ...(hidden && { hidden }), ...(state && { state }) };
 }
 
+/** A view in the board's own order. */
+export function inOrder({ sort: _, ...view }: View): View {
+  return view;
+}
+
 /** The person an id is by now. */
 export function personNow({ people }: Pick<Shown, "people">, id: string): string {
   return people.find((person) => person.id === id || person.former_ids?.includes(id))?.id ?? id;
@@ -95,6 +104,15 @@ export function hasWords(item: Item, words: string): boolean {
   return asked.every((word) => title.includes(word));
 }
 
+/** What each order compares. The board's own is of the texts as they are: another language's rules would change it. */
+const lastChanged = (a: Item, b: Item): number => (a.updated_at < b.updated_at ? 1 : -1);
+const byPlace = (a: Item, b: Item): number => (a.place < b.place ? -1 : 1);
+
+/** Why the work items of a list are not in the board's own order, where one can be put before another. */
+export function notByPlace({ finished_list }: Pick<Shown, "finished_list">, view: View, list: string): Sort | "finished" | undefined {
+  return list === finished_list ? "finished" : view.sort;
+}
+
 /** The work items of a view, in its order. */
 export function seenIn(shown: Shown, view: View): Item[] {
   const people = view.assignee?.map((id) => (id === NOBODY ? id : personNow(shown, id)));
@@ -111,8 +129,8 @@ export function seenIn(shown: Shown, view: View): Item[] {
     return view.words === undefined || hasWords(item, view.words);
   };
   const items = shown.items.filter(fits);
-  if (view.sort === "changed") return items.sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
-  return items.reverse();
+  if (view.sort === "number") return items.reverse();
+  return items.sort(view.sort === "changed" ? lastChanged : byPlace);
 }
 
 export interface Column {
@@ -122,7 +140,10 @@ export interface Column {
   past: boolean;
 }
 
-/** The lists of a view with what is in each. A work item is never missing because its list is. */
+/**
+ * The lists of a view with what is in each. A work item is never missing because its list is. In the board's own order the
+ * list for finished work has the last changed first: what was finished last is what is looked for there.
+ */
 export function columns(shown: Shown, view: View): Column[] {
   const byList = new Map<string, Item[]>();
   for (const item of seenIn(shown, view)) {
@@ -130,6 +151,7 @@ export function columns(shown: Shown, view: View): Column[] {
     if (items) items.push(item);
     else byList.set(item.list, [item]);
   }
+  if (!view.sort && shown.finished_list) byList.get(shown.finished_list)?.sort(lastChanged);
   const asked = ({ key, hidden }: List) => (view.list ? view.list.includes(key) : !hidden || view.hidden);
   const now = shown.lists.filter(asked).map((list) => ({ list, items: byList.get(list.key) ?? [], past: false }));
   const gone = [...byList].filter(([key]) => !shown.lists.some((list) => list.key === key));

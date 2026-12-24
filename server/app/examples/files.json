@@ -48,7 +48,7 @@
     },
     {
       "path": "items/00000000000000b2/000000002-1796378400000-0000000c.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-12-04T10:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"set\":{\"list\":\"doing\",\"assignee\":\"sam@example.com\",\"assignee_id\":\"fedcba9876543210\",\"description\":\"The form says \\\"something is wrong\\\" and no more.\\n\\nDone when:\\n- each wrong field has its own sentence;\\n- a screen reader reads it.\"}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-12-04T10:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"set\":{\"list\":\"doing\",\"assignee\":\"sam@example.com\",\"assignee_id\":\"fedcba9876543210\",\"description\":\"The form says \\\"something is wrong\\\" and no more.\\n\\nDone when:\\n- each wrong field has its own sentence;\\n- a screen reader reads it.\",\"place\":{\"list\":\"doing\",\"at\":\"5000000002\"}}}"
     },
     {
       "path": "items/00000000000000b2/000000003-1796380200000-0000000d.json",

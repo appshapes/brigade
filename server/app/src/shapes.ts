@@ -47,6 +47,10 @@ export type Reason =
   | "text_changed"
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
+  /** Neither of the work items it was to go beside is in the list any more. Nothing was written. */
+  | "neighbours_gone"
+  /** So many work items were put between those two that nothing more goes there. Nothing was written. */
+  | "no_room"
   | "no_such_work_item"
   | "no_such_list"
   | "no_such_person"
@@ -99,6 +103,11 @@ export interface Item {
   title: string;
   /** The key of its list, which the board may no longer have. */
   list: ListKey;
+  /**
+   * Where it stands in its list. A list is in the order of these texts by plain comparison, `<` or a `sort()` with no
+   * function, and never by `localeCompare`. No two work items have the same one, and nothing else is to be read in it.
+   */
+  place: string;
   /** The name of the person, or a label that is no one person's. Absent for nobody. */
   assignee?: string;
   assignee_id?: PersonId;
@@ -271,6 +280,13 @@ export interface NewText {
   is: string;
 }
 
+/**
+ * Where a work item goes in a list: directly after the one or, when that is not in the list any more, directly before the
+ * other; an end of the list; or back to a `place` it had. A roadmap item has none: the act is refused
+ * `is_a_roadmap_item`, since its order is the roadmap's.
+ */
+export type Spot = { after?: ItemId; before?: ItemId } | "top" | "bottom" | { back: string };
+
 /** One change, named as the commands name it. */
 export type Act =
   /** Without `list`, the first that is not hidden. */
@@ -286,7 +302,11 @@ export type Act =
     }
   /** Both texts are written, or neither. */
   | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
-  | { do: "move"; id: ItemId; list: ListKey }
+  /**
+   * To a list, which can be the one it is in. Without `place` it stands by its number there, or where it stood when it
+   * was in that list before.
+   */
+  | { do: "move"; id: ItemId; list: ListKey; place?: Spot }
   | { do: "assign"; id: ItemId; to: Assignee }
   /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
   | { do: "tag"; id: ItemId; add: string[]; remove: string[] }

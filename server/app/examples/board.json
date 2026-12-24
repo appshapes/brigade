@@ -78,6 +78,7 @@
             "number": 1,
             "title": "A customer signs up without help",
             "list": "doing",
+            "place": "500000000100000000000000a1",
             "assignee": "dana@example.com",
             "assignee_id": "0123456789abcdef",
             "tags": [],
@@ -92,6 +93,7 @@
             "number": 2,
             "title": "Send the confirmation mail from our own domain",
             "list": "todo",
+            "place": "500000000200000000000000b1",
             "assignee": "sam@example.com",
             "assignee_id": "fedcba9876543210",
             "tags": [
@@ -108,6 +110,7 @@
             "number": 3,
             "title": "Say which field of the sign-up form is wrong",
             "list": "doing",
+            "place": "500000000200000000000000b2",
             "assignee": "sam@example.com",
             "assignee_id": "fedcba9876543210",
             "tags": [
@@ -127,6 +130,7 @@
             ],
             "title": "Export the invoices of a month",
             "list": "done",
+            "place": "500000000400000000000000b3",
             "assignee": "sam@example.com",
             "assignee_id": "fedcba9876543210",
             "tags": [],
@@ -140,6 +144,7 @@
             "number": 5,
             "title": "Try a shorter form",
             "list": "ideas",
+            "place": "500000000500000000000000b4",
             "assignee": "pat",
             "assignee_may_be": [
               "00000000000000c2",
@@ -156,6 +161,7 @@
             "number": 6,
             "title": "Take the old sign-up page down",
             "list": "todo",
+            "place": "500000000600000000000000b5",
             "tags": [],
             "closed": true,
             "roadmap": "00000000000000a1",

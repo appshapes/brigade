@@ -128,6 +128,12 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .cards li, .rows li { position: absolute; top: 0; left: 0; width: 100%; }
 .cards li { padding: 0 6px 6px; }
 .column[data-aimed], .rows li[data-aimed] { outline: 2px dashed var(--act); outline-offset: -2px; }
+.card[data-above], .line[data-above] { box-shadow: inset 0 3px 0 var(--act); }
+.card[data-below], .line[data-below] { box-shadow: inset 0 -3px 0 var(--act); }
+/* With colours of the person's own no shadow is drawn, and this one is what says where a card goes. */
+@media (forced-colors: active) {
+  :is(.card, .line):is([data-above], [data-below]) { forced-color-adjust: none; --act: Highlight; }
+}
 .card, .line { color: var(--text); text-decoration: none; -webkit-user-drag: none; }
 .card {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px;

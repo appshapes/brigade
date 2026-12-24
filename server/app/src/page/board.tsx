@@ -4,13 +4,14 @@ import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/rea
 import {
   memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
-import type { Item } from "../shapes.ts";
+import type { Item, Spot } from "../shapes.ts";
 import { keysOf } from "../core/acts.ts";
 import {
-  above, columns, isFiltered, NOBODY, NONE, personNow, unfiltered, type Column, type Many, type View,
+  above, columns, inOrder, isFiltered, NOBODY, NONE, personNow, unfiltered, type Column, type Many, type Sort, type View,
 } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
+import { spotAt, whyNot } from "./placing.ts";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, useWords, type OpenItem } from "./ui.tsx";
 
@@ -24,7 +25,7 @@ export function BoardPage(): ReactNode {
     <>
       <h1 className="said">The board of {shown.team_name}</h1>
       <Filters shown={shown} view={view} found={found} />
-      {found === 0 && isFiltered(view) ? <Nothing view={view} hidden={hidden} /> : <Lists shown={shown} all={all} hidden={hidden} asList={view.as === "list"} />}
+      {found === 0 && isFiltered(view) ? <Nothing view={view} hidden={hidden} /> : <Lists shown={shown} view={view} all={all} hidden={hidden} />}
     </>
   );
 }
@@ -98,12 +99,10 @@ function Filters({ shown, view, found }: { shown: Shown; view: View; found: numb
       </select>
       <select
         aria-label="Order"
-        value={sort ?? "number"}
-        onChange={({ target }) => {
-          const { sort: _, ...others } = view;
-          set(target.value === "changed" ? { ...others, sort: "changed" } : others);
-        }}
+        value={sort ?? "place"}
+        onChange={({ target }) => set(target.value === "place" ? inOrder(view) : { ...view, sort: target.value as Sort })}
       >
+        <option value="place">The board's order</option>
         <option value="number">Highest number first</option>
         <option value="changed">Last changed first</option>
       </select>
@@ -125,7 +124,8 @@ interface Place {
   index: number;
 }
 
-function Lists({ shown, all, hidden, asList }: { shown: Shown; all: Column[]; hidden: number; asList: boolean }) {
+function Lists({ shown, view, all, hidden }: { shown: Shown; view: View; all: Column[]; hidden: number }) {
+  const asList = view.as === "list";
   const open = useOpenItem();
   const { item: beside } = useWhere();
   const { store } = useTeam();
@@ -133,7 +133,7 @@ function Lists({ shown, all, hidden, asList }: { shown: Shown; all: Column[]; hi
   const place = useRef<Place | undefined>(undefined);
   const [want, setWant] = useState<string | undefined>();
   const [tab, setTab] = useState<string | undefined>();
-  const drag = useDrag(root);
+  const drag = useDrag(root, shown, view, all);
 
   // The one card that Tab goes to: the last that had the focus, else the first.
   const stop = tab !== undefined && all.some(({ items }) => items.some(({ id }) => id === tab)) ? tab : all.find(({ items }) => items.length > 0)?.items[0]!.id;
@@ -302,11 +302,35 @@ function useWanted(want: string | undefined, index: number, scroll: (index: numb
   }, [want, index, box]);
 }
 
+/** Brings a work item that this person has just added on the page: it comes last, which can be far down. */
+function useNewest(items: (Item | undefined)[], scroll: (index: number) => void): void {
+  const at = items.findLastIndex((item) => item?.id.startsWith("new-"));
+  const id = items[at]?.id;
+  const to = useRef(() => {});
+  to.current = () => scroll(at);
+  useLayoutEffect(() => {
+    if (id) to.current();
+  }, [id]);
+}
+
 /** What is in sight, and the card with the focus wherever it is: a page without it would lose the focus. */
 const withOne = (index: number) => (range: Range): number[] => {
   const seen = defaultRangeExtractor(range);
   return index < 0 || seen.includes(index) ? seen : [...seen, index].sort((a, b) => a - b);
 };
+
+/** Keeps the card with the focus in sight when an act of this tab's, or its answer, puts it elsewhere among these. */
+function useFollowed({ mine }: Shown, items: (Item | undefined)[], scroll: (index: number) => void): void {
+  const had = useRef(items);
+  useLayoutEffect(() => {
+    const before = had.current;
+    had.current = items;
+    const id = document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id;
+    if (before === items || id === undefined || id !== mine) return;
+    const [was, is] = [before, items].map((all) => all.findIndex((item) => item?.id === id)) as [number, number];
+    if (was >= 0 && is >= 0 && was !== is) scroll(is);
+  });
+}
 
 function ColumnOf({ column, ...common }: Common & { column: Column }) {
   const { list, items, past } = column;
@@ -322,7 +346,10 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
     overscan: 4,
     rangeExtractor: withOne(stop),
   });
-  useWanted(common.want, items.findIndex(({ id }) => id === common.want), (at) => virtual.scrollToIndex(at, { align: "auto" }), box);
+  const scroll = (at: number) => virtual.scrollToIndex(at, { align: "auto" });
+  useWanted(common.want, items.findIndex(({ id }) => id === common.want), scroll, box);
+  useNewest(items, scroll);
+  useFollowed(shown, items, scroll);
   const name = useId();
   return (
     <section className="column" data-list={past ? undefined : list.key} aria-labelledby={name}>
@@ -435,7 +462,11 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
     rangeExtractor: withOne(stop),
   });
   const wanted = rows.findIndex(({ item }) => item !== undefined && item.id === common.want);
-  useWanted(common.want, wanted, (at) => virtual.scrollToIndex(at, { align: "auto" }), box);
+  const scroll = (at: number) => virtual.scrollToIndex(at, { align: "auto" });
+  useWanted(common.want, wanted, scroll, box);
+  const items = useMemo(() => rows.map(({ item }) => item), [rows]);
+  useNewest(items, scroll);
+  useFollowed(shown, items, scroll);
   return (
     <div className="rows" ref={box} tabIndex={-1}>
       <ul style={{ height: virtual.getTotalSize() }}>
@@ -479,12 +510,24 @@ const Line = memo(function Line({ item, under, address, click, onFocus, start, i
 
 // Drag and drop
 
-/** Dragging a card to another list with the mouse or a pen. A finger scrolls, and moves a card from its list's name beside it. */
-function useDrag(root: React.RefObject<HTMLDivElement | null>) {
-  const { act } = useTeam();
+/** Where a card would go: into a list, and there beside others where the list is in the board's order. */
+interface Aim {
+  list: string;
+  place?: Spot | undefined;
+  /** What is marked for it, and how. */
+  mark?: HTMLElement | undefined;
+  as: "data-aimed" | "data-above" | "data-below";
+}
+
+/**
+ * Dragging a card within its list or to another with the mouse or a pen. A finger scrolls, and moves a card from its list's
+ * name beside it.
+ */
+function useDrag(root: React.RefObject<HTMLDivElement | null>, shown: Shown, view: View, all: Column[]) {
+  const { act, store } = useTeam();
   const over = useRef(false);
-  const doing = useRef(act);
-  doing.current = act;
+  const now = useRef({ act, store, shown, view, all });
+  now.current = { act, store, shown, view, all };
   const start = useCallback(
     (event: PointerEvent, item: Item) => {
       if (event.button !== 0 || event.pointerType === "touch" || event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -492,15 +535,42 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>) {
       const card = event.currentTarget as HTMLElement;
       const box = card.getBoundingClientRect();
       let ghost: HTMLElement | undefined;
-      let target: HTMLElement | null = null;
+      let target: Aim | undefined;
       let last = { x, y };
       let frame = 0;
+      const aimed = (): Aim | undefined => {
+        const { store, shown, view, all } = now.current;
+        const under = document.elementFromPoint(last.x, last.y);
+        const box = under?.closest<HTMLElement>("[data-list]");
+        const list = box?.dataset.list;
+        const id = store.now(item.id);
+        if (!list || under?.closest<HTMLElement>("[data-id]")?.dataset.id === id) return undefined;
+        const isIn = shown.byId.get(id)?.list === list;
+        const whole: Aim = { list, mark: isIn ? undefined : box, as: "data-aimed" };
+        const items = all.find((column) => column.list.key === list)?.items ?? [];
+        const others = items.filter((one) => one.id !== id);
+        if (others.length === 0 || whyNot(shown, view, list)) return whole;
+        const cards = [...root.current!.querySelectorAll<HTMLElement>(`[data-list="${CSS.escape(list)}"] [data-id]`)]
+          .filter(({ dataset }) => dataset.id !== id);
+        const next = cards.find((card) => {
+          const { top, height } = card.getBoundingClientRect();
+          return last.y < top + height / 2;
+        });
+        const mark = next ?? cards.at(-1);
+        const at = others.findIndex((one) => one.id === mark?.dataset.id);
+        if (at < 0) return whole;
+        const index = next ? at : at + 1;
+        // Where it stands already nothing is marked, and nothing is done.
+        if (isIn && index === items.findIndex((one) => one.id === id)) return undefined;
+        return { list, place: spotAt(others, index), mark, as: next ? "data-above" : "data-below" };
+      };
       const aim = () => {
-        const under = document.elementFromPoint(last.x, last.y)?.closest<HTMLElement>("[data-list]") ?? null;
-        if (under === target) return;
-        target?.removeAttribute("data-aimed");
-        target = under;
-        target?.setAttribute("data-aimed", "");
+        const next = aimed();
+        if (next?.mark !== target?.mark || next?.as !== target?.as) {
+          target?.mark?.removeAttribute(target.as);
+          next?.mark?.setAttribute(next.as, "");
+        }
+        target = next;
       };
       // Near an edge what is under it scrolls on.
       const scroll = () => {
@@ -541,14 +611,20 @@ function useDrag(root: React.RefObject<HTMLDivElement | null>) {
         removeEventListener("keydown", escape, true);
         cancelAnimationFrame(frame);
         document.documentElement.classList.remove("dragging");
-        target?.removeAttribute("data-aimed");
+        target?.mark?.removeAttribute(target.as);
         if (!ghost) return;
         ghost.remove();
         // The click that ends a drag opens nothing.
         over.current = true;
         setTimeout(() => (over.current = false));
-        const list = target?.dataset.list;
-        if (drop && list && list !== item.list) doing.current({ do: "move", id: item.id, list });
+        if (!drop || !target) return;
+        const { list, place } = target;
+        const { act, store, shown, view } = now.current;
+        const id = store.now(item.id);
+        if (place) return act({ do: "move", id, list, place });
+        if (shown.byId.get(id)?.list !== list) return act({ do: "move", id, list });
+        const why = whyNot(shown, view, list);
+        if (why) store.say(why.text, why.order);
       };
       const up = () => end(true);
       const cancel = () => end(false);

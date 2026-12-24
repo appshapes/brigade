@@ -629,9 +629,10 @@ the advisor session having confirmed each choice on 2026-12-24:
 - **An answer says how new it is** (`position`, beside the cursor), so that an older one that arrives late never replaces
   a newer. An act answers what it touched as it is after it.
 - **The browser gets every work item, the closed ones too**, and searches titles itself; the server searches the texts.
-- **A column is in the order of the highest number first**, or of the last change, which the address says. The board
-  has no order within a list, so a drag within a column does nothing (the team's audit note
-  `2026-12-24-the-board-has-no-order-within-a-list.md`).
+- **A column is in the board's own order** (work item 592, ADR 0064), which a person sets by dragging a card within it, or
+  with keys. The highest number first and the last changed first stay as choices, which the address says. In those, and in
+  the list for finished work, which shows the last changed first, a card dragged up or down is not placed, and the page
+  says why. A new card comes last, and the page goes to it.
 - **A work item in a list that the board has no more is in a column of its own** under that list's name, which can be
   brought back there.
 - **Undo is for every act but a comment**, back through the last 50. It makes as many acts as it takes, and says what
@@ -866,6 +867,12 @@ done.
 
 **What the server's half owes the app of work item 591** in addition:
 
+- `place` in each `Item`: the crate's `Item::standing()`. And `place` in a `move`: `Author::place` writes the list and the
+  place as one change. Of the two neighbours that the app names, the first that is still in the list counts; with neither it
+  is refused with `conflict` and the reason `neighbours_gone`. `{ back }` is a `place` the work item had, which an undo sends.
+  A gap with no room left is refused with `conflict` and `no_room`, in words that name the work item to put elsewhere and
+  back, as `Board.Crowded` finds it in Go (work item 592). A roadmap item takes no place: `is_a_roadmap_item`, which the
+  crate's `Author::place` does not refuse by itself.
 - `act_id`: an act that comes twice is done once and answered as it was, for a day at least. The app sends one again for
   an hour.
 - The check behind `text_changed`: an `edit` whose `was` is not what the board has is refused, and nothing is written. The

@@ -1,7 +1,7 @@
 // Boards that are made up, the same each time: one the size of ours, one of 5,000 work items, one at the board's cap.
 
 import type { Item, ItemWhole, Person } from "../src/shapes.ts";
-import { Board } from "./board.ts";
+import { Board, byNumber } from "./board.ts";
 
 /** Numbers that look random and are the same each time. */
 export function dice(seed: number): (sides: number) => number {
@@ -78,9 +78,11 @@ export function made(ref: string, name: string, size: Size, seed: number): Board
     const list = closed ? "done" : isRoadmap ? pick(["todo", "doing"]) : pick(["later", "todo", "todo", "doing", "review", "done", "done", "done"]);
     const past = !closed && !isRoadmap && roll(40) === 0;
     const words = `${pick(DO)} ${pick(WHAT)} ${pick(HOW)}`;
+    const id = `b0a2${(at + 1).toString(16).padStart(12, "0")}`;
     const whole: ItemWhole = {
-      id: `b0a2${(at + 1).toString(16).padStart(12, "0")}`,
+      id,
       number: at + 1,
+      place: byNumber(at + 1) + id,
       title: isRoadmap ? `${pick(WHAT).replace(/^(the|an?) /, (_, a: string) => `${a[0]!.toUpperCase()}${a.slice(1)} `)} works ${pick(HOW)}` : words,
       description: Array.from({ length: 1 + roll(size.long) }, () => pick(PARAGRAPHS)).join("\n\n"),
       list: past ? "ideas" : list,
