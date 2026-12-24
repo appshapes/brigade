@@ -94,8 +94,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
             <dl>
               <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>
               <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
-              <Fact name="Tags" change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
-              {!item.kind && <Fact name="Roadmap item" change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
+              <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
+              {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
             </dl>
             <Description whole={whole} edit={() => setEditing(true)} />
           </>
@@ -122,9 +122,9 @@ function Beyond() {
   );
 }
 
-function Fact({ name, change, children }: { name: string; change: (event: MouseEvent) => void; children: ReactNode }) {
+function Fact({ name, none, change, children }: { name: string; none?: boolean; change: (event: MouseEvent) => void; children: ReactNode }) {
   return (
-    <div>
+    <div className={none ? "none" : undefined}>
       <dt>{name}</dt>
       <dd><button type="button" className="plain" aria-haspopup="dialog" onClick={change}><span className="said">{name}: </span>{children}</button></dd>
     </div>

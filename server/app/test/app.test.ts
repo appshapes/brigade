@@ -324,6 +324,38 @@ describe("the shell", () => {
     await page.keyboard.press("Escape");
   });
 
+  test("the words of a search are taken away with one act, and the box keeps the focus", async () => {
+    const page = await on.open("search?words=customer");
+    await page.locator("#main [data-id]").first().waitFor();
+    await page.getByRole("button", { name: "Take the words away" }).click();
+    const box = page.getByRole("searchbox");
+    assert.equal(await box.inputValue(), "");
+    assert.equal(await box.evaluate((box) => box === document.activeElement), true);
+    await until(() => !page.url().includes("words="), "none in the address");
+  });
+
+  test("on a phone what is known of a work item stands in chips, each with its name, and its text is on the first screen", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 390, height: 780 });
+    const { id } = on.some(({ tags, roadmap }) => tags.length === 0 && !roadmap);
+    await on.open(`board/${id}`);
+    for (const name of ["List: ", "Assigned to: ", "Tags: None", "Roadmap item: None"]) await panel(page).getByRole("button", { name }).waitFor();
+    assert.equal(await panel(page).locator("dt", { hasText: "Tags" }).evaluate((dt) => dt.clientHeight > 1), true, "none of what is said");
+    assert.ok((await panel(page).getByRole("region", { name: "Description" }).boundingBox())!.y < 400);
+  });
+
+  test("the names of two lists that begin alike are told apart on their page, on a phone too", async () => {
+    const page = await on.open("lists");
+    await page.setViewportSize({ width: 375, height: 780 });
+    for (const name of ["Waiting for a review", "Waiting for a release"]) {
+      await page.getByPlaceholder("A new list").fill(name);
+      await page.keyboard.press("Enter");
+      const box = page.getByLabel(`The name of the list ${name}`);
+      await box.waitFor();
+      assert.ok(await box.evaluate((box) => box.scrollWidth <= box.clientWidth), `${name} is cut`);
+    }
+  });
+
   test("on a phone the side bar is a drawer that Escape closes", async () => {
     const page = await on.open();
     await page.setViewportSize({ width: 390, height: 780 });
