@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
 import { Store, type Notice } from "../core/store.ts";
-import { choose, conflictKey, forgetDrafts, isWriting, keep, moved, onDraft, takeDrafts } from "./drafts.ts";
+import { choose, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts } from "./drafts.ts";
+import { undone } from "./keeping.ts";
 
 /** What is chosen for a new work item, beside its texts. */
 export interface Choice {
@@ -44,11 +45,14 @@ let count = 0;
 function tell(change: Partial<Telling>): void {
   const next = { ...telling, ...change };
   next.unsent = [...stores.values()].reduce((sum, { shown }) => sum + (shown?.unsent ?? 0), 0);
-  next.holds = next.unsent > 0 || next.conflicts.length > 0 || isWriting() || next.refused.some(({ written }) => written.length > 0);
+  next.holds = next.unsent > 0 || hasBox() || isHeld(next);
   if (Object.keys(change).length === 0 && next.unsent === telling.unsent && next.holds === telling.holds) return;
   telling = next;
   for (const listener of listeners) listener();
 }
+/** Whether something somebody wrote is nowhere but on this page. */
+const isHeld = ({ conflicts, refused }: Telling): boolean =>
+  conflicts.length > 0 || isWriting() || refused.some(({ written }) => written.length > 0);
 onDraft(() => tell({}));
 
 export function storeOf(team_ref: string): Store {
@@ -59,6 +63,7 @@ export function storeOf(team_ref: string): Store {
     const own = store;
     store.onNotice((notice) => heard(own, notice));
     store.subscribe(() => tell({}));
+    store.onUndone = (act, edit) => undone(own, act, edit);
     store.onNamed = (from, to) => moved(`${team_ref} ${from} `, `${team_ref} ${to} `);
   }
   return store;
@@ -113,7 +118,7 @@ function keepText({ team_ref, shown }: Store, { act }: Notice): Pick<Refused, "k
   } else if (act?.do === "edit") {
     text(`${act.id} title`, act.title?.is, act.title?.was);
     text(`${act.id} description`, act.description?.is, act.description?.was);
-    kept = "Your text is there when you edit it again.";
+    kept = "Your text is still in its box on the work item.";
   } else if (act?.do === "add") {
     text("new title", act.title);
     text("new description", act.description);
@@ -148,6 +153,11 @@ export function useTelling(): Telling {
   );
 }
 
+addEventListener("blur", keepBoxes);
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && keepBoxes());
+addEventListener("pagehide", keepBoxes);
 addEventListener("beforeunload", (event) => {
-  if (telling.holds) event.preventDefault();
+  keepBoxes();
+  // What is on its way in a request that outlives the page needs nobody to stay.
+  if (isHeld(telling) || [...stores.values()].some(({ waits }) => waits)) event.preventDefault();
 });

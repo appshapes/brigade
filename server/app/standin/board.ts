@@ -483,9 +483,10 @@ function said({ person, session }: Author): { by?: string; by_id?: string; sessi
 
 const now = () => new Date().toISOString();
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-/** The board cleans more than this. One thing is enough to give the app another text than it sent. */
-const clean = (text: string) => text.replace(/\r\n?/g, "\n");
-const oneLine = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+/** As the board cleans a text, but for its rarer cases: the app gets another text than it sent. */
+const clean = (text: string) =>
+  text.replace(/\r\n?/g, "\n").normalize("NFC").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "").replace(/<(?=\s*\/?\s*brigade-)/gi, "&lt;");
+const oneLine = (text: string) => clean(text).split(/\s+/).filter(Boolean).join(" ");
 const block = (text: string) => clean(text).trim();
 
 function checked(raw: string, most: number, field: string, clean: (text: string) => string): string {

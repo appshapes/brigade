@@ -63,6 +63,7 @@ export class Line {
   async start(): Promise<void> {
     // A board that was looked at before may have begun its positions anew since.
     this.store.forget();
+    this.store.lost = false;
     await this.load();
     void this.queue(false);
   }
@@ -107,6 +108,7 @@ export class Line {
     this.heard = Date.now();
     if (this.state === state) return;
     this.state = state;
+    this.store.lost = state === "lost";
     for (const listener of this.listeners) listener();
   }
 

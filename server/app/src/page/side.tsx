@@ -8,7 +8,7 @@ import { written } from "../core/view.ts";
 import { calledNow, isPlain, PAGES, useStars, useWhose } from "./bar.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
-import { useWritten } from "./drafts.ts";
+import { useWritten, whenAnswered } from "./drafts.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
 import { Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
@@ -123,13 +123,21 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
   const { theme, set } = useTheme();
   const [error, setError] = useState("");
   const drafts = useWritten();
-  const out = (everywhere: boolean) => () => void ask("sign-out", { everywhere }).then(
-    () => {
+  const [isWarned, setWarned] = useState(false);
+  const out = (everywhere: boolean) => async () => {
+    try {
+      // Pressed again it goes, whatever waits.
+      if (!(await whenAnswered()) && !isWarned) {
+        setWarned(true);
+        return setError("What you wrote last is not on the board. Look at it first: when you sign out now, it is gone.");
+      }
+      await ask("sign-out", { everywhere });
       leaveNothing();
       location.reload();
-    },
-    (error) => setError(sentence(error)),
-  );
+    } catch (error) {
+      setError(sentence(error));
+    }
+  };
   return (
     <Dialog label="Your account" close={close} as="picker" at={at}>
       <div className="account-menu">
@@ -146,8 +154,8 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
         </ul>
         <ul>
           <li><a className="button plain" href="/app/sign-in">Add another account</a></li>
-          <li><button type="button" className="plain" onClick={out(false)}>Sign out</button></li>
-          <li><button type="button" className="plain" onClick={out(true)}>Sign out everywhere</button></li>
+          <li><button type="button" className="plain" onClick={() => void out(false)()}>Sign out</button></li>
+          <li><button type="button" className="plain" onClick={() => void out(true)()}>Sign out everywhere</button></li>
         </ul>
         {drafts.length > 0 && <p className="small quiet">What you have written and not sent goes when you sign out.</p>}
         {error && <p role="alert">{error}</p>}

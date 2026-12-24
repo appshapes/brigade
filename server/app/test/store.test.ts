@@ -719,3 +719,54 @@ test("whatever is done to a few cards, the page has the server's order, and undo
     notices.length = 0;
   }
 });
+
+test("the writes of one edit are told of once, and one undo puts all of them back", async () => {
+  const { id, title } = some(({ list }) => list === "todo");
+  const heard: unknown[] = [];
+  const write = (was: string, is: string) => store.act({ do: "edit", id, title: { was, is } }, { edit: "one", heard: (refusal) => (heard.push(refusal), false) });
+  write(title, "First");
+  await answered();
+  write("First", "Second");
+  assert.deepEqual(notices, []);
+  store.edited("one");
+  store.edited("one");
+  assert.equal(notices.length, 1);
+  await answered();
+  assert.deepEqual(heard, [undefined, undefined]);
+  store.undo();
+  await answered();
+  assert.equal(there(id).title, title);
+  assert.equal(shown(id).title, title);
+});
+
+test("an edit whose second write is refused is put back to what was there before the first", async () => {
+  const { id, title } = some(({ list }) => list === "todo");
+  store.act({ do: "edit", id, title: { was: title, is: "First" } }, { edit: "one" });
+  await answered();
+  server.switches.refuse = { code: "invalid_input", message: "No.", retryable: false };
+  store.act({ do: "edit", id, title: { was: "First", is: "Second" } }, { edit: "one", heard: () => true });
+  store.edited("one");
+  await answered();
+  assert.deepEqual(refused(), [], "who heard it says it");
+  store.undo();
+  await answered();
+  assert.equal(there(id).title, title);
+});
+
+test("an act goes out in a request that outlives its page, but for one that no browser would take", async () => {
+  const { id, title } = some(({ list }) => list === "todo");
+  const asked: (boolean | undefined)[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (to, init) => (asked.push(init?.keepalive), real(to, init));
+  try {
+    store.act({ do: "edit", id, title: { was: title, is: "Short" } });
+    assert.equal(store.waits, false, "nobody has to stay for it");
+    await answered();
+    store.act({ do: "comment", id, text: "\u00e9".repeat(31_000) });
+    assert.equal(store.waits, true);
+    await answered();
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, [true, undefined]);
+});

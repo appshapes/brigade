@@ -38,10 +38,17 @@ const ownTask = (): Promise<void> =>
     port2.postMessage(0);
   });
 
+/** The most of a body that a browser still delivers once the page is gone is 64 KiB. */
+const OUTLIVES = 60_000;
+/** Whether a request outlives the page it was made on: the browser sees to it that it arrives. */
+export const outlives = (body: unknown): boolean => new TextEncoder().encode(JSON.stringify(body)).length <= OUTLIVES;
+
+/** `keepalive` has a request outlive the page, when it is short enough for that. */
 export async function ask<Name extends keyof Requests>(
   name: Name,
   body: Requests[Name]["asks"],
   signal?: AbortSignal,
+  keepalive = false,
 ): Promise<Requests[Name]["answers"]> {
   let answer: Envelope<Requests[Name]["answers"]>;
   try {
@@ -50,6 +57,7 @@ export async function ask<Name extends keyof Requests>(
       headers: { "Content-Type": "application/json", "Brigade-App": "1" },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
+      ...(keepalive ? { keepalive } : {}),
     });
     answer = (await response.json()) as typeof answer;
   } catch {
@@ -62,8 +70,10 @@ export async function ask<Name extends keyof Requests>(
 }
 
 /** The person is not let in here any more. Anything else that goes wrong may be better in a moment. */
-export const isOut = (error: unknown): boolean =>
-  error instanceof Failed && (error.code === "unauthenticated" || error.code === "unauthorized");
+export const isOut = (error: unknown): boolean => {
+  const code = error instanceof Failed ? error.code : error;
+  return code === "unauthenticated" || code === "unauthorized";
+};
 
 /** What went wrong as a sentence for a person. */
 export function sentence(error: unknown): string {

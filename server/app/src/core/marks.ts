@@ -11,21 +11,28 @@ export type Span =
   /** "work item 12" */
   | { is: "item"; number: number; text: string };
 
-export interface Entry {
+/** The line of the text that something begins on, from 0, when it was asked for. */
+interface Begins {
+  line?: number;
+}
+
+export interface Entry extends Begins {
   spans: Span[];
   /** A checkbox, and whether it is ticked. */
   done?: boolean;
   blocks: Block[];
 }
 
-export type Block =
+export type Block = Begins & (
   | { is: "heading"; level: number; spans: Span[] }
   | { is: "text"; lines: Span[][] }
   | { is: "code"; text: string }
   | { is: "quote"; blocks: Block[] }
   | { is: "list"; from?: number; entries: Entry[] }
+  /** Its rows stand on the lines from the second after its head on. */
   | { is: "table"; head: Span[][]; rows: Span[][][] }
-  | { is: "rule" };
+  | { is: "rule" }
+);
 
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 // Three backticks that end on the same line are code within a text.
@@ -38,18 +45,21 @@ const DIVIDER = /^ *\|?(?: *:?-+:? *\|)+ *(?::?-+:? *)?$/;
 /** Lists and quotes within each other, further in than anybody reads. */
 const DEEPEST = 8;
 
-export function read(text: string): Block[] {
-  return blocks(text.split("\n"), 0);
+/** With `lines`, each part says which line of the text it begins on. */
+export function read(text: string, lines = false): Block[] {
+  return blocks(text.split("\n"), 0, lines ? 0 : undefined);
 }
 
-function blocks(lines: string[], depth: number): Block[] {
+/** `first` is the line of the whole text that these begin on, when that is asked for. */
+function blocks(lines: string[], depth: number, first: number | undefined): Block[] {
   const all: Block[] = [];
+  const on = (at: number): Begins => (first === undefined ? {} : { line: first + at });
   let text: Span[][] = [];
+  let at = 0;
   const flush = () => {
-    if (text.length > 0) all.push({ is: "text", lines: text });
+    if (text.length > 0) all.push({ is: "text", lines: text, ...on(at - text.length) });
     text = [];
   };
-  let at = 0;
   while (at < lines.length) {
     const line = lines[at]!;
     if (line.trim() === "") {
@@ -62,16 +72,16 @@ function blocks(lines: string[], depth: number): Block[] {
     const isEnd = (line: string) => line.trim().startsWith(fence!) && !line.trim().replaceAll(fence![0]!, "");
     if (fence) {
       flush();
-      const code: string[] = [];
+      const [code, begins]: [string[], Begins] = [[], on(at + 1)];
       for (at++; at < lines.length && !isEnd(lines[at]!); at++) code.push(lines[at]!);
       at++;
-      all.push({ is: "code", text: code.join("\n") });
+      all.push({ is: "code", text: code.join("\n"), ...begins });
       continue;
     }
     const heading = HEADING.exec(line);
     if (heading) {
       flush();
-      all.push({ is: "heading", level: heading[1]!.length, spans: spans(heading[2]!.trimEnd().replace(/(^|[ \t])#+$/, "")) });
+      all.push({ is: "heading", level: heading[1]!.length, spans: spans(heading[2]!.trimEnd().replace(/(^|[ \t])#+$/, "")), ...on(at) });
       at++;
       continue;
     }
@@ -84,17 +94,18 @@ function blocks(lines: string[], depth: number): Block[] {
     if (depth < DEEPEST && QUOTE.test(line)) {
       flush();
       const inner: string[] = [];
+      const from = first === undefined ? undefined : first + at;
       for (; at < lines.length; at++) {
         const quoted = QUOTE.exec(lines[at]!);
         if (!quoted) break;
         inner.push(quoted[1]!);
       }
-      all.push({ is: "quote", blocks: blocks(inner, depth + 1) });
+      all.push({ is: "quote", blocks: blocks(inner, depth + 1, from) });
       continue;
     }
     if (depth < DEEPEST && ENTRY.test(line)) {
       flush();
-      const read = list(lines, at, depth);
+      const read = list(lines, at, depth, first);
       all.push(read.list);
       at = read.at;
       continue;
@@ -103,8 +114,9 @@ function blocks(lines: string[], depth: number): Block[] {
       flush();
       const head = cells(line);
       const rows: Span[][][] = [];
+      const begins = on(at);
       for (at += 2; at < lines.length && lines[at]!.includes("|"); at++) rows.push(cells(lines[at]!));
-      all.push({ is: "table", head, rows });
+      all.push({ is: "table", head, rows, ...begins });
       continue;
     }
     text.push(spans(line.trim()));
@@ -116,7 +128,7 @@ function blocks(lines: string[], depth: number): Block[] {
 
 const isNumber = (mark: string) => mark >= "0" && mark <= ":";
 
-function list(lines: string[], start: number, depth: number): { list: Block; at: number } {
+function list(lines: string[], start: number, depth: number, whole: number | undefined): { list: Block; at: number } {
   const [, indent, mark] = ENTRY.exec(lines[start]!)!;
   const [edge, numbered] = [indent!.length, isNumber(mark!)];
   const entries: Entry[] = [];
@@ -126,6 +138,7 @@ function list(lines: string[], start: number, depth: number): { list: Block; at:
     if (!entry || entry[1]!.length !== edge || isNumber(entry[2]!) !== numbered) break;
     const tick = TICK.exec(entry[4]!);
     const inner: string[] = [];
+    const line = whole === undefined ? undefined : whole + at;
     // What stands further in is the entry's, blank lines between included.
     for (at++; at < lines.length; at++) {
       const line = lines[at]!;
@@ -141,7 +154,12 @@ function list(lines: string[], start: number, depth: number): { list: Block; at:
       inner.push(line.slice(Math.min(further, edge + 2)));
     }
     const first = spans(tick ? tick[2]! : entry[4]!);
-    entries.push({ spans: first, ...(tick ? { done: tick[1] !== " " } : {}), blocks: blocks(inner, depth + 1) });
+    entries.push({
+      spans: first,
+      ...(tick ? { done: tick[1] !== " " } : {}),
+      blocks: blocks(inner, depth + 1, line === undefined ? undefined : line + 1),
+      ...(line === undefined ? {} : { line }),
+    });
     // One blank line between two entries.
     if (at + 1 < lines.length && lines[at]!.trim() === "") {
       const next = ENTRY.exec(lines[at + 1]!);

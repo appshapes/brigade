@@ -4,7 +4,7 @@ import type {
   Act, ActAnswer, BoardAnswer, Changes, Comment, Frame, Item, ItemWhole, Limits, List,
 } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
-import { ask, Failed, sentence } from "./ask.ts";
+import { ask, Failed, outlives, sentence } from "./ask.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -29,11 +29,21 @@ export interface Notice {
   code?: string | undefined;
   /** The act that was refused, for what somebody wrote in it. */
   act?: Act | undefined;
-  /** Whether what was done can be put back. */
-  undo?: boolean;
+  /** What puts back what was done, and nothing that was done after it: it is for `undo`. */
+  undo?: string | undefined;
   id?: string | undefined;
   /** Whether the board's own order is what helps. */
   order?: boolean;
+}
+
+/** How an act is done that is more than said and done. */
+export interface How {
+  /** It puts another act back. */
+  undoes?: boolean;
+  /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
+  edit?: string;
+  /** Hears what became of it: nothing when it was done, else why not. True says that a refusal needs no telling any more. */
+  heard?(refusal?: Notice): boolean;
 }
 
 interface Sent {
@@ -49,13 +59,24 @@ interface Sent {
   done?: number;
   /** Its work item as the server had it when it was sent: what the page showed can have had an act that was then refused. */
   was?: Item | undefined;
-  /** It puts another act back. */
-  undoes: boolean;
+  how: How;
+  /** It is on its way in a request that arrives even when the page is gone. */
+  handed?: boolean;
 }
 
 interface Undoable {
   sent: Sent;
   before: Seen;
+  /** What the same edit wrote after it. */
+  more: Sent[];
+  told?: boolean;
+}
+
+/** An edit that was left, and that waits for the answer to the one before it. */
+interface Waiting {
+  edit: string;
+  /** Has it not come any more. */
+  drop(): void;
 }
 
 const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people"] as const satisfies (keyof Frame)[];
@@ -80,7 +101,7 @@ export class Store {
   private aside: { item: Item; at: number }[] = [];
   /** What this tab named a work item, a list or a place, and what the server calls it. */
   private named = new Map<string, string>();
-  private undoable: Undoable[] = [];
+  private undoable: (Undoable | Waiting)[] = [];
   /** How many work items this tab has added. */
   private made = 0;
 
@@ -92,6 +113,8 @@ export class Store {
   private reading = new Set<string>();
   readonly missing = new Set<string>();
 
+  /** The server does not answer: what is sent now may not arrive. */
+  lost = false;
   private sending = false;
   private wake: (() => void) | undefined;
   private listeners = new Set<() => void>();
@@ -319,26 +342,58 @@ export class Store {
   // Acts
 
   /** Does an act: it is on the page at once, and at the server as soon as that answers. */
-  act(act: Act, undoes = false): void {
+  act(act: Act, how: How = {}): void {
     if (!this.shown) return;
     const act_id = crypto.randomUUID();
     const id = act.do === "add" ? `new-${act_id}` : idOf(act);
     const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, undoes };
+    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how };
     const before = this.shown;
-    if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before }];
+    const { undoes = false, edit } = how;
+    const first = edit === undefined ? undefined : this.editOf(edit);
+    if (first && "sent" in first) first.more.push(sent);
+    else if (first) this.undoable = this.undoable.map((one) => (one === first ? { sent, before, more: [], told: true } : one));
+    else if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before, more: [] }];
     this.sent.push(sent);
     this.changed(id);
-    const text = said(withIds(act, this.now), before, this.shown);
-    this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: !undoes && act.do !== "comment", id });
+    if (edit === undefined) {
+      const text = said(withIds(act, this.now), before, this.shown);
+      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || act.do === "comment" ? undefined : sent.act_id, id });
+    }
     void this.send();
   }
 
-  /** Puts the last act back that was not refused and not put back yet. */
-  undo(): void {
-    const last = this.undoable.pop();
+  private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one) => nameOf(one) === edit);
+
+  /** Tells of an edit that is over and that nothing was written of yet. It can be put back like any other. */
+  waitsWith(edit: string, act: ActOn<"edit">, drop: () => void): void {
+    if (this.editOf(edit) || !this.shown) return;
+    this.undoable = [...this.undoable.slice(1 - UNDOABLE), { edit, drop }];
+    this.tell({ kind: "done", text: said(act, this.shown, this.shown), undo: edit, id: act.id });
+  }
+  waitsNoMore(edit: string): void {
+    this.undoable = this.undoable.filter((one) => "sent" in one || one.edit !== edit);
+  }
+
+  /** Tells of an edit that is over, once, when it has written anything. */
+  edited(edit: string): void {
+    const last = this.editOf(edit);
+    if (!last || !("sent" in last) || last.told || !this.shown) return;
+    last.told = true;
+    this.tell({ kind: "done", text: said(withIds(last.sent.act, this.now), this.shown, this.shown), undo: edit, id: last.sent.id });
+  }
+
+  /** Hears of an edit that was put back, as one act: what was written after it goes on from what is there now. */
+  onUndone?: (act: ActOn<"edit">, edit: string) => void;
+
+  /** Puts an act back, the last one that was not refused and not put back yet when none is named. */
+  undo(name?: string): void {
+    const last = name === undefined ? this.undoable.at(-1) : this.undoable.find((one) => nameOf(one) === name);
     if (!last || !this.shown) return this.tell({ kind: "not undone", text: "There is nothing to undo." });
-    const { act, id, was } = last.sent;
+    this.undoable = this.undoable.filter((one) => one !== last);
+    if (!("sent" in last)) return last.drop();
+    const { id, was } = last.sent;
+    const act = asOne([last.sent, ...last.more].map(({ act }) => act));
     let before = last.before;
     if (id) {
       // One that this tab had only just added was on the page under the name it had here.
@@ -347,7 +402,9 @@ export class Store {
     }
     const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
-    for (const one of back.acts) this.act(one, true);
+    for (const one of back.acts) this.act(one, { undoes: true });
+    const { edit } = last.sent.how;
+    if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
   /** Sends what waits, one after the other: an act can stand on the one before it. */
@@ -366,11 +423,16 @@ export class Store {
           const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
           act = { ...act, was: known(act.was), lists: known(act.lists) };
         }
-        const answer = await ask("act", { team_ref: this.team_ref, act_id: next.act_id, act }, AbortSignal.timeout(20_000));
+        const body = { team_ref: this.team_ref, act_id: next.act_id, act };
+        const short = outlives(body);
+        // Whether one that is sent again arrives is not known, nor one that is sent to a server that does not answer.
+        next.handed = short && next.handed === undefined && !this.lost && navigator.onLine !== false;
+        const answer = await ask("act", body, AbortSignal.timeout(20_000), short);
         wait = 500;
         this.answered(next, answer);
       } catch (error) {
         const failed = error instanceof Failed ? error : undefined;
+        next.handed = false;
         if (!failed?.retryable) this.refused(next, sentence(error), failed);
         else if (Date.now() - next.since > SENT_AGAIN_FOR) {
           const text = "The server did not answer for an hour, so this change is taken back. Look whether it was made before you make it again.";
@@ -385,6 +447,11 @@ export class Store {
       }
     }
     this.sending = false;
+  }
+
+  /** Whether an act waits here that would be gone with the page. */
+  get waits(): boolean {
+    return this.sent.some(({ done, handed }) => done === undefined && !handed);
   }
 
   /** Sends again at once: the network is back. */
@@ -411,6 +478,7 @@ export class Store {
     this.settle();
     this.changed(sent.id);
     if (answer.changed && answer.item) this.readAgain([answer.item.id], answer.position);
+    sent.how.heard?.();
   }
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
@@ -422,17 +490,21 @@ export class Store {
     const gone = (one: Sent) => one === sent || (sent.act.do === "add" && one.id === sent.id);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
-    this.undoable = this.undoable.filter((one) => !gone(one.sent));
+    this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));
+    for (const one of this.undoable) if ("sent" in one) one.more = one.more.filter((one) => !gone(one));
     this.unaside();
     this.changed(sent.id);
     // An undo wrote nothing that anybody has to choose about: what somebody else has changed since is theirs.
-    const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !sent.undoes;
+    const { undoes = false } = sent.how;
+    const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
-    const text = sent.undoes ? `This could not be put back. ${why}` : why;
-    const act = sent.undoes ? undefined : withIds(sent.act, this.now);
-    this.tell({ kind: sent.undoes ? "not undone" : "refused", text, conflict, act, code: failed?.code, id: sent.id && this.now(sent.id) });
-    for (const { act } of others) {
-      if (act.do === "comment" || act.do === "edit") this.tell({ kind: "refused", text: "Its work item was not added.", act });
+    const text = undoes ? `This could not be put back. ${why}` : why;
+    const act = undoes ? undefined : withIds(sent.act, this.now);
+    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, code: failed?.code, id: sent.id && this.now(sent.id) };
+    if (!sent.how.heard?.(notice)) this.tell(notice);
+    for (const { act, how } of others) {
+      // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.
+      if (act.do === "comment" || (act.do === "edit" && !how.heard)) this.tell({ kind: "refused", text: "Its work item was not added.", act });
     }
   }
 
@@ -467,6 +539,20 @@ export class Store {
       return whole ? whole.at < done : this.reading.has(at);
     });
   }
+}
+
+/** The name by which something is put back. */
+const nameOf = (one: Undoable | Waiting): string => ("sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
+
+/** What the acts of one edit did, as one act: from what was there before the first to what the last one wrote. */
+function asOne(acts: Act[]): Act {
+  const [first, last] = [acts[0]!, acts.at(-1)!];
+  if (first === last || first.do !== "edit" || last.do !== "edit") return first;
+  const text = (field: "title" | "description") => {
+    const [from, to] = [first[field], last[field]];
+    return from && to ? { [field]: { was: from.was, is: to.is } } : {};
+  };
+  return { ...first, ...text("title"), ...text("description") };
 }
 
 /** The act with its words as the board has them: an undo is held against what the server made of them, not what was typed. */

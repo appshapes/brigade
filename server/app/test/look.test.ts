@@ -6,7 +6,7 @@ import { after, afterEach, before, describe, test } from "node:test";
 import { createRequire } from "node:module";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, column, dialog, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, card, column, dialog, edit, KINDS, panel, Session, until } from "./browser.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
 const SHOTS = process.env.SHOTS;
@@ -129,10 +129,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       await over(page);
     });
     await see("two texts", `board/${item.id}`, async (page) => {
-      await panel(page).getByRole("button", { name: /^Edit/ }).click();
-      await panel(page).getByLabel("Description").fill("Mine");
+      await edit(page, "Mine");
       elsewhere(on.board(), { do: "edit", id: item.id, description: { was: on.there(item.id).description ?? "", is: "Theirs" } });
-      await panel(page).getByRole("button", { name: "Save" }).click();
+      await page.keyboard.press("Escape");
       await dialog(page).getByText("Theirs").waitFor();
     });
     await see("refused", "board", async (page) => {
@@ -178,6 +177,53 @@ test("on a phone everything fits, and a card is moved with taps", async () => {
   await until(() => on.there(id).list === "doing", "the move at the server");
   await panel(page).getByRole("button", { name: "Close this panel" }).tap();
   await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
+});
+
+describe("a text that is edited where it stands, in every browser", () => {
+  for (const kind of BROWSERS) {
+    test(`${kind} puts the cursor where the click was, and delivers what was typed when the tab is closed or left`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        const { id } = on.some(({ description }) => !!description?.includes("- a second try works"));
+        for (const [nth, leave] of [
+          async (page: Page) => page.close({ runBeforeUnload: true }),
+          async (page: Page) => void (await page.goto("about:blank")),
+          async (page: Page) => void (await page.reload()),
+        ].entries()) {
+          const page = await on.context.newPage();
+          const asked: string[] = [];
+          page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
+          await on.open(`board/${id}`, TEAMS.ours, page);
+          await panel(page).getByText("a second try works;").first().click({ position: { x: 1, y: 8 } });
+          const line = await page.evaluate(() => {
+            const at = document.activeElement as HTMLTextAreaElement;
+            return at.value.slice(0, at.selectionStart).split("\n").at(-1);
+          });
+          assert.equal(line, "- ");
+          await page.keyboard.type(`${nth} and `);
+          await leave(page);
+          await until(() => on.there(id).description!.includes(`- ${nth} and `), `what was typed before leaving, the ${nth}th way`);
+          assert.deepEqual(asked, [], "nobody is held back, for nothing is lost");
+        }
+        assert.equal(on.server.asked.get("act"), 3);
+        // One that is too long for a request that outlives its page: the browser asks, and the draft is there again.
+        // With no other tab: with two of the app's, Playwright's WebKit does not load a page again after its question (not known why).
+        const page = await on.another();
+        const asked: string[] = [];
+        page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
+        await on.open(`board/${id}`, TEAMS.ours, page);
+        const long = "0123456789 ".repeat(5900);
+        on.server.switches.slow = 1000;
+        await edit(page, long);
+        await page.reload();
+        assert.deepEqual(asked, ["beforeunload"]);
+        await until(async () => on.there(id).description === long.trim() || (await panel(page).getByRole("textbox", { name: "Description" }).inputValue().catch(() => "")) === long, "the long text, on the board or in its box");
+      } finally {
+        await own.close();
+      }
+    });
+  }
 });
 
 describe("the other browsers", () => {

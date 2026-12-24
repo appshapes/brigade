@@ -47,8 +47,12 @@ or to another place in its own, or press the key that `?` shows.
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.
 - **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment.
-- **When somebody changed a title or a description while you wrote**, nothing is lost: you see both texts, and choose or put
-  them together.
+- **Click a title or a description to edit it**, or press `e`: the cursor is where you clicked, and Markdown is read. Nothing
+  needs saving. Your text goes to the board when you leave it, with a click somewhere else, Escape, or Cmd+Enter or
+  Ctrl+Enter; when you go to another window or close the tab; and when you have not typed for half a minute. The top of the
+  work item says whether it is kept. `z` puts back the text from before the edit, all of it.
+- **When somebody changed a title or a description while you wrote**, nothing is lost: a line says so, and when you leave the
+  text you see both, and choose or put them together.
 - **When the board does not take a change**, it goes back to how it was, and the page says why. What you wrote is still
   there to copy.
 - **With no connection** the page says so and sends what you did once it is back, for an hour. Leave the tab open until then.

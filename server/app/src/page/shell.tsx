@@ -143,7 +143,8 @@ function Told() {
             <p>{done.notice.text}</p>
             {done.notice.id?.startsWith("new-") && to(done.notice.id)}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
-            {done.notice.undo && <button type="button" className="plain" onClick={() => (read.done(), store.undo())}>Undo <Keys keys="z" /></button>}
+            {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
+            {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { read, spans, type Block, type Span } from "../src/core/marks.ts";
+import { read, spans, type Block, type Entry, type Span } from "../src/core/marks.ts";
+import { after } from "../src/page/caret.ts";
 
 test("what people write is read as they mean it", () => {
   const words: [string, Span[]][] = [
@@ -38,6 +39,40 @@ test("blocks", () => {
   assert.equal(list.entries.length, 2);
   assert.equal(list.entries[0]!.blocks[0]!.is, "list");
   assert.equal(list.entries[1]!.done, true);
+});
+
+test("each part knows the line it begins on, when that is asked for", () => {
+  const text = "# A\n\nb\nc\n\n- d\n  - e\n\n    f\n- [x] g\n\n```\ni\n```\n> k\n> - l\n\n| m |\n| --- |\n| n |";
+  const lines = text.split("\n");
+  let parts = 0;
+  const look = (part: Block | Entry): void => {
+    if ("line" in part) {
+      parts++;
+      const word = /"([A-Za-z])"/.exec(JSON.stringify(part))![1]!;
+      assert.ok(lines[part.line!]!.includes(word), `${word} on ${part.line}: ${lines[part.line!]}`);
+    }
+    for (const inner of "entries" in part ? part.entries : "blocks" in part ? part.blocks : []) look(inner);
+  };
+  read(text, true).forEach(look);
+  assert.equal(parts, 10);
+  assert.ok(!JSON.stringify(read(text)).includes('"line"'));
+});
+
+test("the cursor's place in a line comes after the words before it", () => {
+  const cases: [string, string, string][] = [
+    ["plain words here", "plain wo", "plain wo|rds here"],
+    ["## A heading", "A he", "## A he|ading"],
+    ["- [x] done **with** it", "done with", "- [x] done **with|** it"],
+    ["see [the page](https://a.example/b) now", "see the page n", "see [the page](https://a.example/b) n|ow"],
+    ["12. `a_b` and", "", "12. |`a_b` and"],
+    ["> quoted text", "quoted", "> quoted| text"],
+    ["", "", "|"],
+  ];
+  for (const [line, before, want] of cases) {
+    const at = after(line, before);
+    assert.equal(`${line.slice(0, at)}|${line.slice(at)}`, want);
+  }
+  assert.equal(after("  - code", "  - c", true), 5);
 });
 
 test("no word of a text is lost", () => {

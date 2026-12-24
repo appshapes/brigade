@@ -7,6 +7,7 @@ import { Line, type State } from "../core/line.ts";
 import type { Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
 import { Mark } from "./icons.tsx";
+import { goOn } from "./keeping.ts";
 import { storeOf, tellLeft, useTelling } from "./stores.ts";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
@@ -89,6 +90,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
         setTeam({ store, line, me, act: (act) => store.act(act), again });
+        goOn(store);
       },
       (error) => {
         line.stop();

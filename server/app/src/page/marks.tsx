@@ -7,7 +7,7 @@ import { useTeam } from "./team.tsx";
 
 /** `level` is the first heading's, whichever level somebody's text begins with: the page has its own above it. */
 export const Marks = memo(function Marks({ text, level }: { text: string; level: 2 | 3 }) {
-  const blocks = useMemo(() => read(text), [text]);
+  const blocks = useMemo(() => read(text, true), [text]);
   const levels = [...new Set(blocks.flatMap((of) => (of.is === "heading" ? [of.level] : [])))].sort();
   const ranked = blocks.map((of) => (of.is === "heading" ? { ...of, level: levels.indexOf(of.level) + level } : of));
   return <div className="marks">{ranked.map(block)}</div>;
@@ -17,16 +17,16 @@ function block(of: Block, key: number): ReactNode {
   switch (of.is) {
     case "heading": {
       const Heading = `h${Math.min(6, of.level)}` as "h3";
-      return <Heading key={key}>{of.spans.map(span)}</Heading>;
+      return <Heading key={key} data-line={of.line}>{of.spans.map(span)}</Heading>;
     }
     case "text":
       return (
-        <p key={key}>
+        <p key={key} data-line={of.line}>
           {of.lines.flatMap((line, at) => [at > 0 && <br key={`br${at}`} />, <Fragment key={at} of={line} />])}
         </p>
       );
     case "code":
-      return <pre key={key} tabIndex={0}><code>{of.text}</code></pre>;
+      return <pre key={key} tabIndex={0} data-line={of.line}><code>{of.text}</code></pre>;
     case "quote":
       return <blockquote key={key}>{of.blocks.map(block)}</blockquote>;
     case "rule":
@@ -35,16 +35,16 @@ function block(of: Block, key: number): ReactNode {
       return (
         <div key={key} className="wide" tabIndex={0}>
           <table>
-            <thead><tr>{of.head.map((cell, at) => <th key={at}>{cell.map(span)}</th>)}</tr></thead>
+            <thead><tr data-line={of.line}>{of.head.map((cell, at) => <th key={at}>{cell.map(span)}</th>)}</tr></thead>
             <tbody>
-              {of.rows.map((row, at) => <tr key={at}>{row.map((cell, at) => <td key={at}>{cell.map(span)}</td>)}</tr>)}
+              {of.rows.map((row, at) => <tr key={at} data-line={of.line! + 2 + at}>{row.map((cell, at) => <td key={at}>{cell.map(span)}</td>)}</tr>)}
             </tbody>
           </table>
         </div>
       );
     case "list": {
       const entries = of.entries.map((entry, at) => (
-        <li key={at} className={entry.done === undefined ? undefined : "tick"}>
+        <li key={at} data-line={entry.line} className={entry.done === undefined ? undefined : "tick"}>
           {entry.done !== undefined && (
             <span role="img" aria-label={entry.done ? "Done:" : "Not done:"} className={entry.done ? "box done" : "box"} />
           )}

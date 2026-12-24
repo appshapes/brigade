@@ -74,6 +74,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0064. Order a list by a point on each work item](0064-order-a-list-by-a-point-on-each-work-item.md)
 - [0065. Remove a work item's scratch when it lands](0065-remove-a-work-items-scratch-when-it-lands.md)
 - [0066. Judge an act on the folded board, and take it only if the board still stands there](0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)
+- [0067. Write a text when its writer leaves it, and undo an edit as one](0067-write-a-text-when-its-writer-leaves-it-and-undo-an-edit-as-one.md)
 
 ## Record a decision
 

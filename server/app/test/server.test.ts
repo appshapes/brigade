@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, card, chip, column, dialog, KINDS, panel, until } from "./browser.ts";
+import { BROWSERS, card, chip, column, dialog, edit, KINDS, panel, until } from "./browser.ts";
 import { BINARY, example, Real } from "./real.ts";
 
 for (const name of BROWSERS) {
@@ -90,12 +90,11 @@ for (const name of BROWSERS) {
       await ann.page.keyboard.press("z");
       await until(async () => (await ends()).at(-1) === true, "back where it was");
 
-      for (const { page } of [ann, ben]) await panel(page).getByRole("button", { name: /^Edit/ }).click();
-      await panel(ann.page).getByLabel("Description").fill("On Tuesdays");
-      await panel(ann.page).getByRole("button", { name: "Save" }).click();
-      await panel(ann.page).getByText("On Tuesdays").waitFor();
-      await panel(ben.page).getByLabel("Description").fill("On Fridays");
-      await panel(ben.page).getByRole("button", { name: "Save" }).click();
+      await edit(ben.page, "On Fridays");
+      await edit(ann.page, "On Tuesdays");
+      await ann.page.keyboard.press("Escape");
+      await panel(ben.page).getByText("Somebody has changed the description while you write.").waitFor();
+      await ben.page.keyboard.press("Escape");
       const both = dialog(ben.page);
       await both.locator("[data-theirs=description]", { hasText: "On Tuesdays" }).waitFor();
       assert.equal(await both.locator("[data-mine=description]").inputValue(), "On Fridays");

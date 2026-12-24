@@ -63,6 +63,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   Of two people who write one title or one description, the second sees both texts and chooses. One account may write 64 MiB
   in an hour. The team's owner is told in the app what waits for their word, and says there who is who and that everyone has
   arrived. A board whose lists nobody ever changed shows its three lists.
+- **A title and a description are edited where they stand** (work item 602, ADR 0067), with nothing to save. The text goes to
+  the board when its writer leaves it, when they go to another window or close the tab, and after half a minute without a
+  key; a line says whether it is kept. All of an edit is one step to undo. A text that somebody else changed meanwhile is
+  never written over: both are shown once the writer leaves theirs
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

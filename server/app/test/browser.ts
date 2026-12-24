@@ -86,6 +86,15 @@ export const column = (page: Page, list: string): Locator => page.locator(`secti
 export const panel = (page: Page): Locator => page.locator(".beside");
 export const dialog = (page: Page): Locator => page.locator("dialog[open]");
 
+/** Writes a text of the open work item, and leaves the cursor at its end. */
+export async function edit(page: Page, text: string, field: "Title" | "Description" = "Description"): Promise<Locator> {
+  if (field === "Title") await panel(page).getByRole("heading", { level: 1 }).click();
+  else await panel(page).getByRole("button", { name: "Edit", exact: true }).click();
+  const box = panel(page).getByRole("textbox", { name: field });
+  await box.fill(text);
+  return box;
+}
+
 /** What is chosen for a new work item: a chip of the form, and in what it opens the option. */
 export async function choose(page: Page, chip: string, option: string | RegExp): Promise<void> {
   await dialog(page).getByRole("button", { name: new RegExp(`^${chip}: `) }).click();
