@@ -104,10 +104,13 @@ func TestBoardOpen(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "open in a browser: "+appLink+"\n") || errs != "" || len(opened) != 0 {
 		t.Errorf("a terminal, --no-open: %v, %d opened\n%s%s", err, len(opened), out, errs)
 	}
+	// The file is named as an address or, in JSON, as an escaped path: on
+	// Windows the one has slashes and the other two backslashes for each.
+	slashes := strings.NewReplacer(`\\`, "/", `\`, "/")
 	for _, opts := range []BoardOptions{{}, {NoOpen: true}} {
 		for _, asJSON := range []bool{false, true} {
 			out, errs, _, err = f.boardRun(f.sessionEnv(), asJSON, no, opts, "open")
-			if err != nil || strings.Contains(out+errs, linkSecret) || !strings.Contains(out, filepath.Join("app", "open")) {
+			if err != nil || strings.Contains(out+errs, linkSecret) || !strings.Contains(slashes.Replace(out), "/app/open/") {
 				t.Errorf("a session with no browser, %+v, json %v: %v\n%s%s", opts, asJSON, err, out, errs)
 			}
 		}
