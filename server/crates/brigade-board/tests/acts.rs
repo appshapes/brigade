@@ -163,6 +163,17 @@ fn what_only_the_app_can_ask() {
     let made = made(&board, &under("00000000000000a1")).unwrap();
     assert_eq!(made.item.as_deref(), Some("0707070707070707"));
     assert_eq!(told(Ok(made))["change"]["set"]["roadmap"], "00000000000000a1");
+    // One id is one work item's: a new one that comes to an id that is there is not made a part of that.
+    let theirs = r#"{"v":1,"item":"0707070707070707","at":"2026-09-01T10:00:00Z","by":"Sam","set":{"title":"Another","list":"todo"}}"#;
+    let path = "items/0707070707070707/000000001-1788256800000-0000000a.json";
+    let taken = Board::of([(path, theirs.as_bytes())]);
+    assert_eq!(
+        self::made(&taken, &json!({"do": "add", "title": "x"})),
+        Err(Refusal {
+            reason: Reason::Duplicate,
+            field: "act_id"
+        })
+    );
     // Whom a work item goes to, and what it goes under, is said even when it is nobody and nothing.
     for act in [
         json!({"do": "assign", "id": "00000000000000b1"}),

@@ -1013,13 +1013,15 @@ mod tests {
     use std::fs;
     use std::path::{Path, PathBuf};
 
+    use brigade_core::access::{self, Identity, SignIn};
     use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
     use brigade_core::hash::sha256_hex;
+    use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
     use brigade_core::record::{Event, Record};
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
 
-    use super::{Done, Engine, Job, Settings, Work};
+    use super::{AppAsk, Done, Engine, Job, Put, Settings, Work};
     use crate::boards::tests::ON_DISK;
     use crate::options::LogKind;
 
@@ -1132,6 +1134,120 @@ mod tests {
             PUSH_PATH,
             &json!({"team_ref": team, "changes": changes}),
         )
+    }
+
+    /// Lets somebody in by an invitation, in a browser of their name, and says which person they are.
+    fn let_in(engine: &mut Engine, credential: &str, team: &str, name: &str) -> String {
+        let invite = request(
+            Some(credential),
+            "/v1/board/invite",
+            &json!({"team_ref": team, "name": name}),
+        );
+        engine.app = Some("https://board.example.com".to_owned());
+        let made = ask(engine, invite);
+        let link = made["ok"]["link"].as_str().unwrap_or_else(|| panic!("{made}"));
+        let secret = link.split_once('#').unwrap().1;
+        let who = SignIn {
+            identity: Identity::new("google", name, name, &format!("{name}@example.com")),
+            link: Some(sha256_hex(secret)),
+            added_to: None,
+            had: None,
+            browser: name.to_owned(),
+        };
+        let signed = ask(engine, Work::App(AppAsk::SignIn(Box::new(who))));
+        assert!(signed.get("ok").is_some(), "{signed}");
+        let now = engine.now();
+        access::reader(&engine.state, Some(name), team, now)
+            .unwrap()
+            .person_id
+    }
+
+    /// An act is judged beside the engine, so the board can go on meanwhile. Its change was made of a board that is not
+    /// there any more then, and could be written over a text that nobody read: the engine does not take it.
+    #[test]
+    fn a_change_made_of_a_board_that_went_on_is_not_taken() {
+        let data = scratch("put");
+        let mut engine = open(&data, 1000).unwrap();
+        let (credential, team) = create(&mut engine);
+        let written = |n: usize| change("items/00000000000000a1", n, format!("{{\"n\":{n}}}"));
+        ask(&mut engine, push(&credential, &team, &[written(1)]));
+        let person_id = let_in(&mut engine, &credential, &team, "Kim");
+        let stand = |engine: &Engine| {
+            let stand = engine.boards.stand(&team, None).unwrap();
+            (stand.board, stand.position)
+        };
+        let put = |made_of: (String, u64), n: usize| Put {
+            browser: Some("Kim".to_owned()),
+            team_ref: team.clone(),
+            person_id: person_id.clone(),
+            made_of,
+            change: written(n),
+        };
+        let judged = stand(&engine);
+        // A member's push comes between the judging and the engine.
+        ask(&mut engine, push(&credential, &team, &[written(2)]));
+        let moved = stand(&engine);
+        assert!(moved.1 > judged.1);
+        assert_eq!(
+            ask(&mut engine, Work::Put(put(judged.clone(), 3))),
+            json!({"ok": false})
+        );
+        let another = ("another".to_owned(), moved.1);
+        assert_eq!(ask(&mut engine, Work::Put(put(another, 3))), json!({"ok": false}));
+        // Nor is one by somebody the browser is not, or not any more.
+        let not_theirs = Put {
+            person_id: "00000000000000ff".to_owned(),
+            ..put(moved.clone(), 3)
+        };
+        assert_eq!(ask(&mut engine, Work::Put(not_theirs)), json!({"ok": false}));
+        assert_eq!(stand(&engine), moved, "nothing was written");
+        // Made of the board as it stands now, it is taken, and once: the board went on with it.
+        assert_eq!(
+            ask(&mut engine, Work::Put(put(moved.clone(), 3))),
+            json!({"ok": true})
+        );
+        assert_eq!(ask(&mut engine, Work::Put(put(moved, 4))), json!({"ok": false}));
+        let paths: Vec<String> = all(&mut engine, &credential, &team, 100)
+            .0
+            .into_iter()
+            .map(|change| change.path)
+            .filter(|path| path.starts_with("items/"))
+            .collect();
+        assert_eq!(paths, [1, 2, 3].map(|n| written(n).path));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    /// The bytes of an hour are each account's own: somebody who used theirs up keeps nobody else from writing.
+    #[test]
+    fn the_bytes_of_an_hour_are_each_accounts_own() {
+        let data = scratch("hour");
+        let mut engine = open(&data, 1000).unwrap();
+        let (credential, team) = create(&mut engine);
+        ask(
+            &mut engine,
+            push(&credential, &team, &[change("lists", 1, "{}".to_owned())]),
+        );
+        let [kim, lee] = ["Kim", "Lee"].map(|name| (name, let_in(&mut engine, &credential, &team, name)));
+        let mut writes = |(name, person_id): &(&str, String), n: usize, content: String| {
+            let stand = engine.boards.stand(&team, None).unwrap();
+            let put = Put {
+                browser: Some((*name).to_owned()),
+                team_ref: team.clone(),
+                person_id: person_id.clone(),
+                made_of: (stand.board, stand.position),
+                change: change("items/00000000000000a1", n, content),
+            };
+            ask(&mut engine, Work::Put(put))
+        };
+        let mebibyte = format!("\"{}\"", "x".repeat((1 << 20) - 200));
+        let most = PUSHED_BYTES_PER_HOUR >> 20;
+        for n in 1..=most {
+            assert_eq!(writes(&kim, n, mebibyte.clone()), json!({"ok": true}), "{n}");
+        }
+        let refused = writes(&kim, most + 1, mebibyte.clone());
+        assert!(refused.to_string().contains("board_bytes"), "{refused}");
+        assert_eq!(writes(&lee, most + 1, mebibyte), json!({"ok": true}));
+        fs::remove_dir_all(data).unwrap();
     }
 
     /// The directory as each step of the engine's work leaves it is what a kill there leaves. A start on every one

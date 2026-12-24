@@ -30,6 +30,17 @@ fn team(state: &State, team_ref: &str) -> String {
     }
 }
 
+/// The line for an act of somebody in the app that met another change of its team's board at each of its `tries`. The
+/// app sends the act again and shows nobody the refusal, so the log alone says that a board is this busy (ADR 0066).
+#[must_use]
+pub fn of_a_busy_board(team_name: &str, team_ref: &str, tries: usize) -> String {
+    format!(
+        "the board of team {} ({}) changed during each of {tries} tries to put one change from the app on it; the app sends that one again",
+        plain(team_name),
+        plain(team_ref)
+    )
+}
+
 /// The owner of a team as a line names it: the member whose request the line is about, because only a
 /// team's owner is answered a request that opens or closes its move.
 fn owner(state: &State, team_ref: &str) -> String {

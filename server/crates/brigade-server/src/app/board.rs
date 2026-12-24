@@ -30,6 +30,7 @@ use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 use crate::boards::Stand;
 use crate::engine::{self, BoardAsk, Client, Put};
 use crate::note::{note, now};
+use crate::said;
 
 /// How long a fold is kept that nobody asks for.
 const KEPT: Duration = Duration::from_secs(60 * 60);
@@ -395,6 +396,8 @@ pub struct Folds {
     waiting: Mutex<HashMap<(String, String), usize>>,
     /// Which build of the app this server has.
     build: String,
+    /// Writes a line of the server's log.
+    note: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 /// The place of one request that waits, given back when it ends.
@@ -427,6 +430,7 @@ impl Folds {
             at_once: Semaphore::new(AT_ONCE),
             waiting: Mutex::default(),
             build: build.to_owned(),
+            note: Box::new(note),
         }
     }
 
@@ -542,13 +546,14 @@ impl Folds {
         stand_of(&engine.board(ask.clone()).await?)?;
         let mut fold = self.fold(team_ref).lock_owned().await;
         let (act, of) = (Arc::new(act), format!("{team_ref}\n{act_id}"));
+        let mut team_name = String::new();
         for _ in 0..TRIES {
             let (act, of) = (Arc::clone(&act), of.clone());
             let judging = self.with(engine, fold, ask.clone(), move |fold, reader, _| {
-                fold.judge(&act, reader, &of)
+                Ok((fold.judge(&act, reader, &of)?, reader.team_name.clone()))
             });
-            let (judged, next) = judging.await?;
-            fold = judged;
+            let (judged, (next, name)) = judging.await?;
+            (fold, team_name) = (judged, name);
             let (person_id, change, item) = match next {
                 Next::Answer(answer) => return Ok(answer),
                 Next::Put(person_id, change, item) => (person_id, change, item),
@@ -568,6 +573,7 @@ impl Folds {
                 return Ok(answering.await?.1);
             }
         }
+        (self.note)(&said::of_a_busy_board(&team_name, team_ref, TRIES));
         Err(Error::unavailable(
             "The board changed again and again while this was written. Try again in a moment.",
         ))
@@ -764,18 +770,25 @@ mod tests {
         Ok(serde_json::from_str(&answer).unwrap())
     }
 
-    /// An act that meets another change at every try is given up after the last one, and may be sent again.
+    /// An act that meets another change at every try is given up after the last one, and may be sent again. The log has
+    /// one line of it, with the team, and with nothing of the person or of what they wrote.
     #[test]
     fn an_act_on_a_board_that_never_stands_still_is_to_be_sent_again() {
         let (engine, thread) = engine::never_still(reader);
         let act = serde_json::from_value(json!({"do": "add", "title": "One"})).unwrap();
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let mut folds = Folds::new("app");
+        let to = Arc::clone(&lines);
+        folds.note = Box::new(move |line| held(&to).push(line.to_owned()));
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let said =
-            runtime.block_on(async move { Folds::new("app").act(&engine, None, ("t", "1"), act).await });
+        let said = runtime.block_on(async move { folds.act(&engine, None, ("t", "1"), act).await });
         let error = said.unwrap_err();
         assert_eq!((error.code, error.code.retryable()), (Code::Unavailable, true));
         assert!(error.message.contains("again and again"), "{}", error.message);
         assert_eq!(thread.join().unwrap(), TRIES);
+        let line = "the board of team ops (t) changed during each of 8 tries to put one change from the app on it; \
+                    the app sends that one again";
+        assert_eq!(*held(&lines), [line]);
     }
 
     #[test]
