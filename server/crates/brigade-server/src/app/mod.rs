@@ -101,6 +101,13 @@ struct Pending {
     ends_at: Timestamp,
 }
 
+impl Pending {
+    /// Whether what a provider sent back is the answer to this sign-in, in time.
+    fn is_answered(&self, state: Option<&str>, provider: &str, now: Timestamp) -> bool {
+        state == Some(self.state.as_str()) && self.provider == provider && self.ends_at > now
+    }
+}
+
 /// Text that nobody can guess.
 fn unguessable() -> Result<String, Error> {
     let mut bytes = [0_u8; 32];
@@ -578,8 +585,7 @@ impl App {
             .and_then(|sealed| self.sealer.open(&sealed).ok())
             .and_then(|pending| serde_json::from_slice(&pending).ok())
             .ok_or_else(begin_again)?;
-        let theirs = asked_for(query, "state").is_some_and(|state| state == pending.state);
-        if !theirs || pending.provider != name || pending.ends_at <= now() {
+        if !pending.is_answered(asked_for(query, "state").as_deref(), name, now()) {
             return Err(begin_again());
         }
         let provider = self.provider(name).ok_or_else(begin_again)?;
@@ -643,6 +649,25 @@ mod tests {
         assert_eq!(asked_for(query, "bad"), None);
         assert_eq!(asked_for(query, "de"), None);
         assert_eq!(asked_for("code=%", "code").as_deref(), Some("%"));
+    }
+
+    /// The cookie's own end is the browser's to keep, so the server holds the end it wrote in it.
+    #[test]
+    fn a_sign_in_is_answered_by_its_provider_with_its_state_and_in_time() {
+        let pending = Pending {
+            provider: "google".into(),
+            state: "s".into(),
+            nonce: "n".into(),
+            verifier: "v".into(),
+            link: None,
+            added_to: None,
+            ends_at: Timestamp(100),
+        };
+        assert!(pending.is_answered(Some("s"), "google", Timestamp(99)));
+        assert!(!pending.is_answered(Some("s"), "google", Timestamp(100)));
+        assert!(!pending.is_answered(Some("s"), "microsoft", Timestamp(99)));
+        assert!(!pending.is_answered(Some("t"), "google", Timestamp(99)));
+        assert!(!pending.is_answered(None, "google", Timestamp(99)));
     }
 
     #[test]

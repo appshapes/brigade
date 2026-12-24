@@ -398,8 +398,10 @@ func (inv Invocation) confirmPeople(c *adapterclient.Client, list *protocol.Boar
 	out := []string{"confirmed: nothing; no line waits that you can confirm with the whole list"}
 	if n := len(res.Confirmed); n > 0 {
 		out = []string{"confirmed " + itoa(n) + ":"}
+		// Whoever is another person by now is in the list that was read before, and no more in the answer.
+		people := slices.Concat(list.People, res.People)
 		for i := range res.Confirmed {
-			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(res.People, &res.Confirmed[i])))
+			out = append(out, "  "+columns(res.Confirmed[i].Line, boardLine(people, &res.Confirmed[i])))
 		}
 		out = append(out, boardLater)
 	}

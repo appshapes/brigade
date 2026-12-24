@@ -419,7 +419,7 @@ func TestWhichTeamsGetTheApp(t *testing.T) {
 func TestBoardPeopleOfTheApp(t *testing.T) {
 	t.Parallel()
 	f := boardAppFixture(t)
-	doc := strings.Replace(people, `"labels":["bob"]`, `"labels":["bob"],"removed":true,"accounts":[{"provider":"google","name":"Bob, (admin)","address":"bob@example.com","since":"2026-12-24T09:00:00Z","invited_by":{"person_id":"`+aliceID+`","name":"alice"}}]`, 1)
+	doc := strings.Replace(people, `"labels":["bob"]`, `"labels":["bob"],"removed":true,"accounts":[{"provider":"google","name":"Bob, \u202e(admin)","address":"bob\u001b@example.com","since":"2026-12-24T09:00:00Z","invited_by":{"person_id":"`+aliceID+`","name":"alice"}}]`, 1)
 	f.rec.on("board people", okAnswer(`{`+doc+`,"waiting":[],"invitations":[
 		{"invitation_id":"9c41d07e","name":"Dana Li","by":{"name":"kim\u001b[31m"},"ends_at":"2026-12-31T09:00:00Z"},
 		{"invitation_id":"0c41d07e","name":"bob","person_id":"`+bobID+`","by":{"person_id":"`+aliceID+`","name":"alice"},"ends_at":"2026-12-31T09:00:00Z"}]}`))
@@ -439,5 +439,10 @@ nothing waits for your word
 `
 	if err != nil || !strings.HasSuffix(out, want) {
 		t.Errorf("%v\n%s\nwant it to end\n%s", err, out, want)
+	}
+	// The lines clean what they print once more, so the JSON is what shows it.
+	out, _, _, err = f.boardRun(f.terminalEnv(), true, nil, BoardOptions{}, "people")
+	if err != nil || !strings.Contains(out, `"name":"Bob, (admin)","address":"bob@example.com"`) {
+		t.Errorf("JSON: %v\n%s", err, out)
 	}
 }

@@ -291,12 +291,10 @@ impl Provider {
     async fn published(&self, outbound: &Outbound, kid: Option<&str>) -> Result<Published, Refused> {
         // Held while it is read, so that many sign-ins at once read it once.
         let mut published = self.published.lock().await;
-        if let Some((read_at, known)) = &*published {
-            let has_key = kid.is_none_or(|kid| known.keys.iter().any(|key| key.kid == kid));
-            let age = read_at.elapsed();
-            if age < READ_AGAIN_AFTER || has_key && age < KNOWN_FOR {
-                return Ok(known.clone());
-            }
+        if let Some((read_at, known)) = &*published
+            && still_holds(&known.keys, read_at.elapsed(), kid)
+        {
+            return Ok(known.clone());
         }
         let endpoints: Endpoints = self.fetched(outbound, self.discovery()).await?;
         let keys: Keys = self.fetched(outbound, endpoints.jwks_uri.clone()).await?;
@@ -477,6 +475,13 @@ impl Provider {
     }
 }
 
+/// Whether what was read of a provider that long ago does for a token signed with the key `kid`. A provider changes its
+/// keys, so one that is not among them has them read again.
+fn still_holds(keys: &[Key], age: Duration, kid: Option<&str>) -> bool {
+    let has_key = kid.is_none_or(|kid| keys.iter().any(|key| key.kid == kid));
+    age < READ_AGAIN_AFTER || has_key && age < KNOWN_FOR
+}
+
 #[cfg(test)]
 mod tests {
     use ring::rand::SystemRandom;
@@ -543,6 +548,23 @@ mod tests {
     fn googles() -> Value {
         json!({"iss": "https://accounts.google.com", "aud": "us", "exp": 1_800_000_100, "nonce": "n", "sub": "1",
                "name": "Dana Li", "email": "dana@example.com"})
+    }
+
+    #[test]
+    fn a_key_that_was_not_published_before_has_the_keys_read_again() {
+        let keys = published(&key("signing-key.der"), "");
+        for (seconds, kid, holds) in [
+            (59, Some("k2"), true),
+            (60, Some("k2"), false),
+            (60, Some("k1"), true),
+            (60, None, true),
+            (12 * 60 * 60 - 1, Some("k1"), true),
+            (12 * 60 * 60, Some("k1"), false),
+            (12 * 60 * 60, None, false),
+        ] {
+            let age = Duration::from_secs(seconds);
+            assert_eq!(still_holds(&keys, age, kid), holds, "{seconds} s, {kid:?}");
+        }
     }
 
     #[test]

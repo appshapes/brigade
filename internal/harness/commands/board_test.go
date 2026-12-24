@@ -188,6 +188,14 @@ func TestBoardConfirm(t *testing.T) {
 		})
 	}
 	f := boardFixture(t)
+	// A person who is another by now is not in the answer, and has the name that the list had.
+	said := `{"line":"0b0b0009","person_id":"` + bobID + `","human_label":"bob","into":"` + aliceID + `","apart":true}`
+	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[`+said+`]}`)).
+		on("board confirm", okAnswer(`{`+strings.Replace(people, bobID, "0000000000000001", 1)+`,"waiting":[],"confirmed":[`+said+`]}`))
+	if got, err := f.board(BoardOptions{}, "confirm", "0b0b0009"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), ") {
+		t.Errorf("a person who is another: %v\n%s", err, got)
+	}
+
 	f.rec.on("board confirm", okAnswer(`{`+people+`,"waiting":[`+apartLine+`],"confirmed":[]}`))
 	if got, err := f.board(BoardOptions{}, "confirm"); err != nil || !strings.HasPrefix(got, "confirmed: nothing; ") || !strings.Contains(got, "a11c0003") {
 		t.Errorf("a list of nothing but lines apart: %v\n%s", err, got)
