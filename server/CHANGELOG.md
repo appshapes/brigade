@@ -57,6 +57,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **A person changes the board in the browser** (work item 588, ADR 0066): everything that `brigade work-item` and `brigade
   roadmap` change, with their rules. A change is one more file of the board, signed with the person's name, and is on every
   member's machine as any other; plugin 0.65.0 reads it. What is sent twice is done once, also over a restart of the server.
+  A change that meets other changes of the board at each of eight tries is sent again by the app, and the server's log has a
+  line that names the team.
   Of two people who write one title or one description, the second sees both texts and chooses. One account may write 64 MiB
   in an hour. The team's owner is told in the app what waits for their word, and says there who is who and that everyone has
   arrived. A board whose lists nobody ever changed shows its three lists.

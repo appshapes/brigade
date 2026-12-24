@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-24
 - **Supersedes:** none
+- **Corrected:** 2026-12-24: point 1 of the Decision says that past the eight tries the person reads that the board keeps changing and to try again, and the Consequences said that the bound is looked at again when a person reads that on a real board. No person reads it: the server gives that answer, and the app sends the act again by itself, under the same id, and shows nobody the refusal. The server's log has a line each time now, and the Consequences name that line as the sign.
 
 ## Context
 
@@ -50,7 +51,7 @@ All of 2026-12-24.
 - An act that wrote nothing and is sent again late, after somebody else's change, may write then. The person asked for exactly that.
 - Two files of one work item can end in the same eight characters by chance. The person's id is looked at as well, so nobody's change passes for somebody else's; one person's own two acts would have to meet in 32 bits on one work item.
 - Whoever is let in by a link now writes texts that sessions read. [Security, section 23](../security.md#23-the-board-in-a-browser) says what follows.
-- We would revisit the bound of eight when a person reads that sentence on a real board.
+- We would revisit the bound of eight when a real server's log says that a team's board changed during each of the eight tries. The app sends the act again and shows nobody the refusal, so the log is where it is seen.
 
 ## References
 
