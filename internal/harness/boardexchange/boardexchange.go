@@ -167,6 +167,9 @@ type Exchange struct {
 	// next holder: a command lives for one check.
 	again time.Time
 	wait  time.Duration
+	// barren says that a reading from the start left the folder with no
+	// work item: it takes none, and is held up as any other then.
+	barren bool
 	// pause holds up the next push, as the server asked.
 	pause time.Time
 }
@@ -460,17 +463,26 @@ func (x *Exchange) Check(ctx context.Context, now time.Time, deep bool) error {
 	if wrong == 0 {
 		return x.holdUp(now, 0)
 	}
-	if now.Before(x.again) && x.again.Sub(now) <= maxAgain {
-		return nil
-	}
-	if err := x.holdUp(now, min(max(2*x.wait, minAgain), maxAgain)); err != nil {
-		return err
+	// A folder with nothing of the board is read again at once, however long
+	// the wait has grown: until then every command on this machine refuses,
+	// and says to run it again in a moment.
+	if empty := x.place.Lacks(); !empty || x.barren {
+		if now.Before(x.again) && x.again.Sub(now) <= maxAgain {
+			return nil
+		}
+		if err := x.holdUp(now, min(max(2*x.wait, minAgain), maxAgain)); err != nil {
+			return err
+		}
 	}
 	x.log.Info("files of the team's board are gone from this machine or were changed; reading the board again from the start", slog.Int("files", wrong))
 	if err := x.forget(); err != nil {
 		return err
 	}
-	return x.Read(ctx)
+	if err := x.Read(ctx); err != nil {
+		return err
+	}
+	x.barren = x.place.Lacks()
+	return nil
 }
 
 // minAgain and maxAgain bound the wait between two readings from the start.

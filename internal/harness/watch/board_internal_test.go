@@ -254,6 +254,33 @@ func TestABoardThatCouldNotBeReadIsReadAtTheNextHeartbeat(t *testing.T) {
 	c.follows("1")
 }
 
+// TestNothingIsWrittenPastAnAnswerThatWasNot: after an event that could not
+// be written, a full disk above all, the ones that come later are left
+// alone, since each would move the cursor past it; the next heartbeat reads
+// from where the last whole answer ended.
+func TestNothingIsWrittenPastAnAnswerThatWasNot(t *testing.T) {
+	t.Parallel()
+	server := &boardOnServer{}
+	server.add(1)
+	c := newBoardCase(t, boardPlace(t), server, true)
+	c.b.tell(boardTask{ready: c.s})
+	c.follows("1")
+	c.has(1)
+
+	server.add(2)
+	three := server.add(3)
+	c.b.tell(boardTask{event: &protocol.WatchBoard{Changes: []protocol.BoardChange{{Path: "../outside", Content: "2"}}, Cursor: "2"}})
+	c.b.tell(boardTask{event: &protocol.WatchBoard{Changes: []protocol.BoardChange{three}, Cursor: "3"}})
+	c.b.due()
+	c.follows("3")
+	c.has(1, 2, 3)
+
+	// And what comes after that is written again.
+	four := server.add(4)
+	c.b.tell(boardTask{event: &protocol.WatchBoard{Changes: []protocol.BoardChange{four}, Cursor: "4"}})
+	c.has(1, 2, 3, 4)
+}
+
 // takesTheLock fails the test unless the lock is free in a while.
 func (c *boardCase) takesTheLock() {
 	c.t.Helper()

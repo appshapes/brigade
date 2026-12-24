@@ -349,6 +349,66 @@ func TestWatchAFollowingThatEndsSaysSo(t *testing.T) {
 	}
 }
 
+// TestWatchAfterAnEventWithMoreSaysNothing: an event that carries changes and
+// says there is more ends the following too, until its reader says from
+// where to go on.
+func TestWatchAfterAnEventWithMoreSaysNothing(t *testing.T) {
+	t.Parallel()
+	b := newBackend(t)
+	p := newPair(t, b)
+	p.bob.ok(pushDoc(t, 1, "{}"), "board", "push")
+	cursor := str(t, p.alice.ok("{}", "board", "changes"), "cursor")
+	var asked atomic.Bool
+	b.answerWith(func(r *seenRequest) *canned {
+		if r.Path != pathBoardChanges || asked.Swap(true) {
+			return nil
+		}
+		return &canned{status: http.StatusOK, body: okEnvelope(`{"changes":[{"path":"` + boardPathOf(1) + `","content":"{}"}],"cursor":"` + cursor + `","more":true}`)}
+	})
+	w := p.alice.watch(fastTiming(), "--session", p.aliceSes)
+	w.ready()
+	w.command(`{"type":"board_follow"}`)
+	if e := w.boardEvent(); len(e.Changes) != 1 || !e.More || e.Cursor != cursor {
+		t.Fatalf("a part of the board: %+v", e)
+	}
+	p.bob.ok(pushDoc(t, 2, "{}"), "board", "push")
+	w.quiet(200 * time.Millisecond)
+	w.command(`{"type":"board_follow","after":"` + cursor + `"}`)
+	if e := w.boardEvent(); len(e.Changes) != 1 || e.Changes[0].Path != boardPathOf(2) || e.More {
+		t.Fatalf("followed from there: %+v", e)
+	}
+}
+
+// TestWatchAFollowingThatEndsAtOnceIsPaced: a server that fails for good at
+// once, with a reader that has the board followed again at once, is not
+// asked without a pause.
+func TestWatchAFollowingThatEndsAtOnceIsPaced(t *testing.T) {
+	t.Parallel()
+	b := newBackend(t)
+	p := newPair(t, b)
+	b.answerWith(func(r *seenRequest) *canned {
+		if r.Path != pathBoardChanges {
+			return nil
+		}
+		return &canned{status: http.StatusRequestTimeout, body: "<html>a proxy's page</html>"}
+	})
+	tm := fastTiming()
+	tm.pace = 200 * time.Millisecond
+	w := p.alice.watch(tm, "--session", p.aliceSes)
+	w.ready()
+	begun := time.Now()
+	for range 6 {
+		w.command(`{"type":"board_follow"}`)
+		if e := w.boardEvent(); !e.More {
+			t.Fatalf("a following that ended: %+v", e)
+		}
+	}
+	// Five pauses lie between six requests, however fast the machine is.
+	if took := time.Since(begun); took < 5*tm.pace {
+		t.Errorf("six requests in %s", took)
+	}
+}
+
 // TestWatchAServerThatNeverKnowsItsCursorIsPaced: two servers behind one
 // name answer each other's cursors with a reset, for as long as they are.
 func TestWatchAServerThatNeverKnowsItsCursorIsPaced(t *testing.T) {

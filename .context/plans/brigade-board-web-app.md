@@ -143,7 +143,8 @@ to 1.5 say, or was left open in them, the advisor session having confirmed the c
 - **A command whose push did not get through leaves word** for the watcher, which looks once a second, so the change does
   not wait for the heartbeat.
 - **Reading again from the start waits longer each time**, from 30 seconds to an hour, so that something that deletes a
-  file again and again does not have the whole board read at each heartbeat.
+  file again and again does not have the whole board read at each heartbeat. A folder
+  with nothing of the board waits for none of it: the next heartbeat fills it.
 - **A file whose content is not the server's is not pushed**: the server's is written over it.
 - **A session that ran before the plugin's update exchanges nothing** until a new session starts, because it makes no new
   registration.

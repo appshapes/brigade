@@ -367,6 +367,74 @@ func TestAFolderThatKeepsLosingAFileIsNotReadAgainAtEveryCheck(t *testing.T) {
 	if n := len(f.server.reads) - from; n < 5 || n > 8 {
 		t.Fatalf("an hour of checks read the board %d times from the start", n)
 	}
+	// Once a check finds the folder whole, the next file that goes comes
+	// back at once.
+	f.now = f.now.Add(2 * maxAgain)
+	f.check(x, false)
+	f.check(x, false)
+	if err := os.Remove(f.path(rel(2))); err != nil {
+		t.Fatal(err)
+	}
+	f.check(x, false)
+	f.holds(3)
+}
+
+// A folder that has nothing of the board is filled by the next check,
+// whatever the wait of a file that keeps going has grown to: the commands
+// refuse until then. One that takes nothing waits as a file does.
+func TestAnEmptyFolderWaitsForNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, 3)
+	x := f.take()
+	f.check(x, true)
+	for range 40 {
+		if err := os.Remove(f.path(rel(2))); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		f.check(x, false)
+		f.now = f.now.Add(30 * time.Second)
+	}
+	empty := func() {
+		t.Helper()
+		if err := os.RemoveAll(f.place.Folder); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		empty()
+		f.check(x, false)
+		f.holds(3)
+	}
+	x.Release()
+	empty()
+	x = f.take() // a command, which begins anew
+	f.check(x, false)
+	f.holds(3)
+
+	// Something in the way of every work item, and a list's file that goes:
+	// the board is read again for the one, and not at every check.
+	list := "lists/000000001-1767225600000-00000001.json"
+	f.server.files = append(f.server.files, protocol.BoardChange{Path: list, Content: "{}"})
+	if err := x.Read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(f.path("items")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.path("items"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	from := len(f.server.reads)
+	for range 120 {
+		if err := os.Remove(f.path(list)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		f.check(x, false)
+		f.now = f.now.Add(30 * time.Second)
+	}
+	if n := len(f.server.reads) - from; n > 9 {
+		t.Fatalf("an hour of checks of a folder that takes no work item read the board %d times", n)
+	}
 }
 
 // A server that was restored from an older copy, or is another one, does
