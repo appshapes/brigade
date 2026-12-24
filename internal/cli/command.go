@@ -183,6 +183,16 @@ func init() {
 			Run: runRoadmap,
 		},
 		{
+			Name:    "board",
+			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation>",
+			Summary: "for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. confirm and join run in a terminal only",
+			Flags: func(fs *flag.FlagSet) {
+				fs.String("team", "", "the team, by its reference or its name (terminal only; the team of this checkout when unset)")
+				fs.Bool("move-done", false, "confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once")
+			},
+			Run: runBoard,
+		},
+		{
 			Name:    "inbound",
 			Args:    "[accept|hold|refuse]",
 			Summary: "show this session's inbound policy, or hold or refuse team messages for this session alone (accept returns to its own policy)",
@@ -455,6 +465,12 @@ func runWorkItem(cx *Context, args []string) error {
 // and its words are positional arguments).
 func runRoadmap(cx *Context, args []string) error {
 	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list")})
+}
+
+// runBoard is the table's Run for `board` (work item 585; the verb and its
+// words are positional arguments).
+func runBoard(cx *Context, args []string) error {
+	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done")})
 }
 
 // runInbound is the table's Run for `inbound` (card 126; the one optional

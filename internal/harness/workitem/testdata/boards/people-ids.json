@@ -1,0 +1,160 @@
+{
+  "rule": "A change that carries a person's id shows that person's name of now, whatever label is beside it, and an id nobody has yet shows the label and stays that id.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana\",\"labels\":[{\"label\":\"dana@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000a1/000000002-1767225630000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":2,\"at\":\"2026-01-01T00:00:30Z\",\"person\":{\"name\":\"Dana Reed\",\"labels\":[{\"label\":\"dana@example.com\"},{\"label\":\"d.reed@example.com\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"dana@example.com\",\"assignee_id\":\"00000000000000a1\"},\"by_id\":\"00000000000000a1\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225606000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"other@example.com\",\"by_id\":\"00000000000000a1\",\"comment\":\"Said\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1767225607000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"sam@example.com\",\"by_id\":\"00000000000000b2\",\"set\":{\"assignee\":\"sam@example.com\",\"assignee_id\":\"00000000000000b2\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225608000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"assignee\":\"dana@example.com\",\"assignee_id\":\"nor this\"},\"by_id\":\"not an id\"}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225609000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:09Z\",\"set\":{\"number\":3,\"title\":\"Item 3\",\"list\":\"todo\",\"assignee\":\"\"},\"by_id\":\"00000000000000a1\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "sam@example.com",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:07Z",
+        "comments": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "text": "Said"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          },
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "commented"
+          },
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "sam@example.com",
+            "by_id": "00000000000000b2",
+            "what": "assigned to sam@example.com"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:08Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:08Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Item 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:09Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:09Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Reed",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          },
+          {
+            "label": "d.reed@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

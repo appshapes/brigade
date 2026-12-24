@@ -111,7 +111,10 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		}
 	}
 	if g.one(0.25) {
-		set["assignee"] = pick[any](g, "dana@example.com", "Dana@Example.com", "", g.text(4), g.long(128), nil)
+		set["assignee"] = pick[any](g, "dana@example.com", "Dana@Example.com", "sam", "", g.text(4), g.long(128), nil)
+	}
+	if g.one(0.15) {
+		set["assignee_id"] = g.who()
 	}
 	if g.one(0.25) {
 		tags := []any{}
@@ -130,6 +133,34 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		set["roadmap"] = pick[any](g, pick(g, ids...), pick(g, ids...), "", "nope", nil)
 	}
 	return set
+}
+
+// persons are the ids of a random board's people.
+var persons = []string{"00000000000000d1", "00000000000000d2", "00000000000000d3", "00000000000000d4", "00000000000000d5"}
+
+// who is what a change says as a person's id.
+func (g *generator) who() any {
+	return pick[any](g, pick(g, persons...), pick(g, persons...), pick(g, persons...), "00000000000000d9", "D1", "", nil)
+}
+
+// person is what a change of a person states.
+func (g *generator) person() any {
+	labels := []any{}
+	for range g.r.IntN(4) {
+		l := map[string]any{"label": pick[any](g, "dana@example.com", "DANA@example.com", "sam", g.text(3), "", nil)}
+		if g.one(0.4) {
+			l["from"] = g.at()
+		}
+		if g.one(0.4) {
+			l["shared_from"] = g.at()
+		}
+		labels = append(labels, l)
+	}
+	p := map[string]any{"name": pick[any](g, "Dana", "Sam", g.text(3), "", nil), "labels": labels}
+	if g.one(0.3) {
+		p["into"] = g.who()
+	}
+	return pick[any](g, p, p, p, p, p, p, p, p, p, p, nil)
 }
 
 func (g *generator) listNames() []any {
@@ -183,7 +214,10 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 		c["session"] = pick(g, "worker", g.text(5), g.long(64))
 	}
 	if g.one(0.05) {
-		c["by_id"] = map[string]any{"x": []any{1, "y"}}
+		c["not_known"] = map[string]any{"x": []any{1, "y"}}
+	}
+	if g.one(0.3) {
+		c["by_id"] = g.who()
 	}
 	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {
@@ -248,6 +282,16 @@ func (g *generator) board() error {
 			return err
 		}
 	}
+	if g.one(0.6) {
+		for _, id := range persons {
+			for i := range g.r.IntN(3) {
+				c := map[string]any{"item": id, "person": g.person()}
+				if err := g.change("people/"+id, i+1, c); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	for i := range g.r.IntN(4) {
 		order := []any{}
 		for range g.r.IntN(8) {
@@ -277,6 +321,9 @@ func (g *generator) set() *workitem.Fields {
 	}
 	if g.one(0.4) {
 		set.Assignee = ptr(pick(g, g.text(3), ""))
+		if g.one(0.5) {
+			set.AssigneeID = ptr(pick(g, persons...))
+		}
 	}
 	if g.one(0.3) {
 		tags := []string{}
@@ -325,6 +372,9 @@ func (g *generator) acts(b *workitem.Board) {
 	for _, a := range acts[:2] {
 		if !strings.HasPrefix(a.Do, "clean-") {
 			a.By, a.Session = pick(g, "dana@example.com", g.text(3), ""), pick(g, "worker", g.text(3), "")
+			if g.one(0.5) {
+				a.ByID = pick(g, persons...)
+			}
 			a.At = time.Unix(1767225600+g.r.Int64N(3e7), pick[int64](g, 0, 5e8, g.r.Int64N(1e9))).UTC()
 			a.Random = fmt.Sprintf("%016x%016x", g.r.Uint64(), g.r.Uint64())
 		}

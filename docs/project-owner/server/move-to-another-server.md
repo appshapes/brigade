@@ -31,6 +31,10 @@ a server's own address changes without a join on every machine: [Move it](keep-t
    [Move the team to a server](../../team-admin/members/move-the-team.md).
 2. The Team Admin commits and pushes `.brigade.json` in every repository of the team.
 3. The members follow. Each machine joins the new server once, with the move's ticket, under the label it had.
+4. For a team with a Brigade Board, once the members have come: the Team Admin says who they are on it.
+   `brigade board people` lists them, and `brigade board confirm --move-done`, in the Team Admin's own terminal,
+   confirms the list ([Say who is who on the board](../../team-admin/members/people.md)). Until then the board shows
+   labels, and nobody is kept from working.
 
 ## The server the team leaves
 
@@ -139,6 +143,7 @@ A fresh server holds only what the move puts there: the team, its owner, and eac
 | Messages that were waiting | No. They stay on the old server until their retention ends: move at a quiet moment. |
 | The gateways | No: [above](#a-team-with-gateways-on-the-server-it-leaves). |
 | The Brigade Board | Yes, when the new server is 0.11.0 or later: each member's first session there gives it what their machine has. The old server keeps its copy until its operator removes the team. On an older server the board stays on the members' machines, where file sync carries it. |
+| Who is who on the board | The persons and their ids, yes: they are in the board. Which member is which person, no: the Team Admin confirms that on the new server. |
 | Synced folders | They are not on a server: they stay as they are, because the team's reference does not change. |
 
 ## A member who missed a move

@@ -1,0 +1,129 @@
+{
+  "rule": "A writer that knows its person's id writes it beside the label, in every change it makes.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000003f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "add",
+      "by": "dana",
+      "by_id": "00000000000000a1",
+      "session": "worker",
+      "at": "2026-01-01T00:01:00Z",
+      "random": "0011223344556677",
+      "set": {
+        "title": "T",
+        "list": "todo",
+        "assignee": "dana",
+        "assignee_id": "00000000000000a1"
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0011223344556677/000000001-1767225660000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"0011223344556677\",\"seq\":1,\"at\":\"2026-01-01T00:01:00Z\",\"by\":\"dana\",\"session\":\"worker\",\"by_id\":\"00000000000000a1\",\"set\":{\"number\":2,\"title\":\"T\",\"list\":\"todo\",\"assignee\":\"dana\",\"assignee_id\":\"00000000000000a1\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "change",
+      "by": "dana",
+      "by_id": "00000000000000a1",
+      "at": "2026-01-01T00:01:01Z",
+      "random": "0011223344556677",
+      "item": "0000000000000001",
+      "comment": "Said",
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000001/000000002-1767225661000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:01:01Z\",\"by\":\"dana\",\"by_id\":\"00000000000000a1\",\"comment\":\"Said\"}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana",
+      "by_id": "00000000000000a1",
+      "at": "2026-01-01T00:01:02Z",
+      "random": "0011223344556677",
+      "names": [
+        "Todo",
+        "Done"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000001-1767225662000-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:02Z\",\"by\":\"dana\",\"by_id\":\"00000000000000a1\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"done\",\"name\":\"Done\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-order",
+      "by_id": "00000000000000a1",
+      "at": "2026-01-01T00:01:03Z",
+      "random": "0011223344556677",
+      "names": [
+        "0000000000000001"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "roadmap/000000001-1767225663000-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:03Z\",\"by_id\":\"00000000000000a1\",\"order\":[\"0000000000000001\"]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "dana",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "dana",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana",
+            "what": "created in Todo; assigned to dana"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done"
+  }
+}

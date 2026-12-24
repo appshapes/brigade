@@ -36,24 +36,25 @@ var conformanceSeed = flag.Int64("conformance-seed", 0,
 // session.sync_peer; C-51 and C-52 included: it advertises team.move);
 // C-14 is a skip (it is tagged slow) and so are C-48,
 // C-49 and C-50 (the fs adapter has no team administration) and C-53,
-// C-54 and C-55 (it takes no team in), and C-56 and C-57 (it keeps no
-// board), the three capabilities of fsLacks;
+// C-54 and C-55 (it takes no team in), C-56 and C-57 (it keeps no
+// board) and C-58 (it knows no people), the four capabilities of fsLacks;
 // nothing fails.
 const (
 	wholeRunPass = 50
 	wholeRunFail = 0
-	wholeRunSkip = 9
+	wholeRunSkip = 10
 )
 
 // fsLacks is the capabilities a case needs that the fs adapter does not
 // advertise: team.admin, the three administration commands of 4.4.10,
 // team.take_in, the three that take a team in and open and close its move,
-// and board.exchange, the team's board of 4.4.11. They are left out on purpose (the adapter is the minimal second
+// board.exchange, the team's board of 4.4.11, and board.people, its people
+// of 4.4.12. They are left out on purpose (the adapter is the minimal second
 // implementation, and the stand-in server of internal/adapters/rest/stub
-// is where the suite runs those cases without a backend), so C-48, C-49
-// and C-50, C-53, C-54 and C-55, and C-56 and C-57, are reported SKIP against it and
-// nothing else is.
-var fsLacks = []string{"team.admin", "team.take_in", "board.exchange"}
+// is where the suite runs all but the last without a backend), so C-48, C-49
+// and C-50, C-53, C-54 and C-55, C-56 and C-57, and C-58 are reported SKIP
+// against it and nothing else is.
+var fsLacks = []string{"team.admin", "team.take_in", "board.exchange", "board.people"}
 
 // lackedByFS is the capability of fsLacks that c needs, or "" for a case
 // the fs adapter has every capability for. No case needs two.
@@ -118,6 +119,7 @@ func TestConformanceFS(t *testing.T) {
 		"team.admin":     {"C-48", "C-49", "C-50"},
 		"team.take_in":   {"C-53", "C-54", "C-55"},
 		"board.exchange": {"C-56", "C-57"},
+		"board.people":   {"C-58"},
 	} {
 		if got := lacking[capability]; !slices.Equal(got, want) {
 			t.Errorf("the cases that need %s are %v, want exactly %v", capability, got, want)

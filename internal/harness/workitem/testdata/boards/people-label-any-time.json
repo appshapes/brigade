@@ -1,0 +1,70 @@
+{
+  "rule": "A label with no time from which it is a person's is that person's at any time, the year 0 included.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana Reed\",\"labels\":[{\"label\":\"dana\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225600000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"0000-01-01T00:00:00Z\",\"by\":\"dana\",\"set\":{\"number\":1,\"title\":\"T\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "T",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "0000-01-01T00:00:00Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "0000-01-01T00:00:00Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Reed",
+        "labels": [
+          {
+            "label": "dana"
+          }
+        ]
+      }
+    ]
+  }
+}

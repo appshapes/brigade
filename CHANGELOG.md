@@ -13,11 +13,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 - **Team Member:** nothing to do. On a team on a Brigade server that keeps boards (server 0.11.0 or later), a session
   that was running before the update exchanges the board with the server only from the next session on; until then its
-  board travels as it did. See "The board of a team on a Brigade server comes through the server" below.
+  board travels as it did, and its changes carry its member's label alone. See "The board of a team on a Brigade server
+  comes through the server" and "A person of a team has an id" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
   ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
+  For a team that keeps its board there: once the server is 0.11.0 or later and the members have updated, run
+  `brigade board people`, then `brigade board confirm --move-done` in your own terminal, once, to say who is who. There is
+  no date for it, and until then the board shows the labels, as before
+  ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.
 
@@ -32,6 +37,19 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   seconds at most for the server, and once a machine has the board its change is made either way. A file of the board that somebody deleted comes
   back. The line at session start says where the board comes from. File sync goes on beside it where it is on. It needs
   server 0.11.0 or later; a team on Supabase, on an older server or with no board sends nothing it did not send before.
+- **A person of a team has an id** (work item 585, ADR 0059). On a team whose board is on a Brigade server (0.11.0 or
+  later), the server gives each person an id that never changes and writes their name and labels into the board. A session
+  writes its member's id beside the label, so a member who joins again under another label keeps their work, and two
+  members with one label are two people: `--mine` finds each one's own. The board shows the name a person has now. A change
+  from before, or by an older plugin, has its label alone, and is found by everyone the label may mean. An older plugin
+  reads the new changes by their labels. `assign --to` with a label that two people go by writes the label alone and says
+  so in a second line. No file of the board is rewritten.
+- **`brigade board people`, `confirm`, `join` and `part`** (work item 585): the team's owner says who is who where a label
+  is not enough: a second machine, a label somebody had before, a team that moved
+  ([Say who is who on the board](docs/team-admin/members/people.md)). `confirm` and `join` refuse inside a session.
+- **The protocol can carry the people of a board** (work item 585): four commands behind the capability `board.people`,
+  and `person_id` in the answer to `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.12), all of which an
+  adapter may leave out. The conformance suite has one case more, C-58.
 - **The protocol can carry a board** (work item 584): `board push` and `board changes`, the `board_follow` command and
   the `board` event of `message watch`, the capability `board.exchange`, and `server_capabilities` in the answer to
   `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.11). All of it is an addition that an adapter may leave

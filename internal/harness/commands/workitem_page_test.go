@@ -157,8 +157,8 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	if !slices.Equal(data.Tags, []boardPageChoice{{"API", foldKey("api")}, {"bug", foldKey("bug")}, {"web", foldKey("web")}}) {
 		t.Fatalf("the tag choices = %q", data.Tags)
 	}
-	if card := data.Items[2]; card.AssigneeKey != foldKey("bob@example.com") || !slices.Equal(card.TagKeys, []string{foldKey("api")}) {
-		t.Fatalf("card 2's keys = %q %q", card.AssigneeKey, card.TagKeys)
+	if card := data.Items[2]; !slices.Equal(card.AssigneeKeys, []string{foldKey("bob@example.com")}) || !slices.Equal(card.TagKeys, []string{foldKey("api")}) {
+		t.Fatalf("card 2's keys = %q %q", card.AssigneeKeys, card.TagKeys)
 	}
 }
 

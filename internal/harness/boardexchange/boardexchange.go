@@ -725,6 +725,16 @@ func changeFiles(folder string) ([]string, error) {
 	if err := walk("", 0); err != nil {
 		return nil, err
 	}
-	slices.Sort(out)
+	// The people first (4.4.12): a server that a board moves to has the
+	// persons it names before it asks its owner who somebody is.
+	slices.SortFunc(out, func(a, b string) int {
+		if x, y := strings.HasPrefix(a, "people/"), strings.HasPrefix(b, "people/"); x != y {
+			if x {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
 	return out, nil
 }

@@ -57,6 +57,12 @@ func boardChanges(t *conformance.T, p *conformance.Principal, after string, limi
 	return &res
 }
 
+// givenChanges is changes without the files a backend that knows the
+// board's people writes into it (4.4.12).
+func givenChanges(changes []protocol.BoardChange) []protocol.BoardChange {
+	return slices.DeleteFunc(slices.Clone(changes), func(c protocol.BoardChange) bool { return strings.HasPrefix(c.Path, "people/") })
+}
+
 func boardPaths(changes []protocol.BoardChange) []string {
 	out := make([]string, 0, len(changes))
 	for i := range changes {
@@ -77,6 +83,12 @@ func runC56(t *conformance.T) {
 		t.Errorf("board changes of an empty board: %d changes, more %v, reset %v; want none, false, false (4.4.11)", len(none.Changes), none.More, none.Reset)
 	}
 
+	// The first push also makes the people, where the backend has them: what
+	// follows is read from after it.
+	first := boardFile("first", 1, `{}`)
+	boardPush(t, o, first)
+	start := boardChanges(t, m, "", 0).Cursor
+
 	// ---- what is pushed is kept once, and handed on as it came ----
 	board := []protocol.BoardChange{
 		boardFile("0123456789abcdef", 1, " {\"schema\": 99,\n\t\"é\": [\"\\u0001\", null]} "),
@@ -91,12 +103,13 @@ func runC56(t *conformance.T) {
 		t.Errorf("board push of the same three: known %v, accepted %v; want all three known (4.4.11)", res.Known, res.Accepted)
 	}
 	whole := boardChanges(t, m, "", 0)
-	if !slices.Equal(whole.Changes, board) || whole.More || whole.Reset {
-		t.Errorf("board changes from the beginning: the changes are not the three pushed, as they were and in order (4.4.11)")
+	all := append([]protocol.BoardChange{first}, board...)
+	if !slices.Equal(givenChanges(whole.Changes), all) || whole.More || whole.Reset {
+		t.Errorf("board changes from the beginning: the changes are not those pushed, as they were and in order (4.4.11)")
 	}
 
 	// ---- pages, and a cursor nobody issued ----
-	page := boardChanges(t, m, "", 2)
+	page := boardChanges(t, m, start, 2)
 	if !slices.Equal(page.Changes, board[:2]) || !page.More {
 		t.Errorf("board changes with limit 2: %d changes, more %v; want the first two and more (4.4.11)", len(page.Changes), page.More)
 	}
@@ -104,7 +117,7 @@ func runC56(t *conformance.T) {
 	if !slices.Equal(page.Changes, board[2:]) || page.More || page.Reset {
 		t.Errorf("board changes after the first page: %d changes, more %v, reset %v; want the last one alone (4.4.11)", len(page.Changes), page.More, page.Reset)
 	}
-	if again := boardChanges(t, m, "no-cursor", 0); !again.Reset || !slices.Equal(again.Changes, board) {
+	if again := boardChanges(t, m, "no-cursor", 0); !again.Reset || !slices.Equal(givenChanges(again.Changes), all) {
 		t.Errorf("board changes after a cursor nobody issued: reset %v, %d changes; want reset and the board from its beginning (4.4.11)", again.Reset, len(again.Changes))
 	}
 

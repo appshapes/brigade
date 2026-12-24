@@ -82,10 +82,11 @@ func (f *Fill) in(text string) string {
 // other members it reads.
 type Act struct {
 	Do string `json:"do"`
-	// By, Session, At and Random are the writer's label, its session's
-	// name, its clock and its randomness in hexadecimal, read round and
+	// By, ByID, Session, At and Random are the writer's label, its
+	// person's id, its session's name, its clock and its randomness in hexadecimal, read round and
 	// round.
 	By      string    `json:"by,omitzero"`
+	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	At      time.Time `json:"at,omitzero"`
 	Random  string    `json:"random,omitzero"`
@@ -133,6 +134,8 @@ type Board struct {
 	NextNumber int      `json:"next_number"`
 	// FinishedList is the key of the list for finished work.
 	FinishedList string `json:"finished_list,omitzero"`
+	// People are those who are nobody else by now.
+	People []workitem.Person `json:"people,omitzero"`
 }
 
 // An Item is a work item, whether it is finished, and the id of the roadmap
@@ -226,6 +229,14 @@ func boardOf(b *workitem.Board, counts bool) Board {
 	if l, ok := b.FinishedList(); ok {
 		out.FinishedList = l.Key
 	}
+	for _, who := range b.People() {
+		person := *who
+		person.Labels = slices.Clone(who.Labels)
+		for i, l := range person.Labels {
+			person.Labels[i].From, person.Labels[i].SharedFrom = l.From.UTC(), l.SharedFrom.UTC()
+		}
+		out.People = append(out.People, person)
+	}
 	for _, it := range b.Items {
 		item := Item{Item: *it, Finished: b.Finished(it)}
 		if above := b.RoadmapOf(it); above != nil {
@@ -306,7 +317,7 @@ func (a *Act) answer(b *workitem.Board, folder string) error {
 
 // do runs one act of the writer, and says why the lists were not as asked.
 func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error) {
-	who := workitem.Author{Member: a.By, Session: a.Session}
+	who := workitem.Author{Member: a.By, ID: a.ByID, Session: a.Session}
 	var set workitem.Fields
 	if a.Set != nil {
 		set = *a.Set

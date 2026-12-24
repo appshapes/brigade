@@ -1,0 +1,240 @@
+package protocol
+
+import (
+	"regexp"
+	"time"
+	"unicode/utf8"
+)
+
+// The people of a team's board (4.4.12, capability board.people): which
+// person each installation of a member is, and what waits for the word of
+// the team's owner. A backend that keeps the board makes the persons and
+// writes each into it; what is here is what no file of the board says.
+
+// CapabilityBoardPeople is what an adapter with the four commands
+// advertises (4.7), and what a backend that answers them names in a
+// registration's server_capabilities (4.4.2).
+const CapabilityBoardPeople = "board.people"
+
+// ReasonServerLacksPeople is the details.reason of the `config` failure of
+// one of the four commands at a server without them (4.4.12).
+const ReasonServerLacksPeople = "server_lacks_board_people"
+
+var (
+	personID   = regexp.MustCompile(`^[0-9a-f]{16}$`)
+	boardLine  = regexp.MustCompile(`^[0-9a-f]{8}$`)
+	personForm = "a person's id, 16 characters of 0-9a-f"
+)
+
+// ValidPersonID reports whether id has the one form of a person's id.
+func ValidPersonID(id string) bool { return personID.MatchString(id) }
+
+// BoardPeopleResult is the result of `board people`.
+type BoardPeopleResult struct {
+	TeamRef string `json:"team_ref"`
+	// MoveDone says that the team is not moving in: a new installation
+	// whose label nobody has or had is a person at once.
+	MoveDone bool          `json:"move_done"`
+	People   []BoardPerson `json:"people"`
+	// Waiting is what waits for the owner's word.
+	Waiting []BoardLine `json:"waiting"`
+	// More says that more waits than an answer carries.
+	More bool `json:"more,omitzero"`
+}
+
+// A BoardPerson is one person of the team. One that turned out to be
+// another is not listed, and what it had is that one's.
+type BoardPerson struct {
+	PersonID      string              `json:"person_id"`
+	Name          string              `json:"name"`
+	Labels        []string            `json:"labels"`
+	Installations []BoardInstallation `json:"installations"`
+}
+
+// A BoardInstallation is an installation that is a person: a principal, one
+// member on one machine.
+type BoardInstallation struct {
+	PrincipalRef string `json:"principal_ref"`
+	HumanLabel   string `json:"human_label,omitzero"`
+	// Active says that it is a member now, and Confirmed that the owner, or
+	// a sign-in, said who it is.
+	Active    bool `json:"active"`
+	Confirmed bool `json:"confirmed"`
+}
+
+// A BoardLine is one thing that waits for the owner: with PrincipalRef,
+// that an installation is a person; with Before, that what a label did
+// before a person had it was that person's; with Into, that the person is
+// another, as the board of a team that moved in says.
+type BoardLine struct {
+	// Line names it, the same for as long as it waits with that person.
+	Line       string `json:"line"`
+	PersonID   string `json:"person_id"`
+	HumanLabel string `json:"human_label"`
+	// PrincipalRef and JoinedAt are the installation's.
+	PrincipalRef string     `json:"principal_ref,omitzero"`
+	JoinedAt     *time.Time `json:"joined_at,omitzero"`
+	// Before is until when the label's past goes.
+	Before *time.Time `json:"before,omitzero"`
+	// Into is the person that this one is.
+	Into string `json:"into,omitzero"`
+	// Apart says that a confirmation of the whole list leaves it out.
+	Apart bool `json:"apart"`
+}
+
+// Validate implements Validator.
+func (r *BoardPeopleResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	for i := range r.People {
+		p := &r.People[i]
+		if !ValidPersonID(p.PersonID) {
+			return errInvalidValue("people", personForm)
+		}
+		if !utf8.ValidString(p.Name) {
+			return errNotUTF8("people")
+		}
+		for _, in := range p.Installations {
+			if err := requireString("people", in.PrincipalRef); err != nil {
+				return err
+			}
+		}
+	}
+	return validBoardLines("waiting", r.Waiting)
+}
+
+func validBoardLines(field string, lines []BoardLine) error {
+	for i := range lines {
+		l := &lines[i]
+		switch {
+		case !boardLine.MatchString(l.Line):
+			return errInvalidValue(field, "lines of 8 characters of 0-9a-f")
+		case !ValidPersonID(l.PersonID):
+			return errInvalidValue(field, personForm)
+		case l.Into != "" && !ValidPersonID(l.Into):
+			return errInvalidValue(field, personForm)
+		case (l.PrincipalRef == "") != (l.JoinedAt == nil), !exactlyOne(l.PrincipalRef != "", l.Before != nil, l.Into != ""):
+			return errInvalidValue(field, "an installation that joined, a label's past, or a person that is another")
+		}
+	}
+	return nil
+}
+
+// exactlyOne reports whether exactly one of them is so.
+func exactlyOne(are ...bool) bool {
+	n := 0
+	for _, is := range are {
+		if is {
+			n++
+		}
+	}
+	return n == 1
+}
+
+// BoardConfirm is the stdin of `board confirm`: the lines the owner
+// confirms, or every line that does not stand apart, and that the team has
+// moved in.
+type BoardConfirm struct {
+	Lines    []string `json:"lines,omitzero"`
+	All      bool     `json:"all,omitzero"`
+	MoveDone bool     `json:"move_done,omitzero"`
+}
+
+// Validate implements Validator.
+func (c *BoardConfirm) Validate() error {
+	if len(c.Lines) == 0 && !c.All && !c.MoveDone {
+		return errRequired("lines")
+	}
+	for _, line := range c.Lines {
+		if !boardLine.MatchString(line) {
+			return errInvalidValue("lines", "lines of 8 characters of 0-9a-f")
+		}
+	}
+	return nil
+}
+
+// BoardConfirmResult is the result of `board confirm`: the people and what
+// still waits, as `board people` answers them, and the lines confirmed.
+type BoardConfirmResult struct {
+	TeamRef   string        `json:"team_ref"`
+	MoveDone  bool          `json:"move_done"`
+	People    []BoardPerson `json:"people"`
+	Waiting   []BoardLine   `json:"waiting"`
+	More      bool          `json:"more,omitzero"`
+	Confirmed []BoardLine   `json:"confirmed"`
+}
+
+// Validate implements Validator.
+func (r *BoardConfirmResult) Validate() error {
+	list := BoardPeopleResult{TeamRef: r.TeamRef, MoveDone: r.MoveDone, People: r.People, Waiting: r.Waiting}
+	if err := list.Validate(); err != nil {
+		return err
+	}
+	return validBoardLines("confirmed", r.Confirmed)
+}
+
+// BoardJoin is the stdin of `board join`: PersonID turns out to be Into.
+type BoardJoin struct {
+	Into     string `json:"into"`
+	PersonID string `json:"person_id"`
+}
+
+// Validate implements Validator.
+func (j *BoardJoin) Validate() error {
+	if err := requirePersonID("into", j.Into); err != nil {
+		return err
+	}
+	return requirePersonID("person_id", j.PersonID)
+}
+
+// BoardJoinResult is the result of `board join`: the person both are now.
+type BoardJoinResult struct {
+	TeamRef  string `json:"team_ref"`
+	PersonID string `json:"person_id"`
+}
+
+// Validate implements Validator.
+func (r *BoardJoinResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	return requirePersonID("person_id", r.PersonID)
+}
+
+// BoardPart is the stdin of `board part`: the installation that is a person
+// of its own from now on.
+type BoardPart struct {
+	PrincipalRef string `json:"principal_ref"`
+}
+
+// Validate implements Validator.
+func (p *BoardPart) Validate() error { return requireString("principal_ref", p.PrincipalRef) }
+
+// BoardPartResult is the result of `board part`: the new person.
+type BoardPartResult struct {
+	TeamRef      string `json:"team_ref"`
+	PrincipalRef string `json:"principal_ref"`
+	PersonID     string `json:"person_id"`
+}
+
+// Validate implements Validator.
+func (r *BoardPartResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	if err := requireString("principal_ref", r.PrincipalRef); err != nil {
+		return err
+	}
+	return requirePersonID("person_id", r.PersonID)
+}
+
+func requirePersonID(field, id string) error {
+	if err := requireString(field, id); err != nil {
+		return err
+	}
+	if !ValidPersonID(id) {
+		return errInvalidValue(field, personForm)
+	}
+	return nil
+}

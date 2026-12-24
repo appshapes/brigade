@@ -28,6 +28,8 @@ pub enum Refused {
 pub struct Author<'a> {
     /// The member's label as the roster shows it, and the session's name; either may be empty.
     pub member: &'a str,
+    /// The id of the member's person; empty while there is none.
+    pub person: &'a str,
     pub session: &'a str,
     pub at: Instant,
     /// Fills what it is handed with random bytes.
@@ -85,6 +87,7 @@ impl Author<'_> {
             at: self.at,
             by: self.member.to_owned(),
             session: self.session.to_owned(),
+            by_id: self.person.to_owned(),
             ..change
         };
         let mut bytes = serde_json::to_vec(&change).map_err(|_| Refused::TooLarge)?;

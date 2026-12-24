@@ -64,6 +64,12 @@ impl Instant {
     /// Reads an RFC 3339 time; `None` for anything else, and for Go's "no time".
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
+        Self::read(text).filter(|time| *time != Self::NONE)
+    }
+
+    /// Reads an RFC 3339 time, Go's "no time" too.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
         let bytes = text.as_bytes();
         let digits = |from: usize, to: usize| -> Option<i64> {
             let part = bytes.get(from..to)?;
@@ -120,7 +126,7 @@ impl Instant {
         };
         let seconds =
             days_from_civil(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second - offset;
-        (seconds != NO_TIME || nanos != 0).then_some(Self { seconds, nanos })
+        Some(Self { seconds, nanos })
     }
 
     /// The time in RFC 3339, UTC, its fraction no longer than it needs to be. An offset can put a time outside the

@@ -102,6 +102,13 @@ func rootTypes() []any {
 		protocol.BoardChangesRequest{},       // 4.4.11, board.exchange
 		protocol.BoardChangesResult{},        // 4.4.11, board.exchange
 		protocol.WatchBoard{},                // 4.4.9, board.exchange
+		protocol.BoardPeopleResult{},         // 4.4.12, board.people
+		protocol.BoardConfirm{},              // 4.4.12, board.people
+		protocol.BoardConfirmResult{},        // 4.4.12, board.people
+		protocol.BoardJoin{},                 // 4.4.12, board.people
+		protocol.BoardJoinResult{},           // 4.4.12, board.people
+		protocol.BoardPart{},                 // 4.4.12, board.people
+		protocol.BoardPartResult{},           // 4.4.12, board.people
 	}
 }
 

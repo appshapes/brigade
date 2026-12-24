@@ -1,0 +1,228 @@
+//! The board's people: who the labels in its changes stand for.
+//!
+//! A person has an id that never changes, a name to show and the labels it goes by, each with the time from which a
+//! change that carries the label alone is that person's, and the time from which it is nobody's in particular. The
+//! Go side's `people.go` says why; like all of a board, a person's file is a claim, for display.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use crate::change::{Change, clean_label, valid_id};
+use crate::json::{Malformed, Members};
+use crate::text::{same_without_case, without_case};
+use crate::time::Instant;
+
+pub const MAX_PEOPLE: usize = 1000;
+pub const MAX_PERSON_LABELS: usize = 32;
+
+/// One label of a person.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PersonLabel {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<Instant>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shared_from: Option<Instant>,
+}
+
+/// One person as its latest change states it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Person {
+    /// The name of the person's directory; a change says it as its `item`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<PersonLabel>,
+    /// The person this one turned out to be.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub into: String,
+}
+
+/// Whether two labels name one member: the same without case, and not empty.
+#[must_use]
+pub fn same_member(a: &str, b: &str) -> bool {
+    !a.is_empty() && same_without_case(a, b)
+}
+
+impl Person {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        let labels = members.objects("labels")?;
+        Ok(Self {
+            id: String::new(),
+            name: members.text("name")?,
+            labels: labels
+                .iter()
+                .map(|label| {
+                    Ok(PersonLabel {
+                        label: label.text("label")?,
+                        from: label.time("from")?,
+                        shared_from: label.time("shared_from")?,
+                    })
+                })
+                .collect::<Result<_, _>>()?,
+            into: members.text("into")?,
+        })
+    }
+
+    pub(crate) fn sanitize(&mut self) {
+        self.name = clean_label(&self.name);
+        for mut label in std::mem::take(&mut self.labels) {
+            label.label = clean_label(&label.label);
+            if !label.label.is_empty() && self.labels.len() < MAX_PERSON_LABELS && !self.goes_by(&label.label)
+            {
+                self.labels.push(label);
+            }
+        }
+        if !valid_id(&self.into) {
+            self.into.clear();
+        }
+    }
+
+    #[must_use]
+    pub fn goes_by(&self, label: &str) -> bool {
+        self.labels.iter().any(|had| same_member(&had.label, label))
+    }
+}
+
+/// Whom a label or an id stands for at one time.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Who {
+    /// What to show: the person's name of now, or the label.
+    pub name: String,
+    /// The person's id; empty for a label that is no one person's.
+    pub id: String,
+    /// The people such a label may stand for, by id: a filter by one of them finds it.
+    pub may_be: Vec<String>,
+}
+
+/// One person's claim to a label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Claim {
+    who: String,
+    from: Option<Instant>,
+    shared_from: Option<Instant>,
+}
+
+/// Every person of a board, those who are another by now included.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct People {
+    all: BTreeMap<String, Person>,
+    /// What each label stands for, by the label without case.
+    claims: BTreeMap<String, Vec<Claim>>,
+}
+
+impl People {
+    /// The people of the changes of each one's directory, in the fold's order.
+    pub(crate) fn fold<'a>(directories: impl Iterator<Item = (&'a String, Vec<&'a Change>)>) -> Self {
+        let all: BTreeMap<String, Person> = directories
+            .filter_map(|(id, changes)| {
+                let last = changes.iter().rev().find_map(|change| change.person.clone())?;
+                Some((
+                    id.clone(),
+                    Person {
+                        id: id.clone(),
+                        ..last
+                    },
+                ))
+            })
+            .collect();
+        let mut people = Self {
+            all,
+            claims: BTreeMap::new(),
+        };
+        let mut claims: BTreeMap<String, Vec<Claim>> = BTreeMap::new();
+        for who in people.all.values() {
+            let now = people.now(&who.id).map_or(&who.id, |now| &now.id);
+            for had in &who.labels {
+                claims.entry(without_case(&had.label)).or_default().push(Claim {
+                    who: now.clone(),
+                    from: had.from,
+                    shared_from: had.shared_from,
+                });
+            }
+        }
+        people.claims = claims;
+        people
+    }
+
+    /// Who the person with that id is by now: the one its `into` leads to. A chain that comes back on itself leads
+    /// nowhere, and one that names a person the board does not have ends before it.
+    #[must_use]
+    pub fn now(&self, id: &str) -> Option<&Person> {
+        let who = self.all.get(id)?;
+        let mut at = who;
+        for _ in 0..self.all.len() {
+            match self.all.get(&at.into) {
+                Some(next) => at = next,
+                None => return Some(at),
+            }
+        }
+        Some(who)
+    }
+
+    /// Everyone who is nobody else by now, by id.
+    pub fn everyone(&self) -> impl Iterator<Item = &Person> {
+        self.all
+            .values()
+            .filter(|who| self.now(&who.id).is_some_and(|now| now.id == who.id))
+    }
+
+    /// Reads a change's label and id at the time of the change. An id the board has nobody for yet stays that id,
+    /// under the label.
+    #[must_use]
+    pub fn who(&self, label: &str, id: &str, at: Instant) -> Who {
+        let person = |who: &Person| Who {
+            name: if who.name.is_empty() { label } else { &who.name }.to_owned(),
+            id: who.id.clone(),
+            may_be: Vec::new(),
+        };
+        if !id.is_empty() {
+            return self.now(id).map_or_else(
+                || Who {
+                    name: label.to_owned(),
+                    id: id.to_owned(),
+                    may_be: Vec::new(),
+                },
+                person,
+            );
+        }
+        let claims = self
+            .claims
+            .get(&without_case(label))
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let begun: Vec<&Claim> = claims
+            .iter()
+            .filter(|claim| claim.from.is_none_or(|from| at >= from))
+            .collect();
+        let mut alone = begun
+            .iter()
+            .filter(|claim| claim.shared_from.is_none_or(|shared| at < shared));
+        if let Some(first) = alone.next()
+            && alone.all(|claim| claim.who == first.who)
+            && let Some(who) = self.now(&first.who)
+        {
+            return person(who);
+        }
+        let mut may_be: Vec<String> = begun.iter().map(|claim| claim.who.clone()).collect();
+        if may_be.is_empty() {
+            // From before anybody's time: the first to have had the label.
+            let first = claims.iter().map(|claim| claim.from).min();
+            may_be = claims
+                .iter()
+                .filter(|claim| Some(claim.from) == first)
+                .map(|claim| claim.who.clone())
+                .collect();
+        }
+        may_be.sort();
+        may_be.dedup();
+        Who {
+            name: label.to_owned(),
+            id: String::new(),
+            may_be,
+        }
+    }
+}

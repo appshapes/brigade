@@ -1,0 +1,204 @@
+{
+  "rule": "A label alone is a person's from the time the label is theirs and until somebody else goes by it too: outside that time it shows the label, and the board says whom it may be, which is the first to have it before anybody's time, and everyone who goes by it after it is shared.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana Reed\",\"labels\":[{\"label\":\"dana\",\"from\":\"2026-01-01T00:00:20Z\",\"shared_from\":\"2026-01-01T00:00:40Z\"}]}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana Voss\",\"labels\":[{\"label\":\"dana\",\"from\":\"2026-01-01T00:00:40Z\",\"shared_from\":\"2026-01-01T00:00:40Z\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225619000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:19Z\",\"by\":\"dana\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225620000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:20Z\",\"by\":\"dana\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225639000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:39Z\",\"by\":\"dana\",\"set\":{\"number\":3,\"title\":\"Item 3\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225640000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:40Z\",\"by\":\"dana\",\"set\":{\"number\":4,\"title\":\"Item 4\",\"list\":\"todo\",\"assignee\":\"dana\"}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1767225650000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000005\",\"seq\":1,\"at\":\"2026-01-01T00:00:50Z\",\"by\":\"dana\",\"set\":{\"number\":5,\"title\":\"Item 5\",\"list\":\"todo\",\"assignee\":\"dana\",\"assignee_id\":\"00000000000000b2\"},\"by_id\":\"00000000000000b2\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "dana",
+        "assignee_may_be": [
+          "00000000000000a1"
+        ],
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:19Z",
+        "created_by": "dana",
+        "updated_at": "2026-01-01T00:00:19Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:19Z",
+            "by": "dana",
+            "what": "created in Todo; assigned to dana"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:20Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:20Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:20Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Item 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:39Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:39Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:39Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "Item 4",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "dana",
+        "assignee_may_be": [
+          "00000000000000a1",
+          "00000000000000b2"
+        ],
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:40Z",
+        "created_by": "dana",
+        "updated_at": "2026-01-01T00:00:40Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:40Z",
+            "by": "dana",
+            "what": "created in Todo; assigned to dana"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "Item 5",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Voss",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:50Z",
+        "created_by": "Dana Voss",
+        "created_by_id": "00000000000000b2",
+        "updated_at": "2026-01-01T00:00:50Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:50Z",
+            "by": "Dana Voss",
+            "by_id": "00000000000000b2",
+            "what": "created in Todo; assigned to Dana Voss"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 6,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Reed",
+        "labels": [
+          {
+            "label": "dana",
+            "from": "2026-01-01T00:00:20Z",
+            "shared_from": "2026-01-01T00:00:40Z"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Dana Voss",
+        "labels": [
+          {
+            "label": "dana",
+            "from": "2026-01-01T00:00:40Z",
+            "shared_from": "2026-01-01T00:00:40Z"
+          }
+        ]
+      }
+    ]
+  }
+}

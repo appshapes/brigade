@@ -286,6 +286,21 @@ impl Boards {
         Ok(())
     }
 
+    /// Reads every change of a team's board, in order.
+    ///
+    /// # Errors
+    /// When the board could not be read.
+    pub fn each(&self, team_ref: &str, take: &mut dyn FnMut(&Change)) -> Result<(), String> {
+        let Some(board) = self.held.get(team_ref) else {
+            return Ok(());
+        };
+        for place in &board.places {
+            let change = board.change(place);
+            take(&change.map_err(|_| format!("the board file {} could not be read", board.path.display()))?);
+        }
+        Ok(())
+    }
+
     /// Has the disk hold everything that was written. It comes before each snapshot.
     ///
     /// # Errors

@@ -16,7 +16,8 @@
 // `lists/<seq>-<millis>-<random>.json` names the board's lists in
 // order, renames one or hides one from the default listing, and
 // `roadmap/<seq>-<millis>-<random>.json` names the roadmap items in order
-// (roadmap.go). A list is a state a work item can be in: it has a key that never
+// (roadmap.go), and `people/<id>/<seq>-<millis>-<random>.json` says who a
+// person of the team is (people.go). A list is a state a work item can be in: it has a key that never
 // changes, which is what a work item carries, and a name the team calls
 // it by, which can change without a work item noticing. A work item is the fold of its changes: ordered by sequence,
 // then time, then file name, the last change that sets a field wins.
@@ -152,6 +153,9 @@ type Change struct {
 	// session's name: the writer's own words, like every string here.
 	By      string `json:"by,omitzero"`
 	Session string `json:"session,omitzero"`
+	// ByID is the id of the writer's person, once the writer has one
+	// (people.go).
+	ByID string `json:"by_id,omitzero"`
 	// Set is the fields this change sets; Comment the comment it adds;
 	// Lists, in a change of the lists, the board's lists in order;
 	// Rename, in another, the new name of the one list whose key it
@@ -165,6 +169,9 @@ type Change struct {
 	// Order, in a change of the roadmap, is the roadmap items' ids in
 	// order (roadmap.go).
 	Order []string `json:"order,omitzero"`
+	// Person, in a change of a person, is all of that person, whose id is
+	// the change's Item (people.go).
+	Person *Person `json:"person,omitzero"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -177,15 +184,19 @@ type Change struct {
 // under, empty for none (work item 404, roadmap.go). A reader from before
 // the two knows neither and shows a roadmap item as a work item.
 type Fields struct {
-	Number      *int      `json:"number,omitzero"`
-	Title       *string   `json:"title,omitzero"`
-	Description *string   `json:"description,omitzero"`
-	List        *string   `json:"list,omitzero"`
-	Assignee    *string   `json:"assignee,omitzero"`
-	Tags        *[]string `json:"tags,omitzero"`
-	Closed      *bool     `json:"closed,omitzero"`
-	Kind        *string   `json:"kind,omitzero"`
-	Roadmap     *string   `json:"roadmap,omitzero"`
+	Number      *int    `json:"number,omitzero"`
+	Title       *string `json:"title,omitzero"`
+	Description *string `json:"description,omitzero"`
+	List        *string `json:"list,omitzero"`
+	Assignee    *string `json:"assignee,omitzero"`
+	// AssigneeID is the id of the assignee's person beside its label. It
+	// says nothing without Assignee, and an Assignee without it is a label
+	// alone.
+	AssigneeID *string   `json:"assignee_id,omitzero"`
+	Tags       *[]string `json:"tags,omitzero"`
+	Closed     *bool     `json:"closed,omitzero"`
+	Kind       *string   `json:"kind,omitzero"`
+	Roadmap    *string   `json:"roadmap,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -207,10 +218,14 @@ type Item struct {
 	// the board no longer has.
 	List     string `json:"list"`
 	ListName string `json:"list_name,omitzero"`
-	// Assignee is the roster label of the member the item is assigned
-	// to, "" for nobody.
-	Assignee string   `json:"assignee,omitzero"`
-	Tags     []string `json:"tags"`
+	// Assignee is the name of the person the item is assigned to, or the
+	// roster label where the board has no one person for it; "" for nobody.
+	Assignee string `json:"assignee,omitzero"`
+	// AssigneeID is that person's id, and AssigneeMayBe the ids of the
+	// people a label alone may stand for.
+	AssigneeID    string   `json:"assignee_id,omitzero"`
+	AssigneeMayBe []string `json:"assignee_may_be,omitzero"`
+	Tags          []string `json:"tags"`
 	// Closed is true for an item that is finished with: off the board's
 	// lists until it is reopened.
 	Closed bool `json:"closed"`
@@ -219,11 +234,12 @@ type Item struct {
 	// last change wrote it: Board.RoadmapOf says whether the board has it.
 	Kind    string `json:"kind,omitzero"`
 	Roadmap string `json:"roadmap,omitzero"`
-	// CreatedAt and CreatedBy are the first change's time and writer;
-	// UpdatedAt the latest change's time.
-	CreatedAt time.Time `json:"created_at"`
-	CreatedBy string    `json:"created_by,omitzero"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// CreatedAt and CreatedBy are the first change's time and writer, by
+	// name as Assignee is; UpdatedAt the latest change's time.
+	CreatedAt   time.Time `json:"created_at"`
+	CreatedBy   string    `json:"created_by,omitzero"`
+	CreatedByID string    `json:"created_by_id,omitzero"`
+	UpdatedAt   time.Time `json:"updated_at"`
 	// Comments are the comments, oldest first; History one line per
 	// change, oldest first.
 	Comments []Comment `json:"comments"`
@@ -239,6 +255,7 @@ type Item struct {
 type Comment struct {
 	At      time.Time `json:"at"`
 	By      string    `json:"by,omitzero"`
+	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	Text    string    `json:"text"`
 }
@@ -247,6 +264,7 @@ type Comment struct {
 type Event struct {
 	At      time.Time `json:"at"`
 	By      string    `json:"by,omitzero"`
+	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	What    string    `json:"what"`
 }
@@ -277,6 +295,9 @@ type Board struct {
 	order        []string
 	orderSeq     int
 	orderChanges int
+	// people is who the board's labels stand for; nil on a Board nobody
+	// read.
+	people *people
 }
 
 // Read folds the board in folder. A folder that does not exist yet — a
@@ -286,6 +307,11 @@ type Board struct {
 // already has.
 func Read(folder string) (*Board, error) {
 	b := &Board{Items: []*Item{}}
+	who, skipped, err := readPeople(folder)
+	if err != nil {
+		return nil, err
+	}
+	b.people, b.Skipped = who, skipped
 	lists, skipped, err := readChanges(filepath.Join(folder, ListsDir), "")
 	if err != nil {
 		return nil, err
@@ -329,7 +355,7 @@ func Read(folder string) (*Board, error) {
 			return nil, err
 		}
 		b.Skipped += skipped
-		if it := fold(d.Name(), changes, b.Lists); it != nil {
+		if it := b.fold(d.Name(), changes); it != nil {
 			b.Items = append(b.Items, it)
 		}
 	}
@@ -341,14 +367,14 @@ func Read(folder string) (*Board, error) {
 
 // ReadItem folds the one work item with that id as the folder holds it
 // now, without reading the rest of the board: nil when the folder holds
-// no such work item. lists is the board's lists, for the names the item's
-// list and its history read with.
-func ReadItem(folder, id string, lists []List) (*Item, error) {
+// no such work item. The names of the item's list, its history and its
+// people are those b was read with.
+func (b *Board) ReadItem(folder, id string) (*Item, error) {
 	changes, err := readItemChanges(folder, id)
 	if err != nil {
 		return nil, err
 	}
-	return fold(id, changes, lists), nil
+	return b.fold(id, changes), nil
 }
 
 // readItemChanges reads the changes of the one work item with that id, in
@@ -372,6 +398,7 @@ func readItemChanges(folder, id string) ([]*Change, error) {
 type Revision struct {
 	At      time.Time `json:"at"`
 	By      string    `json:"by,omitzero"`
+	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	Text    string    `json:"text"`
 }
@@ -384,7 +411,7 @@ type Revision struct {
 // shows its latest description only, and the folder keeps every change,
 // so this is how a description that was replaced is read back (work item
 // 390).
-func ReadDescriptions(folder, id string) ([]Revision, error) {
+func (b *Board) ReadDescriptions(folder, id string) ([]Revision, error) {
 	changes, err := readItemChanges(folder, id)
 	if err != nil {
 		return nil, err
@@ -396,7 +423,8 @@ func ReadDescriptions(folder, id string) ([]Revision, error) {
 			continue
 		}
 		now = *c.Set.Description
-		out = append(out, Revision{At: c.At, By: c.By, Session: c.Session, Text: now})
+		by, byID := b.writer(c)
+		out = append(out, Revision{At: c.At, By: by, ByID: byID, Session: c.Session, Text: now})
 	}
 	return out, nil
 }
@@ -515,6 +543,10 @@ func (c *Change) sanitize() {
 	c.Comment = protocol.TruncateRunes(Block(c.Comment), MaxCommentChars)
 	c.Lists = cleanLists(c.Lists)
 	c.Order = cleanOrder(c.Order)
+	c.ByID = personID(c.ByID)
+	if c.Person != nil {
+		c.Person.sanitize()
+	}
 	if r := c.Rename; r != nil {
 		r.Name = protocol.TruncateRunes(Line(r.Name), MaxListChars)
 		if !ValidListKey(r.Key) || r.Name == "" {
@@ -548,6 +580,9 @@ func (c *Change) sanitize() {
 	if s.Assignee != nil {
 		a := protocol.SanitizeLabel(Line(*s.Assignee))
 		s.Assignee = &a
+	}
+	if s.AssigneeID != nil && !ValidID(*s.AssigneeID) {
+		s.AssigneeID = nil
 	}
 	if s.Tags != nil {
 		// The tags the board held before work item 570, then split, with
@@ -618,8 +653,10 @@ func cleanNames(names []string, limit, chars int) []string {
 // list, which its first change sets, so one whose first change has not
 // reached this machine yet is not shown until it has. lists is the
 // board's lists: the item's list and its history read with the names
-// they have now, and with the key for a list the board no longer has.
-func fold(id string, changes []*Change, lists []List) *Item {
+// they have now, and with the key for a list the board no longer has; its
+// people read with theirs.
+func (b *Board) fold(id string, changes []*Change) *Item {
+	lists := b.Lists
 	if len(changes) == 0 {
 		return nil
 	}
@@ -630,13 +667,15 @@ func fold(id string, changes []*Change, lists []List) *Item {
 		return key
 	}
 	it := &Item{ID: id, Tags: []string{}, Comments: []Comment{}, History: []Event{}, changes: len(changes)}
-	it.CreatedAt, it.CreatedBy = changes[0].At, changes[0].By
+	it.CreatedAt = changes[0].At
+	it.CreatedBy, it.CreatedByID = b.writer(changes[0])
 	for i, c := range changes {
 		it.seq = max(it.seq, c.Seq)
 		if c.At.After(it.UpdatedAt) {
 			it.UpdatedAt = c.At
 		}
-		what := it.apply(c.Set, shown)
+		by, byID := b.writer(c)
+		what := it.apply(c.Set, shown, b.assignee(c))
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
 			what = []string{"created"}
@@ -646,16 +685,16 @@ func fold(id string, changes []*Change, lists []List) *Item {
 			if it.Kind == KindRoadmap {
 				what[0] += " as a roadmap item"
 			}
-			if it.Assignee != "" {
+			if !it.Unassigned() {
 				what = append(what, "assigned to "+it.Assignee)
 			}
 		}
 		if c.Comment != "" {
-			it.Comments = append(it.Comments, Comment{At: c.At, By: c.By, Session: c.Session, Text: c.Comment})
+			it.Comments = append(it.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment})
 			what = append(what, "commented")
 		}
 		if len(what) > 0 {
-			it.History = append(it.History, Event{At: c.At, By: c.By, Session: c.Session, What: strings.Join(what, "; ")})
+			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; ")})
 		}
 	}
 	if it.Number == 0 || it.Title == "" || it.List == "" {
@@ -675,10 +714,42 @@ func fold(id string, changes []*Change, lists []List) *Item {
 	return it
 }
 
+// writer is who a change is by: the name to show, and the person's id.
+func (b *Board) writer(c *Change) (name, id string) {
+	if b.people == nil {
+		return c.By, c.ByID
+	}
+	name, id, _ = b.people.who(c.By, c.ByID, c.At)
+	return name, id
+}
+
+// An assignee is what an item says of whom it is assigned to.
+type assignee struct {
+	name, id string
+	mayBe    []string
+}
+
+// assignee is whom a change assigns its work item to; nil when it assigns
+// it to nobody else.
+func (b *Board) assignee(c *Change) *assignee {
+	if c.Set == nil || c.Set.Assignee == nil {
+		return nil
+	}
+	a := &assignee{name: *c.Set.Assignee}
+	if c.Set.AssigneeID != nil {
+		a.id = *c.Set.AssigneeID
+	}
+	if b.people != nil {
+		a.name, a.id, a.mayBe = b.people.who(a.name, a.id, c.At)
+	}
+	return a
+}
+
 // apply sets on the item the fields s sets, and says what changed, each
 // in a few fixed words; a field set to the value it has says nothing.
-// shown is a list's name, or its key when the board has no such list.
-func (it *Item) apply(s *Fields, shown func(key string) string) []string {
+// shown is a list's name, or its key when the board has no such list, and
+// to is whom s assigns the item to.
+func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []string {
 	if s == nil {
 		return nil
 	}
@@ -704,13 +775,19 @@ func (it *Item) apply(s *Fields, shown func(key string) string) []string {
 		what = append(what, "moved to "+shown(*s.List))
 		it.List = *s.List
 	}
-	if s.Assignee != nil && *s.Assignee != it.Assignee {
-		if *s.Assignee == "" {
-			what = append(what, "unassigned")
-		} else {
-			what = append(what, "assigned to "+*s.Assignee)
+	if to != nil {
+		// Two ids tell two people of one name apart; a label alone is told
+		// by what it shows.
+		another := to.name != it.Assignee
+		if to.id != "" && it.AssigneeID != "" {
+			another = to.id != it.AssigneeID
 		}
-		it.Assignee = *s.Assignee
+		it.Assignee, it.AssigneeID, it.AssigneeMayBe = to.name, to.id, to.mayBe
+		if another && it.Unassigned() {
+			what = append(what, "unassigned")
+		} else if another {
+			what = append(what, "assigned to "+to.name)
+		}
 	}
 	if s.Tags != nil && !slices.Equal(*s.Tags, it.Tags) {
 		if len(*s.Tags) == 0 {

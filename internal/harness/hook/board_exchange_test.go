@@ -124,3 +124,33 @@ func TestASessionThatGoesOnKeepsItsExchange(t *testing.T) {
 		t.Fatalf("%d registrations", n)
 	}
 }
+
+// TestASessionKeepsWhoItsMemberIs (work item 585): the person's id a
+// registration answers is in the session's map, and stays there over
+// /clear, which registers nothing; a member the server ties to nobody has
+// none.
+func TestASessionKeepsWhoItsMemberIs(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"0123456789abcdef", ""} {
+		f := newFixture(t)
+		f.spawner.watcherPID = testutil.NewSleeper(t)
+		var result adapterclient.RegisterResult
+		if err := json.Unmarshal(registerDoc("brigade-sess-1", "x", false), &result); err != nil {
+			t.Fatal(err)
+		}
+		result.PersonID = id
+		f.useSeam(map[string][]fakeadapter.Response{
+			"session register":  {okResp(mustJSON(result))},
+			"session heartbeat": {okResp(heartbeatDoc())},
+		})
+		f.writeTeamFile("")
+		for _, source := range []string{"startup", "clear"} {
+			if exit, _, errOut := f.run(SubSessionStart, f.startDoc(source)); exit != 0 {
+				t.Fatalf("exit %d: %s", exit, errOut)
+			}
+			if m := f.mustMap(); m.PersonID != id {
+				t.Errorf("after %s the map has the person %q, want %q", source, m.PersonID, id)
+			}
+		}
+	}
+}

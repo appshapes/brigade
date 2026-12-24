@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -196,8 +197,18 @@ func boardsRequests(t *testing.T, url string) {
 	wants("more", none["more"], false)
 	wants("reset", none["reset"], false)
 	beginning := none["cursor"].(string)
+	// given is a list of changes without the files the server itself writes, who the people are (section 3e).
+	given := func(list any) []change {
+		t.Helper()
+		return slices.DeleteFunc(as(t, list), func(c change) bool { return strings.HasPrefix(c.Path, "people/") })
+	}
 	wants("an after that says nothing", read(bob, object{"after": ""})["reset"], false)
 	wants("the beginning, asked for again", read(bob, object{"after": beginning})["reset"], false)
+
+	// A server that knows the people makes them with the first push. The pages below begin after it.
+	zeroth := file("lists", 0, "{}")
+	wants("the first change", push(alice, zeroth)["accepted"], paths(zeroth))
+	start := read(alice, nil)["cursor"]
 
 	// A push, and each thing it can come to.
 	first, second := file("items/00000000000000aa", 1, `{"schema":1}`), file("lists", 1, " {\"schema\": 99,\n\t\"é\": [\"\\u0001\", null]} ")
@@ -232,9 +243,9 @@ func boardsRequests(t *testing.T, url string) {
 	// What was pushed comes back as it went in, in the order it came.
 	board := []change{first, second, third, twice}
 	whole := read(bob, nil)
-	wants("the board", as(t, whole["changes"]), board)
+	wants("the board", given(whole["changes"]), append([]change{zeroth}, board...))
 	end := whole["cursor"].(string)
-	page := read(bob, object{"after": beginning, "limit": 3})
+	page := read(bob, object{"after": start, "limit": 3})
 	wants("a page", as(t, page["changes"]), board[:3])
 	wants("a page's more", page["more"], true)
 	page = read(bob, object{"after": page["cursor"], "limit": 3})
@@ -245,7 +256,7 @@ func boardsRequests(t *testing.T, url string) {
 	for _, foreign := range []string{"no-cursor", end + "0", end[:len(end)-1]} {
 		again := read(bob, object{"after": foreign})
 		wants("a foreign cursor's reset", again["reset"], true)
-		wants("a foreign cursor's changes", as(t, again["changes"]), board)
+		wants("a foreign cursor's changes", given(again["changes"]), append([]change{zeroth}, board...))
 	}
 
 	// A receive says when the board has moved, and does not wait then.

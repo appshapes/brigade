@@ -13,7 +13,9 @@ import (
 
 // The board of 4.4.11: `board push` and `board changes`, one request each
 // of the contract's section 3d, and what `message watch` does once it is
-// told to follow the board.
+// told to follow the board. And its people (4.4.12): `board people`,
+// `board confirm`, `board join` and `board part`, one request each of
+// section 3e, which the server answers the team's owner alone.
 
 // boardCommand dispatches the `board *` convention group.
 func (c *command) boardCommand() (any, error) {
@@ -24,7 +26,7 @@ func (c *command) boardCommand() (any, error) {
 			return nil, err
 		}
 		out := &protocol.BoardPushResult{}
-		if err := boardRefusal(c.call(pathBoardPush, &boardPushBody{TeamRef: c.profile.TeamRef, Changes: in.Changes}, out)); err != nil {
+		if err := boardRefusal(protocol.CapabilityBoardExchange, c.call(pathBoardPush, &boardPushBody{TeamRef: c.profile.TeamRef, Changes: in.Changes}, out)); err != nil {
 			return nil, err
 		}
 		return out, nil
@@ -36,9 +38,43 @@ func (c *command) boardCommand() (any, error) {
 		ctx, cancel := context.WithTimeout(c.ctx, requestTimeout)
 		defer cancel()
 		return c.boardChanges(ctx, in)
+	case "people":
+		if err := c.parse(newFlags()); err != nil {
+			return nil, err
+		}
+		if err := c.authenticate(true); err != nil {
+			return nil, err
+		}
+		return c.boardPeople(pathBoardPeople, &teamRequest{TeamRef: c.profile.TeamRef}, &protocol.BoardPeopleResult{})
+	case "confirm":
+		in := &protocol.BoardConfirm{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardPeople(pathBoardConfirm, &boardConfirmBody{TeamRef: c.profile.TeamRef, BoardConfirm: *in}, &protocol.BoardConfirmResult{})
+	case "join":
+		in := &protocol.BoardJoin{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardPeople(pathBoardJoin, &boardJoinBody{TeamRef: c.profile.TeamRef, BoardJoin: *in}, &protocol.BoardJoinResult{})
+	case "part":
+		in := &protocol.BoardPart{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardPeople(pathBoardPart, &boardPartBody{TeamRef: c.profile.TeamRef, BoardPart: *in}, &protocol.BoardPartResult{})
 	default:
 		return nil, errUsage("unknown board verb")
 	}
+}
+
+// boardPeople is one request of section 3e.
+func (c *command) boardPeople(path string, body any, out protocol.Validator) (any, error) {
+	if err := boardRefusal(protocol.CapabilityBoardPeople, c.call(path, body, out)); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // readBoardInput is the order every command that takes a document keeps:
@@ -57,19 +93,22 @@ func (c *command) readBoardInput(v protocol.Validator) error {
 func (c *command) boardChanges(ctx context.Context, in *protocol.BoardChangesRequest) (*protocol.BoardChangesResult, error) {
 	out := &protocol.BoardChangesResult{}
 	body := &boardChangesBody{TeamRef: c.profile.TeamRef, BoardChangesRequest: *in}
-	if err := boardRefusal(c.do(ctx, &request{path: pathBoardChanges, in: body, out: out})); err != nil {
+	if err := boardRefusal(protocol.CapabilityBoardExchange, c.do(ctx, &request{path: pathBoardChanges, in: body, out: out})); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// boardRefusal reads the `not_found` of a server that leaves section 3d
-// out, whose paths are unknown to it: no answer of those two requests is
-// `not_found` otherwise. A harness asks only a server that names the
-// capability, so nothing is asked beforehand.
-func boardRefusal(err error) error {
+// boardRefusal reads the `not_found` of a server that leaves section 3d or
+// 3e out, whose paths are unknown to it: no answer of their requests is
+// `not_found` otherwise. A harness exchanges the board only with a server
+// that names the capability, so nothing is asked beforehand.
+func boardRefusal(capability string, err error) error {
 	var perr *protocol.Error
 	if errors.As(err, &perr) && perr.Code == protocol.CodeNotFound {
+		if capability == protocol.CapabilityBoardPeople {
+			return errConfig("the team's server does not know the people of a board; it needs a newer Brigade server", protocol.ReasonServerLacksPeople)
+		}
 		return errConfig("the team's server does not keep boards; it needs a newer Brigade server", reasonServerLacksBoard)
 	}
 	return err

@@ -351,6 +351,30 @@ nothing. So, in such a team:
 
 The page about moving says so.
 
+**As built** (work item 585, ADR 0059; the contract's section 3e and the protocol's 4.4.12 have the shapes). What differs
+from the text above, or was left open in it, the advisor session having confirmed the choices on 2026-12-24:
+
+- **A team that a server kept before it knew people counts as one that moved in.** The server never recorded whether a team
+  was taken in, so it cannot tell. Our own team is one: its owner confirms the list once.
+- **At the making, a label that a member who left had too ties nobody.** 4.4's "every installation that has the label"
+  would give a later member the past of one who left.
+- **The first person's file says from when a label is shared**, and not the second person's: an installation that waits
+  has no person and no file, and its changes would else read as the first person's.
+- **`assign --to` with a label of two people writes the label alone** and says so in a line after the one it prints today.
+- **A line of the owner's list has a short key** that stays the same, and not a number that shifts.
+- **A team whose board is not on the server has no persons**, and nothing asks.
+- **`confirm` and `join` refuse inside a session; `people` and `part` run there.** It is the advisor's ruling, for the
+  owner to overrule; the other way is one line.
+- **The id a session writes is what its registration answered.** It is kept for that session alone, so one that runs while
+  its member is confirmed writes the label until it ends.
+- **An owner whose own label two people go by waits as anybody does** after a move, and confirms their own line.
+- **A file says nothing of a person who has an installation**, and that a person is another is a line for the owner: the
+  review found that a member's file could else hand a confirmed person to somebody. So two persons joined at the old server
+  are two at the new one until its owner confirms the line. The server writes its own word after a file that says otherwise.
+- **What 4.4 says of sign-ins and accounts is work item 586's.** Until then a tie decides what is shown, and whose id a
+  session writes.
+- **The stand-in server leaves section 3e out**, so C-58 and the tests of the people run against the server itself.
+
 ## 5. Letting a leader in
 
 ### 5.1 The invitation link

@@ -231,6 +231,13 @@ type ByPID struct {
 	// for every other team, in a map from before it existed, and so in a
 	// session that registered before the server took boards.
 	BoardExchange bool `json:"board_exchange,omitzero"`
+	// PersonID is who this session's member is on the team's board, as the
+	// team's server answered this session's registration (work item 585,
+	// 4.4.12): what `brigade work-item` writes beside the member's label,
+	// offline too. Absent (omitzero) while the server does not know it, for
+	// a team whose board no server keeps, and in a map from before it
+	// existed; a change then carries the label alone.
+	PersonID string `json:"person_id,omitzero"`
 	// MessageSound is the `message_sound` option as the hook resolved it
 	// (card 35): true when this session's watcher plays one quiet sound
 	// as a message arrives. The watcher re-reads it on every liveness
@@ -440,6 +447,9 @@ var syncAdapterName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 func (m *ByPID) validateSync() error {
 	if m.BoardExchange && m.BoardFolder == "" {
 		return errInvalid("board_exchange")
+	}
+	if m.PersonID != "" && !protocol.ValidPersonID(m.PersonID) {
+		return errInvalid("person_id")
 	}
 	if m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder) {
 		return errInvalid("board_folder")

@@ -68,5 +68,6 @@ func All() []conformance.Case {
 		c55TeamCloseMove(),
 		c56Board(),
 		c57BoardEvents(),
+		c58BoardPeople(),
 	}
 }

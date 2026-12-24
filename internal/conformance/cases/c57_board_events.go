@@ -56,8 +56,8 @@ func runC57(t *conformance.T) {
 	// ---- a change, and a message beside it ----
 	boardPush(t, m, first)
 	ev := next("a change pushed while the board is followed")
-	if !slices.Equal(ev.Changes, []protocol.BoardChange{first}) || ev.More || ev.Reset {
-		t.Errorf("the event of one change: %d changes, more %v, reset %v; want that change alone (4.4.9)", len(ev.Changes), ev.More, ev.Reset)
+	if !slices.Equal(givenChanges(ev.Changes), []protocol.BoardChange{first}) || ev.More || ev.Reset {
+		t.Errorf("the event of one change: %d changes, more %v, reset %v; want that change, and nothing but people beside it (4.4.9)", len(ev.Changes), ev.More, ev.Reset)
 	}
 	id := t.Send(m, sender, watched, "beside the board", nil).MessageID
 	expectMessageID(t, w, id, t.PushDeadline())

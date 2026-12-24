@@ -149,6 +149,23 @@ type boardChangesBody struct {
 	protocol.BoardChangesRequest
 }
 
+// The bodies of section 3e, but for the list of the people, which is a
+// teamRequest.
+type boardConfirmBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardConfirm
+}
+
+type boardJoinBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardJoin
+}
+
+type boardPartBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardPart
+}
+
 // ackBody is the body of `message ack`.
 type ackBody struct {
 	SessionID  string   `json:"session_id"`
@@ -337,7 +354,7 @@ func (i *serverInfo) Validate() error {
 }
 
 // sessionRegisterResult is the `session register` result: the 4.4.3
-// SessionRecord plus the four members 4.4.2 adds, one flat object.
+// SessionRecord plus the five members 4.4.2 adds, one flat object.
 type sessionRegisterResult struct {
 	protocol.SessionRecord
 	Resumed      bool      `json:"resumed"`
@@ -346,11 +363,15 @@ type sessionRegisterResult struct {
 	// ServerCapabilities is what the server lists in `/v1/info`, absent from
 	// one that does not say it here.
 	ServerCapabilities []string `json:"server_capabilities,omitzero"`
+	// PersonID is who the member is on the team's board (section 3e), once
+	// the server knows it.
+	PersonID string `json:"person_id,omitzero"`
 }
 
 // Validate implements protocol.Validator.
 func (r *sessionRegisterResult) Validate() error {
-	if r.SessionRecord.Validate() != nil || r.LeaseSeconds < 1 || r.ServerTime.IsZero() {
+	if r.SessionRecord.Validate() != nil || r.LeaseSeconds < 1 || r.ServerTime.IsZero() ||
+		r.PersonID != "" && !protocol.ValidPersonID(r.PersonID) {
 		return errMalformed
 	}
 	return nil

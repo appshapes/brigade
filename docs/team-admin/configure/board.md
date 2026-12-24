@@ -27,6 +27,9 @@ the board.
   the board off before its members update.
 - **On every other backend each machine needs `syncthing` on its PATH**, as for any synced folder
   ([Set the folders to sync](sync-folders.md)), and a member whose `sync` option is off has no board.
+- **There the server knows people, not only labels**, from the same two versions on: each person has an id, so a
+  changed label loses nobody their work, and you say who is who where a label cannot
+  ([Say who is who on the board](../members/people.md)).
 - **Nothing to apply to the backend.** No migration and no table: a server that keeps boards says so by itself, and any
   other backend is asked nothing.
 
@@ -78,7 +81,8 @@ Changes, never a work item as a file. Each act — adding a work item, moving it
 file, written once and never rewritten: `items/<id>/<sequence>-<time>-<random>.json`, and
 `lists/<sequence>-<time>-<random>.json` for the board's lists: the lists named, one renamed, one hidden or shown;
 and `roadmap/<sequence>-<time>-<random>.json` for the order of the roadmap items, which are work items of
-another kind under `items/`. A work item is what its changes add up to, the
+another kind under `items/`. On a Brigade server that knows people, the server adds `people/<id>/`, one directory for each
+person, with the name to show and the labels. A work item is what its changes add up to, the
 last change of a field winning. Two machines therefore never write the same file, and the sync engine makes no
 conflict copy. Nothing is ever removed: a closed work item stays in the folder, and so does every change.
 

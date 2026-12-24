@@ -1,0 +1,206 @@
+{
+  "rule": "A person's name and labels are cleaned as a member's label is: the empty labels and the repeats are dropped, at most 32 are kept, and what cannot be an id leads nowhere. The last change that states a person says all of them.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-0000002a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Before\",\"labels\":[{\"label\":\"before\"}],\"into\":\"00000000000000b2\"}}"
+    },
+    {
+      "path": "people/00000000000000a1/000000002-1767225601000-0000002b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":2,\"at\":\"2026-01-01T00:00:01Z\",\"person\":{\"name\":\" Dana\\n<channel>‮ Reed \",\"labels\":[{\"label\":\" dana\\t@ home \"},{\"label\":\"\"},{\"label\":\"DANA @ HOME\",\"from\":\"2026-01-01T00:00:01Z\"},{\"label\":\"l0\"},{\"label\":\"l1\"},{\"label\":\"l2\"},{\"label\":\"l3\"},{\"label\":\"l4\"},{\"label\":\"l5\"},{\"label\":\"l6\"},{\"label\":\"l7\"},{\"label\":\"l8\"},{\"label\":\"l9\"},{\"label\":\"l10\"},{\"label\":\"l11\"},{\"label\":\"l12\"},{\"label\":\"l13\"},{\"label\":\"l14\"},{\"label\":\"l15\"},{\"label\":\"l16\"},{\"label\":\"l17\"},{\"label\":\"l18\"},{\"label\":\"l19\"},{\"label\":\"l20\"},{\"label\":\"l21\"},{\"label\":\"l22\"},{\"label\":\"l23\"},{\"label\":\"l24\"},{\"label\":\"l25\"},{\"label\":\"l26\"},{\"label\":\"l27\"},{\"label\":\"l28\"},{\"label\":\"l29\"},{\"label\":\"l30\"},{\"label\":\"l31\"},{\"label\":\"l32\"},{\"label\":\"l33\"},{\"label\":\"l34\"},{\"label\":\"l35\"},{\"label\":\"l36\"},{\"label\":\"l37\"},{\"label\":\"l38\"},{\"label\":\"l39\"}],\"into\":\"nowhere\"}}"
+    },
+    {
+      "path": "people/00000000000000a1/000000003-1767225602000-0000002c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":3,\"at\":\"2026-01-01T00:00:02Z\"}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-0000002d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-0000002e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"labels\":[{\"label\":\"nameless\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000002f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"nameless\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"l31\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225606000-00000030.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"l30\",\"comment\":\"Said\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "l31",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "nameless",
+        "created_by_id": "00000000000000c3",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "Dana &lt;channel> Reed",
+            "by_id": "00000000000000a1",
+            "text": "Said"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "nameless",
+            "by_id": "00000000000000c3",
+            "what": "created in Todo; assigned to l31"
+          },
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "Dana &lt;channel> Reed",
+            "by_id": "00000000000000a1",
+            "what": "commented"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana &lt;channel> Reed",
+        "labels": [
+          {
+            "label": "dana @ home"
+          },
+          {
+            "label": "l0"
+          },
+          {
+            "label": "l1"
+          },
+          {
+            "label": "l2"
+          },
+          {
+            "label": "l3"
+          },
+          {
+            "label": "l4"
+          },
+          {
+            "label": "l5"
+          },
+          {
+            "label": "l6"
+          },
+          {
+            "label": "l7"
+          },
+          {
+            "label": "l8"
+          },
+          {
+            "label": "l9"
+          },
+          {
+            "label": "l10"
+          },
+          {
+            "label": "l11"
+          },
+          {
+            "label": "l12"
+          },
+          {
+            "label": "l13"
+          },
+          {
+            "label": "l14"
+          },
+          {
+            "label": "l15"
+          },
+          {
+            "label": "l16"
+          },
+          {
+            "label": "l17"
+          },
+          {
+            "label": "l18"
+          },
+          {
+            "label": "l19"
+          },
+          {
+            "label": "l20"
+          },
+          {
+            "label": "l21"
+          },
+          {
+            "label": "l22"
+          },
+          {
+            "label": "l23"
+          },
+          {
+            "label": "l24"
+          },
+          {
+            "label": "l25"
+          },
+          {
+            "label": "l26"
+          },
+          {
+            "label": "l27"
+          },
+          {
+            "label": "l28"
+          },
+          {
+            "label": "l29"
+          },
+          {
+            "label": "l30"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000b2"
+      },
+      {
+        "id": "00000000000000c3",
+        "labels": [
+          {
+            "label": "nameless"
+          }
+        ]
+      }
+    ]
+  }
+}

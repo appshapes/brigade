@@ -69,6 +69,10 @@ const (
 	pathCredentialRevoke = "/v1/credential/revoke" //nolint:gosec // G101: a path, not a credential
 	pathBoardPush        = "/v1/board/push"
 	pathBoardChanges     = "/v1/board/changes"
+	pathBoardPeople      = "/v1/board/people"
+	pathBoardConfirm     = "/v1/board/confirm"
+	pathBoardJoin        = "/v1/board/join"
+	pathBoardPart        = "/v1/board/part"
 	pathInfo             = "/v1/info"
 )
 

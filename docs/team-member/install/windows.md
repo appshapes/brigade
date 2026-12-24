@@ -76,8 +76,8 @@ in Git Bash, which is `C:\Users\<you>\brigade-<team>.secret`.
 
 `brigade whoami`, run in a session, prints the `terminal:` line with the launcher's path,
 `…\plugins\cache\brigade\brigade\<version>\bin\brigade.exe`. Run that path in PowerShell or Git Bash with the
-command after it, as [Use brigade in a terminal](terminal.md) describes; the three terminal-only commands are
-the same three.
+command after it, as [Use brigade in a terminal](terminal.md) describes; the terminal-only commands are
+the same.
 
 ## What differs
 

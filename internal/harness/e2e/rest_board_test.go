@@ -20,6 +20,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakesock"
 )
@@ -188,15 +189,16 @@ func jsonOf(v any) []byte {
 	return raw
 }
 
-// boardFiles is the change files under a board's folder, by path. What
-// begins with a dot is none: Syncthing's marker is another file on each
+// boardFiles is the change files under a board's folder that sessions
+// wrote, by path: the people are the server's own. What begins
+// with a dot is none: Syncthing's marker is another file on each
 // machine, with the second it was made in.
 func boardFiles(t *testing.T, folder string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	root := os.DirFS(folder)
 	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		hidden := path != "." && strings.HasPrefix(d.Name(), ".")
+		hidden := path == workitem.PeopleDir || path != "." && strings.HasPrefix(d.Name(), ".")
 		if err == nil && hidden && d.IsDir() {
 			return fs.SkipDir
 		}

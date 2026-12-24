@@ -43,6 +43,9 @@ var expectedDefs = []string{
 	// 4.4.11 the board, and its event
 	"BoardPush", "BoardPushResult", "BoardChange", "BoardRefused",
 	"BoardChangesRequest", "BoardChangesResult", "WatchBoard",
+	// 4.4.12 the people of the board
+	"BoardPeopleResult", "BoardPerson", "BoardInstallation", "BoardLine",
+	"BoardConfirm", "BoardConfirmResult", "BoardJoin", "BoardJoinResult", "BoardPart", "BoardPartResult",
 }
 
 // TestDocumentStable pins the byte-stability acceptance criterion of

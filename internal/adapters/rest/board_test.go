@@ -5,6 +5,7 @@ package rest
 import (
 	"encoding/json/v2"
 	"net/http"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,6 +96,68 @@ func TestTheBoardsCommandsAreOneRequestEach(t *testing.T) {
 	p.alice.fails(protocol.CodeInvalidInput, `{"limit":501}`, "board", "changes")
 	if seen := b.seen(""); len(seen) != 0 {
 		t.Errorf("an input that is refused cost %d requests", len(seen))
+	}
+}
+
+// TestThePeopleOfABoard: each of the four commands of 4.4.12 is one request
+// of the contract's section 3e with the profile's team in its body, and
+// prints the server's answer; an input that is none costs no request, and at
+// a server without the section they fail with the reason the harness knows.
+// The stand-in leaves the section out, so the answers here are canned; case
+// C-58 runs against the server itself.
+func TestThePeopleOfABoard(t *testing.T) {
+	t.Parallel()
+	b := newBackend(t)
+	p := newPair(t, b)
+	teamRef := str(t, p.alice.ok("", "session", "list"), "team_ref")
+	const (
+		id   = "0123456789abcdef"
+		list = `"team_ref":"t","move_done":true,"people":[],"waiting":[]`
+	)
+	for _, c := range []struct{ verb, path, input, result, broken string }{
+		{"people", pathBoardPeople, "", `{` + list + `}`, ""},
+		{"confirm", pathBoardConfirm, `{"all":true,"move_done":true}`, `{` + list + `,"confirmed":[]}`, `{}`},
+		{"join", pathBoardJoin, `{"into":"` + id + `","person_id":"fedcba9876543210"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"into":"` + id + `","person_id":"x"}`},
+		{"part", pathBoardPart, `{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, `{}`},
+	} {
+		if c.broken != "" {
+			b.forget()
+			p.alice.fails(protocol.CodeInvalidInput, c.broken, "board", c.verb)
+			if n := len(b.seen("")); n != 0 {
+				t.Errorf("board %s: an input that is refused cost %d requests", c.verb, n)
+			}
+		}
+		// The stand-in, which does not know the path.
+		if got := p.alice.fails(protocol.CodeConfig, c.input, "board", c.verb); details(t, got.stdout)["reason"] != protocol.ReasonServerLacksPeople {
+			t.Errorf("board %s at a server without the people: %s", c.verb, got.stdout)
+		}
+		b.answerWith(func(r *seenRequest) *canned {
+			if r.Path != c.path {
+				return nil
+			}
+			return &canned{status: http.StatusOK, body: `{"ok":true,"protocol_version":"` + protocol.ProtocolVersion + `","result":` + c.result + `}`}
+		})
+		b.forget()
+		got := p.alice.ok(c.input, "board", c.verb)
+		var result, body map[string]any
+		if err := json.Unmarshal([]byte(c.result), &result); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, result) {
+			t.Errorf("board %s printed %v, want %v", c.verb, got, result)
+		}
+		if c.input != "" {
+			if err := json.Unmarshal([]byte(c.input), &body); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			body = map[string]any{}
+		}
+		body["team_ref"] = teamRef
+		if seen := b.seen(""); len(seen) != 1 || seen[0].Path != c.path || !reflect.DeepEqual(seen[0].Body, body) {
+			t.Errorf("board %s made %d requests: %+v, want one with %v", c.verb, len(seen), seen, body)
+		}
+		b.answerWith(nil)
 	}
 }
 

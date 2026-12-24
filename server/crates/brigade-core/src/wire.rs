@@ -7,6 +7,7 @@ use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
 use crate::limits;
+use crate::people::Confirmation;
 
 /// The fixed, case-sensitive prefix of a join secret (BAP/1 4.4.10).
 pub const JOIN_SECRET_PREFIX: &str = "brg1.";
@@ -468,6 +469,26 @@ pub enum Command {
     TeamMove(TeamMove),
     /// `/v1/team/moved`.
     TeamMoved(TeamMoved),
+    /// `/v1/board/people`, with the team.
+    BoardPeople(String),
+    /// `/v1/board/confirm`, with the team.
+    BoardConfirm(String, Confirmation),
+    /// `/v1/board/join`.
+    BoardJoin {
+        /// The team.
+        team_ref: String,
+        /// The person that stays.
+        into: String,
+        /// The person that turns out to be that one.
+        person_id: String,
+    },
+    /// `/v1/board/part`.
+    BoardPart {
+        /// The team.
+        team_ref: String,
+        /// The installation.
+        principal_ref: String,
+    },
     /// `/v1/session/register`.
     SessionRegister(Registration),
     /// `/v1/session/heartbeat`.
@@ -526,6 +547,28 @@ impl Command {
                 team_ref: document.named_required_text("team_ref")?,
                 with_ticket: document.named_boolean("with_ticket")?.unwrap_or(false),
             })),
+            "/v1/board/people" => Ok(Self::BoardPeople(document.named_required_text("team_ref")?)),
+            "/v1/board/confirm" => Ok(Self::BoardConfirm(
+                document.named_required_text("team_ref")?,
+                Confirmation {
+                    lines: if document.has_value("lines") {
+                        document.required_ids("lines")?
+                    } else {
+                        Vec::new()
+                    },
+                    all: document.named_boolean("all")?.unwrap_or(false),
+                    move_done: document.named_boolean("move_done")?.unwrap_or(false),
+                },
+            )),
+            "/v1/board/join" => Ok(Self::BoardJoin {
+                team_ref: document.named_required_text("team_ref")?,
+                into: document.named_required_text("into")?,
+                person_id: document.named_required_text("person_id")?,
+            }),
+            "/v1/board/part" => Ok(Self::BoardPart {
+                team_ref: document.named_required_text("team_ref")?,
+                principal_ref: document.named_required_text("principal_ref")?,
+            }),
             "/v1/session/register" => session_register(document),
             "/v1/session/heartbeat" => session_heartbeat(document),
             "/v1/session/list" => session_list(document),
@@ -555,6 +598,10 @@ impl Command {
                 | "/v1/team/close-move"
                 | "/v1/team/move"
                 | "/v1/team/moved"
+                | "/v1/board/people"
+                | "/v1/board/confirm"
+                | "/v1/board/join"
+                | "/v1/board/part"
                 | "/v1/session/register"
                 | "/v1/session/heartbeat"
                 | "/v1/session/list"
@@ -594,7 +641,8 @@ impl Command {
 
     /// Whether the request at `path` is one of those that only a team's owner is answered: the three of
     /// the contract's section 3a, the two that open and close a team's move (section 3b), and the one
-    /// that records where a team went or clears that record (section 3c). It names its
+    /// that records where a team went or clears that record (section 3c), and the four that say who is who on
+    /// the team's board (section 3e). It names its
     /// team in a `team_ref`, and that the caller owns the team is checked before the rest of the request is
     /// read: a caller that is not the owner learns nothing from what else the request held.
     #[must_use]
@@ -607,6 +655,10 @@ impl Command {
                 | "/v1/team/open-move"
                 | "/v1/team/close-move"
                 | "/v1/team/move"
+                | "/v1/board/people"
+                | "/v1/board/confirm"
+                | "/v1/board/join"
+                | "/v1/board/part"
         )
     }
 }

@@ -28,6 +28,7 @@ pub mod execute;
 pub mod hash;
 pub mod json;
 pub mod limits;
+pub mod people;
 pub mod record;
 pub mod state;
 pub mod time;

@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::board::Change;
+use crate::people::{Person, Tie};
 use crate::time::Timestamp;
 
 /// The version of the record format. A reader refuses a record of a version it does not know.
@@ -285,6 +286,11 @@ pub enum Event {
         /// is what lets the server say how a team came to be here.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         taken_in: bool,
+        /// Whether the team began here, on a server that knows people: a label then ties an installation to its
+        /// person ([`crate::people`]). It is written only when it did. Any other team is one that moves in until
+        /// its owner says that everyone has.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        began_here: bool,
     },
     /// A team was given a new join secret. The secret before it no longer joins, and every member is as it
     /// was.
@@ -391,12 +397,60 @@ pub enum Event {
         /// The name of the server's file that holds the changes.
         file: String,
     },
+    /// A person of a team is this from now on, all of it.
+    #[serde(rename = "person.written")]
+    PersonWritten {
+        /// The team.
+        team_ref: String,
+        /// The person's id.
+        person_id: String,
+        /// The person.
+        person: Person,
+    },
+    /// An installation is a person from now on, whoever it was before.
+    #[serde(rename = "person.tied")]
+    PersonTied {
+        /// The team.
+        team_ref: String,
+        /// The installation.
+        principal_ref: String,
+        /// Whom it is.
+        tie: Tie,
+    },
+    /// The board has a file under a person's id that is nobody's yet.
+    #[serde(rename = "person.numbered")]
+    PersonNumbered {
+        /// The team.
+        team_ref: String,
+        /// The id.
+        person_id: String,
+        /// The file's number.
+        sequence: i64,
+    },
+    /// Every person that the team's board and its members gave at the first push is made.
+    #[serde(rename = "people.made")]
+    PeopleMade {
+        /// The team.
+        team_ref: String,
+    },
+    /// The team's owner said who is who. What is another by it is in the records after this one.
+    #[serde(rename = "people.settled")]
+    PeopleSettled {
+        /// The team.
+        team_ref: String,
+        /// The owner.
+        principal_ref: String,
+        /// Whether the owner said that everyone has moved in.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        move_done: bool,
+    },
     /// Changes of a team's board, each whole. Their positions follow the last one's, in this order.
     #[serde(rename = "board.changed")]
     BoardChanged {
         /// The team.
         team_ref: String,
-        /// The principal that pushed them, which need not be who a change says made it.
+        /// The principal that pushed them, which need not be who a change says made it. For the file of a person,
+        /// which the server writes, the owner whose word it is, or nobody.
         principal_ref: String,
         /// The changes.
         changes: Vec<Change>,
@@ -601,6 +655,7 @@ mod tests {
                 join_secret_hash: "s".into(),
                 created_by: "p".into(),
                 taken_in: false,
+                began_here: true,
             },
             Event::TeamCreated {
                 team_ref: "t".into(),
@@ -608,6 +663,7 @@ mod tests {
                 join_secret_hash: "s".into(),
                 created_by: "p".into(),
                 taken_in: true,
+                began_here: false,
             },
             Event::MemberJoined {
                 team_ref: "t".into(),
@@ -909,6 +965,7 @@ mod tests {
             join_secret_hash: "s".into(),
             created_by: created_by.into(),
             taken_in,
+            began_here: false,
         };
         let written = |event: Event| String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap();
         // A team that was created here, and one the operator took in, are the records they have always

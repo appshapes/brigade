@@ -142,6 +142,7 @@ credential was issued by the old backend, and the server has no way to check it.
 | The join secret | kept: the file every member has is still the way in |
 | The team's reference and name | kept, and with the reference everything a member's machine keys by it, the board's folder among them |
 | The Brigade Board | it comes with the members, on a server of 0.11.0 or later: the first session of each gives the server what their machine has. No backend held it before |
+| Who is who on the board | the Team Admin confirms it once the members have come, with `brigade board confirm --move-done` ([Say who is who on the board](../../team-admin/members/people.md)) |
 | Members | not carried: each member is new to the server when they join, and `brigade team members` starts empty |
 | Who administers the team | not carried: whoever takes the team in by request owns it, on a team you took in the first member to join does, and the operator can name another |
 | Sessions and waiting messages | not carried: a message that was waiting on the old backend stays there |

@@ -14,7 +14,8 @@ import (
 )
 
 // State is a hash of the names the reader takes as changes (isChangeName)
-// in the lists, the roadmap's order and each work item's directory, by
+// in the lists, the roadmap's order, each person's directory and each work
+// item's, by
 // the reader's own walk (readDir; a symlink is followed nowhere, and a
 // directory that is not one holds nothing). It reads directory listings
 // only, never a file. File sync's marker and a file still arriving under
@@ -44,20 +45,25 @@ func State(folder string) (string, error) {
 	if err := add(RoadmapDir); err != nil {
 		return "", err
 	}
-	entries, _, err := readDir(filepath.Join(folder, ItemsDir))
-	if err != nil {
-		return "", err
-	}
-	for i, d := range entries {
-		if i >= 2*MaxItems {
-			break
-		}
-		// A symlink is not a directory to DirEntry, so none is followed.
-		if !d.IsDir() || !ValidID(d.Name()) {
-			continue
-		}
-		if err := add(ItemsDir + "/" + d.Name()); err != nil {
+	for _, below := range []struct {
+		dir string
+		cap int
+	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}} {
+		entries, _, err := readDir(filepath.Join(folder, below.dir))
+		if err != nil {
 			return "", err
+		}
+		for i, d := range entries {
+			if i >= 2*below.cap {
+				break
+			}
+			// A symlink is not a directory to DirEntry, so none is followed.
+			if !d.IsDir() || !ValidID(d.Name()) {
+				continue
+			}
+			if err := add(below.dir + "/" + d.Name()); err != nil {
+				return "", err
+			}
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

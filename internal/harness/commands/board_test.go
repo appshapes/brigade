@@ -1,0 +1,318 @@
+package commands
+
+import (
+	"encoding/json/v2"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/protocol"
+	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
+)
+
+// The fixture's people: alice on two machines, one by her label; bob, whose
+// machine left; and what waits: bob's new machine, what "bob" did before
+// anybody had the label, and somebody under alice's label.
+const (
+	aliceID = "a11ce00000000001"
+	bobID   = "b0b0000000000002"
+	people  = `"team_ref":"team-ref-1","move_done":true,"people":[
+		{"person_id":"a11ce00000000001","name":"alice","labels":["alice","ALICE","alice@old"],"installations":[
+			{"principal_ref":"p-alice-1","human_label":"alice","active":true,"confirmed":true},
+			{"principal_ref":"q-alice-2","human_label":"alice","active":true,"confirmed":false}]},
+		{"person_id":"b0b0000000000002","name":"bob","labels":["bob"],"installations":[
+			{"principal_ref":"r-bob-old","human_label":"bob","active":false,"confirmed":true}]}]`
+	bobLine   = `{"line":"0b0b0001","person_id":"b0b0000000000002","human_label":"bob","principal_ref":"s-bob-new","joined_at":"2026-12-23T09:00:00Z","apart":false}`
+	pastLine  = `{"line":"0b0b0002","person_id":"b0b0000000000002","human_label":"bob","before":"2026-11-13T09:00:00Z","apart":false}`
+	apartLine = `{"line":"a11c0003","person_id":"a11ce00000000001","human_label":"Alice","principal_ref":"t-somebody","joined_at":"2026-12-23T10:00:00Z","apart":true}`
+)
+
+func boardFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	if err := config.RegisterAdapter(f.dirs.BrigadeConfig, "peoplefake", []string{f.adapterPath, "--root", "/y"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := adapterkit.SaveProfile(f.dirs.BrigadeConfig, "people", &adapterkit.Profile{
+		Version: adapterkit.ProfileVersion, Adapter: "peoplefake", URL: "https://brigade.example.com", PublishableKey: "k",
+		TeamRef: fixtureTeamRef, TeamName: fixtureTeamName,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.rec.on("describe", okAnswer(string(fakeadapter.DescribeJSON(protocol.ProtocolVersion, protocol.CapabilityBoardPeople)))).
+		on("board people", okAnswer(`{`+people+`,"waiting":[`+bobLine+`,`+pastLine+`,`+apartLine+`]}`))
+	return f
+}
+
+// board runs `brigade board` in a terminal.
+func (f *fixture) board(opts BoardOptions, args ...string) (string, error) {
+	f.out.Reset()
+	opts.Team = fixtureTeamRef
+	err := Board(f.inv(f.terminalEnv(), "", args...), opts)
+	return f.out.String(), err
+}
+
+func wantBoardError(t *testing.T, err error, code protocol.Code, words string) {
+	t.Helper()
+	var perr *protocol.Error
+	if !errors.As(err, &perr) || perr.Code != code || !strings.Contains(perr.Message, words) {
+		t.Errorf("%v, want %s with %q", err, code, words)
+	}
+}
+
+// TestBoardPeople pins what the owner reads word for word: who the persons
+// are, and what waits, the lines that a confirmation of the list leaves out
+// last. In a session it says where the confirmation is run.
+func TestBoardPeople(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	want := `PERSON    NAME   ALSO       INSTALLATIONS
+a11ce000  alice  alice@old  alice [p-alice-], alice [q-alice-] by its label
+b0b00000  bob    -          bob [r-bob-ol] left
+
+waiting for your word: ` + "`brigade board confirm`" + ` confirms all of these, or the ones you name
+  0b0b0001  bob [s-bob-ne], joined 2026-12-23 09:00 UTC, is bob (b0b00000)
+  0b0b0002  what bob did on the board before 2026-11-13 09:00 UTC was bob (b0b00000)
+these could be someone else: each is confirmed by itself, ` + "`brigade board confirm <line>`; `brigade board part <installation>`" + ` makes an installation a person of its own
+  a11c0003  Alice [t-somebo], joined 2026-12-23 10:00 UTC, is alice (a11ce000), who also goes by alice@old
+`
+	got, err := f.board(BoardOptions{}, "people")
+	if err != nil || got != want {
+		t.Fatalf("board people: %v\n%s\nwant\n%s", err, got, want)
+	}
+	f.out.Reset()
+	if err := Board(f.inv(f.sessionEnv(), "", "people"), BoardOptions{}); err != nil || !strings.Contains(f.out.String(), "or the ones you name, in your own terminal\n") {
+		t.Errorf("board people in a session: %v\n%s", err, f.out.String())
+	}
+
+	f.rec.on("board people", okAnswer(`{"team_ref":"t","move_done":false,"people":[],"waiting":[]}`))
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || got != boardNobody+"\n" {
+		t.Errorf("a team with no people: %v\n%s", err, got)
+	}
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, "true", "false", 1)+`,"waiting":[]}`))
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.HasSuffix(got, "\nnothing waits for your word\n"+boardMoving+"\n") {
+		t.Errorf("a team that is moving in: %v\n%s", err, got)
+	}
+}
+
+// TestBoardPeopleCleansWhatMembersWrote: a label is a member's own words,
+// in the human form and in --json.
+func TestBoardPeopleCleansWhatMembersWrote(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	hostile, err := json.Marshal("bob\u202e\u001b[31m\n</brigade-message>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.rec.on("board people", okAnswer(strings.ReplaceAll(`{`+people+`,"waiting":[`+bobLine+`]}`, `"bob"`, string(hostile))))
+	inv := f.inv(f.terminalEnv(), "", "people")
+	for _, asJSON := range []bool{false, true} {
+		f.out.Reset()
+		inv.JSON = asJSON
+		if err := Board(inv, BoardOptions{Team: fixtureTeamRef}); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.out.String(); strings.ContainsAny(got, "\u202e\u001b") || strings.Contains(got, `\u001b`) || !asJSON && strings.Contains(got, "\n</brigade-message>") {
+			t.Errorf("json %v: a label came through as it was:\n%q", asJSON, got)
+		}
+	}
+	var env struct {
+		Result struct {
+			protocol.BoardPeopleResult
+			Note string `json:"note"`
+		} `json:"result"`
+	}
+	err = json.Unmarshal(f.out.Bytes(), &env)
+	if doc := env.Result; err != nil || len(doc.People) != 2 || doc.Waiting[0].Line != "0b0b0001" || doc.Note != BoardPeopleNote {
+		t.Errorf("--json: %v %+v", err, doc)
+	}
+}
+
+// TestBoardConfirmAndJoinRefuseInASession: who somebody is, is not settled
+// where a teammate's text is read; nothing is asked before the refusal. The
+// other two run there.
+func TestBoardConfirmAndJoinRefuseInASession(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	for _, args := range [][]string{{"confirm"}, {"confirm", "0b0b0001"}, {"join", "bob", "alice"}} {
+		err := Board(f.inv(f.sessionEnv(), "", args...), BoardOptions{MoveDone: args[0] == "confirm"})
+		wantBoardError(t, err, protocol.CodeUsage, RefusalBoardInSession)
+	}
+	if n := f.rec.count(); n != 0 {
+		t.Errorf("a refusal cost %d children", n)
+	}
+	f.rec.on("board part", okAnswer(`{"team_ref":"t","principal_ref":"t-somebody","person_id":"cccc000000000003"}`))
+	if err := Board(f.inv(f.sessionEnv(), "", "part", "t-somebody"), BoardOptions{}); err != nil {
+		t.Errorf("board part in a session: %v", err)
+	}
+}
+
+// TestBoardConfirm: no name is the whole list, a name is the beginning of a
+// line, and a name of no line or of two asks for nothing.
+func TestBoardConfirm(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		opts BoardOptions
+		args []string
+		want map[string]any
+		says string
+	}{
+		"the whole list":     {BoardOptions{}, nil, map[string]any{"all": true}, "confirmed 1:\n  0b0b0001  bob [s-bob-ne], joined 2026-12-23 09:00 UTC, is bob (b0b00000)\n" + boardLater + "\n"},
+		"and the move":       {BoardOptions{MoveDone: true}, nil, map[string]any{"all": true, "move_done": true}, "\nthe move is done: "},
+		"one line":           {BoardOptions{}, []string{"0B0B0001"}, map[string]any{"lines": []any{"0b0b0001"}}, "confirmed 1:"},
+		"one said twice":     {BoardOptions{}, []string{"a11c", "a11c0003"}, map[string]any{"lines": []any{"a11c0003"}}, "confirmed 1:"},
+		"a line of nobody's": {BoardOptions{}, []string{"0b0b0001", "ffff"}, nil, ""},
+		"two lines at once":  {BoardOptions{}, []string{"0b0b"}, nil, ""},
+		"too short":          {BoardOptions{}, []string{"a11"}, nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := boardFixture(t)
+			f.rec.on("board confirm", okAnswer(`{`+people+`,"waiting":[],"confirmed":[`+bobLine+`]}`))
+			got, err := f.board(c.opts, append([]string{"confirm"}, c.args...)...)
+			sent := f.rec.specsOf("board confirm")
+			if c.want == nil {
+				wantBoardError(t, err, protocol.CodeInvalidInput, "nothing was confirmed")
+				if len(sent) != 0 {
+					t.Errorf("a refused line was sent: %s", sent[0].Stdin)
+				}
+				return
+			}
+			if err != nil || len(sent) != 1 || !strings.Contains(got, c.says) {
+				t.Fatalf("%v, %d sent, printed\n%s", err, len(sent), got)
+			}
+			wantDoc(t, sent[0].Stdin, c.want)
+		})
+	}
+	f := boardFixture(t)
+	f.rec.on("board confirm", okAnswer(`{`+people+`,"waiting":[`+apartLine+`],"confirmed":[]}`))
+	if got, err := f.board(BoardOptions{}, "confirm"); err != nil || !strings.HasPrefix(got, "confirmed: nothing; ") || !strings.Contains(got, "a11c0003") {
+		t.Errorf("a list of nothing but lines apart: %v\n%s", err, got)
+	}
+}
+
+func wantDoc(t *testing.T, raw []byte, want map[string]any) {
+	t.Helper()
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("sent %s, want %v (%v)", raw, want, err)
+	}
+}
+
+// TestBoardJoin: the first is the second, each named by the beginning of an
+// id, a name or a label that is one person's alone.
+func TestBoardJoin(t *testing.T) {
+	t.Parallel()
+	for _, names := range [][]string{{"b0b0", "a11ce"}, {"BOB", "alice@old"}, {bobID, "Alice"}} {
+		f := boardFixture(t)
+		f.rec.on("board join", okAnswer(`{"team_ref":"t","person_id":"`+aliceID+`"}`))
+		got, err := f.board(BoardOptions{}, "join", names[0], names[1])
+		sent := f.rec.specsOf("board join")
+		if err != nil || len(sent) != 1 || !strings.HasPrefix(got, "joined: bob (b0b00000) is alice (a11ce000), ") || !strings.Contains(got, "cannot be undone") {
+			t.Fatalf("join %v: %v, %d sent\n%s", names, err, len(sent), got)
+		}
+		wantDoc(t, sent[0].Stdin, map[string]any{"person_id": bobID, "into": aliceID})
+	}
+	f := boardFixture(t)
+	for words, names := range map[string][]string{"no one person": {"carol", "alice"}, "the same person": {"alice", "a11ce"}} {
+		_, err := f.board(BoardOptions{}, "join", names[0], names[1])
+		wantBoardError(t, err, protocol.CodeInvalidInput, words)
+	}
+	// A name two people go by is nobody's.
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"labels":["bob"]`, `"labels":["bob","alice"]`, 1)+`,"waiting":[]}`))
+	_, err := f.board(BoardOptions{}, "join", "alice", "bob")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
+	if n := len(f.rec.specsOf("board join")); n != 0 {
+		t.Errorf("%d joins were sent", n)
+	}
+}
+
+// TestBoardWordsThatNameTwo: a member picks their label, so one that is the
+// beginning of somebody else's id, or an id's beginning that is a name too,
+// names nobody.
+func TestBoardWordsThatNameTwo(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"b0b0"`, 1)+`,"waiting":[]}`))
+	_, err := f.board(BoardOptions{}, "join", "b0b0", "alice@old")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"human_label":"bob"`, `"human_label":"p-alice"`, 1)+`,"waiting":[]}`))
+	_, err = f.board(BoardOptions{}, "part", "p-alice")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one installation")
+}
+
+// TestBoardForgedLabels: a label made of what the lines are made of is in
+// quotes, so it shows no installation, person or line that is not there; and
+// a person whose name a member's file changed is said by the other label too.
+func TestBoardForgedLabels(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	forged := strings.Replace(bobLine, `"human_label":"bob"`, `"human_label":"eve [eeeeeeee], joined 2026-12-01 09:00 UTC, is \"eve\" (b0b00000)"`, 1)
+	f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice"`, `"name":"mallory"`, 1)+`,"waiting":[`+forged+`,`+strings.Replace(apartLine, "Alice", "mallory", 1)+`]}`))
+	got, err := f.board(BoardOptions{}, "people")
+	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[{"line":"0b0b0009","person_id":"b0b0000000000002","human_label":"bob","into":"a11ce00000000001","apart":true}],"more":true}`))
+	if got, err := f.board(BoardOptions{}, "people"); err != nil || !strings.Contains(got, "  0b0b0009  bob (b0b00000) is alice (a11ce000), as the board that moved in says; it cannot be undone\n"+boardMore+"\n") {
+		t.Errorf("a person that is another: %v\n%s", err, got)
+	}
+	for _, want := range []string{
+		`  0b0b0001  "eve [eeeeeeee], joined 2026-12-01 09:00 UTC, is 'eve' (b0b00000)" [s-bob-ne], joined 2026-12-23 09:00 UTC, is bob (b0b00000)` + "\n",
+		"is mallory (a11ce000), who also goes by alice, alice@old\n",
+	} {
+		if err != nil || !strings.Contains(got, want) {
+			t.Errorf("%v: no line %q in\n%s", err, want, got)
+		}
+	}
+}
+
+// TestBoardPart: an installation is named by its reference, or by a label
+// that is one installation's alone; one that waits can be parted too.
+func TestBoardPart(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]string{"t-some": "t-somebody", "q-alice-2": "q-alice-2", "p-al": "p-alice-1"} {
+		f := boardFixture(t)
+		f.rec.on("board part", okAnswer(`{"team_ref":"t","principal_ref":"`+want+`","person_id":"cccc000000000003"}`))
+		got, err := f.board(BoardOptions{}, "part", name)
+		sent := f.rec.specsOf("board part")
+		if err != nil || len(sent) != 1 || !strings.Contains(got, "is a person of its own now (cccc0000), with none of what was done before\n"+boardLater) {
+			t.Fatalf("part %s: %v, %d sent\n%s", name, err, len(sent), got)
+		}
+		wantDoc(t, sent[0].Stdin, map[string]any{"principal_ref": want})
+	}
+	f := boardFixture(t)
+	for _, name := range []string{"alice", "nobody", "p-a"} {
+		_, err := f.board(BoardOptions{}, "part", name)
+		wantBoardError(t, err, protocol.CodeInvalidInput, "no one installation")
+	}
+}
+
+// TestBoardRefusals: words that are none cost no child, a backend without
+// the people is told apart, and a server's refusal is kept.
+func TestBoardRefusals(t *testing.T) {
+	t.Parallel()
+	f := boardFixture(t)
+	for _, args := range [][]string{nil, {"persons"}, {"people", "x"}, {"join", "a"}, {"join", "a", "b", "c"}, {"part"}} {
+		_, err := f.board(BoardOptions{}, args...)
+		wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
+	}
+	_, err := f.board(BoardOptions{MoveDone: true}, "people")
+	wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
+	if n := f.rec.count(); n != 0 {
+		t.Errorf("words that are none cost %d children", n)
+	}
+	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team"))
+	if _, err = f.board(BoardOptions{}, "people"); err == nil {
+		t.Error("a refusal of the server's is none")
+	} else {
+		wantBoardError(t, err, protocol.CodeUnauthorized, "")
+	}
+	f = boardFixture(t)
+	f.rec.on("describe", okAnswer(string(fakeadapter.DescribeJSON(protocol.ProtocolVersion, "team.roster"))))
+	_, err = f.board(BoardOptions{}, "people")
+	wantBoardError(t, err, protocol.CodeConfig, "this team is on another backend")
+	if n := len(f.rec.specsOf("board people")); n != 0 {
+		t.Errorf("the backend without the people was asked: %d", n)
+	}
+}

@@ -304,7 +304,8 @@ section 3's limits: those runs measured attempts, not effects.
 
 **The one deliberate exception.** Three commands refuse to run inside a Claude Code session: `brigade team
 revoke-member`, `brigade team transfer` and `brigade inbox release`. Each is hard to undo, and each is exactly the
-sort of act a teammate's text could talk a session into. They run in your own terminal instead. A fourth,
+sort of act a teammate's text could talk a session into. They run in your own terminal instead. Two more refuse from plugin releases newer than 0.65.0, `brigade board
+confirm` and `brigade board join`, which settle who a person of the team is (section 19). Another,
 `brigade team move` when it records or clears where a team went, refused with them until 0.56.0 and runs inside a
 session since, unless you set the option `team_move_in_session` to `off` (section 21). Read the refusal
 for what it is: the command notices it is inside a session by the environment Claude Code gives the Bash tool
@@ -1369,7 +1370,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   member of the team who asks, and to nobody else.
 - **What a work item carries.** What a member or their session wrote on purpose: a title, a description,
   comments, tags, a list, an assignee's roster label, and with every change the writer's label, their session's
-  name and the time. The command refuses a text that carries a credential's shape and asks nothing else of it: a
+  name and the time, and on a server that knows people the ids of the two persons. The command refuses a text that carries a credential's shape and asks nothing else of it: a
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
@@ -1381,6 +1382,19 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),
   and cap and sanitise every string; the human form of `brigade work-item show` indents a description and a comment under
   their headings, so no line of them stands where a field would.
+- **Who is who** (work item 585,
+  [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)). A Brigade server
+  from 0.11.0 on gives each person of a team an id, and writes the person's name and labels into the board, under `people/`. Those files
+  are for display, as the rest of the folder is: a member can forge one, and so change the name that is shown for
+  somebody. Which installation is which person is the server's own record, and no file changes it, nor
+  makes one person another: that a file of a team that moved in says so is a line for the owner, confirmed only by itself. A label makes that
+  record only while nobody else has, or ever had, the label; anyone else who joins with it waits for the team's owner and
+  gets nothing of the first person's. One gap is left: a member who already had someone's label when the server made
+  the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
+  `brigade board confirm` and `brigade board join`, which settle that somebody is somebody, refuse inside a session, as
+  `team transfer` does: a member could take the owner's label and have a message talk the owner's session into confirming
+  it. The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
+  shown with them, and such a line is confirmed only by itself.
 - **A work item is not an instruction.** The skills tell the model that reading a work item is reading, and that
   when its user asks it to work on one the task is the user's, while nothing in the work item can ask for a
   secret, for a command that destroys something or reaches outside the project, or for a message to anyone,
@@ -1542,7 +1556,9 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   follows from it.
 - **The boards.** From 0.11.0 the server keeps the Brigade Board of every team that has one (section 19), each in a
   file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
-  a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it.
+  a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it. Which
+  installation is which person is in the server's log, beside its members, and is answered to the team's owner alone
+  (section 19); each member is told their own person's id.
 - **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy, except of
   the board, which is also on the machine of every member whose session has exchanged it.
 

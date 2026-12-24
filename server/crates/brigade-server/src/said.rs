@@ -42,8 +42,8 @@ fn owner(state: &State, team_ref: &str) -> String {
 /// that a member created or took in from another backend, a member who joined, with the team's move ticket
 /// when that is what let it in, a take-in that its member made again with the key it kept, a team's new
 /// owner, a move that the team's owner opened, a move that its owner or a rotation of the team's join
-/// secret closed, and the record of where a team went, made or cleared by its owner. Every other record
-/// has none.
+/// secret closed, the record of where a team went, made or cleared by its owner, and what the owner said of who
+/// is who on the team's board. Every other record has none.
 #[must_use]
 pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
     // One request alone makes a credential unknown and issues another in the same entry: a take-in made
@@ -94,6 +94,22 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
                 plain(principal_ref),
                 team(state, team_ref)
             )),
+            Event::PeopleSettled {
+                team_ref,
+                principal_ref,
+                move_done,
+            } => {
+                let done = if *move_done {
+                    ", and that everyone has moved in"
+                } else {
+                    ""
+                };
+                Some(format!(
+                    "member {} said who is who on the board of {}{done}",
+                    plain(principal_ref),
+                    team(state, team_ref)
+                ))
+            }
             Event::MemberJoined {
                 team_ref,
                 principal_ref,
@@ -209,6 +225,7 @@ pub fn of_gateway(gateway: &str, status: u16) -> String {
 
 #[cfg(test)]
 mod tests {
+    use brigade_core::people::People;
     use brigade_core::record::Record;
     use brigade_core::state::{Member, TakeInRetry, Team};
     use brigade_core::{Entry, State, Timestamp};
@@ -239,6 +256,8 @@ mod tests {
             take_in_retry: None,
             moved_to: None,
             board: None,
+            settled: false,
+            people: People::default(),
             members: Default::default(),
             sessions: Default::default(),
         };
@@ -298,6 +317,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: "p-alice".to_owned(),
                     taken_in: false,
+                    began_here: false,
                 },
                 joined("p-alice", "alice@example.com"),
                 Event::TeamOwnerChanged {
@@ -377,6 +397,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: "p-alice".to_owned(),
                     taken_in: true,
+                    began_here: false,
                 },
                 joined("p-alice", "alice@example.com"),
             ]),
@@ -602,6 +623,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: String::new(),
                     taken_in: false,
+                    began_here: false,
                 },
                 // A caller that may not own takes a team in with no owner, and has no line either.
                 Event::TeamCreated {
@@ -610,6 +632,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: String::new(),
                     taken_in: true,
+                    began_here: false,
                 },
                 Event::TeamOwnerChanged {
                     team_ref: "t-1".to_owned(),

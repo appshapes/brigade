@@ -13,6 +13,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   members whose plugin is newer than 0.65.0 keep the whole board on it, and whoever runs the server can read it. A team
   that does not want that sets `sync.board` to `false`, in every repository, before the server is updated
   ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
+  For a team that keeps its board on the server: once its members' sessions have started again, say once who is who, with
+  `brigade board people` and `brigade board confirm --move-done`; until then the board shows the labels, as before
+  ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
 - **Project Owner:** as the server's operator, copy the data directory before the first start of this release: once a
   member has pushed a change of a board, an earlier server does not start on the directory, and the copy is the way back
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
@@ -28,6 +31,13 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   `boards/` in the data directory, so the nightly copy holds it. A change may be 1 MiB, its request 8 MiB, and one
   member's installation may push 64 MiB of new changes in an hour. `/v1/info` and the answer to a registration name it:
   `board.exchange`.
+- **The server knows the people of a team's board** (work item 585, ADR 0059). It gives each person an id that never
+  changes, and writes their name and labels into the board as files under `people/`. Which installation is which person is
+  its own record, which no file of the board changes: a label makes it only while nobody else has or had that label, and
+  the team's owner says the rest, through four requests that nobody else is answered (section 3e of
+  [the contract](../docs/backend-rest-v1.md)). For a team that moved in, and for one that was on the server before this
+  release, a label ties nobody until its owner has confirmed the list. A team whose board is not on the server has none
+  of this. `/v1/info` and the answer to a registration name it: `board.people`.
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

@@ -117,7 +117,8 @@ what to do with it. Never guess a number.
 - **Text travels on stdin**, in a quoted heredoc (`<<'EOF'`) whose delimiter is absent from the text, never on
   the command line. The first line of an `add` or an `edit` is the title; the description follows a blank line.
   An `edit` whose stdin is a title alone keeps the description the work item has.
-- **A member is named by their label** as the roster's `MEMBER` column shows it, in single quotes.
+- **A member is named by their label** as the roster's `MEMBER` column shows it, in single quotes. A `note:` line after the
+  result says that several people go by that label: tell your user, because each of them finds the work item as theirs.
 - **A list is a state with a key and a name.** The key (`doing`) is set when the list is made and never changes;
   the name (`In progress`) is what the team calls it, and `rename-list` changes it without moving a work item.
   A command takes either. A move to a list the board does not have is refused with the lists there are; ask

@@ -248,7 +248,7 @@ func TestEveryDescriptionAWorkItemHadIsReadBack(t *testing.T) {
 	c := newClock()
 	s := Store{Folder: t.TempDir(), Now: c.now}
 	id := add(t, s, "Fix the login redirect", alice)
-	if revs, err := ReadDescriptions(s.Folder, id); err != nil || len(revs) != 0 {
+	if revs, err := new(Board).ReadDescriptions(s.Folder, id); err != nil || len(revs) != 0 {
 		t.Fatalf("a work item that never had a description: %+v, %v", revs, err)
 	}
 	change(t, s, id, &Fields{Description: ptr("Steps:\n1. Sign out")}, "", alice)
@@ -258,7 +258,7 @@ func TestEveryDescriptionAWorkItemHadIsReadBack(t *testing.T) {
 	change(t, s, id, &Fields{Description: ptr("")}, "", bob)
 	change(t, s, id, &Fields{Description: ptr("Steps:\n1. Sign out\n2. Sign in")}, "", alice)
 
-	revs, err := ReadDescriptions(s.Folder, id)
+	revs, err := new(Board).ReadDescriptions(s.Folder, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestEveryDescriptionAWorkItemHadIsReadBack(t *testing.T) {
 	if changed != len(revs) {
 		t.Errorf("the history says the description changed %d times, and %d were read back", changed, len(revs))
 	}
-	if revs, err := ReadDescriptions(s.Folder, "not-an-id"); err != nil || revs != nil {
+	if revs, err := new(Board).ReadDescriptions(s.Folder, "not-an-id"); err != nil || revs != nil {
 		t.Errorf("an id that is no work item's: %+v, %v", revs, err)
 	}
 }
@@ -931,11 +931,11 @@ func TestReadStopsAtTheCap(t *testing.T) {
 	if err := s.Change(it, nil, "one more", alice); err != ErrFull { //nolint:errorlint // the sentinel itself
 		t.Errorf("a change of a full work item = %v, want ErrFull", err)
 	}
-	one, err := ReadItem(s.Folder, id, b.Lists)
+	one, err := b.ReadItem(s.Folder, id)
 	if err != nil || one == nil || len(one.Comments) != MaxChanges-1 {
 		t.Errorf("ReadItem = %v, %v", one, err)
 	}
-	if none, err := ReadItem(s.Folder, "ffffffffffffffff", nil); none != nil || err != nil {
+	if none, err := b.ReadItem(s.Folder, "ffffffffffffffff"); none != nil || err != nil {
 		t.Errorf("ReadItem of no such work item = %v, %v", none, err)
 	}
 }

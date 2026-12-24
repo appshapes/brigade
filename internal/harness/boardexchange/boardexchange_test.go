@@ -817,3 +817,18 @@ func TestTheNextHolderKeepsTheWait(t *testing.T) {
 		f.holds(3)
 	}
 }
+
+// The people of a board go to the server before the rest of it.
+func TestThePeopleArePushedFirst(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, 0)
+	person := "people/00000000000000bb/000000001-1767225600000-00000001.json"
+	list := "lists/000000001-1767225600000-00000001.json"
+	for _, rel := range []string{rel(1), list, person} {
+		f.write(rel, "{}")
+	}
+	f.check(f.take(), true)
+	if len(f.server.files) != 3 || f.server.files[0].Path != person || f.server.files[1].Path != rel(1) {
+		t.Fatalf("pushed %v", f.server.pushes)
+	}
+}

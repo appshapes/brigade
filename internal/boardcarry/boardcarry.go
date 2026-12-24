@@ -141,8 +141,9 @@ func folded(b *workitem.Board) []byte {
 }
 
 // changes is every change of the board in folder, by its path under the
-// folder: what a reader of the board takes (workitem.Read), in `lists`,
-// in `roadmap` and in each work item's directory under `items`. Whatever else is
+// folder: what a reader of the board takes (workitem.Read), in `lists`, in
+// `roadmap`, in each person's directory under `people` and in each work
+// item's under `items`. Whatever else is
 // there — a sync engine's marker, a conflict copy, a file with a change's
 // name that is none — is not read. A directory of the board that is
 // something else, a link above all, is an error: nothing is read through
@@ -186,17 +187,19 @@ func changes(folder string) (map[string][]byte, error) {
 	if err := take("", workitem.RoadmapDir); err != nil {
 		return nil, err
 	}
-	items, err := list(filepath.Join(folder, workitem.ItemsDir))
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range items {
-		// A symlink is not a directory to DirEntry, so none is followed.
-		if !d.IsDir() || !workitem.ValidID(d.Name()) {
-			continue
-		}
-		if err := take(d.Name(), workitem.ItemsDir, d.Name()); err != nil {
+	for _, below := range []string{workitem.PeopleDir, workitem.ItemsDir} {
+		entries, err := list(filepath.Join(folder, below))
+		if err != nil {
 			return nil, err
+		}
+		for _, d := range entries {
+			// A symlink is not a directory to DirEntry, so none is followed.
+			if !d.IsDir() || !workitem.ValidID(d.Name()) {
+				continue
+			}
+			if err := take(d.Name(), below, d.Name()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
@@ -400,7 +403,7 @@ func Add(folder string, cards []Card, origin string, who workitem.Author) ([]Car
 			}
 		}
 		for _, comment := range p.comments {
-			it, err := workitem.ReadItem(folder, id, b.Lists)
+			it, err := b.ReadItem(folder, id)
 			if err != nil {
 				return out, fmt.Errorf("card %d: work item %d as written: %w", p.carried.From, p.carried.Number, err)
 			}

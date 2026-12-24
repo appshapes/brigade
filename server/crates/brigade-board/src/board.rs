@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::change::{Change, MAX_CHANGES, MAX_ITEMS, change_name, valid_id};
 use crate::item::Item;
 use crate::lists::{List, Lists};
+use crate::people::{MAX_PEOPLE, People};
 
 /// The entries of one directory by name: `None` for one that a reader does not take.
 ///
@@ -85,6 +86,20 @@ impl Directory {
     }
 }
 
+/// Keeps an entry of a place that has a directory for each id: with a name and the content below it, or alone.
+fn put_below(files: &mut BTreeMap<String, Directory>, id: &str, below: Option<(&str, Option<&[u8]>)>) -> Put {
+    if let Some((name, content)) = below.filter(|_| valid_id(id)) {
+        return files.entry(id.to_owned()).or_default().put(id, name, content);
+    }
+    match files.entry(id.to_owned()) {
+        Entry::Occupied(_) => Put::Known,
+        Entry::Vacant(entry) => {
+            entry.insert(Directory::default());
+            Put::Beside
+        }
+    }
+}
+
 /// How far the changes of a directory go: the highest sequence, and how many there are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Extent {
@@ -108,12 +123,17 @@ pub struct Board {
     roadmap_files: Directory,
     /// Every entry of `items/`; one that is no work item's directory has no entries of its own.
     item_files: BTreeMap<String, Directory>,
+    /// Every entry of `people/`, as `item_files` has those of `items/`.
+    people_files: BTreeMap<String, Directory>,
+    /// The first entry of `people/` past a reader's cap, when there is one.
+    people_end: Option<String>,
     /// The work items the directories make, past the reader's cap too: [`Board::items`] is within it.
     folded: BTreeMap<String, Item>,
     /// The first entry of `items/` past a reader's cap, when there is one.
     items_end: Option<String>,
 
     pub lists: Lists,
+    pub people: People,
     /// The ids the latest order of the roadmap names.
     pub order: Vec<String>,
     pub(crate) lists_extent: Extent,
@@ -132,11 +152,12 @@ impl Board {
     /// Takes more files, folds what they touch once, and gives back the paths of those that are new: a name the
     /// board has keeps the content it came with first.
     ///
-    /// A path is one below `lists/`, `roadmap/` or `items/`; what lies below an entry of `items/` that is no work
-    /// item's directory is one entry with it. Anything else in the folder is not the board's, as file sync's marker.
+    /// A path is one below `lists/`, `roadmap/`, `people/` or `items/`; what lies below an entry of the last two that
+    /// is no person's and no work item's directory is one entry with it. Anything else in the folder is not the
+    /// board's, as file sync's marker.
     pub fn put<'a>(&mut self, files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<&'a str> {
         let mut new = Vec::new();
-        let (mut lists, mut roadmap, mut items) = (false, false, BTreeSet::new());
+        let (mut lists, mut roadmap, mut people, mut items) = (false, false, false, BTreeSet::new());
         let entries = self.item_files.len();
         for (path, content) in files {
             let mut parts = path.splitn(4, '/');
@@ -156,22 +177,21 @@ impl Board {
                     roadmap |= put == Put::Read;
                     put
                 }
-                (Some("items"), Some(id), Some(name)) if valid_id(id) => {
-                    let content = parts.next().is_none().then_some(content);
-                    let directory = self.item_files.entry(id.to_owned()).or_default();
-                    let put = directory.put(id, name, content);
+                (Some("items"), Some(id), below) => {
+                    let below = below.map(|name| (name, parts.next().is_none().then_some(content)));
+                    let put = put_below(&mut self.item_files, id, below);
                     if put == Put::Read {
                         items.insert(id);
                     }
                     put
                 }
-                (Some("items"), Some(stray), _) => match self.item_files.entry(stray.to_owned()) {
-                    Entry::Occupied(_) => Put::Known,
-                    Entry::Vacant(entry) => {
-                        entry.insert(Directory::default());
-                        Put::Beside
-                    }
-                },
+                (Some("people"), Some(id), below) => {
+                    let below = below.map(|name| (name, parts.next().is_none().then_some(content)));
+                    let put = put_below(&mut self.people_files, id, below);
+                    // An entry that is nobody counts towards the reader's cap.
+                    people |= put == Put::Read || put == Put::Beside;
+                    put
+                }
                 _ => Put::Known,
             };
             if put != Put::Known {
@@ -181,9 +201,13 @@ impl Board {
         if roadmap {
             self.fold_order();
         }
+        let others = people && self.fold_people();
         if lists {
-            // The lists' names are in every item's history, so a change of them folds every item again.
             self.fold_lists();
+        }
+        if lists || others {
+            // The names of the lists and of the people are in every item's history, so a change of them folds every
+            // item again.
             let ids: Vec<String> = self.item_files.keys().cloned().collect();
             ids.iter().for_each(|id| self.fold_item(id));
         } else {
@@ -201,6 +225,32 @@ impl Board {
         self.lists = Lists::fold(&changes);
     }
 
+    /// Folds the people again, and says whether they are others than before.
+    fn fold_people(&mut self) -> bool {
+        let mut held = 0;
+        self.people_end = self
+            .people_files
+            .iter()
+            .enumerate()
+            .find_map(|(index, (id, directory))| {
+                if index >= 2 * MAX_PEOPLE || held >= MAX_PEOPLE {
+                    return Some(id.clone());
+                }
+                let mut changes = directory.entries.values().flatten();
+                held += usize::from(changes.any(|change| change.person.is_some()));
+                None
+            });
+        let end = self.people_end.as_deref();
+        let within = self
+            .people_files
+            .iter()
+            .take_while(|(id, _)| end.is_none_or(|end| id.as_str() < end));
+        let people = People::fold(within.map(|(id, directory)| (id, directory.changes())));
+        let others = people != self.people;
+        self.people = people;
+        others
+    }
+
     fn fold_order(&mut self) {
         let changes = self.roadmap_files.changes();
         self.order_extent = Extent::of(&changes);
@@ -212,7 +262,7 @@ impl Board {
         let Some(directory) = self.item_files.get(id) else {
             return;
         };
-        match Item::fold(id, &directory.changes(), &self.lists.current) {
+        match Item::fold(id, &directory.changes(), &self.lists.current, &self.people) {
             Some(item) => self.folded.insert(id.to_owned(), item),
             None => self.folded.remove(id),
         };
@@ -248,14 +298,22 @@ impl Board {
     /// How many entries a reader leaves out: what is no change and no work item, and what is past a cap.
     #[must_use]
     pub fn skipped(&self) -> usize {
-        let items = self.item_files.iter().map(|(id, directory)| {
-            if directory.entries.is_empty() || !self.within(id) {
-                1
-            } else {
-                directory.skipped()
-            }
-        });
-        self.lists_files.skipped() + self.roadmap_files.skipped() + items.sum::<usize>()
+        let below = |files: &BTreeMap<String, Directory>, end: Option<&str>| {
+            files
+                .iter()
+                .map(|(id, directory)| {
+                    if directory.entries.is_empty() || end.is_some_and(|end| id.as_str() >= end) {
+                        1
+                    } else {
+                        directory.skipped()
+                    }
+                })
+                .sum::<usize>()
+        };
+        self.lists_files.skipped()
+            + self.roadmap_files.skipped()
+            + below(&self.people_files, self.people_end.as_deref())
+            + below(&self.item_files, self.items_end.as_deref())
     }
 
     /// Every item by number, then by creation: the order that decides which of two keeps a number.

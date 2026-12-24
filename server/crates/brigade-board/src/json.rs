@@ -8,6 +8,8 @@ use serde::Deserialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
 use serde_json::value::RawValue;
 
+use crate::time::Instant;
+
 /// The members of one object, each as the text it arrived as; [`Members::parse`] has seen that no name is twice.
 pub struct Members<'a>(BTreeMap<String, &'a RawValue>);
 
@@ -106,6 +108,14 @@ impl<'a> Members<'a> {
     /// A text; empty when it is absent or `null`.
     pub fn text(&self, name: &str) -> Result<String, Malformed> {
         Ok(self.get(name)?.unwrap_or_default())
+    }
+
+    /// A time that may be left out: `None` when it is absent, `null` or Go's "no time".
+    pub fn time(&self, name: &str) -> Result<Option<Instant>, Malformed> {
+        self.get::<String>(name)?
+            .map(|text| Instant::read(&text).ok_or(Malformed))
+            .transpose()
+            .map(|time| time.filter(|time| *time != Instant::NONE))
     }
 
     /// The objects of a list; none when it is absent or `null`. A `null` among them is an empty object.

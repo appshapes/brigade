@@ -50,6 +50,7 @@ struct Fill {
 struct Act {
     r#do: String,
     by: String,
+    by_id: String,
     session: String,
     at: String,
     random: String,
@@ -134,6 +135,7 @@ fn board_of(board: &Board, counts: bool) -> Value {
         "finished_list",
         board.finished_list().map_or("", |list| &list.key).into(),
     );
+    put("people", board.people.everyone().map(|who| json!(who)).collect());
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
         value["finished"] = board.finished(item).into();
@@ -205,6 +207,7 @@ impl Act {
         let mut stream = bytes.iter().cycle();
         let mut who = Author {
             member: &self.by,
+            person: &self.by_id,
             session: &self.session,
             at: Instant::parse(&self.at).expect("a time"),
             random: &mut |out| out.fill_with(|| *stream.next().expect("random bytes")),
@@ -287,7 +290,7 @@ fn differences(text: &str) -> Vec<String> {
         let mut grown = Board::of([]);
         for (path, bytes) in files.iter().rev() {
             let file = (path.as_str(), bytes.as_slice());
-            let ours = ["lists/", "roadmap/", "items/"]
+            let ours = ["lists/", "roadmap/", "people/", "items/"]
                 .iter()
                 .any(|of| path.starts_with(of));
             assert!(

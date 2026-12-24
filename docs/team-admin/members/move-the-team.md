@@ -123,6 +123,12 @@ was already there.
 | the server did not take the team in | It could not be reached, or its answer did not arrive. Run the same command again, on the same machine. |
 | `Run the same command again to finish the move` | It stopped after the server took the team in. Remove the cause and run it again. |
 
+## When everybody has followed
+
+A team with a Brigade Board has one thing left, on a server that knows people. `brigade board people` lists the members
+who have come and the person each one's label names. `brigade board confirm --move-done`, in your own terminal, confirms
+the list and ends the moving in. Until then the board shows the labels ([Say who is who on the board](people.md)).
+
 ## What a member sees, and when they do not follow
 
 ```text

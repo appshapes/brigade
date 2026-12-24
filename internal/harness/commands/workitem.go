@@ -263,7 +263,7 @@ type workItemAsk struct {
 	tags   []string
 	// to is a member's label; mine and nobody the two other ways of
 	// naming an assignee; assignee says one of the three was given.
-	to           string
+	to, toID     string
 	mine, nobody bool
 	assignee     bool
 	// tag is the listing's --tag filter; closed its --closed; all its
@@ -313,7 +313,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		if who.Member == "" {
 			return &protocol.Error{Code: protocol.CodeConfig, Message: WorkItemNoLabel, Details: map[string]string{"reason": ReasonLabelNeeded}}
 		}
-		ask.to = who.Member
+		ask.to, ask.toID = who.Member, who.ID
 	}
 	server, err := inv.boardServerOf(m)
 	if err != nil {
@@ -562,8 +562,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	var (
 		set     *workitem.Fields
 		comment string
-		done    string // the line when something changed
-		same    string // the line when nothing did
+		done    string   // the line when something changed
+		same    string   // the line when nothing did
+		more    []string // the lines after either
 		// shorter is edit's: the lengths of a description it leaves shorter.
 		shorter *workItemShorter
 	)
@@ -571,7 +572,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	case workItemShow:
 		res.Item = it
 		if ask.alone {
-			return inv.showWorkItemDescription(ask, store, it, res)
+			return inv.showWorkItemDescription(ask, store, board, it, res)
 		}
 		if r := board.RoadmapOf(it); r != nil {
 			res.Under = &roadmapRef{ID: r.ID, Number: r.Number, Title: r.Title}
@@ -624,13 +625,18 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		done = "moved: " + name + " to " + workItemText(list.Name)
 		same = "unchanged: " + name + " is already in " + workItemText(list.Name)
 	case workItemAssign:
-		if !workitem.SameMember(ask.to, it.Assignee) && (ask.to != "" || it.Assignee != "") {
-			set = &workitem.Fields{Assignee: &ask.to}
+		to := workItemMember(ask, board)
+		if inv.assigns(it, to, ask, board) {
+			set = &workitem.Fields{Assignee: &to.Label}
+			if to.ID != "" {
+				set.AssigneeID = &to.ID
+			}
 		}
+		more = workItemSharedLines(ask, board)
 		if ask.to == "" {
 			done, same = "unassigned: "+name, "unchanged: "+name+" is assigned to nobody"
 		} else {
-			done, same = "assigned: "+name+" to "+labelLine(ask.to), "unchanged: "+name+" is already assigned to "+labelLine(ask.to)
+			done, same = "assigned: "+name+" to "+labelLine(to.Label), "unchanged: "+name+" is already assigned to "+labelLine(to.Label)
 		}
 	case workItemTag:
 		if !slices.Equal(ask.tags, it.Tags) {
@@ -657,7 +663,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	}
 	if set == nil && comment == "" {
 		res.Item = it
-		return []string{same}, nil
+		return append([]string{same}, more...), nil
 	}
 	if err := store.Change(it, set, comment, who); err != nil {
 		return nil, workItemWriteError(err)
@@ -665,11 +671,61 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	res.Changed, res.Shorter = true, shorter
 	// The item as the folder holds it now — this change and any that
 	// arrived while the command ran — read alone, not with the board.
-	if after, err := workitem.ReadItem(store.Folder, it.ID, board.Lists); err == nil && after != nil {
+	if after, err := board.ReadItem(store.Folder, it.ID); err == nil && after != nil {
 		it = after
 	}
 	res.Item = it
-	return []string{done}, nil
+	return append([]string{done}, more...), nil
+}
+
+// workItemMember is whom --to or --mine names on the board: the label with
+// the id of the one person who goes by it, or this session's own; the
+// label alone where nobody does or several do.
+func workItemMember(ask *workItemAsk, board *workitem.Board) workitem.Member {
+	to := workitem.Member{ID: ask.toID, Label: ask.to}
+	if ids := board.Called(ask.to); to.ID == "" && !ask.mine && len(ids) == 1 {
+		to.ID = ids[0]
+	}
+	who := board.Person(to.ID)
+	if who == nil {
+		return to
+	}
+	to.ID = who.ID
+	// A label the person went by before is written as the one of now, which
+	// is what an older plugin of theirs looks for.
+	if !ask.mine && slices.ContainsFunc(who.Labels, func(l workitem.PersonLabel) bool { return workitem.SameMember(l.Label, who.Name) }) {
+		to.Label = who.Name
+	}
+	return to
+}
+
+// assigns reports whether assigning the work item to that member changes
+// whose it is.
+func (inv Invocation) assigns(it *workitem.Item, to workitem.Member, ask *workItemAsk, board *workitem.Board) bool {
+	switch {
+	case to.ID != "":
+		// A label alone becomes the person it is given to.
+		return it.AssigneeID != to.ID
+	case to.Label == "":
+		return !it.Unassigned()
+	case !workitem.SameMember(to.Label, it.Assignee):
+		return true
+	case it.AssigneeID == "" || !ask.mine && len(board.Called(to.Label)) == 0:
+		return false
+	default:
+		// It is one person's of that name, and the label alone may not be.
+		return board.Means(to.Label, inv.Deps.now()) != it.AssigneeID
+	}
+}
+
+// workItemSharedLines says that --to names several people, so that the
+// label was written with nobody's id.
+func workItemSharedLines(ask *workItemAsk, board *workitem.Board) []string {
+	n := len(board.Called(ask.to))
+	if ask.mine || n < 2 {
+		return nil
+	}
+	return []string{"note: " + itoa(n) + " people go by " + labelLine(ask.to) + ": the work item carries the name alone, and each of them finds it as theirs"}
 }
 
 // addWorkItem is `add`: a new work item in the list --list names, the
@@ -693,7 +749,11 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 		set.Description = &ask.description
 	}
 	if ask.to != "" {
-		set.Assignee = &ask.to
+		to := workItemMember(ask, board)
+		set.Assignee = &to.Label
+		if to.ID != "" {
+			set.AssigneeID = &to.ID
+		}
 	}
 	if len(ask.tags) > 0 {
 		set.Tags = &ask.tags
@@ -702,7 +762,7 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if err != nil {
 		return nil, workItemWriteError(err)
 	}
-	it, err := workitem.ReadItem(store.Folder, id, board.Lists)
+	it, err := board.ReadItem(store.Folder, id)
 	if err != nil || it == nil {
 		return nil, &protocol.Error{Code: protocol.CodeInternal, Message: "the work item was written and could not be read back"}
 	}
@@ -714,7 +774,7 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if it.Assignee != "" {
 		line += ", assigned to " + labelLine(it.Assignee)
 	}
-	return []string{line}, nil
+	return append([]string{line}, workItemSharedLines(ask, board)...), nil
 }
 
 // listWorkItems is `list`: the open work items — or, with --closed, the
@@ -763,8 +823,8 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		}
 		// passes is whether the listing's own filters take the item.
 		passes := (only == "" || it.List == only) &&
-			(!ask.nobody || it.Assignee == "") &&
-			(ask.to == "" || workitem.SameMember(ask.to, it.Assignee)) &&
+			(!ask.nobody || it.Unassigned()) &&
+			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to})) &&
 			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) }))
 		if it.IsRoadmap() {
 			// A work item of another kind: the roadmap shows it, whatever
@@ -963,8 +1023,8 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 // and its folder keeps every change (work item 390). Nothing else is
 // printed, so no line of the work item's own stands beside a teammate's
 // text for it to imitate.
-func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.Store, it *workitem.Item, res *workItemResult) ([]string, error) {
-	had, err := workitem.ReadDescriptions(store.Folder, it.ID)
+func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.Store, board *workitem.Board, it *workitem.Item, res *workItemResult) ([]string, error) {
+	had, err := board.ReadDescriptions(store.Folder, it.ID)
 	if err != nil {
 		return nil, workItemReadError(inv, err)
 	}
@@ -1157,9 +1217,10 @@ func workItemWordError(field, reason string, limit int) *protocol.Error {
 // as the roster shows it — the label the membership was joined with, the
 // team store's, else what the `label` option resolves to, as the watcher
 // registers it. Either may be empty; a change then says less about its
-// writer.
+// writer. Who the member is, by the id the team's server gave this session,
+// is beside them: two members may have one label.
 func (inv Invocation) workItemAuthor(m *sessionmap.ByPID) workitem.Author {
-	who := workitem.Author{Session: protocol.OneLineName(m.SessionName)}
+	who := workitem.Author{Session: protocol.OneLineName(m.SessionName), ID: m.PersonID}
 	if b, err := teamstore.LoadBinding(m.ConfigDir, m.TeamKey); err == nil {
 		who.Member = labelLine(b.HumanLabel)
 	} else {

@@ -235,7 +235,10 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 - **A list.** One of the board's: the state the work item is in ([The board's lists](#the-boards-lists)). A
   move to a list the board does not have is refused with the lists there are.
 - **An assignee.** A member, by their label as the roster shows it (`brigade sessions`), or nobody. `--mine` is
-  your own label.
+  your own label. On a Brigade server that knows people, a work item is assigned to the person, and shows the name they
+  have now. When two people go by one label, `--mine` is still you alone. `--to` with that label then makes the work item
+  either one's and says so: each of the two finds it as theirs
+  ([Say who is who on the board](../../team-admin/members/people.md)).
 - **Tags.** Up to twelve words of the team's own, made by using them: `bug`, `web`, a customer, a release.
 - **Open or closed.** Closing takes a work item off the lists; nothing deletes one.
 - **A roadmap item, when it is under one** ([Keep a roadmap](#keep-a-roadmap)).

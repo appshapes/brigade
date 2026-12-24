@@ -35,6 +35,12 @@ pub fn same_without_case(a: &str, b: &str) -> bool {
     a.chars().map(fold).eq(b.chars().map(fold))
 }
 
+/// A text that is the same for every text [`same_without_case`] holds equal to it.
+#[must_use]
+pub fn without_case(text: &str) -> String {
+    text.chars().map(fold).collect()
+}
+
 /// A character in lower case, one for one, as Go's `unicode.ToLower` has it.
 ///
 /// Rust's own mapping is the full one, which gives two characters for U+0130; every other character has

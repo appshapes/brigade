@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::lists::{List, by_key};
+use crate::people::{People, Who};
 use crate::time::Instant;
 
 /// One comment.
@@ -13,6 +14,8 @@ pub struct Comment {
     pub at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     pub text: String,
@@ -24,6 +27,8 @@ pub struct Event {
     pub at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     pub what: String,
@@ -44,8 +49,14 @@ pub struct Item {
     pub list: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub list_name: String,
+    /// The name of the person it is assigned to, or the label where that is no one person's.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub assignee: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub assignee_id: String,
+    /// The people a label alone may stand for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assignee_may_be: Vec<String>,
     pub tags: Vec<String>,
     pub closed: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -56,6 +67,8 @@ pub struct Item {
     pub created_at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub created_by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub created_by_id: String,
     pub updated_at: Instant,
     pub comments: Vec<Comment>,
     pub history: Vec<Event>,
@@ -87,29 +100,37 @@ impl Item {
     /// The item its changes make, in the fold's order; `None` while they make none, because the first has
     /// not arrived.
     #[must_use]
-    pub(crate) fn fold(id: &str, changes: &[&Change], lists: &[List]) -> Option<Self> {
+    pub(crate) fn fold(id: &str, changes: &[&Change], lists: &[List], people: &People) -> Option<Self> {
         let first = changes.first()?;
+        let creator = people.who(&first.by, &first.by_id, first.at);
         let mut item = Self {
             id: id.to_owned(),
             created_at: first.at,
-            created_by: first.by.clone(),
+            created_by: creator.name,
+            created_by_id: creator.id,
             updated_at: Instant::NONE,
             extent: Extent::of(changes),
             ..Self::default()
         };
         for (index, change) in changes.iter().enumerate() {
             item.updated_at = item.updated_at.max(change.at);
-            let mut what = change
-                .set
-                .as_ref()
-                .map_or_else(Vec::new, |set| item.apply(set, lists));
+            let by = people.who(&change.by, &change.by_id, change.at);
+            let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
+                let id = set.assignee_id.as_deref().unwrap_or_default();
+                let to = set
+                    .assignee
+                    .as_ref()
+                    .map(|label| people.who(label, id, change.at));
+                item.apply(set, lists, to)
+            });
             if index == 0 {
                 what = item.creation(lists);
             }
             if !change.comment.is_empty() {
                 item.comments.push(Comment {
                     at: change.at,
-                    by: change.by.clone(),
+                    by: by.name.clone(),
+                    by_id: by.id.clone(),
                     session: change.session.clone(),
                     text: change.comment.clone(),
                 });
@@ -118,7 +139,8 @@ impl Item {
             if !what.is_empty() {
                 item.history.push(Event {
                     at: change.at,
-                    by: change.by.clone(),
+                    by: by.name,
+                    by_id: by.id,
                     session: change.session.clone(),
                     what: what.join("; "),
                 });
@@ -149,14 +171,20 @@ impl Item {
             created.push_str(" as a roadmap item");
         }
         let mut what = vec![created];
-        if !self.assignee.is_empty() {
+        if !self.unassigned() {
             what.push(format!("assigned to {}", self.assignee));
         }
         what
     }
 
-    /// Sets what a change sets, and says what is another than it was.
-    fn apply(&mut self, set: &Fields, lists: &[List]) -> Vec<String> {
+    /// Whether the item is nobody's.
+    #[must_use]
+    pub fn unassigned(&self) -> bool {
+        self.assignee.is_empty() && self.assignee_id.is_empty()
+    }
+
+    /// Sets what a change sets, whom it assigns the item to among it, and says what is another than it was.
+    fn apply(&mut self, set: &Fields, lists: &[List], to: Option<Who>) -> Vec<String> {
         let mut what = Vec::new();
         let was = self.number;
         if replace(&mut self.number, set.number.as_ref()) && was != 0 {
@@ -173,11 +201,19 @@ impl Item {
         if replace(&mut self.list, set.list.as_ref()) {
             what.push(format!("moved to {}", shown(lists, &self.list)));
         }
-        if replace(&mut self.assignee, set.assignee.as_ref()) {
-            what.push(match self.assignee.as_str() {
-                "" => "unassigned".to_owned(),
-                label => format!("assigned to {label}"),
-            });
+        if let Some(to) = to {
+            // Two ids tell two people of one name apart; a label alone is told by what it shows.
+            let another = if to.id.is_empty() || self.assignee_id.is_empty() {
+                to.name != self.assignee
+            } else {
+                to.id != self.assignee_id
+            };
+            (self.assignee, self.assignee_id, self.assignee_may_be) = (to.name, to.id, to.may_be);
+            if another && self.unassigned() {
+                what.push("unassigned".to_owned());
+            } else if another {
+                what.push(format!("assigned to {}", self.assignee));
+            }
         }
         if replace(&mut self.tags, set.tags.as_ref()) {
             what.push(match self.tags.as_slice() {

@@ -1,0 +1,88 @@
+{
+  "rule": "Only a directory named by an id holds a person, only a change that states one makes one, and a person stated anywhere else is none.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000038.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana\",\"labels\":[{\"label\":\"dana\"}]}}"
+    },
+    {
+      "path": "people/readme",
+      "text": "x"
+    },
+    {
+      "path": "people/NOTANID/000000001-1767225600000-00000039.json",
+      "text": "{}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-0000003a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\"}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-0000003b.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-01-01T00:00:00Z\", \"person\": {\"name\": \"Another's\"}}"
+    },
+    {
+      "path": "lists/000000001-1767225600000-0000003c.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Listed\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000003d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\"},\"person\":{\"name\":\"Itemised\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "Dana",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "Dana",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 3,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana",
+        "labels": [
+          {
+            "label": "dana"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::json::{Malformed, Members};
+use crate::people::Person;
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
 
@@ -57,6 +58,9 @@ pub struct Fields {
     pub list: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub assignee: Option<String>,
+    /// The id of the assignee's person, beside its label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tags: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +83,9 @@ pub struct Change {
     pub by: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
+    /// The id of the writer's person.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set: Option<Fields>,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -91,6 +98,9 @@ pub struct Change {
     pub hide: Option<Hide>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Vec<String>>,
+    /// All of a person, in a change of that person.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<Person>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -161,6 +171,7 @@ impl Fields {
             description: members.get("description")?,
             list: members.get("list")?,
             assignee: members.get("assignee")?,
+            assignee_id: members.get("assignee_id")?,
             tags: members.texts("tags")?,
             closed: members.get("closed")?,
             kind: members.get("kind")?,
@@ -181,6 +192,7 @@ impl Fields {
             .map(|text| cut(block(&text), MAX_DESCRIPTION));
         self.list = self.list.take().filter(|key| valid_key(key));
         self.assignee = self.assignee.take().map(|label| clean_label(&label));
+        self.assignee_id = self.assignee_id.take().filter(|id| valid_id(id));
         self.tags = self.tags.take().map(|tags| clean_tags(&tags));
         self.kind = self.kind.take().filter(|kind| kind.is_empty() || kind == ROADMAP);
         self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
@@ -227,6 +239,7 @@ impl Change {
             at: Instant::parse(&members.text("at")?).ok_or(Malformed)?,
             by: members.text("by")?,
             session: members.text("session")?,
+            by_id: members.text("by_id")?,
             set: one("set")?.map(|set| Fields::read(&set)).transpose()?,
             comment: members.text("comment")?,
             lists: members
@@ -245,6 +258,7 @@ impl Change {
                 })
                 .transpose()?,
             order: members.texts("order")?.and_then(some),
+            person: one("person")?.map(|person| Person::read(&person)).transpose()?,
             name: String::new(),
         })
     }
@@ -253,6 +267,12 @@ impl Change {
     fn sanitize(&mut self) {
         self.by = clean_label(&self.by);
         self.session = clean_session(&self.session);
+        if !valid_id(&self.by_id) {
+            self.by_id.clear();
+        }
+        if let Some(person) = &mut self.person {
+            person.sanitize();
+        }
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         let mut lists: Vec<ListName> = Vec::new();
         for list in self.lists.take().unwrap_or_default() {

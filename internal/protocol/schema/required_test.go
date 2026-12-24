@@ -39,6 +39,8 @@ func wireTypes() []any {
 		protocol.TeamOpenMoveResult{}, protocol.TeamCloseMoveResult{},
 		protocol.BoardPush{}, protocol.BoardPushResult{},
 		protocol.BoardChangesRequest{}, protocol.BoardChangesResult{}, protocol.WatchBoard{},
+		protocol.BoardPeopleResult{}, protocol.BoardConfirm{}, protocol.BoardConfirmResult{}, protocol.BoardJoin{},
+		protocol.BoardJoinResult{}, protocol.BoardPart{}, protocol.BoardPartResult{},
 	}
 }
 

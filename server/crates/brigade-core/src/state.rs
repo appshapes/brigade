@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::board::{Mark, Pieces};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
+use crate::people::People;
 use crate::record::{AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts};
 use crate::time::Timestamp;
 
@@ -176,6 +177,14 @@ pub struct Team {
     /// build that does not know the member passes over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<Mark>,
+    /// Whether a label ties a new installation to its person: from the start in a team that began here, and once
+    /// its owner says that everyone has moved in in any other. A snapshot written before there were people reads
+    /// as a team that is moving in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
+    /// Who the team's installations are, once it has a board here. No snapshot has any without a board.
+    #[serde(default, skip_serializing_if = "People::is_empty")]
+    pub people: People,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -725,6 +734,7 @@ impl State {
                 created_by,
                 // A team that was taken in by a request is the team it would be had it been created.
                 taken_in: _,
+                began_here,
             } => {
                 let mut created = false;
                 self.teams.entry(team_ref.clone()).or_insert_with(|| {
@@ -740,6 +750,8 @@ impl State {
                         take_in_retry: None,
                         moved_to: None,
                         board: None,
+                        settled: *began_here,
+                        people: People::default(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -999,6 +1011,47 @@ impl State {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     team.board = Some(Mark::new(file));
                 }
+            }
+            Event::PersonWritten {
+                team_ref,
+                person_id,
+                person,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.numbers.remove(person_id);
+                    team.people.persons.insert(person_id.clone(), person.clone());
+                }
+            }
+            Event::PersonNumbered {
+                team_ref,
+                person_id,
+                sequence,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.numbers.insert(person_id.clone(), *sequence);
+                }
+            }
+            Event::PersonTied {
+                team_ref,
+                principal_ref,
+                tie,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.ties.insert(principal_ref.clone(), tie.clone());
+                }
+            }
+            Event::PeopleMade { team_ref } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.made = true;
+                }
+            }
+            Event::PeopleSettled {
+                team_ref, move_done, ..
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.settled |= move_done;
+                }
+                self.end_retry_key_of_team(team_ref);
             }
             Event::BoardChanged { principal_ref, .. } | Event::BoardPiece { principal_ref, .. } => {
                 let teams = &mut self.teams;

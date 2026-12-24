@@ -1,0 +1,15 @@
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "move_done": true,
+  "people": [],
+  "waiting": [],
+  "confirmed": [
+    {
+      "line": "b7710c4e",
+      "person_id": "0123456789abcdef",
+      "human_label": "dana",
+      "before": "2026-11-13T09:00:00Z",
+      "apart": false
+    }
+  ]
+}

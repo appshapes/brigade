@@ -66,6 +66,63 @@ func TestTheBoardsCommands(t *testing.T) {
 	}
 }
 
+// TestThePeoplesCommands: each is one child, with its document on stdin
+// where it has one, and an id that is none makes the result none.
+func TestThePeoplesCommands(t *testing.T) {
+	t.Parallel()
+	const id = "0123456789abcdef"
+	c := fakeClient(t, "unused")
+	list := `"team_ref":"t","move_done":true,"people":[{"person_id":"` + id + `","name":"a","labels":["a"],"installations":[]}],"waiting":[]`
+	for verb, tc := range map[string]struct {
+		stdin, result string
+		call          func() (string, error)
+	}{
+		"people": {"", `{` + list + `}`, func() (string, error) {
+			r, err := c.BoardPeople(t.Context())
+			if err != nil {
+				return "", err
+			}
+			return r.People[0].PersonID, nil
+		}},
+		"confirm": {`{"lines":["0a0b0c0d"]}`, `{` + list + `,"confirmed":[]}`, func() (string, error) {
+			r, err := c.BoardConfirm(t.Context(), &protocol.BoardConfirm{Lines: []string{"0a0b0c0d"}})
+			if err != nil {
+				return "", err
+			}
+			return r.People[0].PersonID, nil
+		}},
+		"join": {`{"into":"` + id + `","person_id":"b"}`, `{"team_ref":"t","person_id":"` + id + `"}`, func() (string, error) {
+			r, err := c.BoardJoin(t.Context(), &protocol.BoardJoin{Into: id, PersonID: "b"})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
+		"part": {`{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, func() (string, error) {
+			r, err := c.BoardPart(t.Context(), &protocol.BoardPart{PrincipalRef: "p"})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
+	} {
+		var spec adapterkit.SpawnSpec
+		c.Spawn = envelopeOf(&spec, tc.result)
+		got, err := tc.call()
+		if err != nil || got != id {
+			t.Errorf("board %s: %q, %v", verb, got, err)
+		}
+		if n := len(spec.Argv); spec.Argv[n-2] != "board" || spec.Argv[n-1] != verb || string(spec.Stdin) != tc.stdin {
+			t.Errorf("board %s: argv %v, stdin %q", verb, spec.Argv, spec.Stdin)
+		}
+		c.Spawn = envelopeOf(&spec, strings.ReplaceAll(tc.result, id, "../../etc/passwd"))
+		var perr *protocol.Error
+		if _, err := tc.call(); !errors.As(err, &perr) || perr.Code != protocol.CodeInternal {
+			t.Errorf("board %s with an id that is none: %v, want internal", verb, err)
+		}
+	}
+}
+
 // TestKeepsBoards: only a registration whose backend names board.exchange
 // has its board exchanged.
 func TestKeepsBoards(t *testing.T) {

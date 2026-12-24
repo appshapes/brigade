@@ -40,10 +40,15 @@ fn releases() -> Vec<String> {
 /// release is named here until a release has written it; the two of a recorded move hold a move ticket
 /// whole, which is the shape of a join secret, and no file of the repository holds one. `record.rs` has
 /// their bytes, written by hand.
-const HELD_BY_NO_RELEASE: [&str; 5] = [
+const HELD_BY_NO_RELEASE: [&str; 10] = [
     "board.changed",
     "board.opened",
     "board.piece",
+    "people.made",
+    "people.settled",
+    "person.tied",
+    "person.numbered",
+    "person.written",
     "team.move_cleared",
     "team.move_recorded",
 ];

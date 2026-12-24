@@ -371,17 +371,20 @@ type boardPageList struct {
 
 // boardPageItem is one card of the page.
 type boardPageItem struct {
-	Number      int                `json:"number"`
-	Title       string             `json:"title"`
-	List        string             `json:"list"`
-	Assignee    string             `json:"assignee"`
-	AssigneeKey string             `json:"assignee_key"`
-	Tags        []string           `json:"tags"`
-	TagKeys     []string           `json:"tag_keys"`
-	Closed      bool               `json:"closed"`
-	Description string             `json:"description"`
-	Comments    []boardPageComment `json:"comments"`
-	Updated     string             `json:"updated"`
+	Number   int    `json:"number"`
+	Title    string `json:"title"`
+	List     string `json:"list"`
+	Assignee string `json:"assignee"`
+	// AssigneeKeys are the choices of the assignee filter that find the
+	// card: its person's id, those of the people its label may stand for, or
+	// that label's fold key where the board has nobody for it.
+	AssigneeKeys []string           `json:"assignee_keys"`
+	Tags         []string           `json:"tags"`
+	TagKeys      []string           `json:"tag_keys"`
+	Closed       bool               `json:"closed"`
+	Description  string             `json:"description"`
+	Comments     []boardPageComment `json:"comments"`
+	Updated      string             `json:"updated"`
 	// Kind is "roadmap" for a roadmap item, "" for a work item; Roadmap
 	// the number of the roadmap item a work item is under, open or
 	// closed, 0 for none; Finished whether it is closed or in the list for
@@ -469,7 +472,15 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		if r := board.RoadmapOf(it); r != nil {
 			card.Roadmap = r.Number
 		}
-		card.AssigneeKey = foldKey(card.Assignee)
+		card.AssigneeKeys = []string{}
+		switch {
+		case it.AssigneeID != "":
+			card.AssigneeKeys = append(card.AssigneeKeys, it.AssigneeID)
+		case len(it.AssigneeMayBe) > 0:
+			card.AssigneeKeys = append(card.AssigneeKeys, it.AssigneeMayBe...)
+		case card.Assignee != "":
+			card.AssigneeKeys = append(card.AssigneeKeys, foldKey(card.Assignee))
+		}
 		for _, t := range it.Tags {
 			card.Tags = append(card.Tags, workItemText(t))
 			card.TagKeys = append(card.TagKeys, foldKey(workItemText(t)))
@@ -480,7 +491,13 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			})
 		}
 		data.Items = append(data.Items, card)
-		data.Assignees = addFolded(data.Assignees, card.Assignee)
+		for _, key := range card.AssigneeKeys {
+			name := card.Assignee
+			if who := board.Person(key); who != nil {
+				name = labelLine(cmp.Or(who.Name, name))
+			}
+			data.Assignees = addChoice(data.Assignees, name, key)
+		}
 		for _, t := range card.Tags {
 			data.Tags = addFolded(data.Tags, t)
 		}
@@ -492,6 +509,15 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		return cmp.Or(cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), strings.Compare(x.Key, y.Key))
 	}
 	slices.SortFunc(data.Assignees, byKey)
+	// Two people of one name are told apart by the start of their ids.
+	named := slices.Clone(data.Assignees)
+	for i, c := range data.Assignees {
+		if slices.ContainsFunc(data.Assignees, func(o boardPageChoice) bool { return o.Key != c.Key && strings.EqualFold(o.Name, c.Name) }) {
+			key := []rune(c.Key)
+			named[i].Name += " (" + string(key[:min(4, len(key))]) + ")"
+		}
+	}
+	data.Assignees = named
 	slices.SortFunc(data.Tags, byKey)
 	return data
 }
@@ -499,11 +525,18 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 // addFolded adds s to the choices unless it is empty or a choice has its
 // fold key already.
 func addFolded(choices []boardPageChoice, s string) []boardPageChoice {
-	key := foldKey(s)
-	if s == "" || slices.ContainsFunc(choices, func(c boardPageChoice) bool { return c.Key == key }) {
+	if s == "" {
 		return choices
 	}
-	return append(choices, boardPageChoice{Name: s, Key: key})
+	return addChoice(choices, s, foldKey(s))
+}
+
+// addChoice adds the choice of that key unless there is one.
+func addChoice(choices []boardPageChoice, name, key string) []boardPageChoice {
+	if slices.ContainsFunc(choices, func(c boardPageChoice) bool { return c.Key == key }) {
+		return choices
+	}
+	return append(choices, boardPageChoice{Name: name, Key: key})
 }
 
 // foldKey is s with each character replaced by one character of its set
@@ -602,7 +635,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 1
+const pageFormat = 2
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -685,12 +718,12 @@ const pageScript = `
   "use strict";
   // The filters, as pure functions of the data: the page uses them, and so
   // does the test that runs them under Node (workitem_page_test.go).
-  // Assignees and tags compare by the fold key the command gives each one,
-  // the same equality as the command's own listing.
+  // Assignees and tags compare by the keys the command gives each one, the
+  // same equality as the command's own listing.
   function match(it, f) {
     if (it.closed && !f.closed) { return false; }
-    if (f.assignee === "-" && it.assignee !== "") { return false; }
-    if (f.assignee.charAt(0) === "=" && it.assignee_key !== f.assignee.slice(1)) { return false; }
+    if (f.assignee === "-" && it.assignee_keys.length > 0) { return false; }
+    if (f.assignee.charAt(0) === "=" && it.assignee_keys.indexOf(f.assignee.slice(1)) < 0) { return false; }
     if (f.tag !== "" && it.tag_keys.indexOf(f.tag.slice(1)) < 0) { return false; }
     return true;
   }

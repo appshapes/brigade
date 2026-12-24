@@ -277,7 +277,7 @@ func (inv Invocation) addRoadmapItem(ask *roadmapAsk, store workitem.Store, boar
 	if err != nil {
 		return nil, workItemWriteError(err)
 	}
-	it, err := workitem.ReadItem(store.Folder, id, board.Lists)
+	it, err := board.ReadItem(store.Folder, id)
 	if err != nil || it == nil {
 		return nil, &protocol.Error{Code: protocol.CodeInternal, Message: "the roadmap item was written and could not be read back"}
 	}
@@ -315,7 +315,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 		if err := store.Change(it, &workitem.Fields{Roadmap: &none}, "", who); err != nil {
 			return nil, workItemWriteError(err)
 		}
-		if res.Item, err = workitem.ReadItem(store.Folder, it.ID, board.Lists); err != nil || res.Item == nil {
+		if res.Item, err = board.ReadItem(store.Folder, it.ID); err != nil || res.Item == nil {
 			return nil, &protocol.Error{Code: protocol.CodeInternal, Message: "the change was written and the work item could not be read back"}
 		}
 		res.Changed = true
@@ -337,7 +337,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 	if err := store.Change(it, &workitem.Fields{Roadmap: &under.ID}, "", who); err != nil {
 		return nil, workItemWriteError(err)
 	}
-	if res.Item, err = workitem.ReadItem(store.Folder, it.ID, board.Lists); err != nil || res.Item == nil {
+	if res.Item, err = board.ReadItem(store.Folder, it.ID); err != nil || res.Item == nil {
 		return nil, &protocol.Error{Code: protocol.CodeInternal, Message: "the change was written and the work item could not be read back"}
 	}
 	res.Changed = true

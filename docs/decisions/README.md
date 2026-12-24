@@ -66,6 +66,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0056. Exchange the board as a union of change files, by position](0056-exchange-the-board-as-a-union-of-change-files-by-position.md)
 - [0057. Keep each team's board in a file beside the log](0057-keep-each-teams-board-in-a-file-beside-the-log.md)
 - [0058. Keep every team's board on its Brigade server, with no switch](0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)
+- [0059. Give a person an id, and let the server, not the board, hold who is who](0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)
 
 ## Record a decision
 

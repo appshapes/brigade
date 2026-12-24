@@ -47,7 +47,7 @@ impl Rig {
             NOW,
             &mut self.entropy,
         )?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
@@ -66,7 +66,15 @@ impl Rig {
     }
 
     fn push(&mut self, team_ref: &str, principal_ref: &str, file: &str, changes: Vec<Change>) {
-        let entries = board::commit(&mut self.state, team_ref, principal_ref, file, changes, NOW);
+        let entries = board::commit(
+            &mut self.state,
+            team_ref,
+            principal_ref,
+            file,
+            changes,
+            NOW,
+            &mut self.entropy,
+        );
         self.log.extend(entries);
     }
 
@@ -266,7 +274,15 @@ fn the_state_keeps_how_far_a_board_goes_and_a_replay_ends_the_same() {
     let mut ended = State::default();
     cut.iter().for_each(|entry| ended.replay(entry).unwrap());
     assert_eq!(ended.teams[&team].board.as_ref().unwrap().position, 2);
-    board::commit(&mut ended, &team, &principal, "x", vec![change(3, "short")], NOW);
+    board::commit(
+        &mut ended,
+        &team,
+        &principal,
+        "x",
+        vec![change(3, "short")],
+        NOW,
+        &mut Counter(90),
+    );
     assert_eq!(ended.teams[&team].board.as_ref().unwrap().position, 3);
 }
 

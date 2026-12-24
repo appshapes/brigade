@@ -12,10 +12,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
 use crate::execute::Request;
-use crate::hash::sha256_hex;
+use crate::hash::{Entropy, sha256_hex};
 use crate::json::Document;
 use crate::limits;
-use crate::record::{Event, LONGEST_ENCODED_BYTES, Record};
+use crate::people::{self, Seen};
+use crate::record::{Entry, Event, LONGEST_ENCODED_BYTES, Record};
 use crate::state::State;
 use crate::time::Timestamp;
 
@@ -391,7 +392,29 @@ pub fn wait_seconds(body: &[u8]) -> u64 {
         .map_or(0, i64::unsigned_abs)
 }
 
-/// Makes the records of a push and applies them: `file` names the board's file when the team has none yet.
+/// Applies events that each stand by themselves, as many in one entry as fit. Each entry that comes back is to be
+/// appended to the log, in order.
+pub fn pack(state: &mut State, events: Vec<Event>, now: Timestamp) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    let (mut together, mut taken) = (Vec::new(), 0);
+    for event in events {
+        let record = Record::new(now, event);
+        let length = record.encode().len() + 1;
+        if !together.is_empty() && taken + length > ENTRY_CONTENT_BYTES {
+            entries.push(state.enter(std::mem::take(&mut together)));
+            taken = 0;
+        }
+        taken += length;
+        together.push(record);
+    }
+    if !together.is_empty() {
+        entries.push(state.enter(together));
+    }
+    entries
+}
+
+/// Makes the records of a push and applies them: `file` names the board's file when the team has none yet. Who the
+/// changes speak of is known before the changes are, so that a server that ends in between is pushed them again.
 /// Each entry that comes back is to be appended to the log, in order.
 pub fn commit(
     state: &mut State,
@@ -400,25 +423,31 @@ pub fn commit(
     file: &str,
     changes: Vec<Change>,
     now: Timestamp,
-) -> Vec<crate::record::Entry> {
-    let mut lists = entries(team_ref, principal_ref, changes);
-    let opened = state.teams.get(team_ref).is_some_and(|team| team.board.is_some());
-    if !opened && let Some(first) = lists.first_mut() {
-        first.insert(
-            0,
-            Event::BoardOpened {
-                team_ref: team_ref.to_owned(),
-                file: file.to_owned(),
-            },
-        );
+    entropy: &mut dyn Entropy,
+) -> Vec<Entry> {
+    let Some(team) = state.teams.get(team_ref).filter(|_| !changes.is_empty()) else {
+        return Vec::new();
+    };
+    let mut events = Vec::new();
+    if team.board.is_none() {
+        events.push(Event::BoardOpened {
+            team_ref: team_ref.to_owned(),
+            file: file.to_owned(),
+        });
     }
-    lists
-        .into_iter()
-        .map(|events| {
-            let records: Vec<Record> = events.into_iter().map(|event| Record::new(now, event)).collect();
-            state.enter(records)
-        })
-        .collect()
+    let mut seen = Seen::default();
+    changes.iter().for_each(|change| seen.take(change));
+    events.extend(people::push(team, &seen, now, entropy));
+    let mut made = pack(state, events, now);
+    made.extend(
+        entries(team_ref, principal_ref, changes)
+            .into_iter()
+            .map(|events| {
+                let records: Vec<Record> = events.into_iter().map(|event| Record::new(now, event)).collect();
+                state.enter(records)
+            }),
+    );
+    made
 }
 
 #[cfg(test)]

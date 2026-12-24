@@ -1,0 +1,136 @@
+{
+  "rule": "A label's time is read as a change's is: none for one that is absent, null or no time, and a person whose label has no readable time is no change.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000031.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Absent\",\"labels\":[{\"label\":\"a\",\"from\":null,\"shared_from\":\"0001-01-01T00:00:00Z\"}]}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-00000032.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Offset\",\"labels\":[{\"label\":\"b\",\"from\":\"2026-01-01T01:00:05.5+01:00\"}]}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-00000033.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Kept\",\"labels\":[{\"label\":\"c\"}]}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000002-1767225600000-00000034.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":2,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Unreadable\",\"labels\":[{\"label\":\"c\",\"from\":\"\"}]}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000003-1767225600000-00000035.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":3,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Unreadable\",\"labels\":[{\"label\":\"c\",\"shared_from\":\"soon\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-00000036.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"a\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"b\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225606000-00000037.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"c\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"assignee\":\"b\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "b",
+        "assignee_may_be": [
+          "00000000000000b2"
+        ],
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "Absent",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "Absent",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to b"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Offset",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:06Z",
+        "created_by": "Kept",
+        "created_by_id": "00000000000000c3",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "Kept",
+            "by_id": "00000000000000c3",
+            "what": "created in Todo; assigned to Offset"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 2,
+    "next_number": 3,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Absent",
+        "labels": [
+          {
+            "label": "a"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Offset",
+        "labels": [
+          {
+            "label": "b",
+            "from": "2026-01-01T00:00:05.5Z"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000c3",
+        "name": "Kept",
+        "labels": [
+          {
+            "label": "c"
+          }
+        ]
+      }
+    ]
+  }
+}

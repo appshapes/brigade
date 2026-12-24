@@ -477,6 +477,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 	}
 	res.exchangeBoard(result.KeepsBoards(), r.commandName(f))
 	m := r.buildMap(f, in, res, result.SessionID, desc.Profile.TeamRef, desc.Profile.TeamName, now, now)
+	m.PersonID = result.PersonID
 	if existing != nil && existing.BrigadeSessionID == m.BrigadeSessionID && !existing.RegisteredAt.IsZero() {
 		m.RegisteredAt = existing.RegisteredAt
 	}
@@ -519,6 +520,8 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 
 func (r *run) continueMap(f facts, in input, res resolved, existing *sessionmap.ByPID, now time.Time) *sessionmap.ByPID {
 	m := r.buildMap(f, in, res, existing.BrigadeSessionID, existing.TeamRef, existing.TeamName, existing.RegisteredAt, now)
+	// Who the member is on the board is what the registration answered.
+	m.PersonID = existing.PersonID
 	// The session continues, so the runtime request `brigade inbound`
 	// recorded in it continues too (card 126): /clear keeps a quiet
 	// session quiet. The decision is this SessionStart's; the effective

@@ -202,7 +202,8 @@ fn a_server_restored_from_an_older_copy_is_filled_again() {
 }
 
 /// The boards the two copies of the rules are held to, each pushed whole to one team and, backwards and in halves
-/// that overlap, to another: the server hands on what it was given and nothing of its own, and both make one board.
+/// that overlap, to another: the server hands on what it was given, and of its own the files of the people alone, and
+/// both make one board.
 #[test]
 fn a_board_that_arrives_in_halves_ends_as_one_that_arrives_whole() {
     let scratch = Scratch::new("board-halves");
@@ -231,7 +232,14 @@ fn a_board_that_arrives_in_halves_ends_as_one_that_arrives_whole() {
                 push(&server, &other, some);
             }
         }
-        let (whole, halves) = (read(&server, &one, None).0, read(&server, &other, None).0);
+        // Who the labels are is each team's own: another team has other ids for them.
+        let given = |team: &Team| -> Files {
+            let theirs = read(&server, team, None).0.into_iter();
+            theirs
+                .filter(|file| files.contains(file) || !file.0.starts_with("people/"))
+                .collect()
+        };
+        let (whole, halves) = (given(&one), given(&other));
         let folded = |files: &Files| {
             let board = Board::of(files.iter().map(|(path, text)| (path.as_str(), text.as_bytes())));
             format!("{board:?}")

@@ -1,6 +1,6 @@
 # Members
 
-Four commands, for the creator only. `rotate-secret` runs in a session or a terminal, its new secret to a file;
+The team's administration, for the creator only. `rotate-secret` runs in a session or a terminal, its new secret to a file;
 `revoke-member` and `transfer` run in **your own terminal** and refuse inside a session. Those three
 are pass-throughs to the adapter, so what you see is the adapter's own JSON envelope. They work on a team in a
 Supabase project and, from 0.53.0, on a team on a Brigade server of 0.4.0 or later, where the creator is called
@@ -15,6 +15,7 @@ with one command, in a terminal or a session, while the server's operator and yo
 | replace a leaked secret and evict whoever joined with it | [Rotate a leaked secret](#rotate-a-leaked-secret) |
 | hand the team to another member | [Transfer the team](#transfer-the-team) |
 | move the team to a Brigade server, from a Supabase project or from another server: one command, and your members run none | [Move the team to a server](#move-the-team-to-a-server) |
+| say which member is which person on the board, two machines with one label among them | [Say who is who on the board](#say-who-is-who-on-the-board) |
 | know what the creator's credential is, and what losing it costs | [Know where the authority lives](#know-where-the-authority-lives) |
 
 ## Revoke or ban a member
@@ -58,6 +59,15 @@ Details: [Transfer the team](transfer-the-team.md).
    with `brigade team move --ticket-file <path>`.
 
 Details: [Move the team to a server](move-the-team.md).
+
+## Say who is who on the board
+
+1. On a team whose board is on a Brigade server: `brigade board people` prints the persons and what waits for you.
+2. `brigade board confirm`, in your own terminal, confirms the list; `brigade board confirm <line>` one line.
+3. After a move, add `--move-done` once everybody has followed.
+4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two.
+
+Details: [Say who is who on the board](people.md).
 
 ## Know where the authority lives
 

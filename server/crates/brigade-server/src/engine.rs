@@ -24,7 +24,9 @@ use std::thread::JoinHandle;
 
 use brigade_core::board::BoardRequest;
 use brigade_core::hash::hex;
+use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
+use brigade_core::state::Team;
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -550,14 +552,41 @@ impl Engine {
             since_snapshot: replayed,
             replayed,
         };
+        engine.make_people()?;
         // The next start then reads only what comes after this one.
-        if replayed > 0 {
+        if engine.since_snapshot > 0 {
             engine.snapshot();
             engine.release();
         } else {
             engine.let_boards_go();
         }
         Ok(engine)
+    }
+
+    /// Makes the persons of each team whose board came here before the server knew people, or while it ended in
+    /// the middle of making them: what a push does for any other team, from the whole board.
+    fn make_people(&mut self) -> Result<(), String> {
+        let unmade = |team: &&Team| team.board.is_some() && !team.people.made;
+        let teams = self.state.teams.values().filter(unmade);
+        for team_ref in teams.map(|team| team.team_ref.clone()).collect::<Vec<_>>() {
+            let mut seen = Seen::default();
+            self.boards.each(&team_ref, &mut |change| seen.take(change))?;
+            let now = self.now();
+            let events = people::push(&self.state.teams[&team_ref], &seen, now, &mut self.entropy);
+            let entries = board::pack(&mut self.state, events, now);
+            let mut sealed = Vec::with_capacity(entries.len());
+            for entry in &entries {
+                self.boards.follow(entry)?;
+                sealed.push(
+                    self.sealer
+                        .seal(&entry.encode())
+                        .map_err(|error| error.to_string())?,
+                );
+            }
+            self.position = self.log.append(&sealed).map_err(|error| error.to_string())?;
+            self.since_snapshot += sealed.len() as u64;
+        }
+        Ok(())
     }
 
     fn snapshot(&mut self) {
@@ -630,6 +659,7 @@ impl Engine {
                     &hex(&name),
                     pushed.fresh,
                     now,
+                    &mut self.entropy,
                 );
                 Ok((pushed.result, entries))
             }
@@ -666,7 +696,10 @@ impl Engine {
             let mut answers = Vec::with_capacity(batch.len());
             for job in &batch {
                 let now = self.now();
-                let one = |outcome: Outcome| (outcome.result, outcome.entry.into_iter().collect::<Vec<_>>());
+                let one = |outcome: Outcome| {
+                    let entries: Vec<Entry> = outcome.entry.into_iter().chain(outcome.more).collect();
+                    (outcome.result, entries)
+                };
                 let outcome = match &job.work {
                     Work::Request {
                         caller,
@@ -789,6 +822,7 @@ mod tests {
 
     use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
     use brigade_core::hash::sha256_hex;
+    use brigade_core::record::{Event, Record};
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
 
@@ -998,6 +1032,83 @@ mod tests {
             }
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The boards of a server's last release have nobody made for them. The next start makes the persons from the
+    /// whole of each, once, and writes them into the board like any other change.
+    #[test]
+    fn a_board_from_before_there_were_people_has_its_persons_at_the_next_start() {
+        let data = scratch("before-people");
+        let mut engine = open(&data, 1000).unwrap();
+        let secret = ["brg1", "a-team-from-before", "a-secret-part-that-is-long-enough"].join(".");
+        let taken = Work::Import {
+            team_name: "ops".to_owned(),
+            join_secret: secret.clone(),
+        };
+        ask(&mut engine, taken);
+        let join = |label: &str| json!({"join_secret": secret, "human_label": label});
+        let joined = ask(&mut engine, request(None, "/v1/team/join", &join("Owner")));
+        ask(&mut engine, request(None, "/v1/team/join", &join("sam")));
+        let credential = joined["ok"]["credential"].as_str().unwrap().to_owned();
+        let team = "a-team-from-before".to_owned();
+        let item = |n: usize, by: &str, assignee: &str| {
+            let set = json!({"number": n, "title": "T", "list": "todo", "assignee": assignee});
+            let content = json!({
+                "v": 1, "item": "00000000000000aa", "seq": n, "at": "2026-01-01T00:00:00Z", "by": by, "set": set,
+            });
+            change("items/00000000000000aa", n, content.to_string())
+        };
+        // What the release before wrote for two pushes.
+        let changed = |changes: Vec<Change>| Event::BoardChanged {
+            team_ref: team.clone(),
+            principal_ref: "p".to_owned(),
+            changes,
+        };
+        let opened = Event::BoardOpened {
+            team_ref: team.clone(),
+            file: "0123456789abcdef0123456789abcdef".to_owned(),
+        };
+        for events in [
+            vec![opened, changed(vec![item(1, "dana", "owner")])],
+            vec![changed(vec![item(2, "DANA", "kim"), item(3, "", "sam")])],
+        ] {
+            let records = events
+                .into_iter()
+                .map(|event| Record::new(crate::note::now(), event));
+            let entry = engine.state.enter(records.collect());
+            engine.boards.follow(&entry).unwrap();
+            let sealed = engine.sealer.seal(&entry.encode()).unwrap();
+            engine.log.append(&[sealed]).unwrap();
+        }
+        assert!(engine.state.teams[&team].people.is_empty());
+        drop(engine);
+
+        let mut engine = open(&data, 1000).unwrap();
+        let people = engine.state.teams[&team].people.clone();
+        let names: Vec<&str> = people
+            .persons
+            .values()
+            .map(|person| person.name.as_str())
+            .collect();
+        assert!(people.made);
+        for name in ["dana", "Owner", "sam", "kim"] {
+            assert!(names.iter().any(|is| is.eq_ignore_ascii_case(name)), "{names:?}");
+        }
+        assert_eq!(names.len(), 4);
+        // Nobody is tied but the owner: a team that was here before is one that moved in.
+        assert_eq!(people.ties.len(), 1);
+        let (files, _) = all(&mut engine, &credential, &team, 500);
+        let written = files
+            .iter()
+            .filter(|file| file.path.starts_with("people/"))
+            .count();
+        assert!(written >= 4 && files.len() == written + 3, "{files:?}");
+        let entries = engine.state.entries;
+        drop(engine);
+        let engine = open(&data, 1000).unwrap();
+        assert_eq!(engine.state.entries, entries);
+        assert!(engine.state.teams[&team].people == people);
+        fs::remove_dir_all(&data).unwrap();
     }
 
     /// Boards with no key are what is left of a server: no new key is made beside them.

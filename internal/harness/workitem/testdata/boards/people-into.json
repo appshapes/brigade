@@ -1,0 +1,195 @@
+{
+  "rule": "A person that turned out to be another is that other in all they did, over any number of steps; a chain that comes back on itself leads nowhere, and one to a person the board does not have ends before it.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana Reed\",\"labels\":[{\"label\":\"dana\"}]}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana at home\",\"labels\":[{\"label\":\"dana@home\"}],\"into\":\"00000000000000a1\"}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana, the old one\",\"labels\":[{\"label\":\"dana\",\"from\":\"2026-01-01T00:00:10Z\",\"shared_from\":\"2026-01-01T00:00:10Z\"}],\"into\":\"00000000000000b2\"}}"
+    },
+    {
+      "path": "people/00000000000000e5/000000001-1767225600000-0000001b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Gone astray\",\"labels\":[{\"label\":\"astray\"}],\"into\":\"00000000000000ff\"}}"
+    },
+    {
+      "path": "people/00000000000000f6/000000001-1767225600000-0000001c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f6\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Round\",\"labels\":[{\"label\":\"round\"}],\"into\":\"00000000000000f7\"}}"
+    },
+    {
+      "path": "people/00000000000000f7/000000001-1767225600000-0000001d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f7\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"And round\",\"labels\":[{\"label\":\"about\"}],\"into\":\"00000000000000f6\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000001e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@home\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"dana@home\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225615000-0000001f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:15Z\",\"by\":\"dana\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"assignee\":\"dana\",\"assignee_id\":\"00000000000000c3\"},\"by_id\":\"00000000000000c3\"}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225616000-00000020.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:16Z\",\"by\":\"astray\",\"set\":{\"number\":3,\"title\":\"Item 3\",\"list\":\"todo\",\"assignee\":\"round\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1767225617000-00000021.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-01-01T00:00:17Z\",\"by\":\"about\",\"comment\":\"Said\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Item 2",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana Reed",
+        "assignee_id": "00000000000000a1",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:15Z",
+        "created_by": "Dana Reed",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:15Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:15Z",
+            "by": "Dana Reed",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana Reed"
+          }
+        ],
+        "finished": false
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Item 3",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Round",
+        "assignee_id": "00000000000000f6",
+        "tags": [],
+        "closed": false,
+        "created_at": "2026-01-01T00:00:16Z",
+        "created_by": "Gone astray",
+        "created_by_id": "00000000000000e5",
+        "updated_at": "2026-01-01T00:00:17Z",
+        "comments": [
+          {
+            "at": "2026-01-01T00:00:17Z",
+            "by": "And round",
+            "by_id": "00000000000000f7",
+            "text": "Said"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:16Z",
+            "by": "Gone astray",
+            "by_id": "00000000000000e5",
+            "what": "created in Todo; assigned to Round"
+          },
+          {
+            "at": "2026-01-01T00:00:17Z",
+            "by": "And round",
+            "by_id": "00000000000000f7",
+            "what": "commented"
+          }
+        ],
+        "finished": false
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Reed",
+        "labels": [
+          {
+            "label": "dana"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e5",
+        "name": "Gone astray",
+        "labels": [
+          {
+            "label": "astray"
+          }
+        ],
+        "into": "00000000000000ff"
+      },
+      {
+        "id": "00000000000000f6",
+        "name": "Round",
+        "labels": [
+          {
+            "label": "round"
+          }
+        ],
+        "into": "00000000000000f7"
+      },
+      {
+        "id": "00000000000000f7",
+        "name": "And round",
+        "labels": [
+          {
+            "label": "about"
+          }
+        ],
+        "into": "00000000000000f6"
+      }
+    ]
+  }
+}

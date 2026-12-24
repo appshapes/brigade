@@ -79,7 +79,7 @@ unless this table adds a member.
 | `team close-move` | `/v1/team/close-move` | `{"team_ref": <team>}` | 4.4.10 |
 | `team move` | `/v1/team/move` | `{"team_ref": <team>, "adapter", "url", "certificate"?, "ticket"}` or `{"team_ref": <team>, "clear": true}` | 4.4.10 (§3c) |
 | `team moved` | `/v1/team/moved` | `{"team_ref": <team>, "with_ticket"?: boolean}` | 4.4.10, plus `ticket` when it was asked for (§3c) |
-| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result, plus `server_capabilities`? (§3d) |
+| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result, plus `server_capabilities`? (§3d) and `person_id`? (§3e) |
 | `session heartbeat` | `/v1/session/heartbeat` | `{"session_id": <session>, "heartbeat": HeartbeatRequest}` (4.4.4) | 4.4.4's result |
 | `session list` | `/v1/session/list` | `{"team_ref": <team>, "session_id"?: <session>, "include_offline"?: boolean}` | 4.4.3's list result |
 | `session close` | `/v1/session/close` | `{"session_id": <session>}` | `{"session_id", "state": "offline"}` |
@@ -88,6 +88,10 @@ unless this table adds a member.
 | `message ack` | `/v1/message/ack` | `{"session_id": <session>, "message_ids": […]}` | `{"acked", "unknown"}` (4.4.8) |
 | `board push` | `/v1/board/push` | `{"team_ref": <team>, "changes": [{"path", "content"}]}` | `{"accepted", "known", "differs", "refused"}` (§3d) |
 | `board changes` | `/v1/board/changes` | `{"team_ref": <team>, "after"?, "limit"?, "wait_seconds"?}` | `{"changes", "cursor", "more", "reset"}` (§3d) |
+| `board people` | `/v1/board/people` | `{"team_ref": <team>}` | 4.4.12 (§3e) |
+| `board confirm` | `/v1/board/confirm` | `{"team_ref": <team>, "lines"?, "all"?, "move_done"?}` | 4.4.12 (§3e) |
+| `board join` | `/v1/board/join` | `{"team_ref": <team>, "into", "person_id"}` | 4.4.12 (§3e) |
+| `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` | 4.4.12 (§3e) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -293,7 +297,8 @@ A server may leave this section out (§5). The `rest` adapter asks for it since 
 
 A team's board is a set of **change files**, each a path and a content that never change. A server keeps every file it
 is given and hands each on to whoever lacks it. What the files add up to is for their readers: a server need not read
-one, and it never refuses or changes a file because of what it says.
+one, and it never refuses or changes a file because of what it says. A server with §3e reads the labels in them, and
+adds files of its own under `people/`.
 
 - **A path** is one or two directories and a file's name, with `/` between them. A directory is 1 to 32 characters of
   `a-z`, `0-9` and `-`, and none of the names Windows keeps for devices: `con`, `prn`, `aux`, `nul`, and `com` or `lpt`
@@ -343,6 +348,67 @@ the caller's membership or credential ends, as in §4.
 **`"board.exchange"`** is in the `capabilities` of `/v1/info` of a server with this section, and in
 `server_capabilities` of the answer to a registration, a member that has the same list. A session needs no request
 more to know whether to exchange its board.
+
+## 3e. The people of a team's board
+
+Added on 2026-12-24 (work item 585, [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)).
+A server may leave this section out (§5); one that has it has §3d too.
+
+A **person** has an id of 16 characters of `0-9a-f` that never changes, a name, and the labels they go by or went by. An
+**installation** is what the rest of this contract calls a principal. A **tie** is the server's record that an
+installation is a person. A tie is **confirmed** when the team's owner, or a sign-in, said so, and otherwise only
+**shown**, because a label said so.
+
+**What the server writes into the board.** Each person is a change file, `people/<id>/<file>`, pushed by nobody, which
+`/v1/board/changes` hands on like any other: `{"v": 1, "item", "seq", "at", "person": {"name", "labels", "into"?}}`, with the person's id as
+`item`. Each of `labels` is `{"label", "from"?, "shared_from"?}`: a change of the board that carries the label and no id is that
+person's from `from`, or always, and nobody's in particular from `shared_from`. `into` is the person this one turned out
+to be. A file is only for display. Members can push such files as well (§3d refuses none for what it says), so a server
+never reads a tie from one, and where a pushed file says something else of a person than the server does, the server writes
+its own after it.
+
+**When the persons are made.** With the team's first push, or at the first start of a server that already keeps the
+team's board. Before that the team has none, and nothing here costs it anything. There is one person for each different
+label, letter case aside: the labels of the members, those who left included, and those the board's changes carry. Such
+a person's id is the first 16 characters of the SHA-256, in hexadecimal, of `brigade person`, a line feed, the
+`team_ref`, a line feed and the label in lower case, so another server makes the same. Every other id is random.
+
+**Who is tied, by a label.**
+
+- When the persons are made: every active installation, to the person of its label, unless a member who left had that
+  label too.
+- Later: a new installation whose label nobody has or ever had, to the new person made for it. One without a label is
+  always a person of its own.
+- Any other installation is tied to nobody and **waits** for the owner. From the time it joined, a change that carries
+  the label alone is nobody's in particular.
+- A tied installation that joins again under another label stays the same person, who has the new label too.
+- An installation that leaves takes nothing with it: its person keeps what it did, and a label ties nobody else to it.
+- **While a team is moving in**, a label ties nobody but the owner's own installation, which is confirmed, and that one too
+  only while nobody else is the label's person and no file gave that person another label or name. A team is
+  moving in from its take-in (§3b) until its owner says `move_done`, and so is a team that a server kept before it had
+  this section. The persons that the arriving board's files name are taken over as names, 500 at the most, and nothing for
+  a person that an installation is tied to. Whom such a file says a person turned out to be is a line for the owner, and until the owner confirms it the
+  server's own file leaves it out. A harness pushes `people/` before the rest of a board, so that they are there first.
+
+**`/v1/board/people`**, **`/v1/board/confirm`**, **`/v1/board/join`** and **`/v1/board/part`** are BAP/1's 4.4.12, for
+the owner alone; anyone else gets §3a's `unauthorized`. What waits is:
+
+- each active installation that has a label and is tied to nobody, once for every person its label names;
+- each label whose changes on the board begin before the installation that has it joined: they show the label until the
+  owner says whose they are;
+- each person that the files of a team that moved in say is another: `into` is that one, and the line is always `apart`.
+
+Any other line stands `apart` when two active installations have its label, when the label names two persons, or when its
+person goes by another label as well. An installation whose person may be another, by the last kind of line, is `apart`
+too. `lines` that name one installation twice, or give one label's past to two persons, are `invalid_input`. An answer
+has at most 2,000 lines, those that are not `apart` first, and `"more": true` when there are others. `all` confirms the ones
+it leaves out too. A team has at most 1,000
+persons; a `part` over that is `conflict` with `reason` `people`.
+
+**`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
+tied to nobody and while the team has no persons.
+
+**`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is.
 
 ## 4. Receiving and watching
 
@@ -410,6 +476,10 @@ adapter asks nothing beforehand: a harness goes by the registration's `server_ca
 a server is `config` with `details.reason = "server_lacks_board_exchange"`.
 Every `brigade-server` before 0.11.0 is such a server.
 
+Section 3e is a fifth addition, left out in the same way: a server that carries it lists `board.people`, and one that
+does not answers its four paths `not_found` and sends no `person_id`. The adapter then answers `config` with
+`details.reason = "server_lacks_board_people"`. Every `brigade-server` before 0.11.0 is such a server.
+
 ## 6. Proving a server
 
 Run Brigade's conformance suite through the bundled adapter against the server:
@@ -421,6 +491,7 @@ bin/brigade-conformance --env BRIGADE_REST_URL=<base> --adapter bin/brigade -- a
 A server is correct when the suite is green, `--slow` included. The suite makes its own teams, so the server
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
-leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3d adds `--skip C-56,C-57`. Those two
+leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3e adds `--skip C-58`, as the stand-in
+server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58`. The first two of those
 cases see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

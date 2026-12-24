@@ -389,8 +389,12 @@ jobs:
                                           # (work item 385) and start this build on the feed one left (work
                                           # item 387) run before it too, in under 3 s, inside the same
                                           # allowance, and so do the board's rules (work item 582), in
-                                          # about 3 s. Their random boards run after the Go test, last of
-                                          # the step. cargo's own tests have no timeout:
+                                          # about 3 s. Their random boards run after the Go tests, last of
+                                          # the step. Two more `go test` follow the first, each under its
+                                          # own `-timeout 5m`: a team's board and its people (work item 585,
+                                          # 14 s on 18 cores) and the board's requests (8 s on run
+                                          # 51511238552, where it began 5.3 minutes into the job). The last
+                                          # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:

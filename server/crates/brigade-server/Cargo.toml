@@ -33,7 +33,7 @@ tokio-rustls.workspace = true
 webpki-roots.workspace = true
 
 [dev-dependencies]
-# What a board adds up to, which the server itself does not ask yet.
+# What a board adds up to, which the tests ask of the files the server hands on.
 brigade-board.workspace = true
 rustls.workspace = true
 # The tests' own stand-in servers read and write a socket by hand.

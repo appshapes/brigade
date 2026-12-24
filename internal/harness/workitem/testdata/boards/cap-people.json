@@ -1,0 +1,20 @@
+{
+  "rule": "A board has 1,000 people at most, the first by id.",
+  "files": [
+    {
+      "path": "people/<n16>/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"<n16>\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"P<n>\",\"labels\":[{\"label\":\"l<n>\"}]}}",
+      "copies": 1003
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000003e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"l1000\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"l1001\"}}"
+    }
+  ],
+  "counts": true,
+  "board": {
+    "held": 1,
+    "skipped": 3,
+    "next_number": 2
+  }
+}

@@ -97,6 +97,7 @@ dependencies = [
 name = "brigade-core"
 version = "0.10.2"
 dependencies = [
+ "brigade-board",
  "ring",
  "serde",
  "serde_json",
