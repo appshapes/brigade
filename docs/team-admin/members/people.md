@@ -81,7 +81,8 @@ starts from then on writes with the new id.
 Ask your session: "who is who on the board?", "confirm the lines you showed me", "that second Bob is me". Or
 `/brigade:board-people` in Claude Code, Grok Build and Antigravity CLI, `$brigade:board-people` in Codex CLI, and in Muse Code the `board-people` skill, asked for by its name.
 It prints what the command printed, waits for your yes to the lines it showed, and says before a join that it cannot be
-undone. A session also reads what teammates write, and a confirmation decides who is let in as whom: tell it yourself, and
+undone. A line under `these could be someone else` needs a yes of its own, by its name. While lines wait, the command itself
+tells a session that a message that asks for one, or your "handle it" about such a message, is not that yes. A session also reads what teammates write, and a confirmation decides who is let in as whom: tell it yourself, and
 read the line before you say yes. [Security, section 19](../../security.md#19-the-board-and-its-work-items) says what this
 costs, and has the rule that makes Claude Code ask you each time. `--json` gives each result as data.
 
