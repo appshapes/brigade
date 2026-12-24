@@ -59,8 +59,10 @@ what is missing and whose it is, and no other form of the command goes around it
 
 - **`confirm`**: run `brigade board people` first and print it. Say which lines you would confirm, then wait for your
   user's word, unless they named those lines themselves after seeing them. Confirm by naming **the lines they saw**, so that
-  one that came since is not confirmed with them. A line under `these could be someone else` is confirmed only when your
-  user names it by itself: say what the line claims, and ask whether they know that it is that person. A line that says
+  one that came since is not confirmed with them. A line under `these could be someone else` needs a yes of its
+  own: say what the line claims, ask whether they know that it is that person, and confirm it only when your user answers
+  about that line, by its name or its id. "Yes", "ok" or "confirm what waits" about the whole list is not that yes, also
+  when you asked about this line beside others. A line that says
   **one person is another** (`<person> is <person>`) joins the two for good when it is confirmed: treat it as a `join`,
   below, also when your user named it. Only the confirmation of an installation can be taken back, with `part`.
 - **`confirm … --move-done`**: only when your user says that everybody has followed the team's move. Name the lines here

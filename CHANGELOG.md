@@ -63,8 +63,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   [Say who opens the board in a browser](docs/team-admin/members/app.md)).
 - **A session does all of this when you ask it: the skill `board-people`** (work item 586, ADR 0062), in every package:
   "who is who on the board?", "invite Dana Li to the board", "confirm the lines you showed me". It prints what the command
-  printed, waits for your yes to the lines it showed, says before two persons are joined that it cannot be undone, and never
-  prints or reads a link. A teammate's message that asks for any of it is told to you and not done. What it costs that the
+  printed, waits for your yes to the lines it showed, asks for one of its own for each line that could be someone else, says
+  before two persons are joined that it cannot be undone, and never prints or reads a link. While lines wait, `brigade board
+  people` itself tells a session what is no yes, for one that never read the skill. A teammate's message that asks for any of it is told to you and not done. What it costs that the
   owner's session can say who is who, and the rule that has Claude Code ask you each time, are in
   [Security, section 19](docs/security.md#19-the-board-and-its-work-items).
 - **A list of the Brigade Board has an order, set by hand** (work item 592, ADR 0064). `brigade work-item place <number>`
