@@ -247,6 +247,22 @@ impl Browser {
         result
     }
 
+    /// Has an act taken while members push, as the app's page does: one that met too many pushes is refused as
+    /// `unavailable` and to be sent again, and is then sent again as it was, under the same id. Every try of the
+    /// server's that comes to nothing has met another push, so there are never more such answers than `pushes`.
+    fn taken(&mut self, world: &World, pushes: usize, body: &Value) -> Value {
+        let mut last = Value::Null;
+        for _ in 0..=pushes {
+            let (status, answer) = self.ask(world, "act", body.clone());
+            if status != 503 || answer["code"] != "unavailable" || answer["retryable"] != true {
+                assert_eq!(status, 200, "act: {answer}");
+                return answer;
+            }
+            last = answer;
+        }
+        panic!("an act was refused more often than there were pushes: {last}");
+    }
+
     /// Goes to the provider and is sent back by it, with a token that says what `claims` makes of it.
     fn at_the_provider(&mut self, world: &World, url: &str, who: &str, change: impl Fn(&mut Value)) -> Page {
         self.at_the_provider_signed(world, url, who, "signing-key.der", change)
@@ -1234,10 +1250,11 @@ fn an_act_is_done_once() {
     assert_eq!(whole["item"]["description"], json!(long("\u{1d122}")));
 }
 
-/// Two people at one work item, and members' machines that push all the while: each act is there once, and what one
-/// wrote over the other's text is refused.
+/// Two people at one work item, and members' machines that push all the while: each act is there once, also one that
+/// had to be sent again, and what one wrote over the other's text is refused.
 #[test]
 fn acts_of_several_people_meet_the_pushes_of_members() {
+    const PUSHES: usize = 60;
     let world = World::new("app-acts-meet");
     let (mut kim, mut lee) = (world.invited("kim"), world.invited("lee"));
     let added = kim.ok(
@@ -1253,13 +1270,13 @@ fn acts_of_several_people_meet_the_pushes_of_members() {
             scope.spawn(move || {
                 for n in 0..25 {
                     let comment = json!({"do": "comment", "id": id, "text": format!("{who} {n}")});
-                    let said = browser.ok(world, "act", act(world, who * 100 + n, comment));
+                    let said = browser.taken(world, PUSHES, &act(world, who * 100 + n, comment));
                     assert_eq!(said["changed"], true);
                 }
             });
         }
         scope.spawn(|| {
-            for n in 0..60 {
+            for n in 0..PUSHES {
                 let item = format!("{n:016x}");
                 let content = json!({"v": 1, "item": item, "seq": 1, "at": "2026-12-24T00:00:00Z", "by": "sam",
                                      "set": {"number": 100 + n, "title": "t", "list": "todo"}});
@@ -1285,6 +1302,7 @@ fn acts_of_several_people_meet_the_pushes_of_members() {
             json!({"do": "edit", "id": id, "title": {"was": was, "is": is}}),
         )
     };
+    // Nobody pushes any more, so an act is taken the first time it is sent.
     kim.ok(world, "act", title(2, "Shared", "Kim's"));
     let (status, error) = lee.ask(world, "act", title(3, "Shared", "Lee's"));
     assert_eq!(

@@ -764,6 +764,20 @@ mod tests {
         Ok(serde_json::from_str(&answer).unwrap())
     }
 
+    /// An act that meets another change at every try is given up after the last one, and may be sent again.
+    #[test]
+    fn an_act_on_a_board_that_never_stands_still_is_to_be_sent_again() {
+        let (engine, thread) = engine::never_still(reader);
+        let act = serde_json::from_value(json!({"do": "add", "title": "One"})).unwrap();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let said =
+            runtime.block_on(async move { Folds::new("app").act(&engine, None, ("t", "1"), act).await });
+        let error = said.unwrap_err();
+        assert_eq!((error.code, error.code.retryable()), (Code::Unavailable, true));
+        assert!(error.message.contains("again and again"), "{}", error.message);
+        assert_eq!(thread.join().unwrap(), TRIES);
+    }
+
     #[test]
     fn a_spot_with_no_room_says_what_makes_room() {
         let refusal = Refusal {

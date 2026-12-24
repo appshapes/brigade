@@ -397,6 +397,41 @@ impl Client {
     }
 }
 
+/// A stand-in for an engine whose board goes on under every change that is made of it: it takes none. Its thread ends
+/// with the last client, and says how many it was offered.
+#[cfg(test)]
+pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, JoinHandle<usize>) {
+    let (jobs, mut asked) = mpsc::channel::<Job>(1);
+    let (_, changes) = watch::channel(0);
+    let thread = std::thread::spawn(move || {
+        let mut offered = 0;
+        // An act that tries for ever is told that the server stops, and does not hang its test.
+        while offered < 1000
+            && let Some(Job { work, reply }) = asked.blocking_recv()
+        {
+            let done = if matches!(work, Work::Put(_)) {
+                offered += 1;
+                Done::Result(Value::Bool(false))
+            } else {
+                let stand = Stand {
+                    board: "1".into(),
+                    position: 1 + offered as u64,
+                    cursor: format!("c{offered}"),
+                    from: None,
+                };
+                Done::Board(Box::new(Board {
+                    reader: reader(),
+                    stand: Some(stand),
+                    unread: None,
+                }))
+            };
+            let _ = reply.send(Ok(done));
+        }
+        offered
+    });
+    (Client { jobs, changes }, thread)
+}
+
 /// A running engine.
 pub struct Started {
     /// The way to it.
