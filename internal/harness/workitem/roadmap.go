@@ -28,7 +28,7 @@ import "slices"
 const KindRoadmap = "roadmap"
 
 // MaxRoadmap caps the roadmap items one change of the order names.
-const MaxRoadmap = 500
+const MaxRoadmap = 501
 
 // IsRoadmap reports whether the item is a roadmap item.
 func (it *Item) IsRoadmap() bool { return it.Kind == KindRoadmap }
