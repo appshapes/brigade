@@ -33,8 +33,10 @@ export class Line {
   private turn: symbol | undefined;
   /** Ends the turn at once, whatever is still on its way. */
   private letGo: (() => void) | undefined;
-  /** The page was left while it had the turn. */
+  /** The page was left. */
   private left = false;
+  /** Gives up the place in the line for the lock. */
+  private place: AbortController | undefined;
   private ended = false;
   private wait: AbortController | undefined;
   private timer: ReturnType<typeof setInterval>;
@@ -70,7 +72,7 @@ export class Line {
 
   stop(): void {
     this.ended = true;
-    this.wait?.abort();
+    this.leave();
     clearInterval(this.timer);
     this.channel.close();
     document.removeEventListener("visibilitychange", this.back);
@@ -80,12 +82,12 @@ export class Line {
   }
 
   /**
-   * A page that is left lets go of the lock by itself: WebKit never finishes the next page of the tab when it is still
-   * held, so a reload would show nothing.
+   * A page that is left lets go of the lock by itself, or of its place in the line for it: WebKit never finishes the
+   * next page of the tab when it is still held or asked for, so a reload would show nothing.
    */
   private leave = (): void => {
-    if (!this.turn) return;
     this.left = true;
+    this.place?.abort();
     this.turn = undefined;
     this.wait?.abort();
     this.letGo?.();
@@ -93,8 +95,10 @@ export class Line {
 
   /** The browser had kept the page, and shows it again. */
   private come = (): void => {
-    if (this.left && !this.ended) void this.queue(false);
+    if (!this.left || this.ended) return;
     this.left = false;
+    // One that was left before it had read the board stands in line once it has.
+    if (this.place) void this.queue(false);
   };
 
   private async load(): Promise<void> {
@@ -115,15 +119,21 @@ export class Line {
   /** Stands in line for the lock, and leads once it has it. */
   private async queue(steal: boolean): Promise<void> {
     const name = `brigade-board ${this.build} ${this.store.team_ref}`;
+    // One place for a tab: what it stood in before is given up.
+    this.place?.abort();
+    const place = (this.place = new AbortController());
+    if (this.left) return;
     const lead = async () => {
-      if (this.ended) return;
+      if (this.ended || place.signal.aborted) return;
       const turn = (this.turn = Symbol());
       await Promise.race([this.lead(turn), new Promise<void>((over) => (this.letGo = over))]);
     };
     try {
       if (!("locks" in navigator)) return await lead();
-      await navigator.locks.request(name, steal ? { steal: true } : {}, lead);
+      await navigator.locks.request(name, steal ? { steal: true } : { signal: place.signal }, lead);
     } catch {
+      // A page that is gone stands in no line: it would be turned away at once, and ask again without end.
+      if (this.left || place.signal.aborted) return;
       // Another tab took the lock, because it had heard nothing from this one for long.
       this.turn = undefined;
       this.wait?.abort();

@@ -208,8 +208,7 @@ describe("a text that is edited where it stands, in every browser", () => {
         }
         assert.equal(on.server.asked.get("act"), 3);
         // One that is too long for a request that outlives its page: the browser asks, and the draft is there again.
-        // With no other tab: with two of the app's, Playwright's WebKit does not load a page again after its question (not known why).
-        const page = await on.another();
+        const page = await on.context.newPage();
         const asked: string[] = [];
         page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
         await on.open(`board/${id}`, TEAMS.ours, page);
@@ -260,6 +259,86 @@ describe("the other browsers", () => {
       } finally {
         await on.context.close();
         await other.close();
+      }
+    });
+  }
+});
+
+// Several tabs of a team stand in line for one lock, and the one that has it waits at the server for all of them.
+describe("two tabs, in every browser", () => {
+  const inLine = (page: Page) => page.evaluate(async () => (await navigator.locks.query()).pending!.length);
+  const standsInLine = (page: Page) => until(async () => (await inLine(page)) === 1, "that one tab leads and the other stands in line");
+
+  for (const kind of BROWSERS) {
+    test(`${kind} loads each of them again, the one that leads and the one that waits, with a draft and with none`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        const { id } = on.some(({ list }) => list === "todo");
+        let leads = await on.open(`board/${id}`);
+        await until(() => on.board().waiters() === 1, "that the first tab waits at the server");
+        let waits = await on.open(`board/${id}`, TEAMS.ours, await on.context.newPage());
+        for (const page of [leads, waits]) page.on("dialog", (dialog) => void dialog.accept());
+        for (const draft of ["", "Not sent yet"]) {
+          for (const page of [leads, waits]) if (draft) await panel(page).getByPlaceholder("Comment").fill(draft);
+          await standsInLine(waits);
+          // The one that waits first: the other's place in the line is another's once it is loaded again.
+          for (const page of [waits, leads]) {
+            await page.reload();
+            await panel(page).getByRole("button", { name: /^Edit/ }).waitFor();
+            assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), draft);
+            await standsInLine(page);
+          }
+          [leads, waits] = [waits, leads];
+          const is = `Heard in both, ${draft || "with no draft"}`;
+          elsewhere(on.board(), { do: "edit", id, title: { was: on.there(id).title, is } });
+          await Promise.all([leads, waits].map((page) => panel(page).getByRole("heading", { name: is }).waitFor()));
+          await until(() => on.board().waiters() === 1, "that one of them waits at the server");
+        }
+      } finally {
+        await on.context.close();
+        await own.close();
+      }
+    });
+
+    test(`${kind} has a tab that was left and shown again while it loaded stand in line once`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        const page = await on.context.newPage();
+        let go = () => {};
+        const held = new Promise<void>((then) => (go = then));
+        let asks = 0;
+        await page.route("**/app/api/board", (route) => (asks++, held.then(() => route.continue())));
+        const opened = on.open("board", TEAMS.ours, page);
+        await until(() => asks === 1, "that the page asks for the board");
+        for (const event of ["pagehide", "pageshow"]) await page.evaluate((event) => void dispatchEvent(new PageTransitionEvent(event, { persisted: true })), event);
+        go();
+        await opened;
+        await until(() => on.board().waiters() === 1, "that the tab waits at the server");
+        assert.deepEqual(await page.evaluate(async () => { const { held, pending } = await navigator.locks.query(); return [held!.length, pending!.length]; }), [1, 0]);
+      } finally {
+        await on.context.close();
+        await own.close();
+      }
+    });
+
+    test(`${kind} has a tab that it kept stand in line once when it shows it again`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        await on.open("board");
+        await until(() => on.board().waiters() === 1, "that the first tab waits at the server");
+        const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+        const goes = (event: string) => second.evaluate((event) => void dispatchEvent(new PageTransitionEvent(event, { persisted: true })), event);
+        await standsInLine(second);
+        await goes("pagehide");
+        await until(async () => (await inLine(second)) === 0, "that a page which is left stands in no line");
+        await goes("pageshow");
+        await standsInLine(second);
+      } finally {
+        await on.context.close();
+        await own.close();
       }
     });
   }
