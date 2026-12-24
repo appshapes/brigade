@@ -376,9 +376,31 @@ describe("the shell", () => {
     const item = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${item.id}`);
     await panel(page).waitFor();
-    for (const width of [1440, 1100, 1000, 900, 800]) {
+    // Another machine's type is wider than this one's: the bar holds at any, and the panel at one that is a good deal wider.
+    for (const wider of [0, 0.8, 3]) {
+      await page.evaluate((wider) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`* { letter-spacing: ${wider}px; }`);
+        document.adoptedStyleSheets = [sheet];
+      }, wider);
+      // From the narrowest window that has both, in steps, to where the bar is one line.
+      for (let width = 761; width <= 1160; width += 21) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const name of ["Filter", "Display", "All", "13 more in Later"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true, timeout: 2000 });
+        const wide = await panel(page).evaluate((aside) => [aside, ...aside.querySelectorAll("header, .body")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.className || one.tagName} ${one.scrollWidth} of ${one.clientWidth}`));
+        if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}`);
+      }
+    }
+  });
+
+  test("a board on which nothing fits says so in whole lines beside an open work item", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}?words=nothingatall`);
+    await panel(page).waitFor();
+    for (const width of [1440, 800]) {
       await page.setViewportSize({ width, height: 800 });
-      for (const name of ["Filter", "Display", "All", "13 more in Later"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true, timeout: 2000 });
+      const [said, board] = await Promise.all([page.locator(".board > .empty"), page.locator(".board")].map(async (one) => (await one.boundingBox())!));
+      assert.ok(said!.width > 200 && said!.x >= board!.x && said!.x + said!.width <= board!.x + board!.width + 1, `${width}: ${JSON.stringify([said, board])}`);
     }
   });
 

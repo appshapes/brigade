@@ -215,6 +215,13 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
 .stage { display: flex; flex: 1; min-height: 0; }
 .stage > :first-child { flex: 1; min-width: 0; }
+/* The board is never narrower than the widest thing in its bar, whatever a machine's type measures, and the work item beside it
+   gives way: nothing of the bar comes to lie under it. What else is on the board has no say in it. */
+.has-beside > .board { min-width: min-content; }
+.has-beside > .board > :not(.board-bar) { contain: inline-size; }
+.has-beside > .board > .empty { width: 100%; }
+.has-beside .board-bar { min-width: 240px; }
+.has-beside .hidden-ones { max-width: 212px; }
 .alone { display: grid; max-width: 32rem; height: auto; margin: 15vh auto 0; padding: 28px; gap: 14px; justify-items: start; font-size: var(--read); overflow: visible; }
 .alone > .our-mark { width: 36px; height: 36px; }
 .opening i { height: 12px; border-radius: var(--pill); background: var(--over); }
@@ -325,8 +332,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 
 /* The work item beside the page */
 
-.beside { display: flex; flex: 0 0 clamp(400px, 36%, 620px); flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
-.beside > header { display: flex; flex: none; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 20px; }
+.beside { display: flex; flex: 0 1 clamp(400px, 36%, 620px); min-width: 0; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.beside > header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 20px; }
 .beside > header .number { margin-right: 6px; }
 .state { padding: 1px 8px; border-radius: var(--pill); background: var(--chosen); font-size: var(--small); }
 .beside .body { flex: 1; min-height: 0; padding: 6px 20px 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
