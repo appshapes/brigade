@@ -1,0 +1,126 @@
+[
+  {
+    "shows": "Two changes: a new work item, and one that was moved.",
+    "request": "changes",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "after": "b1.20.000000000000000000000000e621fef8",
+      "wait_seconds": 25
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "you": "00000000000000c1",
+        "app": "app-4f1c09aa",
+        "position": 22,
+        "cursor": "b1.22.000000000000000000000000fd256544",
+        "items": [
+          {
+            "id": "00000000000000b2",
+            "number": 3,
+            "title": "Say which field of the sign-up form is wrong",
+            "list": "done",
+            "assignee": "sam@example.com",
+            "assignee_id": "fedcba9876543210",
+            "tags": [
+              "web"
+            ],
+            "closed": false,
+            "roadmap": "00000000000000a1",
+            "created_at": "2026-12-01T09:20:00Z",
+            "updated_at": "2026-12-07T08:01:00Z",
+            "comments": 2
+          },
+          {
+            "id": "00000000000000b6",
+            "number": 7,
+            "title": "Ask for the phone number later",
+            "list": "todo",
+            "tags": [],
+            "closed": false,
+            "roadmap": "00000000000000a1",
+            "created_at": "2026-12-07T08:00:00Z",
+            "updated_at": "2026-12-07T08:00:00Z",
+            "comments": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Nothing changed while it waited.",
+    "request": "changes",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "after": "b1.20.000000000000000000000000e621fef8",
+      "wait_seconds": 25
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "you": "00000000000000c1",
+        "app": "app-4f1c09aa",
+        "position": 20,
+        "cursor": "b1.20.000000000000000000000000e621fef8",
+        "items": []
+      }
+    }
+  },
+  {
+    "shows": "A list has another name.",
+    "request": "changes",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "after": "b1.20.000000000000000000000000e621fef8",
+      "wait_seconds": 25
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "you": "00000000000000c1",
+        "app": "app-4f1c09aa",
+        "position": 21,
+        "cursor": "b1.21.000000000000000000000000f1a3b21e",
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "todo",
+            "name": "Next"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ],
+        "items": []
+      }
+    }
+  },
+  {
+    "shows": "The server does not know the cursor.",
+    "request": "changes",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "after": "b1.9.00000000000000000000000000000000",
+      "wait_seconds": 25
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "reset": true
+      }
+    }
+  }
+]

@@ -1,0 +1,201 @@
+// How a team's board stays current in every tab: one tab waits at the server for all of them.
+//
+// A browser opens about six connections to one server, so a request that waits in each tab would leave none for the
+// rest. The tab that holds the lock asks `changes`, and hands each answer to the others. When it closes, the browser
+// gives the lock to the next one.
+
+import type { ChangesAnswer } from "../shapes.ts";
+import { ask, Failed, isOut } from "./ask.ts";
+import type { Store } from "./store.ts";
+
+/** `live`: what is on the page is what the server has. `lost`: the server does not answer, and is asked again. */
+export type State = "live" | "lost" | "out";
+
+/** What one tab tells the others of a team's board. */
+type Word =
+  | { from: number; answer: ChangesAnswer }
+  /** The one that waits heard that nothing is new, or that the server does not answer. */
+  | { state: State };
+
+const WAIT_SECONDS = 25;
+/** How long a tab that is looked at hears nothing before it asks for itself, and takes the lock. */
+const SILENCE = (WAIT_SECONDS + 15) * 1000;
+
+export class Line {
+  state: State = "live";
+  /** The build of the app that the server has, once it is another than this page's. */
+  newer = false;
+  private store: Store;
+  private build: string;
+  private channel: BroadcastChannel;
+  private heard = Date.now();
+  private leads = false;
+  private ended = false;
+  private wait: AbortController | undefined;
+  private timer: ReturnType<typeof setInterval>;
+  private listeners = new Set<() => void>();
+  private catching: Promise<void> | undefined;
+
+  constructor(store: Store, build: string) {
+    this.store = store;
+    this.build = build;
+    // Tabs of another build speak another language, so they have a line of their own until they load themselves anew.
+    this.channel = new BroadcastChannel(`brigade-board ${build} ${store.team_ref}`);
+    this.channel.onmessage = ({ data }: MessageEvent<Word>) => this.hear(data);
+    this.timer = setInterval(() => this.look(), 5000);
+    document.addEventListener("visibilitychange", this.back);
+    addEventListener("online", this.back);
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** Reads the board, and keeps it current from then on. */
+  async start(): Promise<void> {
+    // A board that was looked at before may have begun its positions anew since.
+    this.store.forget();
+    await this.load();
+    void this.queue(false);
+  }
+
+  stop(): void {
+    this.ended = true;
+    this.wait?.abort();
+    clearInterval(this.timer);
+    this.channel.close();
+    document.removeEventListener("visibilitychange", this.back);
+    removeEventListener("online", this.back);
+  }
+
+  private async load(): Promise<void> {
+    const board = await ask("board", { team_ref: this.store.team_ref });
+    this.newer ||= board.app !== this.build;
+    this.store.load(board);
+    this.is("live");
+  }
+
+  private is(state: State): void {
+    this.heard = Date.now();
+    if (this.state === state) return;
+    this.state = state;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Stands in line for the lock, and leads once it has it. */
+  private async queue(steal: boolean): Promise<void> {
+    const name = `brigade-board ${this.build} ${this.store.team_ref}`;
+    const lead = async () => {
+      if (this.ended) return;
+      this.leads = true;
+      await this.lead();
+    };
+    try {
+      if (!("locks" in navigator)) return await lead();
+      await navigator.locks.request(name, steal ? { steal: true } : {}, lead);
+    } catch {
+      // Another tab took the lock, because it had heard nothing from this one for long.
+      this.leads = false;
+      this.wait?.abort();
+      if (!this.ended) void this.queue(false);
+    }
+  }
+
+  private async lead(): Promise<void> {
+    let pause = 500;
+    while (!this.ended && this.leads) {
+      const from = this.store.position;
+      this.wait = new AbortController();
+      const late = setTimeout(() => this.wait?.abort(), (WAIT_SECONDS + 10) * 1000);
+      try {
+        // After a time with no server the first answer comes at once, and says that it is back.
+        const wait_seconds = this.state === "live" ? WAIT_SECONDS : 0;
+        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds };
+        const answer = await ask("changes", asks, this.wait.signal);
+        if (!this.leads) break;
+        pause = 500;
+        this.say({ from, answer });
+        await this.hearAnswer(from, answer);
+      } catch (error) {
+        if (this.ended || !this.leads) break;
+        if (isOut(error)) {
+          this.say({ state: "out" });
+          this.is("out");
+          break;
+        }
+        if (this.hurried) {
+          this.hurried = false;
+          continue;
+        }
+        this.say({ state: "lost" });
+        this.is("lost");
+        await new Promise((over) => setTimeout(over, error instanceof Failed ? (error.wait ?? pause) : pause));
+        pause = Math.min(pause * 2, 10_000);
+      } finally {
+        clearTimeout(late);
+      }
+    }
+  }
+
+  private say(word: Word): void {
+    if (!this.ended) this.channel.postMessage(word);
+  }
+
+  private hear(word: Word): void {
+    if (this.ended) return;
+    if ("state" in word) return this.is(word.state);
+    // What fails here is asked for again with the next word.
+    this.hearAnswer(word.from, word.answer).catch((error) => this.is(isOut(error) ? "out" : "lost"));
+  }
+
+  private async hearAnswer(from: number, answer: ChangesAnswer): Promise<void> {
+    if ("reset" in answer) {
+      this.store.forget();
+      return this.load();
+    }
+    if (answer.app !== this.build) this.newer = true;
+    // This tab missed what came before: it asks for that itself.
+    if (from > this.store.position) return this.catchUp();
+    this.store.take(answer);
+    this.is("live");
+    if (this.newer) for (const listener of this.listeners) listener();
+  }
+
+  /** Asks for what this tab missed. */
+  private catchUp(): Promise<void> {
+    this.catching ??= (async () => {
+      const from = this.store.position;
+      try {
+        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds: 0 };
+        await this.hearAnswer(from, await ask("changes", asks, AbortSignal.timeout(10_000)));
+      } catch (error) {
+        this.is(isOut(error) ? "out" : "lost");
+      } finally {
+        this.catching = undefined;
+      }
+    })();
+    return this.catching;
+  }
+
+  private hurried = false;
+
+  /** The tab is looked at again, or the network is back: what waits may wait on a connection that is gone. */
+  private back = (): void => {
+    if (document.visibilityState !== "visible" || this.ended || this.state === "out") return;
+    this.store.hurry();
+    if (Date.now() - this.heard < 5000) return;
+    void this.catchUp();
+    if (this.leads) {
+      this.hurried = true;
+      this.wait?.abort();
+    }
+  };
+
+  private look(): void {
+    if (this.leads || this.ended || this.state === "out" || document.visibilityState !== "visible") return;
+    if (Date.now() - this.heard < SILENCE) return;
+    void this.catchUp();
+    void this.queue(true);
+  }
+}

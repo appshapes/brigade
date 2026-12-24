@@ -1,0 +1,138 @@
+// The speeds the plan promises, on a board of 5,000 work items: open within a second, an act of one's own within 50 ms,
+// anybody else's within half a second. Each is measured several times and the middle one counts, so that a machine that
+// is busy for a moment fails nothing. `CAP=1` measures the largest board a server takes too, and holds nothing for it.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { elsewhere, TEAMS } from "../standin/server.ts";
+import { card, panel, Session, until } from "./browser.ts";
+
+const middle = (all: number[]): number => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)]!;
+
+interface Measured {
+  open: number[];
+  own: number[];
+  panel: number[];
+  others: number[];
+  typing: number[];
+  scrolling: number[];
+  megabytes: number;
+}
+
+/** Runs in the page: when it first has what is looked for, once that is painted. */
+const seen = (selector: string) =>
+  new Promise<number>((found) => {
+    const look = () => {
+      if (!document.querySelector(selector)) return false;
+      watcher.disconnect();
+      requestAnimationFrame(() => setTimeout(() => found(performance.timeOrigin + performance.now())));
+      return true;
+    };
+    const watcher = new MutationObserver(look);
+    watcher.observe(document, { childList: true, subtree: true, attributes: true });
+    look();
+  });
+
+async function measure(on: Session, team: string): Promise<Measured> {
+  const { page } = on;
+  const all: Measured = { open: [], own: [], panel: [], others: [], typing: [], scrolling: [], megabytes: 0 };
+  await page.addInitScript(`window.seen = ${seen}; window.opened = seen("#main [data-id]")`);
+  for (let nth = 0; nth < 7; nth++) {
+    await on.open("board", team);
+    all.open.push(await page.evaluate(() => (window as never as { opened: Promise<number> }).opened.then((at) => at - performance.timeOrigin)));
+  }
+  /** Presses a key, and says how long it took from the key to the page as `what` wants it, painted; -1 when it never was. */
+  const press = async (key: string, what: string): Promise<number> => {
+    // The watching is set up before the key is pressed: a key can overtake what is not waited for.
+    await page.evaluate((what) => {
+      const is = new Function("was", `return ${what}`) as (was: string | null | undefined) => boolean;
+      const was = document.querySelector(".beside header .number, .count")?.textContent;
+      const time = new Promise<number>((done) => {
+        addEventListener("keydown", (event) => {
+          const end = performance.now() + 1000;
+          const look = () => {
+            if (is(was) || performance.now() > end) setTimeout(() => done(performance.now() > end ? -1 : performance.now() - event.timeStamp));
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }, { once: true, capture: true });
+      });
+      Object.assign(window, { time });
+    }, what);
+    await page.keyboard.press(key);
+    return page.evaluate(() => (window as never as { time: Promise<number> }).time);
+  };
+  const lists = on.board(team).lists.filter(({ hidden }) => !hidden).map(({ key }) => key);
+  const { id } = on.some(({ list }) => list === lists[0], team);
+  await card(page, id).focus();
+  for (let nth = 0; nth < 21; nth++) {
+    const there = lists.indexOf(on.there(id, team).list);
+    const [key, next] = there === 0 ? ["]", lists[1]] : ["[", lists[there - 1]];
+    all.own.push(await press(key!, `document.querySelector('[data-list="${next}"] [data-id="${id}"]')`));
+    await until(() => on.there(id, team).list === next, "the act at the server");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), "the focus on the card");
+  }
+  // The newest of all, which is at the top of whichever list it goes to: what is far down a list is not on the page.
+  const newest = on.some((item) => item.id !== id, team).id;
+  for (let nth = 0; nth < 11; nth++) {
+    const list = lists[1 + (nth % 2)]!;
+    const waits = page.evaluate((selector) => (window as never as { seen: typeof seen }).seen(selector), `[data-list="${list}"] [data-id="${newest}"]`);
+    await page.evaluate(() => 0);
+    const from = Date.now();
+    elsewhere(on.board(team), { do: "move", id: newest, list });
+    all.others.push((await waits) - from);
+  }
+  await card(page, id).focus();
+  await page.keyboard.press("Enter");
+  await panel(page).waitFor();
+  for (let nth = 0; nth < 11; nth++) all.panel.push(await press("j", "document.querySelector('.beside header .number')?.textContent !== was"));
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Words in the title").focus();
+  // A letter that takes nothing away changes nothing.
+  for (const letter of "customer's") all.typing.push(await press(letter, "document.querySelector('.count').textContent !== was"));
+  all.scrolling = await page.evaluate(async () => {
+    const cards = document.querySelector(".cards")!;
+    const times: number[] = [];
+    let last = await new Promise<number>(requestAnimationFrame);
+    for (let nth = 0; nth < 60; nth++) {
+      cards.scrollTop += 400;
+      const now = await new Promise<number>(requestAnimationFrame);
+      times.push(now - last);
+      last = now;
+    }
+    return times;
+  });
+  all.typing = all.typing.filter((time) => time > 0);
+  const devtools = await on.context.newCDPSession(page);
+  await devtools.send("HeapProfiler.collectGarbage");
+  all.megabytes = (await devtools.send("Runtime.getHeapUsage")).usedSize / 1e6;
+  return all;
+}
+
+const said = ({ megabytes, ...times }: Measured): string =>
+  Object.entries(times).map(([name, all]) => `${name} ${middle(all).toFixed(0)} ms (at most ${Math.max(...all).toFixed(0)})`).join(", ") + `, ${megabytes.toFixed(0)} MB`;
+
+test("5,000 work items open, change and follow at the plan's speeds", async (t) => {
+  const on = await Session.start();
+  try {
+    const measured = await measure(on, TEAMS.large);
+    t.diagnostic(said(measured));
+    assert.ok(Math.min(...measured.own, ...measured.panel) > 0, "every key did what it does");
+    assert.ok(middle(measured.open) < 1000, "the board is there within a second");
+    assert.ok(middle(measured.own) < 50, "an act of one's own within 50 ms");
+    assert.ok(middle(measured.others) < 500, "anybody else's within half a second");
+  } finally {
+    await on.end();
+    await on.browser.close();
+  }
+});
+
+test("a board at the cap of 20,000", { skip: !process.env.CAP }, async (t) => {
+  const on = await Session.start({ cap: true });
+  try {
+    t.diagnostic(said(await measure(on, TEAMS.cap)));
+  } finally {
+    await on.end();
+    await on.browser.close();
+  }
+});

@@ -1,0 +1,106 @@
+[
+  {
+    "shows": "One work item whole.",
+    "request": "item",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000b2"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 20,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "description": "The form says \"something is wrong\" and no more.\n\nDone when:\n- each wrong field has its own sentence;\n- a screen reader reads it.",
+          "list": "doing",
+          "list_name": "Doing",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:20:00Z",
+          "created_by": "dana@example.com",
+          "created_by_id": "0123456789abcdef",
+          "updated_at": "2026-12-05T08:16:00Z",
+          "comments": [
+            {
+              "at": "2026-12-04T10:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "text": "The server knows the field already. What is missing is its name in the answer."
+            },
+            {
+              "at": "2026-12-05T08:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "text": "A phone number with spaces should be right, too."
+            }
+          ],
+          "history": [
+            {
+              "at": "2026-12-01T09:20:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created in Todo"
+            },
+            {
+              "at": "2026-12-04T10:00:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "description changed; moved to Doing; assigned to sam@example.com"
+            },
+            {
+              "at": "2026-12-04T10:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-05T08:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-05T08:16:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "retitled"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "shows": "There is none.",
+    "request": "item",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000ff"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "The board has no such work item.",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_work_item"
+        }
+      }
+    }
+  }
+]

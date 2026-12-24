@@ -1,0 +1,67 @@
+[
+  {
+    "shows": "In a title.",
+    "request": "search",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "query": "field"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "found": [
+          {
+            "id": "00000000000000b2",
+            "in": "title",
+            "excerpt": [
+              "Say which ",
+              "field",
+              " of the sign-up form is wrong"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Two words, both in one comment.",
+    "request": "search",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "query": "phone spaces"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "found": [
+          {
+            "id": "00000000000000b2",
+            "in": "comment",
+            "excerpt": [
+              "A ",
+              "phone",
+              " number with spaces should be right, too."
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Nowhere.",
+    "request": "search",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "query": "lighthouse"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "found": []
+      }
+    }
+  }
+]

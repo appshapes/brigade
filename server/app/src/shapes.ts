@@ -1,0 +1,477 @@
+// What the app and its server say to each other: every request under `/app/api/` that this app makes.
+//
+// A request is a POST to `/app/api/<name>` with a JSON body, the header `Brigade-App: 1` and the page's own origin. Its
+// answer is an `Envelope`. The app and its server are one release, so nothing here is frozen.
+//
+// The board is folded on the server (`server/crates/brigade-board`), and never here: what this file calls an `Item`, a
+// `List` and an `Event` is that crate's, member for member. A member with a `?` is absent when it is empty.
+//
+// `examples/` has each request with its answer. `test/shapes.test.ts` holds them to these types, and the folded parts
+// were made by the crate from the change files in `examples/files.json`.
+
+/** The answer of every request. */
+export type Envelope<Result> =
+  | { ok: true; protocol_version: "1"; result: Result }
+  | { ok: false; protocol_version: "1"; error: Refusal };
+
+export type Code =
+  | "invalid_input"
+  | "unauthenticated"
+  | "unauthorized"
+  | "not_found"
+  | "conflict"
+  | "rate_limited"
+  | "internal"
+  | "unavailable";
+
+/**
+ * Why a request was not done. `message` is a sentence for the person, shown as it is: also for a code and a reason that
+ * the app does not know, which are no fault of the app's.
+ */
+export interface Refusal {
+  code: Code | Unknown;
+  message: string;
+  /** Whether the same request can succeed later. */
+  retryable: boolean;
+  retry_after_ms?: number;
+  /** `reason` says which refusal it is, and `field` which member of the act it is about. */
+  details?: { reason?: Reason | Unknown; field?: string; [name: string]: string | undefined };
+}
+
+/** Any other word. The app acts on the ones it knows. */
+export type Unknown = string & {};
+
+/** The reasons of an act's refusal, as `brigade work-item` and `brigade roadmap` name them. */
+export type Reason =
+  /** A title or a description is not what the browser had read. Nothing was written, and the app shows both texts. */
+  | "text_changed"
+  | "no_such_work_item"
+  | "no_such_list"
+  | "no_such_person"
+  | "not_a_roadmap_item"
+  | "is_a_roadmap_item"
+  | "roadmap_item_closed"
+  | "empty"
+  | "too_long"
+  | "secret_shaped"
+  | "too_many"
+  | "duplicate"
+  | "name_taken"
+  | "board_full"
+  /** The team has no board on this server yet. */
+  | "no_board";
+
+/** RFC 3339 in UTC, to the nanosecond at most. */
+export type Time = string;
+/** 16 characters of `0-9a-f`: what an address of the app carries, since a number can change. */
+export type ItemId = string;
+export type PersonId = string;
+/** The key of a list. It never changes; the list's name can. */
+export type ListKey = string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The board
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface List {
+  key: ListKey;
+  name: string;
+  /** Left out of the board unless it is asked for. */
+  hidden?: true;
+}
+
+/** Somebody a work item can be assigned to: everyone of the board who is nobody else by now. */
+export interface Person {
+  id: PersonId;
+  name: string;
+  /** The ids of those who turned out to be this person, so that an address with one of them still finds them. */
+  former_ids?: PersonId[];
+}
+
+/** A work item or a roadmap item without its texts: an `Item`, but for what `ItemWhole` adds, and `comments` counted. */
+export interface Item {
+  id: ItemId;
+  number: number;
+  /** The numbers it had before, oldest first. */
+  former_numbers?: number[];
+  title: string;
+  /** The key of its list, which the board may no longer have. */
+  list: ListKey;
+  /** The name of the person, or a label that is no one person's. Absent for nobody. */
+  assignee?: string;
+  assignee_id?: PersonId;
+  /** The people a label alone may stand for: a filter by one of them finds it. */
+  assignee_may_be?: PersonId[];
+  tags: string[];
+  closed: boolean;
+  kind?: "roadmap";
+  /** The id its last change wrote. It is under a roadmap item when the board has that item as one. */
+  roadmap?: ItemId;
+  created_at: Time;
+  updated_at: Time;
+  comments: number;
+}
+
+export interface Comment {
+  at: Time;
+  by?: string;
+  by_id?: PersonId;
+  /** The name of the session it was written in; a change made in the app has none. */
+  session?: string;
+  text: string;
+}
+
+/** One change, said in the fold's own words. */
+export interface Event {
+  at: Time;
+  by?: string;
+  by_id?: PersonId;
+  session?: string;
+  what: string;
+}
+
+/** One work item whole, as `brigade work-item show --json` has it. */
+export interface ItemWhole extends Omit<Item, "comments"> {
+  description?: string;
+  /** The name of its list; absent for a list the board no longer has. */
+  list_name?: string;
+  created_by?: string;
+  created_by_id?: PersonId;
+  comments: Comment[];
+  history: Event[];
+}
+
+/** What of a board is no work item's. */
+export interface Frame {
+  /** All of them in order, the hidden ones too. */
+  lists: List[];
+  /** The lists it once had. A work item still in one is shown under its name, and naming it in `lists` brings it back. */
+  past_lists: List[];
+  /** The list for finished work: a work item is finished when it is closed or in this list. A board can have none. */
+  finished_list: ListKey | null;
+  /** The open roadmap items, in order. */
+  roadmap: ItemId[];
+  people: Person[];
+}
+
+/**
+ * Where a board stood when it was read.
+ *
+ * `position` grows with every change the server takes, so of two answers with one work item the one with the higher
+ * position is the newer, in whatever order they arrive.
+ */
+export interface Stand {
+  position: number;
+  /** What `changes` goes on from: the board's cursor, which is opaque. */
+  cursor: string;
+}
+
+/** The most characters a text may have, and the most of each: `brigade-board`'s own numbers. */
+export interface Limits {
+  title: number;
+  description: number;
+  comment: number;
+  lists: number;
+  list_name: number;
+  tags: number;
+  tag: number;
+  /** Open roadmap items. */
+  roadmap: number;
+}
+
+/** `board`: all of a team's board but the texts. */
+export interface BoardAsk {
+  team_ref: string;
+}
+export interface BoardAnswer extends Stand, Frame {
+  team_ref: string;
+  team_name: string;
+  /** Which person of the board the reader is. */
+  you: PersonId;
+  /** Which build of the app this server has. The page has its own in its `<meta>`, and loads itself anew when they differ. */
+  app: string;
+  limits: Limits;
+  /** Every work item and roadmap item, the closed ones too, by number. */
+  items: Item[];
+}
+
+/** `item`: one work item whole. */
+export interface ItemAsk {
+  team_ref: string;
+  id: ItemId;
+}
+export interface ItemAnswer {
+  position: number;
+  item: ItemWhole;
+}
+
+/** `changes`: what changed after a cursor. It waits up to `wait_seconds` (0 to 30) while nothing has. */
+export interface ChangesAsk {
+  team_ref: string;
+  after: string;
+  wait_seconds: number;
+}
+export type ChangesAnswer = Changes | Reset;
+/** A member of `Frame` is here, whole, when it changed. */
+export interface Changes extends Stand, Partial<Frame> {
+  /** As in `BoardAnswer`. */
+  you: PersonId;
+  app: string;
+  /**
+   * Every work item with a change, folded, and every other whose `Item` reads differently for it, as when a person has
+   * another name. One is here too when only its texts changed. So the app reads an open work item again when it is here,
+   * and when `lists` or `people` are, because their names stand in its history.
+   */
+  items: Item[];
+}
+/** The server cannot go on from this cursor, as after its disk was put back: the app asks for the `board` again. */
+export interface Reset {
+  reset: true;
+}
+
+/**
+ * `search`: every word, letter case aside, somewhere in the title, the description or the comments of one work item.
+ * Titles come first, then descriptions, then comments; within each the last changed first.
+ */
+export interface SearchAsk {
+  team_ref: string;
+  query: string;
+}
+export interface SearchAnswer {
+  /** At most 50. */
+  found: Found[];
+  more?: true;
+}
+export interface Found {
+  id: ItemId;
+  in: "title" | "description" | "comment";
+  /** One line of the text around the first word found: what is before it, the word as it is written, what is after. */
+  excerpt: [before: string, word: string, after: string];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The acts
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Whom a work item is assigned to: a person, a label that is no one person's (which only an undo writes), or nobody. */
+export type Assignee = { person_id: PersonId } | { label: string } | null;
+
+/** A new text and the one the browser had read. When the board has another by now, the act is refused `text_changed`. */
+export interface NewText {
+  was: string;
+  is: string;
+}
+
+/** One change, named as the commands name it. */
+export type Act =
+  /** Without `list`, the first that is not hidden. */
+  | {
+      do: "add";
+      title: string;
+      description?: string;
+      list?: ListKey;
+      assignee?: Assignee;
+      tags?: string[];
+      kind?: "roadmap";
+      roadmap?: ItemId;
+    }
+  /** Both texts are written, or neither. */
+  | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
+  | { do: "move"; id: ItemId; list: ListKey }
+  | { do: "assign"; id: ItemId; to: Assignee }
+  /** All the tags it has from now on. */
+  | { do: "tag"; id: ItemId; tags: string[] }
+  | { do: "comment"; id: ItemId; text: string }
+  | { do: "close"; id: ItemId }
+  | { do: "reopen"; id: ItemId }
+  /** Under a roadmap item, or under none. */
+  | { do: "put"; id: ItemId; roadmap: ItemId | null }
+  /** The open roadmap items in order; one that is left out follows. */
+  | { do: "order"; roadmap: ItemId[] }
+  /** The board's lists in order, each by the key or the name of one it has or had, or a new name. */
+  | { do: "lists"; lists: string[] }
+  | { do: "rename-list"; list: ListKey; name: string }
+  | { do: "hide-list"; list: ListKey }
+  | { do: "unhide-list"; list: ListKey };
+
+/** `act`. */
+export interface ActAsk {
+  team_ref: string;
+  /** A UUID of the browser's. The same one again is answered as the first time, and nothing is done twice. */
+  act_id: string;
+  act: Act;
+}
+/** What the act touched, as it is after it: the work item, or the members of `Frame` that changed. */
+export interface ActAnswer extends Partial<Frame> {
+  position: number;
+  /** False when the board was so already, and nothing was written. */
+  changed: boolean;
+  item?: Item;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The person and the team's people. `me`, `invite`, `withdraw`, `remove` and `sign-out` are on master (work item 586).
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** `me`, which asks nothing. `unauthenticated` for a browser that is signed in no more. */
+export interface MeAnswer {
+  account: Account;
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean }[];
+}
+export interface Account {
+  provider: "google" | "microsoft";
+  name: string;
+  address: string;
+}
+
+/** `sign-out`. */
+export interface SignOutAsk {
+  everywhere: boolean;
+}
+export interface SignOutAnswer {
+  signed_out: true;
+}
+
+/** `people`: who is in the team. What only the owner is told is absent for anyone else. */
+export interface PeopleAsk {
+  team_ref: string;
+}
+export interface PeopleAnswer {
+  team_ref: string;
+  people: TeamPerson[];
+  /** The invitations nobody has opened: all for the owner, their own for anyone else. */
+  invitations?: Invitation[];
+  /** The owner's: false while the team is moving in from another backend. */
+  move_done?: boolean;
+  /** The owner's: what waits for a word of theirs, and whether there is more than this. */
+  waiting?: Line[];
+  more?: true;
+}
+export interface TeamPerson {
+  person_id: PersonId;
+  name: string;
+  /** The team's owner, which everyone is told. */
+  owner?: true;
+  /** What they sign in with: for the owner, and for whoever invited them. */
+  accounts?: (Account & { since: Time; invited_by?: By })[];
+  /** The owner's. */
+  labels?: string[];
+  installations?: { principal_ref: string; human_label?: string; active: boolean; confirmed: boolean }[];
+  removed?: true;
+}
+/** Somebody, or an installation that waits for the owner, by its label alone. */
+export interface By {
+  person_id?: PersonId;
+  name: string;
+}
+export interface Invitation {
+  invitation_id: string;
+  name: string;
+  person_id?: PersonId;
+  by: By;
+  ends_at: Time;
+}
+/** One thing the owner has to say. It has one of `principal_ref` (with `joined_at`), `before` and `into`. */
+export interface Line {
+  line: string;
+  person_id: PersonId;
+  human_label: string;
+  principal_ref?: string;
+  joined_at?: Time;
+  before?: Time;
+  into?: PersonId;
+  /** Somebody else could be meant, so confirming everything leaves it out. */
+  apart: boolean;
+}
+
+/** `invite`: a new person by a name, or by the owner a person of the team. The link is in this answer alone. */
+export type InviteAsk = { team_ref: string } & ({ name: string } | { person_id: PersonId });
+export interface InviteAnswer {
+  team_ref: string;
+  invitation_id: string;
+  name: string;
+  person_id?: PersonId;
+  link: string;
+  ends_at: Time;
+}
+
+/** `withdraw`. */
+export interface WithdrawAsk {
+  team_ref: string;
+  invitation_id: string;
+}
+export interface WithdrawAnswer {
+  team_ref: string;
+  invitation_id: string;
+  name: string;
+}
+
+/** `remove`, the owner's. */
+export interface RemoveAsk {
+  team_ref: string;
+  person_id: PersonId;
+}
+export interface RemoveAnswer {
+  team_ref: string;
+  person_id: PersonId;
+  name: string;
+  changed: boolean;
+  /** Those of the person that are members still. */
+  installations: { principal_ref: string; human_label?: string }[];
+}
+
+/** `join-persons`, the owner's: `person_id` is the person `into`. It cannot be undone. */
+export interface JoinPersonsAsk {
+  team_ref: string;
+  person_id: PersonId;
+  into: PersonId;
+}
+export interface JoinPersonsAnswer {
+  team_ref: string;
+  person_id: PersonId;
+}
+
+/** `part-installation`, the owner's: the installation is a new person. */
+export interface PartInstallationAsk {
+  team_ref: string;
+  principal_ref: string;
+}
+export interface PartInstallationAnswer {
+  team_ref: string;
+  principal_ref: string;
+  person_id: PersonId;
+}
+
+/** `confirm-list`, the owner's: at least one of the three. */
+export interface ConfirmListAsk {
+  team_ref: string;
+  lines?: string[];
+  all?: true;
+  move_done?: true;
+}
+export interface ConfirmListAnswer extends PeopleAnswer {
+  confirmed: Line[];
+}
+
+/** Every request by its name. */
+export interface Requests {
+  board: { asks: BoardAsk; answers: BoardAnswer };
+  item: { asks: ItemAsk; answers: ItemAnswer };
+  changes: { asks: ChangesAsk; answers: ChangesAnswer };
+  search: { asks: SearchAsk; answers: SearchAnswer };
+  act: { asks: ActAsk; answers: ActAnswer };
+  me: { asks: Record<string, never>; answers: MeAnswer };
+  "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };
+  people: { asks: PeopleAsk; answers: PeopleAnswer };
+  invite: { asks: InviteAsk; answers: InviteAnswer };
+  withdraw: { asks: WithdrawAsk; answers: WithdrawAnswer };
+  remove: { asks: RemoveAsk; answers: RemoveAnswer };
+  "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
+  "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
+  "confirm-list": { asks: ConfirmListAsk; answers: ConfirmListAnswer };
+}
+
+/** One example: a request and the whole envelope of its answer. A file of `examples/` has one or more, by what each shows. */
+export type Example<Name extends keyof Requests = keyof Requests> = {
+  [Of in Name]: { request: Of; asks: Requests[Of]["asks"]; answers: Envelope<Requests[Of]["answers"]> };
+}[Name];

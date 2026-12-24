@@ -1,0 +1,304 @@
+// A server that stands in for Brigade's while the app is built: it answers every request of `src/shapes.ts` from boards
+// in memory, and does on request what a real one does seldom. Nothing of it is in a release.
+//
+//   node standin/server.ts [--port 8790] [--sessions 4000]
+//
+// `--sessions` has made-up sessions change the boards every so many milliseconds; 0 has none. The tests start it themselves.
+
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { parseArgs } from "node:util";
+import { gzipSync } from "node:zlib";
+import type { Act, ActAnswer, Invitation, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import { build, type Built } from "../build.ts";
+import { Board, Refused, refuse } from "./board.ts";
+import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
+
+export const TEAMS = {
+  ours: "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  large: "0d9e2f70-55a1-4a7c-8f0e-6f2c1b9d3a44",
+  cap: "a4b8c3d2-9e1f-4b6a-8c7d-5e2f1a0b9c88",
+};
+
+const POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; " +
+  "form-action 'none'; frame-ancestors 'none'";
+
+/** What the next requests meet, and what the tests ask after. */
+interface Switches {
+  /** Refuses the next act. */
+  refuse?: Refusal | undefined;
+  /** Refuses every request of a name, for as long as it is here. */
+  failing: Map<string, Refusal>;
+  /** Does the next act, and loses its answer on the way. */
+  lose: boolean;
+  /** Answers nothing at all. */
+  down: boolean;
+  /** Holds every answer to an act for so many milliseconds. */
+  slow: number;
+  signedOut: boolean;
+  /** What the server says its build of the app is, when it is not the one it serves. */
+  app?: string | undefined;
+  sessions: number;
+}
+
+export interface StandIn {
+  address: string;
+  boards: Map<string, Board>;
+  switches: Switches;
+  /** How many requests came by name, since the start. */
+  asked: Map<string, number>;
+  close(): Promise<void>;
+}
+
+export interface Options {
+  port?: number;
+  sessions?: number;
+  cap?: boolean;
+  built?: Built;
+}
+
+export async function standIn(options: Options = {}): Promise<StandIn> {
+  const built = options.built ?? (await build());
+  const boards = new Map(
+    [
+      made(TEAMS.ours, "harbour", OURS, 7),
+      made(TEAMS.large, "lantern", LARGE, 11),
+      ...(options.cap ? [made(TEAMS.cap, "breakwater", CAP, 13)] : []),
+    ].map((board) => [board.ref, board]),
+  );
+  const invitations = new Map<string, Invitation[]>();
+  const removed = new Set<string>();
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, signedOut: false, sessions: options.sessions ?? 0 };
+  const asked = new Map<string, number>();
+  const you = (board: Board): Person => board.people[0]!;
+  // One is somebody's team in which the reader is not the owner, the others are their own.
+  const owner = (board: Board): Person => (board.ref === TEAMS.ours ? board.people[1]! : you(board));
+
+  const answers: {
+    [Name in keyof Requests]: (
+      asks: Requests[Name]["asks"],
+      board: Board,
+      ended: AbortSignal,
+    ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
+  } = {
+    me: () => ({
+      account: { provider: "google", name: "Kim Ortiz", address: "kim@example.com" },
+      teams: [...boards.values()].map((board) => ({
+        team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
+        owner: owner(board) === you(board),
+      })),
+    }),
+    board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
+    item: ({ id }, board) => board.item(id),
+    changes: ({ after, wait_seconds }, board, ended) =>
+      board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended),
+    search: ({ query }, board) => board.search(query),
+    act: ({ act_id, act }, board) => {
+      const refusal = switches.refuse;
+      if (refusal) {
+        switches.refuse = undefined;
+        throw new Refused(refusal);
+      }
+      return board.act(act_id, act, { person: you(board) });
+    },
+    people: (_, board) => people(board),
+    invite: (asks, board) => {
+      const name = "name" in asks ? asks.name.trim() : person(board, asks.person_id).name;
+      if (!name) refuse("invalid_input", "empty", "Say who it is for.", "name");
+      const list = invitations.get(board.ref) ?? [];
+      invitations.set(board.ref, list);
+      const id = Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, "0");
+      const ends_at = new Date(Date.now() + 7 * 86_400_000).toISOString();
+      const made: Invitation = { invitation_id: id, name, by: { person_id: you(board).id, name: you(board).name }, ends_at };
+      if ("person_id" in asks) made.person_id = asks.person_id;
+      list.push(made);
+      const { by: _, ...said } = made;
+      return { team_ref: board.ref, ...said, link: `${address}/app/join#made-up-${id}` };
+    },
+    withdraw: ({ invitation_id }, board) => {
+      const list = invitations.get(board.ref) ?? [];
+      const at = list.findIndex((one) => one.invitation_id === invitation_id);
+      if (at < 0) refuse("invalid_input", "duplicate", "Somebody has opened that invitation, or it ended.", "invitation_id");
+      const [{ name }] = list.splice(at, 1) as [Invitation];
+      return { team_ref: board.ref, invitation_id, name };
+    },
+    remove: ({ person_id }, board) => {
+      owners(board);
+      const { name } = person(board, person_id);
+      const changed = !removed.has(`${board.ref} ${person_id}`);
+      removed.add(`${board.ref} ${person_id}`);
+      return { team_ref: board.ref, person_id, name, changed, installations: [] };
+    },
+    "join-persons": ({ person_id, into }, board) => {
+      owners(board);
+      const [one, other] = [person(board, person_id), person(board, into)];
+      board.people = board.people.filter((who) => who !== one);
+      other.former_ids = [...(other.former_ids ?? []), one.id, ...(one.former_ids ?? [])];
+      one.name = other.name;
+      for (const { whole } of board.held.values()) if (whole.assignee_id === one.id) whole.assignee_id = other.id;
+      board.rename(other, other.name);
+      return { team_ref: board.ref, person_id: other.id };
+    },
+    "part-installation": ({ principal_ref }, board) => {
+      owners(board);
+      const line = waiting(board).find((line) => line.principal_ref === principal_ref);
+      if (line) settled.add(`${board.ref} ${line.line}`);
+      return { team_ref: board.ref, principal_ref, person_id: "00000000000000f1" };
+    },
+    "confirm-list": ({ lines, all }, board) => {
+      owners(board);
+      const confirmed = waiting(board).filter((line) => lines?.includes(line.line) || (all && !line.apart));
+      for (const { line } of confirmed) settled.add(`${board.ref} ${line}`);
+      return { ...people(board), confirmed };
+    },
+    "sign-out": () => {
+      switches.signedOut = true;
+      for (const board of boards.values()) board.wake();
+      return { signed_out: true };
+    },
+  };
+
+  const settled = new Set<string>();
+  const person = (board: Board, id: string): Person =>
+    board.people.find((one) => one.id === id) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.");
+  const owners = (board: Board): void => {
+    if (owner(board) !== you(board)) {
+      throw new Refused({ code: "unauthorized", message: "Only the team's owner can do this.", retryable: false });
+    }
+  };
+  const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>
+    [
+      { line: "b7710c4e", person_id: "fedcba9876543210", human_label: "sam@example.com", before: "2026-02-03T08:00:00Z", apart: false },
+      { line: "3fa29c01", person_id: "00000000000000c2", human_label: "pat", principal_ref: "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22", joined_at: "2026-03-02T00:00:00Z", apart: true },
+    ].filter(({ line }) => !settled.has(`${board.ref} ${line}`));
+  const people = (board: Board): PeopleAnswer => {
+    const mine = owner(board) === you(board);
+    const all = board.people.map((one) => ({
+      person_id: one.id,
+      name: one.name,
+      ...(one === owner(board) ? { owner: true as const } : {}),
+      ...(mine && {
+        labels: one.name.includes("@") ? [one.name] : [],
+        installations: one.name.includes("@")
+          ? [{ principal_ref: `5b0f7c52-6f0e-4d43-8f1c-${one.id.slice(4)}`, human_label: one.name, active: true, confirmed: true }]
+          : [],
+        ...(one.name.includes("@") || removed.has(`${board.ref} ${one.id}`)
+          ? {}
+          : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z" }] }),
+        ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
+      }),
+    }));
+    const open = invitations.get(board.ref) ?? [];
+    return {
+      team_ref: board.ref,
+      people: all,
+      ...(open.length > 0 ? { invitations: open } : {}),
+      ...(mine ? { move_done: true, waiting: waiting(board) } : {}),
+    };
+  };
+
+  async function asks(name: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    asked.set(name, (asked.get(name) ?? 0) + 1);
+    if (switches.down) return void request.socket.destroy();
+    const ended = new AbortController();
+    response.on("close", () => ended.abort());
+    let answered: unknown;
+    let status = 200;
+    try {
+      if (request.method !== "POST" || request.headers["brigade-app"] !== "1" || request.headers.origin !== address) {
+        throw new Refused({ code: "invalid_input", message: "That is no request of the app's.", retryable: false });
+      }
+      const body = JSON.parse(await text(request));
+      const board = boards.get(body.team_ref) ?? (name === "me" || name === "sign-out" ? undefined : null);
+      const signedIn = () => {
+        if (switches.signedOut || board === null) {
+          throw new Refused({ code: "unauthenticated", message: "Sign in to go on.", retryable: false });
+        }
+      };
+      signedIn();
+      const failing = switches.failing.get(name);
+      if (failing) throw new Refused(failing);
+      if (!(name in answers)) throw new Refused({ code: "not_found", message: "There is no such request.", retryable: false });
+      const result = await answers[name as keyof Requests](body as never, board as Board, ended.signal);
+      if (name !== "sign-out") signedIn();
+      answered = { ok: true, protocol_version: "1", result };
+    } catch (error) {
+      if (!(error instanceof Refused)) console.error(error);
+      const internal: Refusal = { code: "internal", message: "The stand-in failed.", retryable: false };
+      answered = { ok: false, protocol_version: "1", error: error instanceof Refused ? error.refusal : internal };
+      status = 400;
+    }
+    if (name === "act") {
+      if (switches.lose) {
+        switches.lose = false;
+        return void request.socket.destroy();
+      }
+      if (switches.slow > 0) await new Promise((over) => setTimeout(over, switches.slow));
+    }
+    const bytes = gzipSync(JSON.stringify(answered), { level: 1 });
+    response.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip", "cache-control": "no-store" });
+    response.end(bytes);
+  }
+
+  function page(path: string, response: ServerResponse): void {
+    const name = path.slice("/app/".length);
+    const file = built.files.get(name);
+    if (!file && /\.\w+$/.test(name)) return void response.writeHead(404).end();
+    const kind = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : "text/html";
+    response.writeHead(200, {
+      "content-type": `${kind}; charset=utf-8`,
+      "content-security-policy": POLICY,
+      "referrer-policy": "same-origin",
+      "x-content-type-options": "nosniff",
+      "cache-control": file && name !== "index.html" ? "max-age=31536000, immutable" : "no-store",
+    });
+    response.end(file ?? built.files.get("index.html"));
+  }
+
+  const server: Server = createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    if (pathname.startsWith("/app/api/")) void asks(pathname.slice("/app/api/".length), request, response);
+    else if (pathname.startsWith("/app/")) page(pathname, response);
+    else response.writeHead(302, { location: "/app/" }).end();
+  });
+  server.keepAliveTimeout = 60_000;
+  await new Promise<void>((up) => server.listen(options.port ?? 0, "127.0.0.1", up));
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+  const roll = dice(3);
+  let timer: NodeJS.Timeout;
+  const work = () => {
+    if (switches.sessions > 0) for (const board of boards.values()) session(board, roll);
+    timer = setTimeout(work, switches.sessions || 500);
+  };
+  timer = setTimeout(work, switches.sessions || 500);
+  return {
+    address, boards, switches, asked,
+    close: () => {
+      clearTimeout(timer);
+      server.closeAllConnections();
+      return new Promise((closed) => server.close(() => closed()));
+    },
+  };
+}
+
+/** What somebody's session does to a board. */
+export function elsewhere(board: Board, act: Act, name = "sam@example.com"): ActAnswer {
+  const person = board.people.find((one) => one.name === name)!;
+  return board.act(`elsewhere ${Math.random()}`, act, { person, session: "worker" });
+}
+
+async function text(request: IncomingMessage): Promise<string> {
+  const parts: Buffer[] = [];
+  for await (const part of request) parts.push(part as Buffer);
+  return Buffer.concat(parts).toString("utf8") || "{}";
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { port: { type: "string" }, sessions: { type: "string" }, cap: { type: "boolean" } } });
+  const { address } = await standIn({
+    port: Number(values.port ?? 8790), sessions: Number(values.sessions ?? 4000), cap: values.cap ?? false,
+  });
+  console.log(`${address}/app/`);
+}

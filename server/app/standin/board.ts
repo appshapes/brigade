@@ -1,0 +1,450 @@
+// A board that lives in memory: enough of `server/crates/brigade-board`'s rules for the app to be built and tested
+// against. The crate has the rules; where the two differ, this one is wrong. Nothing of it is in a release.
+
+import { createHash, randomBytes } from "node:crypto";
+import type {
+  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
+  Person, Reason, Refusal, SearchAnswer,
+} from "../src/shapes.ts";
+
+export const LIMITS: Limits = {
+  title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500,
+};
+
+/** A request that is not done. */
+export class Refused extends Error {
+  refusal: Refusal;
+  constructor(refusal: Refusal) {
+    super(refusal.message);
+    this.refusal = refusal;
+  }
+}
+
+export function refuse(code: Refusal["code"], reason: Reason, message: string, field?: string): never {
+  const details = field === undefined ? { reason } : { reason, field };
+  throw new Refused({ code, message, retryable: false, details });
+}
+
+/** Who makes a change: a person in the app, or somebody's session. */
+export interface Author {
+  person?: Person;
+  session?: string;
+}
+
+export type Whole = ItemWhole & { list_name?: string };
+interface Held {
+  whole: Whole;
+  /** The position of the last change after which it reads differently. */
+  at: number;
+}
+
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people"] as const;
+
+export class Board {
+  ref: string;
+  name: string;
+  people: Person[];
+  lists: List[];
+  past: List[] = [];
+  order: string[] = [];
+  held = new Map<string, Held>();
+  position = 0;
+  /** What makes this board's cursors its own: another after `forget`. */
+  era = randomBytes(8).toString("hex");
+  private frame: Partial<Record<(typeof FRAME)[number], { said: string; at: number }>> = {};
+  private done = new Map<string, ActAnswer>();
+  private waiting = new Set<() => void>();
+
+  constructor(ref: string, name: string, people: Person[], lists: List[]) {
+    this.ref = ref;
+    this.name = name;
+    this.people = people;
+    this.lists = lists;
+  }
+
+  // What the app asks
+
+  board(you: string, app: string): BoardAnswer {
+    const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
+    const stand = { you, app, position: this.position, cursor: this.cursor(), limits: LIMITS };
+    return { team_ref: this.ref, team_name: this.name, ...stand, ...this.framed(), items };
+  }
+
+  item(id: string): ItemAnswer {
+    return { position: this.position, item: structuredClone(this.of(id).whole) };
+  }
+
+  /** What changed after a cursor, once something has or the time is up. */
+  async changes(after: string, seconds: number, you: string, app: string, ended: AbortSignal): Promise<ChangesAnswer> {
+    const [, from] = /^b1\.(\d+)\.(\w+)$/.exec(after) ?? [];
+    if (from === undefined || after !== this.cursor(Number(from))) return { reset: true };
+    if (this.position === Number(from) && seconds > 0) {
+      await new Promise<void>((moved) => {
+        const go = () => {
+          clearTimeout(timer);
+          this.waiting.delete(go);
+          ended.removeEventListener("abort", go);
+          moved();
+        };
+        const timer = setTimeout(go, seconds * 1000);
+        this.waiting.add(go);
+        ended.addEventListener("abort", go);
+      });
+      if (after !== this.cursor(Number(from))) return { reset: true };
+    }
+    this.framed();
+    const items = [...this.held.values()].filter(({ at }) => at > Number(from)).map(({ whole }) => itemOf(whole));
+    const frame: Partial<Frame> = {};
+    for (const name of FRAME) {
+      const part = this.frame[name];
+      if (part && part.at > Number(from)) Object.assign(frame, { [name]: JSON.parse(part.said) });
+    }
+    return { you, app, position: this.position, cursor: this.cursor(), ...frame, items };
+  }
+
+  search(query: string): SearchAnswer {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return { found: [] };
+    const places = ["title", "description", "comment"] as const;
+    const hits: (Found & { place: number; updated: string })[] = [];
+    for (const { whole } of this.held.values()) {
+      const texts = [whole.title, whole.description ?? "", ...whole.comments.map(({ text }) => text)];
+      const lower = texts.map((text) => text.toLowerCase());
+      if (!words.every((word) => lower.some((text) => text.includes(word)))) continue;
+      const at = lower.findIndex((text) => words.some((word) => text.includes(word)));
+      const word = words.find((word) => lower[at]!.includes(word))!;
+      const start = lower[at]!.indexOf(word);
+      const text = texts[at]!;
+      const flat = (part: string) => part.replace(/\s+/g, " ");
+      const place = Math.min(at, 2);
+      hits.push({
+        id: whole.id,
+        in: places[place]!,
+        excerpt: [
+          (start > 40 ? "…" : "") + flat(text.slice(Math.max(0, start - 40), start)),
+          text.slice(start, start + word.length),
+          flat(text.slice(start + word.length, start + 100)),
+        ],
+        place,
+        updated: whole.updated_at,
+      });
+    }
+    hits.sort((a, b) => a.place - b.place || (a.updated < b.updated ? 1 : -1));
+    const found = hits.slice(0, 50).map(({ id, in: where, excerpt }) => ({ id, in: where, excerpt }));
+    return hits.length > 50 ? { found, more: true } : { found };
+  }
+
+  // What changes it
+
+  /** Does an act once: the same `act_id` again is answered as the first time. */
+  act(id: string, act: Act, by: Author): ActAnswer {
+    const before = this.done.get(id);
+    if (before) return before;
+    const had = Object.fromEntries(FRAME.map((name) => [name, JSON.stringify(this.framed()[name])]));
+    const position = this.position;
+    const touched = this.apply(act, by);
+    const changed = this.position !== position;
+    const answer: ActAnswer = { position: this.position, changed };
+    if (touched) answer.item = itemOf(touched.whole);
+    const frame = this.framed();
+    for (const name of FRAME) if (JSON.stringify(frame[name]) !== had[name]) Object.assign(answer, { [name]: frame[name] });
+    this.done.set(id, answer);
+    return answer;
+  }
+
+  private apply(act: Act, by: Author): Held | undefined {
+    switch (act.do) {
+      case "add": {
+        const list = act.list === undefined ? (this.lists.find((list) => !list.hidden) ?? this.lists[0]!) : this.list(act.list);
+        const title = checked(act.title, LIMITS.title, "title", oneLine);
+        const id = randomBytes(8).toString("hex");
+        const at = now();
+        const numbers = [...this.held.values()].flatMap(({ whole }) => [whole.number, ...(whole.former_numbers ?? [])]);
+        const whole: Whole = {
+          id, number: 1 + numbers.reduce((most, number) => Math.max(most, number), 0), title, list: list.key,
+          list_name: list.name, tags: tagsOf(act.tags ?? []), closed: false, created_at: at, updated_at: at,
+          comments: [], history: [],
+        };
+        if (act.description) whole.description = checked(act.description, LIMITS.description, "description", block);
+        if (act.kind) whole.kind = act.kind;
+        if (act.roadmap) whole.roadmap = this.roadmapItem(act.roadmap).id;
+        if (act.assignee) Object.assign(whole, this.who(act.assignee));
+        if (act.kind && this.framed().roadmap.length >= LIMITS.roadmap) {
+          refuse("invalid_input", "too_many", `The roadmap has ${LIMITS.roadmap} open items, and takes no more.`, "roadmap");
+        }
+        if (by.person) Object.assign(whole, { created_by: by.person.name, created_by_id: by.person.id });
+        const held = { whole, at: 0 };
+        this.held.set(id, held);
+        const said = [`created in ${list.name}${act.kind ? " as a roadmap item" : ""}`];
+        if (whole.assignee) said.push(`assigned to ${whole.assignee}`);
+        return this.write(held, by, said.join("; "));
+      }
+      case "edit": {
+        const held = this.of(act.id);
+        const { whole } = held;
+        for (const field of ["title", "description"] as const) {
+          const text = act[field];
+          if (text && text.was !== (whole[field] ?? "") && text.is !== (whole[field] ?? "")) {
+            refuse("conflict", "text_changed", `Somebody changed the ${field} while you wrote.`, field);
+          }
+        }
+        const said: string[] = [];
+        const title = act.title && checked(act.title.is, LIMITS.title, "title", oneLine);
+        const is = act.description?.is;
+        const description = is && checked(is, LIMITS.description, "description", block);
+        if (title !== undefined && title !== whole.title) {
+          whole.title = title;
+          said.push("retitled");
+        }
+        if (description !== undefined && description !== (whole.description ?? "")) {
+          if (description) whole.description = description;
+          else delete whole.description;
+          said.push("description changed");
+        }
+        return said.length > 0 ? this.write(held, by, said.join("; ")) : held;
+      }
+      case "move": {
+        const [held, list] = [this.of(act.id), this.list(act.list)];
+        if (held.whole.list === list.key) return held;
+        Object.assign(held.whole, { list: list.key, list_name: list.name });
+        return this.write(held, by, `moved to ${list.name}`);
+      }
+      case "assign": {
+        const held = this.of(act.id);
+        const { whole } = held;
+        const to = this.who(act.to);
+        if (whole.assignee === to.assignee && whole.assignee_id === to.assignee_id) return held;
+        delete whole.assignee;
+        delete whole.assignee_id;
+        delete whole.assignee_may_be;
+        Object.assign(whole, to);
+        return this.write(held, by, to.assignee ? `assigned to ${to.assignee}` : "unassigned");
+      }
+      case "tag": {
+        const [held, tags] = [this.of(act.id), tagsOf(act.tags)];
+        if (JSON.stringify(tags) === JSON.stringify(held.whole.tags)) return held;
+        held.whole.tags = tags;
+        return this.write(held, by, tags.length > 0 ? `tagged ${tags.join(", ")}` : "tags removed");
+      }
+      case "comment": {
+        const held = this.of(act.id);
+        const text = checked(act.text, LIMITS.comment, "text", block);
+        held.whole.comments.push({ at: now(), ...said(by), text });
+        return this.write(held, by, "commented");
+      }
+      case "close":
+      case "reopen": {
+        const held = this.of(act.id);
+        const closed = act.do === "close";
+        if (held.whole.closed === closed) return held;
+        held.whole.closed = closed;
+        return this.write(held, by, closed ? "closed" : "reopened");
+      }
+      case "put": {
+        const held = this.of(act.id);
+        if (held.whole.kind) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item goes under none.", "id");
+        if ((held.whole.roadmap ?? null) === act.roadmap) return held;
+        if (act.roadmap === null) delete held.whole.roadmap;
+        else held.whole.roadmap = this.roadmapItem(act.roadmap).id;
+        return this.write(held, by, act.roadmap === null ? "taken off its roadmap item" : "put under a roadmap item");
+      }
+      case "order": {
+        if (new Set(act.roadmap).size !== act.roadmap.length) {
+          refuse("invalid_input", "duplicate", "A roadmap item is named twice.", "roadmap");
+        }
+        const named = act.roadmap.map((id) => this.roadmapItem(id).id);
+        const was = this.framed().roadmap;
+        const order = [...named, ...was.filter((id) => !named.includes(id))];
+        if (order.join() === was.join()) return undefined;
+        this.order = order;
+        this.moved();
+        return undefined;
+      }
+      case "lists": {
+        const lists = this.named(act.lists);
+        if (JSON.stringify(lists) === JSON.stringify(this.lists)) return undefined;
+        const gone = [...this.past, ...this.lists].filter(({ key }) => !lists.some((list) => list.key === key));
+        this.past = gone.map(({ key, name }) => ({ key, name }));
+        this.lists = lists;
+        this.renamed();
+        return undefined;
+      }
+      case "rename-list": {
+        const list = this.list(act.list);
+        const name = checked(act.name, LIMITS.list_name, "name", oneLine);
+        const taken = (other: List) => other !== list && (same(other.name, name) || other.key === name.toLowerCase());
+        if (this.lists.some(taken)) refuse("invalid_input", "name_taken", "Another list has that name already.", "name");
+        if (list.name === name) return undefined;
+        list.name = name;
+        this.renamed();
+        return undefined;
+      }
+      case "hide-list":
+      case "unhide-list": {
+        const list = this.list(act.list);
+        const hide = act.do === "hide-list";
+        if ((list.hidden ?? false) === hide) return undefined;
+        if (hide) list.hidden = true;
+        else delete list.hidden;
+        this.moved();
+        return undefined;
+      }
+    }
+  }
+
+  /** A person has another name: every work item that shows them reads differently. */
+  rename(person: Person, name: string): void {
+    person.name = name;
+    this.position += 1;
+    for (const held of this.held.values()) {
+      if (held.whole.assignee_id === person.id) {
+        held.whole.assignee = name;
+        held.at = this.position;
+      }
+    }
+    this.wake();
+  }
+
+  /** The server's disk was put back: it knows no cursor from before. */
+  forget(): void {
+    this.era = randomBytes(8).toString("hex");
+    this.wake();
+  }
+
+  wake(): void {
+    for (const go of [...this.waiting]) go();
+  }
+
+  waiters(): number {
+    return this.waiting.size;
+  }
+
+  // Its parts
+
+  private cursor(position = this.position): string {
+    const hash = createHash("sha256").update(`${this.era} ${position}`).digest("hex").slice(0, 32);
+    return `b1.${position}.${hash}`;
+  }
+
+  private framed(): Frame {
+    const open = [...this.held.values()].map(({ whole }) => whole).filter(({ kind, closed }) => kind && !closed);
+    const named = this.order.filter((id) => open.some((item) => item.id === id));
+    const others = open.filter(({ id }) => !named.includes(id)).sort((a, b) => a.number - b.number);
+    const finished = this.lists.find(({ key }) => key === "done") ?? this.lists.findLast(({ hidden }) => !hidden);
+    const frame: Frame = {
+      lists: structuredClone(this.lists),
+      past_lists: structuredClone(this.past),
+      finished_list: finished?.key ?? null,
+      roadmap: [...named, ...others.map(({ id }) => id)],
+      people: structuredClone(this.people),
+    };
+    for (const name of FRAME) {
+      const said = JSON.stringify(frame[name]);
+      if (this.frame[name]?.said !== said) this.frame[name] = { said, at: this.position };
+    }
+    return frame;
+  }
+
+  private write(held: Held, by: Author, what: string): Held {
+    held.whole.updated_at = now();
+    held.whole.history.push({ at: held.whole.updated_at, ...said(by), what });
+    this.moved();
+    held.at = this.position;
+    return held;
+  }
+
+  private moved(): void {
+    this.position += 1;
+    this.framed();
+    // After the act has answered, as a server's durable write is.
+    setImmediate(() => this.wake());
+  }
+
+  private renamed(): void {
+    for (const { whole } of this.held.values()) {
+      const list = this.lists.find(({ key }) => key === whole.list);
+      if (list) whole.list_name = list.name;
+      else delete whole.list_name;
+    }
+    this.moved();
+  }
+
+  private of(id: string): Held {
+    return this.held.get(id) ?? refuse("not_found", "no_such_work_item", "The board has no such work item.");
+  }
+
+  private list(key: string): List {
+    const found = this.lists.find((list) => list.key === key);
+    return found ?? refuse("invalid_input", "no_such_list", "The board does not have that list any more.", "list");
+  }
+
+  private roadmapItem(id: string): Whole {
+    const { whole } = this.of(id);
+    if (!whole.kind) refuse("invalid_input", "not_a_roadmap_item", "That is a work item, and no roadmap item.", "roadmap");
+    if (whole.closed) refuse("invalid_input", "roadmap_item_closed", "That roadmap item is closed.", "roadmap");
+    return whole;
+  }
+
+  private who(to: Assignee): Pick<Item, "assignee" | "assignee_id"> {
+    if (to === null) return {};
+    if ("label" in to) return { assignee: to.label };
+    const person = this.people.find(({ id }) => id === to.person_id);
+    if (!person) refuse("invalid_input", "no_such_person", "That person is not in the team any more.", "to");
+    return { assignee: person.name, assignee_id: person.id };
+  }
+
+  private named(names: string[]): List[] {
+    if (names.length > LIMITS.lists) refuse("invalid_input", "too_many", `A board has ${LIMITS.lists} lists at most.`, "lists");
+    const lists: List[] = [];
+    for (const raw of names) {
+      const name = checked(raw, LIMITS.list_name, "lists", oneLine);
+      const known = [...this.lists, ...this.past];
+      const found = known.find(({ key }) => key === name.toLowerCase()) ?? known.find((list) => same(list.name, name));
+      const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "list";
+      const list = found ? { ...found } : { key, name };
+      if (lists.some((other) => other.key === list.key || same(other.name, list.name))) {
+        refuse("invalid_input", "duplicate", "Two lists would have one name.", "lists");
+      }
+      lists.push(list);
+    }
+    return lists;
+  }
+}
+
+/** A work item without its texts. */
+function itemOf(whole: Whole): Item {
+  const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
+  return { ...structuredClone(item), comments: whole.comments.length };
+}
+
+function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {
+  return { ...(person ? { by: person.name, by_id: person.id } : {}), ...(session ? { session } : {}) };
+}
+
+const now = () => new Date().toISOString();
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const oneLine = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+const block = (text: string) => text.trim();
+
+function checked(raw: string, most: number, field: string, clean: (text: string) => string): string {
+  const text = clean(raw);
+  const name = field === "text" ? "comment" : field;
+  if (text === "") refuse("invalid_input", "empty", `The ${name} is empty.`, field);
+  if ([...text].length > most) refuse("invalid_input", "too_long", `The ${name} has more than ${most} characters.`, field);
+  // The stand-in's own mark of a credential, so that no test has to hold the shape of a real one.
+  if (text.includes("SECRET-SHAPED")) {
+    const message = "This looks like it has a password or a key in it, and the whole team can read the board. Take it out.";
+    refuse("invalid_input", "secret_shaped", message, field);
+  }
+  return text;
+}
+
+function tagsOf(raw: string[]): string[] {
+  const tags: string[] = [];
+  for (const one of raw) {
+    const tag = checked(one, LIMITS.tag, "tags", oneLine);
+    if (!tags.some((had) => same(had, tag))) tags.push(tag);
+  }
+  if (tags.length > LIMITS.tags) refuse("invalid_input", "too_many", `A work item has ${LIMITS.tags} tags at most.`, "tags");
+  return tags;
+}

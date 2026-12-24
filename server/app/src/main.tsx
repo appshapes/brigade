@@ -1,0 +1,103 @@
+// The Brigade Board in a browser: the addresses, and what each shows.
+
+import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider } from "@tanstack/react-router";
+import { StrictMode, useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import type { MeAnswer } from "./shapes.ts";
+import { parsed, viewOf, written } from "./core/view.ts";
+import { BoardPage } from "./page/board.tsx";
+import { Beside } from "./page/item.tsx";
+import { ListsPage, PeoplePage, SearchPage } from "./page/pages.tsx";
+import { RoadmapPage } from "./page/roadmap.tsx";
+import { Shell } from "./page/shell.tsx";
+import { me, Open, Trouble } from "./page/team.tsx";
+
+const root = createRootRoute({ component: Outlet, notFoundComponent: NoPage });
+
+const start = createRoute({ getParentRoute: () => root, path: "/", component: Start });
+
+const team = createRoute({ getParentRoute: () => root, path: "$team", component: OfTeam });
+const first = createRoute({ getParentRoute: () => team, path: "/", component: ToBoard });
+
+const withItem = (Page: () => React.ReactNode) =>
+  function PageWithItem() {
+    return (
+      <>
+        <Page />
+        <Outlet />
+      </>
+    );
+  };
+const board = createRoute({ getParentRoute: () => team, path: "board", validateSearch: viewOf, component: withItem(BoardPage) });
+const boardItem = createRoute({ getParentRoute: () => board, path: "$item", component: Beside });
+const roadmap = createRoute({ getParentRoute: () => team, path: "roadmap", component: withItem(RoadmapPage) });
+const roadmapItem = createRoute({ getParentRoute: () => roadmap, path: "$item", component: Beside });
+const search = createRoute({
+  getParentRoute: () => team,
+  path: "search",
+  validateSearch: ({ words }: Record<string, unknown>): { words?: string } => (typeof words === "string" && words ? { words } : {}),
+  component: withItem(SearchPage),
+});
+const searchItem = createRoute({ getParentRoute: () => search, path: "$item", component: Beside });
+const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
+const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
+
+const router = createRouter({
+  basepath: "/app",
+  routeTree: root.addChildren([
+    start,
+    team.addChildren([
+      first, board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), lists, people,
+    ]),
+  ]),
+  parseSearch: parsed,
+  stringifySearch: written,
+});
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
+
+function ToBoard() {
+  const { team: team_ref } = team.useParams();
+  return <Navigate to="/$team/board" params={{ team: team_ref }} replace />;
+}
+
+function OfTeam() {
+  const { team: team_ref } = team.useParams();
+  return <Open key={team_ref} team_ref={team_ref}><Shell /></Open>;
+}
+
+/** Goes to the board of the team that was open last. */
+function Start() {
+  const [who, setWho] = useState<MeAnswer>();
+  const [failed, setFailed] = useState<unknown>();
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    setFailed(undefined);
+    me().then(setWho, setFailed);
+  }, [again]);
+  if (failed) return <Trouble error={failed} again={() => setAgain(again + 1)} />;
+  if (!who) return <p className="wait" role="status">Opening the board…</p>;
+  const last = localStorage.getItem("brigade-team");
+  const to = who.teams.find(({ team_ref }) => team_ref === last) ?? who.teams[0];
+  if (to) return <Navigate to="/$team/board" params={{ team: to.team_ref }} replace />;
+  return (
+    <main className="alone">
+      <h1>You are in no team here</h1>
+      <p>Ask somebody in the team for a link. It lets you in once, with the account you are signed in with now.</p>
+    </main>
+  );
+}
+
+function NoPage() {
+  return (
+    <main className="alone">
+      <h1>There is no such page</h1>
+      <a className="button first" href="/app/">To the board</a>
+    </main>
+  );
+}
+
+createRoot(document.getElementById("app")!).render(<StrictMode><RouterProvider router={router} /></StrictMode>);

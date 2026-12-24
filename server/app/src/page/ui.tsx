@@ -1,0 +1,116 @@
+// What is open over the page, which work item is meant, and how one is opened.
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { viewOf, written, type Many, type View } from "../core/view.ts";
+
+export type Over =
+  | { is: "menu"; items: boolean }
+  | { is: "keys" }
+  | { is: "add"; roadmap?: boolean; list?: string; under?: string }
+  | { is: "move" | "assign" | "tag" | "put"; id: string }
+  | { is: "filter"; by: Many };
+
+export interface Writing {
+  id: string;
+  what: "edit" | "comment";
+}
+
+export interface Ui {
+  over: Over | undefined;
+  setOver(over: Over | undefined): void;
+  /** What is to be written on a work item, until the part of the page that has it takes it up. */
+  writing: Writing | undefined;
+  write(writing: Writing | undefined): void;
+}
+
+export const UiContext = createContext<Ui | undefined>(undefined);
+export function useUi(): Ui {
+  return useContext(UiContext)!;
+}
+
+export type Page = "board" | "roadmap" | "search" | "lists" | "people";
+
+/** Which page is open, with which work item beside it. */
+export function useWhere(): { team: string; page: Page; item: string | undefined } {
+  const params = useParams({ strict: false }) as { team: string; item?: string };
+  const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] ?? "board" });
+  return { team: params.team, page: page as Page, item: params.item };
+}
+
+/** What the address has after its question mark. Its type is said here, because the router's own hangs on the pages. */
+export function useQuery(): Record<string, unknown> {
+  return useRouterState({ select: ({ location }): Record<string, unknown> => location.search });
+}
+
+export interface OpenItem {
+  /** The address of a work item beside what is open now. */
+  address(id: string): string;
+  /** Opens it, unless the click asks for a tab of its own. */
+  click(event: MouseEvent, id: string): void;
+  go(id: string | undefined, how?: { replace?: boolean }): void;
+}
+
+export function useOpenItem(): OpenItem {
+  const { team, page: at } = useWhere();
+  const search = useQuery();
+  const navigate = useNavigate();
+  const page = at === "roadmap" || at === "search" ? at : "board";
+  const query = useMemo(() => (page === at ? written(search) : ""), [page, at, search]);
+  const address = useCallback((id: string) => `/app/${team}/${page}/${id}${query}`, [team, page, query]);
+  const go = useCallback(
+    (id: string | undefined, how?: { replace?: boolean }) => {
+      // The filters stay as they are, whichever page's they are.
+      const kept = { search: ((had: object) => (page === at ? had : {})) as never, ...how };
+      if (id === undefined) void navigate({ to: `/$team/${page}` as "/$team/board", params: { team }, ...kept });
+      else void navigate({ to: `/$team/${page}/$item` as "/$team/board/$item", params: { team, item: id }, ...kept });
+    },
+    [navigate, team, page, at],
+  );
+  const click = useCallback(
+    (event: MouseEvent, id: string) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      go(id);
+    },
+    [go],
+  );
+  return useMemo(() => ({ address, click, go }), [address, click, go]);
+}
+
+/** Goes to the board as it is asked for. A work item that is open beside it stays open. */
+export function useSetView(): (view: View) => void {
+  const navigate = useNavigate();
+  const { team, page, item } = useWhere();
+  return (view) => {
+    const search = view as never;
+    if (page === "board" && item) void navigate({ to: "/$team/board/$item", params: { team, item }, search });
+    else void navigate({ to: "/$team/board", params: { team }, search });
+  };
+}
+
+export function useView(): View {
+  const search = useQuery();
+  const { page } = useWhere();
+  return useMemo(() => (page === "board" ? viewOf(search) : {}), [search, page]);
+}
+
+/**
+ * Words that are typed on the page and are in its address too. The address comes a moment later: one that was typed here
+ * says nothing new, however much more was typed since, and any other is taken.
+ */
+export function useWords(inAddress: string, put: (words: string) => void): [words: string, type: (words: string) => void] {
+  const [words, setWords] = useState(inAddress);
+  const typed = useRef<string[]>([]);
+  useEffect(() => {
+    const at = typed.current.indexOf(inAddress);
+    if (at < 0) setWords(inAddress);
+    typed.current = typed.current.slice(at + 1);
+  }, [inAddress]);
+  const type = (words: string) => {
+    setWords(words);
+    typed.current.push(words);
+    put(words);
+  };
+  return [words, type];
+}

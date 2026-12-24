@@ -1,0 +1,94 @@
+{
+  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest.",
+  "board": 20,
+  "files": [
+    {
+      "path": "people/0123456789abcdef/000000001-1796112000000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0123456789abcdef\",\"seq\":1,\"at\":\"2026-12-01T08:00:00Z\",\"person\":{\"name\":\"dana@example.com\",\"labels\":[{\"label\":\"dana@example.com\"}]}}"
+    },
+    {
+      "path": "people/fedcba9876543210/000000001-1796112000000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"fedcba9876543210\",\"seq\":1,\"at\":\"2026-12-01T08:00:00Z\",\"person\":{\"name\":\"sam@example.com\",\"labels\":[{\"label\":\"sam@example.com\"},{\"label\":\"pat\",\"shared_from\":\"2026-12-02T00:00:00Z\"}]}}"
+    },
+    {
+      "path": "people/00000000000000c2/000000001-1796198400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":1,\"at\":\"2026-12-02T08:00:00Z\",\"person\":{\"name\":\"pat\",\"labels\":[{\"label\":\"pat\",\"from\":\"2026-12-02T00:00:00Z\",\"shared_from\":\"2026-12-02T00:00:00Z\"}]}}"
+    },
+    {
+      "path": "people/00000000000000c1/000000001-1796284800000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c1\",\"seq\":1,\"at\":\"2026-12-03T08:00:00Z\",\"person\":{\"name\":\"Kim Ortiz\"}}"
+    },
+    {
+      "path": "lists/000000001-1796113800000-00000005.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-12-01T08:30:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"lists\":[{\"key\":\"later\",\"name\":\"Later\"},{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"},{\"key\":\"done\",\"name\":\"Done\"},{\"key\":\"ideas\",\"name\":\"Ideas\"}]}"
+    },
+    {
+      "path": "lists/000000002-1796113860000-00000006.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-12-01T08:31:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"hide\":{\"key\":\"later\",\"hidden\":true}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000001-1796115600000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-12-01T09:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"number\":1,\"title\":\"A customer signs up without help\",\"description\":\"Goal: nobody of ours takes part in a sign-up.\",\"list\":\"doing\",\"kind\":\"roadmap\",\"assignee\":\"dana@example.com\",\"assignee_id\":\"0123456789abcdef\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000001-1796116200000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":1,\"at\":\"2026-12-01T09:10:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"number\":2,\"title\":\"Send the confirmation mail from our own domain\",\"list\":\"todo\",\"assignee\":\"sam@example.com\",\"assignee_id\":\"fedcba9876543210\",\"tags\":[\"mail\"],\"roadmap\":\"00000000000000a1\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000001-1796116800000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-12-01T09:20:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"number\":3,\"title\":\"Say which field of the form is wrong\",\"list\":\"todo\",\"tags\":[\"web\"],\"roadmap\":\"00000000000000a1\"}}"
+    },
+    {
+      "path": "items/00000000000000b3/000000001-1796116800000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b3\",\"seq\":1,\"at\":\"2026-12-01T09:20:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"set\":{\"number\":3,\"title\":\"Export the invoices of a month\",\"list\":\"done\",\"assignee\":\"sam@example.com\",\"assignee_id\":\"fedcba9876543210\"}}"
+    },
+    {
+      "path": "items/00000000000000b3/000000002-1796117100000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b3\",\"seq\":2,\"at\":\"2026-12-01T09:25:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"number\":4}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000002-1796378400000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-12-04T10:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"set\":{\"list\":\"doing\",\"assignee\":\"sam@example.com\",\"assignee_id\":\"fedcba9876543210\",\"description\":\"The form says \\\"something is wrong\\\" and no more.\\n\\nDone when:\\n- each wrong field has its own sentence;\\n- a screen reader reads it.\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000003-1796380200000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":3,\"at\":\"2026-12-04T10:30:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"comment\":\"The server knows the field already. What is missing is its name in the answer.\"}"
+    },
+    {
+      "path": "items/00000000000000b2/000000004-1796458500000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":4,\"at\":\"2026-12-05T08:15:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"comment\":\"A phone number with spaces should be right, too.\"}"
+    },
+    {
+      "path": "items/00000000000000b2/000000005-1796458560000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":5,\"at\":\"2026-12-05T08:16:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"set\":{\"title\":\"Say which field of the sign-up form is wrong\"}}"
+    },
+    {
+      "path": "items/00000000000000b4/000000001-1796209200000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b4\",\"seq\":1,\"at\":\"2026-12-02T11:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"set\":{\"number\":5,\"title\":\"Try a shorter form\",\"list\":\"ideas\",\"assignee\":\"pat\"}}"
+    },
+    {
+      "path": "lists/000000003-1796288400000-00000011.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-12-03T09:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"lists\":[{\"key\":\"later\",\"name\":\"Later\"},{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
+    },
+    {
+      "path": "items/00000000000000b5/000000001-1796299200000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b5\",\"seq\":1,\"at\":\"2026-12-03T12:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"number\":6,\"title\":\"Take the old sign-up page down\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000002-1796547600000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b5\",\"seq\":2,\"at\":\"2026-12-06T09:00:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"set\":{\"closed\":true}}"
+    },
+    {
+      "path": "roadmap/000000001-1796115900000-00000014.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-12-01T09:05:00Z\",\"by\":\"dana@example.com\",\"session\":\"lead\",\"by_id\":\"0123456789abcdef\",\"order\":[\"00000000000000a1\"]}"
+    },
+    {
+      "path": "items/00000000000000b6/000000001-1796630400000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b6\",\"seq\":1,\"at\":\"2026-12-07T08:00:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"set\":{\"number\":7,\"title\":\"Ask for the phone number later\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000006-1796630460000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":6,\"at\":\"2026-12-07T08:01:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"set\":{\"list\":\"done\"}}"
+    }
+  ]
+}

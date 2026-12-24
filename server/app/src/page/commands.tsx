@@ -1,0 +1,201 @@
+// Everything that can be done, once: the keys, the command menu and the list of keys all read it from here.
+
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+import { columns, isFiltered, unfiltered } from "../core/view.ts";
+import { isMac } from "./dialog.tsx";
+import { useTeam } from "./team.tsx";
+import { useTheme } from "./theme.ts";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type Page } from "./ui.tsx";
+
+export interface Command {
+  name: string;
+  /** Keys as they are shown: `g b` is one after the other, `mod` is Command or Control. */
+  keys?: string;
+  group: "This work item" | "The board" | "Go to" | "The page";
+  run(): void;
+}
+
+/** The commands that make sense now. Asked anew each time, so that a key acts on what is there when it is pressed. */
+export function useCommands(): () => Command[] {
+  const { store, act, me } = useTeam();
+  const ui = useUi();
+  const open = useOpenItem();
+  const { team, page, item: beside } = useWhere();
+  const view = useView();
+  const navigate = useNavigate();
+  const { theme, next } = useTheme();
+  const seen = useSetView();
+
+  return () => {
+    const shown = store.shown!;
+    // The one with the focus, else the one that is open.
+    const id = document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id ?? beside;
+    const item = id === undefined ? undefined : shown.byId.get(store.now(id));
+    const to = (page: Page) => () => void navigate({ to: `/$team/${page}` as "/$team/board", params: { team } });
+    const all: Command[] = [];
+    if (item) {
+      const on = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "This work item", run });
+      const over = (is: "move" | "assign" | "tag" | "put") => () => ui.setOver({ is, id: item.id });
+      if (beside !== item.id) on("Open", "Enter", () => open.go(item.id));
+      on("Move to a list", "s", over("move"));
+      const at = shown.lists.findIndex(({ key }) => key === item.list);
+      const step = (by: 1 | -1) => {
+        for (let next = at + by; next >= 0 && next < shown.lists.length; next += by) {
+          const list = shown.lists[next]!;
+          if (!list.hidden) return list;
+        }
+        return undefined;
+      };
+      const [back, on_] = at < 0 ? [] : [step(-1), step(1)];
+      if (on_) on(`Move on to ${on_.name}`, "]", () => act({ do: "move", id: item.id, list: on_.key }));
+      if (back) on(`Move back to ${back.name}`, "[", () => act({ do: "move", id: item.id, list: back.key }));
+      on("Assign to somebody", "a", over("assign"));
+      if (item.assignee_id === shown.you) on("Take my name off", "i", () => act({ do: "assign", id: item.id, to: null }));
+      else on("Assign to me", "i", () => act({ do: "assign", id: item.id, to: { person_id: shown.you } }));
+      on("Change the tags", "t", over("tag"));
+      if (!item.kind) on("Put under a roadmap item", "p", over("put"));
+      const write = (what: "edit" | "comment") => () => {
+        ui.write({ id: item.id, what });
+        if (beside !== item.id) open.go(item.id);
+      };
+      on("Edit the title and the description", "e", write("edit"));
+      on("Comment", "m", write("comment"));
+      if (item.closed) on("Reopen", "x", () => act({ do: "reopen", id: item.id }));
+      else on("Close", "x", () => act({ do: "close", id: item.id }));
+      if (item.kind && !item.closed) {
+        const place = shown.roadmap.indexOf(item.id);
+        const swap = (by: number) => () => {
+          const roadmap = [...shown.roadmap];
+          roadmap.splice(place, 1);
+          roadmap.splice(place + by, 0, item.id);
+          act({ do: "order", roadmap });
+        };
+        if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", swap(-1));
+        if (place < shown.roadmap.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", swap(1));
+        on("Add a work item under it", "Shift+C", () => ui.setOver({ is: "add", under: item.id }));
+      }
+      const address = `${location.origin}/app/${team}/${item.kind ? "roadmap" : "board"}/${item.id}`;
+      on("Copy its address", "y", () => void navigator.clipboard.writeText(address));
+    }
+    const on = (name: string, keys: string | undefined, run: () => void) =>
+      all.push({ name, group: "The board", run, ...(keys ? { keys } : {}) });
+    on("Add a work item", "c", () => {
+      const list = item && !item.kind && shown.lists.some(({ key }) => key === item.list) ? item.list : undefined;
+      ui.setOver({ is: "add", roadmap: page === "roadmap", ...(list ? { list } : {}) });
+    });
+    on("Add a roadmap item", undefined, () => ui.setOver({ is: "add", roadmap: true }));
+    on("Undo the last change", "z", () => store.undo());
+    on("Undo the last change", "mod+z", () => store.undo());
+    on("Search", "/", () => ui.setOver({ is: "menu", items: true }));
+    if (page === "board") {
+      for (const [by, name, keys] of [
+        ["list", "Filter by list", "f l"], ["assignee", "Filter by who it is assigned to", "f a"],
+        ["tag", "Filter by tag", "f t"], ["roadmap", "Filter by roadmap item", "f p"],
+      ] as const) on(name, keys, () => ui.setOver({ is: "filter", by }));
+      on("Show only mine", "f m", () => seen({ ...view, assignee: [shown.you] }));
+      if (isFiltered(view)) on("Take every filter off", "f x", () => seen(unfiltered(view)));
+      const { as, ...rest } = view;
+      on(as ? "Show columns" : "Show rows", "v", () => seen(as ? rest : { ...rest, as: "list" }));
+      const { state: _, ...open_ } = view;
+      if (view.state !== "closed") on("Show the closed ones", "f c", () => seen({ ...open_, state: "closed" }));
+      if (view.state) on("Show the open ones", "f o", () => seen(open_));
+      if (view.state !== "all") on("Show open and closed", undefined, () => seen({ ...open_, state: "all" }));
+      const { sort, ...order } = view;
+      on(sort ? "Order by number" : "Order by the last change", "f s", () => seen(sort ? order : { ...order, sort: "changed" }));
+      const { hidden, ...without } = view;
+      const more = shown.lists.some((list) => list.hidden);
+      if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "f h", () => seen(hidden ? without : { ...without, hidden: true }));
+    }
+    const go = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "Go to", run });
+    go("The board", "g b", to("board"));
+    go("The roadmap", "g r", to("roadmap"));
+    go("My work items", "g m", () => seen({ assignee: [shown.you] }));
+    go("Search in every text", "g s", to("search"));
+    go("The lists", "g l", to("lists"));
+    go("The people", "g p", to("people"));
+    for (const { team_ref, team_name } of me.teams) {
+      if (team_ref !== team) {
+        all.push({ name: `The team ${team_name}`, group: "Go to", run: () => void navigate({ to: "/$team/board", params: { team: team_ref } }) });
+      }
+    }
+    if (me.teams.length > 1) {
+      const at = me.teams.findIndex(({ team_ref }) => team_ref === team);
+      const { team_ref } = me.teams[(at + 1) % me.teams.length]!;
+      go("The next team", "g t", () => void navigate({ to: "/$team/board", params: { team: team_ref } }));
+    }
+    const about = (name: string, keys: string | undefined, run: () => void) =>
+      all.push({ name, group: "The page", run, ...(keys ? { keys } : {}) });
+    if (beside) {
+      about("Close the work item beside the page", "Escape", () => open.go(undefined));
+      const order = {
+        roadmap: () => [shown.roadmap],
+        // What was found is the server's answer, and stands on the page alone.
+        search: () => [[...document.querySelectorAll<HTMLElement>(".hits [data-id]")].map(({ dataset }) => dataset.id!)],
+        board: () => columns(shown, view).map(({ items }) => items.map(({ id }) => id)),
+      }[page as "board"]();
+      const ids = order.find((ids) => ids.includes(beside));
+      const at = ids?.indexOf(beside) ?? -1;
+      if (ids?.[at + 1]) about("The next one", "j", () => open.go(ids[at + 1]!, { replace: true }));
+      if (ids?.[at - 1]) about("The one before", "k", () => open.go(ids[at - 1]!, { replace: true }));
+    }
+    about("Every command", "mod+k", () => ui.setOver({ is: "menu", items: false }));
+    about("The keys", "?", () => ui.setOver({ is: "keys" }));
+    about({ auto: "Dark or light: as the system", light: "Dark or light: light", dark: "Dark or light: dark" }[theme], "g d", next);
+    return all;
+  };
+}
+
+const SHOWN: Record<string, string> = isMac
+  ? { mod: "⌘", Alt: "⌥", Shift: "⇧", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc" }
+  : { mod: "Ctrl", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc" };
+
+export function Keys({ keys }: { keys: string }) {
+  return (
+    <span className="keys">
+      {keys.split(" ").map((key, at) => (
+        <kbd key={at}>{key.split("+").map((part) => SHOWN[part] ?? (part.length === 1 ? part.toUpperCase() : part)).join(isMac ? "" : "+")}</kbd>
+      ))}
+    </span>
+  );
+}
+
+function pressed(event: KeyboardEvent): string {
+  const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.key;
+  // How a keyboard comes by `?` or `[` is its own affair: with Shift on one, with Alt or AltGr on another.
+  const isSign = letter.length === 1 && !/^[a-z]$/.test(letter);
+  const parts = [];
+  if ((isMac ? event.metaKey : event.ctrlKey) && !event.getModifierState("AltGraph")) parts.push("mod");
+  if (event.altKey && !isSign) parts.push("Alt");
+  if (event.shiftKey && !isSign) parts.push("Shift");
+  return [...parts, letter].join("+");
+}
+
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
+
+/** Runs the command of each key, unless somebody is writing or something is open over the page. */
+export function useKeys(commands: () => Command[]): void {
+  const now = useRef(commands);
+  now.current = commands;
+  useEffect(() => {
+    let first: { key: string; at: number } | undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return;
+      const key = pressed(event);
+      if (isTyping(event.target) && key !== "mod+k") return;
+      const before = first && Date.now() - first.at < 1500 ? `${first.key} ${key}` : undefined;
+      first = undefined;
+      const all = now.current();
+      const command = all.find(({ keys }) => keys?.replace("Shift+C", "Shift+c") === (before ?? key));
+      if (command) {
+        // Enter on a card is its link's, and on a button the button's.
+        if (command.keys === "Enter") return;
+        event.preventDefault();
+        command.run();
+      } else if (before === undefined && all.some(({ keys }) => keys?.startsWith(`${key} `))) first = { key, at: Date.now() };
+    };
+    addEventListener("keydown", onKeyDown);
+    return () => removeEventListener("keydown", onKeyDown);
+  }, []);
+}

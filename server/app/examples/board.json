@@ -1,0 +1,205 @@
+[
+  {
+    "shows": "A board. Its number 5 is in a list the board no longer has, and is a label's that two people go by.",
+    "request": "board",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "team_name": "harbour",
+        "you": "00000000000000c1",
+        "app": "app-4f1c09aa",
+        "position": 20,
+        "cursor": "b1.20.000000000000000000000000e621fef8",
+        "limits": {
+          "title": 200,
+          "description": 65536,
+          "comment": 16384,
+          "lists": 24,
+          "list_name": 64,
+          "tags": 12,
+          "tag": 48,
+          "roadmap": 500
+        },
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "todo",
+            "name": "Todo"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ],
+        "past_lists": [
+          {
+            "key": "ideas",
+            "name": "Ideas"
+          }
+        ],
+        "finished_list": "done",
+        "roadmap": [
+          "00000000000000a1"
+        ],
+        "people": [
+          {
+            "id": "00000000000000c1",
+            "name": "Kim Ortiz"
+          },
+          {
+            "id": "00000000000000c2",
+            "name": "pat"
+          },
+          {
+            "id": "0123456789abcdef",
+            "name": "dana@example.com"
+          },
+          {
+            "id": "fedcba9876543210",
+            "name": "sam@example.com"
+          }
+        ],
+        "items": [
+          {
+            "id": "00000000000000a1",
+            "number": 1,
+            "title": "A customer signs up without help",
+            "list": "doing",
+            "assignee": "dana@example.com",
+            "assignee_id": "0123456789abcdef",
+            "tags": [],
+            "closed": false,
+            "kind": "roadmap",
+            "created_at": "2026-12-01T09:00:00Z",
+            "updated_at": "2026-12-01T09:00:00Z",
+            "comments": 0
+          },
+          {
+            "id": "00000000000000b1",
+            "number": 2,
+            "title": "Send the confirmation mail from our own domain",
+            "list": "todo",
+            "assignee": "sam@example.com",
+            "assignee_id": "fedcba9876543210",
+            "tags": [
+              "mail"
+            ],
+            "closed": false,
+            "roadmap": "00000000000000a1",
+            "created_at": "2026-12-01T09:10:00Z",
+            "updated_at": "2026-12-01T09:10:00Z",
+            "comments": 0
+          },
+          {
+            "id": "00000000000000b2",
+            "number": 3,
+            "title": "Say which field of the sign-up form is wrong",
+            "list": "doing",
+            "assignee": "sam@example.com",
+            "assignee_id": "fedcba9876543210",
+            "tags": [
+              "web"
+            ],
+            "closed": false,
+            "roadmap": "00000000000000a1",
+            "created_at": "2026-12-01T09:20:00Z",
+            "updated_at": "2026-12-05T08:16:00Z",
+            "comments": 2
+          },
+          {
+            "id": "00000000000000b3",
+            "number": 4,
+            "former_numbers": [
+              3
+            ],
+            "title": "Export the invoices of a month",
+            "list": "done",
+            "assignee": "sam@example.com",
+            "assignee_id": "fedcba9876543210",
+            "tags": [],
+            "closed": false,
+            "created_at": "2026-12-01T09:20:00Z",
+            "updated_at": "2026-12-01T09:25:00Z",
+            "comments": 0
+          },
+          {
+            "id": "00000000000000b4",
+            "number": 5,
+            "title": "Try a shorter form",
+            "list": "ideas",
+            "assignee": "pat",
+            "assignee_may_be": [
+              "00000000000000c2",
+              "fedcba9876543210"
+            ],
+            "tags": [],
+            "closed": false,
+            "created_at": "2026-12-02T11:00:00Z",
+            "updated_at": "2026-12-02T11:00:00Z",
+            "comments": 0
+          },
+          {
+            "id": "00000000000000b5",
+            "number": 6,
+            "title": "Take the old sign-up page down",
+            "list": "todo",
+            "tags": [],
+            "closed": true,
+            "roadmap": "00000000000000a1",
+            "created_at": "2026-12-03T12:00:00Z",
+            "updated_at": "2026-12-06T09:00:00Z",
+            "comments": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The team's board has not reached the server.",
+    "request": "board",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "This team has no board on this server yet. It comes with the next session of a member.",
+        "retryable": false,
+        "details": {
+          "reason": "no_board"
+        }
+      }
+    }
+  },
+  {
+    "shows": "The browser is signed in no more, or the person was removed.",
+    "request": "board",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "unauthenticated",
+        "message": "Sign in to go on.",
+        "retryable": false
+      }
+    }
+  }
+]

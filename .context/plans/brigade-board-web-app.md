@@ -621,6 +621,33 @@ another host, and its Content-Security-Policy says so. The board's texts reach t
 items at once, who else is looking, files on a work item, due dates and cycles; and signing in with a Claude
 account, a third provider (the team's audit note `2026-12-23-sign-in-with-claude-as-a-third-provider.md`).
 
+**As built** (work item 591, in `server/app/`; its README says what is where). What it chose where the text above was open,
+the advisor session having confirmed each choice on 2026-12-24:
+
+- **The shapes of section 6.1's requests are `server/app/src/shapes.ts`**, with an example of each in
+  `server/app/examples/`, folded by `crates/brigade-board` from the change files beside them.
+- **An answer says how new it is** (`position`, beside the cursor), so that an older one that arrives late never replaces
+  a newer. An act answers what it touched as it is after it.
+- **The browser gets every work item, the closed ones too**, and searches titles itself; the server searches the texts.
+- **A column is in the order of the highest number first**, or of the last change, which the address says. The board
+  has no order within a list, so a drag within a column does nothing (the team's audit note
+  `2026-12-24-the-board-has-no-order-within-a-list.md`).
+- **A work item in a list that the board has no more is in a column of its own** under that list's name, which can be
+  brought back there.
+- **Undo is for every act but a comment**, back through the last 50. It makes as many acts as it takes, and says what
+  the board did not let it put back.
+- **An act that is not answered is sent again for an hour**, then taken back in words; the server has to know its id for a
+  day.
+- **The page loads itself anew when the app's build differs**, not the server's version.
+- **The people page is a screen of it**: invitations, the owner's list of 4.5, and removing and joining persons, which
+  each ask once more. Signing in and the page of a link stay work item 586's.
+- **Measured on 2026-12-24** on one Mac, in Chromium with no window, the server on the same machine, the middle of
+  several tries: with 5,000 work items the board is on screen after 45 ms, a person's own change after 13 ms
+  and somebody else's after 16 ms. At the cap of 20,000 the board is on screen after 114 ms, and the two changes take no longer than on
+  the smaller board; its `board` answer is 5.9 MB, 0.7 MB compressed, and the page holds 25 MB. The network is
+  in none of these: item 6 measures it.
+- **The app is one script of 440 KB, 140 KB compressed**, so nothing of it is loaded apart.
+
 **Also later: a person in the app sends a message to a session and reads the answer there** (Frank's ask on 581, for
 work item 577). Nothing here stands in its way. A message's sender is an installation with a session, and a person let
 in by a link has neither; the server could give such a person an installation of its own and count the open app as its
@@ -785,6 +812,22 @@ and Firefox; a session's change appears with no reload; removing a person ends a
 second; the app's connections are kept; the built files are held by CI; the page loads nothing from
 another host; opening our board takes under a second at a 58 ms round trip, measured; the ADR is in.
 
+**What the server's half owes the app of work item 591**, whose shapes are `server/app/src/shapes.ts` and whose examples
+a test of the server reads:
+
+- `position` in `board`, `item` and `changes`: a number that grows with the board and is the same for the same board. When
+  it begins anew, as after the log is started again, `changes` answers `reset`.
+- `app` in `board` and `changes`: the name of the build it serves. `you`: which person is asking.
+- `limits` in `board`, from the crate's own constants.
+- `past_lists` and `finished_list` in the frame, and each person's `former_ids`: the crate folds what they are read from
+  and has no reader for them yet.
+- `search` over titles, descriptions and comments, with the words around the first one that fits.
+- `people` for somebody who is not the owner: who is in the team, who owns it and the invitations that are open, with no
+  account, label, installation or line that waits. `owner` on the person who owns the team, which no answer has today.
+- The sentence of every refusal, written for a person in a browser: today's name commands.
+- The files, `/app/sign-in` and `/app/join`, as `server/app/README.md` says under "What the server has to place"; the check
+  that holds the built files, and `npm run check` and `npm test`, as a step of CI and a `make` target.
+
 **7. Let the app change everything the command can.**
 Section 6.1's acts. Done when: every act is made in the app and read back by `brigade work-item show`; an act sent twice
 is done once; a refused act is taken back and says why; two people editing one description both see it; a person
@@ -792,6 +835,19 @@ invites, withdraws a link and removes a person as section 5 allows, and an invit
 invites another; the owner meets the list of 4.5 at the first sign-in, confirms it in one act but for the lines that
 share a label, and says that a move is
 done.
+
+**What the server's half owes the app of work item 591** in addition:
+
+- `act_id`: an act that comes twice is done once and answered as it was, for a day at least. The app sends one again for
+  an hour.
+- The check behind `text_changed`: an `edit` whose `was` is not what the board has is refused, and nothing is written.
+- `changed: false` for an act that changes nothing, with no file written.
+- An act answers the work item as it is after it, and the lists, `finished_list` or the roadmap when it touched those.
+- The refusals about lists, persons and roadmap items, each with its reason in `details.reason` as `shapes.ts` names
+  them: `no_such_list`, `no_such_person`, `not_a_roadmap_item`, `is_a_roadmap_item`, `roadmap_item_closed`, `name_taken`
+  and the others.
+- Room for the body of an act: an `edit` carries both texts of a description, so about 1 MiB where every other request of
+  the app has 64 KiB.
 
 **8. Bring the app to Linear's bar.** Section 6.4's first version. Done when: every act is reachable from the
 keyboard; the speeds hold with 5,000 work items, by a test; ten tabs stay live; it works at a phone's width and with a

@@ -1,0 +1,887 @@
+[
+  {
+    "shows": "A new work item with everything it can have.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000001",
+      "act": {
+        "do": "add",
+        "title": "Ask for the phone number later",
+        "description": "Nobody needs it on the first day.",
+        "list": "todo",
+        "assignee": {
+          "person_id": "fedcba9876543210"
+        },
+        "tags": [
+          "web"
+        ],
+        "roadmap": "00000000000000a1"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000d0",
+          "number": 7,
+          "title": "Ask for the phone number later",
+          "list": "todo",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-07T08:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "A new roadmap item, the last of the roadmap.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000002",
+      "act": {
+        "do": "add",
+        "title": "An invoice explains itself",
+        "kind": "roadmap"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000d0",
+          "number": 7,
+          "title": "An invoice explains itself",
+          "list": "todo",
+          "tags": [],
+          "closed": false,
+          "kind": "roadmap",
+          "created_at": "2026-12-07T08:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        },
+        "roadmap": [
+          "00000000000000a1",
+          "00000000000000d0"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Both texts.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000003",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000b1",
+        "title": {
+          "was": "Send the confirmation mail from our own domain",
+          "is": "Send the confirmation mail from our own address"
+        },
+        "description": {
+          "was": "",
+          "is": "It comes from a domain nobody knows, and lands in the spam."
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own address",
+          "list": "todo",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Somebody else changed the title meanwhile. Nothing is written; the app reads the work item and shows both.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000004",
+      "act": {
+        "do": "edit",
+        "id": "00000000000000b1",
+        "title": {
+          "was": "Send the mail from our own domain",
+          "is": "Send all mail from our own domain"
+        }
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "Somebody changed the title while you wrote.",
+        "retryable": false,
+        "details": {
+          "reason": "text_changed",
+          "field": "title"
+        }
+      }
+    }
+  },
+  {
+    "shows": "To another list.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000005",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b2",
+        "list": "done"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "list": "done",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 2
+        }
+      }
+    }
+  },
+  {
+    "shows": "To a list the board does not have.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000006",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b2",
+        "list": "ideas"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "The board does not have that list any more.",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_list",
+          "field": "list"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Where it is already.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000007",
+      "act": {
+        "do": "move",
+        "id": "00000000000000b2",
+        "list": "doing"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 20,
+        "changed": false,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "list": "doing",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-05T08:16:00Z",
+          "comments": 2
+        }
+      }
+    }
+  },
+  {
+    "shows": "To a person.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000008",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b1",
+        "to": {
+          "person_id": "00000000000000c1"
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "assignee": "Kim Ortiz",
+          "assignee_id": "00000000000000c1",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "To a label that is no one person's.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000009",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b1",
+        "to": {
+          "label": "pat"
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "assignee": "pat",
+          "assignee_may_be": [
+            "00000000000000c2",
+            "fedcba9876543210"
+          ],
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "To nobody.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000a",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b1",
+        "to": null
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "The tags it has from now on.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000b",
+      "act": {
+        "do": "tag",
+        "id": "00000000000000b2",
+        "tags": [
+          "web",
+          "texts"
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "list": "doing",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web",
+            "texts"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 2
+        }
+      }
+    }
+  },
+  {
+    "shows": "A comment.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000c",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b1",
+        "text": "Which address do we want there?"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 1
+        }
+      }
+    }
+  },
+  {
+    "shows": "A comment with what looks like a password or a key.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000d",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b1",
+        "text": "(left out)"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "This looks like it has a password or a key in it, and the whole team can read the board. Take it out.",
+        "retryable": false,
+        "details": {
+          "reason": "secret_shaped",
+          "field": "text"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Closed.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000e",
+      "act": {
+        "do": "close",
+        "id": "00000000000000b3"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b3",
+          "number": 4,
+          "former_numbers": [
+            3
+          ],
+          "title": "Export the invoices of a month",
+          "list": "done",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [],
+          "closed": true,
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Open again.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000000f",
+      "act": {
+        "do": "reopen",
+        "id": "00000000000000b5"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b5",
+          "number": 6,
+          "title": "Take the old sign-up page down",
+          "list": "todo",
+          "tags": [],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-03T12:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Under a roadmap item.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000010",
+      "act": {
+        "do": "put",
+        "id": "00000000000000b4",
+        "roadmap": "00000000000000a1"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b4",
+          "number": 5,
+          "title": "Try a shorter form",
+          "list": "ideas",
+          "assignee": "pat",
+          "assignee_may_be": [
+            "00000000000000c2",
+            "fedcba9876543210"
+          ],
+          "tags": [],
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-02T11:00:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "Under none.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000011",
+      "act": {
+        "do": "put",
+        "id": "00000000000000b1",
+        "roadmap": null
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "list": "todo",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "closed": false,
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 0
+        }
+      }
+    }
+  },
+  {
+    "shows": "The order of the roadmap, which it has already.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000012",
+      "act": {
+        "do": "order",
+        "roadmap": [
+          "00000000000000a1"
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 20,
+        "changed": false
+      }
+    }
+  },
+  {
+    "shows": "The lists, a new one among them.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000013",
+      "act": {
+        "do": "lists",
+        "lists": [
+          "later",
+          "todo",
+          "doing",
+          "Review",
+          "done"
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "todo",
+            "name": "Todo"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "review",
+            "name": "Review"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Another name for a list.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000014",
+      "act": {
+        "do": "rename-list",
+        "list": "todo",
+        "name": "Next"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "todo",
+            "name": "Next"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The only list for finished work is left out, and the board has none from now on.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000015",
+      "act": {
+        "do": "hide-list",
+        "list": "review"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "todo",
+            "name": "Todo",
+            "hidden": true
+          },
+          {
+            "key": "review",
+            "name": "Review",
+            "hidden": true
+          }
+        ],
+        "finished_list": null
+      }
+    }
+  },
+  {
+    "shows": "A list left out of the board.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000016",
+      "act": {
+        "do": "hide-list",
+        "list": "done"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "todo",
+            "name": "Todo"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done",
+            "hidden": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A list shown again.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000017",
+      "act": {
+        "do": "unhide-list",
+        "list": "later"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later"
+          },
+          {
+            "key": "todo",
+            "name": "Todo"
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Too many at once.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000018",
+      "act": {
+        "do": "close",
+        "id": "00000000000000b3"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "rate_limited",
+        "message": "That was a lot at once. Try again in a few seconds.",
+        "retryable": true,
+        "retry_after_ms": 4000
+      }
+    }
+  },
+  {
+    "shows": "A reason that the app does not know: its sentence is shown.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000019",
+      "act": {
+        "do": "close",
+        "id": "00000000000000b3"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "The board is being moved to another server. Try again in a minute.",
+        "retryable": false,
+        "details": {
+          "reason": "board_moving"
+        }
+      }
+    }
+  }
+]

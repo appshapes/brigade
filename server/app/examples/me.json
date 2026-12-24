@@ -1,0 +1,48 @@
+[
+  {
+    "shows": "Somebody in two teams.",
+    "request": "me",
+    "asks": {},
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "account": {
+          "provider": "google",
+          "name": "Kim Ortiz",
+          "address": "kim@example.com"
+        },
+        "teams": [
+          {
+            "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+            "team_name": "harbour",
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz",
+            "owner": false
+          },
+          {
+            "team_ref": "0d9e2f70-55a1-4a7c-8f0e-6f2c1b9d3a44",
+            "team_name": "lantern",
+            "person_id": "00000000000000e1",
+            "name": "Kim",
+            "owner": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Signed out in this browser.",
+    "request": "sign-out",
+    "asks": {
+      "everywhere": false
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "signed_out": true
+      }
+    }
+  }
+]
