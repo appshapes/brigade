@@ -319,6 +319,8 @@ for (const kind of BROWSERS) {
     test("a narrow window scrolls sideways to a list that is out of it", async () => {
       const page = await start();
       await page.setViewportSize({ width: 740, height: 900 });
+      // The side bar slides away over the lists when the window gets narrow, and would be what is pressed.
+      await page.locator(".side").waitFor({ state: "hidden" });
       const lists = page.locator(".lists");
       const [a] = there("todo") as [string];
       await drag(page, card(page, a), card(page, a), false);
