@@ -65,7 +65,7 @@ func wantBoardError(t *testing.T, err error, code protocol.Code, words string) {
 
 // TestBoardPeople pins what the owner reads word for word: who the persons
 // are, and what waits, the lines that a confirmation of the list leaves out
-// last. In a session it says where the confirmation is run.
+// last. A session reads the same.
 func TestBoardPeople(t *testing.T) {
 	t.Parallel()
 	f := boardFixture(t)
@@ -84,7 +84,7 @@ these could be someone else: each is confirmed by itself, ` + "`brigade board co
 		t.Fatalf("board people: %v\n%s\nwant\n%s", err, got, want)
 	}
 	f.out.Reset()
-	if err := Board(f.inv(f.sessionEnv(), "", "people"), BoardOptions{}); err != nil || !strings.Contains(f.out.String(), "or the ones you name, in your own terminal\n") {
+	if err := Board(f.inv(f.sessionEnv(), "", "people"), BoardOptions{}); err != nil || f.out.String() != want {
 		t.Errorf("board people in a session: %v\n%s", err, f.out.String())
 	}
 
@@ -131,22 +131,33 @@ func TestBoardPeopleCleansWhatMembersWrote(t *testing.T) {
 	}
 }
 
-// TestBoardConfirmAndJoinRefuseInASession: who somebody is, is not settled
-// where a teammate's text is read; nothing is asked before the refusal. The
-// other two run there.
-func TestBoardConfirmAndJoinRefuseInASession(t *testing.T) {
+// TestTheOwnerSaysWhoIsWhoInASession: confirm, join and part ask the server
+// for the same in a session as in a terminal, and say the same.
+func TestTheOwnerSaysWhoIsWhoInASession(t *testing.T) {
 	t.Parallel()
-	f := boardFixture(t)
-	for _, args := range [][]string{{"confirm"}, {"confirm", "0b0b0001"}, {"join", "bob", "alice"}} {
-		err := Board(f.inv(f.sessionEnv(), "", args...), BoardOptions{MoveDone: args[0] == "confirm"})
-		wantBoardError(t, err, protocol.CodeUsage, RefusalBoardInSession)
-	}
-	if n := f.rec.count(); n != 0 {
-		t.Errorf("a refusal cost %d children", n)
-	}
-	f.rec.on("board part", okAnswer(`{"team_ref":"t","principal_ref":"t-somebody","person_id":"cccc000000000003"}`))
-	if err := Board(f.inv(f.sessionEnv(), "", "part", "t-somebody"), BoardOptions{}); err != nil {
-		t.Errorf("board part in a session: %v", err)
+	for _, c := range []struct {
+		args   []string
+		opts   BoardOptions
+		answer string
+	}{
+		{[]string{"confirm"}, BoardOptions{MoveDone: true}, `{` + people + `,"waiting":[` + apartLine + `],"confirmed":[` + bobLine + `]}`},
+		{[]string{"confirm", "a11c0003"}, BoardOptions{}, `{` + people + `,"waiting":[],"confirmed":[` + apartLine + `]}`},
+		{[]string{"join", "bob", "alice"}, BoardOptions{}, `{"team_ref":"t","person_id":"` + aliceID + `"}`},
+		{[]string{"part", "t-somebody"}, BoardOptions{}, `{"team_ref":"t","principal_ref":"t-somebody","person_id":"cccc000000000003"}`},
+	} {
+		f, verb := boardFixture(t), "board "+c.args[0]
+		f.rec.on(verb, okAnswer(c.answer))
+		want, err := f.board(c.opts, c.args...)
+		if err != nil {
+			t.Fatalf("%v in a terminal: %v", c.args, err)
+		}
+		f.out.Reset()
+		if err := Board(f.inv(f.sessionEnv(), "", c.args...), c.opts); err != nil || f.out.String() != want {
+			t.Errorf("%v in a session: %v\n%s\nwant\n%s", c.args, err, f.out.String(), want)
+		}
+		if sent := f.rec.specsOf(verb); len(sent) != 2 || string(sent[0].Stdin) != string(sent[1].Stdin) {
+			t.Errorf("%v: %d sent, and not the same", c.args, len(sent))
+		}
 	}
 }
 

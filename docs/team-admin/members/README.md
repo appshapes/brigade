@@ -64,9 +64,10 @@ Details: [Move the team to a server](move-the-team.md).
 ## Say who is who on the board
 
 1. On a team whose board is on a Brigade server: `brigade board people` prints the persons and what waits for you.
-2. `brigade board confirm`, in your own terminal, confirms the list; `brigade board confirm <line>` one line.
+2. `brigade board confirm` confirms the list; `brigade board confirm <line>` one line.
 3. After a move, add `--move-done` once everybody has followed.
 4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two.
+5. Or ask your session, which shows you the lines first: `/brigade:board-people`.
 
 Details: [Say who is who on the board](people.md).
 
@@ -76,7 +77,7 @@ Details: [Say who is who on the board](people.md).
    person in, once, for 7 days. Any member can.
 2. `brigade board people` shows who signs in, with which account, and who invited them.
 3. `brigade board withdraw <invitation>` ends a link nobody has opened.
-4. `brigade board remove <person>`, in your own terminal, lets somebody in no more, and prints how to end their membership
+4. `brigade board remove <person>` lets somebody in no more, and prints how to end their membership
    too.
 
 Details: [Say who opens the board in a browser](app.md).

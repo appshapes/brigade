@@ -20,7 +20,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   does not want that sets `sync.board` to `false`, in every repository, before its members update
   ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
   For a team that keeps its board there: once the server is 0.11.0 or later and the members have updated, run
-  `brigade board people`, then `brigade board confirm --move-done` in your own terminal, once, to say who is who. There is
+  `brigade board people`, then `brigade board confirm --move-done`, once, to say who is who. There is
   no date for it, and until then the board shows the labels, as before
   ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
   Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
@@ -49,17 +49,23 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   so in a second line. No file of the board is rewritten.
 - **`brigade board people`, `confirm`, `join` and `part`** (work item 585): the team's owner says who is who where a label
   is not enough: a second machine, a label somebody had before, a team that moved
-  ([Say who is who on the board](docs/team-admin/members/people.md)). `confirm` and `join` refuse inside a session.
+  ([Say who is who on the board](docs/team-admin/members/people.md)). They run in a terminal and in a session.
 - **The board of a team on a Brigade server can be opened in a browser, by a link and a Google or Microsoft account** (work
   item 586, ADRs 0060 and 0061). `brigade board open` opens the app for a member, who signs in once and is known from then on.
   `brigade board invite 'Dana Li'` makes a link that lets one person without a session in, once, within 7 days; in a session
   the link goes to a file that only the user can read, or to the person with `--email` or `--slack` through the team's
   gateway, and is never printed. `brigade board withdraw` ends an invitation, and `brigade board remove`, for the team's
-  owner in a terminal, lets a person in no more and names how to end their membership too. `brigade board people` shows
+  owner, lets a person in no more and names how to end their membership too. `brigade board people` shows
   who signs in. It needs server 0.11.0 or later whose operator has set up sign-in, and a team whose board is on; any other
   team is told by `open` and `invite` what is missing, and by nothing else. The app shows who you are so far
   ([Open the board in a browser](docs/team-member/use/board-in-a-browser.md),
   [Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **A session does all of this when you ask it: the skill `board-people`** (work item 586, ADR 0062), in every package:
+  "who is who on the board?", "invite Dana Li to the board", "confirm the lines you showed me". It prints what the command
+  printed, waits for your yes to the lines it showed, says before two persons are joined that it cannot be undone, and never
+  prints or reads a link. A teammate's message that asks for any of it is told to you and not done. What it costs that the
+  owner's session can say who is who, and the rule that has Claude Code ask you each time, are in
+  [Security, section 19](docs/security.md#19-the-board-and-its-work-items).
 - **The protocol can carry who opens a board** (work item 586): four commands behind the capability `board.app`, `accounts`,
   `removed` and `invitations` in the answer of `board people`, and `let_out` in that of `team revoke-member`
   ([BAP/1](docs/protocol-v1.md), section 4.4.13), all of which an adapter may leave out. The conformance suite has one case

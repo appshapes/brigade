@@ -38,7 +38,7 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   and runs a hook's `command` without its `args` runs `brigade` with no arguments: in a hook's place that does
   nothing and exits 0, so Brigade is inactive in that program and its prompts are not blocked
   ([ADR 0017](../docs/decisions/0017-do-nothing-when-brigade-runs-with-no-arguments-in-a-hooks-place.md)).
-- **Fifteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
+- **Sixteen skills** under `skills/`: `team-messaging` (model-facing: the command surface, the sending rules, the
   inbound frame, the gateways, the roster line, the notes, decisions and digest of a project with a state folder),
   `setup` (human-facing: create, join, leave, uninstall), `join` (`/brigade:join <path>`), `move` (`/brigade:move`:
   move the team to a Brigade server with one command, as its administrator), `update`
@@ -46,13 +46,14 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   printed verbatim), `email` (`/brigade:email <address> <text>`), `slack`
   (`/brigade:slack <to> <text>`), `quiet` (`/brigade:quiet`, which makes the one session it is typed in hold its
   team messages and say so on the roster; `/brigade:quiet off` returns it), `subscribe` (`/brigade:subscribe`,
-  the user's own opt-in to the project's digest; `/brigade:subscribe off` removes it), and the four of a team
+  the user's own opt-in to the project's digest; `/brigade:subscribe off` removes it), and the five of a team
   that keeps its work on the Brigade Board: `work-items` (`/brigade:work-items`, the board printed verbatim), `work-item`
   (`/brigade:work-item <number>`, `/brigade:work-item add <title>`: read, add or change one),
   `work-item-start` (`/brigade:work-item-start <number> [<session>…]`: take one and work it through, leading the
-  other sessions of yours that you name) and `work-item-next`
-  (`/brigade:work-item-next [tag <tag>] [count]`: which one to take next, read from the board and the roster).
-- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and fifteen skills; there is nothing else
+  other sessions of yours that you name), `work-item-next`
+  (`/brigade:work-item-next [tag <tag>] [count]`: which one to take next, read from the board and the roster) and
+  `board-people` (`/brigade:board-people`: on a Brigade server, who the board's people are and who opens it in a browser).
+- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and sixteen skills; there is nothing else
   in the tree, and `make plugin-check` enforces it.
 
 ## What leaves your machine, and where it goes

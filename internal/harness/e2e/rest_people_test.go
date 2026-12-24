@@ -21,13 +21,13 @@ import (
 //  1. alice's session after the board's first push has her person's id, and
 //     her changes carry it beside the label. bob's has none, and his carry
 //     the label alone: both find what he took by "mine".
-//  2. The owner's four commands: bob is refused, alice reads who waits, and
-//     inside her session `confirm` and `join` are refused before anything is
-//     asked. She parts bob.
+//  2. The owner's commands: bob is refused, alice reads who waits, and parts
+//     bob inside her session.
 //  3. bob's next session has an id of its own, and each finds their own. What
 //     an older plugin reads, the labels, is in every change.
 //  4. bob joins again under another label: he is the same person, and what he
 //     did shows the new name.
+//  5. alice's session says that he is her, and his next session has her id.
 //
 // The stand-in server does not know the people, so this runs where a built
 // server is named (`make server-test`).
@@ -87,15 +87,6 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 		t.Fatalf("alice's people: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
 	t.Logf("brigade board people:\n%s", res.stdout)
-	asked, _ := b.front.asksForBoards()
-	for _, words := range [][]string{{"confirm"}, {"join", "a", "b"}} {
-		if res := b.run(b.restEnv(alice), "", append([]string{"board"}, words...)...); res.exit != 2 || !strings.Contains(res.stderr, "in your own terminal") {
-			t.Errorf("board %v in a session: exit %d\n%s\n%s", words, res.exit, res.stdout, res.stderr)
-		}
-	}
-	if now, _ := b.front.asksForBoards(); slices.ContainsFunc(now[len(asked):], func(p string) bool { return !strings.HasSuffix(p, "/changes") }) {
-		t.Errorf("a refused command asked the server %v", now[len(asked):])
-	}
 	bobRef := b.rosterOf(b.configDirB)[strings.ToUpper(aliceLabel)].ref
 	if res := b.run(b.restEnv(alice), "", "board", "part", bobRef[:8]); res.exit != 0 || !strings.Contains(res.stdout, "is a person of its own now") {
 		t.Fatalf("board part in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
@@ -149,6 +140,16 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 		got := b.workItem(alice, "", "show", itoa(number)).Item
 		return got.Assignee == bobLabel && got.CreatedBy == bobLabel
 	})
+
+	// --- 5 ---
+	if res := b.run(b.restEnv(alice), "", "board", "join", bobID[:8], aliceID[:8]); res.exit != 0 || !strings.Contains(res.stdout, "this cannot be undone") {
+		t.Fatalf("board join in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	joined := b.newSession("bob", "bob-joined", "", "", "")
+	joined.stateHome, joined.extraEnv = b.bob.stateHome, b.bob.extraEnv
+	if id := start(joined); id != aliceID {
+		t.Errorf("bob, who is alice by her word, is %s, and she is %s", id, aliceID)
+	}
 }
 
 // changeOf is the change file under folder that gave a work item its title.
@@ -172,7 +173,7 @@ func (b *boardTeam) changeOf(folder, title string) string {
 //     people's, so nobody is tied, not alice either, who took the team in.
 //     Bob's session follows, and writes with no id.
 //  3. The list confirmed as a whole leaves both lines out. She confirms each
-//     by itself, and the next sessions have the ids they had.
+//     by itself, in her session, and the next sessions have the ids they had.
 func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) {
 	t.Parallel()
 	if os.Getenv(serverBinVar) == "" {
@@ -261,7 +262,9 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 		if line == "" {
 			t.Fatalf("no line says that %s may be %s:\n%s", binding.PrincipalRef, id, board("people"))
 		}
-		board("confirm", line)
+		if res := r.run(r.restEnv(moved), "", "board", "confirm", line); res.exit != 0 || !strings.Contains(res.stdout, "confirmed 1:") {
+			t.Fatalf("board confirm in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+		}
 	}
 	if _, id := session("alice"); id != aliceID {
 		t.Errorf("alice is %q on the new server, and was %s", id, aliceID)

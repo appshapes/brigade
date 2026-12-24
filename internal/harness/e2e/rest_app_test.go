@@ -219,8 +219,9 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 //  3. alice sees the account and who invited it. The address, the account's
 //     number, the links and the server's secret are in no log, in no file of
 //     the board, and nothing but the two private files has a link.
-//  4. She removes the person: refused in a session, done in her terminal, and
-//     the browser is out with the answer.
+//  4. She removes the person in her session, and the browser is out with the
+//     answer. There `invite --person` lets the same person in again, by a
+//     link that is in a private file and not in what is printed.
 func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	t.Parallel()
 	bin := os.Getenv(serverBinVar)
@@ -300,17 +301,21 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 		t.Fatalf("board invite in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
 	t.Logf("board invite in a session:\n%s", res.stdout)
-	_, after, _ := strings.Cut(res.stdout, "wrote: the link, to ")
-	path, _, _ := strings.Cut(after, ", which")
-	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
-		t.Fatalf("the invitation's file: %v, %v", info, err)
+	linkOf := func(res result) string {
+		t.Helper()
+		_, after, _ := strings.Cut(res.stdout, "wrote: the link, to ")
+		path, _, _ := strings.Cut(after, ", which")
+		info, err := os.Stat(path)
+		if err != nil || info.Mode().Perm() != 0o600 {
+			t.Fatalf("the invitation's file: %v, %v", info, err)
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(raw))
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	invitation := strings.TrimSpace(string(raw))
+	invitation := linkOf(res)
 	danas := newAppBrowser(t, backend.url, code)
 	if why := danas.signIn("dana", invitation, false); why != "" {
 		t.Fatalf("Dana was not signed in: %s", why)
@@ -365,16 +370,24 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	nowhere(filepath.Join(dir, "server.log"), func(string) bool { return false })
 
 	// --- 4 ---
-	if res := session("remove", danaID[:8]); res.exit != 2 || !strings.Contains(res.stderr, "in your own terminal") {
-		t.Errorf("board remove in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
-	}
-	if res := board("remove", danaID[:8]); res.exit != 0 {
-		t.Fatalf("board remove: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	if res := session("remove", danaID[:8]); res.exit != 0 {
+		t.Fatalf("board remove in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
 	if _, _, why := danas.who(); why != "unauthenticated" {
 		t.Errorf("Dana's browser after she was removed: %q", why)
 	}
 	if id, _, why := hers.who(); id != aliceID {
 		t.Errorf("alice's browser after that: %q, %s", id, why)
+	}
+	res = session("invite", "--person", danaID[:8])
+	if res.exit != 0 || strings.Contains(res.stdout+res.stderr, "#") {
+		t.Fatalf("board invite --person in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	again := newAppBrowser(t, backend.url, code)
+	if why := again.signIn("dana", linkOf(res), false); why != "" {
+		t.Fatalf("Dana was not signed in again: %s", why)
+	}
+	if id, _, why := again.who(); id != danaID {
+		t.Errorf("Dana let in again is %q, %s, and was %s", id, why, danaID)
 	}
 }

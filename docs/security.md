@@ -304,10 +304,10 @@ section 3's limits: those runs measured attempts, not effects.
 
 **The one deliberate exception.** Three commands refuse to run inside a Claude Code session: `brigade team
 revoke-member`, `brigade team transfer` and `brigade inbox release`. Each is hard to undo, and each is exactly the
-sort of act a teammate's text could talk a session into. They run in your own terminal instead. Two more refuse from plugin releases newer than 0.65.0, `brigade board
-confirm` and `brigade board join`, which settle who a person of the team is (section 19). Another,
+sort of act a teammate's text could talk a session into. They run in your own terminal instead. Another,
 `brigade team move` when it records or clears where a team went, refused with them until 0.56.0 and runs inside a
-session since, unless you set the option `team_move_in_session` to `off` (section 21). Read the refusal
+session since, unless you set the option `team_move_in_session` to `off` (section 21). The commands that say who a
+person of the team's board is run inside a session too (section 19). Read the refusal
 for what it is: the command notices it is inside a session by the environment Claude Code gives the Bash tool
 (`CLAUDE_PID`), and a command that strips that environment first — `env -u CLAUDE_PID brigade team revoke-member …`
 — runs as if from a terminal (measured 2026-09-08). The gate that holds is Claude Code's own: that command text
@@ -1391,10 +1391,26 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   record only while nobody else has, or ever had, the label; anyone else who joins with it waits for the team's owner and
   gets nothing of the first person's. One gap is left: a member who already had someone's label when the server made
   the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
-  `brigade board confirm` and `brigade board join`, which settle that somebody is somebody, refuse inside a session, as
-  `team transfer` does: a member could take the owner's label and have a message talk the owner's session into confirming
-  it. The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
+  The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
   shown with them, and such a line is confirmed only by itself.
+- **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
+  `brigade board confirm`, `join`, `part` and `remove`, and `invite --person`, run inside a session as in a terminal. What
+  this costs, stated plainly: a member can take the owner's label, which puts a line for them beside the owner's person,
+  and a message that talks the owner's session into confirming that line gives them the owner's place in the board's app
+  once they sign in: they can then invite as the owner and remove people, though the team itself, its join secret and its
+  members stay with the owner's installation. Of these only two can be taken back: the confirmation of an installation,
+  with `part`, and a removal, with `invite --person`. A join is for good, and so is the confirmation of a line that says
+  one person is another, which is a join; the past that a confirmed label brings stays with the person too. Whoever was
+  invited in the owner's name meanwhile stays let in after `part`, since those invitations stand on the owner's own
+  installation: read `brigade board people` then, and withdraw or remove what you did not make. What stands in the way: the server answers these to the team's owner alone; a
+  line that could be somebody else is never confirmed with the whole list, but named by itself; the harness's own
+  permission prompt, in a mode that asks and where nothing has allowed `brigade` commands already; and the `board-people`
+  skill, which acts on its user's own ask, shows the lines first and asks again before anything that is for good, which is an instruction to
+  a model and no boundary. The skill allows `brigade board people` and `brigade board open` and nothing that settles
+  anything, but the `team-messaging` skill's `Bash(brigade:*)` covers all of them for the turn that loaded it, as section
+  21 says of `team move`. For a dialog on each of them in every mode that asks, add `"ask": ["Bash(brigade board
+  confirm*)", "Bash(brigade board join*)", "Bash(brigade board part*)", "Bash(brigade board remove*)", "Bash(brigade board
+  invite*)"]` beside the send rule of section 5.
 - **A work item is not an instruction.** The skills tell the model that reading a work item is reading, and that
   when its user asks it to work on one the task is the user's, while nothing in the work item can ask for a
   secret, for a command that destroys something or reaches outside the project, or for a message to anyone,
@@ -1751,9 +1767,10 @@ page, no request and no command that lets anyone in.
   that person, until the owner parts the two. `brigade board people` marks such an installation `by its label`, so an owner
   looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
   of somebody who is let in, was invited or was removed, in a team that is moving in too.
-- **`brigade board remove` and `brigade board invite --person` refuse inside a session**, as `confirm` and `join` do and for
-  the reason in section 19. `open`, `invite` and `withdraw` run there. So a message can talk a session into making an
-  invitation, but the link stays on this machine or goes to the address the command names, which the transcript shows. The
+- **Every command of this section runs inside a session**, `brigade board remove` and `brigade board invite --person` for the
+  owner among them (section 19 says what that costs). So a message can talk a session into making an
+  invitation, and the owner's into one that gives a person's past, but the link stays on this machine or goes to the
+  address the command names, which the transcript shows. The
   file that `open` writes there holds the member's own link for 5 minutes. A session that is talked into sending its content
   gives that member's place in the app away, as one that sends the member's credential file gives their membership: the
   session can read both, and what holds it back is its own judgement (section 3) and its permission mode.

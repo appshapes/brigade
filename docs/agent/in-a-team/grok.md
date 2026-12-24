@@ -7,7 +7,7 @@ Grok hook transactions are serialized by actual TUI PID and native UUID, includi
 Startup `systemMessage` is UI-only. UserPromptSubmit maintains registration/watcher state and prints no frames.
 A genuine Stop offers one setup continuation; its marker and recursion guard prevent repeated attempts.
 
-The package (`grok/brigade/`) ships the same fifteen skills as the other four, worded for Grok Build; a user
+The package (`grok/brigade/`) ships the same sixteen skills as the other four, worded for Grok Build; a user
 invokes one as `/brigade:<name>`. `team-messaging`, `setup` and `update` are the other packages' text since
 work item 383, with Grok Build's own monitor sections kept. Where `brigade whoami` prints `strict: on`, the
 member set the option `grok_strict`, and the three skills hold back as they did before work item 377: a doing
@@ -31,6 +31,7 @@ when the user requests it ([ADR 0021](../../decisions/0021-open-grok-builds-unme
 | [`grok/brigade/skills/work-item/SKILL.md`](../../../grok/brigade/skills/work-item/SKILL.md) | work-item: read, add or change one work item, or name, rename, hide or unhide the board's lists |
 | [`grok/brigade/skills/work-item-start/SKILL.md`](../../../grok/brigade/skills/work-item-start/SKILL.md) | work-item-start: take a work item and work it through; with other sessions of the user's named after the number, lead them as followers, each with a part of its own |
 | [`grok/brigade/skills/work-item-next/SKILL.md`](../../../grok/brigade/skills/work-item-next/SKILL.md) | work-item-next: say which work item to take next and why, from the board and the roster; it changes nothing |
+| [`grok/brigade/skills/board-people/SKILL.md`](../../../grok/brigade/skills/board-people/SKILL.md) | board-people: say who the people of the board are and who opens it in a browser, on the user's own ask alone |
 
 Use `brigade whoami --json` to obtain this incarnation's safely quoted absolute `monitor_command` and exact
 `monitor_description`. Inspect native tasks before arming; only an exact running monitor command confirms

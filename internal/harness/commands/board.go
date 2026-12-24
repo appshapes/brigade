@@ -39,12 +39,6 @@ const (
 	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>; " +
 		"open [--no-open]; invite <name> [--email <address> | --slack <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
-	// RefusalBoardInSession is the whole message of the `usage` refusal of
-	// `board confirm` and `board join` inside a session: they decide who may
-	// sign in as whom, which a session that reads teammates' text must not
-	// be talked into (as `team transfer`; ADR 0059).
-	RefusalBoardInSession = "run this in your own terminal: who a person of the team is, is not settled from a session. " +
-		"`brigade whoami` prints the path of the program to run there"
 	// BoardPeopleNote is the note of every --json result.
 	BoardPeopleNote = "a label is unverified text chosen by the member; person_id and principal_ref are the stable identities"
 	// boardNobody is what `people` prints for a team with no persons.
@@ -117,9 +111,8 @@ func boardWordsFit(verb string, args []string, opts BoardOptions) bool {
 		(opts.Email == "" || opts.Slack == "")
 }
 
-// Board implements `brigade board`. What says who somebody is, or lets
-// somebody in as a person the board has, refuses to run inside a session,
-// before anything is asked.
+// Board implements `brigade board`. Every verb runs in a session as in a
+// terminal (ADR 0062). What differs there is that a link is never printed.
 func Board(inv Invocation, opts BoardOptions) error {
 	if len(inv.Args) == 0 || !slices.Contains(boardVerbs, inv.Args[0]) {
 		return usage(BoardUsage)
@@ -128,10 +121,6 @@ func Board(inv Invocation, opts BoardOptions) error {
 	switch {
 	case !boardWordsFit(verb, args, opts):
 		return usage(BoardUsage)
-	case (verb == boardConfirm || verb == boardJoin) && inv.inSession():
-		return inSessionRefusal(RefusalBoardInSession)
-	case (verb == boardRemove || opts.Person != "") && inv.inSession():
-		return inSessionRefusal(RefusalBoardPersonInSession)
 	case opts.Email+opts.Slack != "" && !inv.inSession():
 		return usage(RefusalBoardGateway)
 	}
@@ -178,7 +167,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, boardPeopleResult{BoardPeopleResult: *list, Note: BoardPeopleNote})
 	}
-	return writeLines(inv.Out, inv.peopleLines(list)...)
+	return writeLines(inv.Out, peopleLines(list)...)
 }
 
 // cleanBoardPeople cleans every text of a member's in an answer.
@@ -292,7 +281,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 }
 
 // peopleLines is the human form of `people`.
-func (inv Invocation) peopleLines(list *protocol.BoardPeopleResult) []string {
+func peopleLines(list *protocol.BoardPeopleResult) []string {
 	if len(list.People) == 0 {
 		return []string{boardNobody}
 	}
@@ -316,7 +305,7 @@ func (inv Invocation) peopleLines(list *protocol.BoardPeopleResult) []string {
 	for _, row := range padTable(rows) {
 		out = append(out, tableRow(row))
 	}
-	return append(append(out, appLines(list)...), inv.waitingLines(list)...)
+	return append(append(out, appLines(list)...), waitingLines(list)...)
 }
 
 func dashed(words []string) string {
@@ -328,7 +317,7 @@ func dashed(words []string) string {
 
 // waitingLines is what waits for the owner, those that a confirmation of
 // the whole list leaves out last.
-func (inv Invocation) waitingLines(list *protocol.BoardPeopleResult) []string {
+func waitingLines(list *protocol.BoardPeopleResult) []string {
 	people, waiting := list.People, list.Waiting
 	var whole, apart []string
 	for i := range waiting {
@@ -341,17 +330,13 @@ func (inv Invocation) waitingLines(list *protocol.BoardPeopleResult) []string {
 		}
 	}
 	out := []string{""}
-	where := ""
-	if inv.inSession() {
-		where = ", in your own terminal"
-	}
 	if len(whole) > 0 {
-		out = append(out, "waiting for your word: `brigade board confirm` confirms all of these, or the ones you name"+where)
+		out = append(out, "waiting for your word: `brigade board confirm` confirms all of these, or the ones you name")
 		out = append(out, whole...)
 	}
 	if len(apart) > 0 {
-		out = append(out, "these could be someone else: each is confirmed by itself, `brigade board confirm <line>`"+where+
-			"; `brigade board part <installation>` makes an installation a person of its own")
+		out = append(out, "these could be someone else: each is confirmed by itself, `brigade board confirm <line>`; "+
+			"`brigade board part <installation>` makes an installation a person of its own")
 		out = append(out, apart...)
 	}
 	if len(waiting) == 0 {
@@ -408,7 +393,7 @@ func (inv Invocation) confirmPeople(c *adapterclient.Client, list *protocol.Boar
 	if moveDone {
 		out = append(out, "the move is done: a new member whose label nobody has or had is a person at once")
 	}
-	return writeLines(inv.Out, append(out, inv.waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone})...)...)
+	return writeLines(inv.Out, append(out, waitingLines(&protocol.BoardPeopleResult{People: res.People, Waiting: res.Waiting, More: res.More, MoveDone: res.MoveDone})...)...)
 }
 
 // joinPeople says that one person is another.

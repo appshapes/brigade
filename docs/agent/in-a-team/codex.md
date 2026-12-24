@@ -10,7 +10,7 @@ The ` | <folder>` Codex shows after that name in its terminal title is Codex's o
 repository's root), not part of the name and not on the roster
 ([measured](../../experiments/codex-terminal-title.md), card 190).
 
-The Codex CLI package (`codex/brigade/`) ships the same fifteen skills, worded for Codex. They are the model's
+The Codex CLI package (`codex/brigade/`) ships the same sixteen skills, worded for Codex. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |
@@ -30,6 +30,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`codex/brigade/skills/work-item/SKILL.md`](../../../codex/brigade/skills/work-item/SKILL.md) | `$brigade:work-item <number>`, `$brigade:work-item add <title>`, `$brigade:work-item <number> move \| assign \| comment \| tag \| edit \| close \| reopen` | read, add or change one work item, or name, rename, hide or unhide the board's lists, with one `brigade work-item` command |
 | [`codex/brigade/skills/work-item-start/SKILL.md`](../../../codex/brigade/skills/work-item-start/SKILL.md) | `$brigade:work-item-start <number> [<session>…]` | take a work item and work it through, then comment and move it; with other sessions of the user's named, lead them as followers, each with a part of its own |
 | [`codex/brigade/skills/work-item-next/SKILL.md`](../../../codex/brigade/skills/work-item-next/SKILL.md) | `$brigade:work-item-next [tag <tag>] [count]` | say which work item to take next and why, from the board and the roster; it changes nothing |
+| [`codex/brigade/skills/board-people/SKILL.md`](../../../codex/brigade/skills/board-people/SKILL.md) | `$brigade:board-people [confirm \| join \| part \| open \| invite \| withdraw \| remove]` | say who the people of the board are and who opens it in a browser, with the `brigade board` commands, on the user's own ask alone |
 
 What differs from Claude Code:
 

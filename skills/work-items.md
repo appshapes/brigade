@@ -9,10 +9,10 @@ description: >-
   board" or "the board"), so they see what the command
   printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
   taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
-  on has none. Also to open the board's app or invite someone.
+  on has none. Its people and its app are `brigade:board-people`.
 user-invocable: true
 argument-hint: "[mine | nobody | closed | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
-allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap), Bash(brigade board open), Bash(brigade board invite:*)
+allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap)
 ---
 
 # Show the Brigade Board
@@ -25,8 +25,8 @@ word only when the user asked for what it does, otherwise nothing. Either way th
 {{if notin "claude"}}
 {{commandAt}}
 {{end}}
-When the user asked to open the board's app, or to invite somebody to it, run `brigade board open` or `brigade board invite '<name>'`, print
-what it printed verbatim, and stop: the steps below are for showing the board.
+When the user asked to open the board's app, or to invite somebody to it, that is {{if in "grok"}}the `board-people` skill{{else}}`brigade:board-people`{{end}}: the steps below are for
+showing the board.
 
 1. Build the command from `$ARGUMENTS`, ignoring surrounding whitespace. These are the only forms:
 

@@ -39,7 +39,7 @@ not confirmed. `left` is a member who is gone. Only the team's owner is answered
 
 ## Confirm
 
-In your own terminal, in a checkout of the team (`--team` names it elsewhere):
+In a session or in a terminal, in a checkout of the team (`--team` names it elsewhere, in a terminal):
 
 ```sh
 brigade board confirm                 # every line of the first list
@@ -63,8 +63,8 @@ brigade board confirm --move-done     # the first list, and the team has moved i
 ## Join two persons, or part one
 
 ```sh
-brigade board join <person> <the person they are>     # in your own terminal; it cannot be undone
-brigade board part <installation>                     # in a terminal or a session
+brigade board join <person> <the person they are>     # it cannot be undone
+brigade board part <installation>
 ```
 
 - **Join** when one human is two persons, because two machines have different labels. The first person's work, labels and
@@ -78,13 +78,16 @@ starts from then on writes with the new id.
 
 ## In a session
 
-`people` and `part` run in a session as well. `confirm` and `join` refuse there: they settle who somebody is, and a
-session reads what teammates write ([Security, section 19](../../security.md#19-the-board-and-its-work-items)). `brigade
-whoami` in a session prints the path of the program to run in your terminal. `--json` gives each result as data.
+Ask your session: "who is who on the board?", "confirm the lines you showed me", "that second Bob is me". Or
+`/brigade:board-people` in Claude Code, Grok Build and Antigravity CLI, `$brigade:board-people` in Codex CLI, and in Muse Code the `board-people` skill, asked for by its name.
+It prints what the command printed, waits for your yes to the lines it showed, and says before a join that it cannot be
+undone. A session also reads what teammates write, and a confirmation decides who is let in as whom: tell it yourself, and
+read the line before you say yes. [Security, section 19](../../security.md#19-the-board-and-its-work-items) says what this
+costs, and has the rule that makes Claude Code ask you each time. `--json` gives each result as data.
 
 | The refusal | What it means |
 | --- | --- |
 | `unauthorized` | you do not own the team, which is all a server says to anyone who does not |
 | `config`, `server_lacks_board_people` | the team is on another backend, or on a server that does not know people yet |
 | `invalid_input` | the word names no line, person or installation, or more than one: use more of the id |
-| `usage` | `confirm` or `join` in a session, or words that are none |
+| `usage` | the words are none of the command's |

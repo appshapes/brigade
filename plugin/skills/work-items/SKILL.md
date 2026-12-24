@@ -9,10 +9,10 @@ description: >-
   board" or "the board"), so they see what the command
   printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
   taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
-  on has none. Also to open the board's app or invite someone.
+  on has none. Its people and its app are `brigade:board-people`.
 user-invocable: true
 argument-hint: "[mine | nobody | closed | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
-allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap), Bash(brigade board open), Bash(brigade board invite:*)
+allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap)
 ---
 
 # Show the Brigade Board
@@ -23,8 +23,8 @@ lists, in a folder shared with every teammate's machine whatever repository thei
 `$ARGUMENTS` is what came after the command name, `/brigade:work-items`: typed by the user, or passed by you when you loaded this skill to show the board: a
 word only when the user asked for what it does, otherwise nothing. Either way the steps below are the whole of it.
 
-When the user asked to open the board's app, or to invite somebody to it, run `brigade board open` or `brigade board invite '<name>'`, print
-what it printed verbatim, and stop: the steps below are for showing the board.
+When the user asked to open the board's app, or to invite somebody to it, that is `brigade:board-people`: the steps below are for
+showing the board.
 
 1. Build the command from `$ARGUMENTS`, ignoring surrounding whitespace. These are the only forms:
 

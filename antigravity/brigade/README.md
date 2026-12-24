@@ -22,7 +22,7 @@ A member installs one release by its tag, in a terminal:
   plugin's folder, so the paths are relative.
 - **`bin/`**: copies of the bootstrap, `VERSION` and `checksums.txt` of `plugin/bin`. The release sequence keeps
   them equal, and `make antigravity-plugin-check` checks them.
-- **The skills**, under `skills/`: the same fifteen as the other packages, worded for Antigravity CLI. A user
+- **The skills**, under `skills/`: the same sixteen as the other packages, worded for Antigravity CLI. A user
   invokes one as `/brigade:<name>`.
 
 ## What is different from the Claude Code package, and why

@@ -46,11 +46,6 @@ const (
 )
 
 const (
-	// RefusalBoardPersonInSession is the `usage` refusal of `board remove`
-	// and `board invite --person` inside a session, for the reason of
-	// RefusalBoardInSession.
-	RefusalBoardPersonInSession = "run this in your own terminal: who is let in as a person the board already has, and who is let in no more, is not settled from a session. " +
-		"`brigade whoami` prints the path of the program to run there"
 	// RefusalBoardGateway is the `usage` refusal of --email and --slack in a
 	// terminal, which has no session to send from.
 	RefusalBoardGateway = "a gateway takes a message from a session: in a terminal the link is printed, for you to send"
@@ -271,7 +266,7 @@ func (inv Invocation) inviteToBoard(t *target, args []string, opts BoardOptions)
 			return boardNotOne("name", "the name of the person to invite has nothing in it that can be shown")
 		}
 		if err == nil && goesBy(list, req.Name) {
-			return boardNotOne("name", "somebody on the board goes by that name already. If it is them, `brigade board invite --person <person>` in your own terminal "+
+			return boardNotOne("name", "somebody on the board goes by that name already. If it is them, `brigade board invite --person <person>` "+
 				"lets them in as that person; if it is somebody else, invite them by a name that tells the two apart")
 		}
 	}
@@ -463,18 +458,23 @@ func (inv Invocation) removePerson(t *target, word, team string) error {
 		return "  " + installationLine(in.HumanLabel, in.PrincipalRef) + "  brigade team revoke-member" + team + " --principal " + neutralizeCell(in.PrincipalRef)
 	}
 	who := boardWord(res.Name) + " (" + res.PersonID[:8] + ")"
+	// revoke-member refuses in a session.
+	each, end := "Each of these ends one installation", "End each that is"
+	if t.inSession {
+		each, end = each+" from your own terminal", end+", from your own terminal"
+	}
 	lines := []string{"removed: " + who + " is out of this team's board, in every browser, and the links they made that nobody opened let nobody in"}
 	if !res.Changed {
 		lines = []string{"removed already: " + who + " is out of this team's board"}
 	}
 	if len(res.Installations) > 0 {
-		lines = append(lines, "they are in the team still. Each of these ends one installation, and with --ban after it that one cannot join again:")
+		lines = append(lines, "they are in the team still. "+each+", and with --ban after it that one cannot join again:")
 		for _, in := range res.Installations {
 			lines = append(lines, ends(in))
 		}
 	}
 	if len(waiting) > 0 {
-		lines = append(lines, "by what `brigade board people` says of who waits, these may be theirs too, and whoever has one can sign in with it. End each that is:")
+		lines = append(lines, "by what `brigade board people` says of who waits, these may be theirs too, and whoever has one can sign in with it. "+end+":")
 		for _, in := range waiting {
 			lines = append(lines, ends(in))
 		}

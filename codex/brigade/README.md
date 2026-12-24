@@ -5,7 +5,7 @@ Status: Supported, with known gaps. It works, and [its gaps are named](../../doc
 This directory is the Codex CLI package of Brigade: team messaging between the coding sessions of different people
 and machines, with a Codex session taking part beside Claude Code, Muse Code, Grok Build and Antigravity CLI ones. It
 ships the same bootstrap, version pin and checksums as the Claude Code package (`plugin/`), a native Codex manifest, a
-`hooks/hooks.json` whose three commands run that bootstrap, and the fifteen skills worded for Codex. The repository
+`hooks/hooks.json` whose three commands run that bootstrap, and the sixteen skills worded for Codex. The repository
 root's `.agents/plugins/marketplace.json` is the marketplace that names it, at the commit of the last published
 release: a member has that release's package, and a change here reaches them with the next release and not
 with its push (work item 424, [ADR 0030](../../docs/decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md)).
@@ -27,9 +27,9 @@ The procedures are in the documentation tree: [install](../../docs/team-member/i
   argv and the thread id comes from the hook's document.
 - **`bin/`**: copies of `plugin/bin`'s bootstrap, `VERSION` and `checksums.txt`, kept equal by the release sequence
   and checked by `make codex-plugin-check` and the release workflow.
-- **The skills**, under `skills/`: the same fifteen as the Claude Code package, worded for Codex (`$brigade:sessions`, `$brigade:join`,
+- **The skills**, under `skills/`: the same sixteen as the Claude Code package, worded for Codex (`$brigade:sessions`, `$brigade:join`,
   `$brigade:update`, `$brigade:setup`, `$brigade:email`, `$brigade:slack`, `$brigade:quiet`, `$brigade:subscribe`, `$brigade:work-items`,
-  `$brigade:work-item`, `$brigade:work-item-start`, `$brigade:work-item-next`, `$brigade:whoami`, `$brigade:move`, and `team-messaging`, which the model loads
+  `$brigade:work-item`, `$brigade:work-item-start`, `$brigade:work-item-next`, `$brigade:board-people`, `$brigade:whoami`, `$brigade:move`, and `team-messaging`, which the model loads
   itself).
 
 ## What is different from the Claude Code package, and why

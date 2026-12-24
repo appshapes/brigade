@@ -196,7 +196,7 @@ func Take(place Place, client Client, log *slog.Logger) (*Exchange, error) {
 	}
 	l, err := openList(filepath.Join(place.dir(), listName))
 	if err != nil {
-		_ = lock.Close()
+		adapterkit.UnlockFile(lock)
 		return nil, err
 	}
 	x := &Exchange{
@@ -264,7 +264,7 @@ func (x *Exchange) DeepDue(now time.Time, every time.Duration) bool {
 // Release gives the lock up.
 func (x *Exchange) Release() {
 	x.list.close()
-	_ = x.lock.Close()
+	adapterkit.UnlockFile(x.lock)
 }
 
 // Cursor is where the next reading goes on from, "" for the beginning.

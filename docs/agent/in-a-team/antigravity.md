@@ -1,6 +1,6 @@
 # Antigravity CLI: the skills a session loads, and how a message arrives
 
-The Antigravity CLI package (`antigravity/brigade/`) ships the same fifteen skills, worded for Antigravity CLI. A
+The Antigravity CLI package (`antigravity/brigade/`) ships the same sixteen skills, worded for Antigravity CLI. A
 user invokes one as `/brigade:<name>`. The skills are the model's documentation in a team. This page names them
 and says what differs from Claude Code.
 
@@ -21,6 +21,7 @@ and says what differs from Claude Code.
 | [`antigravity/brigade/skills/work-item/SKILL.md`](../../../antigravity/brigade/skills/work-item/SKILL.md) | read, add or change one work item, or name, rename, hide or unhide the board's lists |
 | [`antigravity/brigade/skills/work-item-start/SKILL.md`](../../../antigravity/brigade/skills/work-item-start/SKILL.md) | take a work item and complete it; with other sessions of the user's named after the number, lead them as followers |
 | [`antigravity/brigade/skills/work-item-next/SKILL.md`](../../../antigravity/brigade/skills/work-item-next/SKILL.md) | say which work item to take next and why, from the board and the roster; it changes nothing |
+| [`antigravity/brigade/skills/board-people/SKILL.md`](../../../antigravity/brigade/skills/board-people/SKILL.md) | say who the people of the board are and who opens it in a browser, on the user's own ask alone |
 
 What differs from Claude Code:
 

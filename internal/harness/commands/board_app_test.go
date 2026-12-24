@@ -305,17 +305,31 @@ whoever has the join secret can join as a new installation: to keep them out, ru
 	}
 }
 
-// TestBoardAppInASession: who is let in as somebody, or no more, is refused
-// there before anything is asked.
-func TestBoardAppInASession(t *testing.T) {
+// TestTheOwnerSaysWhoIsLetInInASession: remove says where the commands it
+// names are run, because revoke-member refuses there, and the link of an
+// invitation that gives somebody's past is in the file alone.
+func TestTheOwnerSaysWhoIsLetInInASession(t *testing.T) {
 	t.Parallel()
 	f := boardAppFixture(t)
-	_, _, _, err := f.boardRun(f.sessionEnv(), false, nil, BoardOptions{}, "remove", "bob")
-	wantBoardError(t, err, protocol.CodeUsage, RefusalBoardPersonInSession)
-	_, _, _, err = f.boardRun(f.sessionEnv(), false, nil, BoardOptions{Person: "bob"}, "invite")
-	wantBoardError(t, err, protocol.CodeUsage, RefusalBoardPersonInSession)
-	if n := f.rec.count(); n != 0 {
-		t.Errorf("a refusal cost %d children", n)
+	f.rec.on("board people", okAnswer(`{`+people+`,"waiting":[`+bobLine+`]}`))
+	f.rec.on("board remove", okAnswer(`{"team_ref":"t","person_id":"`+bobID+`","name":"bob","changed":true,"installations":[{"principal_ref":"r-bob-old","human_label":"bob"}]}`))
+	out, _, _, err := f.boardRun(f.sessionEnv(), false, nil, BoardOptions{}, "remove", "bob")
+	if err != nil || !strings.HasPrefix(out, "removed: bob (b0b00000)") ||
+		!strings.Contains(out, "Each of these ends one installation from your own terminal, and with --ban after it") ||
+		!strings.Contains(out, "End each that is, from your own terminal:\n") {
+		t.Errorf("remove in a session: %v\n%s", err, out)
+	}
+	wantDoc(t, f.rec.specsOf("board remove")[0].Stdin, map[string]any{"person_id": bobID})
+
+	for _, asJSON := range []bool{false, true} {
+		out, errs, _, err := f.boardRun(f.sessionEnv(), asJSON, nil, BoardOptions{Person: "bob"}, "invite")
+		if err != nil || strings.Contains(out+errs, linkSecret) {
+			t.Fatalf("invite --person in a session, json %v: %v\n%s%s", asJSON, err, out, errs)
+		}
+	}
+	wantDoc(t, f.rec.specsOf("board invite")[0].Stdin, map[string]any{"person_id": bobID})
+	if got := wantPrivate(t, filepath.Join(f.stateDir, "app", "invitations", "9c41d07e.txt")); got != appLink+"\n" {
+		t.Errorf("the link's file has %q", got)
 	}
 }
 

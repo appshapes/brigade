@@ -1,6 +1,6 @@
 # 0059. Give a person an id, and let the server, not the board, hold who is who
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0062
 - **Date:** 2026-12-24
 - **Supersedes:** none
 

@@ -120,7 +120,7 @@ func TestThePackageCheckIsAsStrictAsTheScriptsWere(t *testing.T) {
 		tr.write("codex/brigade/skills/my_skill/SKILL.md", "---\nname: my_skill\ndescription: a skill\n---\n")
 		tr.git("add", "codex")
 		r := runPackageCheck(t, "codex", tr.root, tr.env())
-		wantPass(t, r, "all checks passed", "16 skills")
+		wantPass(t, r, "all checks passed", "17 skills")
 
 		tr.write("codex/brigade/skills/my_skill/SKILL.md", "---\nname: my skill\ndescription: a skill\n---\n")
 		r = runPackageCheck(t, "codex", tr.root, tr.env())

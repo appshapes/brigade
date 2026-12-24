@@ -32,7 +32,7 @@ a server's own address changes without a join on every machine: [Move it](keep-t
 2. The Team Admin commits and pushes `.brigade.json` in every repository of the team.
 3. The members follow. Each machine joins the new server once, with the move's ticket, under the label it had.
 4. For a team with a Brigade Board, once the members have come: the Team Admin says who they are on it.
-   `brigade board people` lists them, and `brigade board confirm --move-done`, in the Team Admin's own terminal,
+   `brigade board people` lists them, and the Team Admin's `brigade board confirm --move-done`
    confirms the list ([Say who is who on the board](../../team-admin/members/people.md)). Until then the board shows
    labels, and nobody is kept from working.
 

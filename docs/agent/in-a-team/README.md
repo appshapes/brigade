@@ -1,6 +1,6 @@
 # In a team
 
-Each harness Brigade supports — Claude Code, Muse Code, Codex CLI, Grok Build, Antigravity CLI — ships the same fifteen skills, worded for that harness. The model-facing one is
+Each harness Brigade supports — Claude Code, Muse Code, Codex CLI, Grok Build, Antigravity CLI — ships the same sixteen skills, worded for that harness. The model-facing one is
 `team-messaging`; the rest are slash commands a person types. The frame keeps the same structure and trust rules, with host-specific tool
 and delivery wording.
 
@@ -22,7 +22,7 @@ nothing.
 
 ## Claude Code
 
-1. The plugin puts `brigade` on the Bash tool's PATH and loads fifteen skills from `plugin/skills/`.
+1. The plugin puts `brigade` on the Bash tool's PATH and loads sixteen skills from `plugin/skills/`.
 2. `brigade:team-messaging` is the surface: `brigade sessions`, `brigade send`, `brigade whoami`, `brigade doing`,
    `brigade rename`, `brigade team members`, `brigade sync status`, and the rules for an inbound frame.
 3. A message arrives through Claude Code's inbox socket as a message from another session, wrapped in Brigade's frame.
@@ -31,7 +31,7 @@ Details: [Claude Code](claude-code.md).
 
 ## Muse Code
 
-1. The package loads the same fifteen skills from `muse/brigade/skills/`, worded for Muse.
+1. The package loads the same sixteen skills from `muse/brigade/skills/`, worded for Muse.
 2. At the first prompt Brigade's session-start line asks you to arm Muse's Monitor tool on `brigade inbox follow`;
    every team message then wakes the idle session through that monitor.
 3. `brigade` is the bootstrap the session-start line names: run it by that path. The bare word works only where
@@ -41,7 +41,7 @@ Details: [Muse Code](muse-code.md).
 
 ## Codex CLI
 
-1. The package loads the same fifteen skills from `codex/brigade/skills/`, worded for Codex.
+1. The package loads the same sixteen skills from `codex/brigade/skills/`, worded for Codex.
 2. Nothing to arm: Brigade queues each team message into the session from outside, and it arrives as a turn of
    its own, a `<brigade-message>` frame your user did not type.
 3. `brigade` is the bootstrap the session-start line names: run it by that path. The bare word works only where
@@ -51,7 +51,7 @@ Details: [Codex CLI](codex.md).
 
 ## Grok Build
 
-1. The package loads the same fifteen skills from `grok/brigade/skills/`, worded for Grok.
+1. The package loads the same sixteen skills from `grok/brigade/skills/`, worded for Grok.
 2. Four native hooks serve a direct TUI launched with `grok --no-leader`: SessionStart registers the session,
    UserPromptSubmit keeps the watcher, Stop offers setup, SessionEnd retires the receiver.
 3. Brigade offers one setup attempt per receiver incarnation: arm the native monitor with the `monitor_command`
@@ -61,7 +61,7 @@ Details: [Grok Build](grok.md).
 
 ## Antigravity CLI
 
-1. The package loads the same fifteen skills from `antigravity/brigade/skills/`, worded for Antigravity CLI.
+1. The package loads the same sixteen skills from `antigravity/brigade/skills/`, worded for Antigravity CLI.
 2. Nothing to arm: before the next model call, the PreInvocation hook adds each new team message as a user
    message, a `<brigade-message>` frame your user did not type. Nothing wakes an idle session yet.
 3. `brigade` is the bootstrap the session-start line names: run it by that path.

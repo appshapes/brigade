@@ -11,7 +11,8 @@ not: `brigade board part <installation>` ([Say who is who on the board](people.m
 
 ## Invite somebody
 
-Any member can, in a terminal or in a session:
+Any member can, in a terminal or in a session. There, ask for it in words: `/brigade:board-people` and the `board-people`
+skill of the other harnesses run every command of this page.
 
 ```sh
 brigade board invite 'Dana Li'
@@ -31,7 +32,7 @@ https://brigade.example.com/app/join#…
   any message.
 - `brigade board withdraw <invitation>` ends it before somebody opens it. Whoever made it can, and so can you.
 - **For somebody the board has already**, a member who is to sign in without their own machine for one:
-  `brigade board invite --person <person>`, in your own terminal. Whoever opens that link has that person's past, so
+  `brigade board invite --person <person>`. Whoever opens that link has that person's past, so
   only the team's owner makes one. A new name that somebody on the board has is refused to you, so that nobody becomes two
   people by accident.
 
@@ -66,13 +67,13 @@ A member's own link asks whether the installation is theirs. When Bob opens Kim'
 
   ```sh
   brigade board part <Kim's installation>
-  brigade board join <the new person> <Kim>     # in your own terminal; it cannot be undone
+  brigade board join <the new person> <Kim>     # it cannot be undone
   ```
 
-- **Bob had not.** He is in as Kim. Let that person in no more, and send Kim the link that the second command prints:
+- **Bob had not.** He is in as Kim. Let that person in no more, and send Kim the link that the second command makes:
 
   ```sh
-  brigade board remove <Kim>                    # both in your own terminal
+  brigade board remove <Kim>
   brigade board invite --person <Kim>
   ```
 
@@ -82,7 +83,7 @@ with `brigade board open` on their own machine.
 ## Let somebody in no more
 
 ```sh
-brigade board remove <person>          # in your own terminal; you own the team
+brigade board remove <person>          # you own the team
 ```
 
 They are out of this team's board at once, in every browser, and the links they made that nobody opened let nobody in.
@@ -94,7 +95,7 @@ installation is nobody's, so whoever has it can sign in with it as a new person:
 somebody who has the join secret, do all three:
 
 1. `brigade board remove <person>`;
-2. `brigade team revoke-member --principal <ref> --ban` for each installation of theirs it prints, those that wait included;
+2. in your own terminal, `brigade team revoke-member --principal <ref> --ban` for each installation of theirs it prints, those that wait included;
 3. `brigade team rotate-secret --secret-file <path>`, and give the new secret to whoever stays.
 
 `brigade board invite --person <person>` lets them in again.
@@ -130,6 +131,6 @@ them here too.
 | `config`, `no_gateway` | the team has no mail or Slack gateway running, whichever was asked for |
 | `invalid_input` | somebody on the board has that name already, or the person or invitation you named is none; the message says which |
 | `unauthorized` | only the team's owner does this |
-| `usage` | `remove` or `invite --person` in a session, `--email` or `--slack` in a terminal, or words that are none |
+| `usage` | `--email` or `--slack` in a terminal, or words that are none of the command's |
 
 The security discussion: [Security, section 23](../../security.md#23-the-board-in-a-browser).

@@ -144,7 +144,7 @@ func RefreshBoardPage(stateDir, folder, team string, now time.Time) (bool, error
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = lockFile.Close() }()
+	defer adapterkit.UnlockFile(lockFile)
 	if err := adapterkit.TryLockFile(lockFile); err != nil {
 		if adapterkit.LockWouldBlock(err) {
 			return false, nil

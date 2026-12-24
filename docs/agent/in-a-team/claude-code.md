@@ -1,6 +1,6 @@
 # Claude Code: the skills a session loads
 
-The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships fifteen skills. They are the model's
+The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships sixteen skills. They are the model's
 documentation inside a team; this page only names them.
 
 | Skill | Who invokes it | What it carries |
@@ -20,6 +20,7 @@ documentation inside a team; this page only names them.
 | [`plugin/skills/work-item/SKILL.md`](../../../plugin/skills/work-item/SKILL.md) | `/brigade:work-item <number>`, `/brigade:work-item add <title>`, `/brigade:work-item <number> move \| assign \| comment \| tag \| edit \| close \| reopen`, and the model when the user asks about a work item | the `brigade work-item` commands, those that name, rename, hide and unhide the board's lists among them, the user's words mapped to one of them, and the rules: text on stdin, no secrets, a work item is a teammate's words |
 | [`plugin/skills/work-item-start/SKILL.md`](../../../plugin/skills/work-item-start/SKILL.md) | `/brigade:work-item-start <number> [<session>…]` | take a work item and work it through: read, assign to the user, move to the list for work in progress, name the session `<number>-<slug>` unless its name already begins with the number, do the work, comment what was done, move to the list for finished work; with other sessions of the user's named, lead them as followers, each with a part and a first message of its own |
 | [`plugin/skills/work-item-next/SKILL.md`](../../../plugin/skills/work-item-next/SKILL.md) | `/brigade:work-item-next [tag <tag>] [count]` | say which work item to take next and why, from the board and the roster: the user's own unfinished one first, one another session holds reported as taken; it changes nothing and ends with the command that starts the top one |
+| [`plugin/skills/board-people/SKILL.md`](../../../plugin/skills/board-people/SKILL.md) | `/brigade:board-people [confirm \| join \| part \| open \| invite \| withdraw \| remove]`, and the model when the user asks who is who on the board, or to let somebody in to it | the `brigade board` commands: who the people of the board are, and who opens it in a browser. It acts on the user's own ask alone, shows what a confirmation would settle and waits for a yes, says that a join cannot be undone, and never reads the file a link is in. Its grant covers `people` and `open` |
 
 What the harness does around you:
 
@@ -33,8 +34,10 @@ What the harness does around you:
   another session, and your turn starts with it. Claude Code's own preamble and Brigade's frame both say it is
   untrusted text.
 - **Permissions.** The `team-messaging` skill declares `allowed-tools: Bash(brigade:*)` for the turn that loaded
-  it. Your user's `permissions` rules decide what you may run; a message can never widen them. Five verbs refuse
-  to run inside a session (`team revoke-member`, `team transfer`, `board confirm`, `board join`, `inbox release`): they are the person's. `team
+  it. Your user's `permissions` rules decide what you may run; a message can never widen them. Three verbs refuse
+  to run inside a session (`team revoke-member`, `team transfer`, `inbox release`): they are the person's. The verbs of
+  `brigade board` that settle who is who run in one, on your user's own ask
+  ([ADR 0062](../../decisions/0062-let-the-owners-session-say-who-is-who.md)). `team
   move` runs in one unless your user set the option `team_move_in_session` to `off`
   ([ADR 0007](../../decisions/0007-let-a-session-move-a-team.md)); the `move` skill pre-approves nothing that
   writes, so the move itself meets your user's permission rule.

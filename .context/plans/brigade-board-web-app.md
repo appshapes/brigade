@@ -310,7 +310,7 @@ What follows from it:
   joined the server. They wait in the owner's one list (4.5), confirmed in the same act.
 - **A changed label** changes what the installation's own person is called, and moves nothing.
 - **When an installation leaves,** its person keeps the past, and no label brings that person another installation.
-- **The owner settles the rest**, in the app or with a command: join two persons (`brigade board join`), or part an
+- **The owner settles the rest**, in the app or with a command, in a terminal or in a session (ADR 0062): join two persons (`brigade board join`), or part an
   installation from one (`brigade board part`). That
   is for a member whose old machines are gone, and for a name that only the board's past knows.
 

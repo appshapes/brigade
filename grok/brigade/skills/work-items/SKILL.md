@@ -9,7 +9,7 @@ description: >-
   board" or "the board"), so they see what the command
   printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
   taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
-  on has none. Also to open the board's app or invite someone.
+  on has none. Its people and its app are `brigade:board-people`.
 ---
 
 # Show the Brigade Board
@@ -24,8 +24,8 @@ Here `brigade` is this package's own command, run by its absolute path. This ski
 `<package>/skills/work-items/SKILL.md`, and the command is `<package>/bin/brigade`. The bare word works only
 where your PATH has it.
 
-When the user asked to open the board's app, or to invite somebody to it, run `brigade board open` or `brigade board invite '<name>'`, print
-what it printed verbatim, and stop: the steps below are for showing the board.
+When the user asked to open the board's app, or to invite somebody to it, that is the `board-people` skill: the steps below are for
+showing the board.
 
 1. Build the command from `$ARGUMENTS`, ignoring surrounding whitespace. These are the only forms:
 

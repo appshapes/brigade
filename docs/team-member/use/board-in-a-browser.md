@@ -6,7 +6,7 @@ brigade board open
 
 It works on a team whose board is on, on a Brigade server of 0.11.0 or later whose operator has set up sign-in, with a
 plugin newer than 0.65.0. On any other team the command says in one sentence what is missing. Run it in your terminal, in a
-checkout of the team, or ask your session to.
+checkout of the team, or ask your session to: "open the board's app", or `/brigade:board-people open` in Claude Code.
 
 - **The first time**, your browser opens on a page that names your installation, by its label and the day it joined, and
   asks whether it is yours. Say yes, and sign in with Google or Microsoft. From then on that account is you, in every team
