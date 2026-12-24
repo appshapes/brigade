@@ -4,6 +4,36 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** as the server's operator, copy the data directory before the first start of this release: once a
+  member has pushed a change of a board, an earlier server does not start on the directory, and the copy is the way back
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+  If a proxy stands in front of the server and limits a request's body, let it take 8 MiB, where it was 1 MiB
+  ("The server keeps each team's Brigade Board", below).
+
+### Added
+
+- **The server keeps each team's Brigade Board** (work item 583, ADRs 0056 and 0057). A member's machine can push the
+  board's change files to the server and read what is new, and a receive that waits also ends when the board moves:
+  section 3d of [the contract](../docs/backend-rest-v1.md). The server keeps every change it is given, in the order it
+  came, with the first content of a path for good, and hands on a file it cannot read. Each team's board is one file in
+  `boards/` in the data directory, so the nightly copy holds it. A change may be 1 MiB, its request 8 MiB, and one
+  member's installation may push 64 MiB of new changes in an hour. `/v1/info` and the answer to a registration name it:
+  `board.exchange`.
+- **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
+  to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
+
+### Changed
+
+- **The server keeps a connection open after a receive and after the board's two requests** (work item 583, ADR 0056), so
+  the next one saves the round trips of a new connection. It still closes the connection after every other answer, and a
+  kept one that is not used for 60 seconds.
+
 ## [0.10.2] — 2026-12-13
 
 **Who must act**

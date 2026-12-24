@@ -5821,6 +5821,10 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
             retry_key_hash,
             ..
         } => (principal_ref == kept_for && retry_key_hash.is_empty()).then_some("member.joined"),
+        // A push of a board's changes. The walk asks for none, because a board's requests are read apart from
+        // the others: `tests/board.rs` holds that a push ends its principal's key.
+        Event::BoardChanged { principal_ref, .. } => (principal_ref == kept_for).then_some("board.changed"),
+        Event::BoardPiece { principal_ref, .. } => (principal_ref == kept_for).then_some("board.piece"),
         // The credential is the caller's own: the walk holds that for every such record.
         Event::CredentialRevoked { .. } => Some("credential.revoked"),
         // A record that only the team's owner is answered for.
@@ -5845,6 +5849,8 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
             principal_ref,
         } => (of == team_ref && principal_ref != kept_for).then_some("team.owner_changed"),
         Event::TeamSecretRotated { team_ref: of, .. } => (of == team_ref).then_some("team.secret_rotated"),
+        // It is in the entry of the push that opens the board.
+        Event::BoardOpened { .. } => None,
         // The operator's removal of a team is nobody's own request, so it is in no entry that this is
         // asked about. The key a removed team kept goes with the team, which the walk holds where a team
         // is gone, and `a_removed_team_keeps_no_retry_key_and_leaves_no_way_back_to_one` holds it alone.

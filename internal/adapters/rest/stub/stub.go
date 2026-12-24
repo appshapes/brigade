@@ -45,6 +45,8 @@
 //     no command that takes a team in, so the stub writes the team's
 //     record through fs.TakeIn, joins the caller to it, and keeps the
 //     owner and the move ticket in memory.
+//   - A team's board is the stub's own too (board.go), in memory: the fs
+//     adapter knows of none.
 package stub
 
 import (
@@ -112,6 +114,11 @@ type Options struct {
 	// before 0.8.0 is: its /v1/info does not list team.move and the two
 	// paths are unknown.
 	WithoutTeamMove bool
+	// WithoutBoard makes the server one that keeps no board, as the
+	// contract lets a server do and as every server before 0.11.0 is: it
+	// does not list board.exchange, the two paths are unknown, and a
+	// receive ignores board_after.
+	WithoutBoard bool
 }
 
 // A Server is one stand-in backend over one directory.
@@ -124,6 +131,7 @@ type Server struct {
 	teamAdmin   bool
 	takeIn      bool
 	moves       bool
+	keepsBoards bool
 	// now is the server's clock: what a move ticket's end is counted from
 	// and held against, and what a waiting receive's time is counted by. A
 	// test sets it.
@@ -149,6 +157,8 @@ type Server struct {
 	// to a team (admin.go).
 	byRef map[string]*principal
 	teams map[string]*team
+	// boards is every team's board, by team_ref (board.go).
+	boards map[string]*board
 }
 
 // A principal is the server's record of one member's installation: the
@@ -185,12 +195,14 @@ func New(dir string, o Options) (*Server, error) {
 		teamAdmin:   !o.WithoutTeamAdmin,
 		takeIn:      !o.WithoutTakeIn,
 		moves:       !o.WithoutTeamMove,
+		keepsBoards: !o.WithoutBoard,
 		now:         time.Now,
 		pause:       time.After,
 		principals:  map[[sha256.Size]byte]*principal{},
 		inboxes:     map[string]*inbox{},
 		byRef:       map[string]*principal{},
 		teams:       map[string]*team{},
+		boards:      map[string]*board{},
 	}, nil
 }
 
@@ -217,6 +229,9 @@ type endpoint struct {
 	// moves endpoints are the two that keep and answer the record of where
 	// a team went, which a server may leave out as well (move.go).
 	moves bool
+	// board endpoints are the two of a team's board, which a server may
+	// leave out as well (board.go).
+	board bool
 	// reads endpoints change nothing the server holds. A request to any
 	// other, answered for a credential the stub knows, is its principal's
 	// own and ends the retry key a team keeps for that principal
@@ -240,6 +255,8 @@ var endpoints = map[string]endpoint{
 	"/v1/team/close-move":    {takeIn: true, run: (*Server).teamCloseMove},
 	"/v1/team/move":          {moves: true, run: (*Server).teamMove},
 	"/v1/team/moved":         {moves: true, reads: true, run: (*Server).teamMoved},
+	"/v1/board/push":         {board: true, run: (*Server).boardPush},
+	"/v1/board/changes":      {board: true, reads: true, run: (*Server).boardChanges},
 	"/v1/session/register":   {run: (*Server).sessionRegister},
 	"/v1/session/heartbeat":  {run: (*Server).sessionHeartbeat},
 	"/v1/session/list":       {reads: true, run: (*Server).sessionList},
@@ -253,8 +270,15 @@ var endpoints = map[string]endpoint{
 // ServeHTTP answers one request with one result envelope and the status
 // the contract's section 1 pairs with it.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// The paths a server may keep a connection after are three (section
+	// 1). The stub closes it after every other, as brigade-server does.
+	switch r.URL.Path {
+	case "/v1/message/receive", "/v1/board/push", "/v1/board/changes":
+	default:
+		w.Header().Set("Connection", "close")
+	}
 	ep, known := endpoints[r.URL.Path]
-	if !known || (ep.admin && !s.teamAdmin) || (ep.takeIn && !s.takeIn) || (ep.moves && !s.moves) {
+	if !known || (ep.admin && !s.teamAdmin) || (ep.takeIn && !s.takeIn) || (ep.moves && !s.moves) || (ep.board && !s.keepsBoards) {
 		writeError(w, &protocol.Error{Code: protocol.CodeNotFound, Message: "no such endpoint"})
 		return
 	}
@@ -262,9 +286,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, invalid("method", "invalid_value", "every request of this contract is a POST"))
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	most := int64(maxBodyBytes)
+	if r.URL.Path == "/v1/board/push" {
+		most = maxPushBytes
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, most))
 	if err != nil {
-		writeError(w, invalid("body", "too_long", "the request body could not be read or exceeds 1 MiB"))
+		writeError(w, invalid("body", "too_long", "the request body could not be read or is longer than its path takes"))
 		return
 	}
 	c := &call{r: r, body: body}
@@ -300,14 +328,23 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // info answers /v1/info. A server that carries the administration
 // endpoints lists `team.admin` in `capabilities`, and one that carries the
 // endpoints of a team's take-in lists `team.take_in`, and one that keeps
-// the record of where a team went lists `team.move`; a server that leaves
-// all three out has no such member (the contract's sections 3a, 3b and
-// 3c).
+// the record of where a team went lists `team.move`, and one that keeps
+// boards lists `board.exchange`; a server that leaves all four out has no
+// such member (the contract's sections 3a to 3d).
 func (s *Server) info(*call) (any, *protocol.Error) {
 	out := map[string]any{
 		"contract_version": contractVersion,
 		"server":           map[string]string{"name": serverName, "version": buildinfo.String()},
 	}
+	if capabilities := s.capabilities(); len(capabilities) > 0 {
+		out["capabilities"] = capabilities
+	}
+	return out, nil
+}
+
+// capabilities names what the server carries beyond the contract's required
+// surface.
+func (s *Server) capabilities() []string {
 	var capabilities []string
 	if s.teamAdmin {
 		capabilities = append(capabilities, capTeamAdmin)
@@ -318,10 +355,10 @@ func (s *Server) info(*call) (any, *protocol.Error) {
 	if s.moves {
 		capabilities = append(capabilities, capTeamMove)
 	}
-	if len(capabilities) > 0 {
-		out["capabilities"] = capabilities
+	if s.keepsBoards {
+		capabilities = append(capabilities, capBoardExchange)
 	}
-	return out, nil
+	return capabilities
 }
 
 // mayCreate is the creation rule of the contract's section 3: a server
@@ -483,7 +520,19 @@ func (s *Server) sessionRegister(c *call) (any, *protocol.Error) {
 	if perr := leaseInRange(c.body); perr != nil {
 		return nil, perr
 	}
-	return s.fs(c.who, c.body, "session", "register")
+	result, perr := s.fs(c.who, c.body, "session", "register")
+	capabilities := s.capabilities()
+	if perr != nil || len(capabilities) == 0 {
+		return result, perr
+	}
+	// What the server carries is in this answer too, so that a session
+	// needs no request more to know it (the contract's section 3d).
+	var registered map[string]any
+	if protocol.Unmarshal(result, &registered) != nil {
+		return nil, internal()
+	}
+	registered["server_capabilities"] = capabilities
+	return registered, nil
 }
 
 func (s *Server) sessionHeartbeat(c *call) (any, *protocol.Error) {

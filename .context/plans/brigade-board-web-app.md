@@ -163,6 +163,15 @@ with no `syncthing` has it too.
 - **The server's backup is now also the board's**, and `keep-the-server.md` says so. Every member's machine still
   holds a full copy, and pushes what a restored server lacks.
 
+**As built** (work item 583, ADRs 0056 and 0057; the contract's section 3d has the shapes). Four things differ from what
+this plan says or were left open in it:
+
+- **The server folds no board yet**, because nothing in it reads one. The first work item that does brings the fold.
+- **The snapshot is of format 5 only once a team has a board**, so a server on which nobody pushed can still go back.
+- **Any content that is not one whole JSON document is refused** (`not_json`), not an empty file alone: the first
+  content of a path stays for good, and a file cut short would be written over every good copy.
+- **A removed team's file goes when no kept snapshot has its name in it**, read from the snapshots themselves.
+
 ## 3. The board's rules, written a second time
 
 ### 3.1 What is written twice

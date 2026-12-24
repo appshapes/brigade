@@ -43,6 +43,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::attempts::JoinFailures;
+use crate::board::{BEGINNING, Mark};
 use crate::error::Error;
 use crate::hash::{Entropy, new_credential, new_ref, same, sha256_hex};
 use crate::json::Document;
@@ -57,6 +58,10 @@ use crate::wire::{
     SessionList, TeamCreate, TeamJoin, TeamMove, TeamMoved, TeamOpenMove, TeamRevoke, TeamTakeIn,
     TeamTransfer, check_team_name,
 };
+
+/// What this server carries beyond the contract's required surface, as `/v1/info` and the answer to a
+/// registration name it: the endpoints of the contract's sections 3a, 3b, 3c and 3d.
+pub const CAPABILITIES: [&str; 4] = ["team.admin", "team.take_in", "team.move", "board.exchange"];
 
 /// One request as it arrived.
 #[derive(Clone, Copy, Debug)]
@@ -560,14 +565,7 @@ fn commit(state: &mut State, now: Timestamp, events: Vec<Event>) -> Option<Entry
         return None;
     }
     let records: Vec<Record> = events.into_iter().map(|event| Record::new(now, event)).collect();
-    for record in &records {
-        state.apply(record);
-    }
-    state.entries += 1;
-    Some(Entry {
-        sequence: state.entries,
-        records,
-    })
+    Some(state.enter(records))
 }
 
 /// The principal a request acts for: the one its credential names.
@@ -1453,6 +1451,7 @@ fn session_register(
     result.insert("resumed".into(), json!(request.resume.is_some()));
     result.insert("lease_seconds".into(), json!(lease_seconds));
     result.insert("server_time".into(), json!(now.rfc3339()));
+    result.insert("server_capabilities".into(), json!(CAPABILITIES));
     Ok(Outcome {
         result: Value::Object(result),
         entry,
@@ -1789,7 +1788,7 @@ fn message_receive(
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let principal_ref = authenticate(state, caller)?;
-    let (_, session) = owned_session(state, &principal_ref, &request.session_id, now)?;
+    let (team, session) = owned_session(state, &principal_ref, &request.session_id, now)?;
     let floor = cursor_floor(session, request.after.as_deref());
     // Oldest first, and never an acknowledgement: receiving changes nothing.
     let messages: Vec<Value> = session
@@ -1798,9 +1797,18 @@ fn message_receive(
         .take(request.limit)
         .map(|(_, message)| message.envelope())
         .collect();
-    Ok(Outcome::read(
-        json!({"messages": messages, "cursor": cursor(&session.session_id, session.last_sequence)}),
-    ))
+    let mut result =
+        json!({"messages": messages, "cursor": cursor(&session.session_id, session.last_sequence)});
+    // A cursor that is not the board's own now is one the board has moved past, or one of another board: the
+    // caller asks for the changes either way.
+    if let Some(after) = &request.board_after {
+        let now = team
+            .board
+            .as_ref()
+            .map_or_else(|| BEGINNING.to_owned(), Mark::cursor);
+        result["board_moved"] = json!(*after != now);
+    }
+    Ok(Outcome::read(result))
 }
 
 fn message_ack(

@@ -238,6 +238,7 @@ mod tests {
             move_ticket: None,
             take_in_retry: None,
             moved_to: None,
+            board: None,
             members: Default::default(),
             sessions: Default::default(),
         };

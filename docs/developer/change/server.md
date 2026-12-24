@@ -92,7 +92,8 @@ bin/brigade-conformance --env BRIGADE_REST_URL=http://127.0.0.1:8743 --adapter b
 
 `brigade-server --help` lists the options. The data directory holds `lock` (one server per directory),
 `record.key` (the key entries are sealed under, made on the first start, mode 0600), `snapshots/` and the log:
-`feed/` for Cavalry, `log/` for `--log file`. A directory that holds a log and no `record.key` has lost it, and
+`feed/` for Cavalry, `log/` for `--log file`, and `boards/`
+([The boards](#the-boards)). A directory that holds a log and no `record.key` has lost it, and
 the server refuses it: a new key would open nothing that is there. A snapshot is written every
 `--snapshot-every` entries, after a start that read entries and at a stop; the newest three are kept, and the
 log is shortened only to the oldest of them, once two exist, so a damaged snapshot always has one behind it and
@@ -112,7 +113,7 @@ the server makes that certificate itself on its first start (`tls.rs`, rcgen on 
 `<data>/tls`, and serves the same one on every later start: a new certificate would be one no team file pins, so
 a directory that holds one of the two files and not the other is refused, never repaired. Without them it serves plain HTTP, on a loopback address only, unless `--tls-in-front` says that TLS ends
 in front of it; a start that would put plain HTTP on any other address is refused before the directory is touched.
-What stands in front must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 1 MiB, hold
+What stands in front must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 8 MiB, hold
 a quiet request open for more than 30 seconds (the receive that waits) and never send a `POST` again by itself.
 
 Anyone who can reach a server may create a team on it (owner ruling, 2026-11-12). An operator who wants otherwise
@@ -307,6 +308,41 @@ moves **to**; this one is the server a team **leaves**. BAP/1 does not change.
   rule was reached. Adding a request to its list is another walk: when the assertions name a rule it did not
   reach, give it a seed from which it does, as work item 341 did.
 
+## The boards
+
+The server keeps each team's board, the contract's section 3d: a set of change files that members push and read, each
+once and in the order it came ([ADR 0056](../../decisions/0056-exchange-the-board-as-a-union-of-change-files-by-position.md),
+[ADR 0057](../../decisions/0057-keep-each-teams-board-in-a-file-beside-the-log.md)). It folds none: nothing in the server
+reads a board yet.
+
+| Where | What |
+| --- | --- |
+| `brigade-core`, `board.rs` | Which paths and contents are taken, the position and running hash (`Mark`) and the cursor, the two requests' reading, and the records of a push. |
+| `brigade-core`, `State` | `Team.board`, the mark alone: the file's name, the position, the hash. It answers `board_after`. |
+| `brigade-server`, `boards.rs` | The files, `<data>/boards/<random name>`, one JSON line for each change, with an index in memory; what a push and a read are answered. |
+| `brigade-server`, `engine.rs` | The two paths beside `answer`, and the order of the steps. |
+
+- **The log makes a change durable, and the file holds what the log let go of.** A change is written to its file as its
+  record is applied, and may be there before the log has it. That does no harm: a start cuts each file at the
+  snapshot's position and writes the rest again from the log. The files are synced before each snapshot.
+- **A change longer than an entry** goes as `board.piece` records, one to an entry, and is one with the last. A log that
+  ends in the middle holds no such change. So a push may be several entries, the one request that is.
+- **A start stops at a file that is not what the snapshot says**, and names it. A change that is not what was written
+  when it is read back is answered `internal`, and the server's own log names the file.
+- **A removed team's file** goes when no kept snapshot has its name in it. A file with a name of another form is left.
+- **The snapshot is format 5** once a team has a board, and an earlier one otherwise, so that a server goes back as long
+  as nobody pushed.
+
+`a_server_killed_at_any_step_has_every_change_it_answered_for` in `engine.rs` starts a server on the directory as each
+step leaves it, with and without what a power cut could take of the files; `tests/board.rs` kills the real process on
+both logs. `internal/adapters/rest/stub/board_test.go` asks the stand-in and, in `make server-test`, the server the same
+list of questions: a change of section 3d changes both and that list.
+
+**Connections** are kept after a receive and the board's two requests, and closed after every other
+(`keeps_the_connection` in `http.rs`). A request on a connection that is just being closed fails with no answer, so a
+client sends on a kept one only what does no harm when it is made twice. An unused one ends after 60 seconds. A body over
+1 MiB waits for one of eight places, which only a caller with a credential the server knows is given.
+
 ## Removing a team
 
 From 0.9.0 the operator removes a team with everything the server holds of it (work item 332, ADR 0011). It is
@@ -443,7 +479,7 @@ from deletion and from being moved, as the plugin's are.
 ## What stays true
 
 - A request that changes something becomes one entry of records: the log holds all of a request's records or
-  none. The entry is appended and synced before the request is answered, and a failed append ends the process:
+  none. A push of a board's changes alone may be several, each of whole changes or a piece of one. The entry is appended and synced before the request is answered, and a failed append ends the process:
   the state is never ahead of the log.
 - Entries are numbered from one, inside what the seal covers, and a start refuses an entry that is not the one
   after the last it applied. A log that was read wrongly, with an entry skipped or handed over twice, stops the
@@ -593,4 +629,9 @@ Found by two reviews of the code on 2026-11-12 and left for a decision or a meas
 - A request nested more than 128 levels deep is refused, where the reference reads 10,000.
 - An idempotency key is kept for eight days after its use, as long as its message can be, and not for the
   session's life as the filesystem adapter keeps it.
-- Every entry appended wakes every receive that waits, and each asks the engine again.
+- Every entry appended wakes every receive that waits, and each asks the engine again. So does it every read of a
+  board that waits.
+- Nothing caps what a team's board adds up to (ADR 0004's rule): one principal is held to 64 MiB of new changes in an
+  hour, in memory. A start reads every board's file through once.
+- A member that opens all 1,024 connections, asks each for a page of a board and reads none of the answers has the
+  server hold up to about 2 GiB for the 90 seconds a request has (measured on 2026-12-23).

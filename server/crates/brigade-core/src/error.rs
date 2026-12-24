@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use crate::limits;
+
 /// The protocol major this server speaks.
 pub const PROTOCOL_VERSION: &str = "1";
 
@@ -218,7 +220,14 @@ impl Error {
     /// A body over the contract's cap.
     #[must_use]
     pub fn body_too_long() -> Self {
-        Self::new(Code::InvalidInput, "the request body exceeds 1 MiB")
+        Self::body_over(limits::MAX_REQUEST_BYTES)
+    }
+
+    /// A body over the cap of its path, a whole number of MiB.
+    #[must_use]
+    pub fn body_over(most: usize) -> Self {
+        let message = format!("the request body exceeds {} MiB", most >> 20);
+        Self::new(Code::InvalidInput, message)
             .with("field", "body")
             .with("reason", "too_long")
     }

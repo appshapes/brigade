@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::board::Change;
 use crate::time::Timestamp;
 
 /// The version of the record format. A reader refuses a record of a version it does not know.
@@ -380,6 +381,40 @@ pub enum Event {
     TeamRemoved {
         /// The team.
         team_ref: String,
+    },
+    /// A team's board has a file from now on: the first change of the board is in the same entry. A board that
+    /// ends with its team leaves the name behind, and a later one gets another.
+    #[serde(rename = "board.opened")]
+    BoardOpened {
+        /// The team.
+        team_ref: String,
+        /// The name of the server's file that holds the changes.
+        file: String,
+    },
+    /// Changes of a team's board, each whole. Their positions follow the last one's, in this order.
+    #[serde(rename = "board.changed")]
+    BoardChanged {
+        /// The team.
+        team_ref: String,
+        /// The principal that pushed them, which need not be who a change says made it.
+        principal_ref: String,
+        /// The changes.
+        changes: Vec<Change>,
+    },
+    /// A piece of one change that is longer than an entry. The pieces are entries one after another, and the
+    /// change has its position with the last: a log that ends before it holds no such change.
+    #[serde(rename = "board.piece")]
+    BoardPiece {
+        /// The team.
+        team_ref: String,
+        /// The principal that pushed the change.
+        principal_ref: String,
+        /// The change's path, and this piece of its content.
+        change: Change,
+        /// The piece's number, from zero.
+        piece: u32,
+        /// Whether the change is whole with it.
+        last: bool,
     },
     /// A principal became an active member of a team: a new membership, or one that was revoked and is
     /// active again with the day it first joined. It joined with the secret the team has now, whose

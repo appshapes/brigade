@@ -3,6 +3,7 @@
 package stub
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -76,8 +77,8 @@ func (h *harness) closeMove(m member) bool {
 func TestInfoListsTeamTakeIn(t *testing.T) {
 	t.Parallel()
 	without := newHarness(t, Options{WithoutTakeIn: true})
-	if kept, _ := without.must("", "/v1/info", `{}`)["capabilities"].([]any); len(kept) != 2 || kept[0] != "team.admin" || kept[1] != "team.move" {
-		t.Errorf("/v1/info of a server without the take-in endpoints: capabilities %v, want [team.admin team.move]", kept)
+	if kept, _ := without.must("", "/v1/info", `{}`)["capabilities"].([]any); fmt.Sprint(kept) != "[team.admin team.move board.exchange]" {
+		t.Errorf("/v1/info of a server without the take-in endpoints: capabilities %v, want [team.admin team.move board.exchange]", kept)
 	}
 	alice := without.create("ops")
 	unknown := without.post(alice.credential, "/v1/nosuch", `{}`)

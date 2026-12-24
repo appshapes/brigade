@@ -23,8 +23,13 @@ validates what it sends as a courtesy; a server never relies on it.
   TLS sends it (DER). The adapter then accepts that certificate and no other, whoever signed it and whatever
   names and dates it carries, so a server needs no authority to be reached safely. A server that serves another
   certificate is `unavailable` with `details.reason` `certificate_mismatch`, before anything of a request is sent.
-- **Requests.** `POST`, `Content-Type: application/json`, one JSON object of at most 1 MiB. A command with no
-  input sends `{}`.
+- **Requests.** `POST`, `Content-Type: application/json`, one JSON object of at most 1 MiB, but for one path whose
+  cap is 8 MiB (§3d). A command with no input sends `{}`.
+- **Connections.** A server may close the connection after any answer. It may keep it after an answer of
+  `/v1/message/receive`, `/v1/board/push` and `/v1/board/changes`, and of no other path. A request sent on a kept
+  connection just as the server closes it fails with no answer, and the client cannot tell whether it was carried
+  out. So a client sends on a kept connection only what does no harm when it is made twice, such as those three, a
+  heartbeat and an `ack`, and makes it again. A `/v1/message/send` without an `idempotency_key` goes on a new one.
 - **Credential.** `Authorization: Bearer <credential>` on every request once the adapter holds one. A credential
   is an opaque string of 16 to 512 characters from `A-Z a-z 0-9 . _ ~ + / = -`, issued by the server (§3) and
   never shown again. A server stores a credential's hash, never the credential.
@@ -74,13 +79,15 @@ unless this table adds a member.
 | `team close-move` | `/v1/team/close-move` | `{"team_ref": <team>}` | 4.4.10 |
 | `team move` | `/v1/team/move` | `{"team_ref": <team>, "adapter", "url", "certificate"?, "ticket"}` or `{"team_ref": <team>, "clear": true}` | 4.4.10 (§3c) |
 | `team moved` | `/v1/team/moved` | `{"team_ref": <team>, "with_ticket"?: boolean}` | 4.4.10, plus `ticket` when it was asked for (§3c) |
-| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result |
+| `session register` | `/v1/session/register` | `SessionRegistration` (4.4.2), plus `team_ref: <team>` | 4.4.2's result, plus `server_capabilities`? (§3d) |
 | `session heartbeat` | `/v1/session/heartbeat` | `{"session_id": <session>, "heartbeat": HeartbeatRequest}` (4.4.4) | 4.4.4's result |
 | `session list` | `/v1/session/list` | `{"team_ref": <team>, "session_id"?: <session>, "include_offline"?: boolean}` | 4.4.3's list result |
 | `session close` | `/v1/session/close` | `{"session_id": <session>}` | `{"session_id", "state": "offline"}` |
 | `message send` | `/v1/message/send` | `SendRequest` (4.4.6) | `SendResponse` (4.4.7) |
-| `message receive` | `/v1/message/receive` | `{"session_id": <session>, "limit"?, "after"?, "wait_seconds"?}` | `{"messages": MessageEnvelope[], "cursor"}` (§4) |
+| `message receive` | `/v1/message/receive` | `{"session_id": <session>, "limit"?, "after"?, "wait_seconds"?, "board_after"?}` | `{"messages": MessageEnvelope[], "cursor", "board_moved"?}` (§4, §3d) |
 | `message ack` | `/v1/message/ack` | `{"session_id": <session>, "message_ids": […]}` | `{"acked", "unknown"}` (4.4.8) |
+| (none yet) | `/v1/board/push` | `{"team_ref": <team>, "changes": [{"path", "content"}]}` | `{"accepted", "known", "differs", "refused"}` (§3d) |
+| (none yet) | `/v1/board/changes` | `{"team_ref": <team>, "after"?, "limit"?, "wait_seconds"?}` | `{"changes", "cursor", "more", "reset"}` (§3d) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -279,6 +286,64 @@ follow its team on the word of the backend the member joined it on.
   was asked for it.
 - **`/v1/info`** of a server that carries these endpoints lists `"team.move"` in `capabilities`.
 
+## 3d. A team's board
+
+Added on 2026-12-23 (work item 583, [ADR 0056](decisions/0056-exchange-the-board-as-a-union-of-change-files-by-position.md)).
+A server may leave this section out (§5). No adapter asks for it yet, and until one does the section may still change.
+
+A team's board is a set of **change files**, each a path and a content that never change. A server keeps every file it
+is given and hands each on to whoever lacks it. What the files add up to is for their readers: a server need not read
+one, and it never refuses or changes a file because of what it says.
+
+- **A path** is one or two directories and a file's name, with `/` between them. A directory is 1 to 32 characters of
+  `a-z`, `0-9` and `-`, and none of the names Windows keeps for devices: `con`, `prn`, `aux`, `nul`, and `com` or `lpt`
+  with one digit. The file's name is nine digits, `-`, thirteen digits, `-`, eight characters of `0-9a-f`, and `.json`.
+- **A content** is one whole JSON document, of any shape and at most 1 MiB. Whoever reads it says what a member given
+  twice or half a surrogate pair means; to the server both are JSON. A server reads at least 10,000 levels of nesting.
+
+**`/v1/board/push`** gives the server files. `changes` has 1 to 500 of them. Two or more have at most 1 MiB of content
+together; one may have 1 MiB alone. JSON can write that as six times as much, so this path takes a body of 8 MiB. The
+answer names each path in one of four lists, but for the last case below. A path given twice in one push is answered
+as two pushes would answer it.
+
+- `accepted`: the paths that are new. The server has them on its disk before it answers.
+- `known`: the paths it has with the same content. A push made twice does no harm.
+- `differs`: the changes it has under a path with **another** content, each `{"path", "content"}` with the server's
+  own. The first content a path had here stays, and the caller takes it for its own.
+- `refused`: each `{"path", "reason"}`, with `path` for a path of another form, `not_json` or `too_long`.
+- `differs` holds as much as fits in 1 MiB and always at least one when any differs. A path that did not fit is in none of
+  the lists: the caller pushes it again.
+
+One principal may push so many bytes of new files in an hour, a number of the server's own: over it the whole push is
+`rate_limited` with `reason` `board_bytes`, and nothing of it is kept. `brigade-server` takes 64 MiB.
+
+**`/v1/board/changes`** answers what is new, in the order the server got it: `changes`, as many as fit in 1 MiB, at least
+one when there is one, and at most `limit` (1 to 500, default 500).
+
+- **`cursor`** is an opaque string of at most 256 characters that stands for everything up to the last change of this
+  answer. It goes into the next request as `after`; without `after` the answer begins at the beginning. `more` says that
+  there is more already.
+- **`reset`** is `true` when the server does not know `after`, as one put back from an older copy of its disk does not,
+  and the answer then begins at the beginning. The caller forgets what it believed this server has, so that it pushes
+  what the server lost.
+- **`wait_seconds`** is §4's: 0 to 30, and the server holds a request whose answer would be empty until there is a change.
+- **What the caller believes the server has** is what these answers gave it, up to the cursor it holds, and nothing
+  else: neither `accepted` nor `known`. A server put back from an older copy still knows a cursor from before that copy
+  and says no `reset`, but it has lost what was pushed after. A caller that goes by the answers pushes it again.
+- **A content here is the server's, and replaces the caller's** under the same path, as one in `differs` does.
+- A push answers no cursor: one taken from it would pass over what others pushed in between.
+
+**`board_after`** in a `/v1/message/receive` is a cursor of the board. The answer then has `board_moved`: whether the
+session's team has a change after it, or a board that the cursor is none of. A receive that waits ends when the board
+moves, so a watch hears of both on one request. The changes themselves come from `/v1/board/changes`.
+
+**Who is answered.** Both paths answer every active member of the team, by §3's rule. A wait ends with the refusal when
+the caller's membership or credential ends, as in §4.
+
+**`"board.exchange"`** is in the `capabilities` of `/v1/info` of a server with this section, and in
+`server_capabilities` of the answer to a registration, a member that has the same list. A session needs no request
+more to know whether to exchange its board.
+
 ## 4. Receiving and watching
 
 `/v1/message/receive` is BAP/1's `message receive` with two additions that make a watch cheap.
@@ -296,6 +361,7 @@ follow its team on the word of the backend the member joined it on.
   second of the moment its caller would be refused: `unauthorized` when the principal's membership ends,
   `unauthenticated` when its credential is revoked (4.5.7: a running watch of a member who left ends with
   `unauthorized`, and the conformance suite gives it five seconds).
+- **`board_after`**: a cursor of the team's board (§3d). A server without that section ignores it.
 
 A watch is therefore: one receive without `after` (the catch-up), then receives with `after` and
 `wait_seconds`, and a receive without `after` at each periodic drain so that an unacknowledged message is
@@ -338,6 +404,10 @@ does not list it. For `team moved` it answers `{"team_ref", "moved": false}` and
 BAP/1 has a backend that cannot say whether a team moved answer that it did not (4.4.10), and a member's harness
 then does what it does for a team that did not move. Every `brigade-server` before 0.8.0 is such a server.
 
+Section 3d is a fourth addition a server may leave out: a server that carries it lists `board.exchange`, and one that
+does not answers its two paths `not_found`, sends no `server_capabilities` that names it, and ignores `board_after`.
+Every `brigade-server` before 0.11.0 is such a server.
+
 ## 6. Proving a server
 
 Run Brigade's conformance suite through the bundled adapter against the server:
@@ -349,4 +419,6 @@ bin/brigade-conformance --env BRIGADE_REST_URL=<base> --adapter bin/brigade -- a
 A server is correct when the suite is green, `--slow` included. The suite makes its own teams, so the server
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
-leaves out the endpoints of §3c adds `--skip C-51,C-52`.
+leaves out the endpoints of §3c adds `--skip C-51,C-52`. The suite asks nothing of §3d yet: `TestTheBoardsRequests`
+(`internal/adapters/rest/stub/board_test.go`) holds it, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a
+server's binary, on that one.

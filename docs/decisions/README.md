@@ -63,6 +63,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0053. Let a command's nearest host ancestor decide its session](0053-let-a-commands-nearest-host-ancestor-decide-its-session.md)
 - [0054. Know Antigravity CLI by its agy process](0054-know-antigravity-cli-by-its-agy-process.md)
 - [0055. Write the board's rules in Rust too, held to Go by one set of test boards](0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)
+- [0056. Exchange the board as a union of change files, by position](0056-exchange-the-board-as-a-union-of-change-files-by-position.md)
+- [0057. Keep each team's board in a file beside the log](0057-keep-each-teams-board-in-a-file-beside-the-log.md)
 
 ## Record a decision
 

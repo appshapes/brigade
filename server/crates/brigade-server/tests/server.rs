@@ -426,7 +426,7 @@ fn the_transport_is_the_contracts() {
     );
     assert_eq!(
         info["result"]["capabilities"],
-        json!(["team.admin", "team.take_in", "team.move"])
+        json!(["team.admin", "team.take_in", "team.move", "board.exchange"])
     );
 
     // An unknown path is 404 whatever the method; a known one that is not a POST is refused.

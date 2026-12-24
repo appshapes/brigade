@@ -213,6 +213,18 @@ impl Document {
         }))
     }
 
+    /// A required list with at least one element, of a BAP/1 shape.
+    ///
+    /// # Errors
+    /// `invalid_input` naming the member when it is absent or empty; `malformed_json` when it is not a list of
+    /// that shape.
+    pub fn required_list<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<Vec<T>, Error> {
+        let missing = || Error::required(&self.field(name));
+        let list: Vec<T> =
+            serde_json::from_str(self.raw(name).ok_or_else(missing)?).map_err(|_| Error::malformed_json())?;
+        if list.is_empty() { Err(missing()) } else { Ok(list) }
+    }
+
     /// A required list of non-empty strings with at least one element, of a BAP/1 shape.
     ///
     /// # Errors

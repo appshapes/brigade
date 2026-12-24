@@ -2,7 +2,8 @@
 
 ## Back it up
 
-Everything the server knows is in its data directory: the log, the snapshots, the key the log is sealed under,
+Everything the server knows is in its data directory: the log, the snapshots, from 0.11.0 each team's board in
+`boards/`, the key the log is sealed under,
 with `--tls-self-signed` the certificate every team file pins, and with the gateways on, their own records in
 `gateway/`.
 
@@ -13,8 +14,9 @@ sudo systemctl start brigade-server
 ```
 
 Copy the directory with the server stopped: a copy taken while it runs is not one the server is known to start
-from. Keep the copy where only the server's operator can read it. It holds every message, each member's
-credential in hashed form and the certificate's key.
+from. The boards' files, the snapshots and the log belong together: a copy of the whole directory is one the server
+starts from, and a part of it is not. Keep the copy where only the server's operator can read it. It holds every
+message, every team's board, each member's credential in hashed form and the certificate's key.
 
 ## Hear when a copy fails
 
@@ -55,7 +57,13 @@ backend: the Team Admin creates the team again and every member joins again.
 options, as in [Move it](#move-it). The teams return as they were when the copy was taken. A member who had
 joined by then is a member again under the credential their machine holds, and sessions register again as they
 start. What happened after the copy is gone: the messages, a member who joined since, who joins again, and a
-join secret rotated since: the earlier one joins again, so rotate it again.
+join secret rotated since: the earlier one joins again, so rotate it again. A team's board is as it was at the copy
+too, and the machines of its members have what came after: from the plugin that exchanges the board with the server,
+their sessions push it again by themselves.
+
+**A board's file that is damaged.** The server holds each file in `boards/` against the newest snapshot at a start, and
+ends with status 1 at one that does not match: `the board file <file> does not hold what the snapshot says of it: …`.
+It starts on no half board. Put a copy of the whole data directory back, as above.
 
 **What a copy of the data directory does not hold.** These files live outside it. Keep a copy of each where you
 choose, or place them again after a loss:
@@ -78,7 +86,7 @@ members they were.
 
 ```sh
 sudo systemctl stop brigade-server
-# The update past 0.9.0 only: copy the data directory here, as under "Back it up". It is the way back.
+# Copy the data directory here, as under "Back it up": past 0.9.0 and past 0.10.2 it is the way back.
 sudo install -m 0755 brigade-server_<version>_linux_amd64 /usr/local/bin/brigade-server
 sudo systemctl start brigade-server
 ```
@@ -116,6 +124,26 @@ is not held: nothing promises that a 0.9.0 starts on a directory a 0.10.0 has wr
 this update, take the copy first: stop the server, copy the data directory
 ([Back it up](#back-it-up)), then replace the binary and start. That copy, with the 0.9.0 binary, is the way
 back, and it holds nothing the 0.10.0 answered after it.
+
+From 0.11.0: a server keeps its teams' boards. On a directory on which no member has pushed a change of a board, 0.10.2
+and 0.11.0 start on each other's. **From the first pushed change on, a server before 0.11.0 does not start on the
+directory.** It ends with status 1, and says one of the last two lines here, after the first when a snapshot was written
+since:
+
+```
+the snapshot <file> is passed over: it is of format 5, and this build reads formats 1 to 4: a later brigade-server …
+the log could not be read from the snapshot's position, <n>: not an entry: unknown variant `board.opened`, …
+the log could not be read from the snapshot's position, <n>: … the feed no longer holds position <n>: …
+```
+
+There are two ways back:
+
+- **Put back the copy** you took before the update, with the earlier binary. It holds nothing the 0.11.0 answered since.
+- **Remove every team that has a board**, with the 0.11.0 stopped and `--remove-team`
+  ([Remove a team](name-the-owner.md#remove-a-team)). It takes the team's members and messages too, so it is for a server
+  that was tried and holds nothing to keep.
+
+No board is lost for good with either: the machines of the team's members have it, and push it again.
 
 ## Move it
 

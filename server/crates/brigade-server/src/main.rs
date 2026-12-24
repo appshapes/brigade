@@ -5,6 +5,7 @@
 //! of `brigade-log`, and this crate's HTTP layer, snapshots and wiring. The plan is
 //! `.context/plans/brigade-server.md` (work item 89).
 
+mod boards;
 mod engine;
 mod gateway;
 mod http;
@@ -521,6 +522,8 @@ fn run(options: &Options) -> Result<(), String> {
         engine: started.client,
         create_token,
         stopping,
+        times: http::Times::SERVED,
+        long_bodies: tokio::sync::Semaphore::new(http::LONG_BODIES),
         gateways,
     });
     let served = runtime.block_on(async {

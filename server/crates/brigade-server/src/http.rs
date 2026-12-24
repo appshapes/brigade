@@ -8,12 +8,13 @@
 //! that a configured gateway takes is handed to it, and answered with the status and the JSON it gives.
 
 use std::convert::Infallible;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
 use brigade_core::hash::{same, sha256_hex};
 use brigade_core::limits::MAX_REQUEST_BYTES;
-use brigade_core::{Command, Error, envelope_error, envelope_ok};
+use brigade_core::{CAPABILITIES, Code, Command, Error, board, envelope_error, envelope_ok};
 use brigade_gateway::Answer;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -25,7 +26,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
@@ -39,13 +40,14 @@ use crate::said;
 /// team in (the contract's sections 3 and 3b).
 const CREATE_TOKEN_HEADER: &str = "brigade-create-token";
 
-/// The path of a receive, the one request this layer may hold (the contract's section 4).
+/// The path of a receive, which this layer may hold (the contract's section 4), as it may a read of a board's
+/// changes (section 3d).
 const RECEIVE_PATH: &str = "/v1/message/receive";
 
 /// The path that says what the server is. It needs no credential and says nothing about any team.
 const INFO_PATH: &str = "/v1/info";
 
-/// How long a client has to send its request's head, and then its body.
+/// How long a client has to send the head of a connection's first request, and then a request's body.
 const READ_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// How many times the most a reader takes is read of a body that is too long, before the request is refused.
@@ -54,9 +56,30 @@ const DRAINED_TIMES: usize = 4;
 /// How long a TLS handshake may take.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long one connection lasts at most: its request read, a receive that waits its thirty seconds, and
-/// its answer written, with room to spare.
-const CONNECTION_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long a connection has for each thing it may be doing. One that takes longer is dropped.
+#[derive(Clone, Copy)]
+pub struct Times {
+    /// To send the head of its first request.
+    pub first: Duration,
+    /// For one request at most: its body read, a receive that waits its thirty seconds, and its answer written,
+    /// with room to spare.
+    pub request: Duration,
+    /// To send the next request, where it is kept.
+    pub idle: Duration,
+}
+
+impl Times {
+    /// The server's.
+    pub const SERVED: Self = Self {
+        first: READ_TIMEOUT,
+        request: Duration::from_secs(90),
+        idle: Duration::from_secs(60),
+    };
+}
+
+/// How many bodies longer than the contract's megabyte are read and answered at once: a push may have eight of
+/// them, and what a thousand connections could send at once would be more than the server's memory.
+pub const LONG_BODIES: usize = 8;
 
 /// How many connections are served at once. A team is tens of sessions, each with one receive that waits.
 const CONNECTIONS: usize = 1024;
@@ -69,19 +92,21 @@ pub struct Shared {
     pub create_token: Option<String>,
     /// Becomes true when the server is told to stop.
     pub stopping: watch::Receiver<bool>,
+    /// How long a connection has.
+    pub times: Times,
+    /// The places for a body over the contract's megabyte.
+    pub long_bodies: Semaphore,
     /// The Slack and mail gateways, when the operator configured any.
     pub gateways: Option<Arc<Gateways>>,
 }
 
 /// The result of `/v1/info`. `capabilities` names what the server carries beyond the contract's required
-/// surface: the three administration endpoints of its section 3a, and the three of its section 3b that
-/// take a team in and open and close its move, and the two of its section 3c that record where a team
-/// went and answer that record. The adapter asks for each here before it sends a command of that kind.
+/// surface. The adapter asks for each here before it sends a command of that kind.
 fn info() -> Value {
     json!({
         "contract_version": "1",
         "server": {"name": env!("CARGO_PKG_NAME"), "version": env!("CARGO_PKG_VERSION")},
-        "capabilities": ["team.admin", "team.take_in", "team.move"],
+        "capabilities": CAPABILITIES,
     })
 }
 
@@ -152,20 +177,70 @@ async fn body_within(request: Request<Incoming>, most: usize) -> Result<Bytes, U
     }
 }
 
-/// Reads a request's body, up to the contract's megabyte.
-async fn body_of(request: Request<Incoming>) -> Result<Bytes, Error> {
-    body_within(request, MAX_REQUEST_BYTES)
-        .await
-        .map_err(|unread| match unread {
-            Unread::Broken => Error::malformed_json(),
-            Unread::Late => Error::unavailable("the request's body did not arrive in time"),
-            Unread::TooLong => Error::body_too_long(),
-        })
+/// Reads a request's body, up to `most` bytes: the contract's megabyte, and more on one path (section 3d).
+async fn body_of(request: Request<Incoming>, most: usize) -> Result<Bytes, Error> {
+    body_within(request, most).await.map_err(|unread| match unread {
+        Unread::Broken => Error::malformed_json(),
+        Unread::Late => Error::unavailable("the request's body did not arrive in time"),
+        Unread::TooLong => Error::body_over(most),
+    })
 }
 
-/// Whether a receive's answer holds no message.
+/// Whether an answer says nothing its caller does not know: a receive's with no message and a board that has not
+/// moved, and a read of a board's changes with none, whose cursor was the board's own.
 fn empty(result: &Value) -> bool {
-    result["messages"].as_array().is_none_or(Vec::is_empty)
+    ["messages", "changes"]
+        .iter()
+        .all(|list| result[*list].as_array().is_none_or(Vec::is_empty))
+        && result["board_moved"] != true
+        && result["reset"] != true
+}
+
+/// Whether a connection is kept after its answer on this path.
+///
+/// A connection the server closes while a client is about to use it again is a request that fails for no reason
+/// the client can see. The client can only send it again, so on a kept connection it sends nothing that does harm
+/// when it is made twice (the contract's section 1). These are the requests that a client makes one after another
+/// and may repeat: a receive, which changes nothing, and a board's two, of which a push made twice is known. Every
+/// other path closes its connection with its answer.
+fn keeps_the_connection(path: &str) -> bool {
+    path == RECEIVE_PATH || board::known_path(path)
+}
+
+/// Waits for one of the places for a long body, for a caller the server knows: a stranger could take them all
+/// with bodies that never come.
+async fn long_place<'a>(
+    shared: &'a Shared,
+    caller: Option<&String>,
+    path: &str,
+) -> Result<SemaphorePermit<'a>, Error> {
+    // The engine looks at the credential before it misses anything in an empty request.
+    let nothing = Bytes::from_static(b"{}");
+    let known = shared.engine.ask(caller.cloned(), false, false, path, nothing);
+    match known.await {
+        Err(error) if error.code != Code::InvalidInput => return Err(error),
+        _ => {}
+    }
+    match tokio::time::timeout(READ_TIMEOUT, shared.long_bodies.acquire()).await {
+        Ok(Ok(place)) => Ok(place),
+        _ => Err(Error::unavailable(
+            "the server is reading as many long requests as it can",
+        )),
+    }
+}
+
+/// Reads a body to its end and keeps none of it, up to `most` bytes and for no longer than a body has.
+async fn drained(mut incoming: Incoming, most: usize) {
+    let reading = async {
+        let mut read = 0;
+        while let Some(Ok(frame)) = incoming.frame().await {
+            read += frame.data_ref().map_or(0, Bytes::len);
+            if read > most {
+                return;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(READ_TIMEOUT, reading).await;
 }
 
 /// Answers one request with the `result` of its envelope, or the failure.
@@ -174,7 +249,7 @@ fn empty(result: &Value) -> bool {
 /// of the body beyond its members' names, so this layer reads nothing of it either.
 async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Error> {
     let path = request.uri().path().to_owned();
-    if path != INFO_PATH && !Command::known_path(&path) {
+    if path != INFO_PATH && !Command::known_path(&path) && !board::known_path(&path) {
         return Err(Error::no_such_endpoint());
     }
     if request.method() != Method::POST {
@@ -189,7 +264,27 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
         None => true,
         Some(required) => token.is_some_and(|presented| same(presented, required)),
     };
-    let body = body_of(request).await?;
+    let most = board::longest_body(&path);
+    // A body that is longer than the others take, or does not say how long it is, waits for one of the few
+    // places there are for such, and holds it until its answer.
+    let declared = request
+        .headers()
+        .get(CONTENT_LENGTH)
+        .and_then(|length| length.to_str().ok()?.parse::<usize>().ok());
+    let long = most > MAX_REQUEST_BYTES && declared.is_none_or(|length| length > MAX_REQUEST_BYTES);
+    let _place = if long {
+        match long_place(shared, caller.as_ref(), &path).await {
+            Ok(place) => Some(place),
+            Err(refused) => {
+                // Read and thrown away, so that the client is there for the answer.
+                drained(request.into_body(), most).await;
+                return Err(refused);
+            }
+        }
+    } else {
+        None
+    };
+    let body = body_of(request, most).await?;
     if path == INFO_PATH {
         return Ok(info());
     }
@@ -205,14 +300,16 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
     // What has changed up to here is seen by the question below; only a later change is waited for.
     changes.borrow_and_update();
     let mut result = ask().await?;
-    if path != RECEIVE_PATH || !empty(&result) {
+    if !(path == RECEIVE_PATH || path == board::CHANGES_PATH) || !empty(&result) {
         return Ok(result);
     }
     // A receive that asked to wait is held while its answer would be empty. It is asked again every time
     // the state changes, so it answers at once when a message is accepted for its session, and at once
     // with the refusal when its caller's membership ends, by its own leave or by the owner's revocation,
     // or its credential is revoked. The engine answered it once already, so the body reads as a receive.
+    // A read of a board's changes is held in the same way.
     let wait = match Command::parse(&path, &body) {
+        _ if path == board::CHANGES_PATH => board::wait_seconds(&body),
         Ok(Command::MessageReceive(receive)) => receive.wait_seconds.unsigned_abs(),
         _ => 0,
     };
@@ -347,8 +444,7 @@ fn response(status: u16, body: String) -> Response<Full<Bytes>> {
         CONTENT_TYPE,
         hyper::header::HeaderValue::from_static("application/json"),
     );
-    // One request per connection. A connection the server closes while a client is about to reuse it is a
-    // request that fails for no reason the client can see; closing after every answer leaves no such moment.
+    // One request per connection, but on the paths of `keeps_the_connection`.
     response
         .headers_mut()
         .insert(CONNECTION, hyper::header::HeaderValue::from_static("close"));
@@ -359,23 +455,60 @@ async fn serve_connection<Io>(io: Io, shared: Arc<Shared>)
 where
     Io: AsyncRead + AsyncWrite + Unpin,
 {
+    // When the connection is dropped, whatever it is doing: a client that sends its request slowly, or never
+    // reads its answer, would hold a place for as long as it liked. Each request has its own time.
+    let times = shared.times;
+    let (until, mut deadline) = watch::channel(Instant::now() + times.first);
+    let mut stopping = shared.stopping.clone();
     let service = service_fn(move |request| {
         let shared = Arc::clone(&shared);
+        let _ = until.send(Instant::now() + times.request);
         async move {
             let response = match gateway_route(&shared, &request) {
                 Some((gateways, route)) => gateway_answer(gateways, route, request).await,
-                None => respond(answer(&shared, request).await),
+                None => {
+                    let kept = keeps_the_connection(request.uri().path());
+                    let mut response = respond(answer(&shared, request).await);
+                    if kept {
+                        response.headers_mut().remove(CONNECTION);
+                    }
+                    response
+                }
             };
             Ok::<_, Infallible>(response)
         }
     });
-    // A connection that ends badly is the client's affair: a request that was answered was answered.
-    let _ = http1::Builder::new()
-        .timer(TokioTimer::new())
-        .header_read_timeout(READ_TIMEOUT)
-        .keep_alive(false)
-        .serve_connection(TokioIo::new(io), service)
-        .await;
+    let mut serving = pin!(
+        http1::Builder::new()
+            .timer(TokioTimer::new())
+            // The same clock runs while a kept connection waits for its next request. The first request has
+            // less, by the deadline above.
+            .header_read_timeout(times.idle)
+            .serve_connection(TokioIo::new(io), service)
+    );
+    let mut told = false;
+    loop {
+        let end = *deadline.borrow_and_update();
+        tokio::select! {
+            // A connection that ends badly is the client's affair: a request that was answered was answered.
+            _ = serving.as_mut() => return,
+            () = tokio::time::sleep_until(end) => {
+                if Instant::now() >= *deadline.borrow() {
+                    return;
+                }
+            }
+            changed = deadline.changed() => {
+                if changed.is_err() {
+                    return;
+                }
+            }
+            // A connection with no request under way ends at a stop, and one with a request after its answer.
+            _ = stopping.wait_for(|stopping| *stopping), if !told => {
+                told = true;
+                serving.as_mut().graceful_shutdown();
+            }
+        }
+    }
 }
 
 /// Serves requests on `listener` until the server is told to stop, and then gives the requests that are
@@ -406,20 +539,15 @@ pub async fn serve(listener: TcpListener, tls: Option<TlsAcceptor>, shared: Arc<
         tokio::spawn(async move {
             let _place = place;
             let _ = stream.set_nodelay(true);
-            // A connection that outlives its one request, as one whose client never reads the answer
-            // does, is dropped: it would hold its place for as long as the client liked.
-            let _ = tokio::time::timeout(CONNECTION_TIMEOUT, async {
-                match tls {
-                    None => serve_connection(stream, shared).await,
-                    Some(tls) => {
-                        let handshake = tokio::time::timeout(HANDSHAKE_TIMEOUT, tls.accept(stream)).await;
-                        if let Ok(Ok(stream)) = handshake {
-                            serve_connection(stream, shared).await;
-                        }
+            match tls {
+                None => serve_connection(stream, shared).await,
+                Some(tls) => {
+                    let handshake = tokio::time::timeout(HANDSHAKE_TIMEOUT, tls.accept(stream)).await;
+                    if let Ok(Ok(stream)) = handshake {
+                        serve_connection(stream, shared).await;
                     }
                 }
-            })
-            .await;
+            }
         });
     }
     // Every connection holds a place while it is served: with all of them free again, every request that
@@ -437,9 +565,196 @@ pub async fn serve(listener: TcpListener, tls: Option<TlsAcceptor>, shared: Arc<
 
 #[cfg(test)]
 mod tests {
-    use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
-    use super::caller;
+    use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+    use serde_json::Value;
+    use tokio::net::TcpListener;
+    use tokio::sync::{Semaphore, watch};
+
+    use super::{LONG_BODIES, Shared, Times, caller, serve};
+    use crate::engine::{Settings, start};
+    use crate::options::LogKind;
+
+    /// A server on a directory of its own, and a team on it.
+    struct Rig {
+        data: std::path::PathBuf,
+        address: std::net::SocketAddr,
+        runtime: tokio::runtime::Runtime,
+        serving: tokio::task::JoinHandle<()>,
+        thread: std::thread::JoinHandle<()>,
+        stop: watch::Sender<bool>,
+        credential: String,
+        team_ref: String,
+    }
+
+    impl Rig {
+        fn new(name: &str, times: Times) -> Self {
+            let data = std::env::temp_dir().join(format!("brigade-http-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&data);
+            std::fs::create_dir_all(&data).unwrap();
+            let started = start(Settings {
+                data: data.clone(),
+                log: LogKind::File,
+                feed_control: String::new(),
+                feed_self: String::new(),
+                driver_dir: None,
+                snapshot_every: 1000,
+                feed_roll_bytes: 0,
+            })
+            .unwrap();
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            let (stop, stopping) = watch::channel(false);
+            let shared = Arc::new(Shared {
+                engine: started.client,
+                create_token: None,
+                stopping,
+                times,
+                long_bodies: Semaphore::new(LONG_BODIES),
+                gateways: None,
+            });
+            let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
+            let address = listener.local_addr().unwrap();
+            let serving = runtime.spawn(serve(listener, None, shared, Duration::from_secs(5)));
+            let mut rig = Self {
+                data,
+                address,
+                runtime,
+                serving,
+                thread: started.thread,
+                stop,
+                credential: String::new(),
+                team_ref: String::new(),
+            };
+            let made = rig.ask(&mut rig.connect(), "/v1/team/create", r#"{"team_name":"ops"}"#);
+            let made: Value = serde_json::from_str(made.split_once("\r\n\r\n").unwrap().1).unwrap();
+            made["result"]["credential"]
+                .as_str()
+                .unwrap()
+                .clone_into(&mut rig.credential);
+            made["result"]["team_ref"]
+                .as_str()
+                .unwrap()
+                .clone_into(&mut rig.team_ref);
+            rig
+        }
+
+        fn connect(&self) -> TcpStream {
+            let stream = TcpStream::connect(self.address).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+            stream
+        }
+
+        /// Sends the head of a request and as much of its body as `body` is.
+        fn send(stream: &mut TcpStream, credential: &str, path: &str, length: usize, body: &str) {
+            write!(
+                stream,
+                "POST {path} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {credential}\r\nContent-Length: {length}\r\n\r\n{body}"
+            )
+            .unwrap();
+        }
+
+        fn answer(stream: &mut TcpStream) -> String {
+            let (mut answer, mut byte) = (Vec::new(), [0]);
+            while !answer.ends_with(b"}\n") {
+                stream.read_exact(&mut byte).unwrap();
+                answer.push(byte[0]);
+            }
+            String::from_utf8(answer).unwrap()
+        }
+
+        fn ask(&self, stream: &mut TcpStream, path: &str, body: &str) -> String {
+            Self::send(stream, &self.credential, path, body.len(), body);
+            Self::answer(stream)
+        }
+
+        fn end(self) {
+            self.stop.send(true).unwrap();
+            self.runtime.block_on(self.serving).unwrap();
+            drop(self.runtime);
+            self.thread.join().unwrap();
+            std::fs::remove_dir_all(self.data).unwrap();
+        }
+    }
+
+    /// Bodies of strangers, however many and however long they say they are, take none of the places a member's long
+    /// push needs; and a stranger who does send such a body hears why it was not taken.
+    #[test]
+    fn a_stranger_takes_no_place_for_a_long_body() {
+        let rig = Rig::new("strangers", Times::SERVED);
+        let (push, unknown, long) = ("/v1/board/push", "0123456789abcdef", 8 << 20);
+        let held: Vec<TcpStream> = (0..4 * LONG_BODIES)
+            .map(|n| {
+                let mut stream = rig.connect();
+                Rig::send(
+                    &mut stream,
+                    if n % 2 == 0 { "" } else { unknown },
+                    push,
+                    long,
+                    "{",
+                );
+                stream
+            })
+            .collect();
+        let content = "\\\"".repeat(600_000);
+        let push_of = |path: &str| {
+            format!(
+                r#"{{"team_ref":"{}","changes":[{{"path":"{path}","content":"\"{content}\""}}]}}"#,
+                rig.team_ref
+            )
+        };
+        let from = Instant::now();
+        let answer = rig.ask(
+            &mut rig.connect(),
+            push,
+            &push_of("lists/000000001-1767225600000-0000000a.json"),
+        );
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert!(from.elapsed() < Duration::from_secs(10), "{:?}", from.elapsed());
+        let (mut stream, body) = (rig.connect(), push_of("x"));
+        Rig::send(&mut stream, unknown, push, body.len(), &body);
+        let answer = Rig::answer(&mut stream);
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+        drop(held);
+        rig.end();
+    }
+
+    /// A kept connection has its time for each request and not for all of them, and is closed when it is not used;
+    /// one that never sends a request is closed sooner. The times are short here, and the server's in no other way
+    /// different. Each request has seconds to spare, so a slow machine does not fail it.
+    #[test]
+    fn a_connection_has_its_time_for_each_request_and_ends_when_it_is_not_used() {
+        let rig = Rig::new(
+            "times",
+            Times {
+                first: Duration::from_secs(3),
+                request: Duration::from_secs(5),
+                idle: Duration::from_secs(3),
+            },
+        );
+        let waits = format!(r#"{{"team_ref":"{}","wait_seconds":1}}"#, rig.team_ref);
+        let mut stream = rig.connect();
+        let from = Instant::now();
+        while from.elapsed() < Duration::from_secs(6) {
+            let answer = rig.ask(&mut stream, "/v1/board/changes", &waits);
+            assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        }
+        let from = Instant::now();
+        assert_eq!(stream.read(&mut [0]).unwrap(), 0);
+        assert!(from.elapsed() > Duration::from_secs(2), "{:?}", from.elapsed());
+        let (mut silent, from) = (rig.connect(), Instant::now());
+        assert_eq!(silent.read(&mut [0]).unwrap(), 0);
+        assert!(
+            from.elapsed() > Duration::from_millis(900),
+            "{:?}",
+            from.elapsed()
+        );
+
+        rig.end();
+    }
 
     fn with(authorization: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();

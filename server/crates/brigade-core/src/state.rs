@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::board::{Mark, Pieces};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
 use crate::record::{AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts};
@@ -56,6 +57,10 @@ pub struct State {
     /// The number of the last entry of the log that was applied. Entries are numbered from one with no gap,
     /// so a log that skipped or repeated one is refused instead of believed.
     pub entries: u64,
+    /// The change of a board whose pieces are being applied. It is in no snapshot: a snapshot is never taken
+    /// between the entries of one request, and what a server that ended there left becomes no change.
+    #[serde(skip_serializing)]
+    pub pieces: Pieces,
 }
 
 /// A state as it was written: the members of [`State`], as a snapshot holds them.
@@ -89,6 +94,7 @@ impl From<Written> for State {
             swept_at,
             latest_at,
             entries,
+            pieces: Pieces::default(),
         };
         state.find_the_ways_back();
         state
@@ -165,6 +171,11 @@ pub struct Team {
     /// which a build that does not know the member passes over (the server's `snapshot` module).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<MovedTo>,
+    /// How far the team's board goes, once a member pushed a change of it (the contract's section 3d). The
+    /// changes themselves are in the file it names. A snapshot that holds it names a format of its own, which a
+    /// build that does not know the member passes over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Mark>,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -636,6 +647,18 @@ impl State {
         }
     }
 
+    /// Applies the records of one request and makes the entry that holds them, the next one of the log.
+    pub fn enter(&mut self, records: Vec<Record>) -> Entry {
+        for record in &records {
+            self.apply(record);
+        }
+        self.entries += 1;
+        Entry {
+            sequence: self.entries,
+            records,
+        }
+    }
+
     /// Applies the next entry of the log: the records one request made.
     ///
     /// # Errors
@@ -716,6 +739,7 @@ impl State {
                         move_ticket: None,
                         take_in_retry: None,
                         moved_to: None,
+                        board: None,
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -970,6 +994,21 @@ impl State {
                 {
                     session.closed_at = Some(at);
                 }
+            }
+            Event::BoardOpened { team_ref, file } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.board = Some(Mark::new(file));
+                }
+            }
+            Event::BoardChanged { principal_ref, .. } | Event::BoardPiece { principal_ref, .. } => {
+                let teams = &mut self.teams;
+                self.pieces.take(&record.event, &mut |team_ref, change| {
+                    if let Some(board) = teams.get_mut(team_ref).and_then(|team| team.board.as_mut()) {
+                        board.advance(change);
+                    }
+                });
+                // The member's own request, made with its credential.
+                self.end_retry_key_of(principal_ref);
             }
             Event::MessageAccepted { message } => self.accept(message, at),
             Event::MessageAcked {

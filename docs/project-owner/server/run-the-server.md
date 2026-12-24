@@ -39,7 +39,7 @@ machines it serves HTTPS, one of three ways:
 - **Your own certificate.** The server reads the two PEM files when it starts; after you renew the certificate,
   restart it. The start line names this certificate's fingerprint too.
 - **A proxy in front.** The server then serves plain HTTP, and whatever stands in front can read everything. It
-  must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 1 MiB, hold a quiet request
+  must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 8 MiB, hold a quiet request
   open for more than 30 seconds, and never send a `POST` again by itself.
 
 A start that would put plain HTTP on an address that is not loopback, with none of the three, is refused.
@@ -68,11 +68,12 @@ team in a Supabase project meets. They are the server's own and there is no opti
 | --- | --- |
 | Teams created | 5 in an hour |
 | Sessions opened | 120 in an hour, over all its teams; a session that comes back is not counted |
+| Changes of boards | 64 MiB of new ones in an hour, over all its teams, from server 0.11.0; one work item's change is about 1 KB |
 | Joins that failed | after 5 in fifteen minutes its next join is refused, the right secret included, until the oldest is fifteen minutes old; a join that succeeds clears them |
 
 - A member who meets one is told `rate_limited`, which bound it was and how long to wait.
 - The teams and the sessions are counted from the server's log, so a restart keeps the count. The failed joins
-  are counted in memory, and a restart forgets them.
+  and the boards' changes are counted in memory, and a restart forgets them.
 - The server's own gateways are not held by the failed joins: one that was put out of its team still joins
   again within about a minute of its secret file being replaced ([Open the gateways](gateways.md)).
 - **None of this holds a stranger.** A caller with no credential is a new member with each request, so a server

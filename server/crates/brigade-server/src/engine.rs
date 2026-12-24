@@ -14,7 +14,7 @@
 //! owner, taking a team back and removing a team are the operator's alone.
 //!
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
-//! answered from it.
+//! answered from it. So does a board's file that could not be written ([`Boards`]).
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -22,11 +22,12 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_core::board::BoardRequest;
 use brigade_core::hash::hex;
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::{
-    Entropy, Entry, Error, JoinFailures, Request, State, Timestamp, answer, close_move, import_team,
-    open_move, remove_team, set_owner, take_back,
+    Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
+    import_team, open_move, remove_team, set_owner, take_back,
 };
 use brigade_log::{FileLog, KEY_BYTES, Log, LogError, Position, Sealer};
 use hyper::body::Bytes;
@@ -34,6 +35,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::boards::Boards;
 use crate::note::{self, note};
 use crate::options::LogKind;
 use crate::said;
@@ -44,6 +46,10 @@ const QUEUE: usize = 1024;
 
 /// How many jobs share one sync at most.
 const BATCH: usize = 256;
+
+/// After how many bytes of requests no further job joins them. The log has a time for one append, and pushes of a
+/// board's changes could give it hundreds of megabytes.
+const BATCH_BYTES: usize = 4 << 20;
 
 /// What the engine is started with.
 // A build without the Cavalry feed reads none of the feed's settings.
@@ -128,6 +134,16 @@ enum Work {
 struct Job {
     work: Work,
     reply: oneshot::Sender<Result<Value, Error>>,
+}
+
+impl Job {
+    /// How long its request is, which is about what it can add to the log.
+    fn bytes(&self) -> usize {
+        match &self.work {
+            Work::Request { body, .. } => body.len(),
+            _ => 0,
+        }
+    }
 }
 
 /// The way to the engine: from the HTTP side, from the gateways, and from the operator's commands.
@@ -330,8 +346,22 @@ impl Entropy for SystemEntropy {
     }
 }
 
+/// Ends the process, because what it holds in memory is no longer what a file holds: a start reads both again.
+fn stop(why: &str) -> ! {
+    note(&format!("{why}; the server stops"));
+    std::process::exit(1);
+}
+
+/// A place between two steps of the engine's work. A test looks at the directory there, as a kill would leave it.
+#[cfg(not(test))]
+fn step(_: &str) {}
+#[cfg(test)]
+use tests::step;
+
 struct Engine {
     state: State,
+    /// The changes of the teams' boards, of which the state holds only how far they go.
+    boards: Boards,
     log: Box<dyn Log>,
     sealer: Sealer,
     entropy: SystemEntropy,
@@ -395,7 +425,7 @@ fn record_key(data: &Path) -> Result<[u8; KEY_BYTES], String> {
             Ok(key)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if ["snapshots", "feed", "log"]
+            if ["snapshots", "feed", "log", "boards"]
                 .iter()
                 .any(|name| data.join(name).exists())
             {
@@ -490,20 +520,26 @@ impl Engine {
             note(&format!("the snapshot {} is passed over: {why}", path.display()));
         })?;
         let (from, mut state) = found.unwrap_or_default();
+        let dir = settings.data.join("boards");
+        private_dir(&dir)?;
+        let mut boards = Boards::open(&dir, &state)?;
         let mut replayed = 0_u64;
         let end = log
             .read_from(from, &mut |sealed, _| {
                 let entry = Entry::decode(&sealer.open(sealed)?).map_err(LogError::new)?;
                 // An entry that is not the next one is a log read wrongly: refused here, never believed.
                 state.replay(&entry).map_err(LogError::new)?;
+                boards.follow(&entry).map_err(LogError::new)?;
                 replayed += 1;
                 Ok(())
             })
             .map_err(|error| {
                 format!("the log could not be read from the snapshot's position, {from}: {error}")
             })?;
+        boards.find_the_gone()?;
         let mut engine = Self {
             state,
+            boards,
             log,
             sealer,
             entropy: SystemEntropy(SystemRandom::new()),
@@ -518,6 +554,8 @@ impl Engine {
         if replayed > 0 {
             engine.snapshot();
             engine.release();
+        } else {
+            engine.let_boards_go();
         }
         Ok(engine)
     }
@@ -526,8 +564,25 @@ impl Engine {
         // Whether or not it was written, the next one is due after as many entries again: a disk with no
         // room is not helped by a snapshot after every request.
         self.since_snapshot = 0;
+        // The log lets go of what a snapshot covers, and the boards are not in it: their files are on the disk
+        // first. A sync that failed leaves nobody knowing what is, and the next start writes it again.
+        if let Err(why) = self.boards.sync() {
+            stop(&why);
+        }
+        step("the boards are synced");
         if let Err(why) = snapshot::write(&self.snapshots, self.position, &self.state) {
             // The log is the record of truth; a snapshot that was not written costs the next start time.
+            note(&why);
+        }
+        step("the snapshot is written");
+        self.let_boards_go();
+        step("the boards nobody has are gone");
+    }
+
+    /// Removes the files of the boards that neither a team nor a kept snapshot has.
+    fn let_boards_go(&mut self) {
+        let named = |name: &str| snapshot::any_names(&self.snapshots, name);
+        if let Err(why) = self.boards.let_go(&named) {
             note(&why);
         }
     }
@@ -553,6 +608,40 @@ impl Engine {
         for sentence in self.log.notes() {
             note(&sentence);
         }
+        step("the log is let go of");
+    }
+
+    /// Answers one of the two requests about a board. What a push adds comes back as entries for the log, a
+    /// change that is longer than an entry as several.
+    fn board(&mut self, request: Request<'_>, now: Timestamp) -> Result<(Value, Vec<Entry>), Error> {
+        match board::read(&self.state, request)? {
+            BoardRequest::Push {
+                team_ref,
+                principal_ref,
+                changes,
+            } => {
+                let pushed = self.boards.push(&team_ref, &principal_ref, changes, now)?;
+                let mut name = [0_u8; 16];
+                self.entropy.fill(&mut name);
+                let entries = board::commit(
+                    &mut self.state,
+                    &team_ref,
+                    &principal_ref,
+                    &hex(&name),
+                    pushed.fresh,
+                    now,
+                );
+                Ok((pushed.result, entries))
+            }
+            BoardRequest::Changes {
+                team_ref,
+                after,
+                limit,
+            } => Ok((
+                self.boards.changes(&team_ref, after.as_deref(), limit)?,
+                Vec::new(),
+            )),
+        }
     }
 
     /// The time to stamp a request with: the machine's clock, and never earlier than a record before it,
@@ -563,10 +652,13 @@ impl Engine {
 
     fn run(&mut self, mut queue: mpsc::Receiver<Job>, moved: &watch::Sender<u64>) {
         while let Some(first) = queue.blocking_recv() {
+            let mut bytes = first.bytes();
             let mut batch = vec![first];
             while batch.len() < BATCH
+                && bytes < BATCH_BYTES
                 && let Ok(job) = queue.try_recv()
             {
+                bytes += job.bytes();
                 batch.push(job);
             }
             let mut sealed = Vec::new();
@@ -574,6 +666,7 @@ impl Engine {
             let mut answers = Vec::with_capacity(batch.len());
             for job in &batch {
                 let now = self.now();
+                let one = |outcome: Outcome| (outcome.result, outcome.entry.into_iter().collect::<Vec<_>>());
                 let outcome = match &job.work {
                     Work::Request {
                         caller,
@@ -589,45 +682,56 @@ impl Engine {
                             path,
                             body,
                         };
-                        answer(
-                            &mut self.state,
-                            &mut self.join_failures,
-                            request,
-                            now,
-                            &mut self.entropy,
-                        )
+                        if board::known_path(path) {
+                            self.board(request, now)
+                        } else {
+                            answer(
+                                &mut self.state,
+                                &mut self.join_failures,
+                                request,
+                                now,
+                                &mut self.entropy,
+                            )
+                            .map(one)
+                        }
                     }
                     Work::Import {
                         team_name,
                         join_secret,
-                    } => import_team(&mut self.state, team_name, join_secret, now),
+                    } => import_team(&mut self.state, team_name, join_secret, now).map(one),
                     Work::SetOwner {
                         team_ref,
                         principal_ref,
-                    } => set_owner(&mut self.state, team_ref, principal_ref, now),
+                    } => set_owner(&mut self.state, team_ref, principal_ref, now).map(one),
                     Work::TakeBack { team_ref } => {
-                        take_back(&mut self.state, team_ref, now, &mut self.entropy)
+                        take_back(&mut self.state, team_ref, now, &mut self.entropy).map(one)
                     }
-                    Work::RemoveTeam { team_ref } => remove_team(&mut self.state, team_ref, now),
+                    Work::RemoveTeam { team_ref } => remove_team(&mut self.state, team_ref, now).map(one),
                     Work::OpenMove { team_ref, days } => {
-                        open_move(&mut self.state, team_ref, *days, now, &mut self.entropy)
+                        open_move(&mut self.state, team_ref, *days, now, &mut self.entropy).map(one)
                     }
-                    Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now),
+                    Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now).map(one),
                 };
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
                 let members_own = matches!(&job.work, Work::Request { may_own: true, .. });
-                answers.push(outcome.map(|outcome| {
-                    // The records of one request are one entry: the log holds all of them or none.
-                    if let Some(entry) = &outcome.entry {
+                answers.push(outcome.map(|(result, entries)| {
+                    // The records of one request are one entry: the log holds all of them or none. A push of a
+                    // board's changes alone may be several, and each holds changes that stand by themselves,
+                    // or a piece of one that is none until its last.
+                    for entry in &entries {
+                        if let Err(why) = self.boards.follow(entry) {
+                            stop(&why);
+                        }
                         sealed.push(self.sealer.seal(&entry.encode()));
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
                         }
                     }
-                    outcome.result
+                    result
                 }));
+                step("a request is run");
             }
             if !sealed.is_empty() {
                 let appended = sealed
@@ -654,6 +758,7 @@ impl Engine {
                 for line in &lines {
                     note(line);
                 }
+                step("the log holds it");
                 moved.send_modify(|version| *version += 1);
             }
             for (job, answer) in batch.into_iter().zip(answers) {
@@ -672,5 +777,335 @@ impl Engine {
             self.snapshot();
         }
         note(&format!("stopped at position {}", self.position));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
+    use brigade_core::hash::sha256_hex;
+    use serde_json::{Value, json};
+    use tokio::sync::{mpsc, oneshot, watch};
+
+    use super::{Engine, Job, Settings, Work};
+    use crate::options::LogKind;
+
+    /// What a test does at each step of the engine's work.
+    type AtEachStep = Box<dyn FnMut(&str)>;
+
+    thread_local! {
+        static AT_EACH_STEP: RefCell<Option<AtEachStep>> = const { RefCell::new(None) };
+    }
+
+    pub fn step(name: &str) {
+        let taken = AT_EACH_STEP.take();
+        if let Some(mut at_each_step) = taken {
+            at_each_step(name);
+            AT_EACH_STEP.set(Some(at_each_step));
+        }
+    }
+
+    fn scratch(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("brigade-engine-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let to = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy(&entry.path(), &to);
+            } else {
+                fs::copy(entry.path(), to).unwrap();
+            }
+        }
+    }
+
+    fn open(data: &Path, snapshot_every: u64) -> Result<Engine, String> {
+        Engine::open(&Settings {
+            data: data.to_owned(),
+            log: LogKind::File,
+            feed_control: String::new(),
+            feed_self: String::new(),
+            driver_dir: None,
+            snapshot_every,
+            feed_roll_bytes: 0,
+        })
+    }
+
+    fn request(credential: Option<&str>, path: &str, body: &Value) -> Work {
+        Work::Request {
+            caller: credential.map(sha256_hex),
+            may_create: true,
+            may_own: true,
+            path: path.to_owned(),
+            body: body.to_string().into(),
+        }
+    }
+
+    /// Has the engine do one piece of work.
+    fn ask(engine: &mut Engine, work: Work) -> Value {
+        let (jobs, queue) = mpsc::channel(1);
+        let (reply, mut answered) = oneshot::channel();
+        jobs.try_send(Job { work, reply }).ok().unwrap();
+        drop(jobs);
+        engine.run(queue, &watch::channel(0).0);
+        match answered.try_recv().unwrap() {
+            Ok(result) => json!({"ok": result}),
+            Err(error) => error.object(),
+        }
+    }
+
+    fn change(directory: &str, n: usize, content: String) -> Change {
+        Change {
+            path: format!("{directory}/{n:09}-1767225600000-0000000a.json"),
+            content,
+        }
+    }
+
+    /// Everything a board has, as it is read in pages, and the cursor at its end.
+    fn all(engine: &mut Engine, credential: &str, team: &str, limit: usize) -> (Vec<Change>, String) {
+        let (mut changes, mut after) = (Vec::new(), BEGINNING.to_owned());
+        loop {
+            let body = json!({"team_ref": team, "after": after, "limit": limit});
+            let page = ask(engine, request(Some(credential), CHANGES_PATH, &body))["ok"].clone();
+            assert_eq!(page["reset"], false, "{page}");
+            changes.extend(serde_json::from_value::<Vec<Change>>(page["changes"].clone()).unwrap());
+            page["cursor"].as_str().unwrap().clone_into(&mut after);
+            if page["more"] == false {
+                return (changes, after);
+            }
+        }
+    }
+
+    fn create(engine: &mut Engine) -> (String, String) {
+        let made = ask(
+            engine,
+            request(None, "/v1/team/create", &json!({"team_name": "ops"})),
+        );
+        let text = |member: &str| made["ok"][member].as_str().unwrap().to_owned();
+        (text("credential"), text("team_ref"))
+    }
+
+    fn push(credential: &str, team: &str, changes: &[Change]) -> Work {
+        request(
+            Some(credential),
+            PUSH_PATH,
+            &json!({"team_ref": team, "changes": changes}),
+        )
+    }
+
+    /// The directory as each step of the engine's work leaves it is what a kill there leaves. A start on every one
+    /// of them has every change that was answered for, each once and whole; so has a start on it with what the
+    /// disk may lose at a power cut: the end of a board's file that was not synced.
+    #[test]
+    fn a_server_killed_at_any_step_has_every_change_it_answered_for() {
+        let root = scratch("killed");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        // A snapshot after every third entry: a change in pieces has more entries than that.
+        let mut engine = open(&data, 3).unwrap();
+        let (credential, team) = create(&mut engine);
+
+        // A step's copy, the pushes answered by then, and the pushes made by then.
+        type Taken = (PathBuf, String, usize, usize, BTreeMap<String, u64>);
+        let taken: std::rc::Rc<RefCell<Vec<Taken>>> = std::rc::Rc::default();
+        let progress = std::rc::Rc::new(RefCell::new((0_usize, 0_usize)));
+        {
+            let (taken, progress, data, root) = (taken.clone(), progress.clone(), data.clone(), root.clone());
+            let mut synced: BTreeMap<String, u64> = BTreeMap::new();
+            AT_EACH_STEP.set(Some(Box::new(move |name| {
+                if name == "the boards are synced" {
+                    for entry in fs::read_dir(data.join("boards")).unwrap() {
+                        let entry = entry.unwrap();
+                        let length = entry.metadata().unwrap().len();
+                        synced.insert(entry.file_name().into_string().unwrap(), length);
+                    }
+                }
+                let to = root.join(format!("copy-{}", taken.borrow().len()));
+                copy(&data, &to);
+                let (answered, made) = *progress.borrow();
+                taken
+                    .borrow_mut()
+                    .push((to, name.to_owned(), answered, made, synced.clone()));
+            })));
+        }
+        let mut pushes: Vec<Vec<Change>> = Vec::new();
+        for n in 0..7 {
+            pushes.push(vec![
+                change("items/00000000000000aa", n * 2, format!("{{\"n\":{n}}}")),
+                change("lists", n * 2, "{}".to_owned()),
+            ]);
+            if n % 3 == 1 {
+                pushes.push(vec![
+                    change(
+                        "later/kind",
+                        n * 2 + 1,
+                        format!("\"{}\"", "\\u0001".repeat(60_000)),
+                    ),
+                    change("later/kind", n * 2 + 2, format!("\"{}\"", "é".repeat(100_000))),
+                ]);
+            }
+        }
+        for changes in &pushes {
+            progress.borrow_mut().1 += 1;
+            let answer = ask(&mut engine, push(&credential, &team, changes));
+            assert_eq!(answer["ok"]["accepted"].as_array().unwrap().len(), 2, "{answer}");
+            progress.borrow_mut().0 += 1;
+        }
+        AT_EACH_STEP.set(None);
+        drop(engine);
+
+        let taken = taken.take();
+        let names: std::collections::BTreeSet<&str> = taken.iter().map(|taken| taken.1.as_str()).collect();
+        assert_eq!(names.len(), 6, "a step was not reached: {names:?}");
+        for (dir, name, answered, made, synced) in &taken {
+            let cut = dir.with_extension("cut");
+            copy(dir, &cut);
+            for entry in fs::read_dir(cut.join("boards")).unwrap() {
+                let entry = entry.unwrap();
+                let file = fs::OpenOptions::new().write(true).open(entry.path()).unwrap();
+                let length = synced.get(entry.file_name().to_str().unwrap()).unwrap_or(&0);
+                // Not at a line's end, where there is more than was synced.
+                let more = (entry.metadata().unwrap().len() - length).min(7);
+                file.set_len(length + more).unwrap();
+            }
+            for dir in [dir, &cut] {
+                let mut engine =
+                    open(dir, 3).unwrap_or_else(|why| panic!("{}: {name}: {why}", dir.display()));
+                let (has, cursor) = all(&mut engine, &credential, &team, 500);
+                let (least, most) = (pushes[..*answered].concat(), pushes[..*made].concat());
+                assert!(has.len() >= least.len() && has[..] == most[..has.len()], "{name}");
+                // What was not answered for is pushed again, and it all ends as one board.
+                for changes in &pushes {
+                    ask(&mut engine, push(&credential, &team, changes));
+                }
+                assert!(
+                    all(&mut engine, &credential, &team, 3).0 == pushes.concat(),
+                    "{name}"
+                );
+                assert_ne!(all(&mut engine, &credential, &team, 500).1, BEGINNING);
+                drop(cursor);
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_board_that_is_not_what_the_snapshot_says_stops_the_start() {
+        let root = scratch("damaged");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let mut engine = open(&data, 1).unwrap();
+        let (credential, team) = create(&mut engine);
+        let changes: Vec<Change> = (0..5)
+            .map(|n| change("lists", n, format!("{{\"n\":{n}}}")))
+            .collect();
+        ask(&mut engine, push(&credential, &team, &changes));
+        drop(engine);
+        let file = fs::read_dir(data.join("boards"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let whole = fs::read(&file).unwrap();
+        let mut other = whole.clone();
+        let at = other.iter().rposition(|byte| *byte == b'4').unwrap();
+        other[at] = b'5';
+        for damaged in [&whole[..whole.len() - 3], &other[..], &[][..]] {
+            fs::write(&file, damaged).unwrap();
+            let why = open(&data, 1).err().unwrap();
+            assert!(why.contains(file.to_str().unwrap()), "{why}");
+        }
+        fs::remove_file(&file).unwrap();
+        assert!(open(&data, 1).err().unwrap().contains(file.to_str().unwrap()));
+        // What follows the snapshot's position is not looked at.
+        fs::write(&file, [&whole[..], &b"{\"path\": \"x"[..]].concat()).unwrap();
+        let mut engine = open(&data, 1).unwrap();
+        assert!(all(&mut engine, &credential, &team, 500).0 == changes);
+        assert_eq!(fs::read(&file).unwrap(), whole);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A start from an older snapshot, which still names the board of a team that was removed since, finds the
+    /// file; and once no kept snapshot names it, the file is gone.
+    #[test]
+    fn a_removed_teams_board_stays_until_no_kept_snapshot_names_it() {
+        let root = scratch("removed");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let boards = |data: &Path| fs::read_dir(data.join("boards")).unwrap().count();
+        let snapshots = |data: &Path| {
+            let mut names: Vec<PathBuf> = fs::read_dir(data.join("snapshots"))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            names.sort();
+            names
+        };
+        let mut engine = open(&data, 1).unwrap();
+        let (credential, team) = create(&mut engine);
+        let (other_credential, other) = create(&mut engine);
+        ask(
+            &mut engine,
+            push(&credential, &team, &[change("lists", 1, "{}".into())]),
+        );
+        ask(
+            &mut engine,
+            push(&other_credential, &other, &[change("lists", 1, "{}".into())]),
+        );
+        let removed = ask(
+            &mut engine,
+            Work::RemoveTeam {
+                team_ref: team.clone(),
+            },
+        );
+        assert_eq!(removed["ok"]["team_ref"], json!(team));
+        assert_eq!(boards(&data), 2);
+
+        // The newest snapshot cannot be read: the start is from the one before, which names the board.
+        let older = root.join("older");
+        copy(&data, &older);
+        fs::write(snapshots(&older).last().unwrap(), "damaged").unwrap();
+        let mut from_older = open(&older, 1).unwrap();
+        assert_eq!(all(&mut from_older, &other_credential, &other, 500).0.len(), 1);
+        assert!(!from_older.state.teams.contains_key(&team));
+
+        // The server goes on, once without a restart and once with one, until every snapshot is of later.
+        for again in [false, true] {
+            let to = root.join(format!("on-{again}"));
+            copy(&data, &to);
+            let mut engine = open(&to, 1).unwrap();
+            for n in 2..9 {
+                if again {
+                    drop(engine);
+                    engine = open(&to, 1).unwrap();
+                }
+                let kept = snapshots(&to)
+                    .iter()
+                    .any(|path| fs::read_to_string(path).unwrap().contains(&team));
+                assert!(
+                    boards(&to) == 2 || !kept,
+                    "a kept snapshot names a file that is gone"
+                );
+                ask(
+                    &mut engine,
+                    push(&other_credential, &other, &[change("lists", n, "{}".into())]),
+                );
+            }
+            assert_eq!(boards(&to), 1);
+            assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 8);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 }

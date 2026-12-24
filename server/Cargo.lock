@@ -127,6 +127,7 @@ dependencies = [
 name = "brigade-server"
 version = "0.10.2"
 dependencies = [
+ "brigade-board",
  "brigade-core",
  "brigade-gateway",
  "brigade-log",

@@ -428,6 +428,8 @@ pub struct Receive {
     pub after: Option<String>,
     /// How long to hold the request while the answer would be empty.
     pub wait_seconds: i64,
+    /// The cursor of the team's board the caller has, when it wants to hear that the board moved past it.
+    pub board_after: Option<String>,
 }
 
 /// `/v1/message/ack` (BAP/1 4.4.8).
@@ -925,6 +927,7 @@ fn message_receive(document: &Document) -> Result<Command, Error> {
         limit: usize::try_from(limit).unwrap_or(limits::RECEIVE_DEFAULT_LIMIT),
         after,
         wait_seconds,
+        board_after: document.named_text("board_after")?,
     }))
 }
 

@@ -56,7 +56,17 @@ use serde::{Deserialize, Serialize};
 /// none is format 3's state member for member, and is written as format 3: so a server 0.7.0 starts on
 /// what a server 0.8.0 wrote for as long as no team on it has recorded a move, and again once every such
 /// record is cleared and the snapshots that held one are let go.
-const FORMAT: u32 = 4;
+///
+/// Format 5 is format 4 with what a team has had since server 0.11.0: how far its board goes, and the name of
+/// the file that holds the board's changes (the `boards` module). A build before that would read the state
+/// without it, and the board would be gone with no record that says so. It reads formats 1 to 4, so it passes a
+/// format 5 snapshot over, and it refuses the log's record of a change. Like format 4 it is written only for a
+/// state that holds what it added: a server on which no member pushed a change can still go back.
+const FORMAT: u32 = 5;
+
+/// The format of a snapshot whose state holds a record of where a team went, and no board: what a build before
+/// 0.11.0 reads.
+const FORMAT_WITHOUT_A_BOARD: u32 = 4;
 
 /// The format of a snapshot whose state holds no record of where a team went: what a build before 0.8.0
 /// reads.
@@ -65,14 +75,17 @@ const FORMAT_WITHOUT_A_MOVE_RECORDED: u32 = 3;
 /// The oldest snapshot format this build reads. A snapshot of format 1 holds no secret version and no ban,
 /// and reads as the state it was: every team has its first secret, and nobody is banned. Neither format 1
 /// nor format 2 holds a move, and both read as the state they were: no team is moving. None of formats 1
-/// to 3 holds a record of where a team went, and each reads as the state it was: no team has moved.
+/// to 3 holds a record of where a team went, and each reads as the state it was: no team has moved. None of
+/// formats 1 to 4 holds a board, and each reads as the state it was: no team has one here.
 const OLDEST_FORMAT: u32 = 1;
 
-/// The format a snapshot of `state` names: the newest only when the state holds what that format added,
-/// the record of where a team went, and otherwise the format before it, whose state it then is.
+/// The format a snapshot of `state` names: the oldest whose state it is. The newest only when a team has a
+/// board, and the one before it only when a team's record says where it went.
 fn format_of(state: &State) -> u32 {
-    if state.teams.values().any(|team| team.moved_to.is_some()) {
+    if state.teams.values().any(|team| team.board.is_some()) {
         FORMAT
+    } else if state.teams.values().any(|team| team.moved_to.is_some()) {
+        FORMAT_WITHOUT_A_BOARD
     } else {
         FORMAT_WITHOUT_A_MOVE_RECORDED
     }
@@ -182,6 +195,20 @@ pub fn oldest(dir: &Path) -> Result<Option<Position>, String> {
     })
 }
 
+/// Whether a snapshot in `dir` holds `text`, wherever and whether or not the snapshot reads.
+///
+/// # Errors
+/// When one cannot be read from the disk.
+pub fn any_names(dir: &Path, text: &str) -> Result<bool, String> {
+    for (_, path) in listed(dir)? {
+        let bytes = fs::read(&path).map_err(|error| format!("reading {}: {error}", path.display()))?;
+        if String::from_utf8_lossy(&bytes).contains(text) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The checksum of a snapshot: over the format, the position and the state, so that a damaged digit of the
 /// format or of the position is caught like a damaged byte of the state.
 fn checksum(format: u32, position: Position, body: &[u8]) -> String {
@@ -265,12 +292,13 @@ pub fn newest(dir: &Path, skipped: &mut dyn FnMut(&Path, &str)) -> Result<Option
 mod tests {
     use std::path::PathBuf;
 
+    use brigade_core::board::Mark;
     use brigade_core::hash::sha256_hex_of;
     use brigade_core::record::KeptTicket;
     use brigade_core::state::{MoveTicket, MovedTo, Principal, State};
     use brigade_core::time::Timestamp;
 
-    use super::{KEPT, name, newest, oldest, read_up_to, tidy, write};
+    use super::{KEPT, any_names, name, newest, oldest, read_up_to, tidy, write};
 
     fn scratch(test: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("brigade-snapshot-{test}-{}", std::process::id()));
@@ -539,6 +567,44 @@ mod tests {
         assert_eq!(written.split_once('\n').unwrap().1, body);
         assert!(written.starts_with(r#"{"format":3,"position":90,"#), "{written}");
         assert!(read_up_to(&dir.join(name(90)), 90, 3).is_ok());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A team's board takes the snapshot to format 5, which every server before 0.11.0 passes over; without one the
+    /// snapshot is what those servers read.
+    #[test]
+    fn a_snapshot_names_format_5_only_when_a_team_has_a_board() {
+        let dir = scratch("board");
+        let team = serde_json::json!({
+            "team_ref": "t", "team_name": "ops", "join_secret_hash": "s", "created_by": "p1", "created_at": 5,
+            "moved_to": {"adapter": "rest", "url": "https://brigade.example.com", "ticket": "t", "recorded_at": 7},
+            "members": {}, "sessions": {},
+        });
+        let mut state = state_with(1);
+        state
+            .teams
+            .insert("t".to_owned(), serde_json::from_value(team).unwrap());
+        write(&dir, 10, &state).unwrap();
+        assert_eq!(
+            read_up_to(&dir.join(name(10)), 10, 4).unwrap(),
+            (10, state.clone())
+        );
+
+        state.teams.get_mut("t").unwrap().board = Some(Mark::new("a-file"));
+        write(&dir, 20, &state).unwrap();
+        assert_eq!(
+            read_up_to(&dir.join(name(20)), 20, 4).unwrap_err(),
+            "it is of format 5, and this build reads formats 1 to 4: a later brigade-server wrote it, so \
+             run that version or a later one on this directory"
+        );
+        let found = newest(&dir, &mut |_, why| panic!("passed over: {why}")).unwrap();
+        assert_eq!(found, Some((20, state.clone())));
+        assert!(any_names(&dir, "a-file").unwrap() && !any_names(&dir, "another").unwrap());
+
+        // Its team removed, the state is an earlier format's again.
+        state.teams.clear();
+        write(&dir, 30, &state).unwrap();
+        assert!(read_up_to(&dir.join(name(30)), 30, 3).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
