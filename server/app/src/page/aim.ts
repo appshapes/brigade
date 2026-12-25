@@ -17,6 +17,8 @@ interface Pointer {
   had: boolean;
   /** What had the focus then, if anything, did not show it. */
   leads: boolean;
+  /** The one that had the focus then, and showed it: once that is gone, a key is for nothing until the pointer moves. */
+  beside: string | undefined;
   page: string;
 }
 let pointer: Pointer | undefined;
@@ -28,15 +30,28 @@ const under = (x: number, y: number): string | undefined => {
 };
 /** The page alone: the work item that is open is not another page. */
 const pageAt = (): string => location.pathname.split("/").slice(0, 4).join("/");
+const isThere = (id: string): boolean => document.querySelector(`#main :is([data-id="${CSS.escape(id)}"], [data-row="${CSS.escape(id)}"]):not(.beside *)`) !== null;
 const isOver = (): boolean => document.querySelector("dialog[open]") !== null;
 
 /** Keeps in mind which card somebody points at, for `aimed`. A finger points at nothing before it touches. */
 export function useAim(): void {
   useEffect(() => {
-    const at = (x: number, y: number) => (pointer = { x, y, id: under(x, y), had: false, leads: !document.activeElement?.matches(":focus-visible"), page: pageAt() });
+    const at = (x: number, y: number) => {
+      const on = document.activeElement;
+      const isShown = !!on?.matches(":focus-visible");
+      pointer = { x, y, id: under(x, y), had: false, leads: !isShown, beside: isShown ? idOn(on) : undefined, page: pageAt() };
+    };
     const to = ({ clientX, clientY, pointerType, buttons }: PointerEvent) => {
       if (pointerType === "touch" || buttons !== 0) pointer = undefined;
       else at(clientX, clientY);
+    };
+    // Who held one that somebody else took away meanwhile lets go over another, and has not pointed at that.
+    let pressed: string | undefined;
+    const down = ({ clientX, clientY }: PointerEvent) => (pressed = under(clientX, clientY));
+    const up = (event: PointerEvent) => {
+      to(event);
+      if (pressed !== undefined && !isThere(pressed)) pointer = undefined;
+      pressed = undefined;
     };
     // Who scrolls brings another card under the pointer, and means that. A list that others make shorter scrolls too.
     const wheel = () => (scrolls = Date.now());
@@ -49,14 +64,16 @@ export function useAim(): void {
     };
     const away = () => (pointer = undefined);
     addEventListener("pointermove", to, { passive: true });
-    addEventListener("pointerup", to);
+    addEventListener("pointerdown", down, { passive: true, capture: true });
+    addEventListener("pointerup", up);
     addEventListener("wheel", wheel, { passive: true, capture: true });
     addEventListener("scroll", scrolled, { passive: true, capture: true });
     addEventListener("focusin", focused);
     document.documentElement.addEventListener("pointerleave", away);
     return () => {
       removeEventListener("pointermove", to);
-      removeEventListener("pointerup", to);
+      removeEventListener("pointerdown", down, { capture: true });
+      removeEventListener("pointerup", up);
       removeEventListener("wheel", wheel, { capture: true });
       removeEventListener("scroll", scrolled, { capture: true });
       removeEventListener("focusin", focused);
@@ -75,6 +92,7 @@ function pointed({ x, y, id, had }: Pointer): string | undefined {
 /**
  * The work item a key acts on: the one with the focus; else the one that is open, while the focus is in it; else the one that is
  * pointed at; else the one that is open. A focus that a click left, and that the page so does not show, comes after the pointer.
+ * One that it showed comes before it, also when somebody else has taken that work item away: a key acts on nothing then.
  *
  * Others move cards too. One that slid under a pointer that rests is not the one that somebody pointed at, so a key acts on
  * neither. Only a card that a key has just moved away is still meant, until the pointer moves: the same key can go on with it.
@@ -85,7 +103,7 @@ export function aimed(beside: string | undefined): string | undefined {
   // On another page nobody has pointed at anything yet.
   const by = pointer?.page === pageAt() && pointer.id !== undefined ? pointer : undefined;
   if (focused !== undefined) return (by?.leads && pointed(by)) || focused;
-  if (at?.closest(".beside") || !by) return beside;
+  if (at?.closest(".beside") || !by || by.beside !== undefined) return beside;
   return pointed(by);
 }
 

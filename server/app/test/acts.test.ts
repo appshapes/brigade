@@ -1120,6 +1120,53 @@ describe("every act with the keyboard alone", () => {
     assert.equal(on.there(a).list, "todo");
   });
 
+  for (const where of ["roadmap", "board"] as const) {
+    test(`on the ${where}, what has the focus is taken away, and a key is not for the one that the pointer went to since`, async () => {
+      on.board().order.forEach((id) => standing(id, "todo"));
+      const page = await on.open(where);
+      const row = (id: string) => (where === "roadmap" ? page.locator(`.goal [data-id="${id}"]`) : card(page, id));
+      const [a, b, c, d] = (where === "roadmap" ? on.board().order : inList("todo")) as [string, string, string, string];
+      await row(d).focus();
+      await page.keyboard.press("ArrowUp");
+      await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the third");
+      await row(a).hover();
+      elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+      await until(() => page.evaluate(() => !document.activeElement?.closest("[data-id]")), "the focus on none of them");
+      for (const key of ["l", "i", "x"]) await page.keyboard.press(key);
+      await page.waitForTimeout(100);
+      assert.deepEqual([on.server.asked.get("act") ?? 0, await dialog(page).count()], [0, 0]);
+      // The pointer moves, and means the one it is over.
+      await row(b).hover();
+      await page.keyboard.press("i");
+      await until(() => on.there(b).assignee !== undefined, "the one that is pointed at");
+    });
+  }
+
+  test("whoever lets go of a row or a card that is gone has not pointed at the one below", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const goal = (id: string) => page.locator(`.goal [data-id="${id}"]`);
+    const [a, , c] = on.board().order as [string, string, string];
+    await drag(page, goal(a), goal(c), false);
+    elsewhere(on.board(), { do: "state", id: a, is: "dropped" });
+    await until(async () => (await page.locator(`[data-part="next"] .goal [data-id="${a}"]`).count()) === 0, "it gone from there");
+    await page.mouse.up();
+    await page.keyboard.press("l");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+    await on.open("board");
+    const [first, second] = [inList("todo")[0]!, inList("doing")[0]!];
+    await drag(page, card(page, first), card(page, second), false);
+    elsewhere(on.board(), { do: "state", id: first, is: "done" });
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    const before = on.server.asked.get("act") ?? 0;
+    await page.keyboard.press("i");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, before);
+  });
+
   test("a focus that a click left and nobody sees comes after the pointer", async () => {
     const page = await on.open();
     const [a, b] = inList("todo") as [string, string];
