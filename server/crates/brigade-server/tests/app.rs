@@ -478,7 +478,13 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let looked = kim.ok(&world, "link", json!({"again": true}));
     assert_eq!(text(&looked, "name"), "Kim Lee");
     let nobody = Browser::default().ask(&world, "link", json!({"again": true}));
-    assert_eq!(nobody.0, 400, "{}", nobody.1);
+    assert_eq!(
+        (nobody.0, &nobody.1["details"]["reason"]),
+        (409, &json!("begin_again"))
+    );
+    // The emptied cookie is nobody's sign-in, though an answer with no state is what it holds.
+    let emptied = kim.get(&world, "/app/signed-in/google?state=&code=x");
+    assert_eq!(emptied.said()["is"], "begin_again", "{}", emptied.body);
     let once_more = kim.ok(&world, "sign-in", json!({"provider": "google", "again": true}));
     let url = text(&once_more, "url");
     // The answer to another sign-in than the browser's own leaves that one as it is.
@@ -547,6 +553,63 @@ fn an_invitation_and_an_account_let_one_person_in() {
         )
     );
     other.is_signed_out(&world);
+}
+
+/// The person who began it may have gone from that browser: neither is there for the next one to go on with.
+#[test]
+fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
+    let world = World::new("app-again");
+    let stops = |browser: &mut Browser, what: Value| {
+        let url = text(&browser.ok(&world, "sign-in", what), "url");
+        let state = members(url.split_once('?').unwrap().1)["state"].clone();
+        let target = format!("/app/signed-in/google?state={state}&error=access_denied");
+        browser.get(&world, &target).said()
+    };
+    let refused = |browser: &mut Browser, name: &str| {
+        let (status, error) = browser.ask(&world, name, json!({"provider": "google", "again": true}));
+        assert_eq!(
+            (status, &error["details"]["reason"]),
+            (409, &json!("begin_again")),
+            "{error}"
+        );
+    };
+
+    // Anna stops adding an account, and somebody else sits down there.
+    let link = text(&world.member("invite", json!({"name": "Anna"})), "link");
+    let mut anna = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    assert_eq!(anna.sign_in(&world, "anna", what).status, 303);
+    let said = stops(&mut anna, json!({"provider": "google", "add": true}));
+    assert_eq!(
+        (&said["is"], &said["was"], &said["waits"]),
+        (&json!("stopped"), &json!("add"), &json!(false))
+    );
+    refused(&mut anna, "sign-in");
+    let page = anna.sign_in(&world, "bert", json!({"provider": "google"}));
+    assert_eq!(
+        (page.status, page.said()["is"].as_str()),
+        (409, Some("unknown_account"))
+    );
+
+    // A member says that a link is theirs, and stops.
+    let own = text(&world.member("open", json!({})), "link");
+    let mut dana = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&own), "mine": true});
+    let said = stops(&mut dana, what);
+    assert_eq!((&said["was"], &said["waits"]), (&json!("own"), &json!(false)));
+    refused(&mut dana, "sign-in");
+    refused(&mut dana, "link");
+    // Whoever opens the link itself is asked again.
+    let (status, error) = dana.ask(
+        &world,
+        "sign-in",
+        json!({"provider": "google", "link": secret_of(&own)}),
+    );
+    assert_eq!(
+        (status, &error["details"]["field"]),
+        (400, &json!("mine")),
+        "{error}"
+    );
 }
 
 #[test]

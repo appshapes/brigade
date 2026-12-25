@@ -1,5 +1,6 @@
 // What the pages before the board are put together from. They are made without React: a page of a few words is there at once.
 
+import { MARK, MARK_BOX } from "../mark.ts";
 import { PRODUCT } from "../product.ts";
 import { drawing, fromOurs, type Draws } from "./drawing.ts";
 
@@ -12,7 +13,8 @@ export function made<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, content:
   return element;
 }
 
-const MARK = `<svg xmlns="http://www.w3.org/2000/svg" class="our-mark" viewBox="0 0 20 20" aria-hidden="true"><rect width="20" height="20" rx="5" class="field"/><rect x="4" y="5" width="5" height="10" rx="1.25" class="card-of-it"/><rect x="11" y="5" width="5" height="10" rx="1.25" class="card-of-it"/><path d="M6.5 11.5h6m-2-2 2 2-2 2" class="hand-over"/></svg>`;
+const ourMark = (): Element =>
+  fromOurs(`<svg xmlns="http://www.w3.org/2000/svg" class="our-mark" viewBox="${MARK_BOX}" aria-hidden="true">${MARK.map(([tag, of]) => `<${tag} ${Object.entries(of).map(([name, is]) => `${name}="${is}"`).join(" ")}/>`).join("")}</svg>`);
 
 export interface Page {
   title: string;
@@ -44,12 +46,11 @@ export function show({ title, lead, who, draws, place, body = [], small = [] }: 
     ...(lead === undefined ? [] : [made("p", lead, { className: "lead" })]),
   ], { className: "words" });
   const sheet = made("div", [words, ...body, ...(small.length > 0 ? [made("div", small.map((text) => made("p", text, { className: "fine" })), { className: "small-print" })] : [])], { className: "sheet" });
-  const main = made("main", [made("div", [made("p", [fromOurs(MARK), PRODUCT], { className: "name" }), sheet], { className: "side-of" }), drawing(draws, place)], { className: "door" });
+  const main = made("main", [made("div", [made("p", [ourMark(), PRODUCT], { className: "name" }), sheet], { className: "side-of" }), drawing(draws, place)], { className: "door" });
   const app = document.getElementById("app")!;
-  const isFirst = !app.querySelector("main");
   app.replaceChildren(main);
-  // A page that comes by a button takes the keyboard with it. The first one was opened by its address, which every reader says.
-  if (!isFirst) heading.focus();
+  // The page was empty until now, or was another one: whoever hears it hears its title, and the keyboard goes on from there.
+  heading.focus();
 }
 
 export type Deed = [text: string, act: () => unknown];

@@ -1,5 +1,6 @@
 // The icons: one grid of 16, one stroke of 1.5, round ends. Each stands beside its word, or its button has a name.
 
+import { MARK, MARK_BOX } from "../mark.ts";
 import type { ReactNode } from "react";
 
 const DRAWN = {
@@ -44,14 +45,9 @@ export function Icon({ is, filled }: { is: IconName; filled?: boolean }) {
   );
 }
 
-/** The mark of the app: a card that is handed on. */
-export function Mark() {
-  return (
-    <svg className="our-mark" viewBox="0 0 20 20" aria-hidden="true">
-      <rect width="20" height="20" rx="5" className="field" />
-      <rect x="4" y="5" width="5" height="10" rx="1.25" className="card-of-it" />
-      <rect x="11" y="5" width="5" height="10" rx="1.25" className="card-of-it" />
-      <path d="M6.5 11.5h6m-2-2 2 2-2 2" className="hand-over" />
-    </svg>
-  );
-}
+/** The mark of the product. */
+export const Mark = () => (
+  <svg className="our-mark" viewBox={MARK_BOX} aria-hidden="true">
+    {MARK.map(([Tag, { class: className, ...of }], at) => <Tag key={at} className={className} {...of} />)}
+  </svg>
+);

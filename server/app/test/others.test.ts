@@ -128,8 +128,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       await page.getByRole("link", { name: "Lists" }).click();
       await until(async () => (await told().getByText("This was not done in harbour.").count()) === 0, "it gone with that page");
       // Nobody has to stay for the text: it is there again.
+      await page.unroute("**/board");
       await page.reload();
-      await panel(page).waitFor({ state: "detached" }).catch(() => {});
       assert.deepEqual(asks, []);
       await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${id}`);
       await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "For harbour", "the comment in its box");
@@ -223,7 +223,10 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
     await until(async () => (await box.inputValue()) === "For later", "the comment for its writer");
     await page.locator(".side .account").click();
-    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    const out = page.getByRole("button", { name: "Sign out", exact: true });
+    await out.click();
+    await page.getByText("What you wrote last is not on the board.").waitFor();
+    await out.click();
     await nothingStored(page);
   });
 

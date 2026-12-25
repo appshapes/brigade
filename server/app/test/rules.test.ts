@@ -7,7 +7,7 @@ import { describe, test } from "node:test";
 const src = new URL("../src/", import.meta.url);
 const bare = async (name: string) => (await readFile(new URL(name, src), "utf8")).replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 const named = await bare("tokens.css");
-const styles = await Promise.all(["app.css", "door/door.css"].map(async (name) => ({ name, text: await bare(name) })));
+const styles = await Promise.all(["app.css", "mark.css", "door/door.css"].map(async (name) => ({ name, text: await bare(name) })));
 const rest = styles.map(({ text }) => text).join("\n");
 const css = `${named}\n${rest}`;
 const pages = await Promise.all(

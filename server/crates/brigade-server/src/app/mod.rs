@@ -198,14 +198,24 @@ impl Pending {
             && self.ends_at > now
     }
 
-    /// The same once it came to nothing: what it was for, for one more try, and nothing that a provider could answer.
-    fn for_another_try(self, now: Timestamp) -> Self {
+    /// What it is, where that is neither a plain sign-in nor an invitation. Both are of the person who began it alone, and
+    /// the next one at that browser may be another: neither can be tried again without being asked for anew.
+    fn is_of_one(&self) -> Option<&'static str> {
+        if self.added_to.is_some() {
+            Some("add")
+        } else {
+            self.is_said.then_some("own")
+        }
+    }
+
+    /// The same once it came to nothing: what it was for, until it would have ended, and nothing that a provider could
+    /// answer.
+    fn for_another_try(self) -> Self {
         Self {
             provider: String::new(),
             state: String::new(),
             nonce: String::new(),
             verifier: String::new(),
-            ends_at: now.plus_seconds(PENDING_SECONDS),
             ..self
         }
     }
@@ -215,9 +225,11 @@ impl Pending {
 struct SentBack {
     error: Error,
     /// The address of the account it was with, where the provider said one.
-    who: String,
-    /// What it was for, where that is still to be had.
+    who: Box<str>,
+    /// What it was for, where it can be tried again.
     again: Option<Box<Pending>>,
+    /// What it was, where it cannot: [`Pending::is_of_one`].
+    was: Option<&'static str>,
     /// Whether the browser's own sign-in goes on: this was the answer to another one.
     goes_on: bool,
 }
@@ -226,8 +238,9 @@ impl From<Error> for SentBack {
     fn from(error: Error) -> Self {
         Self {
             error,
-            who: String::new(),
+            who: Box::default(),
             again: None,
+            was: None,
             goes_on: false,
         }
     }
@@ -431,6 +444,9 @@ impl App {
         if let Some(provider) = self.provider(provider) {
             of["title"] = json!(provider.kind.title());
         }
+        if let Some(was) = sent.was {
+            of["was"] = json!(was);
+        }
         if !sent.who.is_empty() {
             of["who"] = json!(sent.who);
         }
@@ -447,10 +463,21 @@ impl App {
         serde_json::from_slice(&self.sealer.open(&sealed).ok()?).ok()
     }
 
-    /// The same for a sign-in that is to be tried once more.
+    /// The same for a sign-in that is to be tried once more. Whoever asks for that when nothing is left of it is told so:
+    /// they would sign in without the invitation that they came by.
     fn tried(&self, asked: &Asked, headers: &HeaderMap) -> Result<Option<Pending>, Error> {
-        let again = asked.says("again")?.then(|| self.pending(headers)).flatten();
-        Ok(again.filter(|pending| pending.ends_at > now()))
+        if !asked.says("again")? {
+            return Ok(None);
+        }
+        self.pending(headers)
+            .filter(|pending| pending.ends_at > now() && pending.is_of_one().is_none())
+            .map(Some)
+            .ok_or_else(|| {
+                Error::conflict(
+                    "This page has waited too long. Begin again, by the link when you came by one.",
+                    "begin_again",
+                )
+            })
     }
 
     fn sealed(&self, pending: &Pending) -> Result<String, Error> {
@@ -776,8 +803,6 @@ impl App {
             .provider(&name)
             .ok_or_else(|| Error::refused_value("provider", "one that this server has"))?;
         let tried = self.tried(asked, headers)?;
-        // Whose link it was is known already, and that it is theirs was said then.
-        let is_said = tried.as_ref().is_some_and(|tried| tried.is_said);
         let link = asked
             .link()?
             .or_else(|| tried.as_ref().and_then(|tried| tried.link.clone()));
@@ -788,7 +813,7 @@ impl App {
             .and_then(way_back)
             .map(str::to_owned)
             .or_else(|| tried.as_ref().and_then(|tried| tried.back.clone()));
-        let mine = is_said || asked.says("mine")?;
+        let mine = asked.says("mine")?;
         if let Some(link) = &link {
             let looked = engine.app(AppAsk::Look(link.clone())).await?;
             // An installation's own link says who its member is, so they said that it is theirs.
@@ -807,7 +832,7 @@ impl App {
                 .await?;
             browser
         } else {
-            tried.and_then(|tried| tried.added_to)
+            None
         };
         let pending = Pending {
             provider: name,
@@ -851,7 +876,7 @@ impl App {
         headers: &HeaderMap,
     ) -> Response<Full<Bytes>> {
         // What the browser keeps of it: nothing once it has served, and what it was for when it came to nothing.
-        let mut again = None;
+        let mut again: Option<(String, i64)> = None;
         let mut answer = match self.completed(engine, name, query, headers).await {
             Ok((result, browser, back)) => {
                 let mut sent = sent_to(if result["already_in"] == true {
@@ -870,14 +895,15 @@ impl App {
             Err(sent) if sent.goes_on => return self.sent_back(name, &sent),
             Err(sent) => {
                 let answer = self.sent_back(name, &sent);
-                again = sent
-                    .again
-                    .and_then(|pending| self.sealed(&pending.for_another_try(now())).ok());
+                again = sent.again.and_then(|pending| {
+                    let left = now().seconds_until(pending.ends_at);
+                    Some((self.sealed(&pending.for_another_try()).ok()?, left))
+                });
                 answer
             }
         };
         match again {
-            Some(pending) => keep(&mut answer, PENDING_COOKIE, &pending, PENDING_SECONDS),
+            Some((pending, left)) => keep(&mut answer, PENDING_COOKIE, &pending, left.max(0)),
             None => keep(&mut answer, PENDING_COOKIE, "", 0),
         }
         answer
@@ -900,9 +926,10 @@ impl App {
         let pending = self.pending(headers).ok_or_else(begin_again)?;
         // An answer that is not to this sign-in leaves the browser what it had: whoever sent it here did not begin it.
         if !pending.is_answered(asked_for(query, "state").as_deref(), name, now()) {
-            let goes_on = pending.ends_at > now();
+            let (goes_on, was) = (pending.ends_at > now(), pending.is_of_one());
             return Err(SentBack {
-                again: goes_on.then(|| Box::new(pending)),
+                again: (goes_on && was.is_none()).then(|| Box::new(pending)),
+                was,
                 goes_on,
                 ..begin_again().into()
             });
@@ -915,8 +942,9 @@ impl App {
             Ok((result, browser)) => Ok((result, browser, pending.back)),
             Err(error) => Err(SentBack {
                 error,
-                who,
-                again: Some(Box::new(pending)),
+                who: who.into(),
+                was: pending.is_of_one(),
+                again: pending.is_of_one().is_none().then(|| Box::new(pending)),
                 goes_on: false,
             }),
         }
@@ -1037,8 +1065,8 @@ mod tests {
         assert!(!pending.is_answered(Some("t"), "google", Timestamp(99)));
         assert!(!pending.is_answered(None, "google", Timestamp(99)));
         // What is left of one that came to nothing is no sign-in that anything answers.
-        let again = pending.for_another_try(Timestamp(100));
-        assert!(!again.is_answered(Some(""), "", Timestamp(101)));
+        let again = pending.for_another_try();
+        assert!(!again.is_answered(Some(""), "", Timestamp(99)));
     }
 
     /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.

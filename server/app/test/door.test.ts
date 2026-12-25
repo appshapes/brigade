@@ -28,9 +28,11 @@ const PAGES: { name: string; path: string; said?: object; signedIn?: boolean; ti
   { name: "a link that was used", path: "join#used", title: "This invitation has been used", first: "Sign in" },
   { name: "a link that is over", path: "join#over", title: "This invitation is over", first: "Copy a line to send them" },
   { name: "a link nobody knows", path: "join#unknown", title: "This link lets nobody in any more", first: "Copy a line to send them" },
-  { name: "a page of a link with none", path: "join", title: "Open your link again", first: "" },
+  { name: "a page of a link with none", path: "join", title: "Open your link once more", first: "" },
   { name: "a sign-in that was stopped", path: "signed-in/google", said: { is: "stopped", waits: true, ...google }, title: "You are not signed in yet", first: "Sign in with Google" },
   { name: "one that took too long", path: "signed-in/google", said: { is: "begin_again", ...google }, title: "Let us begin again", first: "Sign in with Google" },
+  { name: "an account that was not added", path: "signed-in/google", said: { is: "stopped", was: "add", ...google }, title: "That account was not added", first: "Go on" },
+  { name: "a member's own link that was stopped", path: "signed-in/google", said: { is: "stopped", was: "own", ...google }, title: "You are not signed in yet", first: "" },
   { name: "an account no team knows", path: "signed-in/google", said: { is: "unknown_account", who: "jonas@example.com", ...google }, title: "No team here knows this account yet", first: "Sign in with Google" },
   { name: "an account that is not taken", path: "signed-in/microsoft", said: { is: "account_not_taken", ...google }, title: "This account cannot be used here", first: "Sign in with Google" },
   { name: "a provider that does not answer", path: "signed-in/google", said: { is: "unavailable", ...google }, title: "Google could not sign you in just now", first: "Sign in with Google" },
@@ -54,6 +56,7 @@ for (const name of BROWSERS) {
       on.server.switches.door.links = new Map(LINKS) as never;
       on.server.switches.door.said = undefined;
       on.server.switches.signedOut = true;
+      on.server.forgets();
     });
     const go = async (page: Page, path: string) => {
       // The same page with another link after its "#" would be the same document.
@@ -134,11 +137,43 @@ for (const name of BROWSERS) {
       on.server.switches.door.said = { is: "stopped", waits: true, ...google };
       await go(page, "signed-in/google");
       await page.getByText("your invitation still waits for you").waitFor();
+      await page.getByText("The invitation is for Jonas Weber, to the board of Harbour Lane.").waitFor();
+      // Loaded anew, the page is the invitation's own, and the address has nothing of the provider's.
+      on.server.switches.door.said = undefined;
+      assert.equal(new URL(page.url()).pathname + new URL(page.url()).search, "/app/join");
+      await page.reload();
+      await page.getByRole("heading", { name: "Join Harbour Lane on its board" }).waitFor();
       const asks: string[] = [];
       page.on("request", (request) => request.url().endsWith("/api/sign-in") && asks.push(request.postData()!));
       await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
       await page.getByRole("heading", { name: "The provider" }).waitFor();
       assert.deepEqual(asks.map((body) => JSON.parse(body)), [{ again: true, provider: "microsoft" }]);
+    });
+
+    test("a page that has waited too long says so to whoever was invited, and signs in whoever was not", async () => {
+      const page = await on.another();
+      on.server.switches.door.said = { is: "stopped", waits: true, ...google };
+      // Nothing is known of what it was for: that is the server's answer after ten minutes.
+      on.server.forgets();
+      await go(page, "signed-in/google");
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
+      await page.getByRole("alert").getByText("Open the link of your invitation once more").waitFor();
+      on.server.switches.door.said = { is: "begin_again", ...google };
+      await go(page, "signed-in/google");
+      await page.getByText("You came by an invitation?").waitFor();
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
+      await page.getByRole("heading", { name: "The provider" }).waitFor();
+    });
+
+    test("a page with no link says so, and one that could not ask says that", async () => {
+      const page = await on.another();
+      on.server.forgets();
+      await go(page, "join");
+      assert.equal(await title(page), "Open your link once more");
+      on.server.switches.failing.set("link", { code: "unavailable", message: "The server is moving.", retryable: true });
+      await go(page, "join");
+      await page.getByText("The server is moving.").waitFor();
+      on.server.switches.failing.delete("link");
     });
 
     test("by the keyboard alone somebody says that a link is not theirs, and it is worth nothing then", async () => {
