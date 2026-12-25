@@ -150,6 +150,9 @@ function over(store: Store, key: string, draft: Draft): void {
   if (draft.edit !== undefined) store.edited(draft.edit);
 }
 
+/** Hears that a text is on the board: one that was refused before is no longer to be told of. */
+export const onKept = new Set<(store: Store, id: string, field: Field) => void>();
+
 /** What became of a write. True when nobody else has to say it. */
 function heard(store: Store, id: string, field: Field, by: string, refusal: Notice | undefined): boolean {
   const key = keyOf(store, id, field);
@@ -158,6 +161,7 @@ function heard(store: Store, id: string, field: Field, by: string, refusal: Noti
   const { sent, write: _, ...rest } = draft;
   const hasMore = clean(field, draft.text) !== sent;
   if (!refusal) {
+    for (const hear of onKept) hear(store, store.now(id), field);
     if (shown.has(key)) kept.add(itemOf(store, id));
     putDraft(key, draft.left && !hasMore ? undefined : { ...rest, of: sent });
     if ((draft.left || draft.due) && hasMore) keep(store, id, field, !!draft.left);

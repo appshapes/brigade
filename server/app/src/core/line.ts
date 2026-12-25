@@ -5,7 +5,7 @@
 // gives the lock to the next one.
 
 import type { ChangesAnswer } from "../shapes.ts";
-import { ask, Failed, isOut } from "./ask.ts";
+import { ask, Failed, isOut, onSignedOut } from "./ask.ts";
 import type { Store } from "./store.ts";
 
 /** `live`: what is on the page is what the server has. `lost`: the server does not answer, and is asked again. */
@@ -30,6 +30,7 @@ export class Line {
   /** The tabs of this person's that show this board, once it is known who that is. */
   private channel: BroadcastChannel | undefined;
   private name = "";
+  private deaf: (() => void) | undefined;
   private heard = Date.now();
   /** This tab's turn to wait for all of them, while it has it. */
   private turn: symbol | undefined;
@@ -60,23 +61,29 @@ export class Line {
     return () => this.listeners.delete(listener);
   };
 
-  /** Reads the board, and keeps it current from then on, with the other tabs of that account. */
-  async start(account: Promise<string>): Promise<void> {
+  /** Reads the board, and keeps it current from then on, with the other tabs of that account. `you` is who that is on this board. */
+  async start(whose: Promise<{ account: string; you: string | undefined }>): Promise<void> {
     // A board that was looked at before may have begun its positions anew since.
     this.store.forget();
     this.store.lost = false;
-    const [id] = await Promise.all([account, this.load()]);
+    const [{ account, you }] = await Promise.all([whose, this.load()]);
+    // Somebody else signed in between the two answers, and this board is the first one's. Every request says whose the page is
+    // by now, so the next answer is theirs, or none.
+    if (!this.ended && this.store.shown?.you !== you) await this.load();
     if (this.ended) return;
     // Tabs of another build speak another language, so they have a line of their own until they load themselves anew. And what
     // one person's tab hears is nothing for another's: neither what is on the board, nor that somebody is signed out.
-    this.name = `brigade-board ${this.build} ${this.store.team_ref} ${id}`;
+    this.name = `brigade-board ${this.build} ${this.store.team_ref} ${account}`;
     this.channel = new BroadcastChannel(this.name);
     this.channel.onmessage = ({ data }: MessageEvent<Word>) => this.hear(data);
+    // The wait for changes can last long after something else was refused.
+    this.deaf = onSignedOut(() => this.state !== "out" && void this.catchUp());
     void this.queue(false);
   }
 
   stop(): void {
     this.ended = true;
+    this.deaf?.();
     this.leave();
     clearInterval(this.timer);
     this.channel?.close();

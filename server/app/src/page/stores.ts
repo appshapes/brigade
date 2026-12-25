@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
 import { Store, type Notice } from "../core/store.ts";
 import { choose, chosen, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
-import { undone } from "./keeping.ts";
+import { onKept, undone } from "./keeping.ts";
 
 /** What is chosen for a new work item, beside its texts. */
 export interface Choice {
@@ -94,6 +94,11 @@ function heard(store: Store, notice: Notice): void {
   const on = notice.act?.do === "add" ? takeDrafts(`${store.team_ref} ${notice.id} `) : [];
   tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on] }] });
 }
+
+onKept.add((store, id, field) => {
+  const isOver = ({ store: its, notice: { act }, written }: Refused) => its === store && act?.do === "edit" && store.now(act.id) === id && !!act[field] && written.length === 0;
+  if (telling.refused.some(isOver)) tell({ refused: telling.refused.filter((one) => !isOver(one)) });
+});
 
 /** Shows texts that were written before the page was loaded anew, and have no box in this one. */
 export function tellLeft(written: string[]): void {

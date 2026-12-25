@@ -832,11 +832,25 @@ fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser()
     };
     let team = json!({"team_ref": world.team});
     let adds = act(&world, 7, json!({"do": "add", "title": "Of Kim's page"}));
+    let nothing = json!({});
+    // Whatever a page can ask for once it has an account.
     for (name, body) in [
         ("act", &adds),
         ("board", &team),
         ("people", &team),
-        ("sign-out", &json!({})),
+        ("sign-out", &nothing),
+        ("changes", &team),
+        ("item", &team),
+        ("project", &team),
+        ("requirement", &team),
+        ("search", &team),
+        ("sign-in", &nothing),
+        ("invite", &team),
+        ("withdraw", &team),
+        ("remove", &team),
+        ("join-persons", &team),
+        ("part-installation", &team),
+        ("confirm-list", &team),
     ] {
         for account in [kims.as_str(), "", "x"] {
             let (status, answer) = ask(&mut lou, name, body, account);

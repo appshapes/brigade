@@ -62,6 +62,7 @@ const isAnother = (is: boolean): void => {
   another = is;
   for (const heard of anothers) heard();
 };
+export const isAnothers = (): boolean => another;
 export const useAnother = (): boolean => useSyncExternalStore((heard) => (anothers.add(heard), () => void anothers.delete(heard)), () => another);
 const signedIn = new BroadcastChannel("brigade-signed-in");
 /** Looks who is signed in, on a page that is signed out. */
@@ -91,10 +92,14 @@ export function me(): Promise<MeAnswer> {
   return who;
 }
 
+let looked = 0;
 /** Whether the person who was here is signed in again, and not somebody else, who does not get what they wrote. */
 async function isBack(): Promise<boolean> {
+  const look = ++looked;
   const before = await who?.catch(() => undefined);
   const now = await ask("me", {});
+  // Somebody may have signed in since this was asked, and a later look has the answer to that.
+  if (look !== looked) return false;
   if (before && before.account.id !== now.account.id) {
     isAnother(true);
     return false;
@@ -116,7 +121,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     setTeam(undefined);
     setFailed(undefined);
     // Both at once: the board does not wait for who is reading it.
-    Promise.all([me(), line.start(me().then(({ account }) => account.id))]).then(
+    Promise.all([me(), line.start(me().then(({ account, teams }) => ({ account: account.id, you: teams.find((team) => team.team_ref === team_ref)?.person_id })))]).then(
       ([me]) => {
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
@@ -191,10 +196,17 @@ export function SignedOut({ again }: { again: () => void }) {
       if (document.visibilityState !== "visible") return;
       isBack().then((is) => is && again(), () => {});
     };
+    // Somebody else may be here already, and no other tab have said so. It is asked until there is an answer.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const first = (wait: number) => void isBack().catch(() => !left && (timer = setTimeout(first, wait, Math.min(wait * 2, 60_000))));
+    let left = false;
+    first(1000);
     looks.add(look);
     addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);
     return () => {
+      left = true;
+      clearTimeout(timer);
       looks.delete(look);
       removeEventListener("focus", look);
       document.removeEventListener("visibilitychange", look);

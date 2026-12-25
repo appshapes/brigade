@@ -61,6 +61,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   account is signed in (ADR 0073). A page never changes from one account to another. The tabs of one account share a line
   (`core/line.ts`), those of two never do, and the channels for who signed in and who signed out name the account by its id.
   A page learns whose it is in `isNow` (`page/team.tsx`): what else belongs to one person hangs on it.
+  A tab that shows `SignedOut` says nothing of the board anywhere, its title among it, does nothing on it, and comes back only
+  with the board read again.
 - **A title and a description keep themselves** (ADR 0067), and `page/keeping.ts` alone says when. A text is never written at
   each pause: every write is the whole text, in every member's folder. A draft goes only once the server has answered.
 - **A key acts on what somebody means** (`page/aim.ts`): the card with the focus, then the open work item while the focus is in it,

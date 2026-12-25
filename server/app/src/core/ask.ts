@@ -45,6 +45,13 @@ const ownTask = (): Promise<void> =>
 let account: string | undefined;
 export const isOf = (id: string): void => void (account = id);
 
+/** Hears of a request that the server refused because nobody, or somebody else, is signed in here now. */
+const refusals = new Set<() => void>();
+export const onSignedOut = (heard: () => void): (() => void) => {
+  refusals.add(heard);
+  return () => void refusals.delete(heard);
+};
+
 /** The most of a body that a browser still delivers once the page is gone is 64 KiB. */
 const OUTLIVES = 60_000;
 /** Whether a request outlives the page it was made on: the browser sees to it that it arrives. */
@@ -72,7 +79,10 @@ export async function ask<Name extends keyof Requests>(
   } finally {
     await ownTask();
   }
-  if (!answer.ok) throw new Failed(answer.error);
+  if (!answer.ok) {
+    if (answer.error.code === "unauthenticated" && name !== "me") for (const heard of refusals) heard();
+    throw new Failed(answer.error);
+  }
   return answer.result;
 }
 

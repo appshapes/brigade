@@ -467,6 +467,8 @@ impl App {
         };
         // `same-origin` and not `no-referrer`, with which some browsers send no Origin that says anything.
         head(&mut answer, REFERRER_POLICY, "same-origin");
+        // `no-store` also keeps a page from coming back as it was: WebKit would show whoever goes back in the
+        // history the words of the person who signed out.
         let kept = if for_good {
             "public, max-age=31536000, immutable"
         } else {

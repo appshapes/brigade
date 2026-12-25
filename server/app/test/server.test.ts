@@ -178,6 +178,67 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
+    test("a page is one person's, also when another signs in between its first two answers", async () => {
+      const { context, page: una } = await invited("Una");
+      await una.close();
+      const page = await context.newPage();
+      let go = () => {};
+      const held = new Promise<void>((over) => (go = over));
+      await page.route("**/app/api/me", async (route) => (await held, await route.continue()));
+      const board = page.waitForResponse("**/app/api/board");
+      await page.goto(`${real.address}/app/${real.team}/board`);
+      await board;
+      // Una's board is there, and who that is has not been said yet.
+      const wes = await context.newPage();
+      await wes.goto(await real.invitation("Wes"));
+      real.who = "Wes";
+      await wes.getByRole("button", { name: "Continue with Google" }).click();
+      await wes.locator("#main [data-id]").first().waitFor();
+      go();
+      const first = page.locator(".board [data-id]").first();
+      await first.focus();
+      await page.keyboard.press("i");
+      const id = await first.getAttribute("data-id");
+      const mine = async () => {
+        const { changes } = (await real.member("changes", { after: null })) as { changes: { content: string }[] };
+        return changes.map(({ content }) => JSON.parse(content)).findLast((one) => one.by === "Wes" && one.item === id);
+      };
+      await until(async () => (await mine()) !== undefined, "Wes's own act");
+      assert.ok(!JSON.stringify(await mine()).includes("Una"), JSON.stringify(await mine()));
+      await context.close();
+    });
+
+    test("who signs in or out on the server's own page is told to the tabs of the board", async () => {
+      const { context, page: uma } = await invited("Uma");
+      await uma.locator(".board [data-id]").first().click();
+      const box = panel(uma).getByPlaceholder("Comment");
+      await box.fill("Uma's own words");
+      const door = await context.newPage();
+      const enters = async (who: string) => {
+        await door.goto(`${real.address}/app/sign-in?back=/app/sign-in`);
+        real.who = who;
+        await door.getByRole("button", { name: "Continue with Google" }).click();
+        await door.getByRole("heading", { name: `Hello, ${who}` }).waitFor();
+      };
+      // Somebody else signs in, and opens no board.
+      const { context: elsewhere } = await invited("Vic");
+      await elsewhere.close();
+      await context.clearCookies();
+      await enters("Vic");
+      await uma.getByText("Another account is signed in here now.").waitFor();
+      assert.equal(await uma.getByText("Uma's own words").count(), 0);
+      await door.getByRole("button", { name: "Sign out", exact: true }).click();
+      await door.getByRole("heading", { name: "Sign in to the Brigade Board" }).waitFor();
+      await enters("Uma");
+      await panel(uma).waitFor();
+      assert.equal(await box.inputValue(), "Uma's own words");
+      // Her own sign-out lets go of what she wrote, for whoever sits there next.
+      await door.getByRole("button", { name: "Sign out", exact: true }).click();
+      await uma.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await until(async () => (await uma.getByText("Uma's own words").count()) === 0, "her words gone");
+      await context.close();
+    });
+
     test("an invited person invites another, and withdraws a link", async () => {
       const { context, page } = await invited("Eve");
       const invites = async (name: string) => {

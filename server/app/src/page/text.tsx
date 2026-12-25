@@ -6,7 +6,7 @@ import { isSend } from "./dialog.tsx";
 import { box, useDraftOf } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { arrived, clean, forgetKept, isKept, isOthers, isUnkept, keep, keyOf, PAUSE, shows, textIn, textLeft, type, type Field } from "./keeping.ts";
-import { useShown, useTeam } from "./team.tsx";
+import { isAnothers, useShown, useTeam } from "./team.tsx";
 
 /** The text that has the cursor, and where in it that is to stand: at its end, when nothing is said. */
 export interface At {
@@ -71,8 +71,9 @@ export function Text({ id, field, text, at: open, setAt, children }: {
   useEffect(() => arrived(store, id, field), [store, id, field, text]);
   useEffect(() => shows(key), [key]);
   useEffect(() => (isBox ? box(() => keep(store, now.current.id, field, false)) : undefined), [isBox, store, field]);
-  // Whoever goes to another work item or another page leaves the text as well. One who is signed out goes on with it later.
-  useEffect(() => () => void (now.current.isBox && line.state !== "out" && leave()), []);
+  // Whoever goes to another work item or another page leaves the text as well. One who is signed out, or
+  // in whose browser somebody else is signed in, goes on with it later.
+  useEffect(() => () => void (now.current.isBox && line.state !== "out" && !isAnothers() && leave()), []);
   useEffect(() => {
     if (!isBox || !waits) return;
     const timer = setTimeout(() => keep(store, now.current.id, field, false), PAUSE);

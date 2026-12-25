@@ -2868,12 +2868,14 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await others("While Robin is here");
     // Beside Robin's window it is in sight, and nobody has clicked into it.
     await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.title(), "Brigade Board");
     assert.equal(await page.locator(".kept").count(), 0);
     on.server.switches.account = undefined;
     const back = await on.open("board", TEAMS.ours, await on.context.newPage());
     // Their own tab goes on by itself: nobody has to click into it.
     await card(page, first.id).getByText("While Robin is here").waitFor();
     assert.equal(await box.inputValue(), "Private");
+    await until(async () => (await page.title()).includes(on.there(id).title), "its title again");
     assert.equal(await back.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
@@ -2944,6 +2946,99 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await on.open("board", TEAMS.ours, await on.context.newPage());
     await page.getByText("Another account is signed in here now.").waitFor();
     assert.equal(await page.getByText("Private").count(), 0);
+  });
+
+  test("a tab that hears no other looks who is signed in as soon as something is refused, and its title says nothing of the board", async () => {
+    await on.context.addInitScript(() => Object.assign(globalThis, { BroadcastChannel: class { postMessage() {} close() {} } }));
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    // Another team is looked at and left again: its board looks for nothing any more, nor does the one before it.
+    for (const team of ["lantern", "harbour"]) {
+      await page.locator(".side .team").click();
+      await dialog(page).getByRole("option", { name: team }).click();
+      await page.waitForURL(new RegExp(team === "lantern" ? TEAMS.large : TEAMS.ours));
+      await page.locator("#main [data-id]").first().waitFor();
+    }
+    await page.locator("#main [data-id]").first().click();
+    await panel(page).waitFor();
+    // What it waits for ends in 25 seconds, and says nothing before.
+    await until(() => (on.server.asked.get("changes") ?? 0) > 0, "the wait for changes");
+    const box = panel(page).getByPlaceholder("Comment");
+    // Nobody is signed in, and then somebody else.
+    for (const account of [undefined, ROBIN]) {
+      Object.assign(on.server.switches, account ? { account } : { signedOut: true });
+      await box.fill("Private");
+      const since = Date.now();
+      const looks = on.server.asked.get("changes") ?? 0;
+      await box.press("ControlOrMeta+Enter");
+      await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      if (account) await page.getByText("Another account is signed in here now.").waitFor();
+      assert.equal((on.server.asked.get("changes") ?? 0) - looks, 1, "a page that was left before does not look as well");
+      assert.ok(Date.now() - since < 10_000, "at once, and not with the end of the wait");
+      assert.equal(await page.getByText("Private").count(), account ? 0 : 1);
+      assert.equal(await page.title(), "Brigade Board");
+      Object.assign(on.server.switches, { signedOut: false, account: undefined });
+      await page.evaluate(() => dispatchEvent(new Event("focus")));
+      await panel(page).waitFor();
+      assert.equal(await box.inputValue(), "Private");
+    }
+  });
+
+  test("a text that is open while somebody else is signed in is not said to be lost, and no key does anything behind their page", async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${item.id}`);
+    const box = panel(page).getByRole("textbox", { name: "Title" });
+    await page.keyboard.press("p");
+    await page.keyboard.press("Escape");
+    await panel(page).locator(".text.title").click();
+    await box.fill("Written before");
+    const acts = () => on.server.asked.get("act") ?? 0;
+    const before = acts();
+    on.server.switches.account = ROBIN;
+    const theirs = await on.open("board", TEAMS.ours, await on.context.newPage());
+    await page.getByText("Another account is signed in here now.").waitFor();
+    const address = page.url();
+    for (const key of ["z", "g", "r"]) await page.keyboard.press(key);
+    assert.equal(page.url(), address);
+    assert.equal(acts(), before, "nothing is sent");
+    await theirs.close();
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await box.inputValue(), "Written before");
+    await box.focus();
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).title === "Written before", "the text on the board");
+    assert.equal(await page.getByText("This was not done.").count(), 0);
+  });
+
+  test("a late answer to who is signed in does not send away a person who is back, and one that fails is asked again", async () => {
+    const page = await on.open();
+    await until(() => (on.server.asked.get("changes") ?? 0) > 0, "the wait for changes");
+    let go = () => {};
+    const held = new Promise<void>((over) => (go = over));
+    let [nth, isAnswered] = [0, false];
+    await page.route("**/app/api/me", async (route) => {
+      if (++nth === 1) return route.abort();
+      if (nth > 2) return route.continue();
+      const response = await route.fetch();
+      isAnswered = true;
+      await held;
+      await route.fulfill({ response });
+    });
+    on.server.switches.account = ROBIN;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await until(() => isAnswered, "a second look after one that failed");
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.locator("#main").waitFor();
+    const late = page.waitForResponse("**/app/api/me");
+    go();
+    await late;
+    // It would be gone, and not come back.
+    await page.waitForTimeout(500);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
   test("nothing goes to the board as somebody else who signed in while the page was open", async () => {
@@ -4193,24 +4288,44 @@ describe("a title and a description keep themselves", () => {
     assert.equal(await box().inputValue(), "Begun, and more");
   });
 
-  test("a text that met the end of the sign-in is sent as it is after the next one", async () => {
+  for (const back of ["loads its page again", "comes back to it"]) test(`a text that met the end of the sign-in is sent as it is after the next one, when its writer ${back}`, async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
     await edit(page, "Written before");
     on.server.switches.signedOut = true;
     await away();
     await until(() => acts() === 1, "the write that is not let in");
-    await told().getByText("This was not done.").waitFor();
-    for (const board of on.server.boards.values()) board.wake();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.locator(".kept pre").getByText("Written before").waitFor();
     on.server.switches.signedOut = false;
-    await page.reload();
+    if (back === "comes back to it") await page.evaluate(() => dispatchEvent(new Event("focus")));
+    else await page.reload();
     await box().waitFor();
     assert.equal(await box().inputValue(), "Written before");
     assert.equal(await panel(page).getByRole("alert").count(), 0);
     await box().focus();
     await page.keyboard.press("Escape");
     await until(() => on.there(item.id).description === "Written before", "the text, with nothing changed in it");
+    await until(async () => (await page.getByText("This was not done.").count()) === 0, "that it was refused said no longer");
+  });
+
+  test("a text that met the end of the sign-in as its writer went on is said to be not on the board, until it is", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    await edit(page, "Written before");
+    on.server.switches.signedOut = true;
+    await page.getByRole("link", { name: "Home" }).first().click();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await told().getByText("This was not done.").waitFor();
+    assert.equal(await told().getByText("edited").count(), 0);
+    await told().getByRole("button", { name: "Open it" }).click();
+    await box().focus();
+    assert.equal(await box().inputValue(), "Written before");
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "Written before", "the text on the board");
+    await until(async () => (await page.getByText("This was not done.").count()) === 0, "that it was refused said no longer");
   });
 
   test("a page is not left without a question while the server does not answer", async () => {

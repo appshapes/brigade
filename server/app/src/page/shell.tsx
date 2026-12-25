@@ -23,6 +23,8 @@ export function Shell() {
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 
+const none = () => [];
+
 function Frame({ over }: { over: Open | undefined }) {
   const { again } = useTeam();
   const shown = useShown();
@@ -31,14 +33,22 @@ function Frame({ over }: { over: Open | undefined }) {
   const { page, item } = useWhere();
   const [out, setOut] = useState(false);
   const commands = useCommands();
-  useKeys(commands);
+  // Once it is gone it comes back with the board read again, and never as it was.
+  const [wasGone, setWasGone] = useState(false);
+  const isGone = wasGone || state === "out" || isAnother;
+  if (isGone && !wasGone) setWasGone(true);
+  // Nothing is done on a board that is not shown.
+  useKeys(isGone ? none : commands);
   useNewBuild(over !== undefined);
   useEffect(() => {
+    if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
     const name = open ? `${open.number || "New"} ${open.title}` : PAGES[page]?.name;
     document.title = `${name} · ${shown.team_name}`;
-  }, [item, page, shown]);
-  if (state === "out" || isAnother) return <SignedOut again={again} />;
+    // A page that shows nothing of the board says nothing of it in its title either.
+    return () => void (document.title = "Brigade Board");
+  }, [item, page, shown, isGone]);
+  if (isGone) return <SignedOut again={again} />;
   return (
     <div className="app">
       <a className="skip" href="#main">To the page</a>
