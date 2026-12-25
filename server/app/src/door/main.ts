@@ -5,12 +5,13 @@
 // was the person's; then one thing to do. Nothing blames whoever reads, and nothing jokes. What can go wrong on every page is in
 // `wrong.ts`.
 
+import { keepsNothing } from "../core/keeps.ts";
 import { ask, Failed, isOf } from "../core/ask.ts";
 import { dropOld, letGoOf, textsOf } from "../core/kept.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
 import { bold, copies, day, deeds, does, made, show, type Page } from "./parts.ts";
-import { answers, failed, forWhoeverRuns, notThere, removed, stopped, told } from "./wrong.ts";
+import { answers, failed, forWhoeverRuns, noCookies, notThere, removed, stopped, told } from "./wrong.ts";
 
 const theme = localStorage.getItem("brigade-theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
@@ -287,4 +288,5 @@ async function start(shows: () => unknown = () => (said.is ? sentBack() : isJoin
     show(error instanceof Failed ? failed(error, { asks, again }) : stopped(told(error), undefined, again));
   }
 }
-void start();
+if (keepsNothing) show(noCookies(isJoin));
+else void start();

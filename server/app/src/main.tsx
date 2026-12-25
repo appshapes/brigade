@@ -1,12 +1,14 @@
 // The Brigade Board in a browser: the addresses, and what each shows.
 
+import { keepsNothing } from "./core/keeps.ts";
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { MeAnswer } from "./shapes.ts";
 import { isDay } from "./core/changed.ts";
 import { parsed, viewOf, written } from "./core/view.ts";
-import { inNoTeam, notThere, removed } from "./door/wrong.ts";
+import { show } from "./door/parts.ts";
+import { inNoTeam, noCookies, notThere, removed } from "./door/wrong.ts";
 import { BoardPage } from "./page/board.tsx";
 import { HomePage } from "./page/home.tsx";
 import { Beside } from "./page/item.tsx";
@@ -109,7 +111,7 @@ function NoPage() {
   return <Wrong is="not there" page={notThere} />;
 }
 
-const draw = () => createRoot(document.getElementById("app")!).render(<StrictMode><Unbroken><RouterProvider router={router} /></Unbroken></StrictMode>);
+const draw = () => keepsNothing ? show(noCookies()) : createRoot(document.getElementById("app")!).render(<StrictMode><Unbroken><RouterProvider router={router} /></Unbroken></StrictMode>);
 // Safari runs this before the page has its style, when that comes later, and the board would be drawn without it first. The page
 // is loaded once the style is there or has failed, and nobody waits for ever for one that does neither: without it the board can
 // still be read.

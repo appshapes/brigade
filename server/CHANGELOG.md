@@ -79,7 +79,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   before its button is pressed. A link that was used and one that is over are two pages, for 30 days after its end. Whoever
   stops a sign-in, or signs in with an account that no team knows, tries again on the page that says so, and an invitation still waits.
 - **Whatever goes wrong has a page that says what to do** (work item 620, ADR 0079): a server that does not answer, no connection,
-  a fault, a page that broke, a team that let you go, an address with nothing at it, a browser that is too old. When the server does not answer, the page
+  a fault, a page that broke, a team that let you go, an address with nothing at it, a browser that is too old or keeps no cookies. When the server does not answer, the page
   tries again by itself. What somebody was writing is kept in their browser until it is sent, for 30 days at most, also when the tab is closed or
   the browser crashes; it goes when they sign out. A fault has a short reference that the server's log has too, on the line that begins `the board's app failed at` or `the board's app stopped in a browser`.
   A browser that asks for `/` is led to the app, and at an address with nothing at it gets a page, where it got JSON; what is under `/v1/` is as it was.

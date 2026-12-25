@@ -37,6 +37,13 @@ export function removed(team: string | undefined, who: string | undefined, other
   };
 }
 
+/** The browser refuses every cookie. `isByLink`: a link brought them, and it has left the address. */
+export const noCookies = (isByLink = false): Page => ({
+  title: "Your browser keeps no cookies for this page", draws: "gone",
+  lead: `The board needs one to know that it is you, and nothing is wrong with your account. Allow cookies for this address in the browser’s settings, then ${isByLink ? "open your link once more" : "load the page again"}.`,
+  body: isByLink ? [] : [deedsOf(["Load it again", () => location.reload()])],
+});
+
 /** Whoever is signed in and was in no team, as far as the server knows. */
 export const inNoTeam = (signOut: () => unknown): Page => ({
   title: "You are in no team here yet", draws: "outside",

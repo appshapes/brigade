@@ -314,7 +314,7 @@ for (const name of BROWSERS) {
         const page = await on.another();
         await page.route(/\/app\/(?:app|door)-\w+\.js$/, (route) => route.abort());
         await page.goto(`${on.server.address}/app/${path}`);
-        const late = page.locator(".late");
+        const late = page.locator(".unopened");
         assert.ok(!(await late.isVisible()), "nobody is told anything while it is on its way");
         await page.evaluate(() => document.getAnimations().forEach((one) => one.finish()));
         assert.ok(await late.isVisible());
@@ -343,6 +343,30 @@ for (const name of BROWSERS) {
         await old.waitFor();
         assert.ok(!(await page.locator("#app").isVisible()));
         for (const [, version, called] of OLDEST) assert.ok((await old.innerText()).includes(`${called} ${version}`));
+        await page.context().close();
+      }
+    });
+
+    test("a browser that keeps nothing for the page is told so, where it would wait and say nothing that helps", async () => {
+      for (const [path, first] of [[`${TEAMS.ours}/board`, "Load it again"], ["", "Load it again"], ["sign-in", "Load it again"], ["join#invited", ""]] as const) {
+        const page = await on.another();
+        // As it is with all cookies blocked: asking for the storage throws.
+        await page.addInitScript(() => {
+          for (const name of ["localStorage", "sessionStorage"]) Object.defineProperty(window, name, { configurable: true, get: () => { throw new DOMException("The operation is insecure.", "SecurityError"); } });
+          window.BroadcastChannel = class { constructor() { throw new DOMException("The operation is insecure.", "SecurityError"); } } as never;
+        });
+        const asked: string[] = [];
+        page.on("request", (request) => request.url().includes("/app/api/") && asked.push(request.url()));
+        await page.goto(`${on.server.address}/app/${path}`);
+        await page.getByRole("heading", { name: "Your browser keeps no cookies for this page" }).waitFor();
+        assert.deepEqual(await page.locator(".deeds :is(button, a)").allInnerTexts(), first ? [first] : []);
+        // A link's secret leaves the address here too, so that link is what has to be opened again.
+        assert.equal(await page.getByText("open your link once more").count(), first ? 0 : 1);
+        assert.ok(!page.url().includes("invited"));
+        assert.deepEqual(asked, []);
+        await page.evaluate(axe);
+        const { violations } = await page.evaluate(() => (window as any).axe.run()) as { violations: { id: string }[] };
+        assert.deepEqual(violations.map(({ id }) => id), []);
         await page.context().close();
       }
     });

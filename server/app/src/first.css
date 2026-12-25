@@ -3,9 +3,9 @@
  * nothing else on the page may be as it should be there: so it has rules that every browser knows, and no named values.
  */
 
-.old, .late { max-width: 32em; margin: 0 auto; padding: 15vh 24px 24px; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.old h1, .late h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.2; }
-.old p, .late p { margin: 0 0 12px; }
+.old, .unopened { max-width: 32em; margin: 0 auto; padding: 15vh 24px 24px; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.old h1, .unopened h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.2; }
+.old p, .unopened p { margin: 0 0 12px; }
 
 /* The page for an old browser is hidden by what `build.ts` names as the oldest that the app is made for, and by nothing older. */
 .old { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; max-width: none; overflow: auto; background: #e8ebf0; color: #16202e; }
@@ -20,5 +20,5 @@
 }
 
 /* It is on its way for a while on a slow line, and nobody is told anything then. */
-.late { visibility: hidden; animation: late 0s 8s forwards; }
-@keyframes late { to { visibility: visible; } }
+.unopened { visibility: hidden; animation: unopened 0s 8s forwards; }
+@keyframes unopened { to { visibility: visible; } }
