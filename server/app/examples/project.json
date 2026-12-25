@@ -1,0 +1,2320 @@
+[
+  {
+    "shows": "A project whole: one requirement that is in doubt since its words were changed, one that holds in part, and two of which nobody has said anything.",
+    "request": "project",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000d1"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 33,
+        "limits": {
+          "label": 32,
+          "heading": 200,
+          "title": 200,
+          "name": 48,
+          "text": 65536,
+          "out_of_scope": 16384,
+          "mark": 2000,
+          "comment": 16384,
+          "links": 24,
+          "requirement_text": 16384,
+          "release": 48,
+          "releases": 8
+        },
+        "project": {
+          "id": "00000000000000d1",
+          "name": "Sign-up",
+          "text": {
+            "text": "Whoever finds us is a customer a minute later, on any device, and nobody of ours takes part.",
+            "version": "00000020"
+          },
+          "out_of_scope": {
+            "text": "An account for a whole company: that is agreed with a person.",
+            "version": "00000020"
+          },
+          "requirements": [
+            {
+              "id": "00000000000000e1",
+              "project": "00000000000000d1",
+              "label": "R1",
+              "heading": "The form",
+              "title": {
+                "text": "A customer signs up without help",
+                "version": "00000022"
+              },
+              "text": {
+                "text": "On a phone too, and with a screen reader.",
+                "version": "0000002a"
+              },
+              "place": "500000000100000000000000e1",
+              "reads": "holds",
+              "mark": {
+                "version": "00000028",
+                "is": "holds",
+                "confirmed": true,
+                "since": {
+                  "date": "2026-12-05"
+                },
+                "at": "2026-12-06T10:30:00Z",
+                "by": "dana@example.com",
+                "by_id": "0123456789abcdef",
+                "session": "lead"
+              },
+              "doubt": {
+                "since": "2026-12-07T09:00:00Z",
+                "after": [
+                  {
+                    "cause": "demand",
+                    "at": "2026-12-07T09:00:00Z",
+                    "by": "sam@example.com",
+                    "by_id": "fedcba9876543210",
+                    "session": "worker"
+                  }
+                ]
+              },
+              "served_by": [
+                {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "lists"
+                }
+              ],
+              "comments": 0
+            },
+            {
+              "id": "00000000000000e2",
+              "project": "00000000000000d1",
+              "label": "R2",
+              "heading": "The form",
+              "title": {
+                "text": "Each field that is wrong says what is wrong with it",
+                "version": "00000023"
+              },
+              "text": {
+                "text": ""
+              },
+              "place": "500000000200000000000000e2",
+              "reads": "in_part",
+              "mark": {
+                "version": "00000029",
+                "is": "in_part",
+                "does": "The field is marked in red.",
+                "does_not": "It does not say what to write there.",
+                "confirmed": true,
+                "at": "2026-12-06T10:31:00Z",
+                "by": "sam@example.com",
+                "by_id": "fedcba9876543210",
+                "session": "worker"
+              },
+              "served_by": [
+                {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "lists"
+                }
+              ],
+              "comments": 1
+            },
+            {
+              "id": "00000000000000e3",
+              "project": "00000000000000d1",
+              "label": "R3",
+              "heading": "The mail",
+              "title": {
+                "text": "The confirmation mail is there within a minute",
+                "version": "00000024"
+              },
+              "text": {
+                "text": ""
+              },
+              "place": "500000000300000000000000e3",
+              "reads": "unsaid",
+              "comments": 0
+            },
+            {
+              "id": "00000000000000e4",
+              "project": "00000000000000d1",
+              "label": "R4",
+              "heading": "The mail",
+              "title": {
+                "text": "The mail comes from our own domain",
+                "version": "00000025"
+              },
+              "text": {
+                "text": ""
+              },
+              "place": "500000000400000000000000e4",
+              "reads": "unsaid",
+              "served_by": [
+                {
+                  "id": "00000000000000b1",
+                  "number": 2,
+                  "title": "Send the confirmation mail from our own domain",
+                  "assignee": "sam@example.com",
+                  "stands": "lists"
+                }
+              ],
+              "comments": 0
+            }
+          ],
+          "releases": [],
+          "created_at": "2026-12-06T10:00:00Z",
+          "created_by": "dana@example.com",
+          "created_by_id": "0123456789abcdef",
+          "updated_at": "2026-12-07T09:15:00Z",
+          "comments": [
+            {
+              "text": "Is a company with two people a company?",
+              "at": "2026-12-07T09:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1"
+            }
+          ],
+          "history": [
+            {
+              "at": "2026-12-06T10:00:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-07T09:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "shows": "There is none by that id.",
+    "request": "project",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000df"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "the board has no such project",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_project"
+        }
+      }
+    }
+  },
+  {
+    "shows": "One of them, with its comments and its history.",
+    "request": "requirement",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000e2"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 33,
+        "requirement": {
+          "id": "00000000000000e2",
+          "project": "00000000000000d1",
+          "label": "R2",
+          "heading": "The form",
+          "title": {
+            "text": "Each field that is wrong says what is wrong with it",
+            "version": "00000023"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000200000000000000e2",
+          "reads": "in_part",
+          "mark": {
+            "version": "00000029",
+            "is": "in_part",
+            "does": "The field is marked in red.",
+            "does_not": "It does not say what to write there.",
+            "confirmed": true,
+            "at": "2026-12-06T10:31:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          },
+          "served_by": [
+            {
+              "id": "00000000000000a1",
+              "number": 1,
+              "title": "A customer signs up without help",
+              "assignee": "dana@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:11:00Z",
+          "updated_at": "2026-12-07T09:10:00Z",
+          "comments": [
+            {
+              "text": "The phone number is the worst of them.",
+              "at": "2026-12-07T09:10:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1"
+            }
+          ],
+          "history": [
+            {
+              "at": "2026-12-06T10:11:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-06T10:31:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "said that it holds in part"
+            },
+            {
+              "at": "2026-12-07T09:10:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "shows": "A new project, which has no requirement yet.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b1",
+      "act": {
+        "do": "add-project",
+        "name": "Refunds"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d3",
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d3",
+            "name": "Refunds",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The name of another one.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b2",
+      "act": {
+        "do": "add-project",
+        "name": "Invoices"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "Another project has that name already.",
+        "retryable": false,
+        "details": {
+          "reason": "name_taken",
+          "field": "project_name"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Another name.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b3",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d2",
+        "name": "Billing"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d2",
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d2",
+            "name": "Billing",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "What is out of its scope.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b4",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "out_of_scope": {
+          "was": "An account for a whole company: that is agreed with a person.",
+          "is": "An account for a company with more than ten people: that is agreed with a person."
+        }
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Somebody else changed what it is for meanwhile. Nothing is written; the app reads the project and shows both.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b5",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "text": {
+          "was": "Whoever finds us is a customer.",
+          "is": "Whoever finds us is a customer an hour later."
+        }
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "Somebody changed the opening text while you wrote.",
+        "retryable": false,
+        "details": {
+          "reason": "text_changed",
+          "field": "project_text"
+        }
+      }
+    }
+  },
+  {
+    "shows": "It is dropped: it leaves the side bar, and its name is free.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b6",
+      "act": {
+        "do": "drop-project",
+        "id": "00000000000000d2",
+        "dropped": true
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d2",
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A comment on the project.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b7",
+      "act": {
+        "do": "comment-project",
+        "id": "00000000000000d1",
+        "text": "Ten people, we said on Monday."
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A new requirement under a heading. The project gives it the next label.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b8",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "A name is taken in any alphabet",
+        "text": "As the person writes it.",
+        "heading": "The form"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e5",
+          "project": "00000000000000d1",
+          "label": "R5",
+          "heading": "The form",
+          "title": {
+            "text": "A name is taken in any alphabet",
+            "version": "00000040"
+          },
+          "text": {
+            "text": "As the person writes it.",
+            "version": "00000040"
+          },
+          "place": "500000000500000000000000e5",
+          "reads": "unsaid",
+          "created_at": "2026-12-08T08:00:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "created"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 5,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 3,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "One of a document that has labels of its own, and has this one already.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000b9",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "A name is taken in any alphabet",
+        "label": "R2"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "The project gave this label already. A label is given once, because people cite it.",
+        "retryable": false,
+        "details": {
+          "reason": "label_taken",
+          "field": "label"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Other words for one that holds in part: the page asks first which of the two it is.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000ba",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e2",
+        "title": {
+          "was": "Each field that is wrong says what is wrong with it",
+          "is": "Each field that is wrong says what to write"
+        }
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "Somebody said that this holds. Say whether it asks for the same in other words, or for something else.",
+        "retryable": false,
+        "details": {
+          "reason": "wording_or_demand",
+          "field": "demand"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Only its words: what was said of it stays.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000bb",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e2",
+        "title": {
+          "was": "Each field that is wrong says what is wrong with it",
+          "is": "Whatever is wrong in a field, the field says it"
+        },
+        "wording": true
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e2",
+          "project": "00000000000000d1",
+          "label": "R2",
+          "heading": "The form",
+          "title": {
+            "text": "Whatever is wrong in a field, the field says it",
+            "version": "00000040"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000200000000000000e2",
+          "reads": "in_part",
+          "mark": {
+            "version": "00000029",
+            "is": "in_part",
+            "does": "The field is marked in red.",
+            "does_not": "It does not say what to write there.",
+            "confirmed": true,
+            "at": "2026-12-06T10:31:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          },
+          "served_by": [
+            {
+              "id": "00000000000000a1",
+              "number": 1,
+              "title": "A customer signs up without help",
+              "assignee": "dana@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:11:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [
+            {
+              "text": "The phone number is the worst of them.",
+              "at": "2026-12-07T09:10:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1"
+            }
+          ],
+          "history": [
+            {
+              "at": "2026-12-06T10:11:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-06T10:31:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "said that it holds in part"
+            },
+            {
+              "at": "2026-12-07T09:10:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "demand changed"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "It asks for something else: a new requirement takes its place, and nobody has said anything of that one.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000bc",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e2",
+        "title": {
+          "was": "Each field that is wrong says what is wrong with it",
+          "is": "Each field that is wrong says what to write"
+        },
+        "demand": true
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e5",
+          "project": "00000000000000d1",
+          "label": "R5",
+          "heading": "The form",
+          "title": {
+            "text": "Each field that is wrong says what to write",
+            "version": "00000040"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "5000000002i00000000000000e5",
+          "reads": "unsaid",
+          "replaces": "00000000000000e2",
+          "created_at": "2026-12-08T08:00:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "created"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 5,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 3,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "It holds from now on.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000bd",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e3",
+        "is": "holds"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e3",
+          "project": "00000000000000d1",
+          "label": "R3",
+          "heading": "The mail",
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000300000000000000e3",
+          "reads": "holds",
+          "mark": {
+            "version": "00000040",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-12-08T08:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1"
+          },
+          "created_at": "2026-12-06T10:12:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "said that it holds"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 2,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 1,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "It holds in part, since a day: with what it does and what it does not.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000be",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e3",
+        "does": "Within a minute on a weekday.",
+        "does_not": "At the weekend it takes an hour.",
+        "since": {
+          "date": "2026-12-04"
+        },
+        "is": "in_part"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e3",
+          "project": "00000000000000d1",
+          "label": "R3",
+          "heading": "The mail",
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000300000000000000e3",
+          "reads": "in_part",
+          "mark": {
+            "version": "00000040",
+            "is": "in_part",
+            "does": "Within a minute on a weekday.",
+            "does_not": "At the weekend it takes an hour.",
+            "confirmed": true,
+            "since": {
+              "date": "2026-12-04"
+            },
+            "at": "2026-12-08T08:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1"
+          },
+          "created_at": "2026-12-06T10:12:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "said that it holds in part"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 2,
+            "does_not_hold": 0,
+            "unsaid": 1,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "In part, and nobody said which part.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000bf",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e3",
+        "is": "in_part"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "message": "What holds in part says what does and what does not, and nothing else says either.",
+        "retryable": false,
+        "details": {
+          "reason": "mark_form",
+          "field": "mark"
+        }
+      }
+    }
+  },
+  {
+    "shows": "It never did, for as long as anybody knows.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c0",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e4",
+        "since": {
+          "before": true
+        },
+        "is": "does_not_hold"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e4",
+          "project": "00000000000000d1",
+          "label": "R4",
+          "heading": "The mail",
+          "title": {
+            "text": "The mail comes from our own domain",
+            "version": "00000025"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000400000000000000e4",
+          "reads": "not_yet",
+          "mark": {
+            "version": "00000040",
+            "is": "does_not_hold",
+            "confirmed": true,
+            "since": {
+              "before": true
+            },
+            "at": "2026-12-08T08:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1"
+          },
+          "served_by": [
+            {
+              "id": "00000000000000b1",
+              "number": 2,
+              "title": "Send the confirmation mail from our own domain",
+              "assignee": "sam@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:13:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:13:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "said that it does not hold"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 1,
+            "unsaid": 1,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The mark had the wrong day: another takes its place.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c1",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "since": {
+          "date": "2026-12-03"
+        },
+        "corrects": "00000028",
+        "is": "holds"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e1",
+          "project": "00000000000000d1",
+          "label": "R1",
+          "heading": "The form",
+          "title": {
+            "text": "A customer signs up without help",
+            "version": "00000022"
+          },
+          "text": {
+            "text": "On a phone too, and with a screen reader.",
+            "version": "0000002a"
+          },
+          "place": "500000000100000000000000e1",
+          "reads": "holds",
+          "mark": {
+            "version": "00000040",
+            "is": "holds",
+            "confirmed": true,
+            "since": {
+              "date": "2026-12-03"
+            },
+            "corrects": "00000028",
+            "at": "2026-12-08T08:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1"
+          },
+          "served_by": [
+            {
+              "id": "00000000000000a1",
+              "number": 1,
+              "title": "A customer signs up without help",
+              "assignee": "dana@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:10:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:10:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-06T10:30:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "said that it holds"
+            },
+            {
+              "at": "2026-12-07T09:00:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "text changed"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "said that it holds, in the place of a mark that was wrong"
+            }
+          ]
+        },
+        "answered": [
+          {
+            "cause": "demand",
+            "at": "2026-12-07T09:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          }
+        ],
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "It is still so. The answer says which doubt that ended.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c2",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e1"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e1",
+          "project": "00000000000000d1",
+          "label": "R1",
+          "heading": "The form",
+          "title": {
+            "text": "A customer signs up without help",
+            "version": "00000022"
+          },
+          "text": {
+            "text": "On a phone too, and with a screen reader.",
+            "version": "0000002a"
+          },
+          "place": "500000000100000000000000e1",
+          "reads": "holds",
+          "mark": {
+            "version": "00000028",
+            "is": "holds",
+            "confirmed": true,
+            "since": {
+              "date": "2026-12-05"
+            },
+            "at": "2026-12-06T10:30:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          },
+          "served_by": [
+            {
+              "id": "00000000000000a1",
+              "number": 1,
+              "title": "A customer signs up without help",
+              "assignee": "dana@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:10:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:10:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-06T10:30:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "said that it holds"
+            },
+            {
+              "at": "2026-12-07T09:00:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "text changed"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "said that nothing changed"
+            }
+          ]
+        },
+        "answered": [
+          {
+            "cause": "demand",
+            "at": "2026-12-07T09:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          }
+        ],
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 0
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Nobody has said anything of it that could be still so.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c3",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e3"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "Nobody has said yet whether it holds, so nothing can still be so.",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_mark",
+          "field": "mark"
+        }
+      }
+    }
+  },
+  {
+    "shows": "Between two others, under the heading of the first.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c4",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e4",
+        "place": {
+          "after": "00000000000000e1",
+          "before": "00000000000000e2"
+        },
+        "heading": "The form"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e4",
+          "project": "00000000000000d1",
+          "label": "R4",
+          "heading": "The form",
+          "title": {
+            "text": "The mail comes from our own domain",
+            "version": "00000025"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "5000000001i00000000000000e4",
+          "reads": "unsaid",
+          "served_by": [
+            {
+              "id": "00000000000000b1",
+              "number": 2,
+              "title": "Send the confirmation mail from our own domain",
+              "assignee": "sam@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:13:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:13:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "put under another heading; placed"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A comment on a requirement.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c5",
+      "act": {
+        "do": "comment-requirement",
+        "id": "00000000000000e3",
+        "text": "Measured on Friday: 40 seconds."
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e3",
+          "project": "00000000000000d1",
+          "label": "R3",
+          "heading": "The mail",
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "text": {
+            "text": ""
+          },
+          "place": "500000000300000000000000e3",
+          "reads": "unsaid",
+          "created_at": "2026-12-06T10:12:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [
+            {
+              "text": "Measured on Friday: 40 seconds.",
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1"
+            }
+          ],
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A work item is of a project, whatever it is under.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c6",
+      "act": {
+        "do": "in-project",
+        "id": "00000000000000b3",
+        "project": "00000000000000d2"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b3",
+          "number": 4,
+          "project": "00000000000000d2",
+          "title": "Export the invoices of a month",
+          "place": "500000000400000000000000b3",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [],
+          "state": "open",
+          "stands": "done",
+          "closed": false,
+          "in_project": "00000000000000d2",
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": 0,
+          "former_numbers": [
+            3
+          ],
+          "list": "done"
+        }
+      }
+    }
+  },
+  {
+    "shows": "What a work item serves.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c7",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000b2",
+        "add": [
+          "00000000000000e2"
+        ],
+        "remove": []
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "place": "500000000200000000000000b2",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "state": "open",
+          "stands": "lists",
+          "closed": false,
+          "roadmap": "00000000000000a1",
+          "in_project": "00000000000000d1",
+          "serves": [
+            "00000000000000e2"
+          ],
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": 2,
+          "commented": {
+            "00000000000000c1": 1,
+            "fedcba9876543210": 1
+          },
+          "answered_by": "00000000000000c1",
+          "list": "doing"
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A requirement that is not there.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c8",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000b2",
+        "add": [
+          "00000000000000ef"
+        ],
+        "remove": []
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "message": "The project has no such requirement.",
+        "retryable": false,
+        "details": {
+          "reason": "no_such_requirement",
+          "field": "requirement"
+        }
+      }
+    }
+  },
+  {
+    "shows": "A work item says that it breaks one that holds.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000c9",
+      "act": {
+        "do": "breaks",
+        "id": "00000000000000b4",
+        "add": [
+          "00000000000000e1"
+        ],
+        "remove": []
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b4",
+          "number": 5,
+          "title": "Try a shorter form",
+          "place": "500000000500000000000000b4",
+          "assignee": "pat",
+          "assignee_may_be": [
+            "00000000000000c2",
+            "fedcba9876543210"
+          ],
+          "tags": [],
+          "state": "open",
+          "stands": "lists",
+          "closed": false,
+          "breaks": [
+            "00000000000000e1"
+          ],
+          "created_at": "2026-12-02T11:00:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": 0,
+          "list": "ideas"
+        },
+        "to_say": [
+          {
+            "after": [
+              {
+                "cause": "breaks",
+                "item": {
+                  "id": "00000000000000b4",
+                  "number": 5,
+                  "title": "Try a shorter form",
+                  "assignee": "pat",
+                  "stands": "lists"
+                },
+                "at": "2026-12-08T08:00:00Z",
+                "by": "Kim Ortiz",
+                "by_id": "00000000000000c1"
+              }
+            ],
+            "requirement": {
+              "id": "00000000000000e1",
+              "project": "00000000000000d1",
+              "label": "R1",
+              "heading": "The form",
+              "title": {
+                "text": "A customer signs up without help",
+                "version": "00000022"
+              },
+              "text": {
+                "text": "On a phone too, and with a screen reader.",
+                "version": "0000002a"
+              },
+              "place": "500000000100000000000000e1",
+              "reads": "holds",
+              "mark": {
+                "version": "00000028",
+                "is": "holds",
+                "confirmed": true,
+                "since": {
+                  "date": "2026-12-05"
+                },
+                "at": "2026-12-06T10:30:00Z",
+                "by": "dana@example.com",
+                "by_id": "0123456789abcdef",
+                "session": "lead"
+              },
+              "doubt": {
+                "since": "2026-12-07T09:00:00Z",
+                "after": [
+                  {
+                    "cause": "demand",
+                    "at": "2026-12-07T09:00:00Z",
+                    "by": "sam@example.com",
+                    "by_id": "fedcba9876543210",
+                    "session": "worker"
+                  },
+                  {
+                    "cause": "breaks",
+                    "item": {
+                      "id": "00000000000000b4",
+                      "number": 5,
+                      "title": "Try a shorter form",
+                      "assignee": "pat",
+                      "stands": "lists"
+                    },
+                    "at": "2026-12-08T08:00:00Z",
+                    "by": "Kim Ortiz",
+                    "by_id": "00000000000000c1"
+                  }
+                ]
+              },
+              "served_by": [
+                {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "lists"
+                }
+              ],
+              "broken_by": [
+                {
+                  "id": "00000000000000b4",
+                  "number": 5,
+                  "title": "Try a shorter form",
+                  "assignee": "pat",
+                  "stands": "lists"
+                }
+              ],
+              "comments": 0
+            }
+          }
+        ],
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The work that serves one is done, and nobody has said whether that holds: it is to say.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000ca",
+      "act": {
+        "do": "state",
+        "id": "00000000000000b1",
+        "is": "done"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b1",
+          "number": 2,
+          "title": "Send the confirmation mail from our own domain",
+          "place": "500000000200000000000000b1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "mail"
+          ],
+          "state": "done",
+          "stands": "done",
+          "closed": true,
+          "roadmap": "00000000000000a1",
+          "in_project": "00000000000000d1",
+          "serves": [
+            "00000000000000e4"
+          ],
+          "created_at": "2026-12-01T09:10:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": 0,
+          "list": "todo"
+        },
+        "to_say": [
+          {
+            "requirement": {
+              "id": "00000000000000e4",
+              "project": "00000000000000d1",
+              "label": "R4",
+              "heading": "The mail",
+              "title": {
+                "text": "The mail comes from our own domain",
+                "version": "00000025"
+              },
+              "text": {
+                "text": ""
+              },
+              "place": "500000000400000000000000e4",
+              "reads": "unsaid",
+              "served_by": [
+                {
+                  "id": "00000000000000b1",
+                  "number": 2,
+                  "title": "Send the confirmation mail from our own domain",
+                  "assignee": "sam@example.com",
+                  "stands": "done"
+                }
+              ],
+              "comments": 0
+            },
+            "done": [
+              {
+                "id": "00000000000000b1",
+                "number": 2,
+                "title": "Send the confirmation mail from our own domain",
+                "assignee": "sam@example.com",
+                "stands": "done"
+              }
+            ]
+          }
+        ],
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The roadmap item is put off, which puts in doubt what was said of the two that it serves.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000cb",
+      "act": {
+        "do": "state",
+        "id": "00000000000000a1",
+        "is": "later"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "item": {
+          "id": "00000000000000a1",
+          "number": 1,
+          "project": "00000000000000d1",
+          "title": "A customer signs up without help",
+          "place": "500000000100000000000000a1",
+          "assignee": "dana@example.com",
+          "assignee_id": "0123456789abcdef",
+          "tags": [],
+          "state": "later",
+          "stands": "later",
+          "closed": false,
+          "kind": "roadmap",
+          "in_project": "00000000000000d1",
+          "serves": [
+            "00000000000000e1",
+            "00000000000000e2"
+          ],
+          "created_at": "2026-12-01T09:00:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": 0,
+          "list": "doing"
+        },
+        "to_say": [
+          {
+            "after": [
+              {
+                "cause": "put_off",
+                "item": {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "later"
+                },
+                "at": "2026-12-08T08:00:00Z",
+                "by": "Kim Ortiz",
+                "by_id": "00000000000000c1"
+              }
+            ],
+            "requirement": {
+              "id": "00000000000000e1",
+              "project": "00000000000000d1",
+              "label": "R1",
+              "heading": "The form",
+              "title": {
+                "text": "A customer signs up without help",
+                "version": "00000022"
+              },
+              "text": {
+                "text": "On a phone too, and with a screen reader.",
+                "version": "0000002a"
+              },
+              "place": "500000000100000000000000e1",
+              "reads": "holds",
+              "mark": {
+                "version": "00000028",
+                "is": "holds",
+                "confirmed": true,
+                "since": {
+                  "date": "2026-12-05"
+                },
+                "at": "2026-12-06T10:30:00Z",
+                "by": "dana@example.com",
+                "by_id": "0123456789abcdef",
+                "session": "lead"
+              },
+              "doubt": {
+                "since": "2026-12-07T09:00:00Z",
+                "after": [
+                  {
+                    "cause": "demand",
+                    "at": "2026-12-07T09:00:00Z",
+                    "by": "sam@example.com",
+                    "by_id": "fedcba9876543210",
+                    "session": "worker"
+                  },
+                  {
+                    "cause": "put_off",
+                    "item": {
+                      "id": "00000000000000a1",
+                      "number": 1,
+                      "title": "A customer signs up without help",
+                      "assignee": "dana@example.com",
+                      "stands": "later"
+                    },
+                    "at": "2026-12-08T08:00:00Z",
+                    "by": "Kim Ortiz",
+                    "by_id": "00000000000000c1"
+                  }
+                ]
+              },
+              "served_by": [
+                {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "later"
+                }
+              ],
+              "comments": 0
+            }
+          },
+          {
+            "after": [
+              {
+                "cause": "put_off",
+                "item": {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "later"
+                },
+                "at": "2026-12-08T08:00:00Z",
+                "by": "Kim Ortiz",
+                "by_id": "00000000000000c1"
+              }
+            ],
+            "requirement": {
+              "id": "00000000000000e2",
+              "project": "00000000000000d1",
+              "label": "R2",
+              "heading": "The form",
+              "title": {
+                "text": "Each field that is wrong says what is wrong with it",
+                "version": "00000023"
+              },
+              "text": {
+                "text": ""
+              },
+              "place": "500000000200000000000000e2",
+              "reads": "in_part",
+              "mark": {
+                "version": "00000029",
+                "is": "in_part",
+                "does": "The field is marked in red.",
+                "does_not": "It does not say what to write there.",
+                "confirmed": true,
+                "at": "2026-12-06T10:31:00Z",
+                "by": "sam@example.com",
+                "by_id": "fedcba9876543210",
+                "session": "worker"
+              },
+              "doubt": {
+                "since": "2026-12-08T08:00:00Z",
+                "after": [
+                  {
+                    "cause": "put_off",
+                    "item": {
+                      "id": "00000000000000a1",
+                      "number": 1,
+                      "title": "A customer signs up without help",
+                      "assignee": "dana@example.com",
+                      "stands": "later"
+                    },
+                    "at": "2026-12-08T08:00:00Z",
+                    "by": "Kim Ortiz",
+                    "by_id": "00000000000000c1"
+                  }
+                ]
+              },
+              "served_by": [
+                {
+                  "id": "00000000000000a1",
+                  "number": 1,
+                  "title": "A customer signs up without help",
+                  "assignee": "dana@example.com",
+                  "stands": "later"
+                }
+              ],
+              "comments": 1
+            }
+          }
+        ],
+        "projects": [
+          {
+            "changed": 34,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 1,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 2,
+            "in_doubt": 2
+          }
+        ]
+      }
+    }
+  }
+]

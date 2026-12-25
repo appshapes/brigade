@@ -22,6 +22,7 @@ export const PAGES: Record<Page, { name: string; icon: IconName }> = {
   search: { name: "Search", icon: "search" },
   lists: { name: "Lists", icon: "lists" },
   people: { name: "People", icon: "people" },
+  projects: { name: "Project", icon: "page" },
 };
 
 /** A click that this page answers itself, and not one that asks for a tab of its own. */
@@ -55,7 +56,7 @@ export function calledNow(shown: Shown, to: string): { name: string; icon: IconN
   const [page = "board", id] = path.split("/");
   if (id) {
     const item = shown.byId.get(id);
-    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name: "A work item that is gone", icon: "empty", gone: true };
+    return item ? { name: `${numbered(item)} ${item.title}`, icon: "goal", ...(item.kind ? {} : { list: item.list }) } : { name: "Gone from the board", icon: "empty", gone: true };
   }
   if (page === "board" && query) return { name: saying(shown, viewOf(parsed(query))), icon: "filter" };
   return PAGES[page as Page] ?? PAGES.board;
@@ -85,10 +86,12 @@ export function TopBar({ menu }: { menu: () => void }) {
   const shown = useShown();
   const ui = useUi();
   const navigate = useNavigate();
-  const { team, page, item: id } = useWhere();
+  const { team, page, item: id, project } = useWhere();
   const search = useQuery();
+  const path = project ? `projects/${project}` : page;
+  const here = project ? (shown.projects?.find((row) => row.id === project)?.name ?? PAGES.projects.name) : PAGES[page].name;
   const item = id === undefined ? undefined : shown.byId.get(id);
-  const go = (event: MouseEvent, to: Page, kept?: object) => {
+  const go = (event: MouseEvent, to: string, kept?: object) => {
     if (!isPlain(event)) return;
     event.preventDefault();
     void navigate({ to: `/$team/${to}` as "/$team/board", params: { team }, search: (kept ?? {}) as never });
@@ -99,7 +102,7 @@ export function TopBar({ menu }: { menu: () => void }) {
       <nav aria-label="Where you are" className="crumbs">
         <ol>
           <li className="of-team"><a href={`/app/${team}/home`} onClick={(event) => go(event, "home")}>{shown.team_name}</a></li>
-          <li><a href={`/app/${team}/${page}${written(search)}`} aria-current={item ? undefined : "page"} onClick={(event) => go(event, page, search)}>{PAGES[page].name}</a></li>
+          <li><a href={`/app/${team}/${path}${written(search)}`} aria-current={item ? undefined : "page"} onClick={(event) => go(event, path, search)}>{here}</a></li>
           {item && <li className="of-item"><span aria-current="page"><span className="number">{numbered(item)}</span> {item.title}</span></li>}
         </ol>
       </nav>

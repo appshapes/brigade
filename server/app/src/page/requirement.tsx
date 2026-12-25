@@ -1,0 +1,485 @@
+// One requirement on its project's page: what it asks for, how true it is, and what can be done with it.
+
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import type { Mark, Project, Reads, Requirement, Since as SinceWhen, Work } from "../shapes.ts";
+import { oneLine, type ActOn } from "../core/acts.ts";
+import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { causeWords, dayOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
+import { countsOf, inWords, roadmapOf } from "../core/view.ts";
+import type { Store } from "../core/store.ts";
+import { Keys } from "./commands.tsx";
+import { atOf, Dialog, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
+import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
+import { Grows } from "./grows.tsx";
+import { Icon } from "./icons.tsx";
+import { isUnkept, keyOf } from "./keeping.ts";
+import { called, ItemMark, numbered, standWord } from "./looks.tsx";
+import { Marks } from "./marks.tsx";
+import { Story, Write } from "./story.tsx";
+import { markKeys } from "./stores.ts";
+import { useShown, useTeam, type Team } from "./team.tsx";
+import { IsKept, Text, type At } from "./text.tsx";
+import { useOpenItem, useUi, type Ui } from "./ui.tsx";
+
+export const READS: Record<Reads, string> = {
+  holds: "Holds", in_part: "In part", not_yet: "Not yet", no_longer: "No longer", dropped: "Dropped", replaced: "Replaced", unsaid: "Not said",
+};
+/** Whether an edit of it has to say what is another: its wording, or what it asks for. */
+const isHeld = ({ reads }: Requirement): boolean => reads === "holds" || reads === "in_part";
+
+/** How true a requirement is, as a sign that is told from the others with no colour too. */
+export function Sign({ is }: { is: Reads }) {
+  return (
+    <svg className={`sign ${is}`} viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.25" className="ring" />
+      {is === "holds" && <path d="m5.2 8.2 2 2 3.7-4.1" className="drawn" />}
+      {is === "in_part" && <path d="M8 3.6a4.4 4.4 0 0 0 0 8.8Z" className="full" />}
+      {is === "no_longer" && <path d="M5 8h6" className="drawn" />}
+      {is === "dropped" && <path d="m5.9 5.9 4.2 4.2m0-4.2-4.2 4.2" className="drawn" />}
+      {is === "replaced" && <path d="M5 8h5.6M8.6 5.9 10.8 8l-2.2 2.1" className="drawn" />}
+      {is === "unsaid" && <path d="M6.4 6.5a1.65 1.65 0 1 1 2.3 1.5c-.5.25-.7.5-.7 1M8 11.2h.01" className="drawn" />}
+    </svg>
+  );
+}
+
+// What can be done with one
+
+interface Act {
+  name: string;
+  keys: string;
+  run(): void;
+}
+
+/** What can be done with a requirement now: its menu and the keys are both made of this. */
+export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, asked: string): Act[] {
+  const id = store.now(asked);
+  const found = requirementOf(store.shown?.pages, id);
+  if (!found) return [];
+  const { one, all } = found;
+  const over = (what: "edit" | "heading" | "plan") => () => ui.setOver({ is: "requirement", id, what });
+  const beside = underHeadings(all).find(({ requirements }) => requirements.includes(one))!.requirements;
+  const at = beside.indexOf(one);
+  const named = (of: Requirement | undefined) => of && ofRequirement(found.project, of.id);
+  const [before, after] = [named(beside[at - 1]), named(beside[at + 1])];
+  return [
+    { name: "Say how true it is", keys: "s", run: () => ui.setOver({ is: "mark", id }) },
+    ...(one.doubt ? [{ name: "It is still so", keys: "Shift+Y", run: () => void act({ do: "same-requirement", id }) }] : []),
+    { name: "Edit it", keys: "e", run: isHeld(one) ? over("edit") : () => ui.write({ id, what: "edit" }) },
+    { name: "Comment", keys: "m", run: () => ui.write({ id, what: "comment" }) },
+    { name: "Put a roadmap item to it", keys: "p", run: over("plan") },
+    { name: "Put it under a heading", keys: "t", run: over("heading") },
+    ...(before ? [{ name: "Move up", keys: "Alt+ArrowUp", run: () => void act({ do: "place-requirement", id, place: { before } }) }] : []),
+    ...(after ? [{ name: "Move down", keys: "Alt+ArrowDown", run: () => void act({ do: "place-requirement", id, place: { after } }) }] : []),
+    { name: "Copy its address", keys: "y", run: () => void navigator.clipboard.writeText(addressOf(store, id)) },
+  ];
+}
+
+const addressOf = (store: Store, id: string): string => `${location.origin}/app/${store.team_ref}/projects/${onProject(id)!.project}#${bareId(id)}`;
+
+// Its row
+
+export const RequirementRow = memo(function RequirementRow({ project, one, heading }: { project: Project; one: Requirement; heading?: string | undefined }) {
+  const { store, act } = useTeam();
+  const ui = useUi();
+  const id = ofRequirement(project.id, one.id);
+  const [at, setAt] = useState<At>();
+  const [isOpen, setOpen] = useState(false);
+  const writing = ui.writing?.id === id ? ui.writing.what : undefined;
+  // At once, and not after the page is drawn: the next key may be there already.
+  useLayoutEffect(() => {
+    if (!writing) return;
+    if (writing === "edit") setAt({ field: "title" });
+    else setOpen(true);
+    if (writing === "edit") ui.write(undefined);
+  }, [writing, ui]);
+  const held = isHeld(one);
+  // Somebody said that it holds while a text of it was being written: that goes on to its end, and is asked about then.
+  const drafts = [["title", useDraftOf(keyOf(store, id, "title"))], ["description", useDraftOf(keyOf(store, id, "description"))]] as const;
+  const isAsked = held && !at && drafts.some(([field, draft]) => (draft?.edit !== undefined || draft?.refused) && isUnkept(field, draft));
+  const { mark, served_by = [] } = one;
+  const over = served_by.filter(({ stands }) => stands === "done");
+  const limits = store.projectLimits;
+  const mark_ = (of?: Mark) => (event: React.MouseEvent) => ui.setOver({ is: "mark", id, of: of?.version, at: atOf(event) });
+  const replaces = project.requirements.find((other) => other.id === one.replaces);
+  const by = project.requirements.filter((other) => one.replaced_by?.includes(other.id));
+  const title = (title: string) => <h3>{title}</h3>;
+  const text = (text: string) => (text ? <Marks text={text} level={4} /> : null);
+  return (
+    <li>
+      {heading !== undefined && <h2>{heading}</h2>}
+      <div className="need" role="group" id={one.id} data-requirement={id} data-texts tabIndex={-1} aria-label={[one.label || (one.id.startsWith("new-") && "New"), one.title.text].filter(Boolean).join(": ")}>
+        <div className="front">
+          <button type="button" className="plain how-true" aria-haspopup="dialog" title="Say how true it is (S)" onClick={mark_()}><Sign is={one.reads} />{READS[one.reads]}</button>
+          <a href={`#${one.id}`} className="label">{one.label || (one.id.startsWith("new-") ? "new" : "no label")}</a>
+        </div>
+        <div>
+          {held && !at ? <>{title(one.title.text)}{text(one.text.text)}</> : (
+            <>
+              <Text id={id} field="title" text={one.title.text} at={at} setAt={setAt} label={`Title of ${labelOf(one)}`} limit={limits?.title}>{title}</Text>
+              <Text id={id} field="description" text={one.text.text} at={at} setAt={setAt} label={`Text of ${labelOf(one)}`} limit={limits?.requirement_text} hasEdit={false}>{text}</Text>
+              <IsKept id={id} />
+            </>
+          )}
+          {isAsked && (
+            <Question words={<><b>What you wrote is not on the board yet.</b> Meanwhile {labelOf(one)} was said to be true{one.reads === "in_part" && " in part"}, so say whether it still asks for the same.</>}>
+              <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "requirement", id, what: "edit" })}>Look at your text</button>
+            </Question>
+          )}
+          {mark?.is === "in_part" && (
+            <dl>
+              <div><dt>Does</dt><dd>{mark.does}</dd></div>
+              <div><dt>Does not</dt><dd>{mark.does_not}</dd></div>
+            </dl>
+          )}
+          {promised(project, one).map((mark) => <p key={mark.version} className="quiet">{READS[mark.is === "does_not_hold" ? "not_yet" : mark.is]} with {listed(releasesOf(project, mark.since).map((one) => `${releaseName(one)}${one.dropped ? " (dropped)" : ""}`))}: said for a release, not confirmed.</p>)}
+          {one.doubt && (
+            <Question words={<><b>In doubt since {dayOf(one.doubt.since)}</b>, after {listed(one.doubt.after.map((cause) => causeWords(project, cause)))}. Is it still so?</>}>
+              <button type="button" onClick={() => act({ do: "same-requirement", id })}>Yes, it is still so</button>
+              <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>
+            </Question>
+          )}
+          {toConfirm(project, one).map((mark) => (
+            <Question key={mark.version} words={<><b>{outIn(project, mark)} {releasesOf(project, mark.since).length === 1 ? "is" : "are"} out.</b> Is it so{mark.is === "in_part" && <> that it does “{mark.does}” and does not “{mark.does_not}”</>}?</>}>
+              <button type="button" onClick={() => act({ do: "mark-requirement", id, is: mark.is, ...(mark.is === "in_part" && { does: mark.does ?? "", does_not: mark.does_not ?? "" }), ...(mark.since && { since: mark.since }) })}>{mark.is === "holds" ? "Yes, it holds" : "Yes, it is so"}</button>
+              <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_(mark)}>No, say how it is</button>
+            </Question>
+          ))}
+          {isDone(one) && (
+            <Question words={<>{listed(over.map(({ number }) => String(number)))} {over.length === 1 ? "is" : "are"} done, and nobody has said whether this holds. Does it?</>}>
+              <button type="button" onClick={() => act({ do: "mark-requirement", id, is: "holds" })}>Yes, it holds</button>
+              <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>
+            </Question>
+          )}
+          <div className="under-it">
+            {one.served_by?.map((work) => <Of key={work.id} work={work} />)}
+            {one.broken_by?.map((work) => <Of key={work.id} work={work} breaks />)}
+            {replaces && <a href={`#${replaces.id}`} className="quiet small">Replaces {labelOf(replaces)}</a>}
+            {by.map((other) => <a key={other.id} href={`#${other.id}`} className="quiet small">{one.reads === "replaced" ? "Replaced by" : "Will be replaced by"} {labelOf(other)}</a>)}
+            {mark && <Since project={project} mark={mark} same={one.same} />}
+          </div>
+          <div className="acts">
+            {!one.served_by && (one.reads === "unsaid" || one.reads === "not_yet" || one.reads === "no_longer") && (
+              <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "requirement", id, what: "plan", at: atOf(event) })}>Plan it<span className="said">: {labelOf(one)}</span></button>
+            )}
+            <button type="button" className="plain" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{one.comments === 0 ? "Comment" : one.comments === 1 ? "1 comment" : `${one.comments} comments`}<span className="said"> on {labelOf(one)}</span></button>
+            <button type="button" className="plain" onClick={() => (held ? ui.setOver({ is: "requirement", id, what: "edit" }) : setAt({ field: "title" }))}>Edit<span className="said"> {labelOf(one)}</span></button>
+            <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "requirement", id, what: "all", at: atOf(event) })}>More<span className="said"> for {labelOf(one)}</span></button>
+          </div>
+          {isOpen && <Comments id={id} one={one} isAsked={writing === "comment"} />}
+        </div>
+      </div>
+    </li>
+  );
+});
+
+const outIn = (project: Project, { since }: Mark): string => listed(releasesOf(project, since).map(releaseName));
+
+export function Question({ words, children }: { words: ReactNode; children: ReactNode }) {
+  return <div className="lost" role="note"><p>{words}</p>{children}</div>;
+}
+
+function Since({ project, mark, same }: { project: Project; mark: Mark; same: Requirement["same"] }) {
+  const shown = useShown();
+  const words = sinceWords(project, mark);
+  return (
+    <span className="quiet small">
+      {words[0]!.toUpperCase() + words.slice(1)}{mark.by && `, said by ${called(shown, mark.by)}`}{same && `; still so on ${dayOf(same.at)}, said ${same.by === mark.by ? "again" : `by ${called(shown, same.by)}`}`}
+    </span>
+  );
+}
+
+/** A work item or a roadmap item that serves a requirement, or breaks it, as the board has it now. */
+function Of({ work, breaks }: { work: Work; breaks?: boolean }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  const item = shown.byId.get(work.id);
+  const { title } = item ?? work;
+  const counts = item?.kind && countsOf(roadmapOf(shown).under.get(item.id) ?? []);
+  const words = item && (standWord(item) ?? (counts ? inWords(counts) : undefined));
+  return (
+    <a href={open.address(work.id)} data-id={work.id} className={breaks ? "of-goal breaks" : "of-goal"} onClick={(event) => open.click(event, work.id)}>
+      {item ? <ItemMark shown={shown} item={item} /> : <Icon is="goal" />}
+      {breaks && <b>Broken by</b>}<span className="number">{numbered(item ?? work)}</span> <span className="cut">{title}</span>
+      {words && <span className="quiet small">{words}</span>}
+    </a>
+  );
+}
+
+function Comments({ id, one, isAsked }: { id: string; one: Requirement; isAsked: boolean }) {
+  const { store, act } = useTeam();
+  const ui = useUi();
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => store.openedWhole(id), [store, id]);
+  const whole = useSyncExternalStore(store.subscribe, () => store.wholeRequirement(id));
+  useLayoutEffect(() => {
+    if (!isAsked) return;
+    box.current!.focus();
+    ui.write(undefined);
+  }, [isAsked, ui]);
+  return (
+    <div className="its-comments">
+      {!whole && !one.id.startsWith("new-") && <p className="quiet" role="status">Reading them…</p>}
+      {whole && <Story comments={whole.comments} history={whole.history} />}
+      <Write label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
+    </div>
+  );
+}
+
+// What opens for one
+
+type Opened = { id: string; at?: Place | undefined; close: () => void };
+
+export function RequirementOver({ id: asked, what, at, close }: Opened & { what: "all" | "edit" | "heading" | "plan" }) {
+  const team = useTeam();
+  const shown = useShown();
+  const ui = useUi();
+  const id = team.store.now(asked);
+  const found = requirementOf(shown.pages, id);
+  if (!found) return null;
+  const { one, all, project } = found;
+  const common = { about: `${one.label}  ${one.title.text}`, at, close };
+  if (what === "edit") return <Edit id={id} one={one} close={close} />;
+  if (what === "all") {
+    const acts = actsOn(team, ui, id);
+    return <Pick {...common} label={`What to do with ${labelOf(one)}`} hint="Do what?" options={acts.map(({ name, keys }): Option => ({ key: name, name, hint: <Keys keys={keys} /> }))} pick={(name) => acts.find((one) => one.name === name)?.run()} />;
+  }
+  if (what === "heading") {
+    const headings = [...new Set(all.flatMap(({ heading }) => heading ?? []))];
+    const make = (words: string): Option | undefined => {
+      const name = oneLine(words).slice(0, team.store.projectLimits?.heading);
+      return name && !headings.includes(name) ? { key: name, name, mark: <Icon is="add" />, hint: "new heading" } : undefined;
+    };
+    return (
+      <Pick
+        {...common} label={`The heading of ${labelOf(one)}`} hint="Under which heading?" options={[...headings.map((name) => ({ key: name, name })), { key: "", name: "No heading" }]} chosen={one.heading ?? ""} make={make}
+        pick={(heading) => heading !== (one.heading ?? "") && team.act({ do: "place-requirement", id, heading })}
+      />
+    );
+  }
+  const goals = shown.roadmap.flatMap((goal) => shown.byId.get(goal) ?? []);
+  const mine = goals.filter(({ in_project }) => in_project === project);
+  const option = (group: string) => (item: (typeof goals)[number]): Option => ({
+    key: item.id, name: `${numbered(item)} ${item.title}`, group, mark: <Icon is="goal" />, ...(item.serves?.includes(one.id) && { hint: "serves it: take it off" }),
+  });
+  return (
+    <Pick
+      {...common} label={`What serves ${labelOf(one)}`} hint="Which roadmap item serves it?"
+      options={[
+        { key: "new", name: "Add a roadmap item for it", group: "New", mark: <Icon is="add" /> },
+        ...mine.map(option("Of this project")), ...goals.filter((goal) => !mine.includes(goal)).map(option("Others")),
+      ]}
+      pick={(key) => {
+        if (key === "new") return ui.setOver({ is: "add", roadmap: true, serves: id });
+        const serves = shown.byId.get(key)?.serves?.includes(one.id);
+        team.act({ do: "serves", id: key, add: serves ? [] : [id], remove: serves ? [id] : [] });
+      }}
+    />
+  );
+}
+
+/** The texts of one that holds: another wording leaves its mark, and another demand is another requirement in its place. */
+function Edit({ id, one, close }: { id: string; one: Requirement; close: () => void }) {
+  const { store, act } = useTeam();
+  // What it is held against is the text that this one was begun on, which somebody may have changed since.
+  const [title, setTitle, titleWas] = useDraft(`${store.team_ref} ${id} title`, one.title.text);
+  const [text, setText, textWas] = useDraft(`${store.team_ref} ${id} description`, one.text.text);
+  const [is, was] = [{ title: oneLine(title ?? one.title.text), text: (text ?? one.text.text).trim() }, { title: title === undefined ? one.title.text : titleWas, text: text === undefined ? one.text.text : textWas }];
+  const isSame = is.title === was.title && is.text === was.text;
+  const done = (how: "wording" | "demand") => () => {
+    if (!is.title || isSame) return;
+    act({
+      do: "edit", id, [how]: true,
+      ...(is.title !== was.title && { title: { was: was.title, is: is.title } }), ...(is.text !== was.text && { description: { was: was.text, is: is.text } }),
+    });
+    setTitle(undefined);
+    setText(undefined);
+    close();
+  };
+  return (
+    <Dialog label={`Edit ${labelOf(one)}`} close={close} wide>
+      <div className="composer">
+        <h2>Edit {labelOf(one)}</h2>
+        <Grows autoFocus className="title" aria-label="Title" maxLength={store.projectLimits?.title} value={title ?? one.title.text} set={(text) => setTitle(text.replace(/\n/g, " "))} />
+        <Grows rows={4} aria-label="Text" placeholder="Markdown is read" maxLength={store.projectLimits?.requirement_text} value={text ?? one.text.text} set={setText} />
+        <p>{labelOf(one)} is said to be true{one.reads === "in_part" && " in part"}. Does it still ask for the same?</p>
+        <footer>
+          <button type="button" className="first" disabled={isSame || !is.title} onClick={done("wording")}>The same, in other words</button>
+          <button type="button" disabled={isSame || !is.title} onClick={done("demand")}>Something else: make it a new requirement</button>
+        </footer>
+        <p className="quiet small">A new requirement takes the place of {labelOf(one)} once it holds. Until then both stand here.</p>
+      </div>
+    </Dialog>
+  );
+}
+
+const MARKS: [Mark["is"], name: string, says: string][] = [
+  ["holds", "It holds", "all of it is true"], ["in_part", "In part", "some of it is true"],
+  ["does_not_hold", "It does not hold", "none of it is true"], ["dropped", "Dropped", "it is not asked for any more"],
+];
+type From = "now" | "date" | "before" | "release";
+const FROM: [From, words: string][] = [["now", "today"], ["date", "another day"], ["before", "before all this"]];
+
+/** Says how true a requirement is, and since when. */
+export function MarkDialog({ id: asked, of, ...rest }: Opened & { of?: string | undefined }) {
+  const { store } = useTeam();
+  const shown = useShown();
+  const id = store.now(asked);
+  // It may be asked for away from its project's page.
+  useEffect(() => store.opened(ofProject(onProject(id)!.project)), [store, id]);
+  const found = requirementOf(shown.pages, id);
+  const project = found && shown.pages.get(found.project);
+  if (!project) return null;
+  // What was said for a release that is out is answered by what names that release, and stays asked else.
+  const open = toConfirm(project, found.one);
+  const said = open.find(({ version }) => version === of) ?? open[0];
+  // What was being answered for a release that nobody is asked about any more is found here, or it would be nowhere.
+  const asks = open.map(({ since }) => releaseOf(since));
+  const { does, does_not } = markKeys(store.team_ref, id);
+  const left = [does, does_not].some(hasText) ? undefined : [does, does_not].flatMap((key) => writtenOn(`${key} `)).find((release) => !asks.includes(release));
+  return <MarkIt id={id} one={found.one} of={said && { mark: said, name: outIn(project, said), isAsked: said.version === of }} left={left} {...rest} />;
+}
+
+const hasText = (key: string): boolean => !!draftOf(key)?.text.trim();
+const releaseOf = (since: SinceWhen | undefined): string | undefined => (since && "releases" in since ? since.releases.join() : undefined);
+
+type Chosen = Partial<Pick<ActOn<"mark-requirement">, "is" | "since">>;
+
+/** What was said for a release that is out, and whether it is the answer to that which somebody came to give. */
+interface Of {
+  mark: Mark;
+  name: string;
+  isAsked: boolean;
+}
+
+function MarkIt({ id, one, of, left, at, close }: Opened & { one: Requirement; of: Of | undefined; left: string | undefined }) {
+  const { act, store } = useTeam();
+  // What was refused, or not sent, is there again.
+  // Somebody else's answer meanwhile does not make this one of another release.
+  const [release] = useState(of);
+  const said = release?.mark;
+  const [draft] = useState(release?.isAsked ? releaseOf(said?.since) : left);
+  const keys = markKeys(store.team_ref, id, draft);
+  const [had] = useState(() => chosen<Chosen>(keys.is));
+  const [is, setIs] = useState<Mark["is"] | undefined>(had.is ?? (release?.isAsked || !one.mark ? said : one.mark)?.is);
+  const was = said?.is === "in_part" && (release?.isAsked || !one.mark) ? said : one.mark;
+  const [does = was?.does ?? "", setDoes] = useDraft(keys.does, was?.does);
+  const [not = was?.does_not ?? "", setNot] = useDraft(keys.does_not, was?.does_not);
+  const [from, setFrom] = useState<From>(() => {
+    // What is said of a release counts from when that came out, and so not at all where something was said since.
+    if (release?.isAsked || (said && !one.mark && !had.is)) return "release";
+    if (!had.since) return "now";
+    return "before" in had.since ? "before" : "date" in had.since ? "date" : JSON.stringify(had.since) === JSON.stringify(said?.since) ? "release" : "now";
+  });
+  const [date, setDate] = useState(had.since && "date" in had.since ? had.since.date : "");
+  /** The mark that was wrong when it was said, whatever somebody else says meanwhile. One on its way has no name yet. */
+  const [corrects, setCorrects] = useState<string>();
+  const name = useId();
+  const isReady = !!is && (is !== "in_part" || (!!does.trim() && !!not.trim())) && (from !== "date" || isPast(date));
+  const since: SinceWhen | undefined = from === "date" ? { date } : from === "before" ? { before: true } : from === "release" ? said?.since : undefined;
+  useEffect(() => choose(keys.is, { is, since } as Chosen), [keys.is, is, JSON.stringify(since)]);
+  const leave = () => {
+    if (!hasText(keys.does) && !hasText(keys.does_not)) {
+      setDoes(undefined);
+      setNot(undefined);
+      choose(keys.is, undefined);
+    }
+    close();
+  };
+  const send = (event: FormEvent | React.KeyboardEvent) => {
+    event.preventDefault();
+    if (!isReady) return;
+    setDoes(undefined);
+    setNot(undefined);
+    choose(keys.is, undefined);
+    close();
+    act({
+      do: "mark-requirement", id, is, ...(is === "in_part" && { does: does.trim(), does_not: not.trim() }),
+      ...(since && { since }),
+      ...(corrects && { corrects }),
+    }, { draft });
+  };
+  const most = store.projectLimits?.mark;
+  return (
+    <Dialog label={`How true ${labelOf(one)} is`} close={leave} as="picker" at={at}>
+      <p className="about-it">{one.label}  {one.title.text}</p>
+      <form className="mark-it" onSubmit={send} onKeyDown={(event) => isSend(event) && send(event)}>
+        <fieldset>
+          <legend className="said">How true is it?</legend>
+          {MARKS.map(([key, words, says], nth) => (
+            <label key={key}><input type="radio" name={`${name} is`} data-first={(is ? is === key : nth === 0) || undefined} checked={is === key} onChange={focused(() => setIs(key))} /><Sign is={key === "does_not_hold" ? "no_longer" : key} />{words} <span className="quiet small">{says}</span></label>
+          ))}
+        </fieldset>
+        {is === "in_part" && (
+          <>
+            <label>What it does<Grows rows={2} required maxLength={most} value={does} set={setDoes} /></label>
+            <label>What it does not<Grows rows={2} required maxLength={most} value={not} set={setNot} /></label>
+          </>
+        )}
+        <div className="since">
+          <span aria-hidden="true">Since</span>
+          <fieldset className="either">
+            <legend className="said">Since when?</legend>
+            {[...(release ? [["release", release.name] as const] : []), ...FROM].map(([key, words]) => <label key={key}><input type="radio" name={`${name} since`} checked={from === key} onChange={focused(() => setFrom(key))} />{words}</label>)}
+          </fieldset>
+        </div>
+        {from === "date" && (
+          <label>The day, as {today()}<input type="text" inputMode="numeric" autoComplete="off" autoFocus required maxLength={10} aria-invalid={date.length === 10 && !isPast(date)} value={date} onChange={({ target }) => setDate(target.value.trim())} /></label>
+        )}
+        {one.mark?.version && <label className="tick"><input type="checkbox" checked={!!corrects} onChange={focused((isOn) => setCorrects(isOn ? one.mark?.version : undefined))} /><span className={corrects ? "box done" : "box"} />What was said before was wrong when it was said</label>}
+        <button type="submit" className="first" disabled={!isReady}>Say so</button>
+      </form>
+    </Dialog>
+  );
+}
+/** By the clock that the server goes by. */
+const today = (): string => new Date().toISOString().slice(0, 10);
+const isPast = (day: string): boolean => {
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return day.length === 10 && !Number.isNaN(at) && new Date(at).toISOString().startsWith(day) && day <= today();
+};
+/** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
+const focused = (change: (isOn: boolean) => void) => ({ target }: React.ChangeEvent<HTMLInputElement>): void => {
+  target.focus();
+  change(target.checked);
+};
+
+/** Adds a requirement to a project. What is written is kept until it is sent. */
+export function AddRequirement({ project, heading: given, close }: { project: string; heading?: string | undefined; close: () => void }) {
+  const { act, store } = useTeam();
+  const shown = useShown();
+  const page = shown.pages.get(project);
+  const draft = `${store.team_ref} ${ofProject(project)} new`;
+  const [title, setTitle] = useDraft(`${draft} title`);
+  const [text, setText] = useDraft(`${draft} description`);
+  const headings = [...new Set((page?.requirements ?? []).flatMap(({ heading }) => heading ?? []))];
+  const [heading, setHeading] = useState(given ?? "");
+  const add = (event: FormEvent | React.KeyboardEvent) => {
+    event.preventDefault();
+    const name = oneLine(title ?? "");
+    if (!name) return;
+    act({ do: "add-requirement", project: ofProject(project), title: name, ...(text?.trim() && { text: text.trim() }), ...(oneLine(heading) && { heading: oneLine(heading) }) });
+    setTitle(undefined);
+    setText(undefined);
+    close();
+  };
+  const most = store.projectLimits;
+  return (
+    <Dialog label="Add a requirement" close={close} wide>
+      <form className="composer" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
+        <h2>Add a requirement{page && ` to ${page.name}`}</h2>
+        <Grows autoFocus required className="title" aria-label="Title" placeholder="What is to be true?" maxLength={most?.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} />
+        <Grows rows={3} aria-label="Text" placeholder="More about it…" maxLength={most?.requirement_text} value={text ?? ""} set={setText} />
+        <label className="under-heading">Under the heading<input type="text" autoComplete="off" placeholder="none" maxLength={most?.heading} value={heading} onChange={({ target }) => setHeading(target.value)} /></label>
+        {headings.length > 0 && (
+          <div className="headings" role="group" aria-label="The headings there are">
+            {headings.map((name) => <button key={name} type="button" className="plain" aria-pressed={heading === name} onClick={() => setHeading(heading === name ? "" : name)}>{name}</button>)}
+          </div>
+        )}
+        <footer>
+          <span className="quiet small">What you write is kept until you add it.</span><span className="space" />
+          <button type="submit" className="first">Add the requirement <Keys keys="mod+Enter" /></button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}

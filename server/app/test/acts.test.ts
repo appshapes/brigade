@@ -182,7 +182,7 @@ describe("every act with the mouse", () => {
     await page.keyboard.type(String(another.number));
     await dialog(page).getByRole("option", { name: new RegExp(` ${another.number} `) }).click();
     await note.waitFor({ state: "detached" });
-    const waits = () => on.there(item.id).waits_on!.map((wait) => ("item" in wait ? wait.item : wait.member));
+    const waits = () => on.there(item.id).waits_on!.map((wait) => ("item" in wait ? wait.item : "member" in wait ? wait.member : ""));
     await until(() => waits().includes(another.id), "it waits on the other");
     assert.deepEqual(waits(), ["pat", another.id]);
     await page.keyboard.press("z");
@@ -791,6 +791,17 @@ describe("every act with the mouse", () => {
     await part("To settle").waitFor();
     assert.equal(await page.getByRole("button", { name: "Has it ended?" }).count(), 1);
     assert.equal(await part("To settle").getByRole("button", { name: "Has it ended?" }).count(), 1);
+    // Its own page says the same of it, and asks the same; one that is under way says where it stands.
+    await part("To settle").locator("[data-id]").first().click();
+    await panel(page).getByRole("note").getByText("Nothing of it is left on the lists. Has it ended?").waitFor();
+    assert.match(await panel(page).locator("dl").first().innerText(), /Stands:\s*To settle/);
+    await panel(page).getByRole("note").getByRole("button").click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).waitFor();
+    await page.keyboard.press("Escape");
+    await part("Now").locator(".goal [data-id]").first().click();
+    await until(async () => /Stands:\s*On the roadmap, under Now/.test(await panel(page).locator("dl").first().innerText()), "where the other stands");
+    assert.equal(await panel(page).getByRole("note").count(), 0);
+    await page.keyboard.press("Escape");
     assert.deepEqual([await part("To settle").getByTitle("Drag it to another place").count(), await part("Later").getByTitle("Drag it to another place").count()], [1, 0]);
     const row = part("Now").locator(".roadmap > li").filter({ has: page.locator(`.goal [data-id="${goal}"]`) });
     assert.equal(await row.locator(".goal .face, .short .face").count(), 2);

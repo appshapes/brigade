@@ -1,0 +1,965 @@
+// A project's page, and what of projects stands on the other pages.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Locator, Page } from "playwright-core";
+import type { Project, Requirement } from "../src/shapes.ts";
+import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
+import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+
+const AT = `projects/${LANTERN}`;
+const row = (page: Page, nth: number): Locator => page.locator(`[id="${requirement(nth)}"]`);
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>, with_ = true) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      try {
+        if (with_) withProjects(session.board());
+        await run(session, session.page);
+      } catch (error) {
+        // The page's own faults say more of why than a wait that ran out.
+        await session.end().catch((faults: Error) => ((error as Error).message += `\n${faults.message}`));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+  const there = (session: Session, nth = 1): Requirement => session.board().projects.page(LANTERN).requirements.find(({ id }) => id === requirement(nth))!;
+  const project = (session: Session): Project => session.board().projects.page(LANTERN);
+
+  each("a team with no project sees no trace of any of it", async (session, page) => {
+    await session.open("home");
+    for (const to of ["home", "board", "roadmap", "lists"]) {
+      await session.open(to);
+      assert.doesNotMatch(await page.locator("body").innerText(), /project|requirement/i, to);
+    }
+    const { id } = session.some(({ roadmap }) => !!roadmap);
+    await session.open(`board/${id}`);
+    await panel(page).getByText("Comments and history").waitFor();
+    assert.doesNotMatch(await panel(page).locator("dl").first().innerText(), /project|serves/i);
+    await page.keyboard.press("?");
+    assert.doesNotMatch(await dialog(page).innerText(), /project|requirement/i);
+  }, false);
+
+  each("a project's page says what it must do, what is true of it and what comes", async (session, page) => {
+    await session.open(AT);
+    await page.getByRole("heading", { level: 1, name: "Lantern" }).waitFor();
+    assert.match(await row(page, 1).innerText(), /Holds[\s\S]*R1[\s\S]*Since December 13, said by dana/);
+    assert.match(await row(page, 2).innerText(), /In part[\s\S]*Does\s+Titles\.\s+Does not\s+Texts and comments\./);
+    assert.match(await row(page, 3).innerText(), /Not yet/);
+    assert.match(await row(page, 4).innerText(), /Not said/);
+    assert.match(await row(page, 5).innerText(), /In doubt since December 20, after what it asks for was changed/);
+    assert.deepEqual(await page.locator(".needs h2").allInnerTexts(), ["Notes", "Sharing", "On a phone"]);
+    const goals = project(session).requirements[1]!.served_by!;
+    assert.ok((await row(page, 2).innerText()).includes(goals[0]!.title));
+    const now = page.getByRole("complementary", { name: "Its work" });
+    assert.ok((await now.innerText()).includes(goals[0]!.title));
+    await page.getByRole("button", { name: "3 not yet" }).click();
+    assert.equal(await page.locator("[data-requirement]").count(), 3);
+    await page.getByRole("button", { name: "3 not yet" }).click();
+    assert.equal(await page.locator("[data-requirement]").count(), 12);
+  });
+
+  each("what is typed in a project's dialogs is there again after a sign-in, and after they were closed", async (session, page) => {
+    await session.open(AT);
+    const says = async () => {
+      await row(page, 4).focus();
+      await page.keyboard.press("s");
+    };
+    const typed = async () => {
+      assert.equal(await dialog(page).getByRole("radio", { name: "In part" }).isChecked(), true);
+      assert.equal(await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).inputValue(), "The one.");
+    };
+    await says();
+    await dialog(page).getByRole("radio", { name: "In part" }).check({ force: true });
+    await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
+    session.server.switches.account = { id: "b2", provider: "google", name: "Robin", address: "robin@example.com" };
+    await session.open("board", undefined, await session.context.newPage());
+    await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.getByText("The one.").count(), 0);
+    session.server.switches.account = undefined;
+    // The page that was there comes back first, and is then opened anew.
+    const read = page.waitForResponse(/\/board$/);
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await read;
+    await row(page, 4).waitFor();
+    await says();
+    await typed();
+    await page.keyboard.press("Escape");
+    await says();
+    await typed();
+    await dialog(page).getByLabel("What it does not").fill("The other.");
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await until(() => there(session, 4).reads === "in_part", "the mark");
+    // One in which nothing was typed is forgotten.
+    await row(page, 3).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: "Dropped" }).check({ force: true });
+    await page.keyboard.press("Escape");
+    await row(page, 3).focus();
+    await page.keyboard.press("s");
+    assert.equal(await dialog(page).getByRole("radio", { name: "Dropped" }).isChecked(), false);
+    await page.keyboard.press("Escape");
+    const adds = async () => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await page.keyboard.type("Add a project");
+      await dialog(page).getByRole("option", { name: "Add a project" }).click();
+    };
+    await adds();
+    await page.keyboard.type("Beacon");
+    await page.keyboard.press("Escape");
+    await adds();
+    assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Beacon");
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { level: 1, name: "Beacon" }).or(page.locator(".side").getByText("Beacon")).first().waitFor();
+  });
+
+  each("a mark is said by key, and everybody sees it", async (session, page) => {
+    await session.open(AT);
+    const other = await session.another();
+    await session.open(AT, undefined, other);
+    await row(page, 4).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await dialog(page).getByLabel("What it does", { exact: true }).fill("The summary.");
+    assert.ok(await dialog(page).getByRole("button", { name: "Say so" }).isDisabled());
+    await dialog(page).getByLabel("What it does not").fill("The figures.");
+    // Any other day is one that was, and is a day.
+    await dialog(page).getByRole("radio", { name: "another day" }).check({ force: true });
+    const day = dialog(page).getByLabel(/^The day/);
+    for (const [typed, isTaken] of [["2026-02-30", false], ["2999-01-01", false], ["2026-1-1", false], ["2026-12-01", true]] as const) {
+      await day.fill(typed);
+      assert.equal(await dialog(page).getByRole("button", { name: "Say so" }).isEnabled(), isTaken, typed);
+    }
+    await dialog(page).getByRole("radio", { name: "before all this" }).check({ force: true });
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await until(async () => /In part[\s\S]*The summary\.[\s\S]*The figures\.[\s\S]*Since before this was kept/.test(await row(other, 4).innerText()), "the mark on the other's page");
+    const { mark } = there(session, 4);
+    assert.deepEqual([mark!.is, mark!.does, mark!.does_not, mark!.since], ["in_part", "The summary.", "The figures.", { before: true }]);
+  });
+
+  each("a doubt is answered with one press", async (session, page) => {
+    await session.open(AT);
+    await page.getByRole("button", { name: "1 to answer" }).click();
+    assert.equal(await page.locator("[data-requirement]").count(), 1);
+    await row(page, 5).getByRole("button", { name: "Yes, it is still so" }).click();
+    await until(async () => (await page.locator("[data-requirement]").count()) === 12, "all of them again once none is to answer");
+    await until(() => !there(session, 5).doubt, "the doubt is gone from the board");
+    assert.equal(await page.getByText("In doubt since").count(), 0);
+  });
+
+  each("a text is written where it stands, and one that holds asks what is another", async (session, page) => {
+    await session.open(AT);
+    await row(page, 3).focus();
+    await page.keyboard.press("e");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("A customer's address is sent once");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("And never twice.");
+    await page.keyboard.press("Escape");
+    await until(() => there(session, 3).title.text === "A customer's address is sent once" && there(session, 3).text.text === "And never twice.", "both texts on the board");
+    await row(page, 1).focus();
+    await page.keyboard.press("e");
+    await dialog(page).getByRole("textbox", { name: "Title" }).fill("The invoice is shown in every language");
+    await dialog(page).getByRole("button", { name: /^Something else/ }).click();
+    await page.getByRole("heading", { name: "The invoice is shown in every language" }).waitFor();
+    assert.notEqual(there(session, 1).title.text, "The invoice is shown in every language");
+    await row(page, 1).getByRole("link", { name: "Will be replaced by R13" }).waitFor();
+    await row(page, 2).focus();
+    await page.keyboard.press("e");
+    await dialog(page).getByRole("textbox", { name: "Title" }).fill("The sign-up form is kept");
+    await dialog(page).getByRole("button", { name: "The same, in other words" }).click();
+    await until(() => there(session, 2).title.text === "The sign-up form is kept", "the wording on the board");
+    assert.equal(there(session, 2).reads, "in_part");
+  });
+
+  each("the project's own texts keep themselves, and two texts are both shown", async (session, page) => {
+    await session.open(AT);
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.getByRole("textbox", { name: "Name of the project" }).fill("Lantern 2");
+    await page.keyboard.press("Escape");
+    await until(() => project(session).name === "Lantern 2", "the name on the board");
+    await page.getByRole("link", { name: "Lantern 2" }).first().waitFor();
+    await page.getByRole("button", { name: "Edit: What the project is for" }).click();
+    await page.getByRole("textbox", { name: "What the project is for" }).fill("Mine.");
+    const was = project(session).text!.text;
+    session.board().act("theirs", { do: "edit-project", id: LANTERN, text: { was, is: "Theirs." } }, { person: session.board().people[1]! });
+    await page.getByText("Somebody has changed this while you write").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).getByRole("heading", { name: "Two texts for the project Lantern 2" }).waitFor();
+    await dialog(page).locator("[data-theirs]").getByText("Theirs.", { exact: true }).waitFor();
+    await dialog(page).getByRole("button", { name: "Use mine" }).click();
+    await until(() => project(session).text!.text === "Mine.", "mine on the board");
+  });
+
+  each("a requirement is added, moved, put under a heading and commented by key", async (session, page) => {
+    await session.open(AT);
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+R");
+    await page.keyboard.type("A note has an author");
+    const under = dialog(page).getByLabel("Under the heading");
+    assert.equal(await under.inputValue(), "Notes");
+    for (const name of ["Sharing", "Notes"]) {
+      await dialog(page).getByRole("button", { name, exact: true }).click();
+      assert.equal(await under.inputValue(), name);
+    }
+    await under.focus();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("heading", { name: "A note has an author" }).waitFor();
+    await until(() => project(session).requirements.length === 13, "it on the board");
+    const added = project(session).requirements.at(-1)!;
+    assert.deepEqual([added.heading, added.label], ["Notes", "R13"]);
+    const mine = page.locator(`[id="${added.id}"]`);
+    await mine.focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    const order = () => [...project(session).requirements].sort((a, b) => (a.place < b.place ? -1 : 1)).filter(({ heading }) => heading === "Notes").map(({ label }) => label);
+    await until(() => order().join() === "R1,R2,R3,R13,R4", "one place up");
+    assert.ok(await mine.evaluate((row) => row === document.activeElement), "the focus stays with it");
+    await page.keyboard.press("t");
+    await page.keyboard.type("Sharing");
+    await page.keyboard.press("Enter");
+    await until(() => project(session).requirements.find(({ id }) => id === added.id)!.heading === "Sharing", "the other heading");
+    await mine.focus();
+    await page.keyboard.press("m");
+    await page.keyboard.type("Who else?");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await mine.locator(".comment").getByText("Who else?").waitFor();
+  });
+
+  each("what serves a requirement is chosen from it, and a new roadmap item is one of them", async (session, page) => {
+    await session.open(AT);
+    await row(page, 9).getByRole("button", { name: /^Plan it/ }).or(row(page, 9).getByRole("button", { name: /^More/ })).first().click();
+    if (await dialog(page).getByRole("option", { name: /^Put a roadmap item to it/ }).count()) await dialog(page).getByRole("option", { name: /^Put a roadmap item to it/ }).click();
+    await dialog(page).getByRole("option", { name: "Add a roadmap item for it" }).click();
+    await dialog(page).getByRole("textbox", { name: "Title" }).fill("Phones are told");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await row(page, 9).getByRole("link", { name: /Phones are told/ }).waitFor();
+    await until(() => !!there(session, 9).served_by, "it serves on the board");
+    const { id } = there(session, 9).served_by![0]!;
+    const made = session.there(id);
+    assert.deepEqual([made.kind, made.in_project, made.serves], ["roadmap", LANTERN, [requirement(9)]]);
+  });
+
+  each("work that is done asks at once whether what it serves holds now", async (session, page) => {
+    const board = session.board();
+    const goal = [...board.held.values()].map(({ whole }) => whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+    await session.open(`roadmap/${goal.id}`);
+    await panel(page).getByRole("button", { name: "Close it" }).click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    const asks = page.locator(".to-say").filter({ hasText: "R4" });
+    await asks.getByText("Does it hold now?").waitFor();
+    await asks.getByRole("button", { name: "It holds" }).click();
+    await until(() => there(session, 4).reads === "holds", "it holds on the board");
+    assert.equal(await asks.count(), 0);
+  });
+
+  each("a work item says its project and what it serves", async (session, page) => {
+    const item = session.some(({ roadmap, in_project }) => !roadmap && !in_project);
+    await session.open(`board/${item.id}`);
+    await panel(page).focus();
+    await page.keyboard.press("o");
+    await page.keyboard.type("Lantern");
+    await page.keyboard.press("Enter");
+    await panel(page).getByRole("button", { name: "Project: Lantern" }).waitFor();
+    await until(() => session.there(item.id).project === LANTERN, "it is of the project");
+    await page.keyboard.press("Shift+B");
+    await dialog(page).getByRole("option", { name: /R1 Show/ }).click();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await panel(page).getByRole("button", { name: "Breaks: R1" }).waitFor();
+    await until(() => there(session, 1).broken_by?.[0]?.id === item.id, "it breaks R1");
+    await session.open(AT);
+    await row(page, 1).getByText("In doubt since").waitFor();
+    assert.match(await row(page, 1).innerText(), new RegExp(`${item.number} “.*” was said to break it`));
+  });
+
+  each("the roadmap shows one project's alone, and moves go by what is seen", async (session, page) => {
+    const board = session.board();
+    await session.open("roadmap");
+    const goals = page.locator(".goal [data-id]");
+    const all = await goals.count();
+    await page.getByRole("group", { name: "Project" }).getByRole("button", { name: "Lantern" }).click();
+    await until(async () => (await goals.count()) < all, "fewer of them");
+    const ids = await goals.evaluateAll((links) => links.map((link) => (link as HTMLElement).dataset.id!));
+    assert.ok(ids.every((id) => board.held.get(id)!.whole.in_project === LANTERN));
+    // The labels are on the project's page, which is read once somebody asks for them.
+    await page.locator(".goal").first().getByText(/for R\d/).waitFor();
+    const next = page.locator('[data-part="next"] .goal');
+    const [first, second] = [0, 1].map((nth) => next.nth(nth).locator("[data-id]"));
+    const id = (await second!.getAttribute("data-id"))!;
+    await second!.focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    await until(async () => (await first!.getAttribute("data-id")) === id, "it is the first of those that are seen");
+    // It is told of among those too.
+    const seen = await next.count();
+    await page.getByText(`is 1 of ${seen} under Next on the roadmap of Lantern`).waitFor();
+    await drag(page, next.first().locator(".title"), next.nth(1), "below");
+    await page.getByText(`is 2 of ${seen} under Next on the roadmap of Lantern`).waitFor();
+    await until(async () => (await second!.getAttribute("data-id")) === id, "it is dragged back");
+    await page.reload();
+    await goals.first().waitFor();
+    assert.equal(await goals.count(), ids.length);
+  });
+
+  each("what was refused says why, and what was written is there again", async (session, page) => {
+    await session.open(AT);
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.keyboard.type("SECRET-SHAPED words");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("alert").getByText("This looks like it has a password").waitFor();
+    assert.equal(project(session).requirements.length, 12);
+    await page.getByRole("button", { name: "I have read this" }).click();
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    assert.equal(await dialog(page).getByRole("textbox", { name: "Title" }).inputValue(), "SECRET-SHAPED words");
+  });
+
+  each("an empty project, one that is gone, and an address of a requirement", async (session, page) => {
+    await session.open(`projects/${HARBOUR}`);
+    await page.getByText("Nothing is asked of it yet").waitFor();
+    await session.open("projects/00000000000000ff");
+    await page.getByText("The board has no such project").waitFor();
+    await session.open(`${AT}#${requirement(11)}`);
+    await until(() => row(page, 11).evaluate((row) => row === document.activeElement), "the focus on the requirement");
+    await page.keyboard.press("k");
+    await until(() => row(page, 10).evaluate((row) => row === document.activeElement), "the one before");
+    await tabTo(page, row(page, 10).getByRole("button", { name: "Say how true it is" }).or(row(page, 10).locator(".how-true")).first());
+  });
+
+  // Beside somebody else
+
+  const theirs = (session: Session, act: Parameters<ReturnType<Session["board"]>["act"]>[1]) => {
+    const board = session.board();
+    return board.act(`theirs ${Math.random()}`, act, { person: board.people[1]! });
+  };
+  const has = (at: Locator, words: string): Promise<boolean> => at.evaluate((element, words) => element.matches(":focus") && (element as HTMLTextAreaElement).value === words, words);
+  /** Whether the row, or something in it, has the focus. */
+  const isIn = (at: Locator): Promise<boolean> => at.evaluate((row) => row.contains(document.activeElement));
+
+  each("nobody loses the box they are writing in, whatever is answered or said meanwhile", async (session, page) => {
+    await session.open(AT);
+    const answer = hold(session);
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.keyboard.type("Written on at once");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const mine = page.getByRole("group", { name: /Written on at once/ });
+    await mine.focus();
+    await page.keyboard.press("m");
+    await page.keyboard.type("Zebras ");
+    const box = mine.getByRole("textbox", { name: /^Comment on/ });
+    answer();
+    await until(() => project(session).requirements.length === 13, "it on the board");
+    await mine.getByRole("link", { name: "R13", exact: true }).waitFor();
+    await page.keyboard.type("zigzag");
+    assert.ok(await has(box, "Zebras zigzag"), "the comment goes on");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    // Under another heading, and out of what is filtered.
+    await page.getByRole("button", { name: "3 not yet" }).click();
+    await row(page, 7).focus();
+    await page.keyboard.press("m");
+    const comment = row(page, 7).getByRole("textbox", { name: "Comment on R7" });
+    await page.keyboard.type("One ");
+    theirs(session, { do: "place-requirement", id: requirement(7), heading: "Notes" });
+    theirs(session, { do: "mark-requirement", id: requirement(7), is: "holds" });
+    await row(page, 7).locator(".how-true").getByText("Holds").waitFor();
+    await page.keyboard.type("two");
+    assert.ok(await has(comment, "One two"), "the comment goes on under its new heading");
+  });
+
+  each("a text that is being written when somebody says that it holds goes on, and is asked about then", async (session, page) => {
+    await session.open(AT);
+    await row(page, 3).focus();
+    await page.keyboard.press("e");
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Written ");
+    theirs(session, { do: "mark-requirement", id: requirement(3), is: "holds" });
+    await row(page, 3).getByText("Holds").waitFor();
+    await page.keyboard.type("to its end");
+    assert.ok(await has(row(page, 3).getByRole("textbox", { name: "Title of R3" }), "Written to its end"));
+    await page.keyboard.press("Escape");
+    await row(page, 3).getByText("What you wrote is not on the board yet.").waitFor();
+    await row(page, 3).getByRole("button", { name: "Look at your text" }).click();
+    assert.equal(await dialog(page).getByRole("textbox", { name: "Title" }).inputValue(), "Written to its end");
+    await dialog(page).getByRole("button", { name: "The same, in other words" }).click();
+    await until(() => there(session, 3).title.text === "Written to its end", "it on the board");
+    assert.equal(session.server.asked.get("act"), 1, "nothing is sent before it is said what is another");
+    assert.equal(await row(page, 3).getByText("What you wrote").count(), 0);
+  });
+
+  each("two texts of one that holds are both shown, and each can be used", async (session, page) => {
+    await session.open(AT);
+    for (const nth of [1, 2]) {
+      await row(page, nth).focus();
+      await page.keyboard.press("e");
+      await dialog(page).getByRole("textbox", { name: "Title" }).fill(`Mine of ${nth}`);
+      theirs(session, { do: "edit-requirement", id: requirement(nth), title: { was: there(session, nth).title.text, is: `Theirs of ${nth}` }, wording: true });
+      await page.getByRole("heading", { name: `Theirs of ${nth}`, includeHidden: true }).waitFor();
+      await dialog(page).getByRole("button", { name: nth === 1 ? "The same, in other words" : /^Something else/ }).click();
+      await dialog(page).getByRole("heading", { name: /^Two texts for/ }).waitFor();
+      assert.equal(there(session, nth).title.text, `Theirs of ${nth}`);
+      await dialog(page).locator("[data-theirs]").getByText(`Theirs of ${nth}`, { exact: true }).waitFor();
+      await dialog(page).getByRole("button", { name: "Use mine" }).click();
+      await page.getByRole("heading", { name: `Mine of ${nth}` }).waitFor();
+    }
+    await until(() => there(session, 1).title.text === "Mine of 1" && project(session).requirements.length === 13, "one reworded, and another in the other's place");
+    assert.equal(there(session, 2).title.text, "Theirs of 2");
+    // One that is said to hold while both texts are shown asks what is another in it.
+    await page.getByRole("heading", { name: there(session, 4).title.text }).click();
+    await page.getByRole("textbox", { name: "Title of R4" }).fill("Mine of 4");
+    theirs(session, { do: "edit-requirement", id: requirement(4), title: { was: there(session, 4).title.text, is: "Theirs of 4" } });
+    await page.getByText("Somebody has changed this while you write").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).getByRole("heading", { name: /^Two texts for/ }).waitFor();
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "holds" });
+    await dialog(page).getByRole("button", { name: "Use mine: the same, in other words" }).click();
+    await until(() => there(session, 4).title.text === "Mine of 4", "mine, in other words");
+  });
+
+  each("a new name of the project meets somebody else's", async (session, page) => {
+    await session.open(AT);
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.getByRole("textbox", { name: "Name of the project" }).fill("Mine");
+    theirs(session, { do: "rename-project", id: LANTERN, name: "Theirs" });
+    await page.getByText("Somebody has changed this while you write").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).getByRole("heading", { name: "Two texts for the project Theirs" }).waitFor();
+    assert.equal(project(session).name, "Theirs");
+    await dialog(page).getByRole("button", { name: "Use mine" }).click();
+    await until(() => project(session).name === "Mine", "mine on the board");
+  });
+
+  each("the focus stays with the requirement that something was done on", async (session, page) => {
+    await session.open(AT);
+    const yes = row(page, 5).getByRole("button", { name: "Yes, it is still so" });
+    await yes.focus();
+    await page.keyboard.press("Enter");
+    await yes.waitFor({ state: "detached" });
+    assert.ok(await isIn(row(page, 5)), "after an answer");
+    await page.keyboard.press("t");
+    await page.keyboard.type("On a phone");
+    await page.keyboard.press("Enter");
+    await until(() => there(session, 5).heading === "On a phone", "the other heading");
+    assert.ok(await isIn(row(page, 5)), "after another heading");
+    // One that leaves what is filtered stays until somebody goes elsewhere.
+    await page.getByRole("button", { name: /not yet$/ }).click();
+    await row(page, 7).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: /^It holds/ }).check({ force: true });
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await until(() => there(session, 7).reads === "holds", "the mark");
+    assert.ok(await isIn(row(page, 7)), "after a mark");
+    // The doubt that somebody else answers goes with its button.
+    await page.getByRole("button", { name: /not yet$/ }).click();
+    theirs(session, { do: "breaks", id: session.some(({ in_project }) => !in_project).id, add: [requirement(2)], remove: [] });
+    const still = row(page, 2).getByRole("button", { name: "Yes, it is still so" });
+    await still.focus();
+    theirs(session, { do: "same-requirement", id: requirement(2) });
+    await still.waitFor({ state: "detached" });
+    assert.ok(await isIn(row(page, 2)), "after somebody else's answer");
+  });
+
+  each("what was refused of a mark, a comment and a project is there again", async (session, page) => {
+    const no = { code: "invalid_input", message: "Not like this.", retryable: false } as const;
+    await session.open(AT);
+    const refused = page.getByRole("alert").getByText("This was not done. Not like this.");
+    const isRead = async () => {
+      await refused.waitFor();
+      await page.getByRole("button", { name: "I have read this" }).click();
+    };
+    await row(page, 3).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
+    await dialog(page).getByLabel("What it does not").fill("The other.");
+    await dialog(page).getByRole("radio", { name: "another day" }).check({ force: true });
+    assert.ok(await dialog(page).getByRole("button", { name: "Say so" }).isDisabled(), "no day yet");
+    await dialog(page).getByLabel(/^The day/).fill("2026-12-01");
+    await dialog(page).getByRole("checkbox").check({ force: true });
+    session.server.switches.refuse = no;
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await isRead();
+    await row(page, 3).focus();
+    await page.keyboard.press("s");
+    assert.deepEqual(await dialog(page).locator("textarea").evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value)), ["The one.", "The other."]);
+    assert.equal(await dialog(page).getByLabel(/^The day/).inputValue(), "2026-12-01");
+    const version = there(session, 3).mark!.version;
+    await dialog(page).getByRole("checkbox").check({ force: true });
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await until(() => there(session, 3).reads === "in_part", "the mark");
+    assert.deepEqual([there(session, 3).mark!.since, there(session, 3).mark!.corrects], [{ date: "2026-12-01" }, version]);
+
+    await row(page, 3).focus();
+    await page.keyboard.press("m");
+    await page.keyboard.type("Of the requirement");
+    session.server.switches.refuse = no;
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await isRead();
+    assert.equal(await row(page, 3).getByRole("textbox", { name: "Comment on R3" }).inputValue(), "Of the requirement");
+    const whole = page.getByRole("textbox", { name: "Comment on the project" });
+    await whole.fill("Of the project");
+    session.server.switches.refuse = no;
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await isRead();
+    assert.equal(await whole.inputValue(), "Of the project");
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Add a project");
+    await dialog(page).getByRole("option", { name: "Add a project" }).click();
+    await dialog(page).getByLabel("What is it called?").fill("Breakwater");
+    session.server.switches.refuse = no;
+    await page.keyboard.press("Enter");
+    await isRead();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Add a project");
+    await dialog(page).getByRole("option", { name: "Add a project" }).click();
+    assert.equal(await dialog(page).getByLabel("What is it called?").inputValue(), "Breakwater");
+    await page.keyboard.press("Enter");
+    await page.getByRole("link", { name: "Breakwater" }).waitFor();
+
+    // What it is not to do is folded away, but not while a text of it is refused.
+    await page.getByRole("button", { name: "What it is not to do" }).click();
+    await page.getByRole("button", { name: "Edit: What it is not to do" }).click();
+    await page.getByRole("textbox", { name: "What it is not to do" }).fill("Refused words");
+    session.server.switches.refuse = no;
+    await page.keyboard.press("Escape");
+    await isRead();
+    await page.reload();
+    assert.equal(await page.getByRole("textbox", { name: "What it is not to do" }).inputValue(), "Refused words");
+  });
+
+  each("comments are read again once the server can, and one that is written is there at once", async (session, page) => {
+    await session.open(AT);
+    session.server.switches.failing.set("requirement", { code: "unavailable", message: "Not now.", retryable: true });
+    await row(page, 1).getByRole("button", { name: /comments on R1/ }).click();
+    await row(page, 1).getByText("Reading them…").waitFor();
+    session.server.switches.failing.delete("requirement");
+    await row(page, 1).getByText("Comment 2").waitFor();
+    // Before any answer.
+    const answer = hold(session);
+    await row(page, 1).getByRole("textbox").fill("There at once");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await row(page, 1).locator(".comment").getByText("There at once").waitFor();
+    await row(page, 1).getByRole("button", { name: /^3 comments/ }).waitFor();
+    answer();
+  });
+
+  each("one that is added is seen whatever is filtered, and one with no label is no new one", async (session, page) => {
+    const kept = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements;
+    kept[7]!.label = "";
+    await session.open(AT);
+    assert.match(await row(page, 8).innerText(), /no label/);
+    await row(page, 8).focus();
+    await page.keyboard.press("s");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "3 not yet" }).click();
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.keyboard.type("Seen at once");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("heading", { name: "Seen at once" }).waitFor();
+    assert.equal(await page.locator("[data-requirement]").count(), 13);
+  });
+
+  each("what a finished piece of work asks is asked for as long as it is so, and not on the project's own page", async (session, page) => {
+    const goal = [...session.board().held.values()].map(({ whole }) => whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+    const asks = page.locator(".to-say").filter({ hasText: "R4" });
+    const close = async () => {
+      await panel(page).getByRole("button", { name: "Close it" }).click();
+      await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    };
+    await session.open(`roadmap/${goal.id}`);
+    await close();
+    await asks.waitFor();
+    await panel(page).focus();
+    await page.keyboard.press("z");
+    await asks.waitFor({ state: "detached" });
+    await close();
+    await asks.getByRole("button", { name: "Leave R4 for later" }).click();
+    assert.equal(await asks.count(), 0);
+    await panel(page).focus();
+    await page.keyboard.press("z");
+    await until(() => !session.there(goal.id).closed, "open again");
+    await close();
+    await asks.waitFor();
+    // Somebody else says it before this person does.
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });
+    await asks.waitFor({ state: "detached" });
+    theirs(session, { do: "state", id: goal.id, is: "open" });
+
+    // On its own page the row asks, and nothing beside it.
+    await session.open(`${AT}/${goal.id}`);
+    const unsaid = 8;
+    theirs(session, { do: "serves", id: goal.id, add: [requirement(unsaid)], remove: [] });
+    await panel(page).getByRole("button", { name: /^Serves:.*R8/ }).waitFor();
+    await close();
+    await row(page, unsaid).getByText("is done, and nobody has said whether this holds. Does it?").waitFor();
+    assert.equal(await page.locator(".to-say").count(), 0);
+    await row(page, unsaid).getByRole("button", { name: "Yes, it holds" }).click();
+    await until(() => there(session, unsaid).reads === "holds", "it holds");
+  });
+
+  each("what is asked goes from every tab with its person's sign-in", async (session, page) => {
+    const goal = [...session.board().held.values()].map(({ whole }) => whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+    await session.open(`roadmap/${goal.id}`);
+    const other = await session.another();
+    await session.open("home", undefined, other);
+    await panel(page).getByRole("button", { name: "Close it" }).click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    await page.locator(".to-say").filter({ hasText: "R4" }).waitFor();
+    await other.locator(".side .account").click();
+    await other.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    assert.equal(await page.locator(".to-say").count(), 0);
+  });
+
+  each("a project is dropped and taken up again, and says what waits on whoever reads", async (session, page) => {
+    const board = session.board();
+    const [mine, other] = [board.people[0]!, board.people[1]!];
+    await session.open("home");
+    const items = [...board.held.values()].map(({ whole }) => whole).filter(({ in_project, kind, stands }) => in_project === LANTERN && !kind && stands === "lists");
+    theirs(session, { do: "waits", id: items[0]!.id, on: [{ member: mine.name, member_id: mine.id, for: "the colour of the door" }] });
+    theirs(session, { do: "waits", id: items[1]!.id, on: [{ member: other.name, member_id: other.id, for: "somebody else's word" }] });
+    await session.open(AT);
+    const waits = page.getByRole("region", { name: "Waits on you" });
+    await waits.getByText("the colour of the door").waitFor();
+    assert.equal(await waits.getByText("somebody else's word").count(), 0);
+    theirs(session, { do: "drop-project", id: LANTERN, dropped: true });
+    await page.getByText("This project is dropped.").waitFor();
+    await page.getByRole("button", { name: "Take it up again" }).click();
+    await until(() => !project(session).dropped, "taken up again");
+    await page.getByRole("link", { name: "Lantern", exact: true }).first().waitFor();
+  });
+
+  each("a wait on a release is over when it is out, and what a release carried is off the board", async (session, page) => {
+    const board = session.board();
+    const { project: one } = (board.projects as unknown as { all: Map<string, { project: Project }> }).all.get(LANTERN)!;
+    one.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }, { id: "00000000000000a2", line: "desktop", name: "1.5" }];
+    const waits = session.some(({ list, kind }) => list === "todo" && !kind);
+    const carried = session.some(({ list, kind, state }) => list === "done" && !kind && state === "open");
+    board.held.get(waits.id)!.whole.waits_on = [{ release: "00000000000000a2" }];
+    Object.assign(board.held.get(carried.id)!.whole, { releases: ["00000000000000a1"], shipped: true });
+    await session.open(`board/${waits.id}`);
+    const card = page.locator(`.lists [data-id="${waits.id}"]`);
+    assert.match(await card.innerText(), /Waits on desktop 1\.5 of Lantern/);
+    await panel(page).getByRole("button", { name: "Waits on: desktop 1.5 of Lantern" }).waitFor();
+    assert.equal(await page.locator(`.lists [data-id="${carried.id}"]`).count(), 0);
+    // Something else that it waits on leaves this one written.
+    await panel(page).getByRole("button", { name: /^Waits on: / }).click();
+    await dialog(page).getByRole("option", { name: /desktop 1\.5 of Lantern/ }).waitFor();
+    await page.keyboard.type("dana");
+    await dialog(page).getByRole("option", { name: /dana/ }).click();
+    await page.keyboard.type("a word");
+    await page.keyboard.press("Enter");
+    await until(() => session.there(waits.id).waits_on!.length === 2, "both");
+    assert.deepEqual(session.there(waits.id).waits_on![0], { release: "00000000000000a2" });
+    // It is dropped, which asks; and then it came out after all.
+    one.releases[1]!.dropped = true;
+    theirs(session, { do: "comment-project", id: LANTERN, text: "1.5 is dropped." });
+    await panel(page).getByRole("note").getByText("desktop 1.5 of Lantern was dropped. Is it still needed here?").waitFor();
+    // Taken off, it cannot be put back, and that is said at once.
+    const waited = structuredClone(session.there(waits.id).waits_on!);
+    await panel(page).getByRole("button", { name: "No, take it off" }).click();
+    await until(() => session.there(waits.id).waits_on!.length === 1, "taken off");
+    await page.keyboard.press("z");
+    await page.getByText("That release was dropped, so nothing can wait on it again.").waitFor();
+    board.held.get(waits.id)!.whole.waits_on = waited;
+    theirs(session, { do: "comment", id: waits.id, text: "It waits again." });
+    await panel(page).getByRole("note").waitFor();
+    one.releases[1] = { ...one.releases[1]!, dropped: false, published: "2026-12-20" };
+    theirs(session, { do: "comment-project", id: LANTERN, text: "1.5 is out." });
+    await panel(page).getByRole("note").waitFor({ state: "detached" });
+    assert.doesNotMatch(await card.innerText(), /1\.5/);
+    // Its own page says why it is not on the board, and moved it is there again.
+    await session.open(`board/${carried.id}`);
+    await panel(page).getByRole("button", { name: "Stands: Done, and out with 1.4" }).waitFor();
+    await session.open(`board/${carried.id}?state=ended&words=${carried.number}`);
+    await page.locator(`#main a.ended[data-id="${carried.id}"]`).waitFor();
+    await session.open(`board/${carried.id}`);
+    await panel(page).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("option", { name: /^Doing/ }).click();
+    await page.locator(`.lists [data-id="${carried.id}"]`).waitFor();
+  });
+
+  each("a release that is out asks of what was said for it", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }, { id: "00000000000000a2", name: "1.5" }];
+    const said = { version: "7b1c22d9", is: "holds", at: "2026-12-13T09:00:00Z", by: "dana@example.com" } as const;
+    one.requirements[3]!.coming = [{ ...said, since: { releases: ["00000000000000a1"] } }];
+    one.requirements[7]!.coming = [{ ...said, since: { releases: ["00000000000000a2"] } }];
+    await session.open(AT);
+    await row(page, 4).getByText("1.4 is out. Is it so?").waitFor();
+    assert.match(await row(page, 4).innerText(), /Holds with 1\.4: said for a release, not confirmed\./);
+    assert.match(await row(page, 8).innerText(), /Holds with 1\.5: said for a release, not confirmed\./);
+    await page.getByRole("button", { name: "2 to answer" }).waitFor();
+    await row(page, 4).getByRole("button", { name: "No, say how it is" }).click();
+    assert.ok(await dialog(page).getByRole("radio", { name: /^It holds/ }).isChecked());
+    // An answer is of that release, or it would be asked again.
+    assert.ok(await dialog(page).getByRole("radio", { name: "1.4", exact: true }).isChecked());
+    await dialog(page).getByText("some of it is true").click();
+    await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill("The one.");
+    await dialog(page).getByRole("textbox", { name: "What it does not", exact: true }).fill("The other.");
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await row(page, 4).getByText("1.4 is out").waitFor({ state: "detached" });
+    await until(() => there(session, 4).mark?.is === "in_part", "said");
+    assert.deepEqual([there(session, 4).mark!.since, there(session, 4).coming], [{ releases: ["00000000000000a1"] }, undefined]);
+  });
+
+  each("what was refused of an answer for a release is where it was written, and found again when nobody asks about that release", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    const [first] = one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
+    const need = one.requirements[3]!;
+    delete need.mark;
+    need.reads = "not_yet";
+    need.coming = [{ version: "7b1c22d9", is: "holds", since: { releases: ["00000000000000a1"] }, at: "2026-12-13T09:00:00Z", by: "dana@example.com" }];
+    await session.open(AT);
+    const boxes = () => dialog(page).locator("textarea").evaluateAll((all) => all.map((box) => (box as HTMLTextAreaElement).value));
+    const byKey = async () => {
+      await row(page, 4).focus();
+      await page.keyboard.press("s");
+      await dialog(page).waitFor();
+    };
+    const say = async (does: string) => {
+      await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+      await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill(does);
+      await dialog(page).getByRole("textbox", { name: "What it does not", exact: true }).fill("The other.");
+    };
+    const isRefused = async () => {
+      session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+      await dialog(page).getByRole("button", { name: "Say so" }).click();
+      await page.getByRole("alert").getByText("What you said is there when you say it again.").waitFor();
+      await page.getByRole("button", { name: "I have read this" }).click();
+    };
+    // Opened by its key it is said with the release that came out, and goes back to where the key opens.
+    await byKey();
+    assert.ok(await dialog(page).getByRole("radio", { name: "1.4", exact: true }).isChecked());
+    await say("By its key.");
+    await isRefused();
+    await byKey();
+    assert.deepEqual(await boxes(), ["By its key.", "The other."]);
+    await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill("");
+    await dialog(page).getByRole("textbox", { name: "What it does not", exact: true }).fill("");
+    await page.keyboard.press("Escape");
+    // Opened from the question it goes back to the question, since whenever it was said to be so.
+    const answer = row(page, 4).getByRole("button", { name: "No, say how it is" });
+    await answer.click();
+    await say("From the question.");
+    // It grew by two boxes, and is whole on the page still.
+    await until(() => dialog(page).evaluate((one) => one.getBoundingClientRect().bottom <= innerHeight), "all of it on the page");
+    await dialog(page).getByRole("radio", { name: "today" }).check({ force: true });
+    await isRefused();
+    await answer.click();
+    assert.deepEqual(await boxes(), ["From the question.", "The other."]);
+    await page.keyboard.press("Escape");
+    // Nobody is asked about a release that was dropped, and what was written is not lost with the question.
+    Object.assign(first!, { dropped: true });
+    theirs(session, { do: "comment-requirement", id: requirement(4), text: "1.4 is not to be." });
+    await answer.waitFor({ state: "detached" });
+    await byKey();
+    assert.deepEqual(await boxes(), ["From the question.", "The other."]);
+    await dialog(page).getByRole("radio", { name: "today" }).check({ force: true });
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await until(() => there(session, 4).mark?.does === "From the question.", "said");
+    assert.equal(await page.evaluate(() => /From the question/.test(sessionStorage.getItem("brigade-drafts") ?? "")), false, "nothing of it is left as not sent");
+  });
+
+  each("a refusal is of one project's page, and a refused requirement gives another none of its texts", async (session, page) => {
+    const harbour = theirs(session, { do: "add-project", name: "Harbour two" }) as unknown;
+    assert.ok(harbour);
+    await session.open(AT);
+    const refuse = () => (session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false });
+    const told = page.getByRole("alert").getByText("Not like this.");
+    refuse();
+    await row(page, 3).focus();
+    await page.keyboard.press("m");
+    await page.keyboard.type("A word");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await told.waitFor();
+    await page.getByRole("link", { name: /Harbour two/ }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Harbour two" }).waitFor();
+    await told.waitFor({ state: "detached" });
+    // Another one is being written by the time the first is refused, and has a text alone so far.
+    await session.open(AT);
+    refuse();
+    const go = hold(session);
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.keyboard.type("The first of two");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await dialog(page).getByLabel("Text").fill("Of the second");
+    go();
+    await told.first().waitFor({ state: "attached" });
+    assert.equal(await dialog(page).getByRole("textbox").first().inputValue(), "");
+    assert.equal(await page.locator(".told pre").innerText(), "The first of two");
+  });
+
+  each("what was said of several for one release is confirmed in one answer, each as it was said", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    const since = { releases: ["00000000000000a1"] };
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
+    const said = { version: "7b1c22d9", is: "holds", since, at: "2026-12-13T09:00:00Z", by: "dana@example.com" } as const;
+    one.requirements[3]!.coming = [said];
+    one.requirements[6]!.coming = [{ ...said, is: "in_part", does: "The one.", does_not: "The other." }];
+    one.requirements[7]!.coming = [said];
+    await session.open(AT);
+    const all = page.getByRole("note").filter({ hasText: "Yes, all" });
+    assert.match(await all.innerText(), /1\.4 is out\. R4 and R8 were said to hold with 1\.4, and R7 to hold in part\. Is it so\?/);
+    await all.getByRole("button", { name: "Look at each" }).click();
+    await until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(4)), "the focus is on the first of them");
+    assert.equal(await page.locator("[data-requirement]").count(), 4);
+    await row(page, 7).getByText("1.4 is out. Is it so that it does “The one.” and does not “The other.”?").waitFor();
+    // With another filter on, the first of them may not be shown.
+    await page.getByRole("button", { name: /^\d+ holds?$/ }).click();
+    await all.getByRole("button", { name: "Look at each" }).click();
+    await until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(4)), "the first of them again");
+    // One that is refused says which it was, and nobody typed what it said.
+    session.server.switches.refuse = { code: "forbidden", message: "Not that one.", retryable: false };
+    await all.getByRole("button", { name: "Yes, all 3 are so" }).click();
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).id), requirement(4), "the focus is on the first of them");
+    const refused = page.getByRole("alert").filter({ hasText: "Not that one." });
+    assert.match(await refused.innerText(), /R4/);
+    assert.equal(await page.getByText("All 3 are confirmed").count(), 0, "nothing says that all are, when one was refused");
+    await row(page, 4).getByRole("button", { name: "Yes, it holds" }).click();
+    await until(() => !there(session, 4).coming, "said again");
+    await all.waitFor({ state: "detached" });
+    await until(() => [4, 7, 8].every((nth) => there(session, nth).mark?.since && !there(session, nth).coming), "all three");
+    assert.equal(await row(page, 4).getByText("not confirmed").count(), 0);
+    const { is, does, does_not } = there(session, 7).mark!;
+    assert.deepEqual([is, does, does_not, there(session, 8).mark!.is, there(session, 8).mark!.since], ["in_part", "The one.", "The other.", "holds", since]);
+  });
+
+  each("what is begun about one release is there again for that release alone", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-11" }, { id: "00000000000000a2", name: "1.5", published: "2026-12-18" }];
+    const said = { is: "holds", at: "2026-12-10T09:00:00Z", by: "dana@example.com" } as const;
+    one.requirements[3]!.coming = [{ ...said, version: "7b1c22d9", since: { releases: ["00000000000000a1"] } }, { ...said, version: "7b1c22d8", since: { releases: ["00000000000000a2"] } }];
+    await session.open(AT);
+    const ask = async (name: string) => {
+      await row(page, 4).getByRole("note").filter({ hasText: `${name} is out` }).getByRole("button", { name: "No, say how it is" }).click();
+      await dialog(page).waitFor();
+    };
+    const does = dialog(page).getByRole("textbox", { name: "What it does", exact: true });
+    const chosen = () => dialog(page).getByRole("radio").evaluateAll((all) => all.filter((one) => (one as HTMLInputElement).checked).map((one) => one.closest("label")!.innerText.trim()));
+    await ask("1.5");
+    await dialog(page).getByText("some of it is true").click();
+    await does.fill("Of one five.");
+    await page.keyboard.press("Escape");
+    await row(page, 4).focus();
+    await page.keyboard.press("s");
+    await dialog(page).waitFor();
+    assert.ok(!(await chosen()).some((name) => /In part/.test(name)), "nothing of the other in it");
+    await page.keyboard.press("Escape");
+    await ask("1.4");
+    assert.ok((await chosen()).includes("1.4") && (await does.count()) === 0);
+    await page.keyboard.press("Escape");
+    await ask("1.5");
+    assert.deepEqual([(await chosen()).includes("1.5"), await does.inputValue()], [true, "Of one five."]);
+  });
+
+  each("what was said today is not taken for an answer about a release, and one that was dropped is named", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-11" }, { id: "00000000000000a2", name: "1.5", dropped: true }];
+    const said = { version: "7b1c22d9", is: "in_part", does: "The one.", does_not: "The other.", at: "2026-12-10T09:00:00Z", by: "dana@example.com" } as const;
+    one.requirements[0]!.coming = [{ ...said, since: { releases: ["00000000000000a1"] } }];
+    one.requirements[7]!.coming = [{ ...said, since: { releases: ["00000000000000a1", "00000000000000a2"] } }];
+    one.requirements[1]!.doubt = { since: "2026-12-20T10:00:00Z", after: [{ cause: "release_dropped", release: "00000000000000a2", at: "2026-12-20T10:00:00Z", by: "sam@example.com" }] };
+    await session.open(AT);
+    assert.match(await row(page, 8).innerText(), /In part with 1\.4 and 1\.5 \(dropped\): said for a release, not confirmed\./);
+    assert.equal(await row(page, 8).getByRole("note").count(), 0);
+    await row(page, 2).getByText("after 1.5 was dropped").waitFor();
+    // By its key it is about today, as before; the release is there to be chosen.
+    await row(page, 1).focus();
+    await page.keyboard.press("s");
+    const checked = (name: string) => dialog(page).getByRole("radio", { name, exact: true }).isChecked();
+    assert.deepEqual([await checked("today"), await checked("1.4")], [true, false]);
+    await dialog(page).getByText("none of it is true").click();
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await until(() => there(session, 1).reads === "no_longer", "said of today");
+    // That leaves the question, and an answer to it leaves what was said of today.
+    await row(page, 1).getByRole("button", { name: "Yes, it is so" }).click();
+    await row(page, 1).getByRole("note").waitFor({ state: "detached" });
+    await until(() => !there(session, 1).coming, "confirmed");
+    assert.match(await row(page, 1).innerText(), /^No longer/);
+    assert.equal(there(session, 1).reads, "no_longer");
+  });
+
+  each("a roadmap item is taken off a requirement, and j goes among those of the one project", async (session, page) => {
+    await session.open(AT);
+    const goal = there(session, 4).served_by![0]!;
+    await row(page, 4).focus();
+    await page.keyboard.press("p");
+    await dialog(page).getByRole("option", { name: new RegExp(`${goal.number} .*take it off`) }).click();
+    await until(() => !there(session, 4).served_by?.some(({ id }) => id === goal.id), "it no longer serves it");
+    await session.open(`roadmap?project=${LANTERN}`);
+    const goals = page.locator(".goal [data-id]");
+    await goals.first().focus();
+    for (let nth = 0; nth < 8; nth++) await page.keyboard.press("j");
+    const at = await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id);
+    assert.equal(session.there(at!).in_project, LANTERN);
+    // Somebody else puts it into no project: it leaves this roadmap, which says so and gives the focus to no other.
+    const gone = await goals.first().getAttribute("data-id");
+    await goals.first().focus();
+    theirs(session, { do: "in-project", id: gone!, project: null });
+    await page.getByRole("status").getByText(`${session.there(gone!).number} ${session.there(gone!).title} is in no project now.`).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
+    await goals.first().focus();
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    for (let nth = 0; nth < 8; nth++) {
+      const id = new URL(page.url()).pathname.split("/").at(-1)!;
+      assert.equal(session.there(id).in_project, LANTERN);
+      await page.keyboard.press("j");
+    }
+  });
+
+  each("a work item says how many it serves until their project is read, and none once the last is taken off", async (session, page) => {
+    session.server.switches.failing.set("project", { code: "unavailable", message: "Not now.", retryable: true });
+    const goal = [...session.board().held.values()].map(({ whole }) => whole).find(({ serves, kind }) => kind && serves?.length === 2)!;
+    await session.open(`roadmap/${goal.id}`);
+    await panel(page).getByRole("button", { name: "Serves: 2 requirements" }).waitFor();
+    session.server.switches.failing.delete("project");
+    await panel(page).getByRole("button", { name: /^Serves: R\d/ }).waitFor();
+    const answer = hold(session);
+    await panel(page).focus();
+    await page.keyboard.press("Shift+P");
+    for (const id of goal.serves!) {
+      const { label } = project(session).requirements.find((one) => one.id === id)!;
+      await dialog(page).getByRole("option", { name: new RegExp(`${label} `) }).click();
+    }
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await panel(page).getByRole("button", { name: "Serves: No requirement" }).waitFor();
+    answer();
+  });
+
+  each("long names stay on a phone's page", async (session, page) => {
+    for (const name of ["A name of a project with as many words as it has", "Donaudampfschifffahrtsgesellschaftskapitaensmuet"]) {
+      theirs(session, { do: "rename-project", id: LANTERN, name });
+      await page.setViewportSize({ width: 390, height: 800 });
+      for (const at of [AT, "roadmap"]) {
+        await session.open(at);
+        await page.locator("#main").getByText(name).first().waitFor();
+        const out = await page.evaluate(() => [...document.querySelectorAll("#main *")].filter((one) => {
+          const { left, right, width } = one.getBoundingClientRect();
+          return width > 1 && (right > innerWidth + 1 || left < -1) && !one.closest(".either input");
+        }).map((one) => `${one.tagName}.${one.className} ${one.textContent!.slice(0, 40)}`));
+        assert.deepEqual(out, [], `${at} with ${name}`);
+        if (at === AT) {
+          const [crumb, add] = await Promise.all([page.locator(".crumbs").boundingBox(), page.locator(".top .first").boundingBox()]);
+          assert.ok(crumb!.x + crumb!.width <= add!.x + 1, "the name ends before the button");
+        }
+      }
+    }
+  });
+
+  each("signing out leaves no question and no text behind", async (session, page) => {
+    const goal = [...session.board().held.values()].map(({ whole }) => whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+    await session.open(`roadmap/${goal.id}`);
+    await panel(page).getByRole("button", { name: "Close it" }).click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    await page.locator(".to-say").first().waitFor();
+    await page.getByRole("button", { name: /^Your account/ }).click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.locator(".to-say").first().waitFor({ state: "detached" });
+  });
+}

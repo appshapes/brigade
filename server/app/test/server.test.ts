@@ -178,6 +178,92 @@ for (const name of BROWSERS) {
       await context.close();
     });
 
+    test("a project's page: a doubt is answered, a mark is said, work that is done asks, and all of it is there again", async () => {
+      const shared = real;
+      real = await Real.start([...files.files.slice(0, files.board), ...files.projects]);
+      try {
+        const { context, page } = await invited("Kim");
+        await page.locator(".side").getByText("Sign-up").click();
+        const of = (nth: number) => page.locator(`[id="00000000000000e${nth}"]`);
+        await of(1).getByText(/In doubt since December 7, after what it asks for was changed/).waitFor();
+        await of(1).getByRole("button", { name: "Yes, it is still so" }).click();
+        await of(1).getByRole("note").waitFor({ state: "detached" });
+        await of(3).focus();
+        await page.keyboard.press("s");
+        await dialog(page).getByRole("radio", { name: "In part" }).check({ force: true });
+        await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill("On a weekday.");
+        await dialog(page).getByRole("textbox", { name: "What it does not" }).fill("On a Sunday.");
+        await dialog(page).getByRole("button", { name: "Say so" }).click();
+        await of(3).getByText("On a Sunday.").waitFor();
+        await page.keyboard.press("Shift+R");
+        await dialog(page).getByLabel("Title").fill("A name is taken in any alphabet");
+        await page.keyboard.press("ControlOrMeta+Enter");
+        await page.getByRole("link", { name: "R5", exact: true }).waitFor();
+        // The work that serves the fourth is done, and nobody has said whether that holds.
+        await of(4).locator('[data-id="00000000000000b1"]').click();
+        await panel(page).focus();
+        await page.keyboard.press("x");
+        await dialog(page).waitFor();
+        await page.keyboard.press("1");
+        await page.getByRole("button", { name: "Yes, it holds" }).first().click();
+        await page.goto(`${real.address}/app/${real.team}/projects/00000000000000d1`);
+        await of(4).getByText("Holds", { exact: true }).waitFor();
+        await of(3).getByText("On a Sunday.").waitFor();
+        await page.locator("[data-requirement]").getByText("A name is taken in any alphabet").waitFor();
+        assert.equal(await of(1).getByRole("note").count(), 0);
+        await context.close();
+      } finally {
+        await real.close();
+        real = shared;
+      }
+    });
+
+    test("one answer confirms what was said for a release", async () => {
+      const shared = real;
+      const by = { by: "dana@example.com", by_id: "0123456789abcdef", session: "lead" };
+      const [release, other, third, fourth] = ["00000000000000f1", "00000000000000f2", "00000000000000e3", "00000000000000e4"] as const;
+      const since = { releases: [release] };
+      const file = (dir: string, item: string, seq: number, minute: number, version: string, change: object) => {
+        const at = new Date(Date.UTC(2026, 11, 8, 9, minute));
+        const path = `${dir}/${item}/${String(seq).padStart(9, "0")}-${String(at.getTime()).padStart(13, "0")}-${version}.json`;
+        return { path, text: JSON.stringify({ v: 1, item, seq, at: at.toISOString().replace(".000", ""), ...by, ...change }) };
+      };
+      real = await Real.start([
+        ...files.files.slice(0, files.board), ...files.projects,
+        file("releases", release, 1, 0, "0000003a", { release: { project: "00000000000000d1", name: "1.4" } }),
+        file("releases", other, 1, 1, "0000003b", { release: { project: "00000000000000d1", name: "1.5" } }),
+        file("requirements", third, 2, 2, "0000003c", { mark: { is: "holds", confirmed: false, since } }),
+        file("requirements", fourth, 2, 3, "0000003d", { mark: { is: "in_part", confirmed: false, does: "The mail.", does_not: "The answer to it.", since } }),
+        file("items", "00000000000000b2", 2, 4, "0000003e", { set: { waits_on: [{ release: other }] } }),
+      ]);
+      try {
+        const { context, page } = await invited("Kim");
+        const at = `${real.address}/app/${real.team}/projects/00000000000000d1`;
+        await page.goto(at);
+        const of = (nth: number) => page.locator(`[id="00000000000000e${nth}"]`);
+        await of(3).getByText("Holds with 1.4: said for a release, not confirmed.").waitFor();
+        // It comes out, and the page hears of it.
+        await real.push([file("releases", release, 2, 20, "0000003f", { release: { published: "2026-12-08" } })]);
+        const all = page.getByRole("note").filter({ hasText: "Yes, both are so" });
+        await of(3).getByText("1.4 is out. Is it so?").waitFor();
+        await all.getByText("1.4 is out. R3 was said to hold with 1.4, and R4 to hold in part. Is it so?").waitFor();
+        await all.getByRole("button", { name: "Yes, both are so" }).click();
+        await all.waitFor({ state: "detached" });
+        await page.getByRole("status").getByText("Both are confirmed for 1.4").waitFor();
+        await page.reload();
+        await of(4).getByText("The answer to it.").waitFor();
+        await of(3).getByText("Holds", { exact: true }).waitFor();
+        assert.equal(await all.count(), 0);
+        // Another release is what a work item waits for.
+        await page.goto(`${real.address}/app/${real.team}/board/00000000000000b2`);
+        await panel(page).getByRole("button", { name: "Waits on: 1.5 of Sign-up" }).waitFor();
+        await context.close();
+      } finally {
+        await real.close();
+        real = shared;
+      }
+    });
+
     test("a page is one person's, also when another signs in between its first two answers", async () => {
       const { context, page: una } = await invited("Una");
       await una.close();

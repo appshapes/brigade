@@ -1,12 +1,55 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act, Assignee, Frame, Item, ItemWhole, List, State, Wait } from "../shapes.ts";
-import { above, hasEnded, isByItsList, PART_NAMES, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
+import type { Act as Sent, Assignee, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import { bareId, onProject } from "./named.ts";
+import { listed, releaseName, requirementOf } from "./project.ts";
+import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, releaseOf, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
+
+/**
+ * An act as this tab has it: whatever has a title or a text is edited in one way, and `named.ts` has what a project and a
+ * requirement are called. `wired` is what is sent.
+ */
+export type Act = Exclude<Sent, { do: "edit" | "rename-project" | "edit-project" | "edit-requirement" }> | Edit;
+export interface Edit {
+  do: "edit";
+  id: string;
+  /** Of a project its name. */
+  title?: NewText;
+  description?: NewText;
+  /** Of a project alone. */
+  out_of_scope?: NewText;
+  /** Of a requirement that holds: whether it asks for the same in other words, or for something else. */
+  wording?: true;
+  demand?: true;
+}
+export const TEXTS = ["title", "description", "out_of_scope"] as const satisfies (keyof Edit)[];
+
+export function wired(act: Act): Sent {
+  if (act.do === "edit") {
+    const { title, description: text, out_of_scope, wording, demand } = act;
+    const { project, requirement } = onProject(act.id) ?? {};
+    const id = bareId(act.id);
+    if (requirement) return { do: "edit-requirement", id, ...(title && { title }), ...(text && { text }), ...(wording && { wording }), ...(demand && { demand }) };
+    if (project && title) return { do: "rename-project", id, name: title.is };
+    if (project) return { do: "edit-project", id, ...(text && { text }), ...(out_of_scope && { out_of_scope }) };
+    return { do: "edit", id, ...(title && { title }), ...(text && { description: text }) };
+  }
+  const bare = { ...act } as { id?: string; project?: string | null; add?: string[]; remove?: string[]; place?: unknown };
+  if (bare.id) bare.id = bareId(bare.id);
+  if (bare.project) bare.project = bareId(bare.project);
+  if (act.do === "serves" || act.do === "breaks") Object.assign(bare, { add: act.add.map(bareId), remove: act.remove.map(bareId) });
+  if (act.do === "place-requirement" && typeof act.place === "object") {
+    bare.place = Object.fromEntries(Object.entries(act.place).map(([word, id]) => [word, bareId(id)]));
+  }
+  return bare as Sent;
+}
 
 /** The parts of a board that an act can change. */
 export interface Seen extends Frame {
   byId: ReadonlyMap<string, Item>;
   you?: string | undefined;
+  /** The projects that were read whole, by the server's id. */
+  pages?: ReadonlyMap<string, Project>;
 }
 
 export type ActOn<Do extends Act["do"]> = Extract<Act, { do: Do }>;
@@ -30,7 +73,8 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (typeof named.roadmap === "string") named.roadmap = now(named.roadmap);
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
   if (act.do === "waits") return { ...act, id: now(act.id), on: act.on.map((wait) => ("item" in wait ? { item: now(wait.item) } : wait)) };
-  if (act.do === "move" && typeof act.place === "object") {
+  if (act.do === "serves" || act.do === "breaks") return { ...act, id: now(act.id), add: act.add.map(now), remove: act.remove.map(now) };
+  if ((act.do === "move" || act.do === "place-requirement") && typeof act.place === "object") {
     const place = Object.fromEntries(Object.entries(act.place).map(([word, id]) => [word, now(id)]));
     return { ...named, place } as Act;
   }
@@ -56,8 +100,11 @@ function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "ass
   return { assignee: people.find(({ id }) => id === to.person_id)?.name ?? "", assignee_id: to.person_id };
 }
 
-const stated = <Of extends Item | ItemWhole>(item: Of, state: State, seen: Seen): Of =>
-  ({ ...item, state, stands: standsOf(seen, { ...item, state }), closed: hasEnded({ state }) });
+/** What a release carried is back on the board with whatever is said of it next. */
+function stated<Of extends Item | ItemWhole>({ shipped: _, ...item }: Of, state: State, seen: Seen): Of {
+  const is = { ...item, state } as Of;
+  return { ...is, stands: standsOf(seen, is), closed: hasEnded({ state }) };
+}
 
 const commentedBy = (item: Item, you: string | undefined): Item =>
   ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you }) });
@@ -96,7 +143,20 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     }
     case "put": {
       const { roadmap: _, ...rest } = item;
-      return stated((act.roadmap === null ? rest : { ...rest, roadmap: act.roadmap }) as Of, item.state, seen);
+      const put = stated((act.roadmap === null ? rest : { ...rest, roadmap: act.roadmap }) as Of, item.state, seen);
+      return item.shipped ? { ...put, shipped: true } : put;
+    }
+    case "in-project": {
+      const { project: _, in_project: __, ...rest } = item;
+      const goal = item.roadmap ? seen.byId.get(item.roadmap) : undefined;
+      const project = act.project === null ? undefined : bareId(act.project);
+      const is = project ?? goal?.in_project;
+      return { ...rest, ...(project && { project }), ...(is && { in_project: is }) } as Of;
+    }
+    case "serves":
+    case "breaks": {
+      const others = (item[act.do] ?? []).filter((id) => ![...act.add, ...act.remove].some((one) => bareId(one) === id));
+      return { ...item, [act.do]: [...others, ...act.add.map(bareId)] };
     }
     default:
       return item;
@@ -209,12 +269,47 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
     case "add":
       return id && is && !hasEnded(is) ? { acts: [{ do: "state", id, is: "dropped" }] } : { not: "It has ended already." };
     case "comment":
+    case "comment-project":
+    case "comment-requirement":
       return { not: "A comment cannot be taken back." };
     case "edit": {
-      const back: ActOn<"edit"> = { do: "edit", id: act.id };
-      if (act.title) back.title = { was: act.title.is, is: act.title.was };
-      if (act.description) back.description = { was: act.description.is, is: act.description.was };
+      if (act.demand) return { not: "What it asked for before is kept as the requirement that this one replaced." };
+      // What it asked for is what it asks for again, whatever was said of it meanwhile.
+      const back: ActOn<"edit"> = { do: "edit", id: act.id, ...(onProject(act.id)?.requirement && { wording: true }) };
+      for (const text of TEXTS) if (act[text]) back[text] = { was: act[text].is, is: act[text].was };
       return { acts: [back] };
+    }
+    case "add-project":
+    case "add-requirement":
+      return { not: "It stays on the board, where others may have read it." };
+    case "mark-requirement":
+    case "same-requirement":
+      return { not: "Mark it again to say something else." };
+    case "drop-project":
+      return { acts: [{ ...act, dropped: !act.dropped }] };
+    case "place-requirement": {
+      const [had, has] = [before, now].map((seen) => requirementOf(seen.pages, act.id));
+      if (!had || !has || (act.heading !== undefined && (has.one.heading ?? "") !== act.heading)) return since;
+      // It was put beside another one, or at an end: elsewhere by now is where somebody else put it.
+      const here = has.all.indexOf(has.one);
+      const isBeside = (nth: number, id: string | undefined) => id === undefined || has.all[nth]?.id === bareId(id);
+      if (act.place === "top" ? here > 0 : act.place === "bottom" ? here < has.all.length - 1 : act.place && !(isBeside(here - 1, act.place.after) && isBeside(here + 1, act.place.before))) return since;
+      const { place, ...rest } = act;
+      const at = had.all.indexOf(had.one);
+      const [after, next] = [had.all[at - 1], had.all[at + 1]].map((one) => one && `requirement:${had.project}:${one.id}`);
+      const back = after || next ? { place: { ...(after && { after }), ...(next && { before: next }) } } : {};
+      return { acts: [{ ...rest, ...(place && back), ...(act.heading !== undefined && { heading: had.one.heading ?? "" }) }] };
+    }
+    case "in-project":
+      if (!was || (is?.project ?? null) !== (act.project === null ? null : bareId(act.project))) return since;
+      return { acts: [{ do: "in-project", id: act.id, project: was.project ?? null }] };
+    case "serves":
+    case "breaks": {
+      if (!was) return since;
+      const had = was[act.do] ?? [];
+      const [add, remove] = [act.remove.filter((id) => had.includes(bareId(id))), act.add.filter((id) => !had.includes(bareId(id)))];
+      if (add.length + remove.length === 0) return { not: "It changed nothing, so there is nothing to put back." };
+      return { acts: [{ do: act.do, id: act.id, add, remove }] };
     }
     case "move": {
       if (!was || is?.list !== act.list) return since;
@@ -251,6 +346,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       return { acts: [{ do: "state", id: act.id, is: was.state }] };
     case "waits":
       if (!was || !is || !sameWaits(is.waits_on, act.on)) return since;
+      if (was.waits_on?.some((wait) => "release" in wait && isLost(now, wait) && !is.waits_on?.some((one) => sameWaits([one], [wait])))) return { not: "That release was dropped, so nothing can wait on it again." };
       return { acts: [{ do: "waits", id: act.id, on: was.waits_on ?? [] }] };
     case "put": {
       if (!was || (is?.roadmap ?? null) !== act.roadmap) return since;
@@ -294,10 +390,16 @@ function withGoal(was: Item | undefined, id: string, seen: Seen): string {
 }
 
 /** What a member is called whom something waits on: by the name of now. */
-export const nameOf = ({ member, member_id }: Exclude<Wait, { item: string }>, { people }: Pick<Frame, "people">): string =>
+export const nameOf = ({ member, member_id }: Extract<Wait, { member: string }>, { people }: Pick<Frame, "people">): string =>
   people.find(({ id }) => id === member_id)?.name ?? member;
 
-const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : JSON.stringify([wait.member_id ?? wait.member, wait.for]));
+/** What a release is called where any project's can stand. */
+export const releaseWords = (seen: Pick<Frame, "projects">, id: string): string => {
+  const found = releaseOf(seen, id);
+  return found ? `${releaseName(found)} of ${found.project}` : "a release the board does not have";
+};
+
+const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : "release" in wait ? wait.release : JSON.stringify([wait.member_id ?? wait.member, wait.for]));
 /** An item with one wait less, by what that is on: a change of the board that came meanwhile has others in its place. */
 export const without = (item: Item, wait: Wait | undefined): Item =>
   wait ? { ...item, waits_on: (item.waits_on ?? []).filter((one) => waitKey(one) !== waitKey(wait)) } : item;
@@ -309,9 +411,9 @@ export function assigneeOf({ assignee, assignee_id }: Item): Assignee {
 }
 
 /** Where a work item is in its list, in the board's order: one that ended among those that did. */
-function rankOf({ id, list, place, state }: Item, { byId }: Seen): string {
-  const ended = hasEnded({ state });
-  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && hasEnded(item) === ended && item.id !== id);
+function rankOf({ id, list, place, state, shipped }: Item, { byId }: Seen): string {
+  const ended = isOff({ state, ...(shipped && { shipped }) });
+  const others = [...byId.values()].filter((item) => item.list === list && !item.kind && isOff(item) === ended && item.id !== id);
   return `${1 + others.filter((item) => item.place < place).length} of ${others.length + 1}`;
 }
 
@@ -320,19 +422,20 @@ function rankOf({ id, list, place, state }: Item, { byId }: Seen): string {
  * was done: a filter can leave a few of many, and a place among those is what somebody sees. `moved` is the roadmap item that
  * another order is for.
  */
-export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { among = [], moved }: { among?: Item[] | undefined; moved?: string | undefined } = {}): string {
+export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { among = [], moved, project }: { among?: Item[] | undefined; moved?: string | undefined; project?: string | undefined } = {}): string {
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
-  const name = item?.number ? String(item.number) : "The new work item";
+  const on = "id" in act ? onProject(act.id) : undefined;
+  const name = on ? nameOn(then, act) : item?.number ? String(item.number) : "The new work item";
   const list = (key: string) => seen.lists.find((list) => list.key === key)?.name ?? key;
   switch (act.do) {
     case "add":
       return act.kind ? `Added the roadmap item "${act.title}"` : `Added "${act.title}"`;
     case "edit":
-      return `${name} edited`;
+      return act.demand ? `${name} asks for something else, and has another in its place` : `${name} edited`;
     case "move": {
       const is = then.byId.get(act.id);
       // What ended has a place among what did, and is not counted with the others.
-      const beside = among.filter((one) => is && hasEnded(one) === hasEnded(is));
+      const beside = among.filter((one) => is && isOff(one) === isOff(is));
       const at = beside.findIndex(({ id }) => id === act.id);
       const whole = is && rankOf(is, then);
       const isAll = at < 0 || whole === `${at + 1} of ${beside.length}`;
@@ -360,7 +463,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "waits": {
       // What is over for now is written still, and is no news.
       const is = then.byId.get(act.id);
-      const on = [...new Set((is ? waitsOf(then, is) : []).map((wait) => ("item" in wait ? String(then.byId.get(wait.item)?.number || "a new one") : nameOf(wait, then))))];
+      const on = [...new Set((is ? waitsOf(then, is) : []).map((wait) => ("item" in wait ? String(then.byId.get(wait.item)?.number || "a new one") : "release" in wait ? releaseWords(then, wait.release) : nameOf(wait, then))))];
       return on.length > 0 ? `${name} waits on ${on.join(", ")}` : `${name} waits on nothing now`;
     }
     case "put": {
@@ -370,7 +473,11 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "order": {
       for (const [part, items] of Object.entries(roadmapOf(then).parts)) {
         const at = items.findIndex(({ id }) => id === moved);
-        if (at >= 0) return `${items[at]!.number || "The new one,"} "${items[at]!.title}" is ${at + 1} of ${items.length} under ${PART_NAMES[part as Part]} on the roadmap`;
+        if (at < 0) continue;
+        // Among those the page shows, which can be one project's alone.
+        const beside = besideOf(then, moved!, project);
+        const of = project && then.projects?.find(({ id }) => id === project)?.name;
+        return `${items[at]!.number || "The new one,"} "${items[at]!.title}" is ${beside.indexOf(moved!) + 1} of ${beside.length} under ${PART_NAMES[part as Part]} on the roadmap${of ? ` of ${of}` : ""}`;
       }
       return "The roadmap has another order";
     }
@@ -382,5 +489,38 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return `${list(act.list)} is hidden`;
     case "unhide-list":
       return `${list(act.list)} is shown`;
+    case "add-project":
+      return `Added the project "${act.name}"`;
+    case "drop-project":
+      return act.dropped ? `${name} is dropped` : `${name} is a project again`;
+    case "add-requirement":
+      return `Added the requirement "${act.title}"`;
+    case "comment-project":
+    case "comment-requirement":
+      return `Commented on ${name}`;
+    case "mark-requirement":
+      if (act.since && "releases" in act.since) {
+        return `${name} ${{ holds: "holds", in_part: "holds in part", does_not_hold: "does not hold", dropped: "is dropped" }[act.is]} since ${listed(act.since.releases.map((id) => releaseWords(then, id)))}`;
+      }
+      return `${name} ${{ holds: "holds", in_part: "holds in part", does_not_hold: "does not hold", dropped: "is dropped" }[act.is]}`;
+    case "same-requirement":
+      return `${name} is as it was said`;
+    case "place-requirement":
+      return act.heading === undefined ? `${name} has another place` : `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
+    case "in-project":
+      return `${name} is of ${act.project === null ? "no project of its own" : (then.projects?.find(({ id }) => id === bareId(act.project!))?.name ?? "another project")}`;
+    case "serves":
+    case "breaks": {
+      const labels = (ids: string[]) => ids.map((id) => requirementOf(then.pages, id)?.one.label || "a requirement").join(", ");
+      const [does, no] = act.do === "serves" ? ["serves", "no longer serves"] : ["is said to break", "is not said to break"];
+      return act.add.length > 0 ? `${name} ${does} ${labels(act.add)}` : `${name} ${no} ${labels(act.remove)}`;
+    }
   }
+}
+
+/** What a project or a requirement is called. */
+function nameOn({ pages }: Seen, act: Act): string {
+  const id = "id" in act ? act.id : "";
+  const { project, requirement } = onProject(id) ?? {};
+  return requirement ? requirementOf(pages, id)?.one.label || "The requirement" : (pages?.get(project ?? "")?.name ?? "The project");
 }

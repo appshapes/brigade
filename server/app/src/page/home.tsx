@@ -6,7 +6,7 @@ import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
-import { countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
+import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -19,7 +19,6 @@ const READS = 10;
 /** How long the lines are filled in their order, in milliseconds: a text that cannot be read does not hold back the others for ever. */
 const FILLING = 10_000;
 const WAITING = 6;
-const lastFirst = (a: Item, b: Item): number => (a.updated_at < b.updated_at ? 1 : -1);
 
 /** Reads these whole, side by side, and again whenever one changes. Nothing on the page waits for them. */
 function useReads(ids: string[]): void {
@@ -66,7 +65,7 @@ export function HomePage(): ReactNode {
     };
   }, [whose]);
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
-  const changed = useMemo(() => [...shown.items].sort(lastFirst).slice(0, CHANGED), [shown]);
+  const changed = useMemo(() => [...shown.items].sort(lastChanged).slice(0, CHANGED), [shown]);
   const waiting = useWaiting();
   const asked = useAskedOfYou();
   const late = waiting.late + asked.late;
@@ -111,7 +110,7 @@ function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: 
   const shown = useLastShown();
   const all = useMemo(
     () => shown.items.filter(isWork).flatMap((item) =>
-      waitsOf(shown, item).flatMap((wait) => ("item" in wait || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: item.id, words: wait.for ?? "" }])),
+      waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: item.id, words: wait.for ?? "" }])),
     ),
     [shown],
   );
@@ -185,11 +184,11 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   // open keeps its line for as long as it is.
   const own = useMemo(() => {
     const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!hasEnded(item) || !!seen[item.id]) && !item.id.startsWith("new-");
-    return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastFirst);
+    return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastChanged);
   }, [shown, you, seen, beside]);
   // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
   const [atOnce, setAtOnce] = useState(READS);
-  const unread = own.filter(({ id }) => !store.whole(id) && !store.missing.has(id));
+  const unread = own.filter(({ id }) => !store.whole(id) && !store.isMissing(id));
   const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, atOnce).includes(item));
   // What was there when the page was opened is no news, however late it is read.
   const [atFirst] = useState(() => new Map(own.map((item) => [item.id, stateOf(item, item.comments)])));

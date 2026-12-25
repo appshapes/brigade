@@ -115,7 +115,11 @@ export function takeDrafts(on: string): string[] {
   return all.map(([, draft]) => draft).filter(isWritten).map(({ text }) => text);
 }
 
-const UNNAMED = /^\S+ new-/;
+/** What the keys of written texts that begin like this end with. */
+export const writtenOn = (begins: string): string[] =>
+  [...drafts].flatMap(([key, draft]) => (key.startsWith(begins) && isWritten(draft) ? key.slice(begins.length) : []));
+
+const UNNAMED = /^\S+ (?:requirement:\S+:)?new-/;
 const CONFLICT = / conflict \d+ /;
 /** Where the texts of an edit wait that somebody else's came before. */
 export const conflictKey = (team_ref: string, id: string, key: number): string => `${team_ref} ${id} conflict ${key}`;
@@ -208,7 +212,7 @@ export const keepBoxes = (): void => boxes.forEach((keep) => keep());
 
 /** Whether a text that keeps itself is not on the board: refused, or beside another one that nobody has chosen from yet. */
 const isLeftOver = (): boolean =>
-  [...drafts].some(([key, { text, of, sent }]) => /^\S+ (?!new )\S+(?: conflict \d+)? (?:title|description)$/.test(key) && oneLine(text) !== oneLine(sent ?? of));
+  [...drafts].some(([key, { text, of, sent }]) => /^\S+ (?!new )\S+(?: conflict \d+)? (?:title|description|out_of_scope)$/.test(key) && oneLine(text) !== oneLine(sent ?? of));
 
 /**
  * Waits until every text that is on its way has been answered, for as long as somebody waits gladly. False when one of them

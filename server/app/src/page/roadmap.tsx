@@ -1,6 +1,7 @@
 // The roadmap as Now, Next and Later: where each item stands follows from the work under it, and nobody has to say it.
 
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import type { Item } from "../shapes.ts";
 import type { Shown } from "../core/store.ts";
 import { above, besideOf, countsOf, inWords, isInProgress, isWork, PART_NAMES, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
@@ -10,8 +11,9 @@ import { atOf } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, listName, numbered, standWord, whereWord } from "./looks.tsx";
+import { useProject } from "./project.tsx";
 import { useShown, useTeam } from "./team.tsx";
-import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+import { useOpenItem, useQuery, useUi, useWhere } from "./ui.tsx";
 
 const PARTS: { part: Part; says: string; none?: string }[] = [
   { part: "settle", says: "with nothing left on the lists" },
@@ -33,6 +35,8 @@ interface Focused {
 
 /** How one stands that has gone from where it was, as a part of a sentence. */
 function nowIs(shown: Shown, item: Item, goal: Item | undefined): string {
+  // It leaves the roadmap of one project alone.
+  if (isWork(item) && item.kind) return `in ${shown.projects?.find(({ id }) => id === item.in_project)?.name ?? "no project"}`;
   if (isWork(item)) return goal ? `in ${listName(shown, item.list)}` : "under no roadmap item";
   if (item.stands === "later" && goal?.stands === "later" && item.state !== "later") return `put off with ${numbered(goal)} ${goal.title}`;
   return { done: "done", dropped: "dropped", later: "put off", ended: "ended" }[item.stands as Exclude<Item["stands"], "lists">];
@@ -42,12 +46,22 @@ export function RoadmapPage(): ReactNode {
   const shown = useShown();
   const { store } = useTeam();
   const ui = useUi();
-  const { under, parts } = roadmapOf(shown);
-  const past = useMemo(() => shown.items.filter((item) => item.kind && !isWork(item) && item.stands !== "later").reverse(), [shown]);
+  const { project: of } = useQuery();
+  const only = shown.projects?.find(({ id }) => id === of);
+  const whole = useProject(only?.id);
+  const isOf = (item: Item) => !only || item.in_project === only.id;
+  const { under, parts: all } = roadmapOf(shown);
+  const parts = Object.fromEntries(Object.entries(all).map(([part, items]) => [part, items.filter(isOf)])) as Roadmap["parts"];
+  const past = useMemo(() => shown.items.filter((item) => item.kind && !isWork(item) && item.stands !== "later" && isOf(item)).reverse(), [shown, only?.id]);
   // Those that are opened stay so in whichever part they are next.
   const [wide, setWide] = useState<readonly string[]>([]);
   const shared: Shared = {
     under,
+    of: (item) => {
+      if (!shown.projects?.length) return undefined;
+      const serves = only && item.serves?.flatMap((id) => whole?.requirements.find((one) => one.id === id)?.label ?? []).join(", ");
+      return only ? serves && `for ${serves}` : (shown.projects.find(({ id }) => id === item.in_project)?.name ?? "No project");
+    },
     isWide: (id) => wide.includes(id),
     widen: (id) => setWide(wide.includes(id) ? wide.filter((other) => other !== id) : [...wide, id]),
   };
@@ -101,7 +115,8 @@ export function RoadmapPage(): ReactNode {
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
     >
       <h1 className="said">Roadmap</h1>
-      {isEmpty ? (
+      {!!shown.projects?.length && <ByProject of={only?.id} />}
+      {isEmpty && only ? <p className="nothing quiet">Nothing of {only.name} is to come.</p> : isEmpty ? (
         <Empty icon="goal" title="The roadmap is empty">
           <p className="quiet">A roadmap item is a goal with work items under it.</p>
           <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
@@ -109,7 +124,7 @@ export function RoadmapPage(): ReactNode {
       ) : PARTS.map(({ part, says, none }) => (parts[part].length > 0 || none) && (
         <section key={part} data-part={part} aria-labelledby={`part-${part}`}>
           <h2 id={`part-${part}`}>{PART_NAMES[part]} <span className="quiet">{parts[part].length > 0 && `${parts[part].length}, ${says}`}</span></h2>
-          {parts[part].length > 0 ? <Goals items={parts[part]} {...shared} isOrdered={part !== "later"} /> : <p className="nothing quiet">{none}</p>}
+          {parts[part].length > 0 ? <Goals items={parts[part]} {...shared} isOrdered={part !== "later"} only={only?.id} /> : <p className="nothing quiet">{none}</p>}
         </section>
       ))}
       <Ended items={past} {...shared} />
@@ -117,25 +132,39 @@ export function RoadmapPage(): ReactNode {
   );
 }
 
-type Shared = Pick<Roadmap, "under"> & { isWide(id: string): boolean; widen(id: string): void };
+type Shared = Pick<Roadmap, "under"> & { of(item: Item): string | undefined; isWide(id: string): boolean; widen(id: string): void };
 
-function Goals({ items, isOrdered, ...shared }: Shared & { items: Item[]; isOrdered: boolean }) {
+function Goals({ items, isOrdered, only, ...shared }: Shared & { items: Item[]; isOrdered: boolean; only: string | undefined }) {
   const { act, store } = useTeam();
   /** A roadmap item goes to another place among those it stands with once it is let go. */
   const { start, onClickCapture } = useDragRow({
     now: store.now,
     done: (id, before) => {
       const { roadmap } = store.shown!;
-      const others = besideOf(store.shown!, id).filter((other) => other !== id);
+      const others = besideOf(store.shown!, id, only).filter((other) => other !== id);
       const place = before === undefined ? others.length : others.indexOf(before);
       const order = place < 0 ? roadmap : reordered(roadmap, id, others, place);
-      if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order }, { moved: id });
+      if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order }, { moved: id, project: only });
     },
   });
   return (
     <ol className="roadmap" data-ordered={isOrdered || undefined} onClickCapture={onClickCapture}>
       {items.map((item) => <Goal key={item.id} item={item} start={isOrdered ? start : undefined} {...shared} />)}
     </ol>
+  );
+}
+
+/** Whether the roadmap is the team's or one project's. */
+function ByProject({ of }: { of: string | undefined }) {
+  const { projects = [] } = useShown();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const go = (project?: string) => () => void navigate({ to: "/$team/roadmap", params: { team }, search: project ? { project } : {} });
+  return (
+    <div><div className="either" role="group" aria-label="Project">
+      <button type="button" aria-pressed={!of} onClick={go()}>All</button>
+      {projects.map(({ id, name }) => <button key={id} type="button" aria-pressed={of === id} onClick={go(id)}>{name}</button>)}
+    </div></div>
   );
 }
 
@@ -173,6 +202,7 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
           onClick={(event) => open.click(event, item.id)}
         >
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
+          {shared.of(item) && <span className="quiet small whose">{shared.of(item)}</span>}
           {!start && item.stands !== "later" && <span className="quiet small how">{standWord(item) ?? whereWord(shown, item)}</span>}
         </a>
         <Face name={item.assignee} /><Whose item={item} />

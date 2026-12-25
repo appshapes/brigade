@@ -1,9 +1,10 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
 import type { Item, List, Wait } from "../shapes.ts";
-import { nameOf } from "../core/acts.ts";
+import { nameOf, releaseWords } from "../core/acts.ts";
+import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isLost, PART_NAMES, partOf, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isLost, PART_NAMES, partOf, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
 
 /** A colour that is always the same for one text. */
@@ -84,6 +85,10 @@ export function standWord({ state, stands }: Pick<Item, "state" | "stands">): st
 export function standing(shown: Shown, item: Item): string {
   if (hasEnded(item) || item.state === "later") return standWord(item)!;
   const list = listName(shown, item.list);
+  if (item.shipped) {
+    const out = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => published && !dropped);
+    return `Done, and out${out.length > 0 ? ` with ${listed(out.map(releaseName))}` : ""}`;
+  }
   if (item.stands === "done") return `Done, since ${list} is for finished work`;
   if (item.stands !== "later") return !item.kind ? "On the lists" : { settle: "To settle", now: "On the roadmap, under Now", next: "On the roadmap, under Next", later: "" }[partOf(shown, item.id) ?? "next"];
   if (shown.lists.some(({ key, hidden }) => hidden && key === item.list)) return `Put off, since ${list} is hidden`;
@@ -100,7 +105,8 @@ export const takenUpBy = (shown: Shown, item: Item): string => {
 
 /** One thing that an item waits on, as a line of its own. */
 export function waitName(shown: Shown, wait: Wait): string {
-  if (!("item" in wait)) return `${called(shown, nameOf(wait, shown))}${wait.for ? ` for: ${wait.for}` : ""}`;
+  if ("release" in wait) return releaseWords(shown, wait.release);
+  if ("member" in wait) return `${called(shown, nameOf(wait, shown))}${wait.for ? ` for: ${wait.for}` : ""}`;
   const on = shown.byId.get(wait.item);
   return on ? `${numbered(on)} ${on.title}` : "Something the board does not have";
 }
@@ -109,14 +115,16 @@ export function waitName(shown: Shown, wait: Wait): string {
 export function waitShort(shown: Shown, item: Item): { waitsOn?: string | undefined; waitsMore?: number | undefined } {
   const [first, ...more] = waitsOf(shown, item);
   if (!first) return {};
-  const on = "item" in first ? shown.byId.get(first.item) : undefined;
-  return { waitsOn: "item" in first ? (on ? numbered(on) : "something") : called(shown, nameOf(first, shown)), waitsMore: more.length };
+  const on = "item" in first ? shown.byId.get(first.item) : "release" in first ? releaseOf(shown, first.release) : undefined;
+  const words = "member" in first ? called(shown, nameOf(first, shown)) : !on ? "something" : "number" in on ? numbered(on) : releaseName(on);
+  return { waitsOn: words, waitsMore: more.length };
 }
 
 /** All that an item waits on, and from a person what for. */
 export function waitWords(shown: Shown, item: Item): string | undefined {
   const all = waitsOf(shown, item).map((wait) => {
-    if (!("item" in wait)) return waitName(shown, wait);
+    if ("release" in wait) return `${waitName(shown, wait)}${isLost(shown, wait) ? ", which was dropped" : ""}`;
+    if ("member" in wait) return waitName(shown, wait);
     const on = shown.byId.get(wait.item);
     return on ? `${numbered(on)}${isLost(shown, wait) ? `, which ${on.stands === "dropped" ? "was dropped" : "ended"}` : ""}` : "something the board does not have";
   });

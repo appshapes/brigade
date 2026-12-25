@@ -1,7 +1,8 @@
 // The team whose board is open, and what every part of the page shares.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
+import type { ItemWhole, MeAnswer } from "../shapes.ts";
+import type { Act } from "../core/acts.ts";
 import { ask, Failed, inTurn, isOf, sentence } from "../core/ask.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
@@ -21,7 +22,7 @@ export interface Team {
    * With what the page shows of the board, where the act puts one in a place there, or with the roadmap item that it moves. Gives the
    * id of what it is about: a new one has one of its own until the server has answered.
    */
-  act(act: Act, how?: Pick<How, "view" | "moved">): string | undefined;
+  act(act: Act, how?: Pick<How, "draft" | "moved" | "project" | "together" | "view">): string | undefined;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }
@@ -51,7 +52,7 @@ export function useLine(): { state: State; newer: boolean } {
 export function useWhole(id: string): ItemWhole | null | undefined {
   const { store } = useTeam();
   useEffect(() => store.opened(id), [store, id]);
-  return useSyncExternalStore(store.subscribe, () => (store.missing.has(id) ? null : store.whole(id)));
+  return useSyncExternalStore(store.subscribe, () => (store.isMissing(id) ? null : store.whole(id)));
 }
 
 let who: Promise<MeAnswer> | undefined;

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
-import { hasEnded, hasWords } from "../core/view.ts";
+import { hasWords, isOff } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
@@ -88,7 +88,7 @@ export function ListsPage(): ReactNode {
     next.splice(to, 0, ...next.splice(from, 1));
     act({ do: "lists", was: keys, lists: next });
   };
-  const count = (key: string) => shown.items.filter((item) => item.list === key && !hasEnded(item) && !item.kind).length;
+  const count = (key: string) => shown.items.filter((item) => item.list === key && !isOff(item) && !item.kind).length;
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return;

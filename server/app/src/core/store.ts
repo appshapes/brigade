@@ -1,10 +1,11 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type {
-  Act, ActAnswer, BoardAnswer, Changes, Comment, Frame, Item, ItemWhole, Limits, List,
-} from "../shapes.ts";
-import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, RequirementWhole, ToSay } from "../shapes.ts";
+import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
+import { bareId, onProject, ofRequirement } from "./named.ts";
+import { causeWords, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
+import { Reader, type Read } from "./reader.ts";
 import { columns, hasEnded, isByItsList, standsOf, type View } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
@@ -15,6 +16,8 @@ export interface Shown extends Seen {
   limits: Limits;
   /** By number, the newest last; one the server has not numbered yet has number 0 and is last. */
   items: Item[];
+  /** The projects that were read whole. */
+  pages: ReadonlyMap<string, Project>;
   /** How many acts the server has not answered. */
   unsent: number;
   /** The work item that an act of this tab's, or its answer, has just changed. None when somebody else's change came. */
@@ -23,7 +26,7 @@ export interface Shown extends Seen {
 
 /** Something to be told: an act that was refused, or an undo that could not be. */
 export interface Notice {
-  kind: "refused" | "done" | "not undone";
+  kind: "refused" | "done" | "not undone" | "to say";
   text: string;
   /** The act was refused because somebody else changed the text meanwhile. */
   conflict?: ActOn<"edit"> | undefined;
@@ -35,10 +38,14 @@ export interface Notice {
   id?: string | undefined;
   /** The page it was done on, for one that was refused: somebody can be on another by then. */
   page?: string | undefined;
+  /** Where its writer had it before it was sent, when what it is on has several such places. */
+  draft?: string | undefined;
   /** It was put back: what it is on can be anywhere, and not on the page. */
   back?: boolean;
   /** Whether the board's own order is what helps. */
   order?: boolean;
+  /** What the act leaves for somebody to say of requirements, by what this tab calls them. */
+  to_say?: { id: string; asks: ToSay }[];
 }
 
 /** How an act is done that is more than said and done. */
@@ -49,10 +56,16 @@ export interface How {
   edit?: string;
   /** The page it was done on. */
   page?: string | undefined;
+  /** Where its texts were written, when what it is on has several places for them: they go back there when it is refused. */
+  draft?: string | undefined;
   /** What the page shows of the board: a place is told of among that. */
   view?: View;
+  /** It is one of several that are told of together, by whoever does them. */
+  together?: boolean;
   /** The roadmap item that somebody moved: the order alone does not say which of two changed places. */
   moved?: string;
+  /** The project whose part of the roadmap alone the page showed then. */
+  project?: string | undefined;
   /** Hears what became of it: nothing when it was done, else why not. True says that a refusal needs no telling any more. */
   heard?(refusal?: Notice): boolean;
 }
@@ -60,8 +73,10 @@ export interface How {
 interface Sent {
   act_id: string;
   act: Act;
-  /** The work item it is on: for an add, one that this tab named itself. */
+  /** What it is on: for an add, one that this tab named itself. */
   id: string | undefined;
+  /** The project whose page it changes. */
+  page: string | undefined;
   at: string;
   since: number;
   /** The place its work item has on the page until the server says which it is. */
@@ -73,6 +88,8 @@ interface Sent {
   how: How;
   /** It is on its way in a request that arrives even when the page is gone. */
   handed?: boolean;
+  /** What had its requirement in doubt on the page, when it is an answer to that. */
+  saw?: Cause[];
 }
 
 interface Undoable {
@@ -91,11 +108,17 @@ interface Waiting {
   drop(): void;
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people"] as const satisfies (keyof Frame)[];
+/** What would be on the page twice, if what is read while it waits for its answer has it already. */
+const isTwice = ({ act, done }: Sent): boolean =>
+  done === undefined && (["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
+
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const satisfies (keyof Frame)[];
 
 /** How long an act that nobody answers is sent again. The server knows an act's id for a day at least. */
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
 const UNDOABLE = 50;
+/** What nothing puts back. */
+const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "mark-requirement", "same-requirement"]);
 
 export class Store {
   readonly team_ref: string;
@@ -113,18 +136,23 @@ export class Store {
   private aside: { item: Item; at: number }[] = [];
   /** What this tab named a work item, a list or a place, and what the server calls it. */
   private named = new Map<string, string>();
+  /** The other way round, for the requirements it made. */
+  private firstNamed = new Map<string, string>();
   private undoable: (Undoable | Waiting)[] = [];
   /** How many work items this tab has added. */
   private made = 0;
 
-  private wholes = new Map<string, { item: ItemWhole; at: number }>();
+  private readonly items: Reader<ItemWhole>;
+  private readonly projects: Reader<Project>;
+  private readonly requirements: Reader<RequirementWhole>;
+  /** What was read of each before an act that `isTwice`. */
+  private before = new Map<string, Read<unknown>>();
+  /** The most characters of a project's texts, once one was read. */
+  projectLimits: ProjectLimits | undefined;
   private laid = new Map<string, { of: ItemWhole; sent: string; whole: ItemWhole }>();
-  /** The work items that are open on the page, how many times each, and the position each has to be read at. */
-  private open = new Map<string, number>();
-  private wanted = new Map<string, number>();
-  private reading = new Set<string>();
-  readonly missing = new Set<string>();
-
+  private laidOn = new Map<string, { of: Project; sent: string; project: Project }>();
+  private named_ = new WeakMap<Project, { names: string; project: Project }>();
+  private laidIn = new Map<string, { of: RequirementWhole; sent: string; whole: RequirementWhole }>();
   /** The server does not answer: what is sent now may not arrive. */
   lost = false;
   private sending = false;
@@ -136,6 +164,25 @@ export class Store {
 
   constructor(team_ref: string) {
     this.team_ref = team_ref;
+    const read = () => {
+      this.settle();
+      this.changed();
+    };
+    this.items = new Reader(async (id) => {
+      const { position, item } = await ask("item", { team_ref, id });
+      return { one: item, at: position };
+    }, read);
+    this.projects = new Reader(async (id) => {
+      const { position, project, limits } = await ask("project", { team_ref, id });
+      this.projectLimits = limits;
+      // The comments and the history that are open are read again with their project.
+      this.requirements.changed(this.requirements.all().filter((one) => onProject(one)?.project === id), position);
+      return { one: project, at: position };
+    }, read);
+    this.requirements = new Reader(async (id) => {
+      const { position, requirement } = await ask("requirement", { team_ref, id: bareId(id) });
+      return { one: requirement, at: position };
+    }, read);
   }
 
   // Who listens
@@ -181,18 +228,19 @@ export class Store {
     this.team = { team_name: board.team_name, you: board.you, limits: board.limits };
     this.stand(board);
     this.changed();
-    this.readAgain([...new Set([...this.wholes.keys(), ...this.open.keys()])], board.position);
+    this.items.changed(this.items.all(), board.position);
+    this.readProjects(board.position);
   }
 
   /** The server begins its board's positions anew: nothing from before can be held against what comes. */
   forget(): void {
     this.rows.clear();
     this.frameAt.clear();
-    for (const whole of this.wholes.values()) whole.at = -1;
+    this.items.forget();
+    this.projects.forget();
+    this.requirements.forget();
     // What was answered is in whatever is read from now on.
     for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
-    this.wanted.clear();
-    this.missing.clear();
     this.position = -1;
   }
 
@@ -211,7 +259,15 @@ export class Store {
     this.changed();
     // The names of the lists and of the people are in every history.
     const all = changes.lists || changes.people;
-    this.readAgain(all ? [...this.wholes.keys()] : changes.items.map(({ id }) => id), changes.position);
+    this.items.changed(all ? this.items.all() : changes.items.map(({ id }) => id), changes.position);
+    if (changes.projects) this.readProjects(changes.position);
+  }
+
+  /** A row says when its project's page last changed. One that has no row is dropped, or was never there. */
+  private readProjects(position: number): void {
+    for (const id of this.projects.all()) {
+      this.projects.changed([id], this.frame.projects?.find((row) => row.id === id)?.changed ?? position);
+    }
   }
 
   private stand({ position, cursor }: { position: number; cursor: string }): void {
@@ -272,38 +328,143 @@ export class Store {
     }
     const items = [...byId.values()].sort((a, b) => (a.number || Infinity) - (b.number || Infinity));
     const unsent = this.sent.filter(({ done }) => done === undefined).length;
-    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, unsent };
+    const pages = new Map<string, Project>();
+    for (const [id] of this.projects.entries()) {
+      const { one, at } = this.steady(this.projects, id)!;
+      pages.set(id, this.pageLaid(id, this.withDropped(id, one), at, byId));
+    }
+    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, unsent };
   }
+
+  /** What was read of one, as it was before anything that would then be there twice. */
+  private steady<One>(reader: Reader<One>, id: string): Read<One> | undefined {
+    const had = reader.get(id);
+    const before = this.before.get(id) as Read<One> | undefined;
+    const isOf = ({ page, id: on }: Sent) => (reader === (this.projects as unknown) ? page === id : on !== undefined && this.now(on) === id);
+    if (had && before && this.sent.some((sent) => isTwice(sent) && isOf(sent))) return before;
+    if (had) this.before.set(id, had);
+    else this.before.delete(id);
+    return had;
+  }
+
+  /** A project's page has no release that was dropped, and what was said for one still names it: the board's rows know them. */
+  private withDropped(id: string, of: Project): Project {
+    const rows = this.frame.projects?.find((row) => row.id === id)?.releases ?? [];
+    const gone = rows.filter((row) => row.dropped && !of.releases.some((one) => one.id === row.id));
+    if (gone.length === 0) return of;
+    const names = JSON.stringify(gone);
+    const had = this.named_.get(of);
+    if (had?.names === names) return had.project;
+    const project = { ...of, releases: [...of.releases, ...gone] };
+    this.named_.set(of, { names, project });
+    return project;
+  }
+
+  private pageLaid(id: string, of: Project, at: number, byId: Seen["byId"]): Project {
+    const over = this.sent.filter(({ page, done = Infinity }) => page === id && done > at);
+    if (over.length === 0) return of;
+    const key = over.map((sent) => `${sent.act_id} ${this.madeBy(sent)}`).join();
+    const had = this.laidOn.get(id);
+    if (had?.of === of && had.sent === key) return had.project;
+    let project = of;
+    const you = this.frame.people.find((person) => person.id === this.team?.you);
+    for (const sent of over) {
+      const now = withIds(sent.act, this.now);
+      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+    }
+    this.laidOn.set(id, { of, sent: key, project });
+    return project;
+  }
+
+  /** The requirement that an act makes: one that is added, or one in another's place. */
+  private madeBy({ act, act_id, id, page }: Sent): string | undefined {
+    if (act.do === "edit") return act.demand && page ? this.now(ofRequirement(page, `new-${act_id}`)) : undefined;
+    return id && this.now(id);
+  }
+  /** What the page knows a requirement by: the name this tab gave it, though the server has given it an id since. */
+  keyOf = (id: string): string => this.firstNamed.get(id) ?? id;
 
   /** The id a work item has at the server, for one that this tab named itself; and so for a place it made. */
   now = (id: string): string => this.named.get(id) ?? this.named.get(markIn(id) ?? id) ?? id;
 
   // One work item whole
 
-  /** Reads a work item, and reads it again whenever it changes, until the page says it is closed. */
+  /** Reads a work item or a project, and reads it again whenever it changes, until the page says it is closed. */
   opened(id: string): () => void {
-    this.open.set(id, (this.open.get(id) ?? 0) + 1);
-    if (!this.wholes.has(id)) this.read(id);
-    return () => {
-      const left = (this.open.get(id) ?? 1) - 1;
-      if (left > 0) this.open.set(id, left);
-      else this.open.delete(id);
-    };
+    const { project } = onProject(id) ?? {};
+    return project ? this.projects.opened(project) : this.items.opened(id);
   }
 
-  /** Reads a work item that somebody is about to open. */
+  /** Reads one that somebody is about to open. */
   ahead(id: string): void {
-    if (!this.wholes.has(id) && !id.startsWith("new-")) this.read(id);
+    const { project } = onProject(id) ?? {};
+    if (project) this.projects.ahead(project);
+    else this.items.ahead(id);
+  }
+
+  /** Whether the board says that it has no such thing. */
+  isMissing(id: string): boolean {
+    const { project, requirement } = onProject(id) ?? {};
+    if (!project) return this.items.missing.has(id);
+    return this.projects.missing.has(project) || (!!requirement && !!this.shown?.pages.has(project) && !requirementOf(this.shown.pages, id));
+  }
+
+  /** Whether the board has such a thing, as far as this tab has read it. */
+  isThere(asked: string): boolean {
+    const id = this.now(asked);
+    const { project, requirement } = onProject(id) ?? {};
+    if (!project) return !!this.shown?.byId.has(id);
+    return requirement ? !!requirementOf(this.shown?.pages, id) : !!this.shown?.pages.has(project);
+  }
+
+  /** Whether it is a requirement that is said to be true: an edit then has to say whether it still asks for the same. */
+  isHeld(id: string): boolean {
+    const reads = requirementOf(this.shown?.pages, this.now(id))?.one.reads;
+    return reads === "holds" || reads === "in_part";
+  }
+
+  /** A text of a work item, a project or a requirement as the page has it; nothing while it is not read. */
+  textOf(asked: string, field: (typeof TEXTS)[number]): string | undefined {
+    const id = this.now(asked);
+    const { project: on, requirement } = onProject(id) ?? {};
+    if (!on) {
+      if (field === "title") return this.shown?.byId.get(id)?.title;
+      const whole = this.whole(id);
+      return whole && (whole.description ?? "");
+    }
+    const project = this.shown?.pages.get(on);
+    if (!requirement) return project && (field === "title" ? project.name : ((field === "description" ? project.text : project.out_of_scope)?.text ?? ""));
+    const one = requirementOf(this.shown?.pages, id)?.one;
+    return one && (field === "title" ? one.title : one.text).text;
+  }
+
+  /** Reads a requirement with what was said of it, as `opened` does. */
+  openedWhole(id: string): () => void {
+    return bareId(id).startsWith("new-") ? () => {} : this.requirements.opened(id);
+  }
+
+  wholeRequirement(id: string): RequirementWhole | undefined {
+    const had = this.steady(this.requirements, id);
+    if (!had) return undefined;
+    const over = this.sent.filter(({ act, id: on, done = Infinity }) => act.do === "comment-requirement" && this.now(on!) === id && done > had.at);
+    const key = over.map(({ act_id }) => act_id).join();
+    const laid = this.laidIn.get(id);
+    if (laid && laid.of === had.one && laid.sent === key) return laid.whole;
+    const you = this.frame.people.find((person) => person.id === this.team?.you);
+    const comments = over.flatMap(({ act, at }): Comment[] => (act.do === "comment-requirement" ? [{ at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) }] : []));
+    const whole = { ...had.one, comments: [...had.one.comments, ...comments] };
+    this.laidIn.set(id, { of: had.one, sent: key, whole });
+    return whole;
   }
 
   whole(id: string): ItemWhole | undefined {
-    const had = this.wholes.get(id);
+    const had = this.steady(this.items, id);
     if (!had) return undefined;
     const over = this.sent.filter((sent) => sent.id && this.now(sent.id) === id && (sent.done ?? Infinity) > had.at);
     const key = over.map(({ act_id }) => act_id).join();
     const laid = this.laid.get(id);
-    if (laid && laid.of === had.item && laid.sent === key) return laid.whole;
-    let whole = had.item;
+    if (laid && laid.of === had.one && laid.sent === key) return laid.whole;
+    let whole = had.one;
     for (const { act, at } of over) {
       whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you });
       if (act.do === "comment") {
@@ -312,71 +473,25 @@ export class Store {
         whole = { ...whole, comments: [...whole.comments, comment] };
       }
     }
-    this.laid.set(id, { of: had.item, sent: key, whole });
+    this.laid.set(id, { of: had.one, sent: key, whole });
     return whole;
   }
 
   /** Whether it is what the server answered, with nothing laid over it that is on its way. */
-  isAsRead = (whole: ItemWhole): boolean => this.wholes.get(whole.id)?.item === whole;
-
-  private readAgain(ids: string[], at: number): void {
-    for (const id of ids) {
-      const had = this.wholes.get(id);
-      const isRead = this.open.has(id) || this.reading.has(id);
-      if (!isRead) this.missing.delete(id);
-      if (had ? had.at >= at : !isRead) continue;
-      if (isRead) {
-        this.wanted.set(id, at);
-        this.read(id);
-      } else this.wholes.delete(id);
-    }
-  }
-
-  private async read(id: string): Promise<void> {
-    if (this.reading.has(id) || id.startsWith("new-")) return;
-    this.reading.add(id);
-    let wait = 1000;
-    let again = 20;
-    for (;;) {
-      try {
-        const { position, item } = await ask("item", { team_ref: this.team_ref, id });
-        this.wholes.set(id, { item, at: position });
-        this.missing.delete(id);
-        this.settle();
-        this.changed();
-        if (position >= (this.wanted.get(id) ?? 0)) {
-          this.wanted.delete(id);
-          break;
-        }
-        // It has changed since that was answered.
-        await new Promise((over) => setTimeout(over, again));
-        again = Math.min(again * 2, 15_000);
-      } catch (error) {
-        // Only what the board says it does not have is missing. Whatever else went wrong, a sign-in that ran out too, may be over
-        // the next time.
-        if (error instanceof Failed && error.code === "not_found") {
-          this.missing.add(id);
-          this.changed();
-          break;
-        }
-        if (!this.open.has(id)) break;
-        await new Promise((over) => setTimeout(over, wait));
-        wait = Math.min(wait * 2, 15_000);
-      }
-    }
-    this.reading.delete(id);
-  }
+  isAsRead = (whole: ItemWhole): boolean => this.items.get(whole.id)?.one === whole;
 
   // Acts
 
   /** Does an act: it is on the page at once, and at the server as soon as that answers. */
+  /** Hands back what the act is on, which for something new is the name that this tab gave it. */
   act(act: Act, how: How = {}): string | undefined {
     if (!this.shown) return undefined;
     const act_id = crypto.randomUUID();
-    const id = act.do === "add" ? `new-${act_id}` : idOf(act);
+    const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
     const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how };
+    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how, page: pageOf(act) };
     const before = this.shown;
+    if (act.do === "same-requirement" || act.do === "mark-requirement") sent.saw = requirementOf(before.pages, act.id)?.one.doubt?.after ?? [];
     const { undoes = false, edit } = how;
     const first = edit === undefined ? undefined : this.editOf(edit);
     if (first && "sent" in first) first.more.push(sent);
@@ -384,12 +499,12 @@ export class Store {
     else if (!undoes) this.undoable = [...this.undoable.slice(1 - UNDOABLE), { sent, before, more: [] }];
     this.sent.push(sent);
     this.changed(id);
-    if (edit === undefined) {
+    if (edit === undefined && !how.together) {
       const { view } = how;
       const among = view && act.do === "move" ? columns(this.shown, view).find(({ list }) => list.key === act.list)?.items : undefined;
-      const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved) });
+      const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       // Nobody had said how it ended, and nothing says so again.
-      const isFinal = act.do === "comment" || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
+      const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
       this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
@@ -432,15 +547,20 @@ export class Store {
     const { id, was } = last.sent;
     const act = asOne([last.sent, ...last.more].map(({ act }) => act));
     let before = last.before;
-    if (id) {
+    if (before.pages) {
+      // One that this tab had only just added was on its project's page under the name it had here.
+      const renamed = (project: Project): Project => ({ ...project, requirements: project.requirements.map((one) => ({ ...one, id: bareId(this.now(ofRequirement(project.id, one.id))) })) });
+      before = { ...before, pages: new Map([...before.pages].map(([id, project]) => [id, renamed(project)])) };
+    }
+    if (id && !onProject(id)) {
       // One that this tab had only just added was on the page under the name it had here.
       const had = was ?? before.byId.get(id) ?? before.byId.get(this.now(id));
       if (had) before = { ...before, byId: new Map(before.byId).set(this.now(id), had) };
     }
     const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
-    const { edit, moved } = last.sent.how;
-    for (const one of back.acts) this.act(one, { undoes: true, ...(moved && { moved }) });
+    const { edit, moved, project } = last.sent.how;
+    for (const one of back.acts) this.act(one, { undoes: true, ...(moved && { moved, project }) });
     if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
@@ -453,6 +573,11 @@ export class Store {
       const next = this.sent.find(({ done }) => done === undefined);
       if (!next) break;
       if (next.id) next.was ??= this.rows.get(this.now(next.id))?.item;
+      if (this.isRenamed(next)) {
+        const message = "Somebody has given it another name meanwhile.";
+        this.refused(next, message, new Failed({ code: "conflict", message, retryable: false, details: { reason: "text_changed" } }));
+        continue;
+      }
       try {
         let act = withIds(next.act, this.now);
         // A list that the server refused to add is left out of what was done after it.
@@ -460,7 +585,7 @@ export class Store {
           const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
           act = { ...act, was: known(act.was), lists: known(act.lists) };
         }
-        const body = { team_ref: this.team_ref, act_id: next.act_id, act };
+        const body = { team_ref: this.team_ref, act_id: next.act_id, act: wired(act) };
         const short = outlives(body);
         // Whether one that is sent again arrives is not known, nor one that is sent to a server that does not answer.
         next.handed = short && next.handed === undefined && !this.lost && navigator.onLine !== false;
@@ -488,6 +613,14 @@ export class Store {
     this.sending = false;
   }
 
+  /** A project's new name goes to the server with no word of the one it had, so whether that is another by now is seen here. */
+  private isRenamed({ act }: Sent): boolean {
+    if (act.do !== "edit" || !act.title) return false;
+    const { project, requirement } = onProject(act.id) ?? {};
+    const name = project && !requirement ? this.frame.projects?.find(({ id }) => id === project)?.name : undefined;
+    return name !== undefined && name !== act.title.was && name !== act.title.is;
+  }
+
   /** Whether an act waits here that would be gone with the page. */
   get waits(): boolean {
     return this.sent.some(({ done, handed }) => done === undefined && !handed);
@@ -508,6 +641,14 @@ export class Store {
       this.named.set(markOf(sent.act_id), answer.item.place);
       this.takeRow(answer.item, answer.position);
     }
+    const made = sent.act.do === "add-requirement" || (sent.act.do === "edit" && sent.act.demand) ? this.madeBy(sent) : undefined;
+    if (made && answer.requirement && answer.requirement.id !== bareId(sent.id!)) {
+      const id = ofRequirement(sent.page!, answer.requirement.id);
+      this.named.set(made, id);
+      this.firstNamed.set(id, made);
+      this.onNamed?.(made, id);
+    }
+    if (sent.page) this.projects.changed([sent.page], answer.position);
     sent.act = asMade(sent.act, answer);
     if (sent.act.do === "lists") {
       for (const { key, name } of answer.lists ?? []) this.named.set(keyFor(name), key);
@@ -516,12 +657,34 @@ export class Store {
     this.unaside();
     this.settle();
     this.changed(sent.id);
-    if (answer.changed && answer.item) this.readAgain([answer.item.id], answer.position);
+    if (answer.changed && answer.item) this.items.changed([answer.item.id], answer.position);
     // A server from before part 5 of 579 takes a roadmap item out of its old list by a move alone.
     if (!answer.changed && answer.item && sent.act.do === "state" && isByItsList(answer.item)) {
       this.say(`${answer.item.number} ${answer.item.title} is as it was: it stands in a list from before. Move it with brigade work-item move.`, false);
     }
     sent.how.heard?.();
+    this.ask(answer);
+    this.alsoAnswered(sent, answer);
+  }
+
+  /** An answer settles every doubt that the server knew. One that the page had not shown is told of: they may not have meant it for that. */
+  private alsoAnswered({ id, saw }: Sent, { answered = [] }: ActAnswer): void {
+    const found = saw && id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
+    const project = found && this.shown?.pages.get(found.project);
+    if (!saw || !project) return;
+    const unseen = answered.filter((one) => !saw.some(({ cause, at, item }) => cause === one.cause && at === one.at && item?.id === one.item?.id));
+    if (unseen.length === 0) return;
+    this.say(`Your answer on ${labelOf(found.one)} counts for this too, which the page had not shown yet: ${listed(unseen.map((one) => causeWords(project, one)))}.`, false);
+  }
+
+  private ask({ to_say = [], item }: ActAnswer): void {
+    const asks = to_say.flatMap((asks) => {
+      const { id } = asks.requirement;
+      const has = (project: Project) => project.requirements.some((one) => one.id === id);
+      const project = [...(this.shown?.pages.values() ?? [])].find(has)?.id ?? item?.in_project;
+      return project ? [{ id: ofRequirement(project, id), asks }] : [];
+    });
+    if (asks.length > 0) this.tell({ kind: "to say", text: "", to_say: asks });
   }
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
@@ -530,7 +693,8 @@ export class Store {
     const had = sent.id && this.rows.get(this.now(sent.id));
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
-    const gone = (one: Sent) => one === sent || (sent.act.do === "add" && one.id === sent.id);
+    const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
+    const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
     this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));
@@ -543,11 +707,12 @@ export class Store {
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);
-    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, code: failed?.code, id: sent.id && this.now(sent.id) };
+    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, draft: sent.how.draft, code: failed?.code, id: sent.id && this.now(sent.id) };
     if (!sent.how.heard?.(notice)) this.tell(notice);
     for (const { act, how } of others) {
       // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.
-      if (act.do === "comment" || (act.do === "edit" && !how.heard)) this.tell({ kind: "refused", text: "Its work item was not added.", act });
+      const isText = act.do === "comment" || act.do === "comment-requirement" || (act.do === "mark-requirement" && !!act.does) || (act.do === "edit" && !how.heard);
+      if (isText) this.tell({ kind: "refused", text: `Its ${sent.act.do === "add" ? "work item" : "requirement"} was not added.`, act });
     }
   }
 
@@ -573,15 +738,15 @@ export class Store {
 
   /** Lets go of the acts that everything on the page has by now. */
   private settle(): void {
-    this.sent = this.sent.filter(({ act, id, done }) => {
+    this.sent = this.sent.filter(({ act, id, page, done }) => {
       if (done === undefined) return true;
-      if (!id) return false;
-      const at = this.now(id);
       // The work under a roadmap item stands otherwise too, and that comes with what changed and not with the answer.
-      if (isOfAll(act) && this.rows.get(at)?.item.kind && this.position < done) return true;
-      const whole = this.wholes.get(at);
+      if (id && isOfAll(act) && this.rows.get(this.now(id))?.item.kind && this.position < done) return true;
       // One that is being read for the first time may be answered as it was before the act.
-      return whole ? whole.at < done : this.reading.has(at);
+      const isBehind = <One>(reader: Reader<One>, id: string) => (this.steady(reader, id)?.at ?? (reader.isReading(id) ? -1 : Infinity)) < done;
+      if (page && isBehind(this.projects, page)) return true;
+      if (id && onProject(id)?.requirement && isBehind(this.requirements, this.now(id))) return true;
+      return !!id && !onProject(id) && isBehind(this.items, this.now(id));
     });
   }
 }
@@ -596,15 +761,18 @@ const nameOf = (one: Undoable | Waiting): string => ("sent" in one ? (one.sent.h
 function asOne(acts: Act[]): Act {
   const [first, last] = [acts[0]!, acts.at(-1)!];
   if (first === last || first.do !== "edit" || last.do !== "edit") return first;
-  const text = (field: "title" | "description") => {
+  const text = (field: (typeof TEXTS)[number]) => {
     const [from, to] = [first[field], last[field]];
     return from && to ? { [field]: { was: from.was, is: to.is } } : {};
   };
-  return { ...first, ...text("title"), ...text("description") };
+  return Object.assign({ ...first }, ...TEXTS.map(text));
 }
 
 /** The act with its words as the board has them: an undo is held against what the server made of them, not what was typed. */
-function asMade(act: Act, { item, lists }: ActAnswer): Act {
+function asMade(act: Act, { item, lists, requirement, projects }: ActAnswer): Act {
+  const renamed = act.do === "edit" && act.title && !requirement ? projects?.find(({ id }) => id === onProject(act.id)?.project) : undefined;
+  if (act.do === "edit" && act.title && renamed) return { ...act, title: { ...act.title, is: renamed.name } };
+  if (act.do === "edit" && act.title && requirement) return { ...act, title: { ...act.title, is: requirement.title.text } };
   if (act.do === "edit" && act.title && item) return { ...act, title: { ...act.title, is: item.title } };
   if (act.do === "move" && item) return { ...act, place: { back: item.place } };
   if (act.do === "waits" && item) return { ...act, on: item.waits_on ?? [] };

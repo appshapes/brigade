@@ -6,7 +6,7 @@ import {
 } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import { keysOf } from "../core/acts.ts";
-import { above, columns, hasEnded, isFiltered, seenIn, unfiltered, type Column, type View } from "../core/view.ts";
+import { above, columns, isFiltered, isOff, seenIn, unfiltered, type Column, type View } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
@@ -415,7 +415,7 @@ const Card = memo(function Card({ item, under, who, waits, waitsOn, waitsMore, a
   return (
     <a
       href={address}
-      className={hasEnded(item) ? "card ended" : "card"}
+      className={isOff(item) ? "card ended" : "card"}
       data-id={item.id}
       aria-current={isOpen || undefined}
       tabIndex={isStop ? 0 : -1}
@@ -508,7 +508,7 @@ const Line = memo(function Line({ item, under, who, waits, waitsOn, waitsMore, a
   return (
     <a
       href={address}
-      className={hasEnded(item) ? "line ended" : "line"}
+      className={isOff(item) ? "line ended" : "line"}
       data-id={item.id}
       aria-current={isOpen || undefined}
       tabIndex={isStop ? 0 : -1}

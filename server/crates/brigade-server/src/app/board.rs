@@ -885,9 +885,13 @@ mod tests {
     use super::*;
 
     fn changes() -> Vec<Change> {
+        changes_of("files")
+    }
+
+    fn changes_of(which: &str) -> Vec<Change> {
         let files: Value = serde_json::from_str(include_str!("../../../../app/examples/files.json")).unwrap();
         let of = |file: &Value, name: &str| file[name].as_str().unwrap().to_owned();
-        let files = files["files"].as_array().unwrap().iter();
+        let files = files[which].as_array().unwrap().iter();
         files
             .map(|file| Change {
                 path: of(file, "path"),
@@ -1096,6 +1100,59 @@ mod tests {
             }
         }
         assert!(held > 18, "{held}");
+    }
+
+    /// And so are those about projects, on the same board with two of them.
+    #[test]
+    fn the_projects_of_the_apps_examples_are_answered_as_they_say() {
+        const FILES: &str = include_str!("../../../../app/examples/files.json");
+        /// What is the clock's and the randomness's: a time after those of the files, and an id that is in none of them.
+        fn plain(value: &mut Value) {
+            match value {
+                Value::Array(all) => all.iter_mut().for_each(plain),
+                Value::Object(all) => all.values_mut().for_each(plain),
+                Value::String(text) => {
+                    let is_new =
+                        |id: &str| id.bytes().all(|byte| byte.is_ascii_hexdigit()) && !FILES.contains(id);
+                    // A place ends in the id.
+                    let from = text.len().saturating_sub(16);
+                    if text.ends_with('Z') && text.get(10..11) == Some("T") && text.as_str() > "2026-12-08" {
+                        *text = "now".to_owned();
+                    } else if text.len() == 8 && is_new(text) {
+                        *text = "new".to_owned();
+                    } else if text.len() >= 16 && text.get(from..).is_some_and(is_new) {
+                        text.truncate(from);
+                        text.push_str("new");
+                    }
+                }
+                _ => {}
+            }
+        }
+        let files: Value = serde_json::from_str(FILES).unwrap();
+        let mut changes = changes();
+        changes.truncate(usize::try_from(files["board"].as_u64().unwrap()).unwrap());
+        changes.extend(changes_of("projects"));
+        let examples: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../app/examples/project.json")).unwrap();
+        for example in examples {
+            let mut fold = folded(&changes, &[changes.len()]);
+            let asks = &example["asks"];
+            let read =
+                |answer: Result<String, Error>| answer.map(|text| serde_json::from_str(&text).unwrap());
+            let answer = match example["request"].as_str().unwrap() {
+                "project" => read(fold.project(asks["id"].as_str().unwrap())),
+                "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                _ => does(&mut fold, "a", &asks["act"]),
+            };
+            let (mut answer, name) = match answer {
+                Ok(answer) => (answer, "result"),
+                Err(refused) => (brigade_core::envelope_error(&refused)["error"].take(), "error"),
+            };
+            let mut wanted = example["answers"][name].clone();
+            plain(&mut answer);
+            plain(&mut wanted);
+            assert_eq!(answer, wanted, "{}", example["shows"]);
+        }
     }
 
     /// An act is done once, whatever came after it, and only where its own person did it.

@@ -6,7 +6,7 @@ import { useOpenItem } from "./ui.tsx";
 import { useTeam } from "./team.tsx";
 
 /** `level` is the first heading's, whichever level somebody's text begins with: the page has its own above it. */
-export const Marks = memo(function Marks({ text, level }: { text: string; level: 2 | 3 }) {
+export const Marks = memo(function Marks({ text, level }: { text: string; level: 2 | 3 | 4 }) {
   const blocks = useMemo(() => read(text, true), [text]);
   const levels = [...new Set(blocks.flatMap((of) => (of.is === "heading" ? [of.level] : [])))].sort();
   const ranked = blocks.map((of) => (of.is === "heading" ? { ...of, level: levels.indexOf(of.level) + level } : of));

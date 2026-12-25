@@ -5,6 +5,8 @@ import { readFile } from "node:fs/promises";
 import { after, afterEach, before, describe, test } from "node:test";
 import { createRequire } from "node:module";
 import type { Browser, Page } from "playwright-core";
+import type { Project, Requirement } from "../src/shapes.ts";
+import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
 
@@ -71,7 +73,19 @@ for (const colorScheme of ["light", "dark"] as const) {
       await waiting(page, /^Show \d+ more/);
       await page.getByRole("region", { name: "Work that waits on you" }).waitFor();
     });
-    await see("board", "board");
+    await see("board", "board", async (page) => {
+      // A star of a work item that the board has no more.
+      const whole = structuredClone(on.board().held.get(others[2]!.id)!);
+      on.board().held.set("00000000000000ee", { ...whole, whole: { ...whole.whole, id: "00000000000000ee" } });
+      await on.open("board/00000000000000ee");
+      await page.locator(".top button[aria-pressed]").click();
+      await until(() => on.server.asked.get("star") === 1, "the star");
+      on.board().held.delete("00000000000000ee");
+      await on.open("board");
+      const gone = page.locator(".stars .gone .cut");
+      await gone.getByText("Gone from the board").waitFor();
+      assert.ok(await gone.evaluate((name) => name.scrollWidth <= name.clientWidth), "all of it is seen");
+    });
     await see("filter", "board", async (page) => {
       await page.keyboard.press("f");
       await over(page);
@@ -93,7 +107,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("starred", `board/${item.id}`, async (page) => {
       await panel(page).locator(".comment").first().waitFor();
       await page.locator(".top button[aria-pressed]").click();
-      await page.locator(".stars li").waitFor();
+      await page.locator(".stars li[data-star]:not(.gone)").first().waitFor();
     });
     await see("starred page", `board?tag=${encodeURIComponent(item.tags[0]!)}`, (page) => page.locator(".top button[aria-pressed]").waitFor());
     await see("board with filters", "board?tag=web&assignee=nobody&state=all&hidden=yes");
@@ -433,6 +447,60 @@ describe("two tabs, in every browser", () => {
     });
   }
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`what of a project is on the pages has names and contrast, ${colorScheme}`, async () => {
+    on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
+    withProjects(on.board());
+    const one = (on.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-12-18" }];
+    for (const nth of [3, 7]) one.requirements[nth]!.coming = [{ version: "7b1c22d9", is: "holds", since: { releases: ["00000000000000a1"] }, at: "2026-12-13T09:00:00Z", by: "dana@example.com" }];
+    const at = `projects/${LANTERN}`;
+    const row = (page: Page, nth: number) => page.locator(`[id="${requirement(nth)}"]`);
+    const see = async (name: string, path: string, act?: (page: Page) => Promise<unknown>) => {
+      const page = await on.open(path);
+      if (path === at) await page.getByRole("heading", { level: 1, name: "Lantern" }).waitFor();
+      await act?.(page);
+      await sound(page, `${name} ${colorScheme}`);
+    };
+    const press = (nth: number, key: string) => async (page: Page) => {
+      await row(page, nth).focus();
+      await page.keyboard.press(key);
+      await dialog(page).waitFor();
+    };
+    await see("project", at, async (page) => {
+      await page.getByRole("button", { name: "What it is not to do" }).click();
+      await row(page, 1).getByRole("button", { name: /^2 comments/ }).click();
+    });
+    await see("a filter of it", at, (page) => page.getByRole("button", { name: "3 not yet" }).click());
+    await see("a requirement written", at, async (page) => {
+      await row(page, 3).focus();
+      await page.keyboard.press("e");
+      await page.getByLabel("Title of R3").waitFor();
+    });
+    await see("how true", at, press(2, "s"));
+    await see("what serves it", at, press(9, "p"));
+    await see("a requirement added", at, async (page) => {
+      await page.getByRole("button", { name: /^Add a requirement/ }).first().click();
+      await dialog(page).waitFor();
+    });
+    await see("roadmap of a project", `roadmap?project=${LANTERN}`, (page) => page.locator("#main [data-id]").first().waitFor());
+    await see("item of a project", `roadmap/${on.board().order[0]}`, (page) => panel(page).locator("dl").first().waitFor());
+    await see("no such project", "projects/00000000000000ff", (page) => page.getByText("The board has no such project").waitFor());
+    await see("does it hold", "roadmap", async (page) => {
+      const goal = on.board().order.slice(0, 6).map((id) => on.board().held.get(id)!.whole).find(({ serves }) => serves?.includes(requirement(4)))!;
+      elsewhere(on.board(), { do: "state", id: goal.id, is: "open" });
+      await page.locator(`#main [data-id="${goal.id}"]`).first().focus();
+      await page.keyboard.press("x");
+      await dialog(page).getByRole("option", { name: /^Done/ }).click();
+      await page.getByText("Work that serves it is done. Does it hold now?").waitFor();
+    });
+    const page = on.page;
+    await page.setViewportSize({ width: 390, height: 780 });
+    await see("project on a phone", at);
+    assert.ok(await page.evaluate(() => document.querySelector("#main")!.scrollWidth <= innerWidth), "nothing of it is wider than a phone");
+  });
+}
 
 /** What a screen reader is told, by the browser's own tree. Chromium alone lets a test read it. */
 async function tree(page: Page): Promise<{ role: string; name: string }[]> {

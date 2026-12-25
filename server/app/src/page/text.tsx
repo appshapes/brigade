@@ -44,13 +44,18 @@ function afterPress(run: () => void): void {
   for (const end of ENDS) addEventListener(end, late, true);
 }
 
-export function Text({ id, field, text, at: open, setAt, children }: {
+export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit = field !== "title", children }: {
   id: string;
   field: Field;
   /** What the board has. */
   text: string;
   at: At | undefined;
   setAt: Dispatch<SetStateAction<At | undefined>>;
+  /** What it is called, and the most characters it takes, when it is no work item's. */
+  label?: string;
+  /** Whether the button is here, and nowhere else on the page. */
+  hasEdit?: boolean;
+  limit?: number | undefined;
   children: (text: string) => ReactNode;
 }) {
   const { store, line } = useTeam();
@@ -98,7 +103,7 @@ export function Text({ id, field, text, at: open, setAt, children }: {
     return (
       <>
         <div className={`text ${field}`} onClick={click}>{children(textLeft(field, draft, text))}</div>
-        {field === "description" && <button type="button" onClick={() => setAt({ field })}>Edit</button>}
+        {hasEdit && <button type="button" aria-label={label && `Edit: ${label}`} onClick={() => setAt({ field })}>Edit</button>}
       </>
     );
   }
@@ -113,7 +118,7 @@ export function Text({ id, field, text, at: open, setAt, children }: {
     } else if (event.key === "Escape" || isSend(event)) {
       event.preventDefault();
       // The box is left with the focus, and what is in it is kept.
-      event.currentTarget.closest<HTMLElement>(".beside")!.focus({ preventScroll: true });
+      event.currentTarget.closest<HTMLElement>(".beside, [data-texts]")!.focus({ preventScroll: true });
     }
   };
   const isOther = draft && waits && (draft.met || isOthers(field, draft, text));
@@ -121,8 +126,8 @@ export function Text({ id, field, text, at: open, setAt, children }: {
     <div className={`text ${field}`}>
       <Grows
         box={area}
-        aria-label={field === "title" ? "Title" : "Description"}
-        maxLength={limits[field]}
+        aria-label={label ?? (field === "title" ? "Title" : "Description")}
+        maxLength={limit ?? (field === "title" ? limits.title : limits.description)}
         placeholder={field === "title" ? undefined : "Markdown is read"}
         value={textIn(field, draft, text)}
         set={(typed) => type(store, id, field, field === "title" ? typed.replace(/\n/g, " ") : typed)}
@@ -139,22 +144,22 @@ export function Text({ id, field, text, at: open, setAt, children }: {
         }}
         onKeyDown={onKeyDown}
       />
-      {isOther && <p role="status" className="warn">Somebody has changed the {field} while you write. When you leave it, you see both and choose.</p>}
+      {isOther && <p role="status" className="warn">Somebody has changed {label ? "this" : `the ${field}`} while you write. When you leave it, you see both and choose.</p>}
       {draft?.refused && draft.refused.text === clean(field, draft.text) && <p role="alert" className="warn">This is not on the board. {draft.refused.why} It is kept once you have changed it.</p>}
     </div>
   );
 }
 
-/** Says of a work item whether what was typed in its texts is on the board. */
+/** Says of a work item, a project or a requirement whether what was typed in its texts is on the board. */
 export function IsKept({ id }: { id: string }) {
   const { store } = useTeam();
-  const [title, description] = [useDraftOf(keyOf(store, id, "title")), useDraftOf(keyOf(store, id, "description"))];
+  const drafts = [["title", useDraftOf(keyOf(store, id, "title"))], ["description", useDraftOf(keyOf(store, id, "description"))], ["out_of_scope", useDraftOf(keyOf(store, id, "out_of_scope"))]] as const;
   const now = useRef(id);
   now.current = id;
   useEffect(() => () => forgetKept(store, now.current), [store]);
   const said = () => {
-    if (isUnkept("title", title) || isUnkept("description", description)) return "Not kept yet";
-    if (title?.sent !== undefined || description?.sent !== undefined) return "Keeping it";
+    if (drafts.some(([field, draft]) => isUnkept(field, draft))) return "Not kept yet";
+    if (drafts.some(([, draft]) => draft?.sent !== undefined)) return "Keeping it";
     return isKept(store, id) ? "Kept" : "";
   };
   return <span role="status" className="is-kept quiet small">{said()}</span>;
