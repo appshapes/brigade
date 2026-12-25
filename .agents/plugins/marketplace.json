@@ -10,7 +10,7 @@
         "source": "git-subdir",
         "url": "https://github.com/appshapes/brigade.git",
         "path": "codex/brigade",
-        "sha": "3f850aeee68a74cf25b5413162837a91680a64c7"
+        "sha": "25d742f0462b9c63389283f0ff7fb68ee4260094"
       },
       "policy": {
         "installation": "AVAILABLE",
