@@ -68,9 +68,8 @@
   --lies: 0 0 0 1px var(--line), 0 1px 3px light-dark(rgb(20 34 60 / 0.05), rgb(0 0 0 / 0.25));
   --floats: 0 0 0 1px light-dark(rgb(20 34 60 / 0.1), rgb(255 255 255 / 0.1)), 0 4px 12px light-dark(rgb(20 34 60 / 0.1), rgb(0 0 0 / 0.4)), 0 18px 48px light-dark(rgb(20 34 60 / 0.18), rgb(0 0 0 / 0.5));
 
-  /* In a drawing: what is held up, and what stands still. */
-  --lifts: drop-shadow(0 14px 22px light-dark(rgb(20 34 60 / 0.24), rgb(0 0 0 / 0.6)));
-  --stills: grayscale(1);
+  /* In a drawing: the shadow of what is held up. */
+  --shade: light-dark(rgb(20 34 60 / 0.24), rgb(0 0 0 / 0.6));
 
   /* The buttons of whom somebody signs in with, by each one's own published rules, which no look of ours changes (ADR 0077). */
   --google: light-dark(#ffffff, #131314);

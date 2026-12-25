@@ -348,6 +348,14 @@ fn unguessable() -> Result<String, Error> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
+/// Nothing is left of a sign-in that is to be tried once more.
+fn waited_too_long() -> Error {
+    Error::conflict(
+        "This page has waited too long. Begin again, by the link when you came by one.",
+        "begin_again",
+    )
+}
+
 /// The value of a cookie that the request has.
 fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let mut cookies = headers
@@ -598,12 +606,7 @@ impl App {
         self.pending(headers)
             .filter(|pending| pending.ends_at > now() && pending.is_of_one().is_none())
             .map(Some)
-            .ok_or_else(|| {
-                Error::conflict(
-                    "This page has waited too long. Begin again, by the link when you came by one.",
-                    "begin_again",
-                )
-            })
+            .ok_or_else(waited_too_long)
     }
 
     fn sealed(&self, pending: &Pending) -> Result<String, Error> {
@@ -874,8 +877,14 @@ impl App {
                 return Ok(json!({"providers": providers}));
             }
             "link" | "refuse-link" => {
-                let tried = self.tried(asked, headers)?.and_then(|tried| tried.link);
-                let link = asked.link()?.or(tried).ok_or_else(|| Error::required("link"))?;
+                let tried = self.tried(asked, headers)?;
+                // A sign-in that came with no link leaves none for whoever comes to the page of one.
+                let none = if tried.is_some() {
+                    waited_too_long()
+                } else {
+                    Error::required("link")
+                };
+                let link = asked.link()?.or(tried.and_then(|tried| tried.link)).ok_or(none)?;
                 let ask = if name == "link" {
                     AppAsk::Look(link)
                 } else {

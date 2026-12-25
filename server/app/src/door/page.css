@@ -74,8 +74,11 @@
   .d-you { fill: var(--on-face); font-size: var(--body); font-weight: var(--strong); text-anchor: middle; }
   .d-kept { fill: var(--good); }
   .d-kept-word { fill: var(--good); font-size: var(--body); font-weight: var(--strong); }
-  .d-up { filter: var(--lifts); }
-  .still { opacity: 0.38; filter: var(--stills); }
+  .d-shade { flood-color: var(--shade); }
+  /* Safari puts no filter of a style on a part of a drawing, so what has a colour is given another. */
+  .still { opacity: 0.38; }
+  .still :is(.d-tag, .d-face, .d-half, .d-done) { fill: var(--quiet); }
+  .still .d-doing { stroke: var(--quiet); }
 
   @media (max-width: 900px) {
     h1 { font-size: var(--display-small); }

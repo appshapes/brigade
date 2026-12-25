@@ -84,8 +84,9 @@ export class Session {
     page.on("console", (message) => {
       // A request that the test had refused or lost is told by the browser as well.
       // Firefox says of every long list that is drawn in parts that its places follow the scrolling.
+      // It says so too of a font that was still on its way when the page was left (NS_BINDING_ABORTED). One that is not there has another status.
       // What Playwright does in Firefox is told of as well, from an address of its own.
-      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning|chrome:\/\/juggler/.test(message.text())) this.faults.push(message.text());
+      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning|chrome:\/\/juggler|downloadable font: download failed .*status=2152398850\b/.test(message.text())) this.faults.push(message.text());
     });
     page.on("request", (request) => {
       if (!request.url().startsWith(this.server.address) && !request.url().startsWith("data:")) this.faults.push(`asked elsewhere: ${request.url()}`);

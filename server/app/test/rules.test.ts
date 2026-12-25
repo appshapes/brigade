@@ -47,7 +47,7 @@ describe("nothing but the named values says", () => {
   test("a corner", () => assert.deepEqual(found(/\bborder(?:-[a-z]+)*-radius:\s*[^;}]+/g, /^border(?:-[a-z]+)*-radius:\s*(?:(?:var\(--(?:round|pill)[a-z-]*\)|0|50%)\s*)+$/), []));
   test("a shadow that is no line", () =>
     assert.deepEqual(found(/\bbox-shadow:\s*[^;}]+/g, /^box-shadow:\s*(?:none|var\(--(?:rests|lies|floats)\)|(?:inset )?(?:-?[\d.]+(?:px)? ){2}0(?: [\d.]+px)? (?:var\(--[a-z-]+\)|color-mix\(.*))$/), []));
-  test("a filter, which can draw a shadow or a colour", () => assert.deepEqual(found(/\b(?:backdrop-)?filter:\s*[^;}]+/g, /^filter: var\(--(?:lifts|stills)\)$/), []));
+  test("a filter, which can draw a shadow or a colour", () => assert.deepEqual(found(/\b(?:backdrop-)?filter:\s*[^;}]+/g, /^$/), []));
   test("how long something takes", () => assert.deepEqual(found(/\b[\d.]+m?s\b/g, /^0s$/), []));
 });
 
