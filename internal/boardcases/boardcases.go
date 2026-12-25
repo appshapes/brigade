@@ -614,11 +614,11 @@ func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error
 			return refusedClash + clash, nil
 		}
 		if held := b.Dropping(lists, a.Drop); len(held) > 0 {
-			refused = refusedNotEmpty
+			words := []string{refusedNotEmpty}
 			for _, l := range held {
-				refused += fmt.Sprintf(" %s %d", l.Key, l.Open)
+				words = append(words, fmt.Sprintf("%s %d", l.Key, l.Open))
 			}
-			return refused, nil
+			return strings.Join(words, " "), nil
 		}
 		err = s.SetLists(b, lists, who)
 	case "rename-list":
