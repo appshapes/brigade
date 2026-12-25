@@ -54,7 +54,15 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if id := b.mustMap(b.alice).PersonID; id != "" {
 		t.Errorf("alice's session has the id %s before the team has a board", id)
 	}
+	b.arrives(b.alice)
 	b.workItem(b.alice, "Early\n", "add", "--mine")
+	// Her command sent it, or her watcher does: the next session of hers has an
+	// id once the server has the board, and with it the person.
+	var people result
+	testutil.Await(t, waitLong, pollEvery, "alice among the people of the server's board", func() bool {
+		people = b.runIn(b.checkout, b.terminalEnv(b.configDir), "", "board", "people")
+		return people.exit == 0 && strings.Contains(people.stdout, aliceLabel)
+	}, func() string { return people.stdout + people.stderr + b.boardState() })
 	alice := b.newSession("alice", "", "alice-again", fakesock.New(t).Path(), "cc-messaging-secret-alice-MUST-NOT-LEAK-again")
 	aliceID := start(alice)
 	if !protocol.ValidPersonID(aliceID) {
@@ -71,10 +79,14 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if id := start(b.bob); id != "" {
 		t.Fatalf("bob's session, under alice's label, has the id %s", id)
 	}
-	b.workItem(b.bob, "His, by the label\n", "add", "--mine")
-	// alice's machine has a watcher, which brings it: her command does not ask for itself.
-	for _, s := range []session{alice, b.bob} {
-		testutil.Eventually(t, waitLong, pollEvery, func() bool { return slices.Contains(mine(s), "His, by the label") })
+	// bob's machine has no watcher, and his commands exchange the board themselves.
+	b.reads(b.bob, "list")
+	b.changes(b.bob, "His, by the label\n", "add", "--mine")
+	// alice's has one, which brings it: her command does not ask for itself. Her look comes first, because any command
+	// of bob's would send what this one had left unsent without a word.
+	testutil.Await(t, waitLong, pollEvery, "what bob added in alice's list", func() bool { return slices.Contains(mine(alice), "His, by the label") }, b.boardState)
+	if got := mine(b.bob); !slices.Contains(got, "His, by the label") {
+		t.Errorf("bob finds %v by mine", got)
 	}
 
 	// --- 2 ---
@@ -99,11 +111,11 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	if !protocol.ValidPersonID(bobID) || bobID == aliceID {
 		t.Fatalf("bob's next session has the id %q, and alice is %s", bobID, aliceID)
 	}
-	b.workItem(bob, "His\n", "add", "--mine")
+	b.changes(bob, "His\n", "add", "--mine")
+	testutil.Await(t, waitLong, pollEvery, "bob's work item on alice's machine", func() bool { return len(b.titles(alice)) == 4 }, b.boardState)
 	if got := mine(bob); !slices.Contains(got, "His") || slices.Contains(got, "Hers") {
 		t.Errorf("bob finds %v by mine", got)
 	}
-	testutil.Eventually(t, waitLong, pollEvery, func() bool { return len(b.titles(alice)) == 4 })
 	if got := mine(alice); !slices.Contains(got, "Early") || !slices.Contains(got, "Hers") || slices.Contains(got, "His") {
 		t.Errorf("alice finds %v by mine", got)
 	}
@@ -207,7 +219,8 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 
 	// --- 1 ---
 	first, _ := session("alice")
-	b.workItem(first, "Hers\n", "add", "--mine")
+	b.reads(first, "list")
+	b.changes(first, "Hers\n", "add", "--mine")
 	_, aliceID := session("alice")
 	bob, _ := session("bob")
 	if res := r.restJoin(bob, aliceLabel); res.exit != 0 {
@@ -222,11 +235,14 @@ func TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary(t *testing.T) 
 	if !protocol.ValidPersonID(aliceID) || !protocol.ValidPersonID(bobID) || aliceID == bobID {
 		t.Fatalf("before the move alice is %q and bob %q", aliceID, bobID)
 	}
-	b.workItem(bob, "His\n", "add", "--mine")
+	b.reads(bob, "list")
+	b.changes(bob, "His\n", "add", "--mine")
 	r.restHook(bob, "session-end", bob.hookDoc("SessionEnd", map[string]any{"reason": "exit"}))
 	// alice's machine is the one that brings the board over, bob's change with it.
 	last, _ := session("alice")
-	b.workItem(last, "", "list")
+	if got := b.reads(last, "list").Items; len(got) != 2 {
+		t.Fatalf("alice reads %+v before the move", got)
+	}
 
 	// --- 2 ---
 	if res := r.runIn(r.checkout, r.terminalEnv(r.configDir), "y\n", moveArgs(to, r.secretFile)...); res.exit != 0 {

@@ -406,7 +406,11 @@ func (r *rig) administerTheTeam(alice session) {
 // restHook runs one lifecycle hook for a session of a team on a server.
 func (r *rig) restHook(s session, sub, doc string) result {
 	r.t.Helper()
-	res := r.run(r.restEnv(s), doc, "hook", sub)
+	args := []string{"hook", sub}
+	if r.debug {
+		args = append(args, "--log-level", "debug")
+	}
+	res := r.run(r.restEnv(s), doc, args...)
 	r.mu.Lock()
 	r.lastHook[s.pid] = res
 	r.mu.Unlock()

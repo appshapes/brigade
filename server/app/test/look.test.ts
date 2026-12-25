@@ -295,6 +295,62 @@ describe("the other browsers", () => {
   }
 });
 
+describe("a page whose style comes after its script", () => {
+  for (const kind of BROWSERS) {
+    test(`${kind} draws the board once, with its style, and without one when none comes`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        await on.context.addInitScript(() => {
+          const drawn = new Set<number>();
+          Object.assign(globalThis, { drawn });
+          new MutationObserver(() => {
+            const card = document.querySelector("section[data-list] [data-id]");
+            if (card) drawn.add(card.getBoundingClientRect().height);
+          }).observe(document, { subtree: true, childList: true });
+        });
+        // It comes a good while after the script was there, however slow the machine is.
+        await on.context.route("**/*.css", async (route) => {
+          await on.page.waitForFunction(() => performance.getEntriesByType("resource").some(({ name }) => name.endsWith(".js")), undefined, { polling: 20 });
+          await new Promise((over) => setTimeout(over, 500));
+          await route.continue();
+        });
+        const page = await on.open();
+        await page.locator("#main [data-id]").first().waitFor();
+        const drawn = await page.evaluate(() => [...(globalThis as unknown as { drawn: Set<number> }).drawn]);
+        assert.equal(drawn.length, 1, `the first card was ${drawn.join(" and then ")} high`);
+        await on.context.unrouteAll();
+        await on.context.route("**/*.css", (route) => route.abort());
+        await page.reload();
+        await page.locator("#main [data-id]").first().waitFor();
+      } finally {
+        await on.context.close();
+        await own.close();
+      }
+    });
+  }
+});
+
+// Another browser holds the script back itself, as it does on any page.
+test("webkit draws the board when its style neither comes nor fails", { skip: !BROWSERS.includes("webkit") }, async () => {
+  const own = await KINDS.webkit.launch();
+  try {
+    on = await Session.start({ browser: own });
+    await on.page.clock.install();
+    await on.page.route("**/*.css", () => {});
+    const app = on.page.waitForResponse((answer) => answer.url().endsWith(".js"));
+    await on.page.goto(`${on.server.address}/app/${TEAMS.ours}/board`, { waitUntil: "commit" });
+    await (await app).finished();
+    await until(async () => {
+      await on.page.clock.runFor(1000);
+      return (await on.page.locator("#main [data-id]").count()) > 0;
+    }, "the board");
+  } finally {
+    await on.context.close();
+    await own.close();
+  }
+});
+
 // Several tabs of a team stand in line for one lock, and the one that has it waits at the server for all of them.
 describe("two tabs, in every browser", () => {
   const inLine = (page: Page) => page.evaluate(async () => (await navigator.locks.query()).pending!.length);

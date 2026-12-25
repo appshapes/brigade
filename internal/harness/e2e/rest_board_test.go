@@ -4,10 +4,14 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"encoding/json/v2"
+	"fmt"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appshapes/brigade/internal/harness/boardexchange"
+	"github.com/appshapes/brigade/internal/harness/commands"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
@@ -105,6 +111,7 @@ func newBoardTeam(t *testing.T, backend restBackend, sync map[string]any, watche
 	t.Helper()
 	r := newRig(t)
 	r.secretFile = filepath.Join(r.dirs.Root, "team.secret")
+	r.debug = true
 	b := &boardTeam{rig: r}
 	b.front, b.backend = startBoardFront(t, backend)
 	r.createTeamOnServer(b.backend)
@@ -163,10 +170,119 @@ func (b *boardTeam) startBob() result {
 	return b.restHook(b.bob, "session-start", b.bob.hookDoc("SessionStart", map[string]any{"source": "startup"}))
 }
 
-// workItem runs one `brigade work-item … --json`.
+// boardCommand runs one `brigade work-item … --json`, and has it log what it
+// could not do.
+func (b *boardTeam) boardCommand(s session, stdin string, args ...string) result {
+	b.t.Helper()
+	return b.run(b.restEnv(s), stdin, slices.Concat([]string{"work-item"}, args, []string{"--json", "--log-level", "debug"})...)
+}
+
+// workItem runs one `brigade work-item … --json`, which must end well.
 func (b *boardTeam) workItem(s session, stdin string, args ...string) boardResult {
 	b.t.Helper()
-	return jsonResult[boardResult](b.t, b.mustRun(b.restEnv(s), stdin, append(append([]string{"work-item"}, args...), "--json")...).stdout)
+	res := b.boardCommand(s, stdin, args...)
+	if res.exit != 0 {
+		b.t.Fatalf("work-item %v: exit %d\nstdout: %s\nstderr: %s", args, res.exit, res.stdout, res.stderr)
+	}
+	return jsonResult[boardResult](b.t, res.stdout)
+}
+
+// cutShort reports whether a command says that the server did not answer it
+// in time. A command gives the server two seconds, its reading and its push
+// together (ADR 0058); past them it goes on with what this machine has, and
+// its change goes with a later command. A busy machine may need longer, so a
+// test allows another command after one that says so, and after no other:
+// where a command says nothing its answer must be right and its change there.
+func cutShort(res result) bool {
+	return outOfTime(res, "the team's board was not exchanged to its end") || sendsLater(res)
+}
+
+// sendsLater reports whether a command says that it had no time left to send
+// what it changed.
+func sendsLater(res result) bool {
+	return outOfTime(res, "goes to the team's server later")
+}
+
+// outOfTime reports whether a command says this, and says that the time was
+// what failed: a server that answers with an error is another matter, and no
+// other command is allowed for it.
+func outOfTime(res result, says string) bool {
+	for line := range strings.Lines(res.stderr) {
+		if strings.Contains(line, says) &&
+			(strings.Contains(line, "did not finish within its deadline") || strings.Contains(line, context.DeadlineExceeded.Error())) {
+			return true
+		}
+	}
+	return false
+}
+
+// reads is what a command of s reads, on a machine with no watcher: the first
+// one that is not cut short.
+func (b *boardTeam) reads(s session, args ...string) boardResult {
+	b.t.Helper()
+	var res result
+	testutil.Await(b.t, waitLong, pollEvery, "a command that the server answers in time", func() bool {
+		res = b.boardCommand(s, "", args...)
+		return !cutShort(res)
+	}, func() string { return res.stderr + b.boardState() })
+	if res.exit != 0 {
+		b.t.Fatalf("work-item %v: exit %d\nstdout: %s\nstderr: %s", args, res.exit, res.stdout, res.stderr)
+	}
+	return jsonResult[boardResult](b.t, res.stdout)
+}
+
+// changes is a command of s that changes the board, on a machine with no
+// watcher. Where it had no time to send it, the ones after it do.
+func (b *boardTeam) changes(s session, stdin string, args ...string) boardResult {
+	b.t.Helper()
+	res := b.boardCommand(s, stdin, args...)
+	if res.exit != 0 {
+		b.t.Fatalf("work-item %v: exit %d\nstdout: %s\nstderr: %s", args, res.exit, res.stdout, res.stderr)
+	}
+	if sendsLater(res) {
+		b.reads(s, "list")
+	}
+	return jsonResult[boardResult](b.t, res.stdout)
+}
+
+// arrives waits until the watcher on s's machine has read the team's board,
+// which may be empty: until then a command refuses, and says to run it again
+// in a moment.
+func (b *boardTeam) arrives(s session) {
+	b.t.Helper()
+	var last result
+	testutil.Await(b.t, waitLong, pollEvery, "the board on the machine of "+s.profile, func() bool {
+		last = b.boardCommand(s, "", "list")
+		if last.exit != 0 && !strings.Contains(last.stdout, commands.ReasonBoardArriving) {
+			b.t.Fatalf("work-item list while the board arrives: exit %d\nstdout: %s\nstderr: %s", last.exit, last.stdout, last.stderr)
+		}
+		return last.exit == 0
+	}, func() string { return last.stdout + last.stderr + b.boardState() })
+}
+
+// settled waits until the watcher on s's machine has said that it has every
+// change of the folder from the server, and the board whole. So the server
+// has what a command of s changed, at once or through the watcher where the
+// command was cut short. And a command after it mends a number that two work
+// items carry: the files of an answer are there a moment before that word,
+// and a clash that a command sees between the two may be mended in what is
+// still to come.
+func (b *boardTeam) settled(s session) {
+	b.t.Helper()
+	m := b.mustMap(s)
+	place := boardexchange.Place{Folder: m.BoardFolder, StateDir: b.stateDirOf(s), TeamKey: m.TeamKey}
+	testutil.Await(b.t, waitLong, pollEvery, "the watcher's word that it has the whole board", func() bool {
+		said, err := os.ReadFile(filepath.Join(place.StateDir, boardexchange.Dir, place.TeamKey, "server-has"))
+		if err != nil || !place.Arrived() {
+			return false
+		}
+		for path := range boardFiles(b.t, m.BoardFolder) {
+			if !strings.Contains(string(said), " "+path+"\n") {
+				return false
+			}
+		}
+		return true
+	}, b.boardState)
 }
 
 // titles is the board as s's command shows it: `<number> <title>` each.
@@ -177,6 +293,44 @@ func (b *boardTeam) titles(s session) []string {
 		out = append(out, itoa(it.Number)+" "+it.Title)
 	}
 	return out
+}
+
+// boardState says where a change that did not come may be: the changes each
+// machine's folder has, what the server was asked of the board, and all that
+// the watchers and their adapters said. A test that gives up on a change ends
+// with it, so that its failure names the side (work item 607).
+func (b *boardTeam) boardState() string {
+	b.t.Helper()
+	var out strings.Builder
+	if b.front != nil {
+		paths, after := b.front.asksForBoards()
+		fmt.Fprintf(&out, "\nthe server was asked %s; %d receives waited for the board", strings.Join(paths, " "), after)
+	}
+	var boards, logs []string
+	root := os.DirFS(b.dirs.Root)
+	_ = fs.WalkDir(root, ".", func(name string, d fs.DirEntry, err error) error {
+		switch parent := path.Base(path.Dir(name)); {
+		case err != nil:
+			// It went while this looked.
+			return fs.SkipDir
+		case d.IsDir() && parent == "boards":
+			boards = append(boards, name)
+		case !d.IsDir() && parent == "logs":
+			logs = append(logs, name)
+		}
+		return nil
+	})
+	for _, name := range boards {
+		fmt.Fprintf(&out, "\n%s:", name)
+		for _, change := range slices.Sorted(maps.Keys(boardFiles(b.t, filepath.Join(b.dirs.Root, name)))) {
+			fmt.Fprintf(&out, "\n  %s", change)
+		}
+	}
+	for _, name := range logs {
+		said, err := fs.ReadFile(root, name)
+		fmt.Fprintf(&out, "\n%s (%v):\n%s", name, err, said)
+	}
+	return out.String()
 }
 
 func itoa(n int) string { return string(jsonOf(n)) }
@@ -216,25 +370,17 @@ func boardFiles(t *testing.T, folder string) map[string]string {
 }
 
 // sameBoards waits until two folders hold the same n files.
-func sameBoards(t *testing.T, one, other string, n int) {
-	t.Helper()
-	sameBoardsWithin(t, waitLong, one, other, n)
+func (b *boardTeam) sameBoards(one, other string, n int) {
+	b.t.Helper()
+	b.sameBoardsWithin(waitLong, one, other, n)
 }
 
-func sameBoardsWithin(t *testing.T, limit time.Duration, one, other string, n int) {
-	t.Helper()
-	testutil.Eventually(t, limit, pollEvery, func() bool {
-		a, b := boardFiles(t, one), boardFiles(t, other)
-		if len(a) != n || len(b) != n {
-			return false
-		}
-		for path, content := range a {
-			if b[path] != content {
-				return false
-			}
-		}
-		return true
-	})
+func (b *boardTeam) sameBoardsWithin(limit time.Duration, one, other string, n int) {
+	b.t.Helper()
+	testutil.Await(b.t, limit, pollEvery, fmt.Sprintf("the same %d changes in two folders", n), func() bool {
+		here, there := boardFiles(b.t, one), boardFiles(b.t, other)
+		return len(here) == n && maps.Equal(here, there)
+	}, b.boardState)
 }
 
 const (
@@ -276,16 +422,17 @@ func TestABoardGoesThroughTheTeamsServer(t *testing.T) {
 	}
 
 	// --- 2 ---
+	b.arrives(b.alice)
 	added := b.workItem(b.alice, "Fix the login redirect\n\nSigning in from the invite link returns to the invite.\n", "add", "--mine")
 	if added.Item == nil || added.Item.Number != 1 {
 		t.Fatalf("alice's add: %+v", added.Item)
 	}
 	wrote := time.Now()
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 1)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 1)
 	t.Logf("alice's work item was in bob's folder %s after her command ended", time.Since(wrote).Round(time.Millisecond))
 	b.workItem(b.bob, "Reproduced with a fresh invite.\n", "comment", "1")
 	b.workItem(b.bob, "", "move", "1", "doing")
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 3)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 3)
 	if it := b.workItem(b.alice, "", "show", "1").Item; it.List != "doing" || len(it.Comments) != 1 {
 		t.Fatalf("alice reads %+v", it)
 	}
@@ -297,7 +444,7 @@ func TestABoardGoesThroughTheTeamsServer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(am.BoardFolder, item, "000000009-1700000000000-0123abcd.json"), []byte(big), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 4)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 4)
 	if n := len(big); n < 1<<20-1 {
 		t.Fatalf("the big change is %d bytes, which is not what this test is for", n)
 	}
@@ -314,7 +461,7 @@ func TestABoardGoesThroughTheTeamsServer(t *testing.T) {
 	if err := os.Remove(filepath.Join(bm.BoardFolder, filepath.FromSlash(gone))); err != nil {
 		t.Fatal(err)
 	}
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 4)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 4)
 	// In one step: the watcher may still be looking through the files of the
 	// answer that brought the last one back, and would put others into a
 	// folder that is being emptied.
@@ -323,7 +470,7 @@ func TestABoardGoesThroughTheTeamsServer(t *testing.T) {
 	}
 	// The second reading from the start waits 30 s after the first, and then
 	// for the next heartbeat.
-	sameBoardsWithin(t, 2*waitLong, am.BoardFolder, bm.BoardFolder, 4)
+	b.sameBoardsWithin(2*waitLong, am.BoardFolder, bm.BoardFolder, 4)
 
 	// --- 5 ---
 	if !b.logHas(b.alice, "sync adapter unavailable; file sync is off for this session") {
@@ -346,8 +493,9 @@ func TestTwoMachinesWorkOnTheBoardOfflineAndMeetAgain(t *testing.T) {
 	b.startBob()
 	b.liveWatcher(b.bob)
 	am, bm := b.mustMap(b.alice), b.mustMap(b.bob)
+	b.arrives(b.alice)
 	b.workItem(b.alice, "First\n", "add")
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 1)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 1)
 
 	b.front.offline("alice", true)
 	b.front.offline("bob", true)
@@ -362,9 +510,10 @@ func TestTwoMachinesWorkOnTheBoardOfflineAndMeetAgain(t *testing.T) {
 	}
 	b.front.offline("alice", false)
 	b.front.offline("bob", false)
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 3)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 3)
+	b.settled(b.alice)
 	b.workItem(b.alice, "", "list")
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 4)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 4)
 	a, o := b.titles(b.alice), b.titles(b.bob)
 	if !slices.Equal(a, o) || len(a) != 3 || a[0] != "1 First" || !strings.HasPrefix(a[1], "2 ") || !strings.HasPrefix(a[2], "3 ") {
 		t.Fatalf("alice %v, bob %v", a, o)
@@ -380,7 +529,9 @@ func TestASessionWithNoWatcherHasTheBoard(t *testing.T) {
 	b := newBoardTeam(t, startRestBackend(t), map[string]any{"board": true}, false)
 	b.startAlice()
 	am := b.mustMap(b.alice)
+	b.arrives(b.alice)
 	b.workItem(b.alice, "First\n", "add")
+	b.settled(b.alice)
 	b.startBob()
 	bm := b.mustMap(b.bob)
 	if !bm.BoardExchange {
@@ -394,31 +545,38 @@ func TestASessionWithNoWatcherHasTheBoard(t *testing.T) {
 	}
 	b.front.offline("bob", false)
 
-	if got := b.titles(b.bob); !slices.Equal(got, []string{"1 First"}) {
-		t.Fatalf("bob reads %v", got)
+	if got := b.reads(b.bob, "list").Items; len(got) != 1 || got[0].Title != "First" {
+		t.Fatalf("bob reads %+v", got)
 	}
 	b.workItem(b.alice, "", "move", "1", "doing")
-	if it := b.workItem(b.bob, "", "show", "1").Item; it.List != "doing" {
+	b.settled(b.alice)
+	if it := b.reads(b.bob, "show", "1").Item; it.List != "doing" {
 		t.Fatalf("bob reads %+v after alice's move", it)
 	}
-	if n := b.workItem(b.bob, "Bob's\n", "add").Item.Number; n != 2 {
+	if n := b.changes(b.bob, "Bob's\n", "add").Item.Number; n != 2 {
 		t.Fatalf("bob's add took %d", n)
 	}
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 3)
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 3)
 
 	// A change he made while the server was away goes with his next command.
 	b.front.offline("bob", true)
 	b.workItem(b.bob, "Made offline\n", "comment", "2")
 	b.front.offline("bob", false)
-	b.workItem(b.bob, "", "list")
-	sameBoards(t, am.BoardFolder, bm.BoardFolder, 4)
+	b.reads(b.bob, "list")
+	b.sameBoards(am.BoardFolder, bm.BoardFolder, 4)
 
 	// And the page in his own terminal, with no session, asks first too.
 	b.workItem(b.alice, "", "close", "1", "done")
+	b.settled(b.alice)
 	out := filepath.Join(b.dirs.Root, "board.html")
 	env := append(b.terminalEnv(b.configDirB), "XDG_STATE_HOME="+b.bob.stateHome)
-	if res := b.runIn(b.checkout, env, "", "work-item", "page", "--out", out); res.exit != 0 || !strings.Contains(res.stdout, "1 open and 1 closed") {
-		t.Fatalf("the page from a terminal: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	var page result
+	testutil.Await(t, waitLong, pollEvery, "a page that the server answers in time", func() bool {
+		page = b.runIn(b.checkout, env, "", "work-item", "page", "--out", out, "--log-level", "debug")
+		return !cutShort(page)
+	}, func() string { return page.stderr + b.boardState() })
+	if page.exit != 0 || !strings.Contains(page.stdout, "1 open and 1 closed") {
+		t.Fatalf("the page from a terminal: exit %d\n%s\n%s", page.exit, page.stdout, page.stderr)
 	}
 }
 
@@ -513,7 +671,7 @@ func TestATeamThatMovesHasItsBoardOnTheServer(t *testing.T) {
 	r.ownStateHome(&bob)
 	m.start(bob)
 	r.liveWatcher(bob)
-	sameBoards(t, am.BoardFolder, r.mustMap(bob).BoardFolder, 2)
+	b.sameBoards(am.BoardFolder, r.mustMap(bob).BoardFolder, 2)
 	if got := b.titles(bob); !slices.Equal(got, []string{"1 First", "2 Second"}) {
 		t.Fatalf("bob reads %v", got)
 	}

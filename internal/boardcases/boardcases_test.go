@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -27,11 +27,16 @@ func TestTheCommittedCasesSayWhatTheRulesDo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if c.Counts && (testing.Short() || runtime.GOOS == "windows") {
-				t.Skip("writes 20,000 directories, for a rule that is no platform's")
-			}
 			if err := c.Answer(t.TempDir()); err != nil {
 				t.Fatal(err)
+			}
+			// A board of thousands of files is read from memory alone. Every
+			// other one, the people at their cap among them, was read from a
+			// folder above: memory gives the same board.
+			if b, err := c.readMemory(); err != nil {
+				t.Fatal(err)
+			} else if got := boardOf(b, c.Counts); !reflect.DeepEqual(got, c.Board) {
+				t.Errorf("in memory %+v\nin its folder %+v", got, c.Board)
 			}
 			got, err := c.Bytes()
 			if err != nil {

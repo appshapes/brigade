@@ -189,9 +189,48 @@ func (c *Case) Answer(dir string) error {
 	return c.act(b, dir)
 }
 
-// read makes the case's folder and what package workitem reads in it.
+// inFolder is the most files a case writes. A board at most of the caps has
+// thousands, which a busy machine takes minutes to write and to delete, and
+// they say nothing about a folder that the ones of another case do not (work
+// item 607). The people at their cap are a thousand, and stay in a folder.
+const inFolder = 1500
+
+// read makes the case's board and what package workitem reads in it: in a
+// folder, or in memory when it is of more files than inFolder.
 func (c *Case) read(dir string) (*workitem.Board, error) {
-	folder := filepath.Join(dir, "board")
+	var b *workitem.Board
+	var err error
+	if c.files() > inFolder {
+		b, err = c.readMemory()
+	} else {
+		b, err = c.readFolder(filepath.Join(dir, "board"))
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.Board = boardOf(b, c.Counts)
+	return b, nil
+}
+
+func (c *Case) files() int {
+	n := 0
+	for i := range c.Files {
+		n += max(c.Files[i].Copies, 1)
+	}
+	return n
+}
+
+func (c *Case) readMemory() (*workitem.Board, error) {
+	m := memory{}
+	for i := range c.Files {
+		if err := c.Files[i].each(m.put); err != nil {
+			return nil, err
+		}
+	}
+	return workitem.ReadFS(m)
+}
+
+func (c *Case) readFolder(folder string) (*workitem.Board, error) {
 	made := map[string]bool{}
 	for i := range c.Files {
 		err := c.Files[i].each(func(path string, content []byte) error {
@@ -208,12 +247,7 @@ func (c *Case) read(dir string) (*workitem.Board, error) {
 			return nil, err
 		}
 	}
-	b, err := workitem.Read(folder)
-	if err != nil {
-		return nil, err
-	}
-	c.Board = boardOf(b, c.Counts)
-	return b, nil
+	return workitem.Read(folder)
 }
 
 // act makes every act's outcome on the board.

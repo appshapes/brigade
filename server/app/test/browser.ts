@@ -41,7 +41,8 @@ export class Session {
   }
 
   private watch(page: Page): void {
-    page.setDefaultTimeout(10_000);
+    page.setDefaultTimeout(HANG);
+    page.setDefaultNavigationTimeout(LOADS);
     page.on("pageerror", (error) => this.faults.push(`${error.stack}`));
     page.on("console", (message) => {
       // A request that the test had refused or lost is told by the browser as well.
@@ -77,7 +78,7 @@ export class Session {
 
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {
     await page.goto(`${this.server.address}/app/${team}/${path}`);
-    await page.locator("#main").waitFor();
+    await page.locator("#main").waitFor({ timeout: LOADS });
     return page;
   }
 }
@@ -115,9 +116,18 @@ export async function choose(page: Page, chip: string, option: string | RegExp):
 }
 export const chip = (page: Page, name: string): Locator => dialog(page).first().getByRole("button", { name: new RegExp(`^${name}: `) });
 
+/** How long a page has to load. It ends a test that hangs: a busy machine takes more than ten seconds for one in Firefox. */
+export const LOADS = 60_000;
+/**
+ * How long a test waits for what never comes on a page that is there. It is less than what the app itself falls back on: an act
+ * is sent again after 20 seconds with no answer, a text is kept after 30, and a tab that hears nothing asks for itself after 40.
+ * A longer wait would see those, and miss that what comes before them is broken.
+ */
+export const HANG = 15_000;
+
 /** Waits until it is so, and says what never was. */
 export async function until(isSo: () => boolean | Promise<boolean>, what: string): Promise<void> {
-  const end = Date.now() + 10_000;
+  const end = Date.now() + HANG;
   while (!(await isSo())) {
     if (Date.now() > end) assert.fail(`never: ${what}`);
     await new Promise((over) => setTimeout(over, 10));
@@ -136,8 +146,16 @@ export async function tabTo(page: Page, to: Locator, key = "Tab"): Promise<void>
 
 /** Drags with the mouse in steps, as a hand does: to the middle of something, or to its upper or its lower part. */
 export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
-  const [start, end] = [(await from.boundingBox())!, (await to.boundingBox())!];
-  await page.mouse.move(start.x + start.width / 2, start.y + 12);
+  // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well. And
+  // WebKit on a Mac has told the page of a pointer a screen's width beside this one, in several browsers at once: probably while
+  // somebody went to another desktop. So the press waits until the pointer is there.
+  await until(async () => {
+    const start = (await from.boundingBox())!;
+    await page.mouse.move(start.x + start.width / 2, start.y + 12);
+    return from.evaluate((element) => element.matches(":hover") && document.getAnimations().every(({ playState, effect }) =>
+      playState !== "running" || !(effect as KeyframeEffect).target?.closest("#main li")));
+  }, "the pointer on what is dragged");
+  const end = (await to.boundingBox())!;
   await page.mouse.down();
   const down = drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300);
   await page.mouse.move(end.x + end.width / 2, end.y + down, { steps: 8 });

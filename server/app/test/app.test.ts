@@ -707,7 +707,7 @@ describe("the shell", () => {
       // From the narrowest window that has both, in steps, to where the bar is one line.
       for (let width = 761; width <= 1160; width += 21) {
         await page.setViewportSize({ width, height: 800 });
-        for (const name of ["Filter", "Display", "All", "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true, timeout: 2000 });
+        for (const name of ["Filter", "Display", "All", "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
         const wide = await panel(page).evaluate((aside) => [aside, ...aside.querySelectorAll("header, .body")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.className || one.tagName} ${one.scrollWidth} of ${one.clientWidth}`));
         if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}`);
       }
@@ -2560,13 +2560,18 @@ describe("a title and a description keep themselves", () => {
   test("an undo while the text is on its way shows the one from before at once, and the rest does not come after it", async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
-    on.server.switches.slow = 500;
+    let go = () => {};
+    const held = new Promise<void>((then) => (go = then));
+    await page.route("**/app/api/act", (route) => held.then(() => route.continue()));
     await edit(page, "One");
     await away();
     await page.keyboard.type(" two");
     await page.keyboard.press("Escape");
     await page.keyboard.press("z");
-    await panel(page).getByText("a second try works;").first().waitFor({ timeout: 300 });
+    // At once: the server has not even heard of the text that is taken back.
+    await panel(page).getByText("a second try works;").first().waitFor();
+    assert.equal(acts(), 0);
+    go();
     await until(() => acts() === 2 && on.there(item.id).description === item.description, "the text from before");
     await page.waitForTimeout(700);
     assert.equal(acts(), 2);
@@ -2795,5 +2800,151 @@ describe("a title and a description keep themselves", () => {
     await page.keyboard.press("Escape");
     await told().getByRole("button", { name: /^Undo/ }).click();
     await until(() => on.there(item.id).description === item.description, "the text from before");
+  });
+
+  test("the cursor goes to the word that was clicked, in every kind of formatted text", async () => {
+    const source = [
+      "# Heading w01 with **w02 bold** end w03", "", "Plain w04 line and `w05 code` here w06", "second w07 line of it with [a link](https://example.com/w08) after w09", "",
+      "- entry w10 one", "  - inner w11 of it", "    - deeper **w12**", "- [ ] tick w13 open", "", "  a text w14 within the entry", "", "1. first w15", "",
+      "> quoted w16 line", "> - an entry w17 in it", "", "| Name w18 | Other w19 |", "| --- | --- |", "| cell w20 | *cell* w21 |", "| more w22 | last w23 |", "",
+      "```", "- code w24", "  more code w25", "```", "", "---", "", "Last *it w26* snake_case w27",
+    ].join("\n");
+    const item = long();
+    elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description!, is: source } });
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).locator(".marks").first().waitFor();
+    const click = async (word: string, within: string) => {
+      const at = await page.evaluate(([word, within]) => {
+        const words = document.createTreeWalker(document.querySelector(within!)!, NodeFilter.SHOW_TEXT);
+        while (words.nextNode()) {
+          const start = words.currentNode.textContent!.indexOf(word!);
+          if (start < 0) continue;
+          words.currentNode.parentElement!.scrollIntoView({ block: "center" });
+          const range = document.createRange();
+          range.setStart(words.currentNode, start + 1);
+          range.setEnd(words.currentNode, start + 2);
+          const { x, y, height } = range.getBoundingClientRect();
+          return { x: x + 1, y: y + height / 2 };
+        }
+        return undefined;
+      }, [word, within]);
+      assert.ok(at, `${word} is on the page`);
+      await page.mouse.click(at.x, at.y);
+    };
+    const place = () => page.evaluate(() => (document.activeElement as HTMLTextAreaElement).selectionStart);
+    for (const word of source.match(/w\d\d/g)!.filter((word) => word !== "w08")) {
+      await click(word, ".description .marks");
+      await box().waitFor();
+      assert.equal(await place(), source.indexOf(word) + 1, word);
+      await page.keyboard.press("Escape");
+      await box().waitFor({ state: "detached" });
+    }
+    // A title is not read as Markdown.
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: "1. The w28 title" } });
+    await panel(page).getByRole("heading", { name: "1. The w28 title" }).waitFor();
+    await click("w28", ".text.title h1");
+    assert.equal(await place(), "1. The w".length);
+  });
+
+  test("a key that ends the choice of a sign is not the page's", async () => {
+    const page = await on.open(`board/${long().id}`);
+    const area = await edit(page, "\u304b\u306a", "Title");
+    for (const key of ["Enter", "Escape"]) {
+      const goesOn = await area.evaluate((box, key) => box.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing: true, bubbles: true, cancelable: true })), key);
+      assert.ok(goesOn, `${key} is left to the one who chooses`);
+      assert.ok(await area.evaluate((box) => box === document.activeElement));
+    }
+  });
+
+  test("a tab that is hidden, or a page that goes, has the text kept with no other sign of it", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    await edit(page, "Hidden");
+    // A phone that shows another app says no more than this.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+      delete (document as { visibilityState?: string }).visibilityState;
+    });
+    await until(() => on.there(item.id).description === "Hidden", "the text of a hidden tab");
+    await box().fill("Gone");
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+    await until(() => on.there(item.id).description === "Gone", "the text of a page that goes");
+    assert.equal(await box().count(), 1);
+  });
+
+  test("whoever comes back to the window goes on where they were", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    const area = await edit(page, "Begun");
+    // A window that is left takes the focus from the box, which stays the one that has it in the page.
+    await area.evaluate((box) => box.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    await page.waitForTimeout(50);
+    assert.equal(acts(), 0, "the text was not left");
+    await page.keyboard.type(", and more");
+    assert.equal(await box().inputValue(), "Begun, and more");
+  });
+
+  test("a text that met the end of the sign-in is sent as it is after the next one", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    await edit(page, "Written before");
+    on.server.switches.signedOut = true;
+    await away();
+    await until(() => acts() === 1, "the write that is not let in");
+    await told().getByText("This was not done.").waitFor();
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    await page.reload();
+    await box().waitFor();
+    assert.equal(await box().inputValue(), "Written before");
+    assert.equal(await panel(page).getByRole("alert").count(), 0);
+    await box().focus();
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "Written before", "the text, with nothing changed in it");
+  });
+
+  test("a page is not left without a question while the server does not answer", async () => {
+    const page = await on.open(`board/${long().id}`);
+    const asked: string[] = [];
+    page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
+    await edit(page, "Typed last");
+    on.server.switches.down = true;
+    await away();
+    // The app tries again only when it has heard that nobody answered. A browser can send one request twice by itself.
+    await until(() => acts() > 2, "a try after another");
+    await page.goto("about:blank");
+    assert.deepEqual(asked, ["beforeunload"]);
+  });
+
+  test("signing out stops for a text that is not answered in time", async () => {
+    const page = await on.open(`board/${long().id}`);
+    // It is never answered: the app gives it five seconds.
+    await page.route("**/app/api/act", () => {});
+    await edit(page, "Typed last");
+    await page.locator(".side .account").click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.getByText("What you wrote last is not on the board.").first().waitFor();
+    assert.equal(on.server.asked.get("sign-out") ?? 0, 0);
+  });
+
+  test("a write goes in a request that outlives its page, unless it is too long for one", async () => {
+    // A server on this machine has the request before the page is gone, so what is looked at is how it was made.
+    await on.page.addInitScript(() => {
+      const [real, made] = [fetch, [] as boolean[]];
+      Object.assign(globalThis, { made, fetch: (path: string, init: RequestInit) => (/act$/.test(path) && made.push(!!init.keepalive), real(path, init)) });
+    });
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    await edit(page, "Short");
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "Short", "the short one");
+    // 25,000 signs are 75,000 bytes, and a browser refuses such a request at once.
+    const much = "\u6f22".repeat(25_000);
+    await edit(page, much);
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === much, "the long one");
+    assert.deepEqual(await page.evaluate(() => (globalThis as unknown as { made: boolean[] }).made), [true, false]);
   });
 });

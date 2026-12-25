@@ -15,8 +15,7 @@ import (
 
 // State is a hash of the names the reader takes as changes (isChangeName)
 // in the lists, the roadmap's order, each person's directory and each work
-// item's, by
-// the reader's own walk (readDir; a symlink is followed nowhere, and a
+// item's, by the reader's own walk (source.list; a symlink is followed nowhere, and a
 // directory that is not one holds nothing). It reads directory listings
 // only, never a file. File sync's marker and a file still arriving under
 // a temporary name are no change and do not move it. A folder that does
@@ -25,7 +24,7 @@ import (
 func State(folder string) (string, error) {
 	h := sha256.New()
 	add := func(rel string) error {
-		entries, _, err := readDir(filepath.Join(folder, filepath.FromSlash(rel)))
+		entries, _, err := disk{}.list(filepath.Join(folder, filepath.FromSlash(rel)))
 		if err != nil {
 			return err
 		}
@@ -49,7 +48,7 @@ func State(folder string) (string, error) {
 		dir string
 		cap int
 	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}} {
-		entries, _, err := readDir(filepath.Join(folder, below.dir))
+		entries, _, err := disk{}.list(filepath.Join(folder, below.dir))
 		if err != nil {
 			return "", err
 		}

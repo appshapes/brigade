@@ -57,6 +57,7 @@ const (
 // lives under /tmp for sun_path's sake (7.3).
 type rig struct {
 	t          *testing.T
+	debug      bool // restHook has the watchers it starts say all they do
 	dirs       testutil.Dirs
 	brigade    string // the built bin/brigade
 	fsAdapter  string // the built bin/brigade-adapter-fs

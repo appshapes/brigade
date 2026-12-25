@@ -46,7 +46,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -55,7 +54,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -334,13 +332,18 @@ type Board struct {
 // caller that took one for the other would hand out a number the board
 // already has.
 func Read(folder string) (*Board, error) {
+	return readFrom(disk{}, folder)
+}
+
+// readFrom folds the board that src has in folder.
+func readFrom(src source, folder string) (*Board, error) {
 	b := &Board{Items: []*Item{}}
-	who, skipped, err := readPeople(folder)
+	who, skipped, err := readPeople(src, folder)
 	if err != nil {
 		return nil, err
 	}
 	b.people, b.Skipped = who, skipped
-	lists, skipped, err := readChanges(filepath.Join(folder, ListsDir), "")
+	lists, skipped, err := readChanges(src, filepath.Join(folder, ListsDir), "")
 	if err != nil {
 		return nil, err
 	}
@@ -350,7 +353,7 @@ func Read(folder string) (*Board, error) {
 	for _, c := range lists {
 		b.listsSeq = max(b.listsSeq, c.Seq)
 	}
-	orders, skipped, err := readChanges(filepath.Join(folder, RoadmapDir), "")
+	orders, skipped, err := readChanges(src, filepath.Join(folder, RoadmapDir), "")
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +366,7 @@ func Read(folder string) (*Board, error) {
 		}
 	}
 	dir := filepath.Join(folder, ItemsDir)
-	entries, skipped, err := readDir(dir)
+	entries, skipped, err := src.list(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +381,7 @@ func Read(folder string) (*Board, error) {
 			b.Skipped++
 			continue
 		}
-		changes, skipped, err := readChanges(filepath.Join(dir, d.Name()), d.Name())
+		changes, skipped, err := readChanges(src, filepath.Join(dir, d.Name()), d.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -413,10 +416,11 @@ func readItemChanges(folder, id string) ([]*Change, error) {
 		return nil, nil
 	}
 	items := filepath.Join(folder, ItemsDir)
-	if _, skipped, err := readDir(items); err != nil || skipped > 0 {
+	_, skipped, err := disk{}.list(items)
+	if err != nil || skipped > 0 {
 		return nil, err
 	}
-	changes, _, err := readChanges(filepath.Join(items, id), id)
+	changes, _, err := readChanges(disk{}, filepath.Join(items, id), id)
 	return changes, err
 }
 
@@ -457,28 +461,6 @@ func (b *Board) ReadDescriptions(folder, id string) ([]Revision, error) {
 	return out, nil
 }
 
-// readDir lists a directory of the board, which must be a real
-// directory. One that does not exist yet has no entries. A symlink, or
-// anything else that is not a directory, is a teammate's file like any
-// other in a synced folder: it is not followed, and counts as one thing
-// skipped. Any other failure is the caller's to report.
-func readDir(dir string) (entries []os.DirEntry, skipped int, err error) {
-	fi, err := os.Lstat(dir)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, 0, nil
-	case err != nil:
-		return nil, 0, err
-	case !fi.IsDir():
-		return nil, 1, nil
-	}
-	entries, err = os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, 0, nil
-	}
-	return entries, 0, err
-}
-
 // older orders two work items by when they were created, then by id: the
 // order that decides which of two keeps a number both took.
 func older(x, y *Item) int {
@@ -490,10 +472,10 @@ func older(x, y *Item) int {
 // regular file, is past MaxChangeBytes, does not decode, is of another
 // version, names another work item than id, or carries no usable
 // sequence or time, is counted and skipped. A dir that is no real
-// directory holds no change (readDir); one that cannot be listed is an
+// directory holds no change (source); one that cannot be listed is an
 // error.
-func readChanges(dir, id string) (changes []*Change, skipped int, err error) {
-	entries, skipped, err := readDir(dir)
+func readChanges(src source, dir, id string) (changes []*Change, skipped int, err error) {
+	entries, skipped, err := src.list(dir)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -506,7 +488,7 @@ func readChanges(dir, id string) (changes []*Change, skipped int, err error) {
 			skipped++
 			continue
 		}
-		c, err := readChange(filepath.Join(dir, d.Name()))
+		c, err := readChange(src, filepath.Join(dir, d.Name()))
 		if err != nil || c.Item != id {
 			skipped++
 			continue
@@ -532,8 +514,8 @@ func isChangeName(d os.DirEntry) bool {
 // readChange reads one file as a change, within the rules every read of
 // a synced folder keeps: a regular file, no symlink followed, at most
 // MaxChangeBytes.
-func readChange(path string) (*Change, error) {
-	f, err := adapterkit.OpenNoFollow(path, os.O_RDONLY, 0)
+func readChange(src source, path string) (*Change, error) {
+	f, err := src.open(path)
 	if err != nil {
 		return nil, err
 	}

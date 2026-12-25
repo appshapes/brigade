@@ -41,7 +41,7 @@ const there = (id: string) => board().held.get(id)!.whole;
 const some = (fits: (item: Item) => boolean) => store.shown!.items.find((item) => !item.kind && !hasEnded(item) && item.stands !== "later" && fits(item))!;
 const refused = () => notices.filter(({ kind }) => kind !== "done");
 async function until(true_: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 10_000;
+  const end = Date.now() + 15_000;
   while (!true_()) {
     if (Date.now() > end) assert.fail(`never: ${what}`);
     await new Promise((over) => setTimeout(over, 2));

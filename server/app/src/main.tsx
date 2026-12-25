@@ -106,4 +106,15 @@ function NoPage() {
   );
 }
 
-createRoot(document.getElementById("app")!).render(<StrictMode><RouterProvider router={router} /></StrictMode>);
+const draw = () => createRoot(document.getElementById("app")!).render(<StrictMode><RouterProvider router={router} /></StrictMode>);
+// Safari runs this before the page has its style, when that comes later, and the board would be drawn without it first. The page
+// is loaded once the style is there or has failed, and nobody waits for ever for one that does neither: without it the board can
+// still be read.
+if (document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')?.sheet) draw();
+else {
+  await new Promise<unknown>((then) => {
+    addEventListener("load", then, { once: true });
+    setTimeout(then, 10_000);
+  });
+  draw();
+}

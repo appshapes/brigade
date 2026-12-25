@@ -97,12 +97,12 @@ type claim struct {
 	from, shared time.Time
 }
 
-// readPeople folds the people of the board in folder. A board without the
+// readPeople folds the people of the board that src has in folder. A board without the
 // directory has none.
-func readPeople(folder string) (*people, int, error) {
+func readPeople(src source, folder string) (*people, int, error) {
 	p := &people{known: map[string][]claim{}}
 	dir := filepath.Join(folder, PeopleDir)
-	entries, skipped, err := readDir(dir)
+	entries, skipped, err := src.list(dir)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -115,7 +115,7 @@ func readPeople(folder string) (*people, int, error) {
 			skipped++
 			continue
 		}
-		changes, n, err := readChanges(filepath.Join(dir, d.Name()), d.Name())
+		changes, n, err := readChanges(src, filepath.Join(dir, d.Name()), d.Name())
 		if err != nil {
 			return nil, 0, err
 		}

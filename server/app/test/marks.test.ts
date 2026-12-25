@@ -97,14 +97,16 @@ test("the longest hostile text is read in time that grows with its length and no
     "\n", "* * ", "-", "=", "[]()", "**a** ", "[a](https://b.c) ", "|-", "\t",
   ];
   const nested = Array.from({ length: 360 }, (_, at) => `${" ".repeat(at)}- a`).join("\n");
+  // The time that this thread had the processor. The clock counts what other programs do meanwhile, and the process's own time
+  // what the engine does beside it: compiling, and clearing memory.
   const took = (text: string) => {
-    // The processor's time for this thread and not the clock's, which goes on while other programs have the processor.
     const start = process.threadCpuUsage();
     read(text);
     const { user, system } = process.threadCpuUsage(start);
     return (user + system) / 1000;
   };
-  const quickest = (text: string) => Math.min(took(text), took(text), took(text));
+  // The first times, the engine is still at work on the reader itself.
+  const quickest = (text: string) => Math.min(...Array.from({ length: 8 }, () => took(text)));
   for (const piece of [...hostile, nested, "`".repeat(60_000) + "a`", ">".repeat(300) + "\n", "> ".repeat(300) + "a\n"]) {
     const text = piece.repeat(Math.ceil(most / piece.length)).slice(0, most);
     const [part, whole] = [quickest(text.slice(0, most / 8)), quickest(text)];

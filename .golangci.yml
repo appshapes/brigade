@@ -175,7 +175,11 @@ linters:
         linters: [gosec]
         text: "G204"           # subprocess with variable argv is the design (4.1); no shell is ever involved; hook/spawn.go is the ONE watcher spawn of 6.6
       # G703 follows a path from where it came. A test names its own paths, and the rule does not say the same on every
-      # run: on 2026-12-24 it failed CI on a line of a test that nobody had changed and that had passed the run before.
+      # run: it goes through a function's callers in the order they were put together in, which is a Go map's, and what it
+      # has seen on one way it does not look at on the next. On 2026-12-24 it reported one line of a test in 7 of 40 runs
+      # on one commit (a0712a6b), in 8 of 40 with golangci-lint 2.16.0 (gosec 2.30.0), and no line of shipped code in any
+      # (work item 607). gosec 2.31.0 sorts the callers: with a golangci-lint that has it, take this out, and leave it out
+      # if twenty runs with an empty cache say the same.
       - path: _test\.go$
         linters: [gosec]
         text: "G703"
