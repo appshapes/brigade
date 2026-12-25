@@ -54,7 +54,7 @@ const (
 const (
 	projectFits     = 12*(MaxProjectNameChars+MaxProjectTextChars+MaxOutOfScopeChars) + 16<<10
 	requirementFits = 12*(MaxLabelChars+MaxTitleChars+MaxRequirementTextChars+MaxHeadingChars+MaxCommentChars) + 16<<10
-	markFits        = 12*(2*MaxMarkTextChars+MaxCommentChars) + 2*36*maxConsidered + 12*maxEdits + 16<<10
+	markFits        = 12*(2*MaxMarkTextChars+MaxCommentChars) + 2*36*maxConsidered + (24+32*MaxReleasesNamed)*maxConsidered + 12*maxEdits + 16<<10
 
 	_ = uint(MaxChangeBytes - projectFits)
 	_ = uint(MaxChangeBytes - requirementFits)
@@ -224,14 +224,14 @@ func (r *RequirementFields) sanitize() {
 	}
 }
 
-func (l *Links) sanitize() {
+func (l *Links) sanitize(most int) {
 	if l == nil {
 		return
 	}
 	for _, ids := range []*[]string{&l.Add, &l.Drop} {
 		var clean []string
 		for _, id := range *ids {
-			if ValidID(id) && !slices.Contains(clean, id) && len(clean) < MaxLinks {
+			if ValidID(id) && !slices.Contains(clean, id) && len(clean) < most {
 				clean = append(clean, id)
 			}
 		}
@@ -239,15 +239,16 @@ func (l *Links) sanitize() {
 	}
 }
 
-// apply changes the list and says what that was, with the item's verb.
-func (l *Links) apply(had *[]string, verb string) []string {
+// apply changes the list, which holds most, and gives the words of that: said,
+// or none when nothing is left.
+func (l *Links) apply(had *[]string, most int, said, none string) []string {
 	if l == nil {
 		return nil
 	}
 	now := slices.Clone(*had)
 	now = slices.DeleteFunc(now, func(id string) bool { return slices.Contains(l.Drop, id) })
 	for _, id := range l.Add {
-		if len(now) < maxLinksRead && !slices.Contains(now, id) {
+		if len(now) < most && !slices.Contains(now, id) {
 			now = append(now, id)
 		}
 	}
@@ -257,9 +258,9 @@ func (l *Links) apply(had *[]string, verb string) []string {
 	*had = now
 	if len(now) == 0 {
 		*had = nil
-		return []string{"said that it " + verb + " nothing now"}
+		return []string{none}
 	}
-	return []string{"said what it " + verb}
+	return []string{said}
 }
 
 // write is one change of a text: what it says of its history, in words that
@@ -417,7 +418,6 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 		return nil
 	}
 	r.correct()
-	r.date()
 	former := r.Former[:0]
 	for _, l := range r.Former {
 		if l != r.Label && !slices.Contains(former, l) {
@@ -455,7 +455,8 @@ func readEach[T any](src source, folder, dir string, most int, fold func(id stri
 	return all, skipped, nil
 }
 
-// readProjects reads the projects and the requirements of the board.
+// readProjects reads the projects, the requirements and the releases of the
+// board.
 func (b *Board) readProjects(src source, folder string) error {
 	projects, skipped, err := readEach(src, folder, ProjectsDir, MaxProjects, b.foldProject)
 	if err != nil {
@@ -468,6 +469,19 @@ func (b *Board) readProjects(src source, folder string) error {
 	}
 	b.Skipped += skipped
 	b.projects, b.requirements = projects, requirements
+	releases, skipped, err := readEach(src, folder, ReleasesDir, MaxReleases, b.foldRelease)
+	if err != nil {
+		return err
+	}
+	b.Skipped += skipped
+	slices.SortFunc(releases, orderReleases)
+	b.releases, b.release = releases, make(map[string]*Release, len(releases))
+	for _, r := range releases {
+		b.release[r.ID] = r
+	}
+	for _, r := range requirements {
+		b.date(r)
+	}
 	slices.SortFunc(b.projects, func(x, y *Project) int {
 		return cmp.Or(strings.Compare(x.Name, y.Name), first(&x.Record, &y.Record))
 	})

@@ -12,6 +12,7 @@ use crate::item::Item;
 use crate::json::{Malformed, Members};
 use crate::people::{People, Who};
 use crate::projects::Requirement;
+use crate::releases::{CARRIED, EARLIER, NOT_SAID, PLANNED, Release, WITHOUT, moment};
 use crate::stands::{DONE, DROPPED, ENDED, LATER, ON_THE_LISTS, OPEN};
 use crate::text::{block, cut};
 use crate::time::Instant;
@@ -30,10 +31,13 @@ pub const SAME: &str = "same";
 /// How an item that no longer counts for a requirement stands in what a mark considered.
 const GONE: &str = "gone";
 
+/// The cause of an edit of the demand.
+const DEMAND: &str = "demand";
+
 /// The most characters of what holds, and of what does not.
 pub const MAX_MARK_TEXT: usize = 2000;
 /// The most releases a mark names.
-const MAX_RELEASES_NAMED: usize = 8;
+pub const MAX_RELEASES_NAMED: usize = 8;
 /// The most items that count for one requirement by serving it, and by breaking it.
 const MAX_CONSIDERED: usize = 2000;
 /// The most edits of a demand that a mark names.
@@ -87,6 +91,11 @@ pub struct Considered {
     pub breaks: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub edits: Vec<String>,
+    /// How each of the items was in the releases it named, and which of the mark's own releases were dropped.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub releases: BTreeMap<String, BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub dropped: Vec<String>,
 }
 
 /// When something was said or done, and by whom.
@@ -126,7 +135,7 @@ pub struct Mark {
     pub said: Said,
     #[serde(skip)]
     considered: Option<Considered>,
-    /// The moment it is true from.
+    /// The moment it is true from ([`Board::date`]).
     #[serde(skip)]
     from: Instant,
 }
@@ -142,11 +151,16 @@ pub(crate) struct Edit {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Footing {
     pub said: Said,
+    pub version: String,
+    /// The changes after it that said how it stands though it stood so already: two people who finish one work item at
+    /// once both did.
+    pub also: Vec<String>,
     pub state: String,
     pub list: String,
     pub roadmap: String,
     pub serves: Vec<String>,
     pub breaks: Vec<String>,
+    pub releases: Vec<String>,
 }
 
 /// What the page says of a requirement.
@@ -172,12 +186,15 @@ pub struct Doubt<'a> {
     pub after: Vec<Cause<'a>>,
 }
 
-/// One thing that happened, and the item it happened to; none for an edit of the demand.
+/// One thing that happened, and the item or the release it happened to; neither for an edit of the demand. Of an item
+/// that slipped, the release is the one it was to go out in.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Cause<'a> {
     pub cause: &'static str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub item: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub release: &'a str,
     #[serde(flatten)]
     pub said: Said,
 }
@@ -198,6 +215,14 @@ fn start_of(day: &str) -> Option<Instant> {
     (day.len() == 10)
         .then(|| Instant::read(&format!("{day}T00:00:00Z")))
         .flatten()
+}
+
+/// The last second of a day, in UTC.
+pub(crate) fn end_of(day: &str) -> Option<Instant> {
+    start_of(day).map(|day| Instant {
+        seconds: day.seconds + 24 * 3600 - 1,
+        ..day
+    })
 }
 
 /// Whether a text is a day, as 2026-12-24.
@@ -227,11 +252,6 @@ fn is_ended(stands: &str) -> bool {
 
 impl MarkFields {
     pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
-        let words = |of: &Members<'_>, name: &str| -> Result<BTreeMap<String, String>, Malformed> {
-            let words: Option<BTreeMap<String, Option<String>>> = of.get(name)?;
-            let words = words.unwrap_or_default().into_iter();
-            Ok(words.map(|(id, word)| (id, word.unwrap_or_default())).collect())
-        };
         let since = members.get::<Members<'_>>("since")?;
         let considered = members.get::<Members<'_>>("considered")?;
         Ok(Self {
@@ -250,10 +270,16 @@ impl MarkFields {
             confirmed: members.get("confirmed")?.unwrap_or_default(),
             considered: considered
                 .map(|had| -> Result<Considered, Malformed> {
+                    let releases = had.get::<BTreeMap<String, Option<Members<'_>>>>("releases")?;
+                    let releases = releases.unwrap_or_default().into_iter();
+                    let releases = releases.filter_map(|(id, words)| Some((id, words?)));
+                    let releases = releases.map(|(id, words)| Ok((id, words.all_words()?)));
                     Ok(Considered {
-                        serves: words(&had, "serves")?,
-                        breaks: words(&had, "breaks")?,
+                        serves: had.words("serves")?,
+                        breaks: had.words("breaks")?,
                         edits: had.texts("edits")?.unwrap_or_default(),
+                        releases: releases.collect::<Result<_, Malformed>>()?,
+                        dropped: had.texts("dropped")?.unwrap_or_default(),
                     })
                 })
                 .transpose()?,
@@ -312,6 +338,24 @@ impl MarkFields {
             had.edits.retain(|version| {
                 valid_version(version) && seen.len() < MAX_EDITS && seen.insert(version.clone())
             });
+            for words in had.releases.values_mut() {
+                let mut kept = 0;
+                words.retain(|release, word| {
+                    let known = [PLANNED, CARRIED, WITHOUT, NOT_SAID, EARLIER].contains(&word.as_str());
+                    let keep = valid_id(release) && known && kept < MAX_RELEASES_NAMED;
+                    kept += usize::from(keep);
+                    keep
+                });
+            }
+            let mut kept = 0;
+            had.releases.retain(|id, words| {
+                let keep = valid_id(id) && !words.is_empty() && kept < MAX_CONSIDERED;
+                kept += usize::from(keep);
+                keep
+            });
+            let mut seen = BTreeSet::new();
+            had.dropped
+                .retain(|id| valid_id(id) && seen.len() < MAX_RELEASES_NAMED && seen.insert(id.clone()));
         }
         Some(self)
     }
@@ -349,12 +393,13 @@ impl Said {
     }
 }
 
-impl Since {
-    /// Two marks are of one moment when this is the same.
-    fn moment(&self) -> Self {
-        let mut same = self.clone();
-        same.releases.sort();
-        same
+/// What a mark is said of: its releases, its day, "before" or, with none of them, an empty text for when it was written.
+fn moments(since: Option<&Since>) -> Vec<&str> {
+    match since {
+        None => vec![""],
+        Some(since) if since.before => vec!["before"],
+        Some(since) if !since.date.is_empty() => vec![&since.date],
+        Some(since) => since.releases.iter().map(String::as_str).collect(),
     }
 }
 
@@ -379,45 +424,9 @@ impl Mark {
         Some((read, mark.words()))
     }
 
-    /// Whether it says something of today, or of a day before it. One said of releases, which this build does not know,
-    /// does not, and is never one of "before".
+    /// Whether it says something of today, or of a day before it.
     fn today(&self) -> bool {
-        let of_releases = self
-            .since
-            .as_ref()
-            .is_some_and(|since| !since.releases.is_empty());
-        self.confirmed && !self.corrected && self.is != SAME && !of_releases
-    }
-
-    /// The end of its day, or when it was written if that was earlier, or if it names none.
-    fn since(&self) -> Instant {
-        match &self.since {
-            None => self.said.at,
-            Some(since) if since.before => Instant::NONE,
-            Some(since) => {
-                let end = start_of(&since.date).map(|day| Instant {
-                    seconds: day.seconds + 24 * 3600 - 1,
-                    ..day
-                });
-                end.map_or(self.said.at, |end| end.min(self.said.at))
-            }
-        }
-    }
-}
-
-/// Says from when each mark is true, once it is known which were corrected. One that is said of the moment it was written
-/// at comes after every mark before it in the order they were written in, though the clock of another machine ran ahead:
-/// its writer had read them.
-pub(crate) fn date(marks: &mut [Mark]) {
-    let mut last = Instant::NONE;
-    for mark in marks {
-        mark.from = mark.since();
-        if mark.from == mark.said.at {
-            mark.from = mark.from.max(last);
-        }
-        if mark.today() {
-            last = last.max(mark.from);
-        }
+        self.confirmed && !self.corrected && self.is != SAME
     }
 }
 
@@ -436,14 +445,17 @@ pub(crate) fn correct(marks: &mut [Mark]) {
 }
 
 impl Footing {
-    fn of(item: &Item, said: Said) -> Self {
+    fn of(item: &Item, version: &str, said: Said) -> Self {
         Self {
             said,
+            version: version.to_owned(),
+            also: Vec::new(),
             state: item.state.clone(),
             list: item.list.clone(),
             roadmap: item.roadmap.clone(),
             serves: item.serves.clone(),
             breaks: item.breaks.clone(),
+            releases: item.releases.clone(),
         }
     }
 
@@ -453,16 +465,24 @@ impl Footing {
             && self.roadmap == item.roadmap
             && self.serves == item.serves
             && self.breaks == item.breaks
+            && self.releases == item.releases
     }
 }
 
 impl Item {
     /// Adds a footing when the change left the item otherwise than the last.
-    pub(crate) fn follow(&mut self, said: Said) {
-        if self.trail.last().is_none_or(|had| !had.is_that_of(self)) {
-            let now = Footing::of(self, said);
-            self.trail.push(now);
+    pub(crate) fn follow(&mut self, change: &Change, said: Said) {
+        if self.trail.last().is_some_and(|had| had.is_that_of(self)) {
+            let set = change.set.as_ref();
+            let stands =
+                set.is_some_and(|set| set.state.is_some() || set.list.is_some() || set.closed.is_some());
+            if let Some(had) = self.trail.last_mut().filter(|_| stands) {
+                had.also.push(change.version().to_owned());
+            }
+            return;
         }
+        let now = Footing::of(self, change.version(), said);
+        self.trail.push(now);
     }
 
     /// The last footing from which on what `is` reads is no longer what it was: in before it and not after it, or the
@@ -499,14 +519,16 @@ impl Requirement {
         })
     }
 
-    /// The marks that were said ahead: of each moment the last one said, when nobody has confirmed it.
+    /// The marks that were said ahead: of each release, or of each other moment, the last one said, when nobody has
+    /// confirmed it.
     fn coming(&self) -> Vec<&Mark> {
         let counts = |mark: &&Mark| !mark.corrected && mark.is != SAME;
-        let moment = |mark: &Mark| mark.since.as_ref().map(Since::moment);
         let mut coming = Vec::new();
         for (at, mark) in self.marks.iter().enumerate() {
-            let mut later = self.marks[at + 1..].iter().filter(counts);
-            if counts(&mark) && !mark.confirmed && !later.any(|next| moment(next) == moment(mark)) {
+            let later = self.marks[at + 1..].iter().filter(counts);
+            let later: Vec<&str> = later.flat_map(|next| moments(next.since.as_ref())).collect();
+            let mut said = moments(mark.since.as_ref()).into_iter();
+            if counts(&mark) && !mark.confirmed && said.any(|of| !later.contains(&of)) {
                 coming.push(mark);
             }
         }
@@ -528,6 +550,12 @@ impl Requirement {
             .iter()
             .filter(|mark| mark.is == SAME && mark.of == today.version);
         for had in same.filter_map(|mark| mark.considered.clone()) {
+            for id in had.serves.keys().chain(had.breaks.keys()) {
+                // An item that it had and that named no release then is in none.
+                all.releases.remove(id);
+            }
+            all.releases.extend(had.releases);
+            all.dropped.extend(had.dropped);
             all.serves.extend(had.serves);
             all.breaks.extend(had.breaks);
             all.edits.extend(had.edits);
@@ -558,11 +586,11 @@ fn serves_cause(was: &str, now: &str, itself: bool) -> Option<&'static str> {
     }
 }
 
-/// The same of an item that breaks it: in doubt while no answer had it, and again when it was dropped, came back, or was
+/// The same of an item that breaks it: in doubt while no answer had it and it is not done and `out`, and again when it was dropped, came back, or was
 /// mended while the mark still says that something is missing.
-fn breaks_cause(was: Option<&str>, now: &str, today: &str) -> Option<&'static str> {
+fn breaks_cause(was: Option<&str>, now: &str, today: &str, out: bool) -> Option<&'static str> {
     match (was.filter(|was| *was != GONE), now) {
-        (None, DONE) => None,
+        (None, DONE) if out => None,
         (None, _) => Some("breaks"),
         (Some(was), now) if was == now => None,
         (_, DROPPED) => Some("dropped"),
@@ -574,7 +602,7 @@ fn breaks_cause(was: Option<&str>, now: &str, today: &str) -> Option<&'static st
 }
 
 impl Board {
-    fn stood(&self, footing: &Footing) -> &'static str {
+    pub(crate) fn stood(&self, footing: &Footing) -> &'static str {
         self.stands_by_itself(&footing.state, &footing.list)
     }
 
@@ -727,6 +755,13 @@ impl Board {
         }
         let edits = requirement.last_edits().iter();
         now.edits = edits.map(|edit| edit.version.clone()).collect();
+        for item in behind.carriable(id) {
+            let named = self.in_releases(item).into_iter();
+            let named: BTreeMap<_, _> = named.map(|(id, word)| (id.to_owned(), word.to_owned())).collect();
+            if !named.is_empty() {
+                now.releases.insert(item.id.clone(), named);
+            }
+        }
         now
     }
 
@@ -741,9 +776,13 @@ impl Board {
         let same = |now: &BTreeMap<String, String>, had: &BTreeMap<String, String>| {
             now.iter().all(|(id, word)| had.get(id) == Some(word))
         };
+        let mut items = now.serves.keys().chain(now.breaks.keys());
+        let mut dropped = self.dropped(today.since.as_ref());
         same(&now.serves, &had.serves)
             && same(&now.breaks, &had.breaks)
             && now.edits.iter().all(|edit| had.edits.contains(edit))
+            && items.all(|id| now.releases.get(id) == had.releases.get(id))
+            && dropped.all(|release| had.dropped.contains(&release.record.id))
     }
 
     /// How the page reads a requirement.
@@ -784,18 +823,27 @@ impl Board {
     fn doubt<'a>(
         &'a self,
         requirement: &'a Requirement,
-        today: &Mark,
+        today: &'a Mark,
         behind: &Behind<'a>,
     ) -> Option<Doubt<'a>> {
         let id = requirement.record.id.as_str();
         let had = requirement.answered(today);
         let mut after: Vec<Cause<'a>> = Vec::new();
+        let of = |found: Option<(&'static str, Said)>, item: &'a Item| {
+            found.map(|(cause, said)| Cause {
+                cause,
+                item: &item.id,
+                release: "",
+                said,
+            })
+        };
         if today.is != DOES_NOT_HOLD {
             let edits = requirement.last_edits().iter();
             let unseen = edits.filter(|edit| !had.edits.contains(&edit.version));
             after.extend(unseen.map(|edit| Cause {
-                cause: "demand",
+                cause: DEMAND,
                 item: "",
+                release: "",
                 said: edit.said.clone(),
             }));
         }
@@ -810,17 +858,13 @@ impl Board {
                 let was = answered.unwrap_or_else(|| self.before(item, id, itself));
                 serves_cause(was, word, itself).map(|cause| (cause, self.turned(item, itself)))
             };
-            after.extend(found.map(|(cause, said)| Cause {
-                cause,
-                item: &item.id,
-                said,
-            }));
+            after.extend(of(found, item));
         }
         let breaks = |footing: &Footing| footing.breaks.iter().any(|broken| broken == id);
         for item in behind.breakers(id) {
             let was = had.breaks.get(&item.id).map(String::as_str);
             let found = if item.breaks.iter().any(|broken| broken == id) {
-                breaks_cause(was, self.stands(item), &today.is).map(|cause| {
+                breaks_cause(was, self.stands(item), &today.is, self.is_out(item)).map(|cause| {
                     let since = item.crossed(true, breaks).filter(|_| cause == "breaks");
                     (
                         cause,
@@ -837,15 +881,202 @@ impl Board {
                 });
                 left.map(|left| ("unlinked", left.said.clone()))
             };
-            after.extend(found.map(|(cause, said)| Cause {
-                cause,
-                item: &item.id,
-                said,
-            }));
+            after.extend(of(found, item));
         }
-        after.sort_by(|a, b| (a.said.at, a.cause, a.item).cmp(&(b.said.at, b.cause, b.item)));
+        let moved: BTreeSet<&str> = after.iter().map(|cause| cause.item).collect();
+        after.extend(self.release_causes(requirement, today, &had, behind, &moved));
+        after.sort_by(|a, b| {
+            (a.said.at, a.cause, a.item, a.release).cmp(&(b.said.at, b.cause, b.item, b.release))
+        });
         let since = after.first()?.said.at;
         Some(Doubt { since, after })
+    }
+
+    /// Says from when each of a requirement's marks is true. One that is said of the moment it was written at comes after
+    /// every mark before it in the order they were written in, though the clock of another machine ran ahead: its writer
+    /// had read them.
+    pub(crate) fn date(&self, marks: &mut [Mark]) {
+        let mut last = Instant::NONE;
+        for mark in marks {
+            mark.from = self.since(mark);
+            if mark.from == mark.said.at {
+                mark.from = mark.from.max(last);
+            }
+            if mark.today() {
+                last = last.max(mark.from);
+            }
+        }
+    }
+
+    /// The end of a mark's day, or when it was written if that was earlier; when the last of its
+    /// releases came out; and when it was written if one of them is not out, or not on this board yet.
+    fn since(&self, mark: &Mark) -> Instant {
+        match &mark.since {
+            None => mark.said.at,
+            Some(since) if since.before => Instant::NONE,
+            Some(since) if !since.date.is_empty() => moment(&since.date, mark.said.at),
+            Some(since) => {
+                let out = since.releases.iter().map(|id| self.release(id)?.out_at());
+                let out: Option<Vec<Instant>> = out.collect();
+                out.and_then(|out| out.into_iter().max()).unwrap_or(mark.said.at)
+            }
+        }
+    }
+
+    /// Whether what is said from that moment on is so already.
+    #[must_use]
+    pub fn is_so(&self, since: Option<&Since>, at: Instant) -> bool {
+        match since {
+            None => true,
+            Some(since) if since.before => true,
+            Some(since) if !since.date.is_empty() => has_come(&since.date, at),
+            Some(since) => {
+                let mut releases = since.releases.iter().map(|id| self.release(id));
+                releases.all(|one| one.is_some_and(Release::is_out))
+            }
+        }
+    }
+
+    /// Those of the releases a mark is said of that were dropped.
+    pub(crate) fn dropped<'a>(&'a self, since: Option<&'a Since>) -> impl Iterator<Item = &'a Release> {
+        let named = since.into_iter().flat_map(|since| &since.releases);
+        named.filter_map(|id| self.release(id)).filter(|one| one.dropped)
+    }
+
+    /// Whether every release that counts for the item is out with it.
+    fn is_out(&self, item: &Item) -> bool {
+        let named = self.in_releases(item);
+        named.values().all(|word| [CARRIED, EARLIER].contains(word))
+    }
+
+    /// The place of the footing by which the item began to count for the requirement; `None` for one that does not count
+    /// now.
+    fn began(&self, item: &Item, id: &str) -> Option<usize> {
+        let serves = |footing: &Footing| footing.serves.iter().any(|served| served == id);
+        if item.serves.iter().any(|served| served == id) {
+            return item.crossed_at(true, serves);
+        }
+        if item.breaks.iter().any(|broken| broken == id) {
+            return item.crossed_at(true, |footing| footing.breaks.iter().any(|broken| broken == id));
+        }
+        let above = self.roadmap_of(item)?;
+        if !above.serves.iter().any(|served| served == id) {
+            return None;
+        }
+        let at = item.crossed_at(true, |footing| footing.roadmap == above.id)?;
+        let since = above.crossed(true, serves)?.said.at;
+        let later = item.trail[at + 1..].iter();
+        Some(at + later.take_while(|had| had.said.at <= since).count())
+    }
+
+    /// What happened to the releases that the work is to go out in: an item left one, or it came out without it; one came
+    /// out with work for the requirement; or one of the mark's own was dropped. `moved` is the items that are a cause
+    /// already, by how they stand.
+    fn release_causes<'a>(
+        &'a self,
+        requirement: &Requirement,
+        today: &'a Mark,
+        had: &Considered,
+        behind: &Behind<'a>,
+        moved: &BTreeSet<&str>,
+    ) -> Vec<Cause<'a>> {
+        let id = requirement.record.id.as_str();
+        let mut out = Vec::new();
+        let mut released: BTreeMap<&str, &Said> = BTreeMap::new();
+        for item in behind.carriable(id) {
+            let Some(began) = self.began(item, id) else {
+                continue;
+            };
+            let since = item.trail[began].said.at;
+            let mut answers = [&had.serves, &had.breaks].into_iter();
+            let seen = answers.any(|words| words.get(&item.id).is_some_and(|word| word != GONE));
+            let was: BTreeMap<&str, &str> = if seen {
+                let words = had.releases.get(&item.id).into_iter().flatten();
+                words.map(|(id, word)| (id.as_str(), word.as_str())).collect()
+            } else {
+                // What it named since it began to count, it was to go out in.
+                let named = item.trail[began..].iter().flat_map(|footing| &footing.releases);
+                named.map(|id| (id.as_str(), PLANNED)).collect()
+            };
+            let now = self.in_releases(item);
+            for (release, word) in &now {
+                if *word != CARRIED || was.get(release) == Some(&CARRIED) {
+                    continue;
+                }
+                let Some(said) = self.release(release).and_then(|one| one.said_of(&item.id)) else {
+                    continue;
+                };
+                if !seen && said.at < since {
+                    continue;
+                }
+                let last = released.entry(*release).or_insert(said);
+                if said.at > last.at {
+                    *last = said;
+                }
+            }
+            if moved.contains(item.id.as_str()) || ![ON_THE_LISTS, DONE].contains(&self.stands(item)) {
+                continue;
+            }
+            for (release, was) in was {
+                let now = now.get(release).copied().unwrap_or_default();
+                let slipped = self.slipped(item, release, was, now);
+                let slipped = slipped.filter(|(_, said)| seen || said.at >= since);
+                out.extend(slipped.map(|(release, said)| Cause {
+                    cause: "slipped",
+                    item: &item.id,
+                    release,
+                    said: said.clone(),
+                }));
+            }
+        }
+        out.extend(released.into_iter().map(|(release, said)| Cause {
+            cause: "released",
+            item: "",
+            release,
+            said: said.clone(),
+        }));
+        let dropped = self.dropped(today.since.as_ref());
+        let dropped = dropped.filter(|one| !had.dropped.contains(&one.record.id));
+        out.extend(dropped.map(|one| Cause {
+            cause: "release_dropped",
+            item: "",
+            release: &one.record.id,
+            said: one.dropped_by.clone(),
+        }));
+        out
+    }
+
+    /// What took an item out of a release between how it was in it at the last answer and how it is now, with that
+    /// release; `None` when nothing did.
+    fn slipped<'a>(&'a self, item: &'a Item, id: &str, was: &str, now: &str) -> Option<(&'a str, &'a Said)> {
+        let release = self.release(id);
+        if now == WITHOUT && was != WITHOUT {
+            return release.and_then(|one| Some((one.record.id.as_str(), one.said_of(&item.id)?)));
+        }
+        if now.is_empty() && [CARRIED, EARLIER].contains(&was) {
+            // It was out, and that was taken back.
+            let one = release?;
+            let said = if one.dropped {
+                Some(&one.dropped_by)
+            } else {
+                one.without(&item.id)
+            };
+            return Some((&one.record.id, said?));
+        }
+        if !now.is_empty() || was != PLANNED {
+            return None;
+        }
+        let names = |footing: &Footing| footing.releases.iter().any(|named| named == id);
+        if let Some(one) = release.filter(|one| one.dropped && item.releases.contains(&one.record.id)) {
+            return Some((&one.record.id, &one.dropped_by));
+        }
+        let left = item.crossed_at(false, names)?;
+        let named = item.trail[..left]
+            .last()?
+            .releases
+            .iter()
+            .find(|named| *named == id)?;
+        Some((named, &item.trail[left].said))
     }
 
     /// The footing by which an item stopped counting for a requirement, when that is a cause: somebody who tidies up
@@ -895,12 +1126,24 @@ impl Board {
     }
 }
 
+/// A cause that is open: what it is, the ids of its item and of its release, and who did it when.
+type Open = (&'static str, [String; 2], Said);
+
 /// What was open on a board before an act: the causes that no answer had, by requirement, and the work items that were
 /// done.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Questions {
-    causes: BTreeMap<String, Vec<(&'static str, String, Said)>>,
+    causes: BTreeMap<String, Vec<Open>>,
     done: BTreeSet<String>,
+    reads: BTreeMap<String, &'static str>,
+}
+
+/// A requirement that reads otherwise after an act than before it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Turned<'a> {
+    pub requirement: &'a str,
+    pub was: &'static str,
+    pub reads: &'static str,
 }
 
 /// A requirement that an act left with a question: `new` is what puts in doubt what was said of it and did not before,
@@ -930,9 +1173,14 @@ impl Board {
         let behind = self.behind();
         let mut open = Questions::default();
         for one in requirements {
-            if let Some(doubt) = self.reading(one, &behind).doubt {
+            let reading = self.reading(one, &behind);
+            open.reads.insert(one.record.id.clone(), reading.reads);
+            if let Some(doubt) = reading.doubt {
                 let causes = doubt.after.iter();
-                let causes = causes.map(|cause| (cause.cause, cause.item.to_owned(), cause.said.clone()));
+                let causes = causes.map(|cause| {
+                    let about = [cause.item.to_owned(), cause.release.to_owned()];
+                    (cause.cause, about, cause.said.clone())
+                });
                 open.causes.insert(one.record.id.clone(), causes.collect());
             }
         }
@@ -952,6 +1200,29 @@ impl Board {
             had.retain(|had| !doubt.after.iter().any(|now| now.is(had)));
         }
         had
+    }
+
+    /// Each requirement that reads otherwise than before, though nobody marked it: a release that came out on another day,
+    /// or was dropped, changes the order of the marks that were said of it. In the page's order.
+    #[must_use]
+    pub fn reads_otherwise(&self, before: &Questions) -> Vec<Turned<'_>> {
+        let behind = self.behind();
+        let mut turned = Vec::new();
+        for one in self.requirements() {
+            if self.project(&one.project).is_none_or(|project| project.dropped) {
+                continue;
+            }
+            let id = one.record.id.as_str();
+            let reads = self.reading(one, &behind).reads;
+            if let Some(&was) = before.reads.get(id).filter(|was| **was != reads) {
+                turned.push(Turned {
+                    requirement: id,
+                    was,
+                    reads,
+                });
+            }
+        }
+        turned
     }
 
     /// What the board leaves to say that was not open before, of every requirement of a project that is not dropped.
@@ -995,9 +1266,10 @@ impl Board {
 impl Questions {
     fn of(&self, requirement: &str) -> Vec<Cause<'_>> {
         let causes = self.causes.get(requirement).into_iter().flatten();
-        let causes = causes.map(|(cause, item, said)| Cause {
+        let causes = causes.map(|(cause, [item, release], said)| Cause {
             cause,
             item,
+            release,
             said: said.clone(),
         });
         causes.collect()
@@ -1005,11 +1277,11 @@ impl Questions {
 }
 
 impl Cause<'_> {
-    /// Whether two are one question: the same thing happened to the same item, though it happened to it again; and of
-    /// the demand, the same edit.
+    /// Whether two are one question: the same thing happened to the same item or release, though it happened to it again;
+    /// and of the demand, the same edit.
     fn is(&self, other: &Cause<'_>) -> bool {
-        (self.cause, self.item) == (other.cause, other.item)
-            && (!self.item.is_empty() || self.said.at == other.said.at)
+        (self.cause, self.item, self.release) == (other.cause, other.item, other.release)
+            && (self.cause != DEMAND || self.said.at == other.said.at)
     }
 }
 
@@ -1021,6 +1293,12 @@ impl<'a> Behind<'a> {
         let above = serving.clone().filter(|item| item.is_roadmap());
         let under = above.filter_map(|item| self.under.get(item.id.as_str()));
         by_id(serving.chain(under.flatten().copied()))
+    }
+
+    /// Every item whose releases matter to a requirement: those that count for it and those that break it.
+    fn carriable(&self, id: &str) -> Vec<&'a Item> {
+        let breaking = self.breaking.get(id).into_iter().flatten().copied();
+        by_id(self.counted(id).into_iter().chain(breaking))
     }
 
     fn breakers(&self, id: &str) -> Vec<&'a Item> {

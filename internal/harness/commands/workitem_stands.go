@@ -4,6 +4,7 @@ package commands
 // `brigade roadmap` change and say it (work item 609, ADR 0068).
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,12 +80,15 @@ func (c workItemCounts) words() string {
 
 // workItemWait is one thing a work item waits on, for the --json result:
 // another item, with its number, its title and how it stands, or a member.
-// Asks is true for a wait on what was dropped, or ended and nobody said how.
+// Named is a release as people name it. Asks is true for a wait on what was
+// dropped, or ended and nobody said how.
 type workItemWait struct {
 	Item     string `json:"item,omitzero"`
+	Release  string `json:"release,omitzero"`
 	Number   int    `json:"number,omitzero"`
 	Title    string `json:"title,omitzero"`
 	Stands   string `json:"stands,omitzero"`
+	Named    string `json:"named,omitzero"`
 	Asks     bool   `json:"asks,omitzero"`
 	Member   string `json:"member,omitzero"`
 	MemberID string `json:"member_id,omitzero"`
@@ -94,9 +98,12 @@ type workItemWait struct {
 func workItemWaitsOf(board *workitem.Board, it *workitem.Item) []workItemWait {
 	var out []workItemWait
 	for _, w := range board.Waits(it) {
-		wait := workItemWait{Item: w.Item, Member: w.Member, MemberID: w.MemberID, For: w.For}
+		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: w.Member, MemberID: w.MemberID, For: w.For}
 		if on := board.ByID(w.Item); on != nil {
-			wait.Number, wait.Title, wait.Stands, wait.Asks = on.Number, on.Title, board.Stands(on), board.Asks(w)
+			wait.Number, wait.Title, wait.Stands = on.Number, on.Title, board.Stands(on)
+		}
+		if w.Release != "" {
+			wait.Named = releaseCited(board, w.Release)
 		}
 		out = append(out, wait)
 	}
@@ -109,12 +116,18 @@ func workItemWaitWords(waits []workItemWait) string {
 	var on, asks []string
 	for _, w := range waits {
 		switch {
+		case w.Release != "" && !w.Asks:
+			on = append(on, w.Named)
 		case w.Asks:
 			how := "was dropped"
 			if w.Stands == workitem.StateEnded {
 				how = "ended, not said how"
 			}
-			asks = append(asks, "waited on "+itoa(w.Number)+", which "+how+": is it still needed?")
+			name := itoa(w.Number)
+			if w.Release != "" {
+				name = w.Named
+			}
+			asks = append(asks, "waited on "+name+", which "+how+": is it still needed?")
 		case w.Member != "":
 			what := labelLine(w.Member)
 			if w.For != "" {
@@ -138,14 +151,21 @@ func workItemWaitWords(waits []workItemWait) string {
 // workItemStandsWords is how an item stands beside the name of its list: ""
 // where the list says all there is to say.
 func workItemStandsWords(board *workitem.Board, it *workitem.Item) string {
-	stands := board.Stands(it)
+	stands, releases := board.Stands(it), strings.Join(releaseWords(board, it), "; ")
 	switch stands {
 	case workitem.StateEnded:
 		return "ended, not said how"
 	case workitem.StateDropped:
 		return stands
 	case workitem.StateDone:
-		if it.Ended() {
+		switch {
+		case board.Shipped(it):
+			return stands + ", " + releases
+		case releases != "" && it.Ended():
+			return stands + "; " + releases
+		case releases != "":
+			return releases
+		case it.Ended():
 			return stands
 		}
 	case workitem.StateLater:
@@ -171,10 +191,16 @@ func workItemWhyLater(board *workitem.Board, it *workitem.Item) string {
 
 // workItemEndAsked is the change `close`, `later` and `reopen` ask for, and
 // what each says.
-func workItemEndAsked(ask *workItemAsk, it *workitem.Item, name string) (set *workitem.Fields, done, same string) {
+func workItemEndAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item, name string) (set *workitem.Fields, done, same string) {
 	state := ask.state
 	if state != it.State {
 		set = &workitem.Fields{State: &state}
+	}
+	if state == workitem.StateLater || state == workitem.StateDropped {
+		if left := leavesReleases(board, it); left != nil {
+			set = cmp.Or(set, &workitem.Fields{})
+			set.Releases = left
+		}
 	}
 	switch state {
 	case workitem.StateLater:
@@ -202,6 +228,19 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: why + "; nothing was changed", Details: map[string]string{"field": "waits_on", "reason": ReasonWaitsOnItself}}
 		}
 		if w := (workitem.Wait{Item: on.ID}); !slices.Contains(waits, w) {
+			waits = append(waits, w)
+		}
+	}
+	for _, word := range ask.releases {
+		c := &boardCall{board: board}
+		r, err := c.anyRelease(word)
+		if err != nil {
+			return nil, err
+		}
+		if r.Dropped && !slices.Contains(it.WaitsOn, workitem.Wait{Release: r.ID}) {
+			return nil, c.droppedRelease(r)
+		}
+		if w := (workitem.Wait{Release: r.ID}); !slices.Contains(waits, w) {
 			waits = append(waits, w)
 		}
 	}
@@ -417,11 +456,11 @@ func (ask *workItemAsk) endWords(args []string) error {
 // readWaits reads what `waits` names: work items, or `none`, and members,
 // each --to with one line on stdin that says what for, in their order.
 func (inv Invocation) readWaits(ask *workItemAsk, args, members []string, secret string) error {
-	if len(args) == 0 && len(members) == 0 {
+	if len(args)+len(members)+len(ask.releases) == 0 {
 		return usage("work-item waits names a work item and then what it waits on: work items by their numbers, members with --to <label> each (what for on stdin, one line for each), or none; " + WorkItemUsage)
 	}
 	if slices.ContainsFunc(args, func(a string) bool { return strings.EqualFold(a, roadmapNone) }) {
-		if len(args) > 1 || len(members) > 0 {
+		if len(args) > 1 || len(members)+len(ask.releases) > 0 {
 			return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "none says that the work item waits on nothing: name it alone", Details: map[string]string{"field": "waits_on", "reason": ReasonNoneAlone}}
 		}
 		return nil
@@ -435,7 +474,7 @@ func (inv Invocation) readWaits(ask *workItemAsk, args, members []string, secret
 			ask.on = append(ask.on, n)
 		}
 	}
-	if len(ask.on)+len(members) > workitem.MaxWaits {
+	if len(ask.on)+len(members)+len(ask.releases) > workitem.MaxWaits {
 		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a work item waits on at most " + itoa(workitem.MaxWaits) + " things", Details: map[string]string{"field": "waits_on", "reason": ReasonTooMany}}
 	}
 	if len(members) == 0 {

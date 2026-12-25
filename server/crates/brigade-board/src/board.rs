@@ -9,6 +9,7 @@ use crate::lists::{List, Lists};
 use crate::marks::Said;
 use crate::people::{MAX_PEOPLE, People};
 use crate::projects::{MAX_PROJECTS, MAX_REQUIREMENTS, Project, Requirement};
+use crate::releases::{MAX_RELEASES, Release};
 
 /// The entries of one directory by name: `None` for one that a reader does not take.
 ///
@@ -184,6 +185,10 @@ pub struct Board {
     items_end: Option<String>,
     pub(crate) project_files: Below<Project>,
     pub(crate) requirement_files: Below<Requirement>,
+    pub(crate) release_files: Below<Release>,
+    /// The releases that say something of a work item, by its id. A release never comes to say less, but one past the
+    /// reader's cap is no release.
+    pub(crate) said_in: BTreeMap<String, BTreeSet<String>>,
 
     pub lists: Lists,
     /// When each list was hidden last and by whom, by its key.
@@ -206,13 +211,14 @@ impl Board {
     /// Takes more files, folds what they touch once, and gives back the paths of those that are new: a name the
     /// board has keeps the content it came with first.
     ///
-    /// A path is one below `lists/`, `roadmap/`, `people/`, `projects/`, `requirements/` or `items/`; what lies below
-    /// an entry of the last four that is no directory of an id is one entry with it. Anything else in the folder is not the
+    /// A path is one below `lists/`, `roadmap/`, `people/`, `projects/`, `requirements/`, `releases/` or `items/`; what
+    /// lies below an entry of the last five that is no directory of an id is one entry with it. Anything else in the folder is not the
     /// board's, as file sync's marker.
     pub fn put<'a>(&mut self, files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<&'a str> {
         let mut new = Vec::new();
         let (mut lists, mut roadmap, mut people, mut items) = (false, false, false, BTreeSet::new());
-        let (mut projects, mut requirements) = (BTreeSet::new(), BTreeSet::new());
+        let (mut projects, mut requirements, mut releases) =
+            (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         let entries = self.item_files.len();
         for (path, content) in files {
             let mut parts = path.splitn(4, '/');
@@ -247,12 +253,12 @@ impl Board {
                     people |= put == Put::Read || put == Put::Beside;
                     put
                 }
-                (Some(place @ ("projects" | "requirements")), Some(id), below) => {
+                (Some(place @ ("projects" | "requirements" | "releases")), Some(id), below) => {
                     let below = below.map(|name| (name, parts.next().is_none().then_some(content)));
-                    let (files, touched) = if place == "projects" {
-                        (&mut self.project_files.files, &mut projects)
-                    } else {
-                        (&mut self.requirement_files.files, &mut requirements)
+                    let (files, touched) = match place {
+                        "projects" => (&mut self.project_files.files, &mut projects),
+                        "releases" => (&mut self.release_files.files, &mut releases),
+                        _ => (&mut self.requirement_files.files, &mut requirements),
                     };
                     let put = put_below(files, id, below);
                     if put != Put::Known {
@@ -287,6 +293,7 @@ impl Board {
         if others {
             projects.extend(self.project_files.files.keys().cloned());
             requirements.extend(self.requirement_files.files.keys().cloned());
+            releases.extend(self.release_files.files.keys().cloned());
         }
         let people = &self.people;
         if !projects.is_empty() {
@@ -297,10 +304,37 @@ impl Board {
             let make = |id: &str, changes: &[&Change]| Requirement::fold(id, changes, people);
             self.requirement_files.fold(&requirements, MAX_REQUIREMENTS, make);
         }
+        if !releases.is_empty() {
+            let make = |id: &str, changes: &[&Change]| Release::fold(id, changes, people);
+            self.release_files.fold(&releases, MAX_RELEASES, make);
+            for id in &releases {
+                for item in self
+                    .release_files
+                    .get(id)
+                    .into_iter()
+                    .flat_map(Release::said_items)
+                {
+                    let said_in = self.said_in.entry(item.to_owned()).or_default();
+                    said_in.insert(id.clone());
+                }
+            }
+        }
+        if !requirements.is_empty() || !releases.is_empty() {
+            self.date_the_marks();
+        }
         if self.item_files.len() > MAX_ITEMS && (self.item_files.len() != entries || !items.is_empty()) {
             self.end_at_the_cap();
         }
         new
+    }
+
+    /// Says from when each mark is true, which the releases it is said of decide.
+    fn date_the_marks(&mut self) {
+        let mut requirements = std::mem::take(&mut self.requirement_files.folded);
+        for one in requirements.values_mut() {
+            self.date(&mut one.marks);
+        }
+        self.requirement_files.folded = requirements;
     }
 
     fn fold_lists(&mut self) {
@@ -399,6 +433,7 @@ impl Board {
             Some(("items", id)) => self.item_files.get(id),
             Some(("projects", id)) => self.project_files.files.get(id),
             Some(("requirements", id)) => self.requirement_files.files.get(id),
+            Some(("releases", id)) => self.release_files.files.get(id),
             _ if directory == "lists" => Some(&self.lists_files),
             _ if directory == "roadmap" => Some(&self.roadmap_files),
             _ => None,
@@ -440,6 +475,7 @@ impl Board {
                 &self.requirement_files.files,
                 self.requirement_files.end.as_deref(),
             )
+            + below(&self.release_files.files, self.release_files.end.as_deref())
     }
 
     /// Every item by number, then by creation: the order that decides which of two keeps a number.

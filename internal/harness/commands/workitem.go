@@ -33,9 +33,11 @@ type WorkItemOptions struct {
 	To string
 	// Each is every --to in the order given: `waits` takes several, and no
 	// other verb does. With none, To is the one.
-	Each   []string
-	Mine   bool
-	Nobody bool
+	Each []string
+	// Releases is each --release of waits.
+	Releases []string
+	Mine     bool
+	Nobody   bool
 	// Tag is a new work item's tags, separated by commas, or the one tag
 	// a listing shows.
 	Tag string
@@ -327,6 +329,8 @@ type workItemAsk struct {
 	state string
 	on    []int
 	from  []workitem.Wait
+	// releases is the releases waits names, as they were typed.
+	releases []string
 	// later and waiting are the listing's --later and --waiting.
 	later, waiting bool
 	// noDescription is edit's --no-description; alone show's --description
@@ -356,7 +360,7 @@ type workItemAsk struct {
 // verb gives another number to a work item that carries one an older
 // work item carries too (workitem.Store.Repair) and says so.
 func WorkItem(inv Invocation, opts WorkItemOptions) error {
-	if opts.Projects && len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks}, inv.Args[0]) {
+	if opts.Projects && len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks, workItemRelease}, inv.Args[0]) {
 		return inv.workItemLinks(opts)
 	}
 	ask, err := inv.workItemAsk(opts)
@@ -790,7 +794,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		comment = ask.comment
 		done = "commented: " + name
 	case workItemClose, workItemLater, workItemReopen:
-		set, done, same = workItemEndAsked(ask, it, name)
+		set, done, same = workItemEndAsked(ask, board, it, name)
 		if comment = ask.comment; comment != "" && set == nil {
 			word := ask.state
 			if word == workitem.StateLater {
@@ -812,7 +816,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if words == "" {
 			words = "waits on nothing"
 		}
-		var gone, over []string
+		var gone, over, out []string
 		for _, w := range was.WaitsOn {
 			if !slices.Contains(waits, w) {
 				gone = append(gone, workItemWaitName(board, w))
@@ -822,6 +826,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			if on := board.ByID(w.Item); on != nil && board.Stands(on) == workitem.StateDone {
 				over = append(over, itoa(on.Number))
 			}
+			if r := board.Release(w.Release); r != nil && r.Out() && !r.Dropped {
+				out = append(out, releaseCited(board, r.ID))
+			}
 		}
 		*it = was
 		done, same = "waits: "+name+" "+words, "unchanged: "+name+" "+words
@@ -830,6 +837,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		if len(over) > 0 {
 			more = append(more, "done already, so that wait is over: "+strings.Join(over, ", "))
+		}
+		if len(out) > 0 {
+			more = append(more, "out already, so that wait is over: "+strings.Join(out, ", "))
 		}
 		if it.Ended() && len(waits) > 0 {
 			more = append(more, itoa(it.Number)+" is "+workItemEndedWord(it)+": what ended waits on nothing until it is reopened")
@@ -874,6 +884,9 @@ func ptrTo[T any](v T) *T { return &v }
 func workItemWaitName(board *workitem.Board, w workitem.Wait) string {
 	if w.Member != "" {
 		return labelLine(w.Member)
+	}
+	if w.Release != "" {
+		return releaseCited(board, w.Release)
 	}
 	if on := board.ByID(w.Item); on != nil {
 		return itoa(on.Number)
@@ -1065,7 +1078,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	elsewhere := map[string]int{}
 	for _, it := range board.Items {
 		stands := board.Stands(it)
-		if it.Ended() != ask.closed || ask.later && stands != workitem.StateLater || ask.waiting && len(board.Waits(it)) == 0 {
+		if board.OffBoard(it) != ask.closed || ask.later && stands != workitem.StateLater || ask.waiting && len(board.Waits(it)) == 0 {
 			continue
 		}
 		// passes is whether the listing's own filters take the item.
@@ -1139,6 +1152,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		if off := workItemStandsWords(board, it); ask.all && !ask.later && board.Stands(it) == workitem.StateLater {
 			// The one listing where what is put off stands among the rest.
 			words = strings.TrimSuffix(off+"; "+words, "; ")
+		}
+		if left := releaseLeft(board, it); left != "" && !ask.closed {
+			words = strings.TrimPrefix(words+"; "+left, "; ")
 		}
 		if words != "" {
 			waits[len(rows)-1] = words
@@ -1575,7 +1591,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			name string
 			on   bool
 		}{
-			{"list", opts.List != ""}, {"to", opts.To != ""}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
+			{"list", opts.List != ""}, {"to", opts.To != ""}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
@@ -1688,9 +1704,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			}
 		}
 	case workItemWaits:
-		if err := cmp.Or(uses("to"), numbered(true)); err != nil {
+		if err := cmp.Or(uses("to", "release"), numbered(true)); err != nil {
 			return nil, err
 		}
+		ask.releases = opts.Releases
 		members := opts.Each
 		if len(members) == 0 && opts.To != "" {
 			members = []string{opts.To}

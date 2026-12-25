@@ -39,8 +39,8 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 type generator struct {
 	r *rand.Rand
 	c Case
-	// projects and requirements are the ids of the board's.
-	projects, requirements []string
+	// projects, requirements and releases are the ids of the board's.
+	projects, requirements, releases []string
 	// versions is the names of the changes made so far, as a text's versions.
 	versions []string
 }
@@ -163,8 +163,11 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 	}
 	for _, links := range []string{"serves", "breaks"} {
 		if g.one(0.15) {
-			set[links] = g.links()
+			set[links] = g.links(g.requirements, workitem.MaxLinks)
 		}
+	}
+	if g.one(0.2) {
+		set["releases"] = g.links(g.releases, workitem.MaxReleasesNamed)
 	}
 	if g.one(0.35) {
 		p := map[string]any{"list": pick(g, keys...), "at": g.point()}
@@ -187,15 +190,16 @@ func (g *generator) overs(set map[string]any, texts ...string) {
 	set["over"] = pick[any](g, over, over, over, over, over, over, over, over, nil)
 }
 
-// links is what a change says of the requirements its item names.
-func (g *generator) links() any {
+// links is what a change says of the requirements, or the releases, its item
+// names.
+func (g *generator) links(all []string, most int) any {
 	some := func() any {
 		ids := []any{}
 		for range g.r.IntN(4) {
-			ids = append(ids, pick[any](g, pick(g, g.requirements...), pick(g, g.requirements...), pick(g, g.requirements...), "nope", nil))
+			ids = append(ids, pick[any](g, pick(g, all...), pick(g, all...), pick(g, all...), "nope", nil))
 		}
 		if g.one(0.05) {
-			for i := range workitem.MaxLinks + 2 {
+			for i := range most + 2 {
 				ids = append(ids, fmt.Sprintf("%016x", i))
 			}
 		}
@@ -233,6 +237,42 @@ func (g *generator) project(first bool) any {
 	}
 	g.overs(set, "text", "out_of_scope")
 	return pick[any](g, set, set, set, set, set, set, set, set, set, set, set, nil)
+}
+
+// release is what a change of a release states.
+func (g *generator) release(items []string, first bool) any {
+	set := map[string]any{}
+	if first || g.one(0.05) {
+		set["project"] = pick[any](g, pick(g, g.projects...), pick(g, g.projects...), pick(g, g.projects...), "", "nope", nil)
+	}
+	if g.one(0.3) {
+		set["line"] = pick[any](g, "server", "Server", "", g.text(2), g.long(workitem.MaxReleaseChars), nil)
+	}
+	if first || g.one(0.1) {
+		set["name"] = pick[any](g, "1.0", "1.1", "2.0", g.text(2), g.long(workitem.MaxReleaseChars), " ", nil)
+	}
+	if g.one(0.5) {
+		set["published"] = pick[any](g, "2026-02-01", "2026-06-01", "2026-06-01T12:00:00Z", "2027-01-01", "2026-06-01T12:00:00+02:00", "2026-06-01T12:00:00.5Z", "2026-6-1", "", nil)
+	}
+	if g.one(0.6) {
+		carried := map[string]any{}
+		for _, id := range items {
+			if recent := g.versions[max(0, len(g.versions)-120):]; g.one(0.4) && len(recent) > 0 {
+				carried[id] = pick[any](g, pick(g, recent...), pick(g, recent...), pick(g, recent...), pick(g, recent...), "nope", nil)
+			}
+		}
+		if g.one(0.1) {
+			carried["nope"] = "00000001"
+		}
+		set["carried"] = pick[any](g, carried, carried, carried, carried, carried, nil)
+	}
+	if g.one(0.3) {
+		set["without"] = pick[any](g, []any{pick(g, items...), pick(g, items...)}, []any{pick(g, items...), "nope", nil}, nil)
+	}
+	if g.one(0.12) {
+		set["dropped"] = pick[any](g, true, true, false, nil)
+	}
+	return pick[any](g, set, set, set, set, set, set, set, set, set, nil)
 }
 
 var labels = []string{"R1", "R1", "r1", "R2", "R3", "R17", "R017", "R1234567890", "AUTH-3", "R", "R 1"}
@@ -291,8 +331,8 @@ func (g *generator) mark(items []string) any {
 		if g.one(0.3) {
 			since["before"] = pick[any](g, true, true, false, nil)
 		}
-		if g.one(0.1) {
-			since["releases"] = pick[any](g, []any{pick(g, items...), "nope", nil}, []any{}, nil)
+		if g.one(0.35) {
+			since["releases"] = pick[any](g, []any{pick(g, g.releases...)}, []any{pick(g, g.releases...), pick(g, g.releases...)}, []any{pick(g, items...), "nope", nil}, []any{}, nil)
 		}
 		mark["since"] = pick[any](g, since, since, since, since, since, nil)
 	}
@@ -316,6 +356,24 @@ func (g *generator) mark(items []string) any {
 		if g.one(0.6) {
 			had["edits"] = g.over()
 		}
+		if g.one(0.6) {
+			in := map[string]any{}
+			for _, id := range items {
+				words := map[string]any{}
+				for _, release := range g.releases {
+					if g.one(0.4) {
+						words[release] = pick[any](g, workitem.InPlanned, workitem.InPlanned, workitem.InPlanned, workitem.InCarried, workitem.InWithout, workitem.InUnsaid, workitem.InEarlier, "out", nil)
+					}
+				}
+				if g.one(0.4) {
+					in[id] = pick[any](g, words, words, words, words, words, nil)
+				}
+			}
+			had["releases"] = pick[any](g, in, in, in, in, in, nil)
+		}
+		if g.one(0.1) {
+			had["dropped"] = pick[any](g, []any{pick(g, g.releases...), "nope", nil}, nil)
+		}
 		mark["considered"] = pick[any](g, had, had, had, had, had, had, had, nil)
 	}
 	if recent := g.versions[max(0, len(g.versions)-3):]; g.one(0.7) && len(recent) > 0 {
@@ -327,7 +385,7 @@ func (g *generator) mark(items []string) any {
 	return pick[any](g, mark, mark, mark, mark, mark, mark, mark, mark, mark, nil)
 }
 
-// records makes the changes of each project or requirement.
+// records makes the changes of each project, requirement or release.
 func (g *generator) records(dir, member string, ids, items []string, state func(first bool) any) error {
 	for _, id := range ids {
 		for i := range g.r.IntN(7) {
@@ -380,7 +438,7 @@ func (g *generator) wait(ids []string) any {
 	}
 	item := map[string]any{"item": pick(g, ids...)}
 	return pick[any](g, item, item, item, item, member, member, map[string]any{"item": "nope", "member": "sam"},
-		map[string]any{"item": pick(g, ids...), "member": "sam", "for": "both"}, map[string]any{"release": "00000000000000e1"}, map[string]any{"item": nil}, nil)
+		map[string]any{"item": pick(g, ids...), "member": "sam", "for": "both"}, map[string]any{"release": pick(g, g.releases...)}, map[string]any{"release": pick(g, g.releases...), "member": "sam"}, map[string]any{"release": "nope", "item": nil}, nil)
 }
 
 // point is what a change says as a point of a list: mostly near one
@@ -516,7 +574,11 @@ func (g *generator) board() error {
 	for range g.r.IntN(7) + 1 {
 		g.requirements = append(g.requirements, fmt.Sprintf("%016x", g.r.Uint64()))
 	}
-	if g.one(0.5) {
+	for range g.r.IntN(4) + 1 {
+		g.releases = append(g.releases, fmt.Sprintf("%016x", g.r.Uint64()))
+	}
+	projects := g.one(0.5)
+	if projects {
 		if err := g.records(workitem.ProjectsDir, "project", g.projects, ids, g.project); err != nil {
 			return err
 		}
@@ -545,6 +607,12 @@ func (g *generator) board() error {
 			if err := g.change("items/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
 			}
+		}
+	}
+	if projects {
+		// After the items, whose versions they name.
+		if err := g.records(workitem.ReleasesDir, "release", g.releases, ids, func(first bool) any { return g.release(ids, first) }); err != nil {
+			return err
 		}
 	}
 	for i := range g.r.IntN(12) {
@@ -625,6 +693,9 @@ func (g *generator) set() *workitem.Fields {
 		set.WaitsOn = &waits
 	}
 	if g.one(0.2) {
+		set.Releases = &workitem.Links{Add: []string{pick(g, g.releases...)}, Drop: []string{pick(g, g.releases...)}}
+	}
+	if g.one(0.2) {
 		set.Kind = ptr(pick(g, workitem.KindRoadmap, ""))
 	}
 	if g.one(0.2) {
@@ -670,12 +741,22 @@ func (g *generator) acts(b *workitem.Board) {
 		}
 		acts = append(acts, change, Act{Do: "add-requirement", SetRequirement: &workitem.RequirementFields{Project: &p.ID, Title: ptr(g.text(5))}})
 	}
+	if len(b.Projects()) > 0 {
+		set := workitem.ReleaseFields{Project: &pick(g, b.Projects()...).ID, Name: ptr(g.text(2)), Published: ptr(pick(g, "", "2026-02-01"))}
+		if len(b.Items) > 0 {
+			set.Carried = map[string]string{pick(g, b.Items...).ID: "00000001", pick(g, b.Items...).ID: "00000002"}
+		}
+		acts = append(acts, Act{Do: "add-release", SetRelease: &set})
+	}
+	if all := b.AllReleases(); len(all) > 0 {
+		acts = append(acts, Act{Do: "change-release", Item: pick(g, all...).ID, SetRelease: &workitem.ReleaseFields{Published: ptr("2026-06-01"), Without: []string{g.releases[0]}, Dropped: ptr(g.one(0.5))}})
+	}
 	if all := b.AllRequirements(); len(all) > 0 {
 		r := pick(g, all...)
 		some := func() string { return pick(g, all...).ID }
 		mark := &workitem.MarkFields{Is: pick(g, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkSame), Does: g.text(4)}
 		if g.one(0.6) {
-			mark.Since = pick(g, &workitem.Since{Before: true}, &workitem.Since{Date: "2026-01-02"}, &workitem.Since{Date: "2027-01-02"})
+			mark.Since = pick(g, &workitem.Since{Releases: []string{pick(g, g.releases...), pick(g, g.releases...)}}, &workitem.Since{Before: true}, &workitem.Since{Date: "2026-01-02"}, &workitem.Since{Date: "2027-01-02"})
 		}
 		acts = append(acts, Act{Do: "mark", Item: r.ID, SetMark: mark}, Act{Do: "change-requirement", Item: r.ID, Comment: g.text(5), SetRequirement: &workitem.RequirementFields{Title: ptr(g.text(5)), Text: ptr(g.text(5))}},
 			Act{Do: "place-requirement", Item: r.ID, Spot: pick(g, workitem.Spot{Top: true}, workitem.Spot{Bottom: true}, workitem.Spot{After: some()}, workitem.Spot{Before: some()})})

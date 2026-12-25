@@ -14,7 +14,8 @@ use crate::change::{
 use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::marks::{
-    DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MarkFields, SAME, Since, has_come, valid_day,
+    DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, MarkFields, SAME, Since, has_come,
+    valid_day,
 };
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
@@ -22,6 +23,7 @@ use crate::projects::{
     Links, MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME,
     MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, Requirement, RequirementFields, Text,
 };
+use crate::releases::{CARRIED, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
 use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
@@ -209,6 +211,44 @@ pub enum Act {
         #[serde(default)]
         remove: Vec<String>,
     },
+    /// The releases a work item is to go out in, by id. One that is out can be named too: whether it carried the item is
+    /// said with `carried-release` then, where the command says both at once.
+    Releases {
+        id: String,
+        #[serde(default)]
+        add: Vec<String>,
+        #[serde(default)]
+        remove: Vec<String>,
+    },
+    AddRelease {
+        project: String,
+        name: String,
+        #[serde(default)]
+        line: String,
+        /// The day it came out, for one that is out already.
+        published: Option<String>,
+    },
+    RenameRelease {
+        id: String,
+        name: String,
+    },
+    DropRelease {
+        id: String,
+        dropped: bool,
+    },
+    /// It is out, now or since a day, with what is done of the work that names it. Refused while something of it is not:
+    /// that is put in another release first, or in none. Of one that is out already, it is the day that changes.
+    PublishRelease {
+        id: String,
+        published: Option<String>,
+    },
+    /// Whether one that is out carried these work items, by id.
+    CarriedRelease {
+        id: String,
+        items: Vec<String>,
+        #[serde(default)]
+        not: bool,
+    },
 }
 
 /// What a person can say of how an item stands.
@@ -305,12 +345,13 @@ impl Says {
     }
 }
 
-/// From when a mark is true: a day, or since before this was kept.
+/// From when a mark is true: a day, since before this was kept, or once those releases are out, by id.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum From {
     Date(String),
     Before(bool),
+    Releases(Vec<String>),
 }
 
 /// Why an act is not done.
@@ -357,6 +398,20 @@ pub enum Reason {
     SinceAhead,
     /// Nobody said anything that could be the same still, or the mark to correct is none that counts.
     NoSuchMark,
+    /// The project has none, or it was dropped.
+    NoSuchRelease,
+    /// Something that is to go out in it is not done.
+    Unfinished,
+    /// Nothing is carried by a release that is not out.
+    NotOut,
+    NotDone,
+    /// It does not name the release that is said to have carried it.
+    NotInRelease,
+    /// Work that is put off or dropped goes out in no release.
+    NotOnTheLists,
+    /// A day it came out on is a day, and has come.
+    DayForm,
+    DayAhead,
 }
 
 impl Reason {
@@ -393,6 +448,14 @@ impl Reason {
             Self::MarkForm => "mark_form",
             Self::SinceAhead => "since_ahead",
             Self::NoSuchMark => "no_such_mark",
+            Self::NoSuchRelease => "no_such_release",
+            Self::Unfinished => "unfinished",
+            Self::NotOut => "not_out",
+            Self::NotDone => "not_done",
+            Self::NotInRelease => "not_in_release",
+            Self::NotOnTheLists => "not_on_the_lists",
+            Self::DayForm => "day_form",
+            Self::DayAhead => "day_ahead",
         }
     }
 }
@@ -453,6 +516,32 @@ fn over(
         return no(Reason::TextChanged, field);
     }
     Ok(Some(is))
+}
+
+/// The name of a release, or of a line, that would not read as something else where a release is named.
+fn release_name(raw: &str, field: &'static str) -> Result<String, Refusal> {
+    let name = clean_line(raw, MAX_RELEASE).map_err(of(field))?;
+    let is_day = name.len() == 10
+        && name.bytes().enumerate().all(|(at, byte)| match at {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    let is_word = ["none", "before"]
+        .iter()
+        .any(|word| same_without_case(word, &name));
+    if valid_id(&name) || is_day || is_word || name.contains(',') {
+        return no(Reason::NameForm, field);
+    }
+    Ok(name)
+}
+
+/// The day a release came out, as somebody gives it.
+fn day_out(day: Option<&String>, who: &Author<'_>) -> Result<Option<String>, Refusal> {
+    match day {
+        Some(day) if !valid_day(day) => no(Reason::DayForm, "published"),
+        Some(day) if !has_come(day, who.at) => no(Reason::DayAhead, "published"),
+        day => Ok(day.cloned()),
+    }
 }
 
 /// One word that people can cite: letters and digits, with a hyphen or a dot between two parts.
@@ -530,6 +619,61 @@ impl Board {
             .map_or_else(|| no(Reason::NoSuchRequirement, "requirement"), Ok)
     }
 
+    fn release_of(&self, id: &str) -> Result<&Release, Refusal> {
+        self.release(id)
+            .map_or_else(|| no(Reason::NoSuchRelease, "release"), Ok)
+    }
+
+    /// A release that something can still be put in or said of.
+    fn kept_release(&self, id: &str) -> Result<&Release, Refusal> {
+        let release = self.release_of(id)?;
+        if release.dropped {
+            return no(Reason::NoSuchRelease, "release");
+        }
+        Ok(release)
+    }
+
+    /// Refuses a name that another release of the line than `but` has.
+    fn free_release(&self, project: &str, line: &str, name: &str, but: &str) -> Result<(), Refusal> {
+        let taken = |one: &&Release| {
+            one.project == project
+                && !one.dropped
+                && one.record.id != but
+                && same_without_case(&one.line, line)
+                && same_without_case(&one.name, name)
+        };
+        if self.releases().iter().any(taken) {
+            return no(Reason::NameTaken, "release_name");
+        }
+        Ok(())
+    }
+
+    /// The change of the releases an item names; none when it changes nothing.
+    fn releases_of(&self, item: &Item, add: &[String], remove: &[String]) -> Result<Option<Links>, Refusal> {
+        let had = &item.releases;
+        let mut links = Links::default();
+        for id in add {
+            let id = &self.kept_release(id)?.record.id;
+            if had.contains(id) || links.add.contains(id) {
+                continue;
+            }
+            if [LATER, DROPPED].contains(&self.stands(item)) {
+                return no(Reason::NotOnTheLists, "release");
+            }
+            links.add.push(id.clone());
+        }
+        // One that is not on this board can be taken away too.
+        let gone = had.iter().filter(|id| remove.contains(id) && !add.contains(id));
+        links.drop = gone.cloned().collect();
+        let most = links.drop.len().max(links.add.len());
+        if most > MAX_RELEASES_NAMED
+            || !links.add.is_empty() && had.len() + links.add.len() > MAX_RELEASES_NAMED
+        {
+            return no(Reason::TooManyLinks, "release");
+        }
+        Ok((links != Links::default()).then_some(links))
+    }
+
     /// Refuses a name that another project than `but` has.
     fn free_name(&self, name: &str, but: &str) -> Result<(), Refusal> {
         let named = self.projects_named(name);
@@ -573,6 +717,25 @@ impl Board {
         }
     }
 
+    /// What a release comes out with: the work that names it, each with the change after which it stands as done.
+    fn finished(&self, release: &Release) -> Result<std::collections::BTreeMap<String, String>, Refusal> {
+        let mut carried = std::collections::BTreeMap::new();
+        for item in self
+            .items()
+            .filter(|item| item.releases.contains(&release.record.id))
+        {
+            let by = self.done_by(item);
+            if by.is_empty() {
+                return no(Reason::Unfinished, "release");
+            }
+            carried.insert(item.id.clone(), by.to_owned());
+        }
+        if carried.len() > MAX_SAID {
+            return no(Reason::TooMany, "items");
+        }
+        Ok(carried)
+    }
+
     /// What an item is to wait on, each held against the board; what it waits on already stays as it is.
     fn waits_of(&self, item: &Item, on: &[Wait]) -> Result<Vec<Wait>, Refusal> {
         const FIELD: &str = "waits_on";
@@ -583,6 +746,14 @@ impl Board {
         for wait in on {
             let wait = if item.waits_on.contains(wait) && wait.item.is_empty() {
                 wait.clone()
+            } else if !wait.release.is_empty() {
+                let Ok(release) = self.kept_release(&wait.release) else {
+                    return no(Reason::NoSuchRelease, FIELD);
+                };
+                Wait {
+                    release: release.record.id.clone(),
+                    ..Wait::default()
+                }
             } else if !wait.item.is_empty() {
                 let Some(other) = self.item(&wait.item) else {
                     return no(Reason::NoSuchWorkItem, FIELD);
@@ -701,7 +872,9 @@ pub struct Made {
     pub item: Option<String>,
     /// The requirement it is about.
     pub requirement: Option<String>,
-    /// The project it is about, and that of the requirement.
+    /// The release it is about.
+    pub release: Option<String>,
+    /// The project it is about, and that of the requirement or the release.
     pub project: Option<String>,
 }
 
@@ -716,7 +889,7 @@ fn new_requirement(board: &Board, set: RequirementFields, who: &mut Author<'_>) 
         file: Some(file),
         requirement: id,
         project,
-        item: None,
+        ..Made::default()
     })
 }
 
@@ -766,6 +939,13 @@ impl Act {
             | Self::CommentRequirement { id, .. } => {
                 format!("requirements/{}", made.requirement.insert(id.clone()))
             }
+            Self::AddRelease { .. } => format!("releases/{}", made.release.insert(new())),
+            Self::RenameRelease { id, .. }
+            | Self::DropRelease { id, .. }
+            | Self::PublishRelease { id, .. }
+            | Self::CarriedRelease { id, .. } => {
+                format!("releases/{}", made.release.insert(id.clone()))
+            }
             Self::Add { .. } => format!("items/{}", made.item.insert(new())),
             Self::Edit { id, .. }
             | Self::Move { id, .. }
@@ -779,7 +959,8 @@ impl Act {
             | Self::Put { id, .. }
             | Self::InProject { id, .. }
             | Self::Serves { id, .. }
-            | Self::Breaks { id, .. } => format!("items/{}", made.item.insert(id.clone())),
+            | Self::Breaks { id, .. }
+            | Self::Releases { id, .. } => format!("items/{}", made.item.insert(id.clone())),
             Self::Order { .. } => "roadmap".to_owned(),
             Self::Lists { .. }
             | Self::RenameList { .. }
@@ -788,6 +969,9 @@ impl Act {
         };
         if let Some(requirement) = made.requirement.as_ref().and_then(|id| board.requirement(id)) {
             made.project = Some(requirement.project.clone());
+        }
+        if let Some(release) = made.release.as_ref().and_then(|id| board.release(id)) {
+            made.project = Some(release.project.clone());
         }
         board
             .has_change(&directory, &hexadecimal(&key.name), person)
@@ -813,7 +997,8 @@ impl Act {
             | Self::Put { .. }
             | Self::InProject { .. }
             | Self::Serves { .. }
-            | Self::Breaks { .. } => self.change(board, who),
+            | Self::Breaks { .. }
+            | Self::Releases { .. } => self.change(board, who),
             Self::Order { .. }
             | Self::Lists { .. }
             | Self::RenameList { .. }
@@ -828,6 +1013,11 @@ impl Act {
             | Self::DropProject { .. }
             | Self::CommentProject { .. } => self.project(board, who),
             Self::AddRequirement { .. } => self.add_requirement(board, who),
+            Self::AddRelease { .. }
+            | Self::RenameRelease { .. }
+            | Self::DropRelease { .. }
+            | Self::PublishRelease { .. }
+            | Self::CarriedRelease { .. } => self.release(board, who),
             Self::MarkRequirement { .. } | Self::SameRequirement { .. } => self.mark(board, who),
             Self::EditRequirement { .. }
             | Self::PlaceRequirement { .. }
@@ -939,9 +1129,116 @@ impl Act {
         new_requirement(board, set, who)
     }
 
+    /// A new release, or one change of one.
+    fn release(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let mut set = ReleaseFields::default();
+        let release = match self {
+            Self::AddRelease {
+                project,
+                name,
+                line: on,
+                published,
+            } => {
+                let name = release_name(name, "release_name")?;
+                let on = match line(on) {
+                    on if on.is_empty() => on,
+                    on => release_name(&on, "line")?,
+                };
+                set.published = day_out(published.as_ref(), who)?;
+                let project = &board.project_named(project)?.record.id;
+                board.free_release(project, &on, &name, "")?;
+                set.project = Some(project.clone());
+                set.name = Some(name);
+                set.line = (!on.is_empty()).then_some(on);
+                let file = who.add_release(board, set).map_err(of("release_name"))?;
+                let id = file.path.split('/').nth(1).map(str::to_owned);
+                if id.as_ref().is_some_and(|id| board.release(id).is_some()) {
+                    return no(Reason::Duplicate, "act_id");
+                }
+                return Ok(Made {
+                    file: Some(file),
+                    release: id,
+                    project: Some(project.clone()),
+                    ..Made::default()
+                });
+            }
+            Self::RenameRelease { id, name } => {
+                let name = release_name(name, "release_name")?;
+                let one = board.release_of(id)?;
+                board.free_release(&one.project, &one.line, &name, &one.record.id)?;
+                set.name = (name != one.name).then_some(name);
+                one
+            }
+            Self::DropRelease { id, dropped } => {
+                let one = board.release_of(id)?;
+                if one.dropped && !dropped {
+                    board.free_release(&one.project, &one.line, &one.name, &one.record.id)?;
+                }
+                set.dropped = (one.dropped != *dropped).then_some(*dropped);
+                one
+            }
+            Self::PublishRelease { id, published } => {
+                let day = day_out(published.as_ref(), who)?;
+                let one = board.kept_release(id)?;
+                if one.is_out() {
+                    set.published = day.filter(|day| *day != one.published);
+                } else {
+                    let now = || board.next_out(&one.project, who.at);
+                    set.published = Some(day.unwrap_or_else(now));
+                    set.carried = board.finished(one)?;
+                }
+                one
+            }
+            Self::CarriedRelease { id, items, not } => {
+                let one = board.kept_release(id)?;
+                if !one.is_out() {
+                    return no(Reason::NotOut, "release");
+                }
+                for id in items {
+                    let item = board.item_of(id)?;
+                    let word = board.in_release(item, &one.record.id);
+                    if *not {
+                        if word != WITHOUT && !set.without.contains(&item.id) {
+                            set.without.push(item.id.clone());
+                        }
+                        continue;
+                    }
+                    let by = board.done_by(item);
+                    if by.is_empty() {
+                        return no(Reason::NotDone, "items");
+                    }
+                    if !item.releases.contains(&one.record.id) {
+                        return no(Reason::NotInRelease, "items");
+                    }
+                    if word != CARRIED {
+                        set.carried.insert(item.id.clone(), by.to_owned());
+                    }
+                }
+                if set.carried.len().max(set.without.len()) > MAX_SAID {
+                    return no(Reason::TooMany, "items");
+                }
+                one
+            }
+            _ => return no(Reason::NoSuchRelease, "do"),
+        };
+        let file = if set == ReleaseFields::default() {
+            None
+        } else {
+            let (mut files, done) = who.change_release(release, set);
+            done.map_err(of("release"))?;
+            files.pop()
+        };
+        Ok(Made {
+            file,
+            release: Some(release.record.id.clone()),
+            project: Some(release.project.clone()),
+            ..Made::default()
+        })
+    }
+
     /// What somebody says of a requirement, or that what was said last is so still.
     fn mark(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
-        let (id, says) = match self {
+        let (id, mut says) = match self {
             Self::MarkRequirement {
                 id,
                 is,
@@ -962,6 +1259,15 @@ impl Act {
                         }
                         Some(Since {
                             date: day.clone(),
+                            ..Since::default()
+                        })
+                    }
+                    Some(From::Releases(ids)) if !ids.is_empty() => {
+                        if ids.len() > MAX_RELEASES_NAMED {
+                            return no(Reason::TooMany, "since");
+                        }
+                        Some(Since {
+                            releases: ids.clone(),
                             ..Since::default()
                         })
                     }
@@ -987,6 +1293,18 @@ impl Act {
             _ => return no(Reason::NoSuchRequirement, "do"),
         };
         let one = board.requirement_of(id)?;
+        if let Some(since) = says.as_mut().and_then(|says| says.since.as_mut()) {
+            let mut named: Vec<String> = Vec::new();
+            for id in &since.releases {
+                let known = board.kept_release(id).ok();
+                match known.filter(|release| release.project == one.project) {
+                    None => return no(Reason::NoSuchRelease, "since"),
+                    Some(_) if named.contains(id) => {}
+                    Some(_) => named.push(id.clone()),
+                }
+            }
+            since.releases = named;
+        }
         let behind = board.behind();
         let reading = board.reading(one, &behind);
         let (mark, already) = match says {
@@ -1019,7 +1337,7 @@ impl Act {
             file: file.transpose().map_err(of("requirement"))?,
             requirement: Some(one.record.id.clone()),
             project: Some(one.project.clone()),
-            item: None,
+            ..Made::default()
         })
     }
 
@@ -1082,7 +1400,7 @@ impl Act {
             file: file.transpose().map_err(of("requirement"))?,
             requirement: Some(requirement.record.id.clone()),
             project: Some(requirement.project.clone()),
-            item: None,
+            ..Made::default()
         })
     }
 
@@ -1228,6 +1546,15 @@ impl Act {
             Self::State { id, is } => {
                 let item = board.item_of(id)?;
                 set.state = (is.word() != item.state).then(|| is.word().to_owned());
+                // Work that is put off or dropped goes out in no release that is still to come.
+                if [State::Later, State::Dropped].contains(is) {
+                    let left = board.unreleased(item).into_iter().take(MAX_RELEASES_NAMED);
+                    let drop: Vec<String> = left.map(str::to_owned).collect();
+                    set.releases = (!drop.is_empty()).then(|| Links {
+                        drop,
+                        ..Links::default()
+                    });
+                }
                 item
             }
             Self::Waits { id, on } => {
@@ -1267,6 +1594,11 @@ impl Act {
             Self::Breaks { id, add, remove } => {
                 let item = board.item_of(id)?;
                 set.breaks = board.links_of(&item.breaks, add, remove)?;
+                item
+            }
+            Self::Releases { id, add, remove } => {
+                let item = board.item_of(id)?;
+                set.releases = board.releases_of(item, add, remove)?;
                 item
             }
             _ => return no(Reason::NoSuchWorkItem, "do"),

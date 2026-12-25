@@ -466,7 +466,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Assignee:    labelLine(it.Assignee),
 			Tags:        make([]string, 0, len(it.Tags)),
 			TagKeys:     make([]string, 0, len(it.Tags)),
-			Closed:      it.Ended(),
+			Closed:      board.OffBoard(it),
 			How:         workItemStandsWords(board, it),
 			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
 			Beside:      workItemBesideWords(it),

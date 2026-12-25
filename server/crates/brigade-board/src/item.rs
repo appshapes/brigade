@@ -8,6 +8,8 @@ use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said};
 use crate::people::{People, Who};
 use crate::place::Place;
+use crate::projects::MAX_LINKS_READ;
+use crate::releases::MAX_RELEASES_READ;
 use crate::stands::{OPEN, Wait, state_words};
 use crate::time::Instant;
 use crate::versions::{Over, TextVersion, Versions};
@@ -90,6 +92,9 @@ pub struct Item {
     pub serves: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub breaks: Vec<String>,
+    /// The ids of the releases it is to go out in, or did ([`crate::releases`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<String>,
     /// Where it was last put by hand, which counts in the list it names alone ([`Item::standing`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
@@ -180,7 +185,7 @@ impl Item {
                     what.push("description settled".to_owned());
                 }
             }
-            item.follow(Said::new(change, &by));
+            item.follow(change, Said::new(change, &by));
             if index == 0 {
                 what = item.creation(lists);
             }
@@ -339,12 +344,31 @@ impl Item {
             };
             what.push(text.to_owned());
         }
-        for (had, now, verb) in [
-            (&mut self.serves, &set.serves, "serves"),
-            (&mut self.breaks, &set.breaks, "breaks"),
+        for (had, now, most, said, none) in [
+            (
+                &mut self.serves,
+                &set.serves,
+                MAX_LINKS_READ,
+                "said what it serves",
+                "said that it serves nothing now",
+            ),
+            (
+                &mut self.breaks,
+                &set.breaks,
+                MAX_LINKS_READ,
+                "said what it breaks",
+                "said that it breaks nothing now",
+            ),
+            (
+                &mut self.releases,
+                &set.releases,
+                MAX_RELEASES_READ,
+                "said which release it is for",
+                "said that it is for no release now",
+            ),
         ] {
             if let Some(links) = now {
-                what.extend(links.apply(had, verb));
+                what.extend(links.apply(had, most, said, none));
             }
         }
         what

@@ -12,11 +12,12 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
-use crate::marks::{Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, Mark, Question, Said};
+use crate::marks::{Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
 };
+use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
 use crate::stands::{MAX_WAIT, MAX_WAITS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
@@ -64,6 +65,9 @@ pub struct ProjectLimits {
     pub mark: usize,
     pub comment: usize,
     pub links: usize,
+    /// The name of a release, or of a line; and the most releases a work item, or a mark, names.
+    pub release: usize,
+    pub releases: usize,
 }
 
 pub const PROJECT_LIMITS: ProjectLimits = ProjectLimits {
@@ -77,6 +81,8 @@ pub const PROJECT_LIMITS: ProjectLimits = ProjectLimits {
     mark: MAX_MARK_TEXT,
     comment: MAX_COMMENT,
     links: MAX_LINKS,
+    release: MAX_RELEASE,
+    releases: MAX_RELEASES_NAMED,
 };
 
 /// A work item without its texts, its comments counted.
@@ -117,6 +123,11 @@ pub struct Row<'a> {
     pub serves: &'a [String],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub breaks: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub releases: &'a [String],
+    /// Whether it is done and out, so that the lists leave it out as they do what ended.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shipped: bool,
     pub created_at: Instant,
     pub updated_at: Instant,
     pub comments: usize,
@@ -166,6 +177,43 @@ pub struct ProjectRow<'a> {
     pub does_not_hold: usize,
     pub unsaid: usize,
     pub in_doubt: usize,
+    /// Its releases, the dropped ones too, by line and when each came out: a work item names them by id.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<ReleaseName<'a>>,
+}
+
+/// A release as the board names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReleaseName<'a> {
+    pub id: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub line: &'a str,
+    pub name: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub published: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
+}
+
+/// A release on its project's page, with the work items in it by number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReleaseRow<'a> {
+    #[serde(flatten)]
+    pub name: ReleaseName<'a>,
+    /// What it came out with, and what it came out without.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<Work<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<Work<'a>>,
+    /// What names it while nobody has said which.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsaid: Vec<Work<'a>>,
+    /// What it came out with and was opened again since.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub again: Vec<Work<'a>>,
+    /// What is to go out in it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub planned: Vec<Work<'a>>,
 }
 
 /// A work item as a project's page names it.
@@ -222,12 +270,14 @@ pub struct InDoubt<'a> {
     pub after: Vec<Happened<'a>>,
 }
 
-/// One cause of a doubt, with the work item it happened to.
+/// One cause of a doubt, with the work item or the id of the release it happened to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Happened<'a> {
     pub cause: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<Work<'a>>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub release: &'a str,
     #[serde(flatten)]
     pub said: Said,
 }
@@ -268,6 +318,16 @@ pub struct Found<'a> {
     pub r#in: Place,
     /// What is before the first word found, the word as it is written, and what is after.
     pub excerpt: [String; 3],
+}
+
+fn release_name(release: &Release) -> ReleaseName<'_> {
+    ReleaseName {
+        id: &release.record.id,
+        line: &release.line,
+        name: &release.name,
+        published: &release.published,
+        dropped: release.dropped,
+    }
 }
 
 /// How many characters of a text an excerpt has before the word and after it.
@@ -326,6 +386,8 @@ impl Board {
             in_project: self.project_of(item).map_or("", |project| &project.record.id),
             serves: &item.serves,
             breaks: &item.breaks,
+            releases: &item.releases,
+            shipped: self.shipped(item),
             created_at: item.created_at,
             updated_at: item.updated_at,
             comments: item.comments.len(),
@@ -348,6 +410,16 @@ impl Board {
         if let Some(project) = self.project_of(item) {
             whole["in_project"] = project.record.id.as_str().into();
         }
+        for id in &item.releases {
+            whole["in_releases"][id] = self.in_release(item, id).into();
+        }
+        let carried_by = self.carried_by(item);
+        if !carried_by.is_empty() {
+            whole["carried_by"] = carried_by.into();
+        }
+        if self.shipped(item) {
+            whole["shipped"] = true.into();
+        }
         whole
     }
 
@@ -368,6 +440,7 @@ impl Board {
         let of = |cause: Cause<'a>| Happened {
             cause: cause.cause,
             item: self.item(cause.item).map(|item| self.work(item)),
+            release: cause.release,
             said: cause.said,
         };
         causes.into_iter().map(of).collect()
@@ -435,8 +508,8 @@ impl Board {
         links
     }
 
-    /// The projects whose pages have the work item: those of the requirements that it, or a roadmap item it is under,
-    /// serves or breaks, or did once, since a doubt can name it still.
+    /// The projects whose pages have the work item: those of the releases it names or that say something of it, and of the requirements that it, or a
+    /// roadmap item it is under, serves or breaks, or did once, since a doubt can name it still.
     #[must_use]
     pub fn pages_of(&self, item: &Item) -> Vec<String> {
         let above = item.trail.iter().filter_map(|had| self.item(&had.roadmap));
@@ -447,7 +520,48 @@ impl Board {
         let of = linked
             .into_iter()
             .filter_map(|id| Some(self.requirement(id)?.project.clone()));
-        of.collect()
+        let named = item.trail.iter().flat_map(|had| &had.releases);
+        let said_in = self.said_in.get(&item.id).into_iter().flatten();
+        let named: BTreeSet<&String> = named.chain(said_in).collect();
+        let in_releases = named
+            .into_iter()
+            .filter_map(|id| Some(self.release(id)?.project.clone()));
+        of.chain(in_releases).collect()
+    }
+
+    /// A release with the work items in it.
+    #[must_use]
+    pub fn release_row<'a>(&'a self, release: &'a Release) -> ReleaseRow<'a> {
+        let mut named = self.by_number();
+        named.retain(|item| item.releases.contains(&release.record.id));
+        self.row_of(release, &named)
+    }
+
+    /// The row of a release that those work items name.
+    fn row_of<'a>(&'a self, release: &'a Release, named: &[&'a Item]) -> ReleaseRow<'a> {
+        let mut row = ReleaseRow {
+            name: release_name(release),
+            carried: Vec::new(),
+            without: Vec::new(),
+            unsaid: Vec::new(),
+            again: Vec::new(),
+            planned: Vec::new(),
+        };
+        let id = release.record.id.as_str();
+        for item in named {
+            match self.in_release(item, id) {
+                PLANNED => row.planned.push(self.work(item)),
+                NOT_SAID => row.unsaid.push(self.work(item)),
+                EARLIER => row.again.push(self.work(item)),
+                _ => {}
+            }
+        }
+        if release.is_out() {
+            let of = |items: Vec<&'a Item>| items.into_iter().map(|item| self.work(item)).collect();
+            let (carried, without) = self.carried(release);
+            (row.carried, row.without) = (of(carried), of(without));
+        }
+        row
     }
 
     /// A project's page: its texts, its requirements in their order, its comments and its history.
@@ -461,7 +575,20 @@ impl Board {
             .collect();
         let mut whole = json!(project);
         whole["requirements"] = json!(rows);
-        whole["releases"] = json!([]);
+        let releases = self.releases().into_iter();
+        let releases = releases.filter(|one| one.project == project.record.id && !one.dropped);
+        let mut named: BTreeMap<&str, Vec<&Item>> = BTreeMap::new();
+        for item in self.by_number() {
+            for id in &item.releases {
+                named.entry(id).or_default().push(item);
+            }
+        }
+        let releases = releases.map(|one| {
+            let named = named.get(one.record.id.as_str());
+            self.row_of(one, named.map_or(&[], Vec::as_slice))
+        });
+        let releases: Vec<ReleaseRow<'_>> = releases.collect();
+        whole["releases"] = json!(releases);
         whole
     }
 
@@ -490,6 +617,11 @@ impl Board {
         }
         if rows.is_empty() {
             return rows;
+        }
+        for release in self.releases() {
+            if let Some(row) = at.get(release.project.as_str()).and_then(|at| rows.get_mut(*at)) {
+                row.releases.push(release_name(release));
+            }
         }
         let behind = self.behind();
         for requirement in self.requirements() {

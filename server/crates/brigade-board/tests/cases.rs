@@ -14,6 +14,7 @@ use brigade_board::lists::{Clash, find};
 use brigade_board::marks::MarkFields;
 use brigade_board::place::{Misplaced, Spot};
 use brigade_board::projects::{Project, ProjectFields, RequirementFields};
+use brigade_board::releases::ReleaseFields;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused, clean_block, clean_line};
 use serde::Deserialize;
@@ -65,6 +66,7 @@ struct Act {
     set_project: Option<ProjectFields>,
     set_requirement: Option<RequirementFields>,
     set_mark: Option<MarkFields>,
+    set_release: Option<ReleaseFields>,
     comment: String,
     list: String,
     hidden: bool,
@@ -184,6 +186,28 @@ fn board_of(board: &Board, counts: bool) -> Value {
         said.then_some(value)
     });
     put("readings", readings.collect());
+    let ids = |items: Vec<&brigade_board::item::Item>| {
+        items.iter().map(|item| item.id.clone()).collect::<Vec<String>>()
+    };
+    let releases = board.releases().into_iter().map(|one| {
+        let mut value = json!(one);
+        let planning = board
+            .by_number()
+            .into_iter()
+            .filter(|item| item.releases.contains(&one.record.id));
+        let (carried, without) = board.carried(one);
+        for (name, items) in [
+            ("planning", planning.collect()),
+            ("carried", carried),
+            ("without", without),
+        ] {
+            if !items.is_empty() {
+                value[name] = json!(ids(items));
+            }
+        }
+        value
+    });
+    put("releases", releases.collect());
     let next = |project: &&Project| {
         (
             project.record.id.clone(),
@@ -213,6 +237,20 @@ fn board_of(board: &Board, counts: bool) -> Value {
         }
         if !asks.is_empty() {
             value["asks"] = json!(asks);
+        }
+        let done_by = board.done_by(item);
+        if !board.releases().is_empty() && !done_by.is_empty() {
+            value["done_by"] = done_by.into();
+        }
+        let carried_by = board.carried_by(item);
+        if !carried_by.is_empty() {
+            value["carried_by"] = carried_by.into();
+        }
+        if board.shipped(item) {
+            value["shipped"] = true.into();
+        }
+        for id in &item.releases {
+            value["in_releases"][id] = board.in_release(item, id).into();
         }
         if placed {
             value["standing"] = item.standing().into();
@@ -353,6 +391,11 @@ impl Act {
                 self.set_mark.clone().expect("a mark"),
                 &self.comment,
             ),
+            "add-release" => who.add_release(board, self.set_release.clone().expect("its fields")),
+            "change-release" => {
+                let release = board.release(&self.item).expect("a release of the board");
+                return Ok(who.change_release(release, self.set_release.clone().expect("its fields")));
+            }
             "place-requirement" => {
                 let one = board.requirement(&self.item).expect("a requirement of the board");
                 let placed = board.place_of(Some(one), &one.project, self.spot.spot());
@@ -444,6 +487,7 @@ fn differences(text: &str) -> Vec<String> {
                 "items/",
                 "projects/",
                 "requirements/",
+                "releases/",
             ];
             let ours = places.iter().any(|of| path.starts_with(of));
             assert!(

@@ -203,10 +203,10 @@ state. The cut of 2026-12-13 on a copy of our board, held against QA's table.
 | `projects/<id>/` | `"project"` | `name` (48 characters, one word people cite), `text` (65,536), `out_of_scope` (16,384), `dropped` |
 | `requirements/<id>/` | `"requirement"` | `project`, `label` (32), `title` (200: the demand), `text` (16,384), `heading` (200), `place` (a point, as ADR 0064's), `replaces` (a requirement's id) |
 | `requirements/<id>/` | `"mark"` | `is`, `does`, `does_not`, `since`, `confirmed`, `considered`, `corrects` (below) |
-| `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (the day or time it came out, or empty), `carried` and `without` (below; 1,000 in one change), `dropped` |
+| `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (the day or time it came out, or empty), `carried` (`{"<item>": "<version>"}`) and `without` (`["<item>"]`) (below; 1,000 in one change), `dropped` |
 | `items/<id>/` | in `"set"` | `project` (an id, or empty); `serves`, `breaks` and `releases`, each `{"add": [ids], "drop": [ids]}` (24 ids in one change, 8 of releases) |
 
-A board has at most 200 projects and 5,000 requirements, the first by their ids, as it has at most 20,000 items.
+A board has at most 200 projects, 5,000 requirements and 5,000 releases, the first by their ids, as it has at most 20,000 items.
 
 A change of a requirement can carry a `comment`, as an item's can. A project's comment is a change of its own: with both texts at
 their caps and each character in the longest form JSON allows, the three come to 1.2 MB, a reader takes 1 MiB, and what is over
@@ -305,10 +305,15 @@ read. A cause that comes between the reading and the writing of the command itse
 | put off, or dropped | dropped, or put off | what it is now | what it is now |
 | in no answer, or did not count at the last | any | as from how it stood when it began to count | the same |
 | any | as it stood | none | none |
+| is to go out in a release | came out without it, or left that release, or the release was dropped, and the item is on the lists or done | `slipped` | `slipped` |
+| went out in a release | that was taken back: the release did not carry it, or was dropped, also when the item names it no more | `slipped` | `slipped` |
+| not carried by a release | carried by it | `released`, once for each release | the same |
 | any but gone | does not count any more | `unlinked` | `unlinked`, unless it is done |
 | in no answer | does not count any more | none when it was open or stood as it did when it was linked: named by mistake | the same |
 
-An item that **breaks** it is `breaks` while no answer had it and it is not done; after an answer it is `dropped`, `opened_again`, or
+**The release that a mark was said of was dropped**: `release_dropped`, until somebody answers over it.
+
+An item that **breaks** it is `breaks` while no answer had it and it is not done and out in each release that it names; after an answer it is `dropped`, `opened_again`, or
 `ended` when it was mended and the mark still says that something is missing. Of a requirement whose mark is `does not hold` an edit of the
 demand is no cause.
 
@@ -392,9 +397,38 @@ that, and Dana's goes on standing beside Kim's.
 - **An item in the list for finished work is off the board when each release it names is out and carried it**, by reading,
   and carried names the change after which it has stood as done **without a break**: one moved to Done, carried, and closed
   `done` afterwards stays carried. Work that is opened again and done a second time is therefore not
-  carried by the release of the first time, with no clock asked. One that a release came out without, or of which nobody has said, stays
+  carried by the release of the first time, with no clock asked. Two people who finish one item at the same moment both did: each of
+  their changes names it as it is done now. One that a release came out without, or of which nobody has said, stays
   and says which. This replaces the hand pass of ADR 0046. Work that ships nothing is closed `done` when it lands.
 - An item that is put off or dropped leaves its releases that are not published, in the same change.
+- **How it is written.** `carried` names items with the change after which each stood as done, `without` names items alone, and what a
+  change says of one takes the place of what was said of it before. More than 1,000 are said in changes of their own, read together, and
+  the day it came out goes with the last of them: a publish that stops half way is mended by sending it again. An
+  item names eight releases at most, by `releases`.
+- **How an item is in a release that it names**: `planned` while that is not out (or not on this machine yet), `carried`, `without`,
+  `unsaid`, or `earlier`: the release carried it before it was opened again, or done a second time. One that was dropped counts for
+  nothing. An item is **shipped**, and off the lists, when it is done, one release at least carried it, and each other that it names did,
+  did earlier, or was dropped. A release that carried it counts though the item names it no more (`carried_by`): two people who publish
+  one release at once each take the other's work out of it as unfinished. Nor did it slip out of that release, and that this
+  came out with it is what is asked of its requirements. Work that the second of the two put in the next release is done, and stands
+  on the board until that is out as well, which then carries it a second time: its page says both.
+- **A release is out from a moment**: the end of the day it names, never after the moment it was said; or, when nobody gave a day, the
+  second it was published, and at least a second after every release of its project that its writer had read as out. A machine whose
+  clock runs ahead would put its release behind the later ones for ever, and with it every mark that is said since it. A day that
+  somebody named stands over the second that another machine wrote after it.
+- **Of several marks said ahead that name a release, the last said of a requirement is the one to confirm.** One that is said of a
+  release that was dropped too is never so: it is said again without that.
+- **An act on a release names each requirement that it turned** (`turned`): another day, or a drop, changes the order of the marks that
+  were said of it, though nobody marked anything.
+- **Publishing refuses while something that names it is not done** (`unfinished`): `--unfinished <release>` puts all of that in another,
+  `--unfinished none` in none, and `work-item release` one by one. That is written first, so a call that stops half way is sent again.
+- **What a mark's answer keeps** (`considered`) gains `releases`, how each item was in the releases it named, and `dropped`, which of the
+  mark's own releases were. The bound of "Doubt" is theirs too.
+- **A wait on a release** (`waits_on: [{"release": "<id>"}]`, `work-item waits --release`) is over when that is out, and asks whether it is
+  still needed when it was dropped. `publish` and `drop` say who waited.
+- **Names.** Two lines may have a release of one name: it is named with its line before it then ("server 1.2"), or by its id. A name is no
+  day, no id, not "none" or "before", and has no comma. Two of one name on one line, made at the same moment on two machines: the one made
+  first answers to it, and a note says that there is another.
 
 ### The commands
 
@@ -402,7 +436,7 @@ that, and Dana's goes on standing beside Kim's.
   import`.
 - `brigade requirement add <project>`, `show`, `edit`, `mark`, `same`, `place`, `comment`: a requirement is named
   `<project> <label>`.
-- `brigade release <project>`: its lines. `release add | publish | confirm | drop`.
+- `brigade release <project>`: its lines. `release show | add | rename | publish | confirm | carried | drop`.
 - `work-item project | serves | breaks | release <n> …`; `add --project`; `roadmap --project`.
 - **`work-item show`** also prints what an agent has to satisfy: its roadmap item's text, each requirement served or broken
   with its mark, and the project's "out of scope". The opening text is `project show`.
@@ -448,13 +482,13 @@ except `requirements`, `releases` and what counts. `<text>` is `{"text", "versio
 
 | Row | Members |
 | --- | --- |
-| the board's frame gains `projects` | of each that is not dropped, by name: `id`, `name`, `requirements` (how many), `holds`, `in_part`, `does_not_hold`, `unsaid`, `in_doubt` (how many of them), `changed` (the position of the last change after which its page may read differently: a page that was read at a lower one is read again) |
-| an item's row gains | `project` (what it says itself), `in_project` (which it is in), `serves`, `breaks`, `releases` (ids), and a roadmap item's `part` |
+| the board's frame gains `projects` | of each that is not dropped, by name: `id`, `name`, `releases` (each `id`, `line`, `name`, `published`, `dropped`: the dropped ones too, because an item and a wait name them by id), `requirements` (how many), `holds`, `in_part`, `does_not_hold`, `unsaid`, `in_doubt` (how many of them), `changed` (the position of the last change after which its page may read differently: a page that was read at a lower one is read again) |
+| an item's row gains | `project` (what it says itself), `in_project` (which it is in), `serves`, `breaks`, `releases` (ids), `shipped` (true for one that is done and out, which the lists leave out as they do what ended), and a roadmap item's `part`. The item in whole has `in_releases` too: by the id of each release it names, `planned`, `carried`, `without`, `unsaid`, `earlier`, or an empty text for one that was dropped |
 | a project's page | `id`, `name`, `dropped`, `text` and `out_of_scope` (each `<text>`), `requirements`, `releases`, `comments` and `history` as an item's |
 | a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
 | a mark | `version`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`), `does`, `does_not`, `since` (as in the file), `at`, `by`, `by_id`, `session` |
 | a doubt | `since`, and `after`: causes, the oldest first, each `cause`, `at`, `by`, and the `item` (a `<work>`) or `release` (an id) it is about |
-| a release | `id`, `line`, `name`, `published`, `dropped`, `carried`, `without`, `unsaid`, `planned` (each a list of `<work>`) |
+| a release | `id`, `line`, `name`, `published`, `dropped`, `carried`, `without`, `unsaid`, `again` (it carried them, and they were opened again since), `planned` (each a list of `<work>`) |
 
 **What changed since a day** is a request of its own (the app lane's proposal, 2026-12-24), so that `project show --since` and the app
 are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `what` (`marked`, `demanded`, `ended`, `put_off`,
@@ -462,7 +496,7 @@ are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `w
 `is`. It comes with part 5.
 
 `reads` is how the page reads it: `holds`, `in_part`, `not_yet`, `no_longer`, `dropped`, `replaced` or `unsaid`. `cause` is `demand`,
-`ended`, `put_off`, `dropped`, `opened_again`, `slipped`, `breaks`, `released` or `unlinked`. One requirement asked for by itself has its `comments`
+`ended`, `put_off`, `dropped`, `opened_again`, `slipped`, `breaks`, `released`, `release_dropped` or `unlinked`. One requirement asked for by itself has its `comments`
 and `history` in whole. Until its part lands a row leaves out what that part gives: `reads` is `unsaid` in part 2.
 
 **What part 3 adds.** `reads`, `mark`, `coming`, `doubt` and `replaced_by` have their values, and a frame's project its counts: one that was
@@ -478,6 +512,30 @@ each of the two texts. The acts:
 | `edit-requirement` | gains `wording` and `demand`, each a boolean. One of them is needed when it reads `holds` or `in_part`. With `demand` the answer's `requirement` is the new one |
 
 New reasons: `wording_or_demand`, `mark_form`, `since_ahead`, `no_such_mark`; the fields `mark`, `since`, `corrects`.
+
+**What part 4 adds.** The rows above that name a release, and the acts below; an act on a release answers with the `project` by id and
+the `release` as its page has it, and with `turned`, a row `{"requirement", "was", "reads"}` for each requirement that reads otherwise
+since, when there is one. A work item asked for by itself has `carried_by`, the ids of the releases that carried it and that it does
+not name. `limits` gains `release` (the characters of a name, or of a line) and `releases` (how many an item or a
+mark names). An act is one change, so two things that a command does in one call are more than one act here: what is unfinished is put
+elsewhere before a release is published, and work that did not name a release that is out names it before it is said to be carried. What
+was said ahead of a release is confirmed by `mark-requirement` with the same words and the same `since`; the marks to confirm are those in
+`coming` whose `since` names it.
+
+| `do` | Members |
+| --- | --- |
+| `add-release` | `project`, `name`, and `line`, `published` (a day) |
+| `rename-release` | `id`, `name` |
+| `drop-release` | `id`, `dropped` |
+| `publish-release` | `id`, and `published` (a day; none is now). Of one that is out it changes the day |
+| `carried-release` | `id`, `items` (ids), and `not` |
+| `releases` | `id` of an item, `add` and `remove` (ids) |
+| `mark-requirement` | `since` takes `{"releases": [ids]}` too |
+| `waits` | `on` takes `{"release": "<id>"}` too |
+| `state` | `later` and `dropped` leave the releases that are not out, in the same change |
+
+New reasons: `no_such_release`, `unfinished`, `not_out`, `not_done`, `not_in_release`, `not_on_the_lists`, `day_form`, `day_ahead`; the
+fields `release`, `release_name`, `line`, `published`, `items`.
 
 **The requests and the acts of part 2.** `project` and `requirement` each take `team_ref` and `id` and give `{"position", "project"}` (with
 `limits`, the most characters of each text) and `{"position", "requirement"}`. A board where nobody ever made a project has no `projects` in
@@ -532,6 +590,8 @@ The advisor's rule of 2026-12-24: **`master` can be released at every commit**, 
 - The commit that lands part 5 offers them all, with the pages, the skills and the changelog.
 - **A board that holds the new fields already**, which only a later build writes: such a build prints what it always printed, but the
   history of an item says "put in a project", and `--json` gives the members `project`, `serves` and `breaks`.
+- A build of part 4 also reads the releases of such a board: work that one carried is off its lists, and an item says how it
+  is in each release it names.
 - A build of part 3 passes over a mark whose `since` names a release: it shows none, and never reads it as "before".
 - **A team with no project is asked nothing**: no "what does it serve?", no question at `close`, no new line in any output.
 - No server that serves the app is updated between the two halves of 609.

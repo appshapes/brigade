@@ -175,6 +175,9 @@ type Change struct {
 	// change's Item (projects.go).
 	Project     *ProjectFields     `json:"project,omitzero"`
 	Requirement *RequirementFields `json:"requirement,omitzero"`
+	// Release, in a change of a release, is the fields it sets of the one whose
+	// id is the change's Item (releases.go).
+	Release *ReleaseFields `json:"release,omitzero"`
 	// Mark, in a change of a requirement, is what its writer says of it
 	// (marks.go).
 	Mark *MarkFields `json:"mark,omitzero"`
@@ -221,6 +224,8 @@ type Fields struct {
 	Project *string `json:"project,omitzero"`
 	Serves  *Links  `json:"serves,omitzero"`
 	Breaks  *Links  `json:"breaks,omitzero"`
+	// Releases changes which releases it is to go out in (releases.go).
+	Releases *Links `json:"releases,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -278,6 +283,8 @@ type Item struct {
 	Project string   `json:"project,omitzero"`
 	Serves  []string `json:"serves,omitzero"`
 	Breaks  []string `json:"breaks,omitzero"`
+	// Releases is the ids of the releases it is to go out in, or did.
+	Releases []string `json:"releases,omitzero"`
 	// Place is where the work item was last put by hand, which counts in
 	// the list it names alone (Standing); zero for one that never was, or
 	// that stands by its number again.
@@ -347,10 +354,14 @@ type Board struct {
 	// by project and place (projects.go).
 	projects     []*Project
 	requirements []*Requirement
+	releases     []*Release
+	release      map[string]*Release
 	// hid is when each list was hidden last and by whom, by its key, and
 	// behind the items behind the requirements (marks.go).
 	hid    map[string]Said
 	behind behind
+	// saidIn is the releases that say something of an item, by its id.
+	saidIn map[string][]*Release
 	// at is where each item is in Items, by its id.
 	at map[string]int
 	// people is who the board's labels stand for; nil on a Board nobody
@@ -605,6 +616,9 @@ func (c *Change) sanitize() {
 	if c.Requirement != nil {
 		c.Requirement.sanitize()
 	}
+	if c.Release != nil {
+		c.Release.sanitize()
+	}
 	if c.Mark != nil {
 		c.Mark.sanitize()
 		if !validMark(c.Mark.Is) {
@@ -674,8 +688,9 @@ func (c *Change) sanitize() {
 		s.Roadmap = nil
 	}
 	s.Project = linked(s.Project, true)
-	s.Serves.sanitize()
-	s.Breaks.sanitize()
+	s.Serves.sanitize(MaxLinks)
+	s.Breaks.sanitize(MaxLinks)
+	s.Releases.sanitize(MaxReleasesNamed)
 	if p := s.Place; p != nil && (!ValidListKey(p.List) || p.At != "" && !validPoint(p.At)) {
 		s.Place = nil
 	}
@@ -773,7 +788,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			titles = write(titles, c.Set.Title, over.Title, "title")
 			descriptions = write(descriptions, c.Set.Description, over.Description, "description")
 		}
-		it.follow(Said{At: c.At, By: by, ByID: byID, Session: c.Session})
+		it.follow(c, Said{At: c.At, By: by, ByID: byID, Session: c.Session})
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
 			what = []string{"created"}
@@ -968,8 +983,9 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 		}
 		it.Project = *s.Project
 	}
-	what = append(what, s.Serves.apply(&it.Serves, "serves")...)
-	return append(what, s.Breaks.apply(&it.Breaks, "breaks")...)
+	what = append(what, s.Serves.apply(&it.Serves, maxLinksRead, "said what it serves", "said that it serves nothing now")...)
+	what = append(what, s.Breaks.apply(&it.Breaks, maxLinksRead, "said what it breaks", "said that it breaks nothing now")...)
+	return append(what, s.Releases.apply(&it.Releases, maxReleasesRead, "said which release it is for", "said that it is for no release now")...)
 }
 
 // ListShown is the list a reader is shown the item in: the list's name,

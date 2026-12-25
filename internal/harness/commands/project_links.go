@@ -10,22 +10,27 @@ import (
 )
 
 // The verbs of `brigade work-item` that put an item in a project and say
-// what it serves and breaks there (work item 579).
+// what it serves and breaks there, and which release it is to go out in (work
+// item 579).
 const (
 	workItemProject = "project"
 	workItemServes  = "serves"
 	workItemBreaks  = "breaks"
+	workItemRelease = "release"
 )
 
-// WorkItemLinksUsage is the `usage` message of the three.
+// WorkItemLinksUsage is the `usage` message of the four.
 const WorkItemLinksUsage = "work-item project <number> <project> | none puts an item in a project; serves <number> <project> <label>… says which requirements it serves, " +
-	"and breaks <number> <project> <label>… which it breaks; with --not they say that it does not"
+	"breaks <number> <project> <label>… which it breaks, and release <number> <project> <release>… which releases it is to go out in; with --not they say that it does not"
+
+// ReasonNotOnTheLists is a release named for work that is dropped or put off.
+const ReasonNotOnTheLists = "not_on_the_lists"
 
 // ReasonTooManyLinks is an item that would serve, or break, more
 // requirements than workitem.MaxLinks.
 const ReasonTooManyLinks = "too_many_links"
 
-// workItemLinks does one of the three verbs. It is a call of its own beside
+// workItemLinks does one of the four verbs. It is a call of its own beside
 // runWorkItem because it names projects and labels, which the board gives.
 func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	verb, args := inv.Args[0], inv.Args[1:]
@@ -78,7 +83,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 // bareFlags reports whether any flag of the other verbs was given.
 func bareFlags(o WorkItemOptions) bool {
 	return o.List != "" || o.To != "" || o.Mine || o.Nobody || o.Tag != "" || o.Closed || o.Later || o.Waiting || o.Comment || o.All || o.Out != "" || o.NoOpen ||
-		o.NoDescription || o.Over != nil || o.Settle != nil || o.Beside || o.Description || o.Earlier != nil
+		len(o.Releases) > 0 || o.NoDescription || o.Over != nil || o.Settle != nil || o.Beside || o.Description || o.Earlier != nil
 }
 
 func (c *boardCall) link(verb string, number int, args []string, not bool, res *workItemResult) (string, error) {
@@ -104,8 +109,14 @@ func (c *boardCall) link(verb string, number int, args []string, not bool, res *
 			return "unchanged: " + name + " is there already", nil
 		}
 		set.Project = &id
-	} else if line, err = c.linkFields(verb, it, args, not, set); err != nil || *set == (workitem.Fields{}) {
-		return line, err
+	} else {
+		fields := c.linkFields
+		if verb == workItemRelease {
+			fields = c.releaseFields
+		}
+		if line, err = fields(verb, it, args, not, set); err != nil || *set == (workitem.Fields{}) {
+			return line, err
+		}
 	}
 	if err := c.store.Change(it, set, "", c.who); err != nil {
 		return "", workItemWriteError(err)
@@ -164,6 +175,47 @@ func (c *boardCall) linkFields(verb string, it *workitem.Item, args []string, no
 	return line, nil
 }
 
+// releaseFields is linkFields for the releases an item is to go out in.
+func (c *boardCall) releaseFields(verb string, it *workitem.Item, args []string, not bool, set *workitem.Fields) (string, error) {
+	p, err := c.named(args[0])
+	if err != nil {
+		return "", err
+	}
+	var ids, cited []string
+	for _, word := range args[1:] {
+		r, err := c.release(p, word)
+		if err != nil {
+			return "", err
+		}
+		if slices.Contains(it.Releases, r.ID) != not || slices.Contains(ids, r.ID) {
+			continue
+		}
+		if r.Dropped && !not {
+			return "", c.droppedRelease(r)
+		}
+		name := c.citeRelease(r)
+		if r.Out() && !not {
+			return "", markRefused("release", ReasonNotOut, strconv.Quote(name)+" is out already: brigade release carried "+c.word(p)+" "+c.releaseWord(r)+" "+itoa(it.Number)+" says that it came out with it")
+		}
+		if stands := c.board.Stands(it); !not && (stands == workitem.StateDropped || stands == workitem.StateLater) {
+			return "", markRefused("release", ReasonNotOnTheLists, itoa(it.Number)+" goes out in no release: it "+map[string]string{workitem.StateDropped: "was dropped", workitem.StateLater: "is put off"}[stands])
+		}
+		ids, cited = append(ids, r.ID), append(cited, name)
+	}
+	name := itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title))
+	switch {
+	case len(ids) == 0:
+		return "unchanged: " + name + " already reads so", nil
+	case len(ids) > workitem.MaxReleasesNamed, !not && len(ids)+len(it.Releases) > workitem.MaxReleasesNamed:
+		return "", markRefused("release", ReasonTooManyLinks, "an item goes out in at most "+itoa(workitem.MaxReleasesNamed)+" releases, and "+itoa(it.Number)+" has "+itoa(len(it.Releases)))
+	case not:
+		set.Releases = &workitem.Links{Drop: ids}
+		return verb + ": " + name + " no longer goes out in " + strings.Join(cited, ", "), nil
+	}
+	set.Releases = &workitem.Links{Add: ids}
+	return verb + ": " + name + " goes out in " + strings.Join(cited, ", "), nil
+}
+
 // workItemSatisfies is what an item has to satisfy, for whoever works on it:
 // what is out of the project's scope, the text of its roadmap item, and the
 // requirements that the two serve and that it breaks. Unknown is the ids of
@@ -196,7 +248,7 @@ func (c *boardCall) satisfies(it *workitem.Item) *workItemSatisfies {
 		}
 	}
 	p := c.board.ProjectOf(it)
-	if p == nil && it.Project == "" && (above == nil || above.Project == "") && len(serves)+len(it.Breaks) == 0 {
+	if len(it.Releases) == 0 && p == nil && it.Project == "" && (above == nil || above.Project == "") && len(serves)+len(it.Breaks) == 0 {
 		return nil
 	}
 	if p != nil {
@@ -240,6 +292,9 @@ func (c *boardCall) satisfiesLines(it *workitem.Item, s *workItemSatisfies) []st
 		out = append(out, "  project: one that this machine does not have yet ("+it.Project+")")
 	case s.Roadmap != nil && c.board.RoadmapOf(it).Project != "":
 		out = append(out, "  project: its roadmap item's, which this machine does not have yet ("+c.board.RoadmapOf(it).Project+")")
+	}
+	for _, words := range releaseWords(c.board, it) {
+		out = append(out, "  release: "+words)
 	}
 	if s.Roadmap != nil && s.Roadmap.Description != "" {
 		out = append(append(out, "  "+itoa(s.Roadmap.Number)+" "+workItemText(s.Roadmap.Title)+", the roadmap item it is under:"), workItemBlock(s.Roadmap.Description)...)

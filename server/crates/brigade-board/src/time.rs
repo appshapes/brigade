@@ -129,6 +129,11 @@ impl Instant {
         Some(Self { seconds, nanos })
     }
 
+    /// Whether RFC 3339 can say it.
+    pub(crate) fn is_sayable(self) -> bool {
+        (FIRST..=LAST).contains(&self.seconds)
+    }
+
     /// The time in RFC 3339, UTC, its fraction no longer than it needs to be. An offset can put a time outside the
     /// years 0 to 9999, which RFC 3339 cannot say: it is then the first or the last that it can.
     #[must_use]

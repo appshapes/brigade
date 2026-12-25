@@ -47,7 +47,7 @@ func State(folder string) (string, error) {
 	for _, below := range []struct {
 		dir string
 		cap int
-	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}, {ProjectsDir, MaxProjects}, {RequirementsDir, MaxRequirements}} {
+	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}, {ProjectsDir, MaxProjects}, {RequirementsDir, MaxRequirements}, {ReleasesDir, MaxReleases}} {
 		entries, _, err := disk{}.list(filepath.Join(folder, below.dir))
 		if err != nil {
 			return "", err

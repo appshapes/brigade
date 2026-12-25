@@ -191,6 +191,106 @@
     {
       "path": "requirements/00000000000000e7/000000003-1767225710000-0000016e.json",
       "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:50Z\",\"item\":\"00000000000000e7\",\"by\":\"alice@example.com\",\"requirement\":{\"title\":\"It is silent\"}}"
+    },
+    {
+      "path": "releases/0000000000000021/000000001-1767225711000-00000201.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:51Z\",\"item\":\"0000000000000021\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "releases/0000000000000022/000000001-1767225712000-00000202.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:52Z\",\"item\":\"0000000000000022\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/0000000000000023/000000001-1767225713000-00000203.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:53Z\",\"item\":\"0000000000000023\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"line\":\"server\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/0000000000000024/000000001-1767225714000-00000204.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:54Z\",\"item\":\"0000000000000024\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"0.9\"}}"
+    },
+    {
+      "path": "releases/0000000000000024/000000002-1767225715000-00000205.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:55Z\",\"item\":\"0000000000000024\",\"by\":\"alice@example.com\",\"release\":{\"dropped\":true}}"
+    },
+    {
+      "path": "releases/0000000000000025/000000001-1767225716000-00000206.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:56Z\",\"item\":\"0000000000000025\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.2\"}}"
+    },
+    {
+      "path": "releases/0000000000000026/000000001-1767225717000-00000207.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:57Z\",\"item\":\"0000000000000026\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "releases/0000000000000027/000000001-1767225718000-00000208.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:58Z\",\"item\":\"0000000000000027\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"0.8\"}}"
+    },
+    {
+      "path": "releases/0000000000000027/000000002-1767225719000-00000209.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:59Z\",\"item\":\"0000000000000027\",\"by\":\"alice@example.com\",\"release\":{\"dropped\":true}}"
+    },
+    {
+      "path": "releases/0000000000000028/000000001-1767225720000-0000020a.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:00Z\",\"item\":\"0000000000000028\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"0.8\"}}"
+    },
+    {
+      "path": "items/0000000000000101/000000001-1767225721000-0000020b.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:01Z\",\"item\":\"0000000000000101\",\"by\":\"alice@example.com\",\"set\":{\"number\":18,\"title\":\"Number 18\",\"list\":\"todo\",\"releases\":{\"add\":[\"0000000000000022\"]}}}"
+    },
+    {
+      "path": "items/0000000000000102/000000001-1767225722000-0000020c.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:02Z\",\"item\":\"0000000000000102\",\"by\":\"alice@example.com\",\"set\":{\"number\":19,\"title\":\"Number 19\",\"list\":\"todo\",\"state\":\"done\",\"releases\":{\"add\":[\"0000000000000025\",\"0000000000000021\"]}}}"
+    },
+    {
+      "path": "items/0000000000000103/000000001-1767225723000-0000020d.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:03Z\",\"item\":\"0000000000000103\",\"by\":\"alice@example.com\",\"set\":{\"number\":20,\"title\":\"Number 20\",\"list\":\"todo\",\"state\":\"done\",\"releases\":{\"add\":[\"0000000000000021\"]}}}"
+    },
+    {
+      "path": "items/0000000000000104/000000001-1767225724000-0000020e.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:04Z\",\"item\":\"0000000000000104\",\"by\":\"alice@example.com\",\"set\":{\"number\":21,\"title\":\"Number 21\",\"list\":\"todo\",\"state\":\"done\",\"releases\":{\"add\":[\"0000000000000021\"]}}}"
+    },
+    {
+      "path": "items/0000000000000105/000000001-1767225725000-0000020f.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:05Z\",\"item\":\"0000000000000105\",\"by\":\"alice@example.com\",\"set\":{\"number\":22,\"title\":\"Number 22\",\"list\":\"todo\",\"state\":\"done\"}}"
+    },
+    {
+      "path": "releases/0000000000000021/000000002-1767225726000-00000210.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:02:06Z\",\"item\":\"0000000000000021\",\"by\":\"alice@example.com\",\"release\":{\"published\":\"2025-12-30\",\"carried\":{\"0000000000000103\":\"0000020d\"}}}"
+    },
+    {
+      "path": "items/0000000000000106/000000001-1767225727000-00000211.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:07Z\",\"item\":\"0000000000000106\",\"by\":\"alice@example.com\",\"set\":{\"number\":23,\"title\":\"Number 23\",\"list\":\"todo\",\"waits_on\":[{\"release\":\"0000000000000022\"}]}}"
+    },
+    {
+      "path": "releases/0000000000000030/000000001-1767225728000-00000212.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:08Z\",\"item\":\"0000000000000030\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.0\"}}"
+    },
+    {
+      "path": "releases/0000000000000031/000000001-1767225729000-00000213.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:09Z\",\"item\":\"0000000000000031\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.1\"}}"
+    },
+    {
+      "path": "releases/0000000000000032/000000001-1767225730000-00000214.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:10Z\",\"item\":\"0000000000000032\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.2\"}}"
+    },
+    {
+      "path": "releases/0000000000000033/000000001-1767225731000-00000215.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:11Z\",\"item\":\"0000000000000033\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.3\"}}"
+    },
+    {
+      "path": "releases/0000000000000034/000000001-1767225732000-00000216.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:12Z\",\"item\":\"0000000000000034\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.4\"}}"
+    },
+    {
+      "path": "releases/0000000000000035/000000001-1767225733000-00000217.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:13Z\",\"item\":\"0000000000000035\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.5\"}}"
+    },
+    {
+      "path": "releases/0000000000000036/000000001-1767225734000-00000218.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:14Z\",\"item\":\"0000000000000036\",\"by\":\"alice@example.com\",\"release\":{\"project\":\"00000000000000d2\",\"name\":\"2.6\"}}"
+    },
+    {
+      "path": "items/0000000000000107/000000001-1767225735000-00000219.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:15Z\",\"item\":\"0000000000000107\",\"by\":\"alice@example.com\",\"set\":{\"number\":24,\"title\":\"Number 24\",\"list\":\"todo\",\"releases\":{\"add\":[\"0000000000000030\",\"0000000000000031\",\"0000000000000032\",\"0000000000000033\",\"0000000000000034\",\"0000000000000035\",\"0000000000000036\"]}}}"
     }
   ],
   "acts": [
@@ -211,7 +311,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 18,
+            "number": 25,
             "title": "A new one"
           }
         }
@@ -253,7 +353,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 18,
+            "number": 25,
             "tags": [
               "a",
               "b",
@@ -289,7 +389,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 18,
+            "number": 25,
             "title": "x"
           }
         }
@@ -320,7 +420,7 @@
             "description": "Why.",
             "kind": "roadmap",
             "list": "doing",
-            "number": 18,
+            "number": 25,
             "title": "A goal"
           }
         }
@@ -838,7 +938,7 @@
           "seq": 2,
           "set": {
             "place": {
-              "at": "50000000170001",
+              "at": "50000000240001",
               "list": "todo"
             }
           }
@@ -6184,6 +6284,1168 @@
         "demand": true
       },
       "gives": {}
+    },
+    {
+      "rule": "A release is added to a project.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": " 2.0 "
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        " 2.0 "
+      ],
+      "gives": {
+        "in": "releases",
+        "change": {
+          "release": {
+            "name": "2.0",
+            "project": "00000000000000d1"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A release is added on a line, with the day it came out.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "1.0",
+        "line": "server",
+        "published": "2026-01-02"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "1.0"
+      ],
+      "flags": {
+        "line": "server",
+        "published": "2026-01-02"
+      },
+      "gives": {
+        "in": "releases",
+        "change": {
+          "release": {
+            "line": "server",
+            "name": "1.0",
+            "project": "00000000000000d1",
+            "published": "2026-01-02"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "Two releases of one line have two names.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "1.0"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "1.0"
+      ],
+      "gives": {
+        "refused": "name_taken"
+      }
+    },
+    {
+      "rule": "The name of a release that was dropped is free.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "0.9"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "0.9"
+      ],
+      "gives": {
+        "in": "releases",
+        "change": {
+          "release": {
+            "name": "0.9",
+            "project": "00000000000000d1"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "No release is called none.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "none"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "none"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "No release is called Before.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "Before"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "Before"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "No release is called 2026-01-01.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "2026-01-01"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "2026-01-01"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "No release is called a, b.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "a, b"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "a, b"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "No release is called 0000000000000021.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "0000000000000021"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "0000000000000021"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "A name of a release is no longer than its cap.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      ],
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "A line is held as a name is.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "3",
+        "line": "none"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "3"
+      ],
+      "flags": {
+        "line": "none"
+      },
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "A release came out on a day.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "3",
+        "published": "2026-02-30"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "3"
+      ],
+      "flags": {
+        "published": "2026-02-30"
+      },
+      "gives": {
+        "refused": "day_form"
+      }
+    },
+    {
+      "rule": "A release did not come out on a day to come.",
+      "act": {
+        "do": "add-release",
+        "project": "00000000000000d1",
+        "name": "3",
+        "published": "2027-01-01"
+      },
+      "command": [
+        "release",
+        "add",
+        "Lantern",
+        "3"
+      ],
+      "flags": {
+        "published": "2027-01-01"
+      },
+      "gives": {
+        "refused": "day_ahead"
+      }
+    },
+    {
+      "rule": "A release takes another name.",
+      "act": {
+        "do": "rename-release",
+        "id": "0000000000000022",
+        "name": "1.1.0"
+      },
+      "command": [
+        "release",
+        "rename",
+        "Lantern",
+        "0000000000000022",
+        "1.1.0"
+      ],
+      "gives": {
+        "in": "releases/0000000000000022",
+        "change": {
+          "item": "0000000000000022",
+          "release": {
+            "name": "1.1.0"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A release is called that already.",
+      "act": {
+        "do": "rename-release",
+        "id": "0000000000000022",
+        "name": "1.1"
+      },
+      "command": [
+        "release",
+        "rename",
+        "Lantern",
+        "0000000000000022",
+        "1.1"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A release does not take another's name.",
+      "act": {
+        "do": "rename-release",
+        "id": "0000000000000022",
+        "name": "1.0"
+      },
+      "command": [
+        "release",
+        "rename",
+        "Lantern",
+        "0000000000000022",
+        "1.0"
+      ],
+      "gives": {
+        "refused": "name_taken"
+      }
+    },
+    {
+      "rule": "A release is dropped.",
+      "act": {
+        "do": "drop-release",
+        "id": "0000000000000022",
+        "dropped": true
+      },
+      "command": [
+        "release",
+        "drop",
+        "Lantern",
+        "0000000000000022"
+      ],
+      "gives": {
+        "in": "releases/0000000000000022",
+        "change": {
+          "item": "0000000000000022",
+          "release": {
+            "dropped": true
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A dropped release is dropped.",
+      "act": {
+        "do": "drop-release",
+        "id": "0000000000000024",
+        "dropped": true
+      },
+      "command": [
+        "release",
+        "drop",
+        "Lantern",
+        "0000000000000024"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A dropped release is taken back.",
+      "act": {
+        "do": "drop-release",
+        "id": "0000000000000024",
+        "dropped": false
+      },
+      "command": [
+        "release",
+        "drop",
+        "Lantern",
+        "0000000000000024"
+      ],
+      "flags": {
+        "back": true
+      },
+      "gives": {
+        "in": "releases/0000000000000024",
+        "change": {
+          "item": "0000000000000024",
+          "release": {
+            "dropped": false
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A dropped release whose name is taken is not taken back.",
+      "act": {
+        "do": "drop-release",
+        "id": "0000000000000027",
+        "dropped": false
+      },
+      "command": [
+        "release",
+        "drop",
+        "Lantern",
+        "0000000000000027"
+      ],
+      "flags": {
+        "back": true
+      },
+      "gives": {
+        "refused": "name_taken"
+      }
+    },
+    {
+      "rule": "A release comes out with the work that is done.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000025",
+        "published": "2026-01-02"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000025"
+      ],
+      "flags": {
+        "published": "2026-01-02"
+      },
+      "gives": {
+        "in": "releases/0000000000000025",
+        "change": {
+          "item": "0000000000000025",
+          "release": {
+            "carried": {
+              "0000000000000102": "0000020c"
+            },
+            "published": "2026-01-02"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A release does not come out while its work is unfinished.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000022",
+        "published": "2026-01-02"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000022"
+      ],
+      "flags": {
+        "published": "2026-01-02"
+      },
+      "gives": {
+        "refused": "unfinished"
+      }
+    },
+    {
+      "rule": "A release comes out with no work.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000023",
+        "published": "2026-01-02"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000023"
+      ],
+      "flags": {
+        "published": "2026-01-02"
+      },
+      "gives": {
+        "in": "releases/0000000000000023",
+        "change": {
+          "item": "0000000000000023",
+          "release": {
+            "published": "2026-01-02"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A release that is out is out.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000021"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000021"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A release came out on another day.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000021",
+        "published": "2025-12-31"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000021"
+      ],
+      "flags": {
+        "published": "2025-12-31"
+      },
+      "gives": {
+        "in": "releases/0000000000000021",
+        "change": {
+          "item": "0000000000000021",
+          "release": {
+            "published": "2025-12-31"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A release that was dropped does not come out.",
+      "act": {
+        "do": "publish-release",
+        "id": "0000000000000024",
+        "published": "2026-01-02"
+      },
+      "command": [
+        "release",
+        "publish",
+        "Lantern",
+        "0000000000000024"
+      ],
+      "flags": {
+        "published": "2026-01-02"
+      },
+      "gives": {
+        "refused": "no_such_release"
+      }
+    },
+    {
+      "rule": "A release carried work of which nobody had said it.",
+      "act": {
+        "do": "carried-release",
+        "id": "0000000000000021",
+        "items": [
+          "0000000000000104",
+          "0000000000000102",
+          "0000000000000103"
+        ]
+      },
+      "command": [
+        "release",
+        "carried",
+        "Lantern",
+        "0000000000000021",
+        "21",
+        "19",
+        "20"
+      ],
+      "gives": {
+        "in": "releases/0000000000000021",
+        "change": {
+          "item": "0000000000000021",
+          "release": {
+            "carried": {
+              "0000000000000102": "0000020c",
+              "0000000000000104": "0000020e"
+            }
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A release came out without work.",
+      "act": {
+        "do": "carried-release",
+        "id": "0000000000000021",
+        "items": [
+          "0000000000000103",
+          "0000000000000101",
+          "0000000000000103"
+        ],
+        "not": true
+      },
+      "command": [
+        "release",
+        "carried",
+        "Lantern",
+        "0000000000000021",
+        "20",
+        "18",
+        "20"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "in": "releases/0000000000000021",
+        "change": {
+          "item": "0000000000000021",
+          "release": {
+            "without": [
+              "0000000000000103",
+              "0000000000000101"
+            ]
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "What was said of a release is said.",
+      "act": {
+        "do": "carried-release",
+        "id": "0000000000000021",
+        "items": [
+          "0000000000000103"
+        ]
+      },
+      "command": [
+        "release",
+        "carried",
+        "Lantern",
+        "0000000000000021",
+        "20"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "No release carried what is not done.",
+      "act": {
+        "do": "carried-release",
+        "id": "0000000000000021",
+        "items": [
+          "0000000000000101"
+        ]
+      },
+      "command": [
+        "release",
+        "carried",
+        "Lantern",
+        "0000000000000021",
+        "18"
+      ],
+      "gives": {
+        "refused": "not_done"
+      }
+    },
+    {
+      "rule": "A release that is not out carried nothing.",
+      "act": {
+        "do": "carried-release",
+        "id": "0000000000000022",
+        "items": [
+          "0000000000000104"
+        ]
+      },
+      "command": [
+        "release",
+        "carried",
+        "Lantern",
+        "0000000000000022",
+        "21"
+      ],
+      "gives": {
+        "refused": "not_out"
+      }
+    },
+    {
+      "rule": "A work item goes out in a release.",
+      "act": {
+        "do": "releases",
+        "id": "00000000000000b1",
+        "add": [
+          "0000000000000022",
+          "0000000000000023",
+          "0000000000000022"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "4",
+        "Lantern",
+        "0000000000000022",
+        "0000000000000023",
+        "0000000000000022"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "releases": {
+              "add": [
+                "0000000000000022",
+                "0000000000000023"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item goes out in the release it names.",
+      "act": {
+        "do": "releases",
+        "id": "0000000000000101",
+        "add": [
+          "0000000000000022"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "18",
+        "Lantern",
+        "0000000000000022"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A work item goes out in no release that it named.",
+      "act": {
+        "do": "releases",
+        "id": "0000000000000101",
+        "remove": [
+          "0000000000000022",
+          "0000000000000025"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "18",
+        "Lantern",
+        "0000000000000022",
+        "0000000000000025"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "in": "items/0000000000000101",
+        "change": {
+          "item": "0000000000000101",
+          "seq": 2,
+          "set": {
+            "releases": {
+              "drop": [
+                "0000000000000022"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "Work that is put off goes out in no release.",
+      "act": {
+        "do": "releases",
+        "id": "00000000000000b8",
+        "add": [
+          "0000000000000022"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "11",
+        "Lantern",
+        "0000000000000022"
+      ],
+      "gives": {
+        "refused": "not_on_the_lists"
+      }
+    },
+    {
+      "rule": "Work that is dropped goes out in no release.",
+      "act": {
+        "do": "releases",
+        "id": "00000000000000b9",
+        "add": [
+          "0000000000000022"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "12",
+        "Lantern",
+        "0000000000000022"
+      ],
+      "gives": {
+        "refused": "not_on_the_lists"
+      }
+    },
+    {
+      "rule": "Work goes out in no release that was dropped.",
+      "act": {
+        "do": "releases",
+        "id": "00000000000000b1",
+        "add": [
+          "0000000000000024"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "4",
+        "Lantern",
+        "0000000000000024"
+      ],
+      "gives": {
+        "refused": "no_such_release"
+      }
+    },
+    {
+      "rule": "A work item goes out in eight releases at most.",
+      "act": {
+        "do": "releases",
+        "id": "0000000000000107",
+        "add": [
+          "0000000000000022",
+          "0000000000000023"
+        ]
+      },
+      "command": [
+        "work-item",
+        "release",
+        "24",
+        "Lantern",
+        "0000000000000022",
+        "0000000000000023"
+      ],
+      "gives": {
+        "refused": "too_many_links"
+      }
+    },
+    {
+      "rule": "Work that is put off leaves the releases to come.",
+      "act": {
+        "do": "state",
+        "id": "0000000000000101",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "18"
+      ],
+      "gives": {
+        "in": "items/0000000000000101",
+        "change": {
+          "item": "0000000000000101",
+          "seq": 2,
+          "set": {
+            "releases": {
+              "drop": [
+                "0000000000000022"
+              ]
+            },
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Work that is dropped leaves the releases to come and no other.",
+      "act": {
+        "do": "state",
+        "id": "0000000000000102",
+        "is": "dropped"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "19",
+        "dropped"
+      ],
+      "gives": {
+        "in": "items/0000000000000102",
+        "change": {
+          "item": "0000000000000102",
+          "seq": 2,
+          "set": {
+            "releases": {
+              "drop": [
+                "0000000000000025"
+              ]
+            },
+            "state": "dropped"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item waits on a release.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "release": "0000000000000022"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "flags": {
+        "release": [
+          "0000000000000022"
+        ]
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "waits_on": [
+              {
+                "release": "0000000000000022"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "rule": "A wait on a release that is there stays.",
+      "act": {
+        "do": "waits",
+        "id": "0000000000000106",
+        "on": [
+          {
+            "release": "0000000000000022"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "23"
+      ],
+      "flags": {
+        "release": [
+          "0000000000000022"
+        ]
+      },
+      "gives": {}
+    },
+    {
+      "rule": "A work item waits on no release that was dropped.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b1",
+        "on": [
+          {
+            "release": "0000000000000024"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "4"
+      ],
+      "flags": {
+        "release": [
+          "0000000000000024"
+        ]
+      },
+      "gives": {
+        "refused": "no_such_release"
+      }
+    },
+    {
+      "rule": "A mark is said ahead of a release.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "is": "holds",
+        "since": {
+          "releases": [
+            "0000000000000022",
+            "0000000000000022"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lantern",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "since": "0000000000000022,0000000000000022"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "mark": {
+            "considered": {
+              "serves": {
+                "00000000000000be": "lists"
+              }
+            },
+            "is": "holds",
+            "since": {
+              "releases": [
+                "0000000000000022"
+              ]
+            }
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A mark is true since a release that is out.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "is": "holds",
+        "since": {
+          "releases": [
+            "0000000000000021"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lantern",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "since": "0000000000000021"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "mark": {
+            "confirmed": true,
+            "considered": {
+              "serves": {
+                "00000000000000be": "lists"
+              }
+            },
+            "is": "holds",
+            "since": {
+              "releases": [
+                "0000000000000021"
+              ]
+            }
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A mark names a release of its project.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "is": "holds",
+        "since": {
+          "releases": [
+            "0000000000000026"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lantern",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "since": "0000000000000026"
+      },
+      "gives": {
+        "refused": "no_such_release"
+      }
+    },
+    {
+      "rule": "A mark names no release that was dropped.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "is": "holds",
+        "since": {
+          "releases": [
+            "0000000000000024"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lantern",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "since": "0000000000000024"
+      },
+      "gives": {
+        "refused": "no_such_release"
+      }
+    },
+    {
+      "rule": "A mark names eight releases at most.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e1",
+        "is": "holds",
+        "since": {
+          "releases": [
+            "0000000000000021",
+            "0000000000000022",
+            "0000000000000023",
+            "0000000000000025",
+            "0000000000000028",
+            "41",
+            "42",
+            "43",
+            "44"
+          ]
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lantern",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "since": "0000000000000021,0000000000000022,0000000000000023,0000000000000025,0000000000000028,41,42,43,44"
+      },
+      "gives": {
+        "refused": "too_many"
+      }
     }
   ]
 }
