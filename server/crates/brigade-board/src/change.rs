@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::json::{Malformed, Members};
+use crate::marks::MarkFields;
 use crate::people::Person;
 use crate::place::{Place, valid_point};
 use crate::projects::{Links, ProjectFields, RequirementFields};
@@ -129,6 +130,9 @@ pub struct Change {
     pub project: Option<ProjectFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requirement: Option<RequirementFields>,
+    /// What its writer says of the requirement ([`crate::marks`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<MarkFields>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -350,6 +354,7 @@ impl Change {
             requirement: one("requirement")?
                 .map(|set| RequirementFields::read(&set))
                 .transpose()?,
+            mark: one("mark")?.map(|mark| MarkFields::read(&mark)).transpose()?,
             name: String::new(),
         })
     }
@@ -370,6 +375,7 @@ impl Change {
         if let Some(requirement) = &mut self.requirement {
             requirement.sanitize();
         }
+        self.mark = self.mark.take().and_then(MarkFields::sanitize);
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         let mut lists: Vec<ListName> = Vec::new();
         for list in self.lists.take().unwrap_or_default() {

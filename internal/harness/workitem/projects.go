@@ -42,8 +42,10 @@ const (
 	MaxLabelChars           = 32
 	MaxRequirementTextChars = 16384
 	MaxHeadingChars         = 200
-	// MaxLinks caps the requirements an item serves, and those it breaks.
-	MaxLinks = 24
+	// MaxLinks caps the requirements an item serves, and those it breaks;
+	// MaxReleasesNamed the releases a mark names.
+	MaxLinks         = 24
+	MaxReleasesNamed = 8
 )
 
 // projectFits and requirementFits are changeFits for the two: the largest
@@ -52,9 +54,11 @@ const (
 const (
 	projectFits     = 12*(MaxProjectNameChars+MaxProjectTextChars+MaxOutOfScopeChars) + 16<<10
 	requirementFits = 12*(MaxLabelChars+MaxTitleChars+MaxRequirementTextChars+MaxHeadingChars+MaxCommentChars) + 16<<10
+	markFits        = 12*(2*MaxMarkTextChars+MaxCommentChars) + 2*36*maxConsidered + 12*maxEdits + 16<<10
 
 	_ = uint(MaxChangeBytes - projectFits)
 	_ = uint(MaxChangeBytes - requirementFits)
+	_ = uint(MaxChangeBytes - markFits)
 )
 
 // ProjectFields are the fields of a project a change can set: a nil member is
@@ -91,6 +95,9 @@ type RequirementFields struct {
 	// Replaces is the id of the requirement it takes the place of once it
 	// holds.
 	Replaces *string `json:"replaces,omitzero"`
+	// Wording is that the change of the demand asks for nothing else: what
+	// was said of it is as true as before.
+	Wording bool `json:"wording,omitzero"`
 	// Over is which versions of the demand and of the text the change was
 	// written over.
 	Over *RequirementOver `json:"over,omitzero"`
@@ -156,6 +163,10 @@ type Requirement struct {
 	Heading  string   `json:"heading,omitzero"`
 	Place    string   `json:"place,omitzero"`
 	Replaces string   `json:"replaces,omitzero"`
+	// Marks is what was said of it, oldest first (marks.go).
+	Marks []Mark `json:"marks,omitzero"`
+
+	edits []edit
 }
 
 // cut makes a one-line text of a change; keep says whether an empty one says
@@ -361,11 +372,13 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 	}
 	r := &Requirement{}
 	r.Record = b.record(id, changes, func(c *Change, by, byID string) []string {
+		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session}
+		what := r.mark(c, said)
 		set := c.Requirement
 		if set == nil {
-			return nil
+			return what
 		}
-		var what []string
+		title, text := r.Title.Text, r.Text.Text
 		if set.Project != nil && *set.Project != r.Project {
 			what = append(what, "put in another project")
 			r.Project = *set.Project
@@ -380,6 +393,9 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 		over := cmp.Or(set.Over, &RequirementOver{})
 		what = append(what, r.Title.write(c, by, byID, set.Title, over.Title, "demand")...)
 		what = append(what, r.Text.write(c, by, byID, set.Text, over.Text, "text")...)
+		if title != "" && !set.Wording && (r.Title.Text != title || r.Text.Text != text) {
+			r.edits = append(r.edits, edit{version: c.version(), Said: said})
+		}
 		if set.Heading != nil && *set.Heading != r.Heading {
 			what = append(what, "put under another heading")
 			r.Heading = *set.Heading
@@ -400,6 +416,8 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 	if r.Project == "" || r.Label == "" || r.Title.Text == "" {
 		return nil
 	}
+	r.correct()
+	r.date()
 	former := r.Former[:0]
 	for _, l := range r.Former {
 		if l != r.Label && !slices.Contains(former, l) {

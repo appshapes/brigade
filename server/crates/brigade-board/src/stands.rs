@@ -134,8 +134,21 @@ impl Board {
     /// How an item stands: [`ON_THE_LISTS`], [`LATER`], [`DONE`], [`DROPPED`] or [`ENDED`].
     #[must_use]
     pub fn stands(&self, item: &Item) -> &'static str {
-        let finished = self.finished_list().is_some_and(|list| list.key == item.list);
-        match item.state.as_str() {
+        let by_itself = self.stands_by_itself(&item.state, &item.list);
+        let above_is_later = || {
+            self.roadmap_of(item)
+                .is_some_and(|above| self.stands(above) == LATER)
+        };
+        if by_itself == ON_THE_LISTS && !self.in_progress(&item.list) && above_is_later() {
+            return LATER;
+        }
+        by_itself
+    }
+
+    /// How an item in that state and that list stands, whatever its roadmap item does.
+    pub(crate) fn stands_by_itself(&self, state: &str, list: &str) -> &'static str {
+        let finished = self.finished_list().is_some_and(|had| had.key == list);
+        match state {
             DONE => return DONE,
             DROPPED => return DROPPED,
             LATER => return LATER,
@@ -143,12 +156,7 @@ impl Board {
             ENDED => return ENDED,
             _ => {}
         }
-        let hidden = by_key(&self.lists.current, &item.list).is_some_and(|list| list.hidden);
-        let above_is_later = || {
-            self.roadmap_of(item)
-                .is_some_and(|above| self.stands(above) == LATER)
-        };
-        if hidden || !self.in_progress(&item.list) && above_is_later() {
+        if by_key(&self.lists.current, list).is_some_and(|had| had.hidden) {
             LATER
         } else {
             ON_THE_LISTS

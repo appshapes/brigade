@@ -24,6 +24,10 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 	if err := g.board(); err != nil {
 		return nil, err
 	}
+	// Which of the files came last is nothing the others are read by.
+	files := g.c.Files
+	g.r.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
+	g.c.Before = len(files) - g.r.IntN(len(files)/4+2)
 	b, err := g.c.read(dir)
 	if err != nil {
 		return nil, err
@@ -260,17 +264,82 @@ func (g *generator) requirement(first bool) any {
 	if g.one(0.15) {
 		set["replaces"] = pick[any](g, pick(g, g.requirements...), "", "nope", nil)
 	}
+	if g.one(0.3) {
+		set["wording"] = pick[any](g, true, true, false, nil)
+	}
 	g.overs(set, "title", "text")
 	return pick[any](g, set, set, set, set, set, set, set, set, set, set, set, nil)
 }
 
+// mark is what somebody says of a requirement, with how some of the board's
+// items stood.
+func (g *generator) mark(items []string) any {
+	mark := map[string]any{"is": pick[any](g, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkInPart, workitem.MarkNot, workitem.MarkNot, workitem.MarkSame, workitem.MarkSame, workitem.MarkDropped, "maybe", nil)}
+	for _, text := range []string{"does", "does_not"} {
+		if g.one(0.3) {
+			mark[text] = pick[any](g, g.text(10), g.text(10), "", nil)
+		}
+	}
+	if g.one(0.003) {
+		mark["does"] = g.long(workitem.MaxMarkTextChars)
+	}
+	if g.one(0.7) {
+		since := map[string]any{}
+		if g.one(0.6) {
+			since["date"] = pick[any](g, "2025-12-31", "2026-01-01", "2026-01-02", "2026-02-30", "0001-01-01", "today", nil)
+		}
+		if g.one(0.3) {
+			since["before"] = pick[any](g, true, true, false, nil)
+		}
+		if g.one(0.1) {
+			since["releases"] = pick[any](g, []any{pick(g, items...), "nope", nil}, []any{}, nil)
+		}
+		mark["since"] = pick[any](g, since, since, since, since, since, nil)
+	}
+	if g.one(0.85) {
+		mark["confirmed"] = pick[any](g, true, true, true, true, true, false, nil)
+	}
+	if g.one(0.8) {
+		stood := func() any {
+			words := map[string]any{}
+			for _, id := range items {
+				if g.one(0.4) {
+					words[id] = pick[any](g, workitem.StandsOnLists, workitem.StandsOnLists, workitem.StateDone, workitem.StateDone, workitem.StateLater, workitem.StateDropped, workitem.StateEnded, "gone", "open", nil)
+				}
+			}
+			if g.one(0.1) {
+				words["nope"] = workitem.StateDone
+			}
+			return pick[any](g, words, words, words, words, words, words, nil)
+		}
+		had := map[string]any{"serves": stood(), "breaks": stood()}
+		if g.one(0.6) {
+			had["edits"] = g.over()
+		}
+		mark["considered"] = pick[any](g, had, had, had, had, had, had, had, nil)
+	}
+	if recent := g.versions[max(0, len(g.versions)-3):]; g.one(0.7) && len(recent) > 0 {
+		mark["of"] = pick[any](g, pick(g, recent...), pick(g, recent...), pick(g, recent...), "nope", nil)
+	}
+	if recent := g.versions[max(0, len(g.versions)-4):]; g.one(0.2) && len(recent) > 0 {
+		mark["corrects"] = pick[any](g, pick(g, recent...), pick(g, recent...), "nope", nil)
+	}
+	return pick[any](g, mark, mark, mark, mark, mark, mark, mark, mark, mark, nil)
+}
+
 // records makes the changes of each project or requirement.
-func (g *generator) records(dir, member string, ids []string, state func(first bool) any) error {
+func (g *generator) records(dir, member string, ids, items []string, state func(first bool) any) error {
 	for _, id := range ids {
-		for i := range g.r.IntN(5) {
+		for i := range g.r.IntN(7) {
 			c := map[string]any{"item": id, member: state(i == 0)}
 			if g.one(0.3) {
 				c["comment"] = g.text(10)
+			}
+			if dir == workitem.RequirementsDir && i > 0 && g.one(0.7) {
+				c["mark"] = g.mark(items)
+				if g.one(0.6) {
+					delete(c, member)
+				}
 			}
 			if err := g.change(dir+"/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
@@ -448,10 +517,10 @@ func (g *generator) board() error {
 		g.requirements = append(g.requirements, fmt.Sprintf("%016x", g.r.Uint64()))
 	}
 	if g.one(0.5) {
-		if err := g.records(workitem.ProjectsDir, "project", g.projects, g.project); err != nil {
+		if err := g.records(workitem.ProjectsDir, "project", g.projects, ids, g.project); err != nil {
 			return err
 		}
-		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, g.requirement); err != nil {
+		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, ids, g.requirement); err != nil {
 			return err
 		}
 	}
@@ -604,7 +673,11 @@ func (g *generator) acts(b *workitem.Board) {
 	if all := b.AllRequirements(); len(all) > 0 {
 		r := pick(g, all...)
 		some := func() string { return pick(g, all...).ID }
-		acts = append(acts, Act{Do: "change-requirement", Item: r.ID, Comment: g.text(5), SetRequirement: &workitem.RequirementFields{Title: ptr(g.text(5)), Text: ptr(g.text(5))}},
+		mark := &workitem.MarkFields{Is: pick(g, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkSame), Does: g.text(4)}
+		if g.one(0.6) {
+			mark.Since = pick(g, &workitem.Since{Before: true}, &workitem.Since{Date: "2026-01-02"}, &workitem.Since{Date: "2027-01-02"})
+		}
+		acts = append(acts, Act{Do: "mark", Item: r.ID, SetMark: mark}, Act{Do: "change-requirement", Item: r.ID, Comment: g.text(5), SetRequirement: &workitem.RequirementFields{Title: ptr(g.text(5)), Text: ptr(g.text(5))}},
 			Act{Do: "place-requirement", Item: r.ID, Spot: pick(g, workitem.Spot{Top: true}, workitem.Spot{Bottom: true}, workitem.Spot{After: some()}, workitem.Spot{Before: some()})})
 	}
 	g.r.Shuffle(len(acts), func(i, j int) { acts[i], acts[j] = acts[j], acts[i] })

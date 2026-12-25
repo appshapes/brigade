@@ -9,6 +9,7 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
+use crate::marks::{MarkFields, SAME, has_come};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
     MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
@@ -346,6 +347,38 @@ impl Author<'_> {
         });
         let change = Change {
             requirement: set,
+            comment: comment.to_owned(),
+            ..Change::default()
+        };
+        self.next("requirements", &requirement.record, change)
+    }
+
+    /// What the writer says of a requirement, with what stands behind it. A day that has not come is no mark of today:
+    /// the caller refuses it.
+    ///
+    /// # Errors
+    /// When the requirement is at a cap, or the change is too large.
+    pub fn mark(
+        &mut self,
+        board: &Board,
+        requirement: &Requirement,
+        mark: MarkFields,
+        comment: &str,
+    ) -> Result<File, Refused> {
+        let confirmed = mark.is != SAME
+            && mark
+                .since
+                .as_ref()
+                .is_none_or(|since| since.before || has_come(&since.date, self.at));
+        let last = requirement.mark().filter(|_| mark.is == SAME);
+        let mark = MarkFields {
+            of: last.map(|last| last.version.clone()).unwrap_or_default(),
+            considered: Some(board.considers(requirement, &board.behind())),
+            confirmed,
+            ..mark
+        };
+        let change = Change {
+            mark: Some(mark),
             comment: comment.to_owned(),
             ..Change::default()
         };

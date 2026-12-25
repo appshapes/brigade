@@ -151,6 +151,46 @@
     {
       "path": "items/00000000000000be/000000001-1767225657000-00000025.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:57Z\",\"item\":\"00000000000000be\",\"by\":\"alice@example.com\",\"set\":{\"number\":17,\"title\":\"Number 17\",\"list\":\"todo\",\"project\":\"00000000000000d1\",\"serves\":{\"add\":[\"00000000000000e1\"]},\"breaks\":{\"add\":[\"00000000000000e2\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000002-1767225681000-00000041.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:21Z\",\"item\":\"00000000000000e4\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"since\":{\"before\":true}}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000003-1767225682000-00000042.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:22Z\",\"item\":\"00000000000000e4\",\"by\":\"alice@example.com\",\"requirement\":{\"title\":\"It gives more light\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e5/000000001-1767225683000-00000043.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:23Z\",\"item\":\"00000000000000e5\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d2\",\"label\":\"R2\",\"title\":\"It is quiet\",\"text\":\"At night too.\",\"heading\":\"Sound\",\"place\":\"5000000002\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e5/000000002-1767225684000-00000044.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:24Z\",\"item\":\"00000000000000e5\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"does\":\"By day.\",\"does_not\":\"At night.\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000001-1767225685000-00000045.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:25Z\",\"item\":\"00000000000000e6\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d2\",\"label\":\"R3\",\"title\":\"It is cheap\",\"place\":\"5000000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000002-1767225686000-00000046.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:26Z\",\"item\":\"00000000000000e6\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000003-1767225687000-00000047.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:27Z\",\"item\":\"00000000000000e6\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"corrects\":\"00000046\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000001-1767225708000-0000016c.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:01:48Z\",\"item\":\"00000000000000e7\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d2\",\"label\":\"R4\",\"title\":\"It is quiet\",\"place\":\"5000000004\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000002-1767225709000-0000016d.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:01:49Z\",\"item\":\"00000000000000e7\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000003-1767225710000-0000016e.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:50Z\",\"item\":\"00000000000000e7\",\"by\":\"alice@example.com\",\"requirement\":{\"title\":\"It is silent\"}}"
     }
   ],
   "acts": [
@@ -4355,7 +4395,7 @@
         "change": {
           "requirement": {
             "label": "AUTH-3",
-            "place": "5000000002",
+            "place": "5000000005",
             "project": "00000000000000d2",
             "title": "x"
           },
@@ -5346,6 +5386,804 @@
           }
         }
       }
+    },
+    {
+      "rule": "A requirement is said to hold.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e6",
+        "change": {
+          "item": "00000000000000e6",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "is": "holds"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "A mark answers a doubt, though it says the same.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e4",
+        "is": "holds"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R1",
+        "holds"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e4",
+        "change": {
+          "item": "00000000000000e4",
+          "mark": {
+            "confirmed": true,
+            "considered": {
+              "edits": [
+                "00000042"
+              ]
+            },
+            "is": "holds"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "A requirement holds since a day.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "since": {
+          "date": "2026-01-05"
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "since": "2026-01-05"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e6",
+        "change": {
+          "item": "00000000000000e6",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "is": "holds",
+            "since": {
+              "date": "2026-01-05"
+            }
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "A requirement holds since before this was kept.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "since": {
+          "before": true
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "since": "before"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e6",
+        "change": {
+          "item": "00000000000000e6",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "is": "holds",
+            "since": {
+              "before": true
+            }
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "A requirement is dropped.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "dropped"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "dropped"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e5",
+        "change": {
+          "item": "00000000000000e5",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "is": "dropped"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "What was said is said again.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "does_not_hold"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "does-not-hold"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "What was said is said again of a demand that was changed, though that puts it in no doubt: the next change is held against it.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e7",
+        "is": "does_not_hold"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R4",
+        "does-not-hold"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e7",
+        "change": {
+          "item": "00000000000000e7",
+          "mark": {
+            "confirmed": true,
+            "considered": {
+              "edits": [
+                "0000016e"
+              ]
+            },
+            "is": "does_not_hold"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "And that it is so still.",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e7"
+      },
+      "command": [
+        "requirement",
+        "same",
+        "Lamp",
+        "R4"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e7",
+        "change": {
+          "item": "00000000000000e7",
+          "mark": {
+            "considered": {
+              "edits": [
+                "0000016e"
+              ]
+            },
+            "is": "same",
+            "of": "0000016d"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "What holds in part is said again with another text.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part",
+        "does": "By day.",
+        "does_not": "On Sundays."
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "stdin": "does: By day.\ndoes not: On Sundays.",
+      "gives": {
+        "in": "requirements/00000000000000e5",
+        "change": {
+          "item": "00000000000000e5",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "does": "By day.",
+            "does_not": "On Sundays.",
+            "is": "in_part"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "What holds in part is said again.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part",
+        "does": "By day.",
+        "does_not": "At night."
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "stdin": "does: By day.\ndoes not: At night.",
+      "gives": {}
+    },
+    {
+      "rule": "What holds in part says what does not.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part",
+        "does": "By day."
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "stdin": "does: By day.",
+      "gives": {
+        "refused": "mark_form"
+      }
+    },
+    {
+      "rule": "What holds in part says both.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "gives": {
+        "refused": "mark_form"
+      }
+    },
+    {
+      "rule": "A text of more than fits.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part",
+        "does": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "does_not": "y"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "stdin": "does: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ndoes not: y",
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "A text that has a credential.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "in_part",
+        "does": "a",
+        "does_not": "sbp_0123456789abcdef"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "in-part"
+      ],
+      "stdin": "does: a\ndoes not: sbp_0123456789abcdef",
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "rule": "A day that is none.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "since": {
+          "date": "2026-02-30"
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "since": "2026-02-30"
+      },
+      "gives": {
+        "refused": "mark_form"
+      }
+    },
+    {
+      "rule": "A day that has not come.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "since": {
+          "date": "2099-01-01"
+        }
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "since": "2099-01-01"
+      },
+      "gives": {
+        "refused": "since_ahead"
+      }
+    },
+    {
+      "rule": "A mark was wrong.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e5",
+        "is": "holds",
+        "corrects": "00000044"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2",
+        "holds"
+      ],
+      "flags": {
+        "correct": "00000044"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e5",
+        "change": {
+          "item": "00000000000000e5",
+          "mark": {
+            "confirmed": true,
+            "considered": {},
+            "corrects": "00000044",
+            "is": "holds"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A mark that was corrected already.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "corrects": "00000046"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "correct": "00000046"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "A mark that nobody made.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e6",
+        "is": "holds",
+        "corrects": "0000abcd"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3",
+        "holds"
+      ],
+      "flags": {
+        "correct": "0000abcd"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "A requirement the board does not have is marked.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000e9",
+        "is": "holds"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R9",
+        "holds"
+      ],
+      "gives": {
+        "refused": "no_such_requirement"
+      }
+    },
+    {
+      "rule": "What was said is so still.",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e4"
+      },
+      "command": [
+        "requirement",
+        "same",
+        "Lamp",
+        "R1"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e4",
+        "change": {
+          "item": "00000000000000e4",
+          "mark": {
+            "considered": {
+              "edits": [
+                "00000042"
+              ]
+            },
+            "is": "same",
+            "of": "00000041"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "What nothing puts in doubt is so still.",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e5"
+      },
+      "command": [
+        "requirement",
+        "same",
+        "Lamp",
+        "R2"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "What nobody said is so still.",
+      "act": {
+        "do": "same-requirement",
+        "id": "00000000000000e1"
+      },
+      "command": [
+        "requirement",
+        "same",
+        "Lantern",
+        "R1"
+      ],
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "An edit of what holds does not say what it is.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e4",
+        "title": {
+          "was": "It gives more light",
+          "is": "It shines"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R1"
+      ],
+      "stdin": "It shines",
+      "gives": {
+        "refused": "wording_or_demand"
+      }
+    },
+    {
+      "rule": "An edit of what holds in part does not say what it is.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e5",
+        "title": {
+          "was": "It is quiet",
+          "is": "It hums"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R2"
+      ],
+      "stdin": "It hums",
+      "gives": {
+        "refused": "wording_or_demand"
+      }
+    },
+    {
+      "rule": "An edit of what holds that changes nothing.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e4",
+        "title": {
+          "was": "It gives more light",
+          "is": "It gives more light"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R1"
+      ],
+      "stdin": "It gives more light",
+      "gives": {}
+    },
+    {
+      "rule": "An edit of what does not hold.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e6",
+        "title": {
+          "was": "It is cheap",
+          "is": "It is free"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R3"
+      ],
+      "stdin": "It is free",
+      "gives": {
+        "in": "requirements/00000000000000e6",
+        "change": {
+          "item": "00000000000000e6",
+          "requirement": {
+            "over": {
+              "title": [
+                "00000045"
+              ]
+            },
+            "title": "It is free"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "An edit in other words.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e4",
+        "title": {
+          "was": "It gives more light",
+          "is": "It shines"
+        },
+        "wording": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R1"
+      ],
+      "stdin": "It shines",
+      "flags": {
+        "wording": true
+      },
+      "gives": {
+        "in": "requirements/00000000000000e4",
+        "change": {
+          "item": "00000000000000e4",
+          "requirement": {
+            "over": {
+              "title": [
+                "00000042"
+              ]
+            },
+            "title": "It shines",
+            "wording": true
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "An edit that asks for something else.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e5",
+        "title": {
+          "was": "It is quiet",
+          "is": "It is silent"
+        },
+        "demand": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R2"
+      ],
+      "stdin": "It is silent",
+      "flags": {
+        "demand": true
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "heading": "Sound",
+            "label": "R5",
+            "place": "5000000002i",
+            "project": "00000000000000d2",
+            "replaces": "00000000000000e5",
+            "text": "At night too.",
+            "title": "It is silent"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "An edit that asks for something else, with no text under it.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e5",
+        "title": {
+          "was": "It is quiet",
+          "is": "It is silent"
+        },
+        "demand": true,
+        "text": {
+          "was": "At night too.",
+          "is": ""
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R2"
+      ],
+      "stdin": "It is silent",
+      "flags": {
+        "none": true,
+        "demand": true
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "heading": "Sound",
+            "label": "R5",
+            "place": "5000000002i",
+            "project": "00000000000000d2",
+            "replaces": "00000000000000e5",
+            "title": "It is silent"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "An edit that asks for something else and changes nothing.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e5",
+        "title": {
+          "was": "It is quiet",
+          "is": "It is quiet"
+        },
+        "demand": true
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lamp",
+        "R2"
+      ],
+      "stdin": "It is quiet",
+      "flags": {
+        "demand": true
+      },
+      "gives": {}
     }
   ]
 }

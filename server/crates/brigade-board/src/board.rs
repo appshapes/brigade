@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::change::{Change, MAX_CHANGES, MAX_ITEMS, change_name, valid_id};
 use crate::item::Item;
 use crate::lists::{List, Lists};
+use crate::marks::Said;
 use crate::people::{MAX_PEOPLE, People};
 use crate::projects::{MAX_PROJECTS, MAX_REQUIREMENTS, Project, Requirement};
 
@@ -185,6 +186,8 @@ pub struct Board {
     pub(crate) requirement_files: Below<Requirement>,
 
     pub lists: Lists,
+    /// When each list was hidden last and by whom, by its key.
+    pub(crate) hid: BTreeMap<String, Said>,
     pub people: People,
     /// The ids the latest order of the roadmap names.
     pub order: Vec<String>,
@@ -271,6 +274,9 @@ impl Board {
             self.fold_lists();
         }
         if lists || others {
+            self.fold_hidden();
+        }
+        if lists || others {
             // The names of the lists and of the people are in every item's history, so a change of them folds every
             // item again.
             let ids: Vec<String> = self.item_files.keys().cloned().collect();
@@ -301,6 +307,15 @@ impl Board {
         let changes = self.lists_files.changes();
         self.lists_extent = Extent::of(&changes);
         self.lists = Lists::fold(&changes);
+    }
+
+    fn fold_hidden(&mut self) {
+        let changes = self.lists_files.changes();
+        let hiding = changes.iter().filter_map(|change| {
+            let hide = change.hide.as_ref().filter(|hide| hide.hidden)?;
+            Some((hide.key.clone(), Said::of(change, &self.people)))
+        });
+        self.hid = hiding.collect();
     }
 
     /// Folds the people again, and says whether they are others than before.

@@ -528,7 +528,7 @@ func runWorkItem(cx *Context, args []string) error {
 // runRoadmap is the table's Run for `roadmap` (work item 404; the verb
 // and its words are positional arguments).
 func runRoadmap(cx *Context, args []string) error {
-	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list")})
+	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list"), Projects: offered})
 }
 
 // runBoard is the table's Run for `board` (work item 585; the verb and its

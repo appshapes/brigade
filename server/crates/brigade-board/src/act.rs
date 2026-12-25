@@ -13,6 +13,9 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::{List, by_key};
+use crate::marks::{
+    DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MarkFields, SAME, Since, has_come, valid_day,
+};
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
@@ -147,10 +150,32 @@ pub enum Act {
         label: Option<String>,
         heading: Option<String>,
     },
+    /// Of one that holds, or holds in part, it says which it is: `wording` asks for what it asked for before, and
+    /// `demand` becomes a requirement of its own that takes this one's place once it holds.
     EditRequirement {
         id: String,
         title: Option<NewText>,
         text: Option<NewText>,
+        #[serde(default)]
+        wording: bool,
+        #[serde(default)]
+        demand: bool,
+    },
+    /// What somebody says of a requirement. One that holds in part has both texts.
+    MarkRequirement {
+        id: String,
+        is: Says,
+        #[serde(default)]
+        does: String,
+        #[serde(default)]
+        does_not: String,
+        since: Option<From>,
+        /// The version of the mark that was wrong.
+        corrects: Option<String>,
+    },
+    /// What was said last is still so.
+    SameRequirement {
+        id: String,
     },
     /// Among its project's others, under a heading, or both.
     PlaceRequirement {
@@ -259,6 +284,35 @@ pub enum Kind {
     Roadmap,
 }
 
+/// Whether a requirement holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Says {
+    Holds,
+    InPart,
+    DoesNotHold,
+    Dropped,
+}
+
+impl Says {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Holds => HOLDS,
+            Self::InPart => IN_PART,
+            Self::DoesNotHold => DOES_NOT_HOLD,
+            Self::Dropped => DROPPED,
+        }
+    }
+}
+
+/// From when a mark is true: a day, or since before this was kept.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum From {
+    Date(String),
+    Before(bool),
+}
+
 /// Why an act is not done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
@@ -295,6 +349,14 @@ pub enum Reason {
     /// A project's name that would name something else: an id, or none.
     NameForm,
     TooManyLinks,
+    /// An edit of a requirement that holds, or holds in part, does not say whether it asks for the same.
+    WordingOrDemand,
+    /// What holds in part says both what does and what does not, and no other mark does; and a day is a day.
+    MarkForm,
+    /// A mark says what is so, and that day has not come.
+    SinceAhead,
+    /// Nobody said anything that could be the same still, or the mark to correct is none that counts.
+    NoSuchMark,
 }
 
 impl Reason {
@@ -327,6 +389,10 @@ impl Reason {
             Self::LabelForm => "label_form",
             Self::NameForm => "name_form",
             Self::TooManyLinks => "too_many_links",
+            Self::WordingOrDemand => "wording_or_demand",
+            Self::MarkForm => "mark_form",
+            Self::SinceAhead => "since_ahead",
+            Self::NoSuchMark => "no_such_mark",
         }
     }
 }
@@ -639,6 +705,43 @@ pub struct Made {
     pub project: Option<String>,
 }
 
+fn new_requirement(board: &Board, set: RequirementFields, who: &mut Author<'_>) -> Result<Made, Refusal> {
+    let project = set.project.clone();
+    let file = who.add_requirement(board, set).map_err(of("demand"))?;
+    let id = file.path.split('/').nth(1).map(str::to_owned);
+    if id.as_ref().is_some_and(|id| board.requirement(id).is_some()) {
+        return no(Reason::Duplicate, "act_id");
+    }
+    Ok(Made {
+        file: Some(file),
+        requirement: id,
+        project,
+        item: None,
+    })
+}
+
+/// The edit of a demand that asks for something else: a requirement of its own, beside the one whose place it takes once
+/// it holds.
+fn take_the_place(
+    board: &Board,
+    one: &Requirement,
+    edit: RequirementFields,
+    who: &mut Author<'_>,
+) -> Result<Made, Refusal> {
+    let place = board.place_of(None, &one.project, Spot::Beside(&one.record.id, ""));
+    let text = edit.text.unwrap_or_else(|| one.text.text.clone());
+    let set = RequirementFields {
+        project: Some(one.project.clone()),
+        title: edit.title.or_else(|| Some(one.title.text.clone())),
+        text: (!text.is_empty()).then_some(text),
+        heading: (!one.heading.is_empty()).then(|| one.heading.clone()),
+        place: place.map_err(Refused::Misplaced).map_err(of("requirement"))?,
+        replaces: Some(one.record.id.clone()),
+        ..RequirementFields::default()
+    };
+    new_requirement(board, set, who)
+}
+
 impl Act {
     /// What the act came to when the board has its change already: `person` made it with that key. An act that wrote
     /// nothing left nothing to find, and is judged again.
@@ -653,7 +756,12 @@ impl Act {
             | Self::DropProject { id, .. }
             | Self::CommentProject { id, .. } => format!("projects/{}", made.project.insert(id.clone())),
             Self::AddRequirement { .. } => format!("requirements/{}", made.requirement.insert(new())),
+            Self::EditRequirement { demand: true, .. } => {
+                format!("requirements/{}", made.requirement.insert(new()))
+            }
             Self::EditRequirement { id, .. }
+            | Self::MarkRequirement { id, .. }
+            | Self::SameRequirement { id }
             | Self::PlaceRequirement { id, .. }
             | Self::CommentRequirement { id, .. } => {
                 format!("requirements/{}", made.requirement.insert(id.clone()))
@@ -720,6 +828,7 @@ impl Act {
             | Self::DropProject { .. }
             | Self::CommentProject { .. } => self.project(board, who),
             Self::AddRequirement { .. } => self.add_requirement(board, who),
+            Self::MarkRequirement { .. } | Self::SameRequirement { .. } => self.mark(board, who),
             Self::EditRequirement { .. }
             | Self::PlaceRequirement { .. }
             | Self::CommentRequirement { .. } => self.requirement(board, who),
@@ -827,15 +936,89 @@ impl Act {
             heading: heading.filter(|heading| !heading.is_empty()),
             ..RequirementFields::default()
         };
-        let file = who.add_requirement(board, set).map_err(of("demand"))?;
-        let id = file.path.split('/').nth(1).map(str::to_owned);
-        if id.as_ref().is_some_and(|id| board.requirement(id).is_some()) {
-            return no(Reason::Duplicate, "act_id");
-        }
+        new_requirement(board, set, who)
+    }
+
+    /// What somebody says of a requirement, or that what was said last is so still.
+    fn mark(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let (id, says) = match self {
+            Self::MarkRequirement {
+                id,
+                is,
+                does,
+                does_not,
+                since,
+                corrects,
+            } => {
+                let since = match since {
+                    None => None,
+                    Some(From::Before(true)) => Some(Since {
+                        before: true,
+                        ..Since::default()
+                    }),
+                    Some(From::Date(day)) if valid_day(day) => {
+                        if !has_come(day, who.at) {
+                            return no(Reason::SinceAhead, "since");
+                        }
+                        Some(Since {
+                            date: day.clone(),
+                            ..Since::default()
+                        })
+                    }
+                    Some(_) => return no(Reason::MarkForm, "since"),
+                };
+                let in_part = *is == Says::InPart;
+                let text = |raw: &str| long_text(raw, MAX_MARK_TEXT, "mark");
+                let (does, does_not) = (text(does)?, text(does_not)?);
+                if does.is_empty() == in_part || does_not.is_empty() == in_part {
+                    return no(Reason::MarkForm, "mark");
+                }
+                let says = MarkFields {
+                    is: is.word().to_owned(),
+                    does,
+                    does_not,
+                    since,
+                    corrects: corrects.clone().unwrap_or_default(),
+                    ..MarkFields::default()
+                };
+                (id, Some(says))
+            }
+            Self::SameRequirement { id } => (id, None),
+            _ => return no(Reason::NoSuchRequirement, "do"),
+        };
+        let one = board.requirement_of(id)?;
+        let behind = board.behind();
+        let reading = board.reading(one, &behind);
+        let (mark, already) = match says {
+            None if reading.mark.is_none() => return no(Reason::NoSuchMark, "mark"),
+            None => {
+                let same = MarkFields {
+                    is: SAME.to_owned(),
+                    ..MarkFields::default()
+                };
+                (same, true)
+            }
+            Some(says) => {
+                let wrong = |had: &&crate::marks::Mark| had.version == says.corrects;
+                let counts = |had: &crate::marks::Mark| had.is != SAME && !had.corrected;
+                if !says.corrects.is_empty() && !one.marks.iter().find(wrong).is_some_and(counts) {
+                    return no(Reason::NoSuchMark, "corrects");
+                }
+                let so = |had: &crate::marks::Mark| {
+                    (&had.is, &had.does, &had.does_not) == (&says.is, &says.does, &says.does_not)
+                };
+                let already =
+                    says.since.is_none() && says.corrects.is_empty() && reading.mark.is_some_and(so);
+                (says, already)
+            }
+        };
+        // Said already, and nothing behind it stands otherwise.
+        let file = (!already || reading.doubt.is_some() || !board.seen(one, &behind))
+            .then(|| who.mark(board, one, mark, ""));
         Ok(Made {
-            file: Some(file),
-            requirement: id,
-            project: Some(project.clone()),
+            file: file.transpose().map_err(of("requirement"))?,
+            requirement: Some(one.record.id.clone()),
+            project: Some(one.project.clone()),
             item: None,
         })
     }
@@ -845,7 +1028,16 @@ impl Act {
         let mut set = RequirementFields::default();
         let mut comment = String::new();
         let requirement = match self {
-            Self::EditRequirement { id, title, text } => {
+            Self::EditRequirement {
+                id,
+                title,
+                text,
+                wording,
+                demand: anew,
+            } => {
+                if *wording && *anew {
+                    return no(Reason::WordingOrDemand, "demand");
+                }
                 let demand = title.as_ref().map(|title| clean_line(&title.is, MAX_TITLE));
                 let demand = demand.transpose().map_err(of("demand"))?;
                 let under = text
@@ -855,6 +1047,16 @@ impl Act {
                 let one = board.requirement_of(id)?;
                 set.title = over(&one.title, title.as_ref(), demand, "demand")?;
                 set.text = over(&one.text, text.as_ref(), under, "requirement_text")?;
+                if set != RequirementFields::default() {
+                    if *anew {
+                        return take_the_place(board, one, set, who);
+                    }
+                    let reads = board.reading(one, &board.behind()).reads;
+                    if !wording && [HOLDS, IN_PART].contains(&reads) {
+                        return no(Reason::WordingOrDemand, "demand");
+                    }
+                    set.wording = *wording;
+                }
                 one
             }
             Self::PlaceRequirement { id, place, heading } => {

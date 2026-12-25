@@ -163,20 +163,29 @@ func (b *Board) InProgress(key string) bool {
 // off is put off with it, unless it is in progress: work under way is never
 // out of sight.
 func (b *Board) Stands(it *Item) string {
-	l, ok := b.FinishedList()
-	finished := ok && l.Key == it.List
-	switch {
-	case it.State == StateDone, it.State == StateDropped, it.State == StateLater:
-		return it.State
-	case finished:
-		return StateDone
-	case it.State == StateEnded:
-		return StateEnded
-	}
-	if l, ok := byKey(b.Lists, it.List); ok && l.Hidden {
-		return StateLater
+	stands := b.standsBySelf(it.State, it.List)
+	if stands != StandsOnLists {
+		return stands
 	}
 	if above := b.RoadmapOf(it); above != nil && !b.InProgress(it.List) && b.Stands(above) == StateLater {
+		return StateLater
+	}
+	return StandsOnLists
+}
+
+// standsBySelf is Stands of an item in that state and that list, whatever its
+// roadmap item does.
+func (b *Board) standsBySelf(state, list string) string {
+	l, ok := b.FinishedList()
+	switch {
+	case state == StateDone, state == StateDropped, state == StateLater:
+		return state
+	case ok && l.Key == list:
+		return StateDone
+	case state == StateEnded:
+		return StateEnded
+	}
+	if l, ok := byKey(b.Lists, list); ok && l.Hidden {
 		return StateLater
 	}
 	return StandsOnLists

@@ -11,6 +11,7 @@ use std::path::Path;
 use brigade_board::Board;
 use brigade_board::change::Fields;
 use brigade_board::lists::{Clash, find};
+use brigade_board::marks::MarkFields;
 use brigade_board::place::{Misplaced, Spot};
 use brigade_board::projects::{Project, ProjectFields, RequirementFields};
 use brigade_board::time::Instant;
@@ -27,6 +28,8 @@ struct Case {
     acts: Vec<Act>,
     #[serde(default)]
     counts: bool,
+    #[serde(default)]
+    before: usize,
     board: Value,
 }
 
@@ -61,6 +64,7 @@ struct Act {
     set: Option<Fields>,
     set_project: Option<ProjectFields>,
     set_requirement: Option<RequirementFields>,
+    set_mark: Option<MarkFields>,
     comment: String,
     list: String,
     hidden: bool,
@@ -171,6 +175,15 @@ fn board_of(board: &Board, counts: bool) -> Value {
     put("people", board.people.everyone().map(|who| json!(who)).collect());
     put("projects", json!(board.projects()));
     put("requirements", json!(board.requirements()));
+    let behind = board.behind();
+    let readings = board.requirements().into_iter().filter_map(|one| {
+        let reading = board.reading(one, &behind);
+        let said = reading.reads != "unsaid" || !reading.coming.is_empty() || !reading.replaced_by.is_empty();
+        let mut value = json!(reading);
+        value["requirement"] = one.record.id.as_str().into();
+        said.then_some(value)
+    });
+    put("readings", readings.collect());
     let next = |project: &&Project| {
         (
             project.record.id.clone(),
@@ -334,6 +347,12 @@ impl Act {
                 self.set_requirement.clone(),
                 &filled(&self.comment, self.fill.as_ref()),
             ),
+            "mark" => who.mark(
+                board,
+                board.requirement(&self.item).expect("a requirement of the board"),
+                self.set_mark.clone().expect("a mark"),
+                &self.comment,
+            ),
             "place-requirement" => {
                 let one = board.requirement(&self.item).expect("a requirement of the board");
                 let placed = board.place_of(Some(one), &one.project, self.spot.spot());
@@ -393,9 +412,21 @@ fn differences(text: &str) -> Vec<String> {
             .iter()
             .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
     );
-    let mut found: Vec<String> = difference("board", &case.board, &board_of(&board, case.counts))
-        .into_iter()
-        .collect();
+    let mut now = board_of(&board, case.counts);
+    if case.before > 0 {
+        let before: Vec<(String, Vec<u8>)> =
+            case.files[..case.before].iter().flat_map(Source::files).collect();
+        let before = before
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()));
+        let asked = Board::of(before)
+            .questions()
+            .map(|before| json!(board.to_say(&before)));
+        if let Some(asked) = asked.filter(|asked| *asked != json!([])) {
+            now["asked"] = asked;
+        }
+    }
+    let mut found: Vec<String> = difference("board", &case.board, &now).into_iter().collect();
     for (index, act) in case.acts.iter().enumerate() {
         let at = format!("acts[{index}] ({})", act.r#do);
         found.extend(difference(&at, &act.gives, &act.answer(&board)));

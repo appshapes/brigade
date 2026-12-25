@@ -175,6 +175,9 @@ type Change struct {
 	// change's Item (projects.go).
 	Project     *ProjectFields     `json:"project,omitzero"`
 	Requirement *RequirementFields `json:"requirement,omitzero"`
+	// Mark, in a change of a requirement, is what its writer says of it
+	// (marks.go).
+	Mark *MarkFields `json:"mark,omitzero"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -241,6 +244,8 @@ type Item struct {
 	DescriptionVersion string        `json:"description_version,omitzero"`
 	TitleBeside        []TextVersion `json:"title_beside,omitzero"`
 	DescriptionBeside  []TextVersion `json:"description_beside,omitzero"`
+	// trail is how it stood after each of its changes (marks.go).
+	trail []footing
 	// titles and descriptions are what those four are read from.
 	titles, descriptions versions
 	// List is the key of the list the item is in, as its last move
@@ -342,6 +347,12 @@ type Board struct {
 	// by project and place (projects.go).
 	projects     []*Project
 	requirements []*Requirement
+	// hid is when each list was hidden last and by whom, by its key, and
+	// behind the items behind the requirements (marks.go).
+	hid    map[string]Said
+	behind behind
+	// at is where each item is in Items, by its id.
+	at map[string]int
 	// people is who the board's labels stand for; nil on a Board nobody
 	// read.
 	people *people
@@ -373,6 +384,12 @@ func readFrom(src source, folder string) (*Board, error) {
 	b.listsChanges = len(lists)
 	for _, c := range lists {
 		b.listsSeq = max(b.listsSeq, c.Seq)
+		if c.Hide != nil && c.Hide.Hidden {
+			if b.hid == nil {
+				b.hid = map[string]Said{}
+			}
+			b.hid[c.Hide.Key] = b.said(c)
+		}
 	}
 	orders, skipped, err := readChanges(src, filepath.Join(folder, RoadmapDir), "")
 	if err != nil {
@@ -417,6 +434,7 @@ func readFrom(src source, folder string) (*Board, error) {
 	slices.SortFunc(b.Items, func(x, y *Item) int {
 		return cmp.Or(cmp.Compare(x.Number, y.Number), older(x, y))
 	})
+	b.link()
 	return b, nil
 }
 
@@ -587,6 +605,12 @@ func (c *Change) sanitize() {
 	if c.Requirement != nil {
 		c.Requirement.sanitize()
 	}
+	if c.Mark != nil {
+		c.Mark.sanitize()
+		if !validMark(c.Mark.Is) {
+			c.Mark = nil
+		}
+	}
 	if r := c.Rename; r != nil {
 		r.Name = protocol.TruncateRunes(Line(r.Name), MaxListChars)
 		if !ValidListKey(r.Key) || r.Name == "" {
@@ -749,6 +773,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			titles = write(titles, c.Set.Title, over.Title, "title")
 			descriptions = write(descriptions, c.Set.Description, over.Description, "description")
 		}
+		it.follow(Said{At: c.At, By: by, ByID: byID, Session: c.Session})
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.
 			what = []string{"created"}
@@ -958,6 +983,9 @@ func (it *Item) ListShown() string {
 
 // ByID is the work item with that id, or nil.
 func (b *Board) ByID(id string) *Item {
+	if i, ok := b.at[id]; ok && i < len(b.Items) && b.Items[i].ID == id {
+		return b.Items[i]
+	}
 	for _, it := range b.Items {
 		if it.ID == id {
 			return it

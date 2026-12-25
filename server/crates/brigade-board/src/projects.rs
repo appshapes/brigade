@@ -11,6 +11,7 @@ use crate::board::{Board, Extent};
 use crate::change::{Change, MAX_TITLE, valid_id};
 use crate::item::{Comment, Event, Item};
 use crate::json::{Malformed, Members};
+use crate::marks::{Edit, Mark, Said, correct, date};
 use crate::people::{People, Who};
 use crate::place::{HEAD, Misplaced, Spot, between, moved, point_of, valid_point};
 use crate::text::{block, cut, line, same_without_case};
@@ -79,6 +80,9 @@ pub struct RequirementFields {
     /// The id of the requirement it takes the place of once it holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// That the change of the demand asks for nothing else.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub wording: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub over: Option<RequirementOver>,
 }
@@ -161,6 +165,11 @@ pub struct Requirement {
     pub place: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub replaces: String,
+    /// What was said of it, oldest first ([`crate::marks`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Mark>,
+    #[serde(skip)]
+    pub(crate) edits: Vec<Edit>,
 }
 
 fn one_line(text: Option<String>, most: usize) -> Option<String> {
@@ -224,6 +233,7 @@ impl RequirementFields {
             heading: members.get("heading")?,
             place: members.get("place")?,
             replaces: members.get("replaces")?,
+            wording: members.get("wording")?.unwrap_or_default(),
             over: over
                 .map(|over| -> Result<RequirementOver, Malformed> {
                     Ok(RequirementOver {
@@ -451,9 +461,14 @@ impl Requirement {
         let (mut title, mut text) = (Written::default(), Written::default());
         let record = record(id, changes, people, |change, by| {
             let mut what = Vec::new();
+            if let Some((mark, words)) = Mark::of(change, by) {
+                made.marks.push(mark);
+                what.push(words);
+            }
             let Some(set) = &change.requirement else {
                 return what;
             };
+            let had = (title.text.clone(), text.text.clone());
             if let Some(is) = set.project.as_ref().filter(|is| **is != made.project) {
                 what.push("put in another project".to_owned());
                 made.project.clone_from(is);
@@ -482,6 +497,13 @@ impl Requirement {
                 "text",
                 &mut what,
             );
+            let asks_otherwise = !set.wording && (&had.0, &had.1) != (&title.text, &text.text);
+            if !had.0.is_empty() && asks_otherwise {
+                made.edits.push(Edit {
+                    version: change.version().to_owned(),
+                    said: Said::new(change, by),
+                });
+            }
             if let Some(is) = set.heading.as_ref().filter(|is| **is != made.heading) {
                 what.push("put under another heading".to_owned());
                 made.heading.clone_from(is);
@@ -505,6 +527,8 @@ impl Requirement {
         if made.project.is_empty() || made.label.is_empty() || made.title.text.is_empty() {
             return None;
         }
+        correct(&mut made.marks);
+        date(&mut made.marks);
         let mut former = Vec::new();
         for label in std::mem::take(&mut made.former_labels) {
             if label != made.label && !former.contains(&label) {

@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::lists::{List, by_key};
+use crate::marks::{Footing, Said};
 use crate::people::{People, Who};
 use crate::place::Place;
 use crate::stands::{OPEN, Wait, state_words};
@@ -102,6 +103,9 @@ pub struct Item {
     pub history: Vec<Event>,
     #[serde(skip)]
     pub(crate) extent: Extent,
+    /// How it stood after each of its changes ([`crate::marks`]).
+    #[serde(skip)]
+    pub(crate) trail: Vec<Footing>,
 }
 
 fn shown(lists: &[List], key: &str) -> String {
@@ -176,6 +180,7 @@ impl Item {
                     what.push("description settled".to_owned());
                 }
             }
+            item.follow(Said::new(change, &by));
             if index == 0 {
                 what = item.creation(lists);
             }

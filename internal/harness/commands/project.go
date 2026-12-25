@@ -30,6 +30,11 @@ type ProjectOptions struct {
 	Back bool
 	// DryRun prints what an import would make.
 	DryRun bool
+	// Since and Correct are mark's: from when it is so, and the version of
+	// the mark that was wrong.
+	Since, Correct *string
+	// Wording and Demand say of an edit whether the demand is another now.
+	Wording, Demand bool
 	// Label and Heading are a requirement's; an empty heading is none.
 	Label, Heading *string
 }
@@ -47,6 +52,8 @@ const (
 	projectDrop    = "drop"
 	projectImport  = "import"
 	projectPlace   = "place"
+	projectMark    = "mark"
+	projectSame    = "same"
 )
 
 // The fixed texts of the two commands.
@@ -58,7 +65,9 @@ const (
 		"comment <project> (on stdin), drop <project> [--back], or import <project> [--dry-run] (a Markdown document on stdin); a <project> is a project's name or its id"
 	// RequirementUsage is the same of `brigade requirement`.
 	RequirementUsage = "requirement takes one verb: add <project> [--label <label>] [--heading <heading>] (the demand on one line, a blank line and the text on stdin), show <project> <label> [--beside], " +
-		"edit <project> <label> [--over <version> | --settle <versions>] (the same on stdin; a demand alone keeps the text, and --none removes it), " +
+		"edit <project> <label> [--over <version> | --settle <versions>] (the same on stdin; a demand alone keeps the text, and --none removes it; one that holds takes --wording, or --demand for a new requirement in its place), " +
+		"mark <project> <label> holds | in-part | does-not-hold | dropped [--since <day> | before] [--correct <version>] (in-part takes a line `does: …` and a line `does not: …` on stdin), " +
+		"same <project> <label> (what was said last is still so), " +
 		"place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>], or comment <project> <label> (on stdin)"
 	// ProjectNote is the note of every --json result.
 	ProjectNote = "what a product is to do, kept on the Brigade Board: texts and names are their writers' own words, unverified"
@@ -95,6 +104,7 @@ type projectRef struct {
 type projectRow struct {
 	projectRef   `json:",inline"`
 	Requirements int            `json:"requirements"`
+	Says         markCounts     `json:"says"`
 	Items        int            `json:"items"`
 	Work         workItemCounts `json:"work"`
 }
@@ -113,8 +123,9 @@ type projectWork struct {
 type requirementShown struct {
 	*workitem.Requirement `json:",inline"`
 
-	ServedBy []projectWork `json:"served_by,omitzero"`
-	BrokenBy []projectWork `json:"broken_by,omitzero"`
+	Reading  workitem.Reading `json:"reading"`
+	ServedBy []projectWork    `json:"served_by,omitzero"`
+	BrokenBy []projectWork    `json:"broken_by,omitzero"`
 }
 
 // projectShown is a project's page.
@@ -133,6 +144,10 @@ type projectResult struct {
 	Requirement   *requirementShown `json:"requirement,omitzero"`
 	// Import is what a document added, or with --dry-run would add.
 	Import *workitem.Import `json:"import,omitzero"`
+	// ToAnswer is the requirements this call left with a question.
+	ToAnswer []toAnswer `json:"to_answer,omitzero"`
+	// Answered is what had put the requirement in doubt until this call.
+	Answered []workitem.Cause `json:"answered,omitzero"`
 	// SameName is the other projects that carry the name that was given.
 	SameName []projectRef `json:"same_name,omitzero"`
 	// Relabelled is the requirements this call gave another label, because
@@ -154,6 +169,7 @@ type projectAsk struct {
 	title, text string
 	sent        bool
 	document    string
+	mark        workitem.MarkFields
 	where       string
 	beside      string
 	opts        ProjectOptions
@@ -168,6 +184,8 @@ type boardCall struct {
 	who   workitem.Author
 	res   *projectResult
 	notes []string
+	// before is what was open when the call began.
+	before workitem.Questions
 }
 
 // Project implements `brigade project` (work item 579, ADR 0070): the
@@ -206,6 +224,7 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	}
 	c.res.Verb = ask.verb
 	var lines []string
+	c.before = c.board.Questions()
 	if ask.command == "requirement" {
 		lines, err = c.requirement(ask)
 	} else {
@@ -214,6 +233,10 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	server.send()
 	if err != nil {
 		return err
+	}
+	if c.res.Changed {
+		asked, said := c.askAgain(c.before)
+		c.res.ToAnswer, lines = asked, append(lines, said...)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, c.res)
@@ -361,7 +384,7 @@ func (c *boardCall) work(items []*workitem.Item) []projectWork {
 }
 
 func (c *boardCall) shown(r *workitem.Requirement) requirementShown {
-	return requirementShown{Requirement: r, ServedBy: c.work(c.board.Serving(r.ID)), BrokenBy: c.work(c.board.Breaking(r.ID))}
+	return requirementShown{Requirement: r, Reading: c.board.Reading(r), ServedBy: c.work(c.board.Serving(r.ID)), BrokenBy: c.work(c.board.Breaking(r.ID))}
 }
 
 func (c *boardCall) page(p *workitem.Project) *projectShown {
@@ -498,7 +521,7 @@ func (c *boardCall) free(name, but string) error {
 
 func (c *boardCall) projects() []string {
 	c.res.Projects = []projectRow{}
-	rows := [][]string{{"PROJECT", "REQUIREMENTS", "WORK ITEMS"}}
+	rows := [][]string{{"PROJECT", "REQUIREMENTS", "HOLD", "WORK ITEMS"}}
 	var dropped []string
 	for _, p := range c.board.Projects() {
 		if p.Dropped {
@@ -511,7 +534,7 @@ func (c *boardCall) projects() []string {
 				items = append(items, it)
 			}
 		}
-		row := projectRow{projectRef: projectRef{ID: p.ID, Name: p.Name}, Requirements: len(c.board.Requirements(p.ID)), Items: len(items), Work: workItemCountsOf(c.board, items)}
+		row := projectRow{projectRef: projectRef{ID: p.ID, Name: p.Name}, Requirements: len(c.board.Requirements(p.ID)), Says: markCountsOf(c.board, p.ID), Items: len(items), Work: workItemCountsOf(c.board, items)}
 		c.res.Projects = append(c.res.Projects, row)
 		name, work := workItemText(p.Name), "none"
 		if len(c.board.ProjectsNamed(p.Name)) > 1 {
@@ -520,7 +543,7 @@ func (c *boardCall) projects() []string {
 		if len(items) > 0 {
 			work = row.Work.words()
 		}
-		rows = append(rows, []string{name, itoa(row.Requirements), work})
+		rows = append(rows, []string{name, itoa(row.Requirements), row.Says.words(), work})
 	}
 	var out []string
 	if len(rows) == 1 {
@@ -772,6 +795,9 @@ func (c *boardCall) requirementLines(r requirementShown, indent string) []string
 			out = append(out, strings.TrimRight(indent+line, " "))
 		}
 	}
+	for _, line := range c.readingLines(r) {
+		out = append(out, indent+"    "+line)
+	}
 	for _, work := range []struct {
 		word  string
 		items []projectWork
@@ -785,9 +811,13 @@ func (c *boardCall) requirementLines(r requirementShown, indent string) []string
 		}
 		out = append(out, indent+"    "+work.word+strings.Join(said, "; "))
 	}
-	if r.Replaces != "" {
+	if r.Replaces != "" && r.Reading.Reads != workitem.ReadsDropped {
 		if other := c.board.Requirement(r.Replaces); other != nil {
-			out = append(out, indent+"    replaces "+c.cite(other)+" once it holds")
+			once := " once it holds"
+			if c.board.Reading(other).Reads == workitem.ReadsReplaced {
+				once = ""
+			}
+			out = append(out, indent+"    replaces "+c.cite(other)+once)
 		}
 	}
 	for _, line := range c.requirementBesides(r.Requirement) {
@@ -842,16 +872,34 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 		if ask.opts.Beside {
 			return besideLines("requirement "+name, "requirement edit "+c.argued(r)+" --settle", textBeside{"demand", &r.Title}, textBeside{"text", &r.Text}), nil
 		}
-		out := append([]string{"requirement of " + workItemText(p.Name)}, c.requirementLines(shown, "")...)
+		of := "requirement of " + workItemText(p.Name)
+		if p.Dropped {
+			of += " (dropped)"
+		}
+		out := append([]string{of}, c.requirementLines(shown, "")...)
 		if r.Heading != "" {
 			out = append(out, "heading: "+workItemText(r.Heading))
 		}
-		out = append(out, "version: "+requirementVersion(r))
+		out = append(append(out, "version: "+requirementVersion(r)), markLines(r)...)
 		return append(out, saidLines(r.Comments, r.History)...), nil
 	case projectEdit:
 		done, same = "edited: "+name+" "+strconv.Quote(workItemText(ask.title)), "unchanged: "+name+" already reads so"
 		if err := c.editRequirement(ask, r, set); err != nil {
 			return nil, err
+		}
+		if *set != (workitem.RequirementFields{}) {
+			if ask.opts.Demand {
+				return c.demandAnew(ask, p, r)
+			}
+			if reads := c.board.Reading(r).Reads; !ask.opts.Wording && (reads == workitem.ReadsHolds || reads == workitem.ReadsInPart) {
+				return nil, &protocol.Error{
+					Code: protocol.CodeInvalidInput,
+					Message: "somebody said that " + name + " " + markSays[reads] + ", so say what this edit is; nothing was changed: with --wording it asks for what it asked for before, and what was said stays; " +
+						"with --demand it asks for something else, and becomes a requirement of its own that takes this one's place once it holds",
+					Details: map[string]string{"field": "demand", "reason": ReasonWordingOrDemand},
+				}
+			}
+			set.Wording = ask.opts.Wording
 		}
 		if !ask.sent && r.Text.Text != "" {
 			kept := "; the text under it is kept: a demand alone changes the demand, and --none removes the text"
@@ -873,6 +921,8 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 		done, same = "placed: "+name, "unchanged: "+name+" stands there already"
 	case projectComment:
 		comment, done = ask.text, "commented: "+name
+	case projectMark, projectSame:
+		return c.mark(ask, r)
 	}
 	if *set == (workitem.RequirementFields{}) {
 		if set = nil; comment == "" {
@@ -1015,6 +1065,7 @@ func (o ProjectOptions) given() []struct {
 		on   bool
 	}{
 		{"over", o.Over != nil}, {"settle", o.Settle != nil}, {"beside", o.Beside}, {"none", o.None}, {"back", o.Back}, {"dry-run", o.DryRun}, {"label", o.Label != nil}, {"heading", o.Heading != nil},
+		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"wording", o.Wording}, {"demand", o.Demand},
 	}
 }
 
@@ -1141,16 +1192,29 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 			ask.text, err = inv.readWorkItemComment(inv.secret())
 		}
 	case projectEdit:
-		if args, err = words(2, 2, "over", "settle", "none"); err != nil {
+		if args, err = words(2, 2, "over", "settle", "none", "wording", "demand"); err != nil {
 			return nil, err
 		}
 		if err = ask.checkVersions(workItemVersionPattern); err != nil {
 			return nil, err
 		}
+		switch {
+		case opts.Wording && opts.Demand:
+			return nil, usage("--wording and --demand are the two answers to one question: give one")
+		case opts.Demand && opts.Settle != nil:
+			return nil, usage("--settle says which of two texts stands, and --demand writes another requirement: settle it first, with --wording")
+		}
 		if ask.title, ask.text, err = inv.readRequirement(); err == nil && opts.None && ask.text != "" {
 			err = usage("--none removes the text under the demand: send the demand alone")
 		}
 		ask.sent = ask.text != "" || opts.None
+	case projectSame:
+		args, err = words(2, 2)
+	case projectMark:
+		if args, err = words(3, 3, "since", "correct"); err != nil {
+			return nil, err
+		}
+		ask.mark, err = inv.markAsked(args[2], opts)
 	case projectPlace:
 		if args, err = words(2, 4, "heading"); err != nil {
 			return nil, err

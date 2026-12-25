@@ -38,6 +38,10 @@ func OfferProjects() {
 			texts(fs)
 			fs.String("label", "", "add: the label people cite it by, in place of the project's next")
 			fs.String("heading", "", "add and place: the heading of the page it stands under, empty for none")
+			fs.String("since", "", "mark: from when it is so, a `day` as 2026-12-24, or before for since before this was kept")
+			fs.String("correct", "", "mark: the `version` of the mark that was wrong and counts for nothing from now on")
+			fs.Bool("wording", false, "edit: it asks for what it asked for before, in other words")
+			fs.Bool("demand", false, "edit: it asks for something else, and becomes a requirement of its own that takes this one's place once it holds")
 		},
 		Run: func(cx *Context, args []string) error {
 			return harnesscmd.Requirement(invocation(cx, args), projectOptions(cx))
@@ -58,5 +62,6 @@ func projectOptions(cx *Context) harnesscmd.ProjectOptions {
 	return harnesscmd.ProjectOptions{
 		Over: stringFlagGiven(cx, "over"), Settle: stringFlagGiven(cx, "settle"), Beside: cx.Bool("beside"), None: cx.Bool("none"),
 		Back: cx.Bool("back"), DryRun: cx.Bool("dry-run"), Label: stringFlagGiven(cx, "label"), Heading: stringFlagGiven(cx, "heading"),
+		Since: stringFlagGiven(cx, "since"), Correct: stringFlagGiven(cx, "correct"), Wording: cx.Bool("wording"), Demand: cx.Bool("demand"),
 	}
 }

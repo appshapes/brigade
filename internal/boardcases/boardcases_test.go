@@ -33,9 +33,9 @@ func TestTheCommittedCasesSayWhatTheRulesDo(t *testing.T) {
 			// A board of thousands of files is read from memory alone. Every
 			// other one, the people at their cap among them, was read from a
 			// folder above: memory gives the same board.
-			if b, err := c.readMemory(); err != nil {
+			if b, before, err := c.readMemory(); err != nil {
 				t.Fatal(err)
-			} else if got := boardOf(b, c.Counts); !reflect.DeepEqual(got, c.Board) {
+			} else if got := c.boardOf(b, before); !reflect.DeepEqual(got, c.Board) {
 				t.Errorf("in memory %+v\nin its folder %+v", got, c.Board)
 			}
 			got, err := c.Bytes()

@@ -1,0 +1,343 @@
+{
+  "rule": "A requirement is replaced from the moment the new one was first said to hold, and one that was given up replaces nothing; it has no doubt any more.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T01:00:00Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767232800000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A note is everywhere\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"A note is everywhere\",\"replaces\":\"00000000000000e1\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000001-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":1,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"serves\":{\"add\":[\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000002-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000002-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"dropped\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000002-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000003-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000001-1767258000000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":1,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R3\",\"title\":\"A note is everywhere\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000001-1767261600000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":1,\"at\":\"2026-01-01T10:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R4\",\"title\":\"Other\",\"replaces\":\"00000000000000e3\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000002-1767265200000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":2,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"dropped\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000002-1767268800000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000b1",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000004",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "dropped",
+        "serves": [
+          "00000000000000e1"
+        ],
+        "created_at": "2026-01-01T04:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T06:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: dropped"
+          }
+        ],
+        "stands": "dropped"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-01-01T02:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000002"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000005",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T08:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it does not hold"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000003"
+        },
+        "text": {
+          "text": ""
+        },
+        "replaces": "00000000000000e1",
+        "marks": [
+          {
+            "version": "00000007",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000008",
+            "is": "does_not_hold",
+            "confirmed": true,
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e3",
+        "created_at": "2026-01-01T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T12:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R3",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000009"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000c",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e4",
+        "created_at": "2026-01-01T10:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T11:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it was dropped"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R4",
+        "title": {
+          "text": "Other",
+          "version": "0000000a"
+        },
+        "text": {
+          "text": ""
+        },
+        "replaces": "00000000000000e3",
+        "marks": [
+          {
+            "version": "0000000b",
+            "is": "dropped",
+            "confirmed": true,
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R5"
+    },
+    "readings": [
+      {
+        "requirement": "00000000000000e1",
+        "reads": "replaced",
+        "mark": {
+          "version": "00000005",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        "replaced_by": [
+          "00000000000000e2"
+        ]
+      },
+      {
+        "requirement": "00000000000000e2",
+        "reads": "no_longer",
+        "mark": {
+          "version": "00000008",
+          "is": "does_not_hold",
+          "confirmed": true,
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        }
+      },
+      {
+        "requirement": "00000000000000e3",
+        "reads": "holds",
+        "mark": {
+          "version": "0000000c",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-01T12:00:00Z",
+          "by": "dana@example.com"
+        }
+      },
+      {
+        "requirement": "00000000000000e4",
+        "reads": "dropped",
+        "mark": {
+          "version": "0000000b",
+          "is": "dropped",
+          "confirmed": true,
+          "at": "2026-01-01T11:00:00Z",
+          "by": "dana@example.com"
+        }
+      }
+    ]
+  }
+}

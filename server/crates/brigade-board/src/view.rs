@@ -1,7 +1,7 @@
 //! What the board's app reads of a board: every work item without its texts, what is no work item's, and a search
 //! of the texts. The Go side has nothing of this: its commands print a folder.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -12,6 +12,7 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
+use crate::marks::{Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, Mark, Question, Said};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -59,6 +60,8 @@ pub struct ProjectLimits {
     pub heading: usize,
     pub title: usize,
     pub requirement_text: usize,
+    /// What of a requirement holds, and what does not.
+    pub mark: usize,
     pub comment: usize,
     pub links: usize,
 }
@@ -71,6 +74,7 @@ pub const PROJECT_LIMITS: ProjectLimits = ProjectLimits {
     heading: MAX_HEADING,
     title: MAX_TITLE,
     requirement_text: MAX_REQUIREMENT_TEXT,
+    mark: MAX_MARK_TEXT,
     comment: MAX_COMMENT,
     links: MAX_LINKS,
 };
@@ -146,7 +150,8 @@ pub struct Frame<'a> {
     pub projects: Vec<ProjectRow<'a>>,
 }
 
-/// A project as the board names it: how many requirements it has, and how many of them read in each way.
+/// A project as the board names it: how many requirements it has, and how many of them read in each way. One that was
+/// dropped or replaced reads in none of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ProjectRow<'a> {
     pub id: &'a str,
@@ -186,8 +191,17 @@ pub struct RequirementRow<'a> {
     pub place: String,
     pub title: &'a Text,
     pub text: &'a Text,
-    /// How the page reads it. Nobody can say yet whether one holds.
+    /// How the page reads it.
     pub reads: &'static str,
+    /// The mark that counts today, and those that say what is not so yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<&'a Mark>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub coming: Vec<&'a Mark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<InDoubt<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replaced_by: Vec<&'a str>,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub replaces: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -197,9 +211,39 @@ pub struct RequirementRow<'a> {
     pub comments: usize,
 }
 
-/// The work items that serve each requirement and that break it, by its id and then by their numbers.
+/// Since when what was said of a requirement may not be so any more, and what happened, the oldest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct InDoubt<'a> {
+    pub since: Instant,
+    pub after: Vec<Happened<'a>>,
+}
+
+/// One cause of a doubt, with the work item it happened to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Happened<'a> {
+    pub cause: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<Work<'a>>,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// A requirement that an act left with a question: what puts it in doubt and did not before, or the work items that serve
+/// it and became done while nobody has said whether it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToSay<'a> {
+    pub requirement: RequirementRow<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<Happened<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<Work<'a>>,
+}
+
+/// What stands behind the requirements, and the work items that serve each and that break it, by its id and then by their
+/// numbers.
 #[derive(Default)]
 struct Links<'a> {
+    behind: Behind<'a>,
     serving: BTreeMap<&'a str, Vec<Work<'a>>>,
     breaking: BTreeMap<&'a str, Vec<Work<'a>>>,
 }
@@ -248,25 +292,6 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
     let after: String = characters.take(AFTER).collect();
     let cut = if from > 0 { "…" } else { "" };
     [format!("{cut}{}", flat(before)), word, flat(after)]
-}
-
-fn requirement_row<'a>(one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
-    let id = one.record.id.as_str();
-    RequirementRow {
-        id,
-        project: &one.project,
-        label: &one.label,
-        former_labels: &one.former_labels,
-        heading: &one.heading,
-        place: one.standing(),
-        title: &one.title,
-        text: &one.text,
-        reads: "unsaid",
-        replaces: &one.replaces,
-        served_by: links.serving.remove(id).unwrap_or_default(),
-        broken_by: links.breaking.remove(id).unwrap_or_default(),
-        comments: one.record.comments.len(),
-    }
 }
 
 impl Board {
@@ -328,8 +353,68 @@ impl Board {
         }
     }
 
+    /// Causes as an answer has them, each with its work item.
+    #[must_use]
+    pub fn happened<'a>(&'a self, causes: Vec<Cause<'a>>) -> Vec<Happened<'a>> {
+        let of = |cause: Cause<'a>| Happened {
+            cause: cause.cause,
+            item: self.item(cause.item).map(|item| self.work(item)),
+            said: cause.said,
+        };
+        causes.into_iter().map(of).collect()
+    }
+
+    fn requirement_row<'a>(&'a self, one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
+        let id = one.record.id.as_str();
+        let reading = self.reading(one, &links.behind);
+        RequirementRow {
+            id,
+            project: &one.project,
+            label: &one.label,
+            former_labels: &one.former_labels,
+            heading: &one.heading,
+            place: one.standing(),
+            title: &one.title,
+            text: &one.text,
+            reads: reading.reads,
+            mark: reading.mark,
+            coming: reading.coming,
+            doubt: reading.doubt.map(|doubt| InDoubt {
+                since: doubt.since,
+                after: self.happened(doubt.after),
+            }),
+            replaced_by: reading.replaced_by,
+            replaces: &one.replaces,
+            served_by: links.serving.remove(id).unwrap_or_default(),
+            broken_by: links.breaking.remove(id).unwrap_or_default(),
+            comments: one.record.comments.len(),
+        }
+    }
+
+    /// The questions as an answer has them.
+    #[must_use]
+    pub fn asked<'a>(&'a self, questions: Vec<Question<'a>>) -> Vec<ToSay<'a>> {
+        if questions.is_empty() {
+            return Vec::new();
+        }
+        let mut links = self.links();
+        let of = |question: Question<'a>| ToSay {
+            requirement: self.requirement_row(question.requirement, &mut links),
+            after: self.happened(question.new),
+            done: question
+                .done
+                .into_iter()
+                .filter_map(|id| Some(self.work(self.item(id)?)))
+                .collect(),
+        };
+        questions.into_iter().map(of).collect()
+    }
+
     fn links(&self) -> Links<'_> {
-        let mut links = Links::default();
+        let mut links = Links {
+            behind: self.behind(),
+            ..Links::default()
+        };
         for item in self.by_number() {
             for id in &item.serves {
                 links.serving.entry(id).or_default().push(self.work(item));
@@ -341,11 +426,18 @@ impl Board {
         links
     }
 
-    /// The projects whose pages have the work item: those of the requirements it serves and breaks.
+    /// The projects whose pages have the work item: those of the requirements that it, or a roadmap item it is under,
+    /// serves or breaks, or did once, since a doubt can name it still.
     #[must_use]
     pub fn pages_of(&self, item: &Item) -> Vec<String> {
-        let linked = item.serves.iter().chain(&item.breaks);
-        let of = linked.filter_map(|id| Some(self.requirement(id)?.project.clone()));
+        let above = item.trail.iter().filter_map(|had| self.item(&had.roadmap));
+        let trails = above.chain([item]).flat_map(|item| &item.trail);
+        let linked: BTreeSet<&String> = trails
+            .flat_map(|had| had.serves.iter().chain(&had.breaks))
+            .collect();
+        let of = linked
+            .into_iter()
+            .filter_map(|id| Some(self.requirement(id)?.project.clone()));
         of.collect()
     }
 
@@ -356,7 +448,7 @@ impl Board {
         let of = self.requirements().into_iter();
         let rows: Vec<RequirementRow<'_>> = of
             .filter(|one| one.project == project.record.id)
-            .map(|one| requirement_row(one, &mut links))
+            .map(|one| self.requirement_row(one, &mut links))
             .collect();
         let mut whole = json!(project);
         whole["requirements"] = json!(rows);
@@ -367,7 +459,7 @@ impl Board {
     /// A requirement as its project's page has it, with its comments and its history in whole.
     #[must_use]
     pub fn whole_requirement(&self, requirement: &Requirement) -> Value {
-        let mut whole = json!(requirement_row(requirement, &mut self.links()));
+        let mut whole = json!(self.requirement_row(requirement, &mut self.links()));
         let record = &requirement.record;
         whole["comments"] = json!(record.comments);
         whole["history"] = json!(record.history);
@@ -390,13 +482,22 @@ impl Board {
         if rows.is_empty() {
             return rows;
         }
+        let behind = self.behind();
         for requirement in self.requirements() {
             if let Some(row) = at
                 .get(requirement.project.as_str())
                 .and_then(|at| rows.get_mut(*at))
             {
                 row.requirements += 1;
-                row.unsaid += 1;
+                let reading = self.reading(requirement, &behind);
+                match reading.reads {
+                    HOLDS => row.holds += 1,
+                    IN_PART => row.in_part += 1,
+                    "not_yet" | "no_longer" => row.does_not_hold += 1,
+                    "unsaid" => row.unsaid += 1,
+                    _ => {}
+                }
+                row.in_doubt += usize::from(reading.doubt.is_some());
             }
         }
         rows

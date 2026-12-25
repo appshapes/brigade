@@ -48,7 +48,7 @@ impl TextVersion {
     }
 }
 
-fn valid_version(name: &str) -> bool {
+pub(crate) fn valid_version(name: &str) -> bool {
     name.len() == 8 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 

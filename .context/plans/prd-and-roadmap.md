@@ -242,53 +242,95 @@ leaves the lists.
   it**: somebody says it again, which `release confirm` does. No clock of another machine decides it.
 - **What the page says today** is the last confirmed mark, ordered by the moment it is true from, then by sequence. That
   moment is when the last of its releases was published; for a date, the end of that day, or the moment of writing when it
-  was written on that very day; for "before", the earliest there is. So a later correction of an old release does not undo
+  was written on that very day; for "before", the earliest there is. **One that is said from now on comes after every mark that was
+  written before it, whatever their clocks said** (a machine whose clock runs ahead would otherwise silence everybody until the
+  others' clocks catch up): so does one that names the day it is said on, which the command and the app send without a day, because a file
+  says no time zone. So a later correction of an old release does not undo
   what a newer one made true, and two lines are ordered by when they came out.
 - **What it says is coming**: for each release that has an unconfirmed mark, the last one said, unless a later one names
   the same release. Read as "said for 0.62.0", and once that is out "said for 0.62.0, not confirmed".
 - **A mark that was wrong is taken back** by one that `corrects` it, by its eight characters: the wrong one counts for nothing
   from then on, neither for today nor for "no longer", and stays in the history as corrected. `requirement mark --correct`.
-- `does not hold` reads "not yet" when no confirmed mark before it held, and "no longer, since …" when one did. A
-  requirement nobody marked reads "nobody has said".
+- `does not hold` reads "not yet" when no confirmed mark before it said that it holds, whole or in part, and "no longer, since
+  …" when one did: that a part of it is gone is news too. A requirement nobody marked reads "nobody has said".
 
 ### Doubt
 
-A mark in doubt still reads as it was said, and beside it "in doubt since <when>, after <what>". It is read from causes.
-Each is one change, named by its thing's id and the eight random characters of the change's file name:
+A mark in doubt still reads as it was said, and beside it "in doubt since <when>, after <what>". The causes:
 
-1. the requirement's own demand was edited after its mark, and nobody said that it was wording;
-2. a roadmap item, or a work item by itself, that serves it ended, was put off, or was opened again after it had ended;
+1. `demand`: the requirement's own demand was edited after its mark, and nobody said that it was wording;
+2. a roadmap item, or a work item by itself, that serves it ended (`ended`, or `dropped`), was put off (`put_off`), or was opened
+   again after it had ended (`opened_again`);
 3. a work item under such a roadmap item was dropped or put off, or was opened again after it was done;
-4. an item of 2 or 3 left a release, or went to another: the slip itself;
-5. a work item says that it breaks the requirement (`breaks`), until it stands as done and each release it names carries it;
-   one that was dropped ("we will not mend it") stays a cause until somebody answers;
-6. a release that carries work for it was published, or one that a mark of it names was dropped;
-7. the link was taken away: a requirement taken out of `serves` or `breaks`, or a work item that is not done taken off a
-   roadmap item that serves it. An item counts for what it served, and was under, when it changed.
+4. `slipped`: an item of 2 or 3 left a release, or went to another (part 4);
+5. `breaks`: a work item says that it breaks the requirement, until it stands as done and, from part 4, each release it names carries
+   it; one that was dropped ("we will not mend it") stays a cause until somebody answers;
+6. `released`: a release that carries work for it was published, or one that a mark of it names was dropped (part 4);
+7. `unlinked`: the link was taken away: a requirement taken out of `serves` or `breaks`, or a work item that is not done taken
+   off a roadmap item that serves it.
 
-**Which changes are causes of 2 and 3**, since how an item stands is partly read: a change of the item's own state; a move of it
-into or out of the list for finished work or a hidden list; the same two of its roadmap item; and the hiding or showing of a list
-that holds it. A move from Todo to Doing is none.
+**A mark, and `same`, write down how each item that counts stood** (ruled by the advisor, 2026-12-25, in place of a list of the
+changes that were seen): `"considered": {"serves": {"<item>": "<word>"}, "breaks": {"<item>": "<word>"}, "edits": ["<version>"]}`.
+The word is `lists`, `later`, `done`, `dropped` or `ended`, read as every listing reads it, or `gone` for one that counted once and does
+no more. `edits` is the edits of the demand that nobody said were wording. **Doubt is what stands otherwise than when
+somebody last answered.** So no clock is asked between a mark and a cause, a thing that stands again as it did is no doubt, what is
+read (the hiding of a list, a roadmap item that is put off) needs no change of the item's own, and a file that comes from an
+older machine or by hand shows as well. The one difference from a list of changes: when two people answer at once and only one of
+them had seen a piece of work end, the later answer counts, so it can ask once more. It asks once less in one case: of two `same` of
+one mark, the earlier saw the work done and the later did not, and then the work is opened again. It stands then as it did for the mark
+and for the later answer, and nobody is asked.
 
-**A thing that stands again as it did is no doubt.** Of an item the last such change counts, and only when the item stands
-otherwise than at the last of its changes that a mark considered, or than open when none was. So what was put off by mistake
-and taken up a minute later asks nobody.
+**An answer belongs to one mark.** What counts is what the mark of today considered, and then each `same` that names it: a
+`same` writes the version of the mark it is said of in `"of"`, and one that names another, or none, counts for nothing.
+So a "nothing changed" that was said of the old mark while somebody marked anew does not stand for the new one, a mark of an
+older day answers nothing about today, and a mark that is corrected takes what it had considered with it.
 
-**So a mark, and `same`, write down the last such change of every item that counts for the requirement**, the done ones too and
-whether or not it was a doubt at that moment. "Open when none was" is then only for an item that had no such change, or
-whose change the marking machine did not have yet. Two test boards of part 3 hold it: done, marked, opened again is in doubt;
-done and opened again with no mark in between is not.
+**A mark that is said again is written when anything behind it stands otherwise than at the last answer**, though that
+puts nothing in doubt: work under a roadmap item that became done is no cause, and is one when it is opened again only if the last
+answer had it done. Else the command says `unchanged`.
+
+**Whoever answers is told of what**: `same` and `mark` end with every cause that they answered ("answered: Lantern R1 holds still, after
+1 … was put off"), `answered` in `--json` and in the app's answer, because one may have come from another machine since they
+read. A cause that comes between the reading and the writing of the command itself is not in what the answer considered, so it asks.
+
+| Stood at the last answer | Stands now | By itself | Under a roadmap item that serves it |
+| --- | --- | --- | --- |
+| on the lists | done | `ended` | none: work goes on as it was meant to |
+| on the lists, or done | put off | `put_off` | `put_off` |
+| on the lists, or done | dropped | `dropped` | `dropped` |
+| done | on the lists | `opened_again` | `opened_again` |
+| dropped | on the lists | `opened_again` | none |
+| put off | on the lists | none: it was taken up again | none |
+| put off, or dropped | done | `ended` | none |
+| put off, or dropped | dropped, or put off | what it is now | what it is now |
+| in no answer, or did not count at the last | any | as from how it stood when it began to count | the same |
+| any | as it stood | none | none |
+| any but gone | does not count any more | `unlinked` | `unlinked`, unless it is done |
+| in no answer | does not count any more | none when it was open or stood as it did when it was linked: named by mistake | the same |
+
+An item that **breaks** it is `breaks` while no answer had it and it is not done; after an answer it is `dropped`, `opened_again`, or
+`ended` when it was mended and the mark still says that something is missing. Of a requirement whose mark is `does not hold` an edit of the
+demand is no cause.
+
+**To say afterwards what finished work was for asks nobody, and to open it again after that does**: an item that no answer had,
+or that did not count at the last one, is held against how it stood just before the change by which it began to count, or as it was
+made. Its own changes are ordered by their sequence; only here are two things' times compared: the item's with the moment its
+roadmap item began to serve the requirement, was put off, or its list was hidden.
+
+**The bound.** A mark names at most 2,000 items that serve and 2,000 that break, by id, and the last 200 edits: about 60 KB, a tenth of a
+change. An item past them is neither written nor a cause, on every machine alike. Open items are written too: most of the
+items of a long roadmap item are done, so leaving the open ones out would save little, and one that was open at the answer
+and is then taken away is a cause (7) that could not be told from one named by mistake.
 
 **Only an answer over today ends a doubt over today**: a confirmed mark, or `same`. A mark for a release that is not out clears
-nothing. A mark that corrects another takes over the causes that one had considered. A requirement that was replaced or
-dropped has no doubt.
+nothing. A requirement that was replaced or
+dropped has no doubt. "Nothing changed" is an answer: it is kept and shown with who gave it. A change of wording that was more than that
+is no cause: the history shows it.
 
-`considered` is the list of causes that a mark had before it, and of the changes it saw (below). **A cause that no mark or answer has considered is a
-doubt.** So no clocks are compared, and a cause from an older machine or a file put there by hand shows as well. "No
-change" is an answer: a `mark` with `"is": "same"` and the causes it considered. It is kept and shown with who gave it. A change of wording that was more than that is no cause: the history shows it.
-
-The commands ask at the act: `close`, `release publish`, `requirement edit` and a new `breaks` end with each requirement
-they put in doubt and the command that answers. In a session the skill asks the user; the app asks in the same dialog.
+The commands ask at the act: every one that changes how an item stands or counts, and `requirement edit`, end with each requirement they
+left with a question that was not open before (the same thing that happens to the same item once more is the same question), and the command that answers: one that is in doubt by a new cause, and one of which nobody has
+said anything while work that serves it itself became done. A project that is dropped asks nothing, and so does a board
+with no requirement. In a session the skill asks the user; the app's answer to an act has the same in `to_say`.
 
 ### A demand that changes
 
@@ -421,7 +463,21 @@ are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `w
 
 `reads` is how the page reads it: `holds`, `in_part`, `not_yet`, `no_longer`, `dropped`, `replaced` or `unsaid`. `cause` is `demand`,
 `ended`, `put_off`, `dropped`, `opened_again`, `slipped`, `breaks`, `released` or `unlinked`. One requirement asked for by itself has its `comments`
-and `history` in whole. Until its part lands a row leaves out what that part gives: `reads` is `unsaid` until part 3.
+and `history` in whole. Until its part lands a row leaves out what that part gives: `reads` is `unsaid` in part 2.
+
+**What part 3 adds.** `reads`, `mark`, `coming`, `doubt` and `replaced_by` have their values, and a frame's project its counts: one that was
+dropped or replaced is in `requirements` and in none of the others. An act's answer gains `to_say` when it left a question: a list, each with the
+`requirement` as its page has it, and `after` (causes that are new, as in a doubt) or `done` (each a `<work>`). The answer to a mark, and to
+`same-requirement`, gains `answered`: the causes that were open and are not now, as in a doubt. `limits` gains `mark`, for
+each of the two texts. The acts:
+
+| `do` | Members |
+| --- | --- |
+| `mark-requirement` | `id`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`); with `in_part`, and only then, `does` and `does_not`; and `since` (`{"date": "<day>"}` or `{"before": true}`; none is from now on), `corrects` (the `version` of a mark) |
+| `same-requirement` | `id` |
+| `edit-requirement` | gains `wording` and `demand`, each a boolean. One of them is needed when it reads `holds` or `in_part`. With `demand` the answer's `requirement` is the new one |
+
+New reasons: `wording_or_demand`, `mark_form`, `since_ahead`, `no_such_mark`; the fields `mark`, `since`, `corrects`.
 
 **The requests and the acts of part 2.** `project` and `requirement` each take `team_ref` and `id` and give `{"position", "project"}` (with
 `limits`, the most characters of each text) and `{"position", "requirement"}`. A board where nobody ever made a project has no `projects` in

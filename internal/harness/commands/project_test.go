@@ -77,13 +77,13 @@ func TestProjectLifecycle(t *testing.T) {
 
 	got := f.say(t, Project, none, "", "show", "Lantern")
 	hasAll(t, got, "project: Lantern\n", "\n    Lantern keeps notes.\n", "out of scope:\n    Sending mail.\n",
-		"  Members\n  AUTH-3  Only members read\n      broken by 1 (Todo) Sync the notes\n\n  Notes\n  R1  A note is on every machine\n      Within a minute.\n      served by 2 (Todo) Notes everywhere\n",
+		"  Members\n  AUTH-3  Only members read\n      nobody has said whether it holds\n      broken by 1 (Todo) Sync the notes\n\n  Notes\n  R1  A note is on every machine\n      Within a minute.\n      nobody has said whether it holds\n      served by 2 (Todo) Notes everywhere\n",
 		"    Why there is one.\n", ": what is out of scope changed\n")
-	if got := f.say(t, Project, none, "", "list"); got != "PROJECT  REQUIREMENTS  WORK ITEMS\nLantern  2             0 done, 1 on the lists\n" {
+	if got := f.say(t, Project, none, "", "list"); got != "PROJECT  REQUIREMENTS  HOLD         WORK ITEMS\nLantern  2             0, 2 unsaid  0 done, 1 on the lists\n" {
 		t.Errorf("list: %q", got)
 	}
 
-	hasAll(t, f.workItem(t, with, "", "show", "1"), "what it has to satisfy:\n  project: Lantern, its roadmap item's (brigade project show Lantern prints the page)\n  2 Notes everywhere, the roadmap item it is under:\n    What we want of it.\n  serves Lantern R1: A note is on every machine\n    Within a minute.\n  breaks Lantern AUTH-3: Only members read\n  out of scope:\n    Sending mail.\n")
+	hasAll(t, f.workItem(t, with, "", "show", "1"), "what it has to satisfy:\n  project: Lantern, its roadmap item's (brigade project show Lantern prints the page)\n  2 Notes everywhere, the roadmap item it is under:\n    What we want of it.\n  serves Lantern R1: A note is on every machine\n    Within a minute.\n    nobody has said whether it holds\n  breaks Lantern AUTH-3: Only members read\n    nobody has said whether it holds\n  out of scope:\n    Sending mail.\n")
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); strings.Contains(got, "satisfy") {
 		t.Errorf("show says it with nobody asking:\n%s", got)
 	}

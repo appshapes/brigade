@@ -45,6 +45,10 @@ type actCase struct {
 		None          bool     `json:"none,omitzero"`
 		Back          bool     `json:"back,omitzero"`
 		Not           bool     `json:"not,omitzero"`
+		Since         *string  `json:"since,omitzero"`
+		Correct       *string  `json:"correct,omitzero"`
+		Wording       bool     `json:"wording,omitzero"`
+		Demand        bool     `json:"demand,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -66,7 +70,10 @@ func (c *actCase) run(f *fixture) error {
 	case "project":
 		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
 	case "requirement":
-		return Requirement(inv, ProjectOptions{None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading})
+		return Requirement(inv, ProjectOptions{
+			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading,
+			Since: c.Flags.Since, Correct: c.Flags.Correct, Wording: c.Flags.Wording, Demand: c.Flags.Demand,
+		})
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
@@ -133,7 +140,7 @@ func (c *actCase) answer(t *testing.T, files []boardcases.File) actGives {
 			t.Fatal(err)
 		}
 		gives.In = filepath.ToSlash(in)
-		if c.Command[1] == "add" {
+		if c.Command[1] == "add" || c.Flags.Demand {
 			// The id of something new is random.
 			gives.In, _, _ = strings.Cut(gives.In, "/")
 			delete(gives.Change, "item")

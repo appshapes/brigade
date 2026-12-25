@@ -244,12 +244,8 @@ func (s Store) write(c *Change, parts ...string) error {
 			return err
 		}
 	}
-	now := time.Now
-	if s.Now != nil {
-		now = s.Now
-	}
-	c.Version, c.At = Version, now().UTC()
-	data, err := json.Marshal(c)
+	c.Version, c.At = Version, s.now().UTC()
+	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
@@ -272,6 +268,13 @@ func (s Store) write(c *Change, parts ...string) error {
 		s.Wrote(strings.Join(append(slices.Clone(parts), name), "/"))
 	}
 	return nil
+}
+
+func (s Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s Store) random() io.Reader {

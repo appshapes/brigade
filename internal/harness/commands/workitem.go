@@ -98,6 +98,8 @@ type workItemResult struct {
 	WaitedOnBy []workItemRow  `json:"waited_on_by,omitzero"`
 	// Satisfies is what the project asks of the item, of `show`.
 	Satisfies *workItemSatisfies `json:"satisfies,omitzero"`
+	// ToAnswer is the requirements the verb left with a question.
+	ToAnswer []toAnswer `json:"to_answer,omitzero"`
 	// LaterItems is how many work items a listing left out because they are
 	// put off, of those its filters take.
 	LaterItems int `json:"later_items,omitzero"`
@@ -386,12 +388,23 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: workItemNote(m)}
+	var before workitem.Questions
+	if opts.Projects {
+		before = board.Questions()
+	}
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)
 	// What was written goes to the server before anything is said, a verb
 	// that then refused included: a number it mended is a change too.
 	server.send()
 	if err != nil {
 		return err
+	}
+	if opts.Projects && res.Changed {
+		asked, said, err := inv.asksAfter(store, before)
+		if err != nil {
+			return err
+		}
+		res.ToAnswer, lines = asked, append(lines, said...)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)

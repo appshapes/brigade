@@ -15,6 +15,8 @@ import (
 type RoadmapOptions struct {
 	// List is the list a new roadmap item goes into.
 	List string
+	// Projects is that the command table has the projects.
+	Projects bool
 }
 
 // The verbs of `brigade roadmap` (work item 404). With no verb it prints
@@ -68,7 +70,9 @@ type roadmapResult struct {
 	Item  *workitem.Item `json:"item,omitzero"`
 	Under *roadmapRef    `json:"under,omitzero"`
 	// Changed is false when the verb found nothing to change.
-	Changed    bool                  `json:"changed"`
+	Changed bool `json:"changed"`
+	// ToAnswer is the requirements the verb left with a question.
+	ToAnswer   []toAnswer            `json:"to_answer,omitzero"`
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
 	Note       string                `json:"note"`
 }
@@ -139,6 +143,10 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	}
 	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: roadmapNote(m)}
 	var lines []string
+	var before workitem.Questions
+	if opts.Projects {
+		before = board.Questions()
+	}
 	switch ask.verb {
 	case roadmapAdd:
 		lines, err = inv.addRoadmapItem(ask, store, board, who, &res)
@@ -152,6 +160,13 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	server.send()
 	if err != nil {
 		return err
+	}
+	if opts.Projects && res.Changed {
+		asked, said, err := inv.asksAfter(store, before)
+		if err != nil {
+			return err
+		}
+		res.ToAnswer, lines = asked, append(lines, said...)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)

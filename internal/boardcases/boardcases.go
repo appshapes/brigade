@@ -46,6 +46,9 @@ type Case struct {
 	// Counts asks for the board's counts alone: a board at a cap is too
 	// long to write down.
 	Counts bool `json:"counts,omitzero"`
+	// Before is how many of the files were there before the rest came: the
+	// board's Asked is what those leave to say.
+	Before int `json:"before,omitzero"`
 	// Board is the answer, which `make board-cases` writes, as it writes
 	// each act's Gives.
 	Board Board `json:"board"`
@@ -99,6 +102,7 @@ type Act struct {
 	Set            *workitem.Fields            `json:"set,omitzero"`
 	SetProject     *workitem.ProjectFields     `json:"set_project,omitzero"`
 	SetRequirement *workitem.RequirementFields `json:"set_requirement,omitzero"`
+	SetMark        *workitem.MarkFields        `json:"set_mark,omitzero"`
 	Comment        string                      `json:"comment,omitzero"`
 	List           string                      `json:"list,omitzero"`
 	Hidden         bool                        `json:"hidden,omitzero"`
@@ -155,6 +159,10 @@ type Board struct {
 	Requirements []*workitem.Requirement `json:"requirements,omitzero"`
 	NextLabels   map[string]string       `json:"next_labels,omitzero"`
 	LabelClashes []string                `json:"label_clashes,omitzero"`
+	// Readings is how each requirement reads of which anybody said
+	// something.
+	Readings []workitem.Reading  `json:"readings,omitzero"`
+	Asked    []workitem.Question `json:"asked,omitzero"`
 }
 
 // An Item is a work item, how it stands, whether its list is for work in
@@ -216,17 +224,28 @@ const inFolder = 1500
 // folder, or in memory when it is of more files than inFolder.
 func (c *Case) read(dir string) (*workitem.Board, error) {
 	var b *workitem.Board
+	var before workitem.Questions
 	var err error
 	if c.files() > inFolder {
-		b, err = c.readMemory()
+		b, before, err = c.readMemory()
 	} else {
-		b, err = c.readFolder(filepath.Join(dir, "board"))
+		b, before, err = c.readFolder(filepath.Join(dir, "board"))
 	}
 	if err != nil {
 		return nil, err
 	}
-	c.Board = boardOf(b, c.Counts)
+	c.Board = c.boardOf(b, before)
 	return b, nil
+}
+
+// boardOf is the answer, with what the changes from Before on left to say.
+func (c *Case) boardOf(b *workitem.Board, before workitem.Questions) Board {
+	out := boardOf(b, c.Counts)
+	out.Asked = b.ToSay(before)
+	for i := range out.Asked {
+		out.Asked[i].New = utcCauses(out.Asked[i].New)
+	}
+	return out
 }
 
 func (c *Case) files() int {
@@ -237,19 +256,36 @@ func (c *Case) files() int {
 	return n
 }
 
-func (c *Case) readMemory() (*workitem.Board, error) {
+func (c *Case) readMemory() (*workitem.Board, workitem.Questions, error) {
 	m := memory{}
+	var before workitem.Questions
 	for i := range c.Files {
+		if i > 0 && i == c.Before {
+			b, err := workitem.ReadFS(m)
+			if err != nil {
+				return nil, before, err
+			}
+			before = b.Questions()
+		}
 		if err := c.Files[i].each(m.put); err != nil {
-			return nil, err
+			return nil, before, err
 		}
 	}
-	return workitem.ReadFS(m)
+	b, err := workitem.ReadFS(m)
+	return b, before, err
 }
 
-func (c *Case) readFolder(folder string) (*workitem.Board, error) {
+func (c *Case) readFolder(folder string) (*workitem.Board, workitem.Questions, error) {
 	made := map[string]bool{}
+	var before workitem.Questions
 	for i := range c.Files {
+		if i > 0 && i == c.Before {
+			b, err := workitem.Read(folder)
+			if err != nil {
+				return nil, before, err
+			}
+			before = b.Questions()
+		}
 		err := c.Files[i].each(func(path string, content []byte) error {
 			full := filepath.Join(folder, filepath.FromSlash(path))
 			if parent := filepath.Dir(full); !made[parent] {
@@ -261,10 +297,11 @@ func (c *Case) readFolder(folder string) (*workitem.Board, error) {
 			return os.WriteFile(full, content, 0o600)
 		})
 		if err != nil {
-			return nil, err
+			return nil, before, err
 		}
 	}
-	return workitem.Read(folder)
+	b, err := workitem.Read(folder)
+	return b, before, err
 }
 
 // act makes every act's outcome on the board.
@@ -339,12 +376,43 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		requirement := *r
 		requirement.Record = utcRecord(r.Record)
 		requirement.Title.Beside, requirement.Text.Beside = utcTexts(r.Title.Beside), utcTexts(r.Text.Beside)
+		requirement.Marks = utcMarks(r.Marks)
 		out.Requirements = append(out.Requirements, &requirement)
+		if reading := b.Reading(r); reading.Reads != workitem.ReadsUnsaid || len(reading.Coming) > 0 || len(reading.ReplacedBy) > 0 {
+			out.Readings = append(out.Readings, utcReading(reading))
+		}
 	}
 	for _, r := range b.LabelClashes() {
 		out.LabelClashes = append(out.LabelClashes, r.ID)
 	}
 	return out
+}
+
+func utcMarks(marks []workitem.Mark) []workitem.Mark {
+	marks = slices.Clone(marks)
+	for i := range marks {
+		marks[i].At = marks[i].At.UTC()
+	}
+	return marks
+}
+
+func utcReading(r workitem.Reading) workitem.Reading {
+	if r.Mark != nil {
+		r.Mark = &utcMarks([]workitem.Mark{*r.Mark})[0]
+	}
+	r.Coming = utcMarks(r.Coming)
+	if r.Doubt != nil {
+		r.Doubt = &workitem.Doubt{Since: r.Doubt.Since.UTC(), After: utcCauses(r.Doubt.After)}
+	}
+	return r
+}
+
+func utcCauses(causes []workitem.Cause) []workitem.Cause {
+	causes = slices.Clone(causes)
+	for i := range causes {
+		causes[i].At = causes[i].At.UTC()
+	}
+	return causes
 }
 
 func utcRecord(r workitem.Record) workitem.Record {
@@ -523,6 +591,12 @@ func (a *Act) doProject(b *workitem.Board, s workitem.Store, who workitem.Author
 			return errors.New("the board has no requirement " + a.Item)
 		}
 		err = s.ChangeRequirement(r, a.SetRequirement, a.Fill.in(a.Comment), who)
+	case "mark":
+		r := b.Requirement(a.Item)
+		if r == nil {
+			return errors.New("the board has no requirement " + a.Item)
+		}
+		err = s.Mark(b, r, *a.SetMark, a.Comment, who)
 	case "place-requirement":
 		r := b.Requirement(a.Item)
 		if r == nil {

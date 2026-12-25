@@ -55,15 +55,24 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 		return err
 	}
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: verb, Renumbered: c.res.Renumbered, Note: workItemNote(m)}
+	before := c.board.Questions()
 	line, err := c.link(verb, number, args[1:], opts.Not, &res)
 	server.send()
 	if err != nil {
 		return err
 	}
+	lines := []string{line}
+	if res.Changed {
+		if err := c.again(); err != nil {
+			return err
+		}
+		asked, said := c.askAgain(before)
+		res.ToAnswer, lines = asked, append(lines, said...)
+	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
-	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(res.Renumbered), workItemFormerlyLines(res.Formerly, res.FormerlyMore), c.notes, []string{line})...)
+	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(res.Renumbered), workItemFormerlyLines(res.Formerly, res.FormerlyMore), c.notes, lines)...)
 }
 
 // bareFlags reports whether any flag of the other verbs was given.
@@ -243,6 +252,9 @@ func (c *boardCall) satisfiesLines(it *workitem.Item, s *workItemSatisfies) []st
 			out = append(out, "  "+part.word+" "+c.cite(r.Requirement)+": "+workItemText(r.Title.Text))
 			if r.Text.Text != "" {
 				out = append(out, workItemBlock(r.Text.Text)...)
+			}
+			for _, line := range c.readingLines(r) {
+				out = append(out, "    "+line)
 			}
 		}
 	}

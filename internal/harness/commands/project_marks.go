@@ -1,0 +1,436 @@
+package commands
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// What people say of a requirement and what puts it in doubt (work item
+// 579): the verbs mark and same, the lines that print both, and the question
+// every command ends with that left a requirement in doubt.
+
+// The details.reason values of the refusals.
+const (
+	ReasonWordingOrDemand = "wording_or_demand"
+	ReasonMarkForm        = "mark_form"
+	ReasonSinceAhead      = "since_ahead"
+	ReasonNoSuchMark      = "no_such_mark"
+)
+
+// questionsShown is how many of the requirements an act left with a question
+// are printed one by one.
+const questionsShown = 8
+
+// markWords is what mark takes, by what a change says.
+var markWords = map[string]string{
+	"holds": workitem.MarkHolds, "in-part": workitem.MarkInPart, "does-not-hold": workitem.MarkNot, "dropped": workitem.MarkDropped,
+}
+
+// markSays is how a requirement reads, in words that follow its name.
+var markSays = map[string]string{
+	workitem.ReadsHolds: "holds", workitem.ReadsInPart: "holds in part", workitem.ReadsNotYet: "does not hold yet", workitem.ReadsNoLonger: "no longer holds",
+	workitem.MarkNot: "does not hold", workitem.ReadsDropped: "was dropped", workitem.ReadsReplaced: "was replaced", workitem.ReadsUnsaid: "has no word yet",
+}
+
+// markCounts is how the requirements of a project read. One that was dropped
+// or replaced is in none.
+type markCounts struct {
+	Holds       int `json:"holds"`
+	InPart      int `json:"in_part"`
+	DoesNotHold int `json:"does_not_hold"`
+	Unsaid      int `json:"unsaid"`
+	InDoubt     int `json:"in_doubt"`
+}
+
+func markCountsOf(board *workitem.Board, project string) markCounts {
+	var n markCounts
+	for _, r := range board.Requirements(project) {
+		reading := board.Reading(r)
+		switch reading.Reads {
+		case workitem.ReadsHolds:
+			n.Holds++
+		case workitem.ReadsInPart:
+			n.InPart++
+		case workitem.ReadsNotYet, workitem.ReadsNoLonger:
+			n.DoesNotHold++
+		case workitem.ReadsUnsaid:
+			n.Unsaid++
+		}
+		if reading.Doubt != nil {
+			n.InDoubt++
+		}
+	}
+	return n
+}
+
+func (n markCounts) words() string {
+	var out []string
+	for _, part := range []struct {
+		n    int
+		word string
+	}{{n.InPart, "in part"}, {n.DoesNotHold, "not"}, {n.Unsaid, "unsaid"}, {n.InDoubt, "in doubt"}} {
+		if part.n > 0 {
+			out = append(out, itoa(part.n)+" "+part.word)
+		}
+	}
+	return strings.Join(append([]string{itoa(n.Holds)}, out...), ", ")
+}
+
+func markRefused(field, reason, why string) *protocol.Error {
+	return &protocol.Error{Code: protocol.CodeInvalidInput, Message: why, Details: map[string]string{"field": field, "reason": reason}}
+}
+
+// markAsked reads what mark is to say.
+func (inv Invocation) markAsked(word string, opts ProjectOptions) (workitem.MarkFields, error) {
+	m := workitem.MarkFields{Is: markWords[word]}
+	if m.Is == "" {
+		return m, usage("requirement mark takes holds, in-part, does-not-hold or dropped; " + RequirementUsage)
+	}
+	if s := opts.Since; s != nil {
+		switch {
+		case *s == "before":
+			m.Since = &workitem.Since{Before: true}
+		case !workitem.ValidDay(*s):
+			return m, markRefused("since", ReasonMarkForm, "--since takes a day, as 2026-12-24, or before, for what was so before this was kept")
+		case *s == inv.Deps.now().Format(time.DateOnly):
+			// Today, here: from now on, after everything that was said so far. A
+			// file says no time zone.
+		case !workitem.HasCome(*s, inv.Deps.now()):
+			return m, markRefused("since", ReasonSinceAhead, "that day has not come: a mark says what is so, and somebody says it again when it is")
+		default:
+			m.Since = &workitem.Since{Date: *s}
+		}
+	}
+	if v := opts.Correct; v != nil {
+		if !workitem.ValidVersion(*v) {
+			return m, markRefused("correct", ReasonVersion, "--correct takes the version of a mark, as requirement show prints it")
+		}
+		m.Corrects = *v
+	}
+	if m.Is != workitem.MarkInPart {
+		return m, nil
+	}
+	raw, err := inv.readBoardStdin("text", "text", 2*workitem.MaxMarkTextChars, 8*workitem.MaxMarkTextChars+64)
+	if err != nil {
+		return m, err
+	}
+	does, doesNot, ok := cutInPart(raw)
+	if !ok {
+		return m, markRefused("text", ReasonMarkForm, "what holds in part needs both on stdin: a line that begins with `does:` and says what holds, and after it one that begins with `does not:` and says what does not")
+	}
+	for _, t := range []struct {
+		raw string
+		to  *string
+	}{{does, &m.Does}, {doesNot, &m.DoesNot}} {
+		text, reason := workitem.CleanBlock(t.raw, workitem.MaxMarkTextChars, inv.secret())
+		if reason != "" {
+			return m, textError("text", reason, workitem.MaxMarkTextChars)
+		}
+		*t.to = text
+	}
+	return m, nil
+}
+
+// cutInPart is the two texts of what holds in part: each begins with its word
+// and goes on to the other or to the end.
+func cutInPart(raw string) (does, doesNot string, ok bool) {
+	after := func(line, word string) (string, bool) {
+		line = strings.TrimSpace(line)
+		if len(line) < len(word) || !strings.EqualFold(line[:len(word)], word) {
+			return "", false
+		}
+		return strings.TrimSpace(line[len(word):]), true
+	}
+	var texts [2][]string
+	at := -1
+	for line := range strings.Lines(raw) {
+		if rest, begins := after(line, "does not:"); begins && at == 0 {
+			at, line = 1, rest
+		} else if rest, begins := after(line, "does:"); begins && at == -1 {
+			at, line = 0, rest
+		} else if at < 0 {
+			if strings.TrimSpace(line) != "" {
+				return "", "", false
+			}
+			continue
+		}
+		texts[at] = append(texts[at], strings.TrimRight(line, "\r\n"))
+	}
+	does, doesNot = strings.TrimSpace(strings.Join(texts[0], "\n")), strings.TrimSpace(strings.Join(texts[1], "\n"))
+	return does, doesNot, does != "" && doesNot != ""
+}
+
+// mark is `mark` and `same`.
+func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, error) {
+	name, reading := c.cite(r), c.board.Reading(r)
+	m, done := ask.mark, ""
+	unchanged := func(why string) ([]string, error) {
+		shown := c.shown(r)
+		c.res.Requirement = &shown
+		return []string{"unchanged: " + why}, nil
+	}
+	if ask.verb == projectSame {
+		switch {
+		case reading.Mark == nil:
+			return nil, &protocol.Error{
+				Code:    protocol.CodeNotFound,
+				Message: "nobody has said whether " + name + " holds, so there is nothing that is still so: requirement mark says it",
+				Details: map[string]string{"field": "mark", "reason": ReasonNoSuchMark},
+			}
+		case reading.Doubt == nil && c.board.Seen(r):
+			return unchanged(name + " " + markSays[reading.Reads] + ", and nothing puts that in doubt")
+		}
+		m, done = workitem.MarkFields{Is: workitem.MarkSame}, "answered: "+name+" "+markSays[reading.Mark.Is]+" still"
+	} else {
+		if m.Corrects != "" {
+			if wrong := r.MarkNamed(m.Corrects); wrong == nil || wrong.Is == workitem.MarkSame || wrong.Corrected {
+				return nil, &protocol.Error{
+					Code:    protocol.CodeNotFound,
+					Message: name + " has no mark of that version that still counts: requirement show " + c.argued(r) + " prints them",
+					Details: map[string]string{"field": "correct", "reason": ReasonNoSuchMark},
+				}
+			}
+		}
+		if had := reading.Mark; had != nil && reading.Doubt == nil && c.board.Seen(r) && m.Since == nil && m.Corrects == "" && had.Is == m.Is && had.Does == m.Does && had.DoesNot == m.DoesNot {
+			return unchanged("that " + name + " " + markSays[m.Is] + " was said already, and nothing puts it in doubt")
+		}
+		done = "marked: " + name + " " + markSays[m.Is]
+		if m.Since != nil {
+			done += ", since " + sinceWords(m.Since)
+		}
+	}
+	if err := c.store.Mark(c.board, r, m, "", c.who); err != nil {
+		return nil, projectWriteError(err)
+	}
+	return c.wroteRequirement(r.ID, func(now *workitem.Requirement) string {
+		// Whoever answers is told of what: a cause may have come since they read.
+		c.res.Answered = c.board.Answered(c.before, r.ID)
+		var of []string
+		for _, cause := range c.res.Answered {
+			of = append(of, c.causeWords(cause))
+		}
+		if len(of) > 0 {
+			done += ", after " + strings.Join(of, "; ")
+		}
+		// A mark of an older day leaves what a newer one says.
+		if after := c.board.Reading(now); m.Is != workitem.MarkSame && after.Mark != nil && after.Mark.Version != now.Marks[len(now.Marks)-1].Version {
+			done += "; today it " + markSays[after.Reads] + ", as was said of a later day"
+			if after.Doubt != nil {
+				done += ", and that is in doubt still"
+			}
+		}
+		return done
+	})
+}
+
+// demandAnew writes the edit of a demand that asks for something else: a
+// requirement of its own, beside the one whose place it takes once it holds.
+func (c *boardCall) demandAnew(ask *projectAsk, p *workitem.Project, r *workitem.Requirement) ([]string, error) {
+	at, err := c.board.PlaceOf(nil, p.ID, workitem.Spot{After: r.ID})
+	if err != nil {
+		return nil, projectWriteError(err)
+	}
+	set := workitem.RequirementFields{Project: &p.ID, Title: &ask.title, Place: &at, Replaces: &r.ID}
+	if r.Heading != "" {
+		set.Heading = &r.Heading
+	}
+	text := ask.text
+	if !ask.sent {
+		text = r.Text.Text
+	}
+	if text != "" {
+		set.Text = &text
+	}
+	id, err := c.store.AddRequirement(c.board, set, c.who)
+	if err != nil {
+		return nil, projectWriteError(err)
+	}
+	was := c.cite(r)
+	return c.wroteRequirement(id, func(now *workitem.Requirement) string {
+		return "added: " + c.cite(now) + " " + strconv.Quote(workItemText(now.Title.Text)) + ", which takes the place of " + was + " once it holds; " + was + " stays as it reads until then"
+	})
+}
+
+// sinceWords is what follows "since".
+func sinceWords(s *workitem.Since) string {
+	switch {
+	case s.Before:
+		return "before this was kept"
+	case s.Date != "":
+		return s.Date
+	}
+	return "a release that this Brigade does not know"
+}
+
+func saidBy(s workitem.Said) string {
+	return s.At.UTC().Format(workItemStamp) + workItemBy(s.By, s.Session)
+}
+
+// readingLines says how a requirement reads, who said so, and what puts it in
+// doubt.
+func (c *boardCall) readingLines(r requirementShown) []string {
+	reading := r.Reading
+	var cited []string
+	for _, id := range reading.ReplacedBy {
+		if by := c.board.Requirement(id); by != nil {
+			cited = append(cited, c.cite(by))
+		}
+	}
+	if reading.Mark == nil && reading.Reads == workitem.ReadsUnsaid {
+		return append(c.comingLines(reading), "nobody has said whether it holds")
+	}
+	var out []string
+	if reading.Reads == workitem.ReadsReplaced {
+		out = append(out, "replaced by "+strings.Join(cited, " and "))
+	} else {
+		line := markSays[reading.Reads]
+		if reading.Mark.Since != nil {
+			line += ", since " + sinceWords(reading.Mark.Since)
+		}
+		out = append(out, line+" (said "+saidBy(reading.Mark.Said)+")")
+		out = append(out, inPartLines(reading.Mark)...)
+		if len(cited) > 0 {
+			out = append(out, strings.Join(cited, " and ")+map[bool]string{true: " takes", false: " take"}[len(cited) == 1]+" its place once that holds")
+		}
+	}
+	out = append(out, c.comingLines(reading)...)
+	if reading.Doubt != nil {
+		out = append(out, "in doubt since "+reading.Doubt.Since.UTC().Format(workItemStamp)+", after:")
+		for _, cause := range reading.Doubt.After {
+			out = append(out, "  "+c.causeWords(cause)+", "+saidBy(cause.Said))
+		}
+	}
+	return out
+}
+
+func (c *boardCall) comingLines(reading workitem.Reading) []string {
+	var out []string
+	for i := range reading.Coming {
+		m := &reading.Coming[i]
+		line := "said ahead: " + markSays[m.Is]
+		if m.Since != nil {
+			line += ", since " + sinceWords(m.Since)
+		}
+		out = append(out, line+" (said "+saidBy(m.Said)+")")
+	}
+	return out
+}
+
+func inPartLines(m *workitem.Mark) []string {
+	var out []string
+	for _, t := range []struct{ word, text string }{{"does: ", m.Does}, {"does not: ", m.DoesNot}} {
+		if t.text == "" {
+			continue
+		}
+		block := workItemBlock(t.text)
+		block[0] = "  " + t.word + strings.TrimSpace(block[0])
+		out = append(out, block...)
+	}
+	return out
+}
+
+func (c *boardCall) itemWords(id string) string {
+	if it := c.board.ByID(id); it != nil {
+		return itoa(it.Number) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))
+	}
+	return "an item"
+}
+
+// causeWords is what happened.
+func (c *boardCall) causeWords(cause workitem.Cause) string {
+	if cause.Cause == workitem.CauseDemand {
+		return "its demand was changed"
+	}
+	return c.itemWords(cause.Item) + " " + map[string]string{
+		workitem.CauseEnded: "ended", workitem.CausePutOff: "was put off", workitem.CauseDropped: "was dropped", workitem.CauseOpenedAgain: "was opened again",
+		workitem.CauseBreaks: "breaks it", workitem.CauseUnlinked: "was taken away from it",
+	}[cause.Cause]
+}
+
+// markLines is every mark of a requirement, each with the version that
+// --correct takes.
+func markLines(r *workitem.Requirement) []string {
+	if len(r.Marks) == 0 {
+		return nil
+	}
+	out := []string{"", "marks:"}
+	for i := range r.Marks {
+		m := &r.Marks[i]
+		line := "  " + saidBy(m.Said) + ": "
+		if m.Is == workitem.MarkSame {
+			out = append(out, line+"nothing changed")
+			continue
+		}
+		line += markSays[m.Is]
+		if m.Since != nil {
+			line += ", since " + sinceWords(m.Since)
+		}
+		switch {
+		case m.Corrected:
+			line += "; it was wrong, and counts for nothing"
+		case !m.Confirmed:
+			line += "; said ahead"
+		}
+		out = append(out, line+" (version "+m.Version+")")
+		for _, l := range inPartLines(m) {
+			out = append(out, "  "+l)
+		}
+	}
+	return out
+}
+
+// toAnswer is a requirement an act left with a question, and how it reads.
+type toAnswer struct {
+	workitem.Question `json:",inline"`
+
+	Named string `json:"named"`
+	Title string `json:"title"`
+	Reads string `json:"reads"`
+}
+
+// asksAfter is askAgain for a command whose board is as it was before its
+// act.
+func (inv Invocation) asksAfter(store workitem.Store, before workitem.Questions) ([]toAnswer, []string, error) {
+	c := &boardCall{inv: inv, store: store}
+	if err := c.again(); err != nil {
+		return nil, nil, err
+	}
+	asked, lines := c.askAgain(before)
+	return asked, lines, nil
+}
+
+// askAgain is each requirement the act left with a question, and the lines
+// that ask it, with the command that answers.
+func (c *boardCall) askAgain(before workitem.Questions) ([]toAnswer, []string) {
+	var asked []toAnswer
+	var lines []string
+	for _, ask := range c.board.ToSay(before) {
+		r := c.board.Requirement(ask.Requirement)
+		reading := c.board.Reading(r)
+		one := toAnswer{Question: ask, Named: c.cite(r), Title: r.Title.Text, Reads: reading.Reads}
+		asked = append(asked, one)
+		title := " " + strconv.Quote(protocol.TruncateRunes(workItemText(r.Title.Text), workItemTitleCell))
+		mark := "brigade requirement mark " + c.argued(r) + " holds | in-part | does-not-hold | dropped"
+		var why []string
+		for _, cause := range ask.New {
+			why = append(why, c.causeWords(cause))
+		}
+		for _, id := range ask.Done {
+			why = append(why, c.itemWords(id)+" is done")
+		}
+		if len(ask.New) > 0 {
+			lines = append(lines, "in doubt: "+one.Named+title+", of which somebody said that it "+markSays[reading.Mark.Is]+": "+strings.Join(why, "; "),
+				"  is it still so? brigade requirement same "+c.argued(r)+", or "+mark)
+		} else {
+			lines = append(lines, "to say: does "+one.Named+title+" hold? "+strings.Join(why, "; "), "  "+mark)
+		}
+	}
+	if more := len(asked) - questionsShown; more > 0 {
+		lines = append(lines[:2*questionsShown], "and "+itoa(more)+" more with a question: brigade project show prints each on its page")
+	}
+	return asked, lines
+}

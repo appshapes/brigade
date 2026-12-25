@@ -1,0 +1,1029 @@
+//! What somebody said of a requirement: whether it holds, what of it does and what does not, and since when. Each mark
+//! is a change of its own, so all of them are kept, with who said each. How the page reads a requirement, and whether
+//! what was said of it is in doubt, is read here and written nowhere (`internal/harness/workitem/marks.go`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::board::Board;
+use crate::change::{Change, valid_id};
+use crate::item::Item;
+use crate::json::{Malformed, Members};
+use crate::people::{People, Who};
+use crate::projects::Requirement;
+use crate::stands::{DONE, DROPPED, ENDED, LATER, ON_THE_LISTS, OPEN};
+use crate::text::{block, cut};
+use crate::time::Instant;
+use crate::versions::valid_version;
+
+pub const HOLDS: &str = "holds";
+/// How a requirement reads that nobody marked.
+const UNSAID: &str = "unsaid";
+pub const IN_PART: &str = "in_part";
+pub const DOES_NOT_HOLD: &str = "does_not_hold";
+/// What was given up, of a requirement and of a work item.
+const IS_DROPPED: &str = DROPPED;
+/// Answers a doubt: what was said last is still so.
+pub const SAME: &str = "same";
+
+/// How an item that no longer counts for a requirement stands in what a mark considered.
+const GONE: &str = "gone";
+
+/// The most characters of what holds, and of what does not.
+pub const MAX_MARK_TEXT: usize = 2000;
+/// The most releases a mark names.
+const MAX_RELEASES_NAMED: usize = 8;
+/// The most items that count for one requirement by serving it, and by breaking it.
+const MAX_CONSIDERED: usize = 2000;
+/// The most edits of a demand that a mark names.
+const MAX_EDITS: usize = 200;
+
+/// A mark as a change carries it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MarkFields {
+    pub is: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub does: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub does_not: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<Since>,
+    /// That it was so when it was written.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+    /// What its writer had before them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub considered: Option<Considered>,
+    /// The version of the mark that was wrong.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub corrects: String,
+    /// The version of the mark that a "nothing changed" is said of.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub of: String,
+}
+
+/// From when a mark is true: when the last of its releases came out, a day, or since before this was kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Since {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub date: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub before: bool,
+}
+
+/// How each item that counted for a requirement stood, by its id, and the edits of its demand, when somebody marked it
+/// or said that nothing changed. What stands otherwise now is a doubt, so no clock is asked.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Considered {
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub serves: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub breaks: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub edits: Vec<String>,
+}
+
+/// When something was said or done, and by whom.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Said {
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+}
+
+/// One mark as it is read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Mark {
+    /// Its name, by the change that wrote it.
+    pub version: String,
+    pub is: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub does: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub does_not: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub since: Option<Since>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub corrects: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub of: String,
+    /// That a later mark took its place, because it was wrong.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub corrected: bool,
+    #[serde(flatten)]
+    pub said: Said,
+    #[serde(skip)]
+    considered: Option<Considered>,
+    /// The moment it is true from.
+    #[serde(skip)]
+    from: Instant,
+}
+
+/// One change of a demand that nobody said was wording.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Edit {
+    pub version: String,
+    pub said: Said,
+}
+
+/// How an item stood after one of its changes, in what a requirement asks of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Footing {
+    pub said: Said,
+    pub state: String,
+    pub list: String,
+    pub roadmap: String,
+    pub serves: Vec<String>,
+    pub breaks: Vec<String>,
+}
+
+/// What the page says of a requirement.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Reading<'a> {
+    pub reads: &'static str,
+    /// The mark that counts today, and those said for what is not so yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<&'a Mark>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub coming: Vec<&'a Mark>,
+    /// The requirements that take its place, or will once they hold.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replaced_by: Vec<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt<'a>>,
+}
+
+/// Why what was said last may not be so any more, the oldest cause first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Doubt<'a> {
+    pub since: Instant,
+    pub after: Vec<Cause<'a>>,
+}
+
+/// One thing that happened, and the item it happened to; none for an edit of the demand.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Cause<'a> {
+    pub cause: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub item: &'a str,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// What stands behind the requirements: every item that ever served one, that ever broke one and that was ever under a
+/// roadmap item, by the other's id.
+#[derive(Default)]
+pub struct Behind<'a> {
+    serving: BTreeMap<&'a str, Vec<&'a Item>>,
+    breaking: BTreeMap<&'a str, Vec<&'a Item>>,
+    under: BTreeMap<&'a str, Vec<&'a Item>>,
+    /// The requirements that name another as the one they replace, by that one's id.
+    replacing: BTreeMap<&'a str, Vec<&'a Requirement>>,
+}
+
+/// The first moment of a day, in UTC.
+fn start_of(day: &str) -> Option<Instant> {
+    (day.len() == 10)
+        .then(|| Instant::read(&format!("{day}T00:00:00Z")))
+        .flatten()
+}
+
+/// Whether a text is a day, as 2026-12-24.
+#[must_use]
+pub fn valid_day(day: &str) -> bool {
+    start_of(day).is_some()
+}
+
+/// Whether the day has begun at that moment, wherever it begins first: a mark says a day in its writer's time zone,
+/// which no file carries.
+#[must_use]
+pub fn has_come(day: &str, at: Instant) -> bool {
+    let latest = Instant {
+        seconds: at.seconds + 14 * 3600,
+        ..at
+    };
+    start_of(day).is_some_and(|from| from <= latest)
+}
+
+fn stand(word: &str) -> bool {
+    [ON_THE_LISTS, LATER, DONE, DROPPED, ENDED, GONE].contains(&word)
+}
+
+fn is_ended(stands: &str) -> bool {
+    [DONE, DROPPED, ENDED].contains(&stands)
+}
+
+impl MarkFields {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        let words = |of: &Members<'_>, name: &str| -> Result<BTreeMap<String, String>, Malformed> {
+            let words: Option<BTreeMap<String, Option<String>>> = of.get(name)?;
+            let words = words.unwrap_or_default().into_iter();
+            Ok(words.map(|(id, word)| (id, word.unwrap_or_default())).collect())
+        };
+        let since = members.get::<Members<'_>>("since")?;
+        let considered = members.get::<Members<'_>>("considered")?;
+        Ok(Self {
+            is: members.text("is")?,
+            does: members.text("does")?,
+            does_not: members.text("does_not")?,
+            since: since
+                .map(|since| -> Result<Since, Malformed> {
+                    Ok(Since {
+                        releases: since.texts("releases")?.unwrap_or_default(),
+                        date: since.text("date")?,
+                        before: since.get("before")?.unwrap_or_default(),
+                    })
+                })
+                .transpose()?,
+            confirmed: members.get("confirmed")?.unwrap_or_default(),
+            considered: considered
+                .map(|had| -> Result<Considered, Malformed> {
+                    Ok(Considered {
+                        serves: words(&had, "serves")?,
+                        breaks: words(&had, "breaks")?,
+                        edits: had.texts("edits")?.unwrap_or_default(),
+                    })
+                })
+                .transpose()?,
+            corrects: members.text("corrects")?,
+            of: members.text("of")?,
+        })
+    }
+
+    /// What a reader makes of it; `None` when it says nothing this build knows.
+    pub(crate) fn sanitize(mut self) -> Option<Self> {
+        if ![HOLDS, IN_PART, DOES_NOT_HOLD, IS_DROPPED, SAME].contains(&self.is.as_str()) {
+            return None;
+        }
+        self.does = cut(block(&self.does), MAX_MARK_TEXT);
+        self.does_not = cut(block(&self.does_not), MAX_MARK_TEXT);
+        if self.is != SAME || !valid_version(&self.of) {
+            self.of.clear();
+        }
+        if !valid_version(&self.corrects) {
+            self.corrects.clear();
+        }
+        self.since = self.since.and_then(|since| {
+            let mut releases: Vec<String> = Vec::new();
+            for id in since.releases {
+                if valid_id(&id) && !releases.contains(&id) && releases.len() < MAX_RELEASES_NAMED {
+                    releases.push(id);
+                }
+            }
+            let mut clean = Since::default();
+            if !releases.is_empty() {
+                clean.releases = releases;
+            } else if valid_day(&since.date) {
+                clean.date = since.date;
+            } else if since.before {
+                clean.before = true;
+            } else {
+                return None;
+            }
+            Some(clean)
+        });
+        if self.is == SAME {
+            self.does.clear();
+            self.does_not.clear();
+            (self.since, self.confirmed) = (None, false);
+        }
+        if let Some(had) = &mut self.considered {
+            for words in [&mut had.serves, &mut had.breaks] {
+                let mut kept = 0;
+                words.retain(|id, word| {
+                    let keep = valid_id(id) && stand(word) && kept < MAX_CONSIDERED;
+                    kept += usize::from(keep);
+                    keep
+                });
+            }
+            let mut seen = BTreeSet::new();
+            had.edits.retain(|version| {
+                valid_version(version) && seen.len() < MAX_EDITS && seen.insert(version.clone())
+            });
+        }
+        Some(self)
+    }
+
+    /// The mark in the history's words.
+    fn words(&self) -> String {
+        let said = match self.is.as_str() {
+            HOLDS => "said that it holds",
+            IN_PART => "said that it holds in part",
+            DOES_NOT_HOLD => "said that it does not hold",
+            IS_DROPPED => "said that it was dropped",
+            _ => "said that nothing changed",
+        };
+        let wrong = if self.corrects.is_empty() {
+            ""
+        } else {
+            ", in the place of a mark that was wrong"
+        };
+        format!("{said}{wrong}")
+    }
+}
+
+impl Said {
+    pub(crate) fn new(change: &Change, by: &Who) -> Self {
+        Self {
+            at: change.at,
+            by: by.name.clone(),
+            by_id: by.id.clone(),
+            session: change.session.clone(),
+        }
+    }
+
+    pub(crate) fn of(change: &Change, people: &People) -> Self {
+        Self::new(change, &people.who(&change.by, &change.by_id, change.at))
+    }
+}
+
+impl Since {
+    /// Two marks are of one moment when this is the same.
+    fn moment(&self) -> Self {
+        let mut same = self.clone();
+        same.releases.sort();
+        same
+    }
+}
+
+impl Mark {
+    /// The mark a change carries, and what it is in the history's words.
+    pub(crate) fn of(change: &Change, by: &Who) -> Option<(Self, String)> {
+        let mark = change.mark.as_ref()?;
+        let read = Self {
+            version: change.version().to_owned(),
+            is: mark.is.clone(),
+            does: mark.does.clone(),
+            does_not: mark.does_not.clone(),
+            since: mark.since.clone(),
+            confirmed: mark.confirmed,
+            corrects: mark.corrects.clone(),
+            of: mark.of.clone(),
+            corrected: false,
+            said: Said::new(change, by),
+            considered: mark.considered.clone(),
+            from: Instant::default(),
+        };
+        Some((read, mark.words()))
+    }
+
+    /// Whether it says something of today, or of a day before it. One said of releases, which this build does not know,
+    /// does not, and is never one of "before".
+    fn today(&self) -> bool {
+        let of_releases = self
+            .since
+            .as_ref()
+            .is_some_and(|since| !since.releases.is_empty());
+        self.confirmed && !self.corrected && self.is != SAME && !of_releases
+    }
+
+    /// The end of its day, or when it was written if that was earlier, or if it names none.
+    fn since(&self) -> Instant {
+        match &self.since {
+            None => self.said.at,
+            Some(since) if since.before => Instant::NONE,
+            Some(since) => {
+                let end = start_of(&since.date).map(|day| Instant {
+                    seconds: day.seconds + 24 * 3600 - 1,
+                    ..day
+                });
+                end.map_or(self.said.at, |end| end.min(self.said.at))
+            }
+        }
+    }
+}
+
+/// Says from when each mark is true, once it is known which were corrected. One that is said of the moment it was written
+/// at comes after every mark before it in the order they were written in, though the clock of another machine ran ahead:
+/// its writer had read them.
+pub(crate) fn date(marks: &mut [Mark]) {
+    let mut last = Instant::NONE;
+    for mark in marks {
+        mark.from = mark.since();
+        if mark.from == mark.said.at {
+            mark.from = mark.from.max(last);
+        }
+        if mark.today() {
+            last = last.max(mark.from);
+        }
+    }
+}
+
+/// Says of each mark whether a later one corrected it.
+pub(crate) fn correct(marks: &mut [Mark]) {
+    for at in 0..marks.len() {
+        let (before, rest) = marks.split_at_mut(at);
+        let mark = &rest[0];
+        if mark.corrects.is_empty() {
+            continue;
+        }
+        if let Some(wrong) = before.iter_mut().rfind(|had| had.version == mark.corrects) {
+            wrong.corrected = true;
+        }
+    }
+}
+
+impl Footing {
+    fn of(item: &Item, said: Said) -> Self {
+        Self {
+            said,
+            state: item.state.clone(),
+            list: item.list.clone(),
+            roadmap: item.roadmap.clone(),
+            serves: item.serves.clone(),
+            breaks: item.breaks.clone(),
+        }
+    }
+
+    fn is_that_of(&self, item: &Item) -> bool {
+        self.state == item.state
+            && self.list == item.list
+            && self.roadmap == item.roadmap
+            && self.serves == item.serves
+            && self.breaks == item.breaks
+    }
+}
+
+impl Item {
+    /// Adds a footing when the change left the item otherwise than the last.
+    pub(crate) fn follow(&mut self, said: Said) {
+        if self.trail.last().is_none_or(|had| !had.is_that_of(self)) {
+            let now = Footing::of(self, said);
+            self.trail.push(now);
+        }
+    }
+
+    /// The last footing from which on what `is` reads is no longer what it was: in before it and not after it, or the
+    /// other way round.
+    fn crossed(&self, into: bool, is: impl Fn(&Footing) -> bool) -> Option<&Footing> {
+        self.crossed_at(into, is).map(|at| &self.trail[at])
+    }
+
+    fn crossed_at(&self, into: bool, is: impl Fn(&Footing) -> bool) -> Option<usize> {
+        (0..self.trail.len()).rev().find(|at| {
+            let before = *at > 0 && is(&self.trail[at - 1]);
+            is(&self.trail[*at]) == into && before != into
+        })
+    }
+}
+
+impl Requirement {
+    /// The mark that counts today: of the confirmed ones the latest by the moment it is true from, then by the order
+    /// they were written in.
+    #[must_use]
+    pub fn mark(&self) -> Option<&Mark> {
+        let today = self.marks.iter().filter(|mark| mark.today());
+        today.max_by_key(|mark| mark.from)
+    }
+
+    fn ever_held(&self) -> bool {
+        self.marks.iter().any(|mark| mark.today() && mark.is == HOLDS)
+    }
+
+    /// Whether it held, or held in part, before the mark `last`.
+    fn held_before(&self, last: &Mark) -> bool {
+        self.marks.iter().any(|mark| {
+            mark.today() && [HOLDS, IN_PART].contains(&mark.is.as_str()) && mark.from <= last.from
+        })
+    }
+
+    /// The marks that were said ahead: of each moment the last one said, when nobody has confirmed it.
+    fn coming(&self) -> Vec<&Mark> {
+        let counts = |mark: &&Mark| !mark.corrected && mark.is != SAME;
+        let moment = |mark: &Mark| mark.since.as_ref().map(Since::moment);
+        let mut coming = Vec::new();
+        for (at, mark) in self.marks.iter().enumerate() {
+            let mut later = self.marks[at + 1..].iter().filter(counts);
+            if counts(&mark) && !mark.confirmed && !later.any(|next| moment(next) == moment(mark)) {
+                coming.push(mark);
+            }
+        }
+        coming
+    }
+
+    /// The edits of the demand that a mark has to consider.
+    fn last_edits(&self) -> &[Edit] {
+        &self.edits[self.edits.len().saturating_sub(MAX_EDITS)..]
+    }
+
+    /// What the mark of today considered, and every answer that it is still so: of each item how it stood at the last that
+    /// had it. An answer belongs to the mark that it was given to, and counts for no other: whoever said that nothing
+    /// changed since one had not read the next.
+    fn answered(&self, today: &Mark) -> Considered {
+        let mut all = today.considered.clone().unwrap_or_default();
+        let same = self
+            .marks
+            .iter()
+            .filter(|mark| mark.is == SAME && mark.of == today.version);
+        for had in same.filter_map(|mark| mark.considered.clone()) {
+            all.serves.extend(had.serves);
+            all.breaks.extend(had.breaks);
+            all.edits.extend(had.edits);
+        }
+        all
+    }
+}
+
+/// The items by their ids, each once, the first that count.
+fn by_id<'a>(items: impl IntoIterator<Item = &'a Item>) -> Vec<&'a Item> {
+    let items: BTreeMap<&str, &Item> = items.into_iter().map(|item| (item.id.as_str(), item)).collect();
+    items.into_values().take(MAX_CONSIDERED).collect()
+}
+
+/// What happened to an item that counts for a requirement between how it stood at the last answer and how it stands
+/// now, or when it began to count. What is done under a roadmap item that is not is no cause: work goes on as it was meant
+/// to.
+fn serves_cause(was: &str, now: &str, itself: bool) -> Option<&'static str> {
+    if was == now {
+        return None;
+    }
+    match now {
+        LATER => Some("put_off"),
+        DROPPED => Some("dropped"),
+        DONE | ENDED if itself => Some("ended"),
+        ON_THE_LISTS if was == DONE || itself && is_ended(was) => Some("opened_again"),
+        _ => None,
+    }
+}
+
+/// The same of an item that breaks it: in doubt while no answer had it, and again when it was dropped, came back, or was
+/// mended while the mark still says that something is missing.
+fn breaks_cause(was: Option<&str>, now: &str, today: &str) -> Option<&'static str> {
+    match (was.filter(|was| *was != GONE), now) {
+        (None, DONE) => None,
+        (None, _) => Some("breaks"),
+        (Some(was), now) if was == now => None,
+        (_, DROPPED) => Some("dropped"),
+        (_, ENDED) => Some("ended"),
+        (_, DONE) => (today != HOLDS).then_some("ended"),
+        (Some(DONE), _) => Some("opened_again"),
+        _ => None,
+    }
+}
+
+impl Board {
+    fn stood(&self, footing: &Footing) -> &'static str {
+        self.stands_by_itself(&footing.state, &footing.list)
+    }
+
+    /// The change after which the item stands as it does now: of its own, of its roadmap item's when that one put it off,
+    /// or the hiding of its list. Not itself is how it stands whatever its roadmap item does.
+    fn turned(&self, item: &Item, itself: bool) -> Said {
+        let Some(last) = item.trail.last() else {
+            return Said::default();
+        };
+        let word = self.stood(last);
+        let put_off = itself && word == ON_THE_LISTS && self.stands(item) == LATER;
+        let above = self.roadmap_of(item).filter(|_| put_off);
+        let so = |had: &&Footing| {
+            self.stood(had) == word
+                && above.is_none_or(|above| had.roadmap == above.id && !self.in_progress(&had.list))
+        };
+        let since = item.trail[..item.trail.len() - 1]
+            .iter()
+            .rev()
+            .take_while(so)
+            .last();
+        let said = &since.unwrap_or(last).said;
+        if let Some(put) = above
+            .map(|above| self.turned(above, true))
+            .filter(|put| put.at > said.at)
+        {
+            return put;
+        }
+        let hidden = self.hid.get(&item.list);
+        let hidden = hidden.filter(|hid| item.state == OPEN && word == LATER && hid.at > said.at);
+        hidden.unwrap_or(said).clone()
+    }
+
+    /// How the item stood when it began to count for the requirement: to say what finished work was for changes nothing
+    /// that was said, and to open it again after that does. Its own changes are held against each other by their order,
+    /// and only those of two things by their times.
+    fn before(&self, item: &Item, id: &str, itself: bool) -> &'static str {
+        let serves = |footing: &Footing| footing.serves.iter().any(|served| served == id);
+        let above = self.roadmap_of(item).filter(|_| !itself);
+        let began = match above {
+            None => item.crossed_at(true, serves),
+            Some(above) => item.crossed_at(true, |footing| footing.roadmap == above.id),
+        };
+        let Some(mut at) = began else {
+            return ON_THE_LISTS;
+        };
+        let mut when = item.trail[at].said.at;
+        let since = above.and_then(|above| above.crossed(true, serves));
+        if let Some(since) = since.map(|since| since.said.at).filter(|since| *since > when) {
+            when = since;
+            at += item.trail[at..]
+                .iter()
+                .take_while(|had| had.said.at < when)
+                .count();
+        }
+        self.stood_at(item, at, when, itself)
+    }
+
+    /// How the item stood before its step `next`, at the time `when`; before the first, as it was made. `itself` is with
+    /// what its roadmap item did to it then.
+    fn stood_at(&self, item: &Item, next: usize, when: Instant, itself: bool) -> &'static str {
+        let Some(had) = item.trail.get(next.saturating_sub(1)) else {
+            return ON_THE_LISTS;
+        };
+        let mut word = self.stood(had);
+        let hidden_since = self.hid.get(&had.list).is_some_and(|hid| hid.at >= when);
+        if word == LATER && had.state == OPEN && hidden_since {
+            word = ON_THE_LISTS;
+        }
+        if !itself || word != ON_THE_LISTS || self.in_progress(&had.list) || item.is_roadmap() {
+            return word;
+        }
+        let above = self.item(&had.roadmap).filter(|above| above.is_roadmap());
+        let put_off = above.is_some_and(|above| {
+            let next = above.trail.iter().take_while(|had| had.said.at < when).count();
+            self.stood_at(above, next, when, false) == LATER
+        });
+        if put_off { LATER } else { word }
+    }
+
+    /// Whether the item stood otherwise at the footing by which `is` stopped being so than when it had begun to be.
+    fn changed_within(&self, item: &Item, is: impl Fn(&Footing) -> bool) -> bool {
+        item.crossed_at(false, &is).is_some_and(|left| {
+            let within = item.trail[..left].iter().rev().take_while(|had| is(had)).count();
+            self.stood(&item.trail[left]) != self.stood(&item.trail[left - within])
+        })
+    }
+
+    /// The items behind the requirements.
+    #[must_use]
+    pub fn behind(&self) -> Behind<'_> {
+        fn add<'a>(to: &mut BTreeMap<&'a str, Vec<&'a Item>>, id: &'a str, item: &'a Item) {
+            let had = to.entry(id).or_default();
+            if had.last().is_none_or(|last| last.id != item.id) {
+                had.push(item);
+            }
+        }
+        let mut behind = Behind::default();
+        let requirements = self.requirements();
+        if requirements.is_empty() {
+            return behind;
+        }
+        for by in requirements {
+            if !by.replaces.is_empty() && by.replaces != by.record.id {
+                behind.replacing.entry(&by.replaces).or_default().push(by);
+            }
+        }
+        for item in self.items() {
+            for footing in &item.trail {
+                for id in &footing.serves {
+                    add(&mut behind.serving, id, item);
+                }
+                for id in &footing.breaks {
+                    add(&mut behind.breaking, id, item);
+                }
+                if !footing.roadmap.is_empty() && !item.is_roadmap() {
+                    add(&mut behind.under, &footing.roadmap, item);
+                }
+            }
+        }
+        behind
+    }
+
+    /// How an item stands in what the requirement asks of those that serve it, and whether it serves it itself.
+    fn serves_for(&self, item: &Item, id: &str) -> (&'static str, bool) {
+        if item.serves.iter().any(|served| served == id) {
+            return (self.stands(item), true);
+        }
+        let above = self.roadmap_of(item);
+        if above.is_some_and(|above| above.serves.iter().any(|served| served == id)) {
+            // That its roadmap item was put off is said of that one.
+            return (self.stands_by_itself(&item.state, &item.list), false);
+        }
+        (GONE, false)
+    }
+
+    /// What a mark of the requirement written now considers.
+    #[must_use]
+    pub fn considers(&self, requirement: &Requirement, behind: &Behind<'_>) -> Considered {
+        let id = requirement.record.id.as_str();
+        let mut now = Considered::default();
+        for item in behind.counted(id) {
+            let word = self.serves_for(item, id).0;
+            now.serves.insert(item.id.clone(), word.to_owned());
+        }
+        for item in behind.breakers(id) {
+            let breaks = item.breaks.iter().any(|broken| broken == id);
+            let word = if breaks { self.stands(item) } else { GONE };
+            now.breaks.insert(item.id.clone(), word.to_owned());
+        }
+        let edits = requirement.last_edits().iter();
+        now.edits = edits.map(|edit| edit.version.clone()).collect();
+        now
+    }
+
+    /// Whether everything behind the requirement stands as it did at the last answer over its mark of today: to give that
+    /// answer again would say nothing.
+    #[must_use]
+    pub fn seen(&self, requirement: &Requirement, behind: &Behind<'_>) -> bool {
+        let Some(today) = requirement.mark() else {
+            return false;
+        };
+        let (had, now) = (requirement.answered(today), self.considers(requirement, behind));
+        let same = |now: &BTreeMap<String, String>, had: &BTreeMap<String, String>| {
+            now.iter().all(|(id, word)| had.get(id) == Some(word))
+        };
+        same(&now.serves, &had.serves)
+            && same(&now.breaks, &had.breaks)
+            && now.edits.iter().all(|edit| had.edits.contains(edit))
+    }
+
+    /// How the page reads a requirement.
+    #[must_use]
+    pub fn reading<'a>(&'a self, requirement: &'a Requirement, behind: &Behind<'a>) -> Reading<'a> {
+        let id = requirement.record.id.as_str();
+        let mark = requirement.mark();
+        let (mut replaced, mut replaced_by) = (false, Vec::new());
+        for by in behind.replacing.get(id).into_iter().flatten() {
+            let held = by.ever_held();
+            if held || by.mark().is_none_or(|mark| mark.is != IS_DROPPED) {
+                replaced_by.push(by.record.id.as_str());
+            }
+            replaced |= held;
+        }
+        let reads = match mark {
+            _ if replaced => "replaced",
+            None => UNSAID,
+            Some(mark) => match mark.is.as_str() {
+                HOLDS => HOLDS,
+                IN_PART => IN_PART,
+                IS_DROPPED => IS_DROPPED,
+                _ if requirement.held_before(mark) => "no_longer",
+                _ => "not_yet",
+            },
+        };
+        let doubted = mark.filter(|mark| !replaced && mark.is != IS_DROPPED);
+        Reading {
+            reads,
+            mark,
+            coming: requirement.coming(),
+            replaced_by,
+            doubt: doubted.and_then(|mark| self.doubt(requirement, mark, behind)),
+        }
+    }
+
+    /// What stands otherwise than when somebody last said that today's mark is so.
+    fn doubt<'a>(
+        &'a self,
+        requirement: &'a Requirement,
+        today: &Mark,
+        behind: &Behind<'a>,
+    ) -> Option<Doubt<'a>> {
+        let id = requirement.record.id.as_str();
+        let had = requirement.answered(today);
+        let mut after: Vec<Cause<'a>> = Vec::new();
+        if today.is != DOES_NOT_HOLD {
+            let edits = requirement.last_edits().iter();
+            let unseen = edits.filter(|edit| !had.edits.contains(&edit.version));
+            after.extend(unseen.map(|edit| Cause {
+                cause: "demand",
+                item: "",
+                said: edit.said.clone(),
+            }));
+        }
+        for item in behind.counted(id) {
+            let was = had.serves.get(&item.id).map(String::as_str);
+            let answered = was.filter(|was| *was != GONE);
+            let (word, itself) = self.serves_for(item, id);
+            let found = if word == GONE {
+                self.left(item, id, was, behind)
+                    .map(|left| ("unlinked", left.said.clone()))
+            } else {
+                let was = answered.unwrap_or_else(|| self.before(item, id, itself));
+                serves_cause(was, word, itself).map(|cause| (cause, self.turned(item, itself)))
+            };
+            after.extend(found.map(|(cause, said)| Cause {
+                cause,
+                item: &item.id,
+                said,
+            }));
+        }
+        let breaks = |footing: &Footing| footing.breaks.iter().any(|broken| broken == id);
+        for item in behind.breakers(id) {
+            let was = had.breaks.get(&item.id).map(String::as_str);
+            let found = if item.breaks.iter().any(|broken| broken == id) {
+                breaks_cause(was, self.stands(item), &today.is).map(|cause| {
+                    let since = item.crossed(true, breaks).filter(|_| cause == "breaks");
+                    (
+                        cause,
+                        since.map_or_else(|| self.turned(item, true), |since| since.said.clone()),
+                    )
+                })
+            } else {
+                let left = item.crossed(false, breaks).filter(|left| match was {
+                    Some(GONE | DONE) => false,
+                    Some(_) => true,
+                    None => {
+                        ![ON_THE_LISTS, DONE].contains(&self.stood(left)) && self.changed_within(item, breaks)
+                    }
+                });
+                left.map(|left| ("unlinked", left.said.clone()))
+            };
+            after.extend(found.map(|(cause, said)| Cause {
+                cause,
+                item: &item.id,
+                said,
+            }));
+        }
+        after.sort_by(|a, b| (a.said.at, a.cause, a.item).cmp(&(b.said.at, b.cause, b.item)));
+        let since = after.first()?.said.at;
+        Some(Doubt { since, after })
+    }
+
+    /// The footing by which an item stopped counting for a requirement, when that is a cause: somebody who tidies up
+    /// answers no doubt by it. One that no answer had, and that was open, or stood as it did when it was named, with
+    /// nothing given up under it, was named by mistake.
+    fn left<'a>(
+        &self,
+        item: &'a Item,
+        id: &str,
+        was: Option<&str>,
+        behind: &Behind<'_>,
+    ) -> Option<&'a Footing> {
+        if was == Some(GONE) {
+            return None;
+        }
+        let given_up = |stands: &str| [LATER, DROPPED].contains(&stands);
+        let serves = |footing: &Footing| footing.serves.iter().any(|served| served == id);
+        if let Some(left) = item.crossed(false, serves) {
+            let mut under = behind.under.get(item.id.as_str()).into_iter().flatten();
+            let counts = was.is_some()
+                || self.stood(left) != ON_THE_LISTS && self.changed_within(item, serves)
+                || item.is_roadmap()
+                    && under.any(|work| given_up(self.stands_by_itself(&work.state, &work.list)));
+            return counts.then_some(left);
+        }
+        // Under a roadmap item that serves it still: this one was taken off. When it is the other that stopped serving,
+        // that one says so.
+        let under = |footing: &Footing| {
+            let above = self.item(&footing.roadmap).filter(|above| above.is_roadmap());
+            above.is_some_and(|above| above.serves.iter().any(|served| served == id))
+        };
+        let at = item.crossed_at(false, under)?;
+        let left = &item.trail[at];
+        // Unless an answer had this work, it is held against how it stood when it began to count: under one that served
+        // the requirement by then. One that came to serve it later says nothing of what was given up before.
+        let served_by = |footing: &Footing, when: Instant| {
+            let above = self.item(&footing.roadmap).filter(|_| under(footing));
+            let then = above.and_then(|above| above.trail.iter().rfind(|had| had.said.at <= when));
+            then.is_some_and(serves)
+        };
+        let steps = item.trail[..=at].windows(2).rev();
+        let counted = steps.take_while(|step| served_by(&step[0], step[1].said.at));
+        let began = counted.last().map(|step| self.stood(&step[0]));
+        let stood = self.stood(left);
+        let was_given_up = given_up(stood) && began.is_some_and(|began| began != stood);
+        (stood != DONE && (was.is_some() || was_given_up)).then_some(left)
+    }
+}
+
+/// What was open on a board before an act: the causes that no answer had, by requirement, and the work items that were
+/// done.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Questions {
+    causes: BTreeMap<String, Vec<(&'static str, String, Said)>>,
+    done: BTreeSet<String>,
+}
+
+/// A requirement that an act left with a question: `new` is what puts in doubt what was said of it and did not before,
+/// and `done` the work items that serve it and became done while nobody has said whether it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Question<'a> {
+    #[serde(serialize_with = "its_id")]
+    pub requirement: &'a Requirement,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub new: Vec<Cause<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<&'a str>,
+}
+
+fn its_id<S: serde::Serializer>(one: &&Requirement, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&one.record.id)
+}
+
+impl Board {
+    /// What is open on the board now; none on a board with no requirement, where nothing is asked.
+    #[must_use]
+    pub fn questions(&self) -> Option<Questions> {
+        let requirements = self.requirements();
+        if requirements.is_empty() {
+            return None;
+        }
+        let behind = self.behind();
+        let mut open = Questions::default();
+        for one in requirements {
+            if let Some(doubt) = self.reading(one, &behind).doubt {
+                let causes = doubt.after.iter();
+                let causes = causes.map(|cause| (cause.cause, cause.item.to_owned(), cause.said.clone()));
+                open.causes.insert(one.record.id.clone(), causes.collect());
+            }
+        }
+        let done = self.items().filter(|item| self.stands(item) == DONE);
+        open.done = done.map(|item| item.id.clone()).collect();
+        Some(open)
+    }
+
+    /// The causes that were open for a requirement and are not now: what whoever answered is told, because one may have
+    /// come while they read.
+    #[must_use]
+    pub fn answered<'a>(&self, before: &'a Questions, requirement: &str) -> Vec<Cause<'a>> {
+        let mut had = before.of(requirement);
+        let one = self.requirement(requirement).filter(|_| !had.is_empty());
+        let behind = self.behind();
+        if let Some(doubt) = one.and_then(|one| self.reading(one, &behind).doubt) {
+            had.retain(|had| !doubt.after.iter().any(|now| now.is(had)));
+        }
+        had
+    }
+
+    /// What the board leaves to say that was not open before, of every requirement of a project that is not dropped.
+    #[must_use]
+    pub fn to_say(&self, before: &Questions) -> Vec<Question<'_>> {
+        let behind = self.behind();
+        let mut asks = Vec::new();
+        for one in self.requirements() {
+            if self.project(&one.project).is_none_or(|project| project.dropped) {
+                continue;
+            }
+            let id = one.record.id.as_str();
+            let reading = self.reading(one, &behind);
+            let (mut new, mut done) = (Vec::new(), Vec::new());
+            if let Some(doubt) = reading.doubt {
+                let had = before.of(id);
+                new = doubt.after;
+                new.retain(|cause| !had.iter().any(|had| had.is(cause)));
+            } else if reading.reads == UNSAID {
+                let serving = behind.serving.get(id).into_iter().flatten();
+                let mut serving: Vec<&Item> = serving
+                    .copied()
+                    .filter(|item| item.serves.iter().any(|served| served == id))
+                    .filter(|item| self.stands(item) == DONE && !before.done.contains(&item.id))
+                    .collect();
+                serving.sort_by_key(|item| (item.number, item.created_at, &item.id));
+                done = serving.into_iter().map(|item| item.id.as_str()).collect();
+            }
+            if !new.is_empty() || !done.is_empty() {
+                asks.push(Question {
+                    requirement: one,
+                    new,
+                    done,
+                });
+            }
+        }
+        asks
+    }
+}
+
+impl Questions {
+    fn of(&self, requirement: &str) -> Vec<Cause<'_>> {
+        let causes = self.causes.get(requirement).into_iter().flatten();
+        let causes = causes.map(|(cause, item, said)| Cause {
+            cause,
+            item,
+            said: said.clone(),
+        });
+        causes.collect()
+    }
+}
+
+impl Cause<'_> {
+    /// Whether two are one question: the same thing happened to the same item, though it happened to it again; and of
+    /// the demand, the same edit.
+    fn is(&self, other: &Cause<'_>) -> bool {
+        (self.cause, self.item) == (other.cause, other.item)
+            && (!self.item.is_empty() || self.said.at == other.said.at)
+    }
+}
+
+impl<'a> Behind<'a> {
+    /// Every item that ever counted for the requirement by what it was for: those that served it, and those under one of
+    /// them.
+    fn counted(&self, id: &str) -> Vec<&'a Item> {
+        let serving = self.serving.get(id).into_iter().flatten().copied();
+        let above = serving.clone().filter(|item| item.is_roadmap());
+        let under = above.filter_map(|item| self.under.get(item.id.as_str()));
+        by_id(serving.chain(under.flatten().copied()))
+    }
+
+    fn breakers(&self, id: &str) -> Vec<&'a Item> {
+        by_id(self.breaking.get(id).into_iter().flatten().copied())
+    }
+}
