@@ -39,7 +39,7 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
 | `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
 | `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `server.ts` the answers, and what a test can have go wrong. |
-| `test/` | `node --test`. `browser.ts` is what the tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules
