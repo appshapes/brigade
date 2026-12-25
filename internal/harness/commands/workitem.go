@@ -58,9 +58,10 @@ type WorkItemOptions struct {
 	NoDescription bool
 	// Over is the version an `edit` was made from, which has to stand there
 	// still; Settle the versions its writer read, which it takes the place of;
-	// Beside makes a `show` print those.
-	Over   string
-	Settle string
+	// Beside makes a `show` print those. Nil is a flag not given: an empty
+	// value is refused, because whoever wrote the flag asked for its guard.
+	Over   *string
+	Settle *string
 	Beside bool
 	// Description makes `show` print the title, a blank line and the
 	// description alone, the form `edit` reads; Earlier, with it or
@@ -1529,7 +1530,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 	}
 	ask := &workItemAsk{
 		verb: inv.Args[0], closed: opts.Closed, later: opts.Later, waiting: opts.Waiting, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
-		noDescription: opts.NoDescription, over: opts.Over, settle: opts.Settle, versions: opts.Beside, alone: opts.Description || opts.Earlier != nil,
+		noDescription: opts.NoDescription, over: valueOf(opts.Over), settle: valueOf(opts.Settle), versions: opts.Beside, alone: opts.Description || opts.Earlier != nil,
 	}
 	if opts.Earlier != nil {
 		ask.earlier = *opts.Earlier
@@ -1545,7 +1546,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
-			{"no-description", opts.NoDescription}, {"over", opts.Over != ""}, {"settle", opts.Settle != ""}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
+			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1685,10 +1686,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if err := cmp.Or(uses("no-description", "over", "settle"), numbered(false)); err != nil {
 			return nil, err
 		}
-		if ask.over != "" && !workItemVersionPattern.MatchString(ask.over) {
+		if opts.Over != nil && !workItemVersionPattern.MatchString(ask.over) {
 			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--over takes the version that brigade work-item show <number> --description prints on stderr", Details: map[string]string{"field": "over", "reason": ReasonVersion}}
 		}
-		if ask.settle != "" && !workItemVersionsPattern.MatchString(ask.settle) {
+		if opts.Settle != nil && !workItemVersionsPattern.MatchString(ask.settle) {
 			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--settle takes the versions that brigade work-item show <number> --beside prints in its last line", Details: map[string]string{"field": "settle", "reason": ReasonVersion}}
 		}
 		if ask.over != "" && ask.settle != "" {

@@ -64,7 +64,7 @@ func TestWorkItemEditKeepsWhatItsWriterDidNotSee(t *testing.T) {
 		t.Errorf("the same edit again =\n%s", got)
 	}
 	// With the word it does: this one.
-	if got := f.workItem(t, WorkItemOptions{Settle: strings.Join(one().Versions(), ",")}, it.Title+"\n\nKim's.", "edit", "1"); !strings.HasPrefix(got, "edited: ") || strings.Contains(got, "too, written at the same time") {
+	if got := f.workItem(t, WorkItemOptions{Settle: ptrTo(strings.Join(one().Versions(), ","))}, it.Title+"\n\nKim's.", "edit", "1"); !strings.HasPrefix(got, "edited: ") || strings.Contains(got, "too, written at the same time") {
 		t.Errorf("edit --settle =\n%s", got)
 	}
 	now := one()
@@ -96,18 +96,20 @@ func TestWorkItemEditOverAVersion(t *testing.T) {
 	if it := readBoard(t, folder).Items[0]; version != workItemVersion(it) || len(version) != 17 {
 		t.Fatalf("show --description says on stderr %q", stderr.String())
 	}
-	f.workItem(t, WorkItemOptions{Over: version}, "One\n\nB.", "edit", "1")
+	f.workItem(t, WorkItemOptions{Over: &version}, "One\n\nB.", "edit", "1")
 	refused := func(over, stdin, reason, field string) {
 		t.Helper()
 		var perr *protocol.Error
-		if err := WorkItem(f.inv(f.sessionEnv(), stdin, "edit", "1"), WorkItemOptions{Over: over}); !errors.As(err, &perr) || perr.Details["reason"] != reason || perr.Details["field"] != field {
+		if err := WorkItem(f.inv(f.sessionEnv(), stdin, "edit", "1"), WorkItemOptions{Over: &over}); !errors.As(err, &perr) || perr.Details["reason"] != reason || perr.Details["field"] != field {
 			t.Errorf("--over %s: %v", over, err)
 		}
 	}
 	refused(version, "One\n\nC.", ReasonTextChanged, "description")
 	refused("nonsense", "One\n\nC.", ReasonVersion, "over")
+	// A script whose show failed sends nothing, and still asked for the guard.
+	refused("", "One\n\nC.", ReasonVersion, "over")
 	// A title alone sends no description, so another one there is no matter.
-	f.workItem(t, WorkItemOptions{Over: version}, "Two", "edit", "1")
+	f.workItem(t, WorkItemOptions{Over: &version}, "Two", "edit", "1")
 	refused(version, "Three", ReasonTextChanged, "title")
 	if it := readBoard(t, folder).Items[0]; it.Title != "Two" || it.Description != "B." {
 		t.Errorf("a refused edit changed something: %+v", it)
@@ -141,17 +143,18 @@ func TestWorkItemEditSettlesOnlyWhatWasRead(t *testing.T) {
 	atOnce("Sam's.")
 	read := strings.Join(one().Versions(), ",")
 	atOnce("Lee's.")
-	refused(WorkItemOptions{Settle: read}, "One\n\nMine.", ReasonTextChanged)
+	refused(WorkItemOptions{Settle: &read}, "One\n\nMine.", ReasonTextChanged)
 	if it := one(); len(it.DescriptionBeside) != 2 {
 		t.Fatalf("a refused settle changed something: %+v", it)
 	}
 	read = strings.Join(one().Versions(), ",")
-	refused(WorkItemOptions{Settle: read}, "One", ReasonTextNeeded)
-	refused(WorkItemOptions{Settle: "all"}, "One\n\nMine.", ReasonVersion)
-	if err := WorkItem(f.inv(f.sessionEnv(), "One\n\nMine.", "edit", "1"), WorkItemOptions{Settle: read, Over: read}); err == nil {
+	refused(WorkItemOptions{Settle: &read}, "One", ReasonTextNeeded)
+	refused(WorkItemOptions{Settle: ptrTo("all")}, "One\n\nMine.", ReasonVersion)
+	refused(WorkItemOptions{Settle: ptrTo("")}, "One\n\nMine.", ReasonVersion)
+	if err := WorkItem(f.inv(f.sessionEnv(), "One\n\nMine.", "edit", "1"), WorkItemOptions{Settle: &read, Over: &read}); err == nil {
 		t.Error("--over and --settle were taken together")
 	}
-	f.workItem(t, WorkItemOptions{Settle: read}, "One\n\nMine.", "edit", "1")
+	f.workItem(t, WorkItemOptions{Settle: &read}, "One\n\nMine.", "edit", "1")
 	if it := one(); it.Description != "Mine." || it.DescriptionBeside != nil || it.Title != "One" {
 		t.Errorf("settled: %+v", it)
 	}
@@ -174,7 +177,7 @@ func TestWorkItemEditOverTheSameWords(t *testing.T) {
 	}
 	// The first of the two is the one read; which of them is shown now is
 	// their names' to say.
-	f.workItem(t, WorkItemOptions{Over: versions[0]}, "One\n\nB.", "edit", "1")
+	f.workItem(t, WorkItemOptions{Over: &versions[0]}, "One\n\nB.", "edit", "1")
 	if it := readBoard(t, folder).Items[0]; it.Description != "B." || it.DescriptionBeside != nil {
 		t.Errorf("over the same words: %+v", it)
 	}
