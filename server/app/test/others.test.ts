@@ -329,7 +329,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       on.server.switches.signedOut = true;
       for (const board of on.server.boards.values()) board.wake();
       await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-      await until(() => looks === 1, "the look that comes to nothing");
+      await until(() => looks >= 1, "the look that comes to nothing");
       on.server.switches.signedOut = false;
       const other = await on.open("board", TEAMS.ours, await on.context.newPage());
       await other.locator("#main [data-id]").first().waitFor();

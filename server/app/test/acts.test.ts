@@ -1187,6 +1187,7 @@ describe("every act with the keyboard alone", () => {
       await until(() => page.url() !== was, "the next one");
       await page.locator("#main").focus();
     }],
+    ["with a click beside the page", "before", (page) => page.locator(".side").click({ position: { x: 100, y: 600 } })],
     ["with a click on nothing", "before", async (page) => page.mouse.click(...(await middle(page)))],
     ["to another filter", "after", (page) => page.evaluate(() => (history.pushState(history.state, "", "?words=e"), dispatchEvent(new PopStateEvent("popstate"))))],
   ];
@@ -1207,6 +1208,38 @@ describe("every act with the keyboard alone", () => {
       await page.keyboard.press("i");
       await until(() => on.there(open).assignee !== undefined, "the one that is open");
     });
+
+  test("at Home, what has the focus goes from where it stood, and a key is for nothing though it stands in another place", async () => {
+    const you = on.board().people[0]!.id;
+    const [a, b] = inList("doing").filter((id) => on.there(id).assignee_id === you) as [string, string];
+    const other = on.board().people[1]!.id;
+    const page = await on.open(`home/${a}`);
+    await panel(page).getByPlaceholder("Comment").waitFor();
+    const mine = page.getByRole("region", { name: "Your work" }).locator(`[data-id="${b}"]`);
+    await mine.focus();
+    await page.keyboard.press("Shift");
+    elsewhere(on.board(), { do: "assign", id: b, to: { person_id: other } });
+    await mine.waitFor({ state: "detached" });
+    await page.getByRole("region", { name: "What changed" }).locator(`[data-id="${b}"]`).waitFor();
+    for (const key of ["i", "]"]) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
+
+  test("whoever takes the last card off the page themselves has the keys for the one that is open", async () => {
+    const [a, b] = inList("todo") as [string, string];
+    const you = on.board().people[0]!.id;
+    for (const { whole } of on.board().held.values()) if (whole.assignee_id === you && whole.id !== b) elsewhere(on.board(), { do: "assign", id: whole.id, to: null });
+    elsewhere(on.board(), { do: "assign", id: b, to: { person_id: you } });
+    const page = await on.open(`board/${a}?assignee=${you}`);
+    await panel(page).getByPlaceholder("Comment").waitFor();
+    await card(page, b).focus();
+    await page.keyboard.press("i");
+    await until(() => on.there(b).assignee === undefined, "their name taken off");
+    await card(page, b).waitFor({ state: "detached" });
+    await page.keyboard.press("i");
+    await until(() => on.there(a).assignee_id === you, "the one that is open");
+  });
 
   test("what had the focus is taken away while a dialog is open over it, and a key is not for the one beside", async () => {
     const [a, b, c] = inList("todo") as [string, string, string];

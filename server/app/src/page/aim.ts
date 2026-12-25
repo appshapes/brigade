@@ -1,7 +1,7 @@
 // Which work item a key acts on, and the way from row to row on the pages that have rows.
 
 import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
-import { useTeam } from "./team.tsx";
+import { useShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
 /** A row says which work item it is of with `data-row`, where more is in it than the link that has the id. */
@@ -20,8 +20,8 @@ interface Pointer {
   page: string;
 }
 let pointer: Pointer | undefined;
-/** The one on the page that has the focus and shows it, or had it when somebody else took it away. */
-let held: { id: string; page: string } | undefined;
+/** The one on the page that has the focus and shows it, or had it when somebody else took it away. Home has one in several places. */
+let held: { id: string; at: Element; page: string } | undefined;
 let scrolls = 0;
 
 const under = (x: number, y: number): string | undefined => {
@@ -34,17 +34,25 @@ const isThere = (id: string): boolean => document.querySelector(`#main :is([data
 const isOver = (): boolean => document.querySelector("dialog[open]") !== null;
 const hold = (on: Element | null): void => {
   const id = on?.matches("#main :focus-visible:not(.beside *)") ? idOn(on) : undefined;
-  held = id === undefined ? undefined : { id, page: pageAt() + location.search };
+  held = id === undefined ? undefined : { id, at: on!, page: pageAt() + location.search };
 };
 /** What had the focus is gone, and the person has not gone on from it, to another filter for one. */
-const isLost = (): boolean => held !== undefined && held.page === pageAt() + location.search && idOn(document.activeElement) !== held.id && !isThere(held.id);
+const isLost = (): boolean => held !== undefined && held.page === pageAt() + location.search && idOn(document.activeElement) !== held.id && !held.at.isConnected;
 
 /** Keeps in mind which card somebody points at, for `aimed`. A finger points at nothing before it touches. */
 export function useAim(beside: string | undefined): void {
-  // Who opens another one, or puts it away, has gone on.
+  const { store } = useTeam();
+  const shown = useShown();
+  // Who opens another one, or puts it away, has gone on. One that gets its id from the server is the same one.
+  const was = useRef(beside);
   useEffect(() => {
-    if (isLost()) held = undefined;
+    if (isLost() && (was.current === undefined || store.now(was.current) !== beside)) held = undefined;
+    was.current = beside;
   }, [beside]);
+  // What the person did themselves took nothing away from them, nor did the server, which gave a new one its id.
+  useEffect(() => {
+    if (held && isLost() && (store.now(held.id) !== held.id || store.isSending(held.id))) held = undefined;
+  }, [shown]);
   useEffect(() => {
     const at = (x: number, y: number) => {
       if (isLost()) held = undefined;
@@ -56,7 +64,10 @@ export function useAim(beside: string | undefined): void {
     };
     // Who held one that somebody else took away meanwhile lets go over another, and has not pointed at that.
     let pressed: string | undefined;
-    const down = ({ clientX, clientY }: PointerEvent) => (pressed = under(clientX, clientY));
+    const down = ({ clientX, clientY }: PointerEvent) => {
+      pressed = under(clientX, clientY);
+      if (!isOver()) held = undefined;
+    };
     const up = (event: PointerEvent) => {
       to(event);
       if (pressed !== undefined && !isThere(pressed)) pointer = undefined;
