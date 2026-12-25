@@ -1023,7 +1023,8 @@ describe("every act with the keyboard alone", () => {
     await until(() => list(b) === "review", "it one list further");
     assert.deepEqual(there().slice(0, 2), [a, c]);
     assert.equal(await panel(page).count(), 0);
-    // The pointer has moved, and so means the card that it is over now.
+    // The pointer has moved, and so means the card that it is over now, which can stand where the other one stood.
+    await page.mouse.move(0, 0);
     await card(page, c).hover();
     await page.keyboard.press("ControlOrMeta+k");
     assert.equal(await dialog(page).locator("[data-group]").first().getAttribute("data-group"), `${on.there(c).number} ${on.there(c).title}`);
@@ -1250,6 +1251,51 @@ describe("every act with the keyboard alone", () => {
     await card(page, b).waitFor({ state: "detached" });
     await page.keyboard.press("i");
     await until(() => on.there(a).assignee_id === you, "the one that is open");
+  });
+
+  test("a pointer that rests has pointed at nothing, though a browser tells of a move when the page has scrolled", async () => {
+    const [a, b, c] = inList("todo") as [string, string, string];
+    const page = await on.open("board");
+    // Safari does this by itself, a moment after the scrolling, and the other two never.
+    const box = (await card(page, a).boundingBox())!;
+    const [x, y] = [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)];
+    const move = (x: number, y: number) => page.evaluate(([x, y]) => void document.elementFromPoint(x!, y!)!.dispatchEvent(
+      new PointerEvent("pointermove", { bubbles: true, clientX: x!, clientY: y!, pointerType: "mouse" }),
+    ), [x, y]);
+    await page.mouse.move(x, y);
+    await card(page, b).focus();
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the next");
+    elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+    await card(page, c).waitFor({ state: "detached" });
+    await move(x, y);
+    for (const key of ["l", "i", "]", "x"]) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.deepEqual([on.server.asked.get("act") ?? 0, await dialog(page).count()], [0, 0]);
+    await move(x + 1, y);
+    await page.keyboard.press("]");
+    await until(() => on.there(a).list === "doing", "the one that is pointed at");
+  });
+
+  test("whoever puts the open one away after that has not pointed at the card where the pointer rests", async () => {
+    const [d, a, b, c] = inList("todo") as [string, string, string, string];
+    const page = await on.open(`board/${a}`);
+    await panel(page).getByPlaceholder("Comment").waitFor();
+    await card(page, b).focus();
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the next");
+    await card(page, d).hover();
+    elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+    await card(page, c).waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
+    for (const key of ["l", "i", "]", "x"]) await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.deepEqual([on.server.asked.get("act") ?? 0, await dialog(page).count()], [0, 0]);
+    // The pointer moves, and means the one it is over.
+    await card(page, b).hover();
+    await page.keyboard.press("]");
+    await until(() => on.there(b).list === "doing", "the one that is pointed at");
   });
 
   test("what had the focus is taken away while a dialog is open over it, and a key is not for the one beside", async () => {

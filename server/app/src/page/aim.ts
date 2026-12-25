@@ -46,7 +46,11 @@ export function useAim(beside: string | undefined): void {
   // Who opens another one, or puts it away, has gone on. One that gets its id from the server is the same one.
   const was = useRef(beside);
   useEffect(() => {
-    if (isLost() && (was.current === undefined || store.now(was.current) !== beside)) held = undefined;
+    if (isLost() && (was.current === undefined || store.now(was.current) !== beside)) {
+      held = undefined;
+      // The pointer has not moved for that.
+      if (pointer) pointer.id = undefined;
+    }
     was.current = beside;
   }, [beside]);
   // What the person did themselves took nothing away from them, nor did the server, which gave a new one its id.
@@ -58,7 +62,11 @@ export function useAim(beside: string | undefined): void {
       if (isLost()) held = undefined;
       pointer = { x, y, id: under(x, y), had: false, leads: !document.activeElement?.matches(":focus-visible"), page: pageAt() };
     };
-    const to = ({ clientX, clientY, pointerType, buttons }: PointerEvent) => {
+    let rests: { x: number; y: number } | undefined;
+    const to = ({ type, clientX, clientY, pointerType, buttons }: PointerEvent) => {
+      // Safari tells of a move, to the same place, when the page has scrolled under a pointer that rests.
+      if (type === "pointermove" && rests?.x === clientX && rests.y === clientY) return;
+      rests = { x: clientX, y: clientY };
       if (pointerType === "touch" || buttons !== 0) pointer = undefined;
       else at(clientX, clientY);
     };
@@ -90,7 +98,7 @@ export function useAim(beside: string | undefined): void {
       if (key === "Tab") held = undefined;
       else if (idOn(document.activeElement) !== undefined) hold(document.activeElement);
     };
-    const away = () => (pointer = undefined);
+    const away = () => (pointer = rests = undefined);
     addEventListener("pointermove", to, { passive: true });
     addEventListener("pointerdown", down, { passive: true, capture: true });
     addEventListener("pointerup", up);
