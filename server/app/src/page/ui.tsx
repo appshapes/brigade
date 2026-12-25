@@ -3,9 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
+import type { Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
 
-/** What of a work item is picked: `end` says how it ended, and `state` can say as well that it has not. */
+/** What of a work item is picked: `end` takes it off the lists, and `state` can say as well that it is on them. */
 export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits";
 
 /** `at`: beside what was clicked. What a key opens stands in the middle. */
@@ -13,9 +14,10 @@ export type Over = { at?: At | undefined } & (
   | { is: "menu"; items: boolean }
   | { is: "keys" }
   | { is: "add"; roadmap?: boolean; list?: string; under?: string }
-  | { is: ChangeOf; id: string }
+  /** `instead`: what is picked takes the place of this one. */
+  | { is: ChangeOf; id: string; instead?: Wait | undefined }
   /** What it waits for from somebody. */
-  | { is: "waits-for"; id: string; person: string }
+  | { is: "waits-for"; id: string; person: string; instead?: Wait | undefined }
   /** Without `by`, all that can be filtered by. */
   | { is: "filter"; by?: Many }
   | { is: "display" }

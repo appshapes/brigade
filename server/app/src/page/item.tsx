@@ -168,7 +168,7 @@ function Waiting({ item }: { item: Item }) {
         <div key={waitName(shown, wait)} className="lost" role="note">
           <p><b>{waitName(shown, wait)}</b> {"item" in wait && shown.byId.get(wait.item)?.stands === "dropped" ? "was dropped" : "ended, and nobody said how"}. Is it still needed here?</p>
           <button type="button" onClick={(event) => (toFact(event, "Waits on"), act({ do: "waits", id: item.id, on: (item.waits_on ?? []).filter((one) => one !== wait) }))}>No, take it off</button>
-          <button type="button" className="plain" onClick={(event) => ui.setOver({ is: "waits", id: item.id, at: atOf(event) })}>Yes, wait on something else</button>
+          <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => { const at = atOf(event); toFact(event, "Waits on"); ui.setOver({ is: "waits", id: item.id, instead: wait, at }); }}>Yes, wait on something else</button>
         </div>
       ))}
       {on.length > 0 && <Short name="Waits on" items={on} />}

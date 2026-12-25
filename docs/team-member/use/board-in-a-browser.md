@@ -29,12 +29,14 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
-  the title as you type, and each filter stands above the board, where you change it or take it off. The filters are in the address, so
+  the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
+  is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order
   ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
   comments and its history.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
-  what is done or dropped, and everything. Beside `Open` the bar says how many more are put off.
+  what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
+  give way to signs, and the number stands on `Later`.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.

@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Act, Found, Item, ItemWhole, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
-import { oneLine, type ActOn } from "../core/acts.ts";
-import { hasEnded, hasWords, isWork, NOBODY, NONE, personNow, seenIn, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { oneLine, without, type ActOn } from "../core/acts.ts";
+import { chosenOf, hasEnded, hasWords, isWork, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
@@ -18,7 +18,10 @@ import { useShown, useTeam, useWhole } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf } from "./ui.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
+  const { store } = useTeam();
   const { over, setOver } = useUi();
+  // One made in this tab may have got its id since this was opened.
+  const now = (wait: Wait | undefined) => (wait && "item" in wait ? { item: store.now(wait.item) } : wait);
   const close = () => setOver(undefined);
   if (!over) return null;
   switch (over.is) {
@@ -37,9 +40,9 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "account":
       return <Account at={over.at} close={close} />;
     case "waits-for":
-      return <WaitsFor {...over} close={close} />;
+      return <WaitsFor {...over} instead={now(over.instead)} close={close} />;
     default:
-      return <Change key={over.is} what={over.is} id={over.id} at={over.at} close={close} />;
+      return <Change key={over.is} what={over.is} id={over.id} instead={now(over.instead)} at={over.at} close={close} />;
   }
 }
 
@@ -64,7 +67,7 @@ function useOptions() {
   }, [shown]);
 }
 
-function Change({ what, id: asked, at, close }: { what: ChangeOf; id: string; at?: At | undefined; close: () => void }) {
+function Change({ what, id: asked, instead, at, close }: { what: ChangeOf; id: string; instead?: Wait | undefined; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const options = useOptions();
@@ -96,16 +99,16 @@ function Change({ what, id: asked, at, close }: { what: ChangeOf; id: string; at
     case "end":
       return (
         <Pick
-          {...common} label={`How ${name} ended`} hint="How did it end?" keys={<Keys keys="x" />} digits options={ENDS} chosen={item.state}
+          {...common} label={hasEnded(item) ? `How ${name} ended` : `Close ${name}`} hint={hasEnded(item) ? "How did it end?" : "Done, dropped or later?"} keys={<Keys keys="x" />}
+          digits options={hasEnded(item) ? ENDS : [...ENDS, LATER]} chosen={item.state}
           pick={(is) => is !== item.state && act({ do: "state", id, is: is as "done" })}
         />
       );
     case "state": {
       const open: Option = { key: "open", name: item.kind ? "On the roadmap" : "On the lists", also: "open reopen take up", mark: <Icon is="board" />, hint: "it is work now" };
-      const later: Option = { key: "later", name: "Put off", also: "later", mark: <Icon is="waits" />, hint: "not for now, and not ended" };
       return (
         <Pick
-          {...common} label={`How ${name} stands`} hint="How does it stand?" digits options={[open, later, ...ENDS]} chosen={item.state}
+          {...common} label={`How ${name} stands`} hint="How does it stand?" digits options={[open, LATER, ...ENDS]} chosen={item.state}
           pick={(is) => {
             if (is !== item.state) act({ do: "state", id, is: is as "done" });
             // Nothing was said of it that could be taken back: it is its list, or what it is under.
@@ -115,7 +118,7 @@ function Change({ what, id: asked, at, close }: { what: ChangeOf; id: string; at
       );
     }
     case "waits":
-      return <Waits {...common} item={item} />;
+      return <Waits {...common} item={item} instead={instead} />;
     case "tag":
       return (
         <PickSome
@@ -135,13 +138,16 @@ const ENDS: Option[] = [
   { key: "dropped", name: "Dropped", mark: <Icon is="close" />, hint: "it is not going to be done" },
 ];
 
-/** One thing more that it waits on, or one less: each is an act of its own, so that each can be undone. */
-function Waits({ item, ...common }: { item: Item; about: string; at?: At | undefined; close: () => void }) {
+const LATER: Option = { key: "later", name: "Later", also: "put off not now", mark: <Icon is="waits" />, hint: "put off, and not ended" };
+
+/** One thing more that it waits on, one less, or one in the place of another: each is an act of its own, so that each can be undone. */
+function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | undefined; about: string; at?: At | undefined; close: () => void }) {
   const { act } = useTeam();
   const ui = useUi();
   const shown = useShown();
   const people = useOptions().assignee;
   const [words, setWords] = useState("");
+  const item = useMemo(() => without(is, instead), [is, JSON.stringify(instead)]);
   const had = waitsOf(shown, item);
   const options = useMemo(() => {
     const typed = words.trim();
@@ -150,7 +156,7 @@ function Waits({ item, ...common }: { item: Item; about: string; at?: At | undef
     const near = (one: Item) => (typed ? hasWords(one, typed) : !!item.roadmap && one.roadmap === item.roadmap);
     const items = shown.items.filter((one) => one.id !== item.id && !on.has(one.id) && one.stands !== "done" && !hasEnded(one) && near(one)).reverse().slice(0, 20);
     return [
-      ...had.map((wait, at): Option => ({ key: `off ${at}`, name: waitName(shown, wait), group: "It waits on", mark: <Icon is="waits" />, hint: "take it off" })),
+      ...(instead ? [] : had).map((wait, at): Option => ({ key: `off ${at}`, name: waitName(shown, wait), group: "It waits on", mark: <Icon is="waits" />, hint: "take it off" })),
       ...items.map((one): Option => ({ key: `item ${one.id}`, name: `${numbered(one)} ${one.title}`, also: typed, group: "Wait on a work item", mark: <ListMark shown={shown} list={one.list} /> })),
       ...people.map((one): Option => ({ ...one, key: `person ${one.key}`, group: "Wait on somebody" })),
     ];
@@ -158,19 +164,19 @@ function Waits({ item, ...common }: { item: Item; about: string; at?: At | undef
   const wait = (on: Wait[]) => act({ do: "waits", id: item.id, on });
   return (
     <Pick
-      {...common} label={`What ${numbered(item)} waits on`} hint="Wait on a work item or a person…" keys={<Keys keys="w" />} words={setWords} options={options}
+      {...common} label={`What ${numbered(item)} waits on${instead ? ` in place of ${waitName(shown, instead)}` : ""}`} hint="Wait on a work item or a person…" keys={<Keys keys="w" />} words={setWords} options={options}
       pick={(key) => {
         const [what, of = ""] = key.split(" ");
         if (what === "off") wait((item.waits_on ?? []).filter((one) => one !== had[Number(of)]));
         else if (what === "item") wait(withWait(shown, item, { item: of }));
-        else ui.setOver({ is: "waits-for", id: item.id, person: of, at: common.at });
+        else ui.setOver({ is: "waits-for", id: item.id, person: of, instead, at: common.at });
       }}
     />
   );
 }
 
 /** What it waits for from somebody: without that they would not know what to do. */
-function WaitsFor({ id: asked, person, at, close }: { id: string; person: string; at?: At | undefined; close: () => void }) {
+function WaitsFor({ id: asked, person, instead, at, close }: { id: string; person: string; instead?: Wait | undefined; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const [words, setWords] = useState("");
@@ -184,7 +190,7 @@ function WaitsFor({ id: asked, person, at, close }: { id: string; person: string
     const text = oneLine(words);
     if (!text) return;
     close();
-    act({ do: "waits", id, on: withWait(shown, item, { member: who.name, member_id: person, for: text }) });
+    act({ do: "waits", id, on: withWait(shown, without(item, instead), { member: who.name, member_id: person, for: text }) });
   };
   return (
     <Dialog label={label} close={close} as="picker" at={at}>
@@ -208,11 +214,13 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
   const [words, setWords] = useState("");
   const typed = words.trim();
   const options = useMemo((): Option[] => {
-    const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, view, "assignee").get(shown.you) ?? 0 };
+    // It takes the place of who is chosen.
+    const { assignee: _, ...unchosen } = view;
+    const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, unchosen, "assignee").get(shown.you) ?? 0 };
     const kinds = (Object.keys(BY) as Many[]).map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
     if (!typed) return [mine, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
     const title: Option = {
-      key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: seenIn(shown, { ...view, words: typed }).length,
+      key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: onBoard(shown, { ...view, words: typed }).length,
     };
     return [title, mine, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
   }, [typed, shown, view, values]);
@@ -236,10 +244,10 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
   );
 }
 
-/** The values of each filter, with how many work items each would leave. */
-function useValues(): (by: Many) => Option[] {
+/** The values of each filter, with how many work items each would leave, or add to those of the values that are chosen. */
+function useValues(): (by: Many, chosen?: string[]) => Option[] {
   const shown = useShown();
-  const view = useView();
+  const now = useView();
   const options = useOptions();
   return useMemo(() => {
     const extra: Record<Many, Option[]> = {
@@ -248,24 +256,25 @@ function useValues(): (by: Many) => Option[] {
       tag: [],
       roadmap: [{ key: NONE, name: "None" }],
     };
-    return (by) => {
-      const counts = tally(shown, view, by);
-      return [...options[by], ...extra[by]].map((one) => ({ ...one, hint: counts.get(one.key) ?? 0 }));
+    return (by, chosen = chosenOf(shown, now, by)) => {
+      const counts = tally(shown, { ...now, [by]: chosen }, by);
+      return [...options[by], ...extra[by]].map((one) => ({ ...one, hint: `${chosen.length > 0 && !chosen.includes(one.key) ? "+" : ""}${counts.get(one.key) ?? 0}` }));
     };
-  }, [shown, view, options]);
+  }, [shown, now, options]);
 }
 
 function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () => void }) {
   const shown = useShown();
   const view = useView();
   const values = useValues();
-  const options = useMemo(() => values(by), [values, by]);
+  const chosen = chosenOf(shown, view, by);
+  const [ticked, setTicked] = useState(chosen);
+  const options = useMemo(() => values(by, ticked), [values, by, ticked]);
   const set = useSetView();
   const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item" }[by];
-  const chosen = (view[by] ?? []).map((key) => (by === "assignee" ? personNow(shown, key) : key));
   return (
     <PickSome
-      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} digits={by === "list" || by === "assignee"}
+      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} ticked={setTicked} digits={by === "list" || by === "assignee"}
       pick={(keys) => {
         const { [by]: _, ...rest } = view;
         set(keys.length > 0 ? { ...rest, [by]: keys } : rest);

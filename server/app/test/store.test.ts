@@ -5,7 +5,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { Store, type Notice } from "../src/core/store.ts";
 import type { Act, Changes, Item } from "../src/shapes.ts";
-import { columns, countsOf, hasEnded, inWords, isLost, seenIn, waitsOf, withWait } from "../src/core/view.ts";
+import { columns, countsOf, hasEnded, inWords, isLost, onBoard, reordered, seenIn, tally, waitsOf, withWait, type Many, type View } from "../src/core/view.ts";
 import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
@@ -176,6 +176,68 @@ test("an undo leaves what somebody else has changed since", async () => {
   assert.equal(there(id).list, "review");
 });
 
+test("an undo of how it stands, or of what it waits on, leaves what a colleague has said since", async () => {
+  const [{ id }, other] = [some((item) => item.list === "todo" && !item.waits_on), some(({ list }) => list === "doing")];
+  store.act({ do: "state", id, is: "later" });
+  await answered();
+  elsewhere(board(), { do: "state", id, is: "dropped" });
+  await current();
+  store.undo();
+  await answered();
+  assert.deepEqual([there(id).state, refused().length], ["dropped", 1]);
+  elsewhere(board(), { do: "state", id, is: "open" });
+  await current();
+  store.act({ do: "waits", id, on: [{ item: other.id }] });
+  await answered();
+  const theirs = { member: "pat", member_id: "00000000000000c2", for: "the key" };
+  elsewhere(board(), { do: "waits", id, on: [theirs] });
+  await current();
+  store.undo();
+  await answered();
+  assert.deepEqual([there(id).waits_on, refused().length], [[theirs], 2]);
+  assert.match(refused()[1]!.text, /changed that since/);
+});
+
+test("a wait on a work item that the server has not named yet is kept with the name it gets", async () => {
+  server.switches.slow = 40;
+  const { id } = some((item) => item.list === "todo" && !item.waits_on);
+  store.act({ do: "add", title: "Just now", list: "todo" });
+  const newest = listed("todo").at(-1)!;
+  assert.match(newest, /^new-/);
+  store.act({ do: "waits", id, on: [{ item: newest }] });
+  assert.equal(waitsOf(store.shown!, shown(id)).length, 1);
+  await answered();
+  assert.deepEqual(there(id).waits_on, [{ item: store.now(newest) }]);
+  assert.equal(there(store.now(newest)).title, "Just now");
+  assert.deepEqual(refused(), []);
+});
+
+test("a roadmap item goes to the end of those that are not put off, and no further", () => {
+  const byId = new Map(["a", "b", "c", "off"].map((id) => [id, { id, stands: id === "off" ? "later" : "lists" } as Item]));
+  const order = (roadmap: string[], id: string, before?: string) => reordered({ roadmap, byId }, id, before).join();
+  assert.equal(order(["a", "b", "c", "off"], "a"), "b,c,a,off");
+  assert.equal(order(["a", "off", "b", "c"], "a"), "off,b,c,a");
+  assert.equal(order(["a", "b", "off", "c"], "c", "a"), "c,a,b,off");
+});
+
+test("the number beside each value of a filter is what the board has once it is chosen, or has more", () => {
+  const all = store.shown!;
+  const has = (view: View) => onBoard(all, view).length;
+  const views: View[] = [{}, { tag: ["web"] }, { hidden: true }, { state: "all" }, { state: "later" }, { state: "ended" }, { list: ["later"] }, { words: "the", roadmap: ["none"] }, { assignee: [all.you, "nobody"] }];
+  let held = 0;
+  for (const view of views) {
+    for (const by of ["list", "assignee", "tag", "roadmap"] as Many[]) {
+      const { [by]: chosen = [], ...rest } = view;
+      for (const [key, count] of tally(all, view, by)) {
+        if (chosen.includes(key)) assert.equal(count, has({ ...rest, [by]: [key] }), `${JSON.stringify(view)} has ${by} ${key}`);
+        else assert.equal(count, has({ ...rest, [by]: [...chosen, key] }) - (chosen.length > 0 ? has(view) : 0), `${JSON.stringify(view)} with ${by} ${key}`);
+        held += 1;
+      }
+    }
+  }
+  assert.ok(held > 200, String(held));
+});
+
 test("an undo says that the list it came from is gone, and shows nothing as put back", async () => {
   const { id } = some(({ list }) => list === "ideas");
   store.act({ do: "move", id, list: "todo" });
@@ -220,6 +282,21 @@ test("an undo gives back how it stood: what was done is done again, and what a m
   store.act({ do: "state", id, is: "dropped" });
   store.undo();
   await is("later");
+  // Dropped and opened again: it was dropped, and not done.
+  store.act({ do: "state", id, is: "dropped" });
+  store.act({ do: "state", id, is: "open" });
+  await is("open");
+  store.undo();
+  await is("dropped");
+});
+
+test("what ended with nobody saying how is offered no way back to that", async () => {
+  const { id } = [...store.shown!.byId.values()].find((item) => item.state === "ended" && !item.kind)!;
+  for (const is of ["done", "open"] as const) {
+    store.act({ do: "state", id, is });
+    assert.equal(!!notices.at(-1)!.undo, is === "open", is);
+  }
+  await answered();
 });
 
 test("an undo of a move keeps what a colleague has said of it since", async () => {
@@ -348,6 +425,8 @@ test("what it waits on: over once that is done, asked about once it is dropped, 
   assert.deepEqual([waits().length, waits().some((wait) => isLost(store.shown!, wait))], [1, true]);
   store.act({ do: "state", id: on.id, is: "done" });
   assert.equal(waits().length, 0);
+  // What ended with nobody saying how may never come either.
+  assert.ok(isLost({ byId: new Map([[on.id, { ...shown(on.id), stands: "ended" }]]) }, { item: on.id }));
   await answered();
   store.act({ do: "waits", id: on.id, on: [{ item: id }] });
   await until(() => refused().length === 1, "a refusal");

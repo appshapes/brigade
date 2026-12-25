@@ -138,8 +138,7 @@ export function saying(shown: Shown, view: View): string {
 
 const STATES: [View["state"] | "open", string][] = [["open", "Open"], ["later", "Later"], ["ended", "Ended"], ["all", "All"]];
 
-/** Says so, so that nobody looks for a work item that is there. */
-/** What fits and is not here, each a step away. */
+/** What fits and is not here, each a step away. In a narrow window "Later" says itself how many are put off. */
 function HiddenOnes({ out: { off, hidden } }: { out: LeftOut }) {
   const shown = useShown();
   const view = useView();
@@ -147,8 +146,12 @@ function HiddenOnes({ out: { off, hidden } }: { out: LeftOut }) {
   const names = shown.lists.filter((list) => list.hidden && (view.state || list.key === shown.finished_list)).map(({ name }) => name);
   return (
     <>
-      {off > 0 && <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, state: "later" })}><span className="cut">{off} put off</span></button>}
-      {hidden > 0 && <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, hidden: true })}><span className="cut">{hidden} more in {names.join(", ")}</span></button>}
+      {off > 0 && <button type="button" className="plain hidden-ones in-wide" onClick={() => set({ ...view, state: "later" })}><span className="cut">{off} put off</span></button>}
+      {hidden > 0 && (
+        <button type="button" className="plain hidden-ones" title={`${hidden} more in ${names.join(", ")}`} onClick={() => set({ ...view, hidden: true })}>
+          <span className="cut folds">{hidden} more in {names.join(", ")}</span><span className="in-narrow" aria-hidden="true">+{hidden}</span>
+        </button>
+      )}
     </>
   );
 }
@@ -163,15 +166,20 @@ export function BoardBar({ found, out }: { found: number; out: LeftOut }) {
     <div className="board-bar" role="toolbar" aria-label="Filters and order">
       <span className="either" role="group" aria-label="Open, put off or ended">
         {STATES.map(([key, name]) => (
-          <button key={key} type="button" aria-pressed={(state ?? "open") === key} onClick={() => set(key === "open" ? rest : { ...rest, state: key as "later" })}>{name}</button>
+          <button
+            key={key} type="button" aria-pressed={(state ?? "open") === key} title={key === "later" && out.off > 0 ? `${out.off} put off` : undefined}
+            onClick={() => set(key === "open" ? rest : { ...rest, state: key as "later" })}
+          >
+            {name}{key === "later" && out.off > 0 && <span className="in-narrow quiet">{out.off}<span className="said"> put off</span></span>}
+          </button>
         ))}
       </span>
-      <span className="quiet count" role="status">{found} {found === 1 ? "work item" : "work items"}</span>
+      <span className="quiet count folds" role="status">{found} {found === 1 ? "work item" : "work items"}</span>
       <HiddenOnes out={out} />
       <span className="space" />
-      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="filter" />Filter</button>
-      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "display", at: atOf(event) })}>
-        <Icon is="display" />Display{changed && <span className="changed-dot"><span className="said">, changed</span></span>}
+      <button type="button" className="plain" aria-haspopup="dialog" title="Filter" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="filter" /><span className="folds">Filter</span></button>
+      <button type="button" className="plain" aria-haspopup="dialog" title="Display" onClick={(event) => ui.setOver({ is: "display", at: atOf(event) })}>
+        <Icon is="display" /><span className="folds">Display</span>{changed && <span className="changed-dot"><span className="said">, changed</span></span>}
       </button>
     </div>
   );
@@ -187,28 +195,31 @@ export function Pills({ found }: { found: number }) {
   if (!isFiltered(view)) return null;
   return (
     <div className="pills" role="group" aria-label="The filters that are on">
-      {view.words !== undefined && <TitleHas view={view} />}
-      {EACH.filter((by) => view[by]).map((by) => {
-        const names = namesOf(shown, view, by);
-        return (
-          <span key={by} className="pill">
-            <span className="kind"><Icon is={BY[by].icon} />{BY[by].name}</span>
-            <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", by, at: atOf(event) })}>
-              <span className="said">{BY[by].name}: </span><b>{names.length > 2 ? `${names.length} of them` : names.join(" or ")}</b>
-            </button>
-            <button
-              type="button" aria-label={`Take off the filter: ${BY[by].name} ${names.join(", ")}`}
-              onClick={() => {
-                const { [by]: _, ...others } = view;
-                set(others);
-              }}
-            ><Icon is="close" /></button>
-          </span>
-        );
-      })}
+      {/* A browser leaves one that is half in sight where it is. */}
+      <div className="on-now" onFocus={({ target }) => target.scrollIntoView({ block: "nearest", inline: "nearest" })}>
+        {view.words !== undefined && <TitleHas view={view} />}
+        {EACH.filter((by) => view[by]).map((by) => {
+          const names = namesOf(shown, view, by);
+          return (
+            <span key={by} className="pill">
+              <span className="kind" title={BY[by].name}><Icon is={BY[by].icon} /><span className="folds-first">{BY[by].name}</span></span>
+              <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", by, at: atOf(event) })}>
+                <span className="said">{BY[by].name}: </span><b>{names.length > 2 ? `${names.length} of them` : names.join(" or ")}</b>
+              </button>
+              <button
+                type="button" aria-label={`Take off the filter: ${BY[by].name} ${names.join(", ")}`}
+                onClick={() => {
+                  const { [by]: _, ...others } = view;
+                  set(others);
+                }}
+              ><Icon is="close" /></button>
+            </span>
+          );
+        })}
+      </div>
       <button type="button" className="quiet-act" aria-haspopup="dialog" aria-label="Add a filter" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="add" /></button>
       <button type="button" className="plain" onClick={() => set(unfiltered(view))}>Clear</button>
-      {all > found && <span className="quiet small">{all - found} hidden</span>}
+      {all > found && <span className="quiet small folds-first">{all - found} hidden</span>}
     </div>
   );
 }
@@ -223,7 +234,7 @@ function TitleHas({ view }: { view: View }) {
   };
   return (
     <span className="pill">
-      <span className="kind"><Icon is="search" />Title has</span>
+      <span className="kind" title="Title has"><Icon is="search" /><span className="folds-first">Title has</span></span>
       <span className="grows as-wide" data-text={words || "words"}>
         <input
           type="text" size={1} aria-label="Words in the title, or a number" placeholder="words" value={words} onChange={({ target }) => type(target.value)}

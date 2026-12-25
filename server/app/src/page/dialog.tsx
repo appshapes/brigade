@@ -131,7 +131,8 @@ export function Pick({ pick, chosen, ...common }: Common & { chosen?: string | u
 }
 
 /** Picks several, and hands them back when it is done. */
-export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[]; pick: (keys: string[], before: string[]) => void }) {
+/** `ticked` is told of what is chosen so far, where the options say something of it. */
+export function PickSome({ pick, chosen, ticked, ...common }: Common & { chosen: string[]; ticked?: (keys: string[]) => void; pick: (keys: string[], before: string[]) => void }) {
   // What was chosen when this opened: somebody else can change it meanwhile, and that was not picked here.
   const [before] = useState(chosen);
   const [keys, setKeys] = useState(before);
@@ -151,7 +152,11 @@ export function PickSome({ pick, chosen, ...common }: Common & { chosen: string[
           options={options}
           many
           chosen={keys}
-          take={(key) => setKeys(keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key])}
+          take={(key) => {
+            const now = keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key];
+            setKeys(now);
+            ticked?.(now);
+          }}
         />
         <div className="foot">
           <span className="quiet small">Enter picks, {isMac ? "⌘" : "Ctrl"}+Enter is done</span>

@@ -366,7 +366,9 @@ export class Store {
     this.changed(id);
     if (edit === undefined) {
       const text = said(withIds(act, this.now), before, this.shown);
-      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || act.do === "comment" ? undefined : sent.act_id, id });
+      // Nobody had said how it ended, and nothing says so again.
+      const isFinal = act.do === "comment" || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
+      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id });
     }
     void this.send();
   }

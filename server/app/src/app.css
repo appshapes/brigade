@@ -243,11 +243,17 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 
 .board { display: flex; flex-direction: column; min-height: 0; }
 .board > .empty { margin-top: 14vh; }
-.board-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 44px; padding: 4px 10px 4px 14px; }
-.count { margin-left: 8px; }
+/* What form the bar has is the window's to say, and never whether a work item is open: the lists stay where they are when one is. */
+.board-bar { display: flex; flex: none; align-items: center; gap: 4px; min-height: 44px; padding: 4px 10px 4px 14px; }
+.in-narrow { display: none; }
+.count { margin-left: 8px; white-space: nowrap; }
 .board-bar .hidden-ones { flex: 0 1 auto; min-width: 0; color: var(--quiet); }
 .changed-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--act); }
-.pills { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 10px 8px 14px; }
+.pills { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 10px 8px 14px; }
+.pills > * { flex: none; }
+/* One line, whatever is on: what has no room is scrolled to, and the ring is not cut. */
+.pills > .on-now { display: flex; flex: 0 1 auto; gap: 6px; min-width: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.on-now > .pill { flex: none; max-width: 20rem; }
 .pill { display: inline-flex; align-items: stretch; max-width: 100%; height: 26px; border-radius: var(--round); background: var(--raised); box-shadow: var(--rests); }
 .pill > * + * { border-left: 1px solid var(--line); }
 .pill .kind { display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 0 8px; color: var(--quiet); }
@@ -315,18 +321,22 @@ li[data-goes] { z-index: 1; }
 .under .icon { flex: none; width: 12px; height: 12px; }
 .talk { display: inline-flex; flex: none; align-items: center; gap: 3px; padding-left: 3px; color: var(--quiet); white-space: nowrap; }
 .talk .icon { width: 13px; height: 13px; }
+.waits-on .cut { max-width: 9rem; }
 .who { display: flex; }
 .rows { padding: 0 10px; }
 .rows h2 { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 6px 10px 2px; padding: 0 12px; border-radius: var(--round); background: var(--sunk); }
 .line {
-  display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto auto 4.5rem; align-items: center; gap: 10px; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round);
+  display: grid; grid-template-columns: 2.6rem minmax(12rem, 1fr) minmax(0, auto) auto 4.5rem; align-items: center; gap: 10px; min-height: 40px; margin: 0 10px; padding: 5px 12px; border-radius: var(--round);
 }
 .line:hover { background: var(--over); }
 .line[aria-current] { background: var(--chosen); }
 .line .number { grid-area: 1 / 1; }
 .line .title { grid-area: 1 / 2; font-weight: var(--strong); overflow-wrap: anywhere; }
-.line .about { grid-area: 1 / 3; flex-wrap: nowrap; max-width: 480px; }
+.line .about { grid-area: 1 / 3; flex-wrap: nowrap; max-width: 480px; overflow: hidden; }
 .line .about > * { flex: none; }
+/* What has a name of any length gives way, so that nothing runs under the face. */
+.line .about > .under { flex: 0 1 auto; min-width: 0; }
+.line .about > .waits-on { order: -1; }
 .line .under { max-width: 220px; }
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
@@ -578,6 +588,25 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
 .link input { width: 100%; }
 
+/* Less than a whole screen: the words of the board's bar fold to their signs. Beside a work item in half of one it has two lines. */
+
+@media (max-width: 1279px) {
+  .in-narrow { display: inline; }
+  .in-wide { display: none; }
+  .folds { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .board-bar .plain { justify-content: center; min-width: var(--control); gap: 4px; padding: 0 6px; }
+  .board-bar .either button { gap: 5px; padding: 0 8px; }
+}
+@media (min-width: 761px) and (max-width: 999px) {
+  .folds-first { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (min-width: 761px) and (max-width: 899px) {
+  .board-bar { flex-wrap: wrap; }
+  .board-bar > .space { flex: 1 0 100%; }
+  .board-bar > .hidden-ones { order: 1; }
+  .board-bar > .space ~ button { order: 1; }
+}
+
 /* A phone */
 
 .behind { display: none; }
@@ -607,16 +636,12 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .beside dd { max-width: 100%; }
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
-  .beside dl > .none dt { position: static; width: auto; height: auto; clip-path: none; align-self: center; margin-right: 6px; }
+  .beside dl > .none dt, .beside dl > [data-fact="Waits on"] dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }
   .column { scroll-snap-align: start; }
-  .count { display: none; }
-  .board-bar .hidden-ones { order: 1; }
-  .board-bar .hidden-ones .cut { max-width: 80vw; }
-  .pills { flex-wrap: nowrap; overflow-x: auto; }
-  .pills > * { flex: none; }
+  .board-bar { flex-wrap: wrap; }
   .pill { height: 34px; }
   .rows { padding: 0; }
   .line { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }

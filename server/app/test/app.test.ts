@@ -685,7 +685,7 @@ describe("the shell", () => {
   test("on a phone the hidden lists are still named, and the account's menu scrolls where it is low", async () => {
     const page = await on.open();
     await page.setViewportSize({ width: 390, height: 780 });
-    await page.locator(".board-bar .hidden-ones").waitFor();
+    await page.locator(".board-bar").getByRole("button", { name: /^Later \d+ put off$/ }).waitFor();
     await page.setViewportSize({ width: 740, height: 340 });
     await page.getByRole("button", { name: "Where to go" }).click();
     await page.locator(".side .account").click();
@@ -705,11 +705,143 @@ describe("the shell", () => {
         document.adoptedStyleSheets = [sheet];
       }, wider);
       // From the narrowest window that has both, in steps, to where the bar is one line.
-      for (let width = 761; width <= 1160; width += 21) {
+      for (let width = 761; width <= 1300; width += 21) {
         await page.setViewportSize({ width, height: 800 });
-        for (const name of ["Filter", "Display", "All", "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
+        for (const name of ["Filter", "Display", "All", width < 1280 ? "Later 13 put off" : "13 put off"]) await page.locator(".board-bar").getByRole("button", { name, exact: true }).click({ trial: true });
         const wide = await panel(page).evaluate((aside) => [aside, ...aside.querySelectorAll("header, .body")].filter((one) => one.scrollWidth > one.clientWidth).map((one) => `${one.className || one.tagName} ${one.scrollWidth} of ${one.clientWidth}`));
         if (wider < 1) assert.deepEqual(wide, [], `the panel at ${width}, ${wider}`);
+      }
+    }
+  });
+
+  test("a picker names the work item it is for, and its choices are walked with the arrows", async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open();
+    await card(page, item.id).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByText(`${item.number} ${item.title}`).waitFor();
+    const at = () => dialog(page).getByRole("combobox").evaluate((box) => document.getElementById(box.getAttribute("aria-activedescendant") ?? "")?.textContent);
+    const first = await at();
+    const names = await dialog(page).getByRole("option").evaluateAll((all) => all.map(({ textContent }) => textContent));
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await at(), names[names.indexOf(first!) + 1]);
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await at(), first);
+  });
+
+  test("the parts of where one is lead Home and to the page with its filter", async () => {
+    const page = await on.open("board?tag=web");
+    const where = page.getByRole("navigation", { name: "Where you are" });
+    const { id } = on.some(({ tags, list }) => tags.includes("web") && list === "todo");
+    await card(page, id).click();
+    await panel(page).waitFor();
+    await where.getByRole("link", { name: "Board" }).click();
+    await panel(page).waitFor({ state: "detached" });
+    assert.match(page.url(), /\/board\?tag=web$/);
+    await where.getByRole("link", { name: "harbour" }).click();
+    await page.getByRole("region", { name: "Your work" }).waitFor();
+    assert.match(page.url(), /\/home$/);
+  });
+
+  test("a filter is chosen in the menu, joined by a second value, and taken away alone or with all others", async () => {
+    // How many fit of what the open board shows: neither ended nor put off.
+    const fit = (fits: (item: ReturnType<Session["there"]>) => boolean) =>
+      [...on.board().held.values()].filter(({ whole }) => !whole.kind && !whole.closed && whole.stands !== "later" && fits(whole)).length;
+    const [you] = on.board().people;
+    const isWeb = ({ tags }: { tags: string[] }) => tags.includes("web");
+    const isMail = ({ tags }: { tags: string[] }) => tags.includes("mail");
+    const page = await on.open();
+    const says = (count: number) => page.getByRole("status").getByText(count === 1 ? "1 work item" : `${count} work items`, { exact: true }).waitFor();
+    const pills = page.getByRole("group", { name: "The filters that are on" });
+    const add = async (words: string, option: RegExp) => {
+      await page.keyboard.press("f");
+      await dialog(page).getByRole("combobox").fill(words);
+      const one = dialog(page).getByRole("option").filter({ has: page.locator(".name", { hasText: option }) });
+      const number = Number((await one.locator(".hint").innerText()).replace("+", ""));
+      await one.click();
+      await dialog(page).waitFor({ state: "detached" });
+      return number;
+    };
+    await says(fit(() => true));
+    assert.equal(await add("web", /^web$/), fit(isWeb));
+    await says(fit(isWeb));
+    // The second one joins the first, and its number is what it brings.
+    assert.equal(await add("mail", /^mail$/), fit((item) => isMail(item) && !isWeb(item)));
+    await says(fit((item) => isWeb(item) || isMail(item)));
+    assert.match(page.url(), /tag=web/);
+    assert.match(page.url(), /mail/);
+    await add("the", /^Title has/);
+    const inTitle = ({ title }: { title: string }) => title.toLowerCase().includes("the");
+    await says(fit((item) => (isWeb(item) || isMail(item)) && inTitle(item)));
+    // Enter goes from the words to the first card.
+    const words = pills.getByRole("textbox");
+    await words.focus();
+    await page.keyboard.press("Enter");
+    const first = await page.locator(".lists a.card").first().getAttribute("data-id");
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id), first);
+    assert.equal(await pills.getByText(/^\d+ hidden$/).innerText(), `${fit(() => true) - fit((item) => (isWeb(item) || isMail(item)) && inTitle(item))} hidden`);
+    // One pill goes alone.
+    await pills.getByRole("button", { name: /^Take off the filter: Tag/ }).click();
+    await says(fit(inTitle));
+    assert.equal(await words.inputValue(), "the");
+    await pills.getByRole("button", { name: "Clear" }).click();
+    await says(fit(() => true));
+    await pills.waitFor({ state: "detached" });
+    assert.doesNotMatch(page.url(), /\?/);
+    await page.getByRole("link", { name: "My work" }).click();
+    await says(fit(({ assignee_id }) => assignee_id === you!.id));
+  });
+
+  test("the numbers of a filter's values follow what is ticked", async () => {
+    const page = await on.open("board");
+    await page.keyboard.press("f");
+    await dialog(page).getByRole("option", { name: "Tag", exact: true }).click();
+    const [web, mail] = ["web", "mail"].map((tag) => dialog(page).getByRole("option", { name: new RegExp(`^${tag}\\b`) }));
+    const number = async (option: typeof web) => /\+?\d+$/.exec((await option!.innerText()).trim())![0];
+    const both = Number(await number(web));
+    await web!.click();
+    await until(async () => (await number(mail)).startsWith("+"), "how many more");
+    const more = Number(await number(mail));
+    await mail!.click();
+    await dialog(page).getByRole("button", { name: "Done" }).click();
+    await page.getByRole("status").getByText(`${both + more} work items`).waitFor();
+  });
+
+  test("nothing on the board moves when a work item opens or closes, at any width and whatever the bars hold", async () => {
+    const page = await on.open("board");
+    // The bar says most where a list for finished work is hidden.
+    elsewhere(on.board(), { do: "hide-list", list: "done" });
+    for (const query of ["", "?tag=web&tag=mail&tag=billing&assignee=nobody&words=e", "?state=all"]) {
+      for (const width of [761, 800, 899, 900, 960, 1100, 1219, 1220, 1279, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await on.open(`board${query}`);
+        const first = page.locator(".card").first();
+        await first.waitFor();
+        const at = () => page.evaluate(() => [".column", ".card", ".board-bar", ".pills"].map((one) => document.querySelector(one)?.getBoundingClientRect()).map((box) => box && [box.x, box.y, box.height]));
+        const before = await at();
+        await first.click();
+        await panel(page).waitFor();
+        assert.deepEqual(await at(), before, `${width}${query} opened`);
+        // Every control is reached with the keyboard and stands uncovered where the focus takes it.
+        const controls = page.locator(".board-bar button:visible, .pills button:visible, .pills input:visible");
+        for (const one of await controls.all()) {
+          await one.focus();
+          const seen = await one.evaluate((control) => {
+            const { x, y, width, height } = control.getBoundingClientRect();
+            return control.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+          });
+          assert.ok(seen, `${width}${query} ${await one.innerText()}`);
+        }
+        await page.keyboard.press("Escape");
+        await panel(page).waitFor({ state: "detached" });
+        assert.deepEqual(await at(), before, `${width}${query} closed`);
+      }
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const one of await page.locator(".board-bar button:visible").all()) {
+          const { x, width: wide } = (await one.boundingBox())!;
+          assert.ok(x >= 0 && x + wide <= width, `${width}${query} ${await one.innerText()}`);
+        }
       }
     }
   });
@@ -992,6 +1124,13 @@ describe("every act with the mouse", () => {
     await bar.getByRole("button", { name: "Open" }).click();
     await card(page, item.id).focus();
     await page.keyboard.press("x");
+    assert.deepEqual(await dialog(page).getByRole("option").evaluateAll((all) => all.map((one) => /Done|Dropped|Later/.exec(one.textContent!)?.[0])), ["Done", "Dropped", "Later"]);
+    await dialog(page).getByRole("option", { name: /^Later/ }).click();
+    await until(() => on.there(item.id).state === "later", "it put off");
+    await page.keyboard.press("z");
+    await until(() => on.there(item.id).state === "open", "it back");
+    await card(page, item.id).focus();
+    await page.keyboard.press("x");
     await dialog(page).getByRole("option", { name: /^Dropped/ }).click();
     await until(() => on.there(item.id).state === "dropped", "it dropped");
     await on.open(`board/${item.id}?state=closed`);
@@ -999,6 +1138,17 @@ describe("every act with the mouse", () => {
     await dialog(page).getByRole("option", { name: /^Done/ }).click();
     await until(() => on.there(item.id).state === "done", "another end");
     assert.match(await card(page, item.id).innerText(), /done/, "an address from before shows what ended");
+  });
+
+  test("what its roadmap item puts off is not taken up by itself, and says so", async () => {
+    const item = on.some(({ list, roadmap }) => list === "todo" && !!roadmap && on.board().order.includes(roadmap));
+    elsewhere(on.board(), { do: "state", id: item.roadmap!, is: "later" });
+    const page = await on.open("board?state=later");
+    await card(page, item.id).focus();
+    await page.keyboard.press("l");
+    const goal = on.there(item.roadmap!);
+    await told().getByText(`Put off with ${goal.number} ${goal.title}. Take ${goal.number} up again`).waitFor();
+    assert.deepEqual([on.there(item.id).state, on.there(item.id).stands], ["open", "later"]);
   });
 
   test("what it waits on is picked, and is asked about once that was dropped", async () => {
@@ -1019,7 +1169,8 @@ describe("every act with the mouse", () => {
     await page.keyboard.press("Enter");
     await until(() => on.there(item.id).waits_on?.length === 2, "it waits on both");
     assert.deepEqual(on.there(item.id).waits_on![1], { member: "pat", member_id: "00000000000000c2", for: "the price of a stamp" });
-    assert.match(await card(page, item.id).innerText(), new RegExp(`Waits on ${other.number}; pat`));
+    assert.match(await card(page, item.id).innerText(), new RegExp(`Waits on ${other.number}; pat for: the price of a stamp`));
+    assert.equal(await card(page, item.id).locator(".waits-on .cut").innerText(), String(other.number), "without a pointer");
 
     elsewhere(on.board(), { do: "state", id: other.id, is: "dropped" });
     await on.open("home");
@@ -1031,7 +1182,25 @@ describe("every act with the mouse", () => {
     await note.getByRole("button", { name: "No, take it off" }).click();
     await until(() => on.there(item.id).waits_on?.length === 1, "it waits on one");
     await note.waitFor({ state: "detached" });
-    await until(() => page.evaluate(() => document.activeElement?.textContent === "Waits on: pat"), "the focus on what was changed");
+    await until(() => page.evaluate(() => document.activeElement?.textContent === "Waits on: pat for: the price of a stamp"), "the focus on what was changed");
+    // Or another takes its place, in one act.
+    elsewhere(on.board(), { do: "waits", id: item.id, on: [...on.there(item.id).waits_on!, { item: other.id }] });
+    await note.getByRole("button", { name: "Yes, wait on something else" }).click();
+    const another = on.some(({ list, id }) => list === "doing" && id !== item.id);
+    await page.keyboard.type(String(another.number));
+    await dialog(page).getByRole("option", { name: new RegExp(` ${another.number} `) }).click();
+    await note.waitFor({ state: "detached" });
+    const waits = () => on.there(item.id).waits_on!.map((wait) => ("item" in wait ? wait.item : wait.member));
+    await until(() => waits().includes(another.id), "it waits on the other");
+    assert.deepEqual(waits(), ["pat", another.id]);
+    await page.keyboard.press("z");
+    await until(() => waits().includes(other.id), "back with one undo");
+    assert.deepEqual(waits(), ["pat", other.id]);
+    await note.getByRole("button", { name: "Yes, wait on something else" }).click();
+    await dialog(page).getByRole("option", { name: /\bdana@/ }).click();
+    await page.keyboard.type("a second look");
+    await page.keyboard.press("Enter");
+    await until(() => waits().join() === "pat,dana@example.com", "a person in its place");
     // From the other side, it says what waits on it.
     elsewhere(on.board(), { do: "waits", id: item.id, on: [{ item: on.board().order[0]! }] });
     await on.open(`roadmap/${on.board().order[0]}`);
@@ -1057,8 +1226,74 @@ describe("every act with the mouse", () => {
     ask(two!.id, "the colour of the door");
     await page.getByRole("button", { name: /new waits for you|new things wait for you/ }).click();
     await part.getByText("the colour of the door").waitFor();
-    for (const { id } of [one!, two!]) elsewhere(on.board(), { do: "state", id, is: "done" });
-    await part.waitFor({ state: "detached" });
+    // What somebody else does moves nothing: other words are read in the line, and one that is over says so.
+    const work = page.getByRole("region", { name: "Your work" });
+    const { y } = (await work.boundingBox())!;
+    ask(two!.id, "the colour of the window");
+    await part.getByText("the colour of the window").waitFor();
+    elsewhere(on.board(), { do: "waits", id: one!.id, on: [] });
+    elsewhere(on.board(), { do: "state", id: two!.id, is: "done" });
+    await until(async () => (await part.getByText("waits on you no longer").count()) === 3, "all three over");
+    assert.deepEqual([(await work.boundingBox())!.y, await page.locator(".late button").count()], [y, 0]);
+    // Another question is news, on a work item that had a line too.
+    ask(one!.id, "a yes after all");
+    await page.getByRole("button", { name: /new waits for you|new things wait for you/ }).click();
+    await part.getByText("a yes after all").waitFor();
+    // What the person takes off themself is gone at once, and all that is over once the page is opened again.
+    await part.locator("a").first().click();
+    await page.keyboard.press("w");
+    await dialog(page).getByRole("option", { name: /for: a yes after all/ }).click();
+    await part.getByText("a yes after all").waitFor({ state: "detached" });
+    await page.keyboard.press("z");
+    await part.getByText("a yes after all").waitFor();
+    // By whatever act of theirs it went, their undo brings it back where it was.
+    const stands = (state: string) => until(() => on.there(one!.id).state === state, `the server has it as ${state}`);
+    await page.keyboard.press("l");
+    await part.getByText("a yes after all").waitFor({ state: "detached" });
+    await stands("later");
+    await page.keyboard.press("z");
+    await part.getByText("a yes after all").waitFor();
+    await stands("open");
+    assert.equal(await page.locator(".late button").count(), 0);
+    await page.keyboard.press("l");
+    await part.getByText("a yes after all").waitFor({ state: "detached" });
+    await stands("later");
+    await on.open("home");
+    await work.waitFor();
+    assert.equal(await part.count(), 0);
+  });
+
+  test("the lines of what waits on this person stay while the board is read anew, and keep the focus", async () => {
+    const you = on.board().people[0]!;
+    const [one, two, three] = [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind, list, assignee_id }) => !closed && !kind && list === "todo" && assignee_id !== you.id);
+    const ask = (id: string) => elsewhere(on.board(), { do: "waits", id, on: [{ member: you.name, member_id: you.id, for: "a yes" }] });
+    ask(one!.id);
+    ask(two!.id);
+    const page = await on.open("home");
+    const lines = page.getByRole("region", { name: "Work that waits on you" }).locator("[data-id]");
+    await until(async () => (await lines.count()) === 2, "two lines");
+    // The positions begin anew, and an act is answered before the board is.
+    on.server.switches.failing.set("board", { code: "rate_limited", message: "Too many requests.", retryable: true });
+    on.board().forget();
+    await page.keyboard.press("c");
+    await dialog(page).getByRole("textbox").first().fill("Made meanwhile");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.locator(".told").getByText("Made meanwhile").waitFor();
+    assert.equal(await lines.count(), 2);
+    on.server.switches.failing.delete("board");
+    // What came while nobody looked is there when they come back, and they are where they were.
+    const at = lines.first();
+    await at.focus();
+    const id = await at.getAttribute("data-id");
+    const turn = (state: string) => page.evaluate((state) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+    await turn("hidden");
+    ask(three!.id);
+    await until(async () => (await lines.count()) === 3, "three lines");
+    await turn("visible");
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id), id);
   });
 
   test("the roadmap says in words how what is under each item stands, and asks once nothing is left", async () => {
@@ -1069,6 +1304,11 @@ describe("every act with the mouse", () => {
     const page = await on.open("roadmap");
     const row = page.locator(".roadmap > li").filter({ has: page.locator(`.goal [data-id="${goal}"]`) });
     assert.match(await row.innerText(), /\d+ done, \d+ dropped.*, 0 on the lists/);
+    // Its bar is full: what was dropped is not there to be done.
+    const whole = [...on.board().held.values()].map(({ whole }) => whole).filter(({ roadmap }) => roadmap === goal);
+    const count = (stands: string) => whole.filter((item) => item.stands === stands).length;
+    assert.ok(count("dropped") > 0);
+    assert.deepEqual(await row.locator("progress").evaluate((bar: HTMLProgressElement) => [bar.value, bar.max]), [count("done"), whole.length - count("dropped")]);
     assert.doesNotMatch(await page.locator(".page").innerText(), /finished/i);
     assert.equal(await page.locator(`[data-id="${next}"]`).count(), 0);
     // It is moved among those that are seen, and what is put off keeps its place.

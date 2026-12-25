@@ -295,6 +295,9 @@ export const nameOf = ({ member, member_id }: Exclude<Wait, { item: string }>, {
   people.find(({ id }) => id === member_id)?.name ?? member;
 
 const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : JSON.stringify([wait.member_id ?? wait.member, wait.for]));
+/** An item with one wait less, by what that is on: a change of the board that came meanwhile has others in its place. */
+export const without = (item: Item, wait: Wait | undefined): Item =>
+  wait ? { ...item, waits_on: (item.waits_on ?? []).filter((one) => waitKey(one) !== waitKey(wait)) } : item;
 export const sameWaits = (a: Wait[] = [], b: Wait[] = []): boolean => a.map(waitKey).join() === b.map(waitKey).join();
 
 export function assigneeOf({ assignee, assignee_id }: Item): Assignee {

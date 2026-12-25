@@ -97,10 +97,18 @@ export function waitName(shown: Shown, wait: Wait): string {
   return on ? `${numbered(on)} ${on.title}` : "Something the board does not have";
 }
 
-/** What an item waits on, in a few words. */
+/** The first that an item waits on, and how many more: what a card has room for. */
+export function waitShort(shown: Shown, item: Item): { waitsOn?: string | undefined; waitsMore?: number | undefined } {
+  const [first, ...more] = waitsOf(shown, item);
+  if (!first) return {};
+  const on = "item" in first ? shown.byId.get(first.item) : undefined;
+  return { waitsOn: "item" in first ? (on ? numbered(on) : "something") : called(shown, nameOf(first, shown)), waitsMore: more.length };
+}
+
+/** All that an item waits on, and from a person what for. */
 export function waitWords(shown: Shown, item: Item): string | undefined {
   const all = waitsOf(shown, item).map((wait) => {
-    if (!("item" in wait)) return called(shown, nameOf(wait, shown));
+    if (!("item" in wait)) return waitName(shown, wait);
     const on = shown.byId.get(wait.item);
     return on ? `${numbered(on)}${isLost(shown, wait) ? `, which ${on.stands === "dropped" ? "was dropped" : "ended"}` : ""}` : "something the board does not have";
   });

@@ -192,20 +192,37 @@ export function notByPlace({ finished_list }: Pick<Shown, "finished_list">, view
   return list === finished_list ? "finished" : view.sort;
 }
 
-/** How many work items each value of one filter would leave beside the others that are on. */
+/** The values of one filter that a work item has. */
+function valuesOf(shown: Shown, item: Item, by: Many): string[] {
+  if (by === "list") return [item.list];
+  if (by === "tag") return [...new Set(item.tags)];
+  if (by === "roadmap") return [above(shown, item)?.id ?? NONE];
+  const people = [item.assignee_id, ...(item.assignee_may_be ?? [])].filter((id) => id !== undefined);
+  return people.length > 0 ? [...new Set(people)] : item.assignee ? [] : [NOBODY];
+}
+
+/** The values of one filter that are chosen, a person by who they are now. */
+export const chosenOf = (shown: Shown, view: View, by: Many): string[] => (view[by] ?? []).map((key) => (by === "assignee" ? personNow(shown, key) : key));
+
+/**
+ * How many work items of the board each value of one filter has, beside the other filters that are on. With one of its values
+ * chosen another adds to it, and has how many it would add.
+ */
 export function tally(shown: Shown, view: View, by: Many): Map<string, number> {
   const { [by]: _, ...others } = view;
+  const chosen = chosenOf(shown, view, by);
   const counts = new Map<string, number>();
-  const one = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
-  for (const item of seenIn(shown, others)) {
-    if (by === "list") one(item.list);
-    else if (by === "tag") item.tags.forEach(one);
-    else if (by === "roadmap") one(above(shown, item)?.id ?? NONE);
-    else if (item.assignee_id || item.assignee_may_be) [...new Set([item.assignee_id, ...(item.assignee_may_be ?? [])])].forEach((id) => id && one(id));
-    else if (!item.assignee) one(NOBODY);
+  // A list that is chosen is shown though it is hidden: of those each counts what it holds.
+  for (const item of by === "list" ? seenIn(shown, others) : onBoard(shown, others)) {
+    const values = valuesOf(shown, item, by);
+    const isThere = values.some((key) => chosen.includes(key));
+    for (const key of values) if (!isThere || chosen.includes(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }
+
+/** The work items that the board shows of a view: those of the lists that are on it. */
+export const onBoard = (shown: Shown, view: View): Item[] => columns(shown, view).flatMap(({ items }) => items);
 
 /** Whether a work item is assigned to a person, or may be: a label that two people have had says no more. */
 export const isOf = (item: Item, id: string): boolean => item.assignee_id === id || !!item.assignee_may_be?.includes(id);

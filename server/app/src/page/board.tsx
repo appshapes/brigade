@@ -10,7 +10,7 @@ import { above, columns, hasEnded, isFiltered, seenIn, unfiltered, type Column, 
 import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, numbered, standWord, Tag, waitWords } from "./looks.tsx";
+import { called, Face, ListMark, numbered, standWord, Tag, waitShort, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -390,7 +390,7 @@ function PastList({ name }: { name: string }) {
 
 function cardOf({ shown, open, beside, stop, onFocus, start }: Common, item: Item) {
   return {
-    under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
+    under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), ...waitShort(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
     isOpen: item.id === beside, isStop: item.id === stop,
   };
 }
@@ -406,7 +406,7 @@ function rest(then?: () => void): void {
   if (then) resting = window.setTimeout(then, 60);
 }
 
-const Card = memo(function Card({ item, under, who, waits, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Card = memo(function Card({ item, under, who, waits, waitsOn, waitsMore, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
@@ -422,12 +422,12 @@ const Card = memo(function Card({ item, under, who, waits, address, click, onFoc
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} who={who} waits={waits} />
+      <About item={item} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
     </a>
   );
 });
 
-function About({ item, under, who, waits }: { item: Item; under: string | undefined; who: string | undefined; waits: string | undefined }) {
+function About({ item, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
   const word = standWord(item);
   return (
     <>
@@ -436,7 +436,7 @@ function About({ item, under, who, waits }: { item: Item; under: string | undefi
       <span className="about">
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
         {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
-        {waits && <span className="talk" title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on {waits}</span></span>}
+        {waits && <span className="talk waits-on" title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on {waits}</span><bdi className="cut" aria-hidden="true">{waitsOn}</bdi>{!!waitsMore && <span aria-hidden="true">+{waitsMore}</span>}</span>}
         {under && <span className="tag under" title={`Under ${under}`}><Icon is="goal" /><span className="cut">{under}</span></span>}
       </span>
       <span className="who" title={item.assignee ?? "Nobody"}>
@@ -499,7 +499,7 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
   );
 }
 
-const Line = memo(function Line({ item, under, who, waits, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Line = memo(function Line({ item, under, who, waits, waitsOn, waitsMore, address, click, onFocus, start, isOpen, isStop }: CardOf) {
   const { store } = useTeam();
   return (
     <a
@@ -515,7 +515,7 @@ const Line = memo(function Line({ item, under, who, waits, address, click, onFoc
       onPointerLeave={() => rest()}
       onPointerDown={(event) => start(event, item)}
     >
-      <About item={item} under={under} who={who} waits={waits} />
+      <About item={item} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
       <span className="quiet changed"><When at={item.updated_at} /></span>
     </a>
   );

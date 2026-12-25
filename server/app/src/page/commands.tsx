@@ -82,7 +82,7 @@ export function useCommands(): () => Command[] {
       on("Comment", "m", write("comment"));
       const state = (is: "open" | "later") => () => act({ do: "state", id: item.id, is });
       if (hasEnded(item)) on("Reopen", "x", state("open"));
-      else on("Close, and say how it ended", "x", over("end"));
+      else on("Close, as done, dropped or for later", "x", over("end"));
       if (item.state === "ended") on("Say how it ended", "Shift+E", over("end"));
       if (item.state === "later") on("Take up again", "l", state("open"));
       // Its list or its roadmap item puts it off, and is what takes it up.

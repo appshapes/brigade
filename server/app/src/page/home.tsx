@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useS
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
+import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
 import { above, countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
@@ -82,7 +83,7 @@ export function HomePage(): ReactNode {
       </div>
       <div className="home-parts">
         <div>
-          <AskedOfYou all={asked.all} />
+          <AskedOfYou shown={asked.shown} all={asked.all} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed items={changed} since={since} />
@@ -104,50 +105,41 @@ function useLastShown(): Shown {
   return last.current;
 }
 
-/** What a work item waits for from this person, by the words that somebody wrote. */
-interface AskedLine {
-  id: string;
-  item: Item;
-  words: string;
-}
-
 /** The work items that wait on this person. One that comes while the page is open is announced, as a comment is. */
-function useAskedOfYou(): { all: AskedLine[]; late: number; take: () => void } {
+function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: () => void } {
   const { store } = useTeam();
   const shown = useLastShown();
   const all = useMemo(
     () => shown.items.filter(isWork).flatMap((item) =>
-      waitsOf(shown, item).flatMap((wait): AskedLine[] =>
-        "item" in wait || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: `${item.id} ${wait.for}`, item, words: wait.for ?? "" }],
-      ),
+      waitsOf(shown, item).flatMap((wait) => ("item" in wait || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: item.id, words: wait.for ?? "" }])),
     ),
     [shown],
   );
-  const [taken, setTaken] = useState(() => all.map(({ id }) => id));
-  const news = all.filter(({ id }) => !taken.includes(id));
-  // What the person said themself is no news to them, and nothing moves under a pointer that is elsewhere.
-  const joining = news.filter(({ item }) => document.visibilityState !== "visible" || store.isSending(item.id, "waits"));
-  if (joining.length > 0) setTaken([...taken, ...joining.map(({ id }) => id)]);
+  const [taken, setTaken] = useState(() => linesOf(all));
+  const isAway = document.visibilityState !== "visible";
+  const { lines, news } = follow(taken, all, (id) => store.isSending(id));
+  const isBehind = isAway && (news > 0 || lines.some(({ is }) => is !== "waits"));
+  const next = isBehind ? takenIn(taken, all) : lines;
+  if (next !== taken) setTaken(next);
   const [, again] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
     document.addEventListener("visibilitychange", again);
     return () => document.removeEventListener("visibilitychange", again);
   }, []);
-  return { all: all.filter(({ id }) => taken.includes(id)), late: news.length - joining.length, take: () => setTaken(all.map(({ id }) => id)) };
+  return { shown, all: next.filter(({ is }) => is !== "gone"), late: isBehind ? 0 : news, take: () => setTaken(takenIn(taken, all)) };
 }
 
-function AskedOfYou({ all }: { all: AskedLine[] }) {
-  const shown = useShown();
+function AskedOfYou({ shown, all }: { shown: Shown; all: AskedLine[] }) {
   if (all.length === 0) return null;
   return (
-    <Part name="Work that waits on you" icon="waits" count={all.length}>
+    <Part name="Work that waits on you" icon="waits" count={all.filter(({ is }) => is === "waits").length}>
       <ul className="lines">
-        {all.map(({ id, item, words }) => (
-          <Row key={id} item={item}>
+        {all.map(({ key, id, words, is }) => ({ key, words, is, item: shown.byId.get(id) })).map(({ key, item, words, is }) => item && (
+          <Row key={key} item={item}>
             <Face name={item.assignee} />
             <span className="change">
               <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-              <span className="small cut">{words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
+              <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
             </span>
             <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
           </Row>
