@@ -118,6 +118,7 @@ export function reordered(roadmap: string[], id: string, others: string[], place
 
 /** Where an open roadmap item stands on the roadmap. */
 export type Part = "settle" | "now" | "next" | "later";
+export const PART_NAMES: Record<Part, string> = { settle: "To settle", now: "Now", next: "Next", later: "Later" };
 
 export interface Roadmap {
   /** The work items under each roadmap item. */
@@ -224,6 +225,25 @@ export function hasWords(item: Item, words: string): boolean {
   if (item.number === number || item.former_numbers?.includes(number)) return true;
   const title = item.title.toLowerCase();
   return asked.every((word) => title.includes(word));
+}
+
+/** `text` in parts, and of each whether it is one of `words` or in one. Letter case is no difference. */
+export function marked(text: string, words: string): [part: string, is: boolean][] {
+  // As the server compares them: one letter stays one, so that a place in the one text is that place in the other.
+  const as = (is: string, letter: string) => (is.length === letter.length ? is : letter);
+  const plain = (text: string) => [...text].map((letter) => (letter === "İ" ? "i" : as(as(letter.toUpperCase(), letter).toLowerCase(), letter))).join("");
+  const all = plain(text);
+  const is = new Array<boolean>(all.length).fill(false);
+  for (const word of new Set(plain(words).split(/\s+/).filter(Boolean))) {
+    for (let at = all.indexOf(word); at >= 0; at = all.indexOf(word, at + 1)) is.fill(true, at, at + word.length);
+  }
+  const parts: [string, boolean][] = [];
+  for (let from = 0, at = 1; at <= all.length; at++) {
+    if (at < all.length && is[at] === is[from]) continue;
+    parts.push([text.slice(from, at), is[from]!]);
+    from = at;
+  }
+  return parts;
 }
 
 /** What each order compares. The board's own is of the texts as they are: another language's rules would change it. */

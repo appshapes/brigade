@@ -175,7 +175,7 @@ function Told() {
           <div>
             <p>
               {done.notice.text}
-              {done.notice.back && <Which id={done.notice.id} />}
+              {done.notice.back && done.notice.act?.do !== "order" && <Which id={done.notice.id} />}
             </p>
             {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}

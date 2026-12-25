@@ -2,7 +2,8 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Item } from "../shapes.ts";
-import { besideOf, countsOf, inWords, isInProgress, isWork, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
+import { besideOf, countsOf, inWords, isInProgress, isWork, PART_NAMES, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
+import { useRows } from "./aim.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
@@ -11,11 +12,11 @@ import { called, Face, ListMark, listName, numbered, standWord } from "./looks.t
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
-const PARTS: { part: Part; name: string; says: string; none?: string }[] = [
-  { part: "settle", name: "To settle", says: "nothing of it is left on the lists" },
-  { part: "now", name: "Now", says: "work on it is in progress", none: "Nothing is in progress." },
-  { part: "next", name: "Next", says: "in this order", none: "Nothing is planned." },
-  { part: "later", name: "Later", says: "put off, and not dropped" },
+const PARTS: { part: Part; says: string; none?: string }[] = [
+  { part: "settle", says: "nothing of it is left on the lists" },
+  { part: "now", says: "work on it is in progress", none: "Nothing is in progress." },
+  { part: "next", says: "in this order", none: "Nothing is planned." },
+  { part: "later", says: "put off, and not dropped" },
 ];
 
 export function RoadmapPage(): ReactNode {
@@ -31,6 +32,7 @@ export function RoadmapPage(): ReactNode {
     widen: (id) => setWide(wide.includes(id) ? wide.filter((other) => other !== id) : [...wide, id]),
   };
   const page = useRef<HTMLDivElement>(null);
+  const onKeyDown = useRows(page);
   const focused = useRef<string>(undefined);
   // A row that goes to another part is another one there, and the focus would fall off the page with the old one.
   useLayoutEffect(() => {
@@ -41,7 +43,7 @@ export function RoadmapPage(): ReactNode {
   const isEmpty = Object.values(parts).every((items) => items.length === 0);
   return (
     <div
-      className="page now-next" ref={page}
+      className="page now-next" ref={page} onKeyDown={onKeyDown}
       onFocus={({ target }) => (focused.current = (target.closest("[data-id]") ?? target.closest("li")?.querySelector("[data-id]"))?.getAttribute("data-id") ?? undefined)}
       // It went elsewhere, or somebody clicked on nothing. When a row goes, nothing else has it; a dialog gives it back.
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
@@ -53,9 +55,9 @@ export function RoadmapPage(): ReactNode {
           <p className="quiet">A roadmap item is a goal with work items under it.</p>
           <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
         </Empty>
-      ) : PARTS.map(({ part, name, says, none }) => (parts[part].length > 0 || none) && (
+      ) : PARTS.map(({ part, says, none }) => (parts[part].length > 0 || none) && (
         <section key={part} data-part={part} aria-labelledby={`part-${part}`}>
-          <h2 id={`part-${part}`}>{name} <span className="quiet">{parts[part].length > 0 && `${parts[part].length}, ${says}`}</span></h2>
+          <h2 id={`part-${part}`}>{PART_NAMES[part]} <span className="quiet">{parts[part].length > 0 && `${parts[part].length}, ${says}`}</span></h2>
           {parts[part].length > 0 ? <Goals items={parts[part]} {...shared} isOrdered={part !== "later"} /> : <p className="nothing quiet">{none}</p>}
         </section>
       ))}
@@ -76,7 +78,7 @@ function Goals({ items, isOrdered, ...shared }: Shared & { items: Item[]; isOrde
       const others = besideOf(store.shown!, id).filter((other) => other !== id);
       const place = before === undefined ? others.length : others.indexOf(before);
       const order = place < 0 ? roadmap : reordered(roadmap, id, others, place);
-      if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order });
+      if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order }, { moved: id });
     },
   });
   return (
@@ -113,7 +115,7 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
   const all = under.length - counts.dropped;
   return (
     <li>
-      <div className="goal" onPointerDown={start}>
+      <div className="goal" data-row={item.id} onPointerDown={start}>
         {start ? <span className="handle" title="Drag it to another place" aria-hidden="true">⠿</span> : <span className="handle" />}
         <a
           href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} draggable={false}

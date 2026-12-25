@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Act, Found, Item, ItemWhole, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, without, type ActOn } from "../core/acts.ts";
-import { chosenOf, hasEnded, hasWords, isWork, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { chosenOf, hasEnded, hasWords, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
@@ -294,7 +294,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   const { found } = useSearch(words);
   const options = useMemo(() => {
     const run = items ? [] : all.map((command, at): Option => ({
-      key: `do ${at}`, name: command.name, group: command.group, ...(command.keys ? { hint: <Keys keys={command.keys} /> } : {}),
+      key: `do ${at}`, name: command.name, group: command.about ?? command.group, ...(command.keys ? { hint: <Keys keys={command.keys} /> } : {}),
     }));
     const asked = words.trim();
     if (!asked) return run;
@@ -302,14 +302,14 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     // A number means that work item before any other that has it in its title.
     hits.sort((a, b) => Number(b.number === Number(asked)) - Number(a.number === Number(asked)) || Number(hasEnded(a)) - Number(hasEnded(b)));
     // The words are held against the title here, and may be a number: they always fit what they found.
-    return [...run, ...hits.slice(0, 20).map((item) => optionOf(item, "Work items", asked))];
+    return [...run, ...hits.slice(0, 20).map((item) => optionOf(item, "Work items", asked, asked))];
   }, [items, all, words, shown]);
   const texts = useMemo(
     () => found.flatMap((hit): Option[] => {
       const item = shown.byId.get(hit.id);
-      return item && hit.in !== "title" ? [{ ...optionOf(item, "In the texts"), hint: <Excerpt of={hit} /> }] : [];
+      return item && hit.in !== "title" ? [{ ...optionOf(item, "In the texts", words), hint: <Excerpt of={hit} words={words} /> }] : [];
     }),
-    [found, shown],
+    [found, shown, words],
   );
   return (
     <Pick
@@ -320,12 +320,17 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   );
 }
 
-const optionOf = (item: Item, group: string, also = ""): Option => ({
-  key: item.id, name: item.title, also, group, mark: <span className="number">{numbered(item)}</span>, ...(standWord(item) ? { hint: standWord(item) } : {}),
+const optionOf = (item: Item, group: string, words: string, also = ""): Option => ({
+  key: item.id, name: item.title, shows: <Marked text={item.title} words={words} />, also, group, mark: <span className="number">{numbered(item)}</span>, ...(standWord(item) ? { hint: standWord(item) } : {}),
 });
 
-export function Excerpt({ of: { excerpt: [before, word, after] } }: { of: Found }) {
-  return <span className="excerpt">{before}<mark>{word}</mark>{after}</span>;
+/** A text with every one of the words marked that somebody looks for. */
+export function Marked({ text, words }: { text: string; words: string }) {
+  return marked(text, words).map(([part, is], at) => (is ? <mark key={at}>{part}</mark> : part));
+}
+
+export function Excerpt({ of: { excerpt: [before, word, after] }, words }: { of: Found; words: string }) {
+  return <span className="excerpt"><Marked text={before} words={words} /><mark>{word}</mark><Marked text={after} words={words} /></span>;
 }
 
 /** What the server finds in every text, a moment after the last word was typed. */
@@ -360,11 +365,11 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
   return (
     <Dialog label="The keys" close={close} wide>
       <h2>The keys</h2>
-      {!here && <p className="quiet">More keys work while a card has the focus or a work item is open.</p>}
+      {!here && <p className="quiet">More keys work on the card that has the focus, on the one under the pointer, and on the work item that is open.</p>}
       <div className="all-keys">
         {groups.map((group) => (
           <section key={group}>
-            <h3>{group}</h3>
+            <h3>{all.find((one) => one.group === group)?.about ?? group}</h3>
             <dl>
               {[...new Set(all.filter((one) => one.group === group).map(({ name }) => name))].map((name) => (
                 <div key={name}><dt>{name}</dt><dd>{all.filter((one) => one.group === group && one.name === name).map(({ keys }) => <Keys key={keys} keys={keys!} />)}</dd></div>
@@ -373,7 +378,7 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
           </section>
         ))}
       </div>
-      <p className="quiet">Arrows go from card to card. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
+      <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first. A key acts on the card with the focus, else on the one under the pointer. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
       <div className="acts"><button type="button" autoFocus onClick={close}>Back</button></div>
     </Dialog>
   );

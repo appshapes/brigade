@@ -671,7 +671,7 @@ function useDrag(
         const { list, place, past } = target;
         const { act, shown, view } = now.current;
         const id = store.now(item.id);
-        if (place) return act({ do: "move", id, list, place }, view);
+        if (place) return act({ do: "move", id, list, place }, { view });
         if (!past && shown.byId.get(id)?.list !== list) return act({ do: "move", id, list });
         const why = whyNot(shown, view, list);
         if (why) store.say(why.text, why.order);

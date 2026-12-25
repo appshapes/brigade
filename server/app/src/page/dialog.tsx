@@ -88,6 +88,8 @@ export function Dialog({ label, close, send, wide, as, at, children }: Frame) {
 export interface Option {
   key: string;
   name: string;
+  /** Its name as it stands there, when more than the words are shown. */
+  shows?: ReactNode;
   /** Words it is found by beside its name. */
   also?: string;
   mark?: ReactNode;
@@ -267,7 +269,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
           >
             {many && <span className={chosen.includes(option.key) ? "box done" : "box"} />}
             {option.mark}
-            <span className="name">{option.name}</span>
+            <span className="name">{option.shows ?? option.name}</span>
             {option.hint !== undefined && <span className="hint">{option.hint}</span>}
             {!many && chosen.includes(option.key) && <><Icon is="check" /><span className="said">now</span></>}
             {digits && index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}

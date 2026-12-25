@@ -20,6 +20,14 @@ const told = () => on.page.locator(".told");
 const isMac = process.platform === "darwin";
 const send = isMac ? "Meta+Enter" : "Control+Enter";
 
+/** Has the roadmap items stand where a test wants them: what is under each is done, in Doing or in Todo. */
+const standing = (goal: string, list: "done" | "doing" | "todo") => {
+  for (const { whole } of [...on.board().held.values()].filter(({ whole }) => whole.roadmap === goal && !whole.closed)) {
+    elsewhere(on.board(), { do: "state", id: whole.id, is: list === "done" ? "done" : "open" });
+    elsewhere(on.board(), { do: "move", id: whole.id, list });
+  }
+};
+
 describe("what is shown", () => {
   test("the board has every open work item, in its list, and says what a hidden list holds", async () => {
     const page = await on.open();
@@ -1334,13 +1342,6 @@ describe("every act with the mouse", () => {
     assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id), id);
   });
 
-  /** Has the roadmap items stand where a test wants them: what is under each is done, in Doing or in Todo. */
-  const standing = (goal: string, list: "done" | "doing" | "todo") => {
-    for (const { whole } of [...on.board().held.values()].filter(({ whole }) => whole.roadmap === goal && !whole.closed)) {
-      elsewhere(on.board(), { do: "state", id: whole.id, is: list === "done" ? "done" : "open" });
-      elsewhere(on.board(), { do: "move", id: whole.id, list });
-    }
-  };
   const inPart = (page: Page, part: string) => page.locator(`[data-part="${part}"] .goal [data-id]`).evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id));
 
   test("the roadmap is Now, Next and Later, and what has nothing left to do stands before them with its question", async () => {
@@ -1754,6 +1755,10 @@ test("each question to the owner says what it is about, whoever is called the sa
   assert.ok(!(await names()).some((name) => name.includes("(1)")), "one alone has no number");
 });
 
+/** The open work items of a list, in the board's order. */
+const inList = (list: string): string[] =>
+  [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.kind && one.state === "open").sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
+
 describe("every act with the keyboard alone", () => {
   const inOrder = (list: string) =>
     [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.kind && !one.closed).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
@@ -1883,6 +1888,250 @@ describe("every act with the keyboard alone", () => {
     await page.keyboard.type("Robin");
     await page.keyboard.press("Enter");
     await page.getByLabel("The link for Robin").waitFor();
+  });
+
+  test("a key is for the card under the pointer, which stays closed, and a card with the focus comes first", async () => {
+    const page = await on.open();
+    const there = () => inList("todo");
+    const [a, b, c] = there() as [string, string, string];
+    const list = (id: string) => on.there(id).list;
+    await card(page, b).hover();
+    await page.keyboard.press("]");
+    await until(() => list(b) === "doing", "it in the next list");
+    // The key goes on with the same card, though another one is under the pointer by now.
+    await page.keyboard.press("]");
+    await until(() => list(b) === "review", "it one list further");
+    assert.deepEqual(there().slice(0, 2), [a, c]);
+    assert.equal(await panel(page).count(), 0);
+    // The pointer has moved, and so means the card that it is over now.
+    await card(page, c).hover();
+    await page.keyboard.press("ControlOrMeta+k");
+    assert.equal(await dialog(page).locator("[data-group]").first().getAttribute("data-group"), `${on.there(c).number} ${on.there(c).title}`);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("a");
+    await dialog(page).getByText(on.there(c).title).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    // With the focus on another card, that one it is.
+    await card(page, a).focus();
+    await page.keyboard.press("]");
+    await until(() => list(a) === "doing", "the one with the focus moved");
+    assert.equal(list(c), "todo");
+  });
+
+  /** The card that is under the pointer, whether or not it was pointed at. */
+  const pointed = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("#main [data-id]")].find((one) => one.contains(document.elementFromPoint(...(window as unknown as { at: [number, number] }).at)))?.dataset.id);
+  const follow = (page: Page) => page.evaluate(() => addEventListener("pointermove", ({ clientX, clientY }) => Object.assign(window, { at: [clientX, clientY] }), true));
+
+  test("a key goes on with a card until somebody scrolls, goes to another page or the card is gone", async () => {
+    const page = await on.open();
+    await follow(page);
+    const acts = () => on.server.asked.get("act") ?? 0;
+    const [a, b] = inList("todo") as [string, string];
+    await card(page, a).hover();
+    await page.keyboard.press("i");
+    await until(() => acts() === 1, "the first key's act");
+    await page.mouse.wheel(0, 400);
+    await until(async () => ![a, b, undefined].includes(await pointed(page)), "another card under the pointer");
+    await page.waitForTimeout(400);
+    const now = (await pointed(page))!;
+    await page.keyboard.press("]");
+    await until(() => on.there(now).list === "doing", "the one that was scrolled to");
+    assert.equal(on.there(a).list, "todo");
+    await page.keyboard.press("g");
+    await page.keyboard.press("l");
+    await page.getByLabel("The name of a new list").waitFor();
+    const before = acts();
+    await page.keyboard.press("l");
+    await page.keyboard.press("i");
+    await page.keyboard.press("g");
+    await page.keyboard.press("b");
+    await page.locator(".lists").waitFor();
+    // One that is put off leaves the board, and the next key does not take it up again.
+    const [first] = inList("doing") as [string];
+    await card(page, first).hover();
+    await page.keyboard.press("l");
+    await until(() => on.there(first).state === "later", "it put off");
+    await card(page, first).waitFor({ state: "detached" });
+    await page.keyboard.press("l");
+    await page.waitForTimeout(100);
+    assert.deepEqual([on.there(first).state, acts()], ["later", before + 1]);
+  });
+
+  test("a card that had a key is not meant any more on another page that shows it too", async () => {
+    const page = await on.open();
+    const a = inList("todo").find((id) => !on.there(id).assignee)!;
+    await card(page, a).hover();
+    await page.keyboard.press("i");
+    await page.keyboard.press("g");
+    await page.keyboard.press("h");
+    await page.locator(`.home [data-id="${a}"]`).first().waitFor();
+    await page.keyboard.press("]");
+    await page.waitForTimeout(100);
+    assert.equal(on.there(a).list, "todo");
+  });
+
+  test("a list that others make shorter puts no other card under a key", async () => {
+    const page = await on.open();
+    await follow(page);
+    const todo = inList("todo");
+    await column(page, "todo").locator(".cards").evaluate((cards) => cards.scrollTo(0, cards.scrollHeight));
+    await card(page, todo.at(-1)!).waitFor();
+    await card(page, todo.at(-5)!).hover();
+    for (const id of todo.slice(-4)) elsewhere(on.board(), { do: "move", id, list: "doing" });
+    await until(async () => ![todo.at(-5), undefined].includes(await pointed(page)), "another one under the pointer");
+    await page.keyboard.press("]");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
+
+  test("a pointer that somebody left means nothing when the card with the focus is taken away", async () => {
+    const page = await on.open();
+    const [under] = inList("doing") as [string];
+    await card(page, under).hover();
+    const [first, second] = inList("todo") as [string, string];
+    await card(page, first).focus();
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, second), "the focus on the second");
+    elsewhere(on.board(), { do: "state", id: second, is: "done" });
+    await card(page, second).waitFor({ state: "detached" });
+    await page.keyboard.press("]");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
+
+  test("a focus that a click left and nobody sees comes after the pointer", async () => {
+    const page = await on.open();
+    const [a, b] = inList("todo") as [string, string];
+    await card(page, a).click();
+    await panel(page).getByRole("button", { name: "Hide this panel" }).click();
+    await panel(page).waitFor({ state: "detached" });
+    await card(page, b).hover();
+    await page.keyboard.press("]");
+    await until(() => on.there(b).list === "doing", "the one under the pointer");
+    assert.equal(on.there(a).list, "todo");
+  });
+
+  test("all of a row of the roadmap is that row, and others do not make the page jump", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    await page.setViewportSize({ width: 1200, height: 420 });
+    const [first, second] = on.board().order as [string, string];
+    const row = page.locator(`.goal[data-row="${second}"]`);
+    const { width, height } = (await row.boundingBox())!;
+    await row.hover({ position: { x: width - 6, y: height / 2 } });
+    await page.keyboard.press("a");
+    await dialog(page).getByText(on.there(second).title).waitFor();
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await card(page, first).focus();
+    const scroller = page.locator(".page");
+    const at = () => scroller.evaluate((one) => [...document.querySelectorAll("*")].reduce((sum, { scrollTop }) => sum + scrollTop, 0) + (one ? 0 : 0));
+    await page.mouse.wheel(0, 2000);
+    await until(async () => (await at()) > 0, "the page scrolled");
+    await page.waitForTimeout(400);
+    const was = await at();
+    const order = [...on.board().order];
+    elsewhere(on.board(), { do: "order", roadmap: [...order.slice(0, -2), order.at(-1)!, order.at(-2)!] });
+    await until(async () => (await page.locator(".roadmap .goal").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.row))).indexOf(order.at(-1)) >= 0, "the row");
+    await page.waitForTimeout(100);
+    assert.equal(await at(), was);
+  });
+
+  test("the way down from the search box waits for what the words find", async () => {
+    const page = await on.open("search");
+    await page.keyboard.type("the");
+    await page.locator(".hits [data-id]").nth(2).waitFor();
+    await page.getByText("Searching…").waitFor({ state: "detached" });
+    await page.keyboard.type(" customer");
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate(() => document.activeElement!.matches(".hits a")), "the focus on what was found");
+    const { found } = on.board().search("the customer");
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.id), found[0]!.id);
+    assert.equal(await page.locator(".hits a").count(), found.length);
+  });
+
+  test("a card that slid under the pointer is not what somebody pointed at, and Enter opens the one that is", async () => {
+    const page = await on.open();
+    await follow(page);
+    const [a, b] = inList("todo") as [string, string];
+    await card(page, a).hover();
+    elsewhere(on.board(), { do: "move", id: a, list: "doing" });
+    await until(async () => (await pointed(page)) === b, "the next one under the pointer");
+    const asked = on.server.asked.get("act");
+    await page.keyboard.press("]");
+    await page.keyboard.press("i");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act"), asked);
+    await card(page, b).hover({ position: { x: 30, y: 30 } });
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    assert.ok(page.url().includes(`/board/${b}`));
+    // What is open has the focus, so a key is for that and not for what the pointer happens to be over.
+    const [other] = inList("doing").filter((id) => id !== a) as [string];
+    await card(page, other).hover();
+    await page.keyboard.press("]");
+    await until(() => on.there(b).list === "doing", "the open one moved");
+    assert.equal(on.there(other).list, "doing");
+  });
+
+  test("a search from the box to a work item and back without the mouse, with every word marked", async () => {
+    const page = await on.open("search");
+    await page.keyboard.type("customer the");
+    const hits = page.locator(".hits [data-id]");
+    await hits.nth(2).waitFor();
+    await page.getByText("Searching…").waitFor({ state: "detached" });
+    const ids = await hits.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!));
+    const has = (id: string) => until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), `the focus on ${id}`);
+    for (const id of ids) {
+      const said = ((await card(page, id).locator(".title, .excerpt").allTextContents()).join(" ").toLowerCase().match(/customer|the/g) ?? []).length;
+      assert.equal(await card(page, id).locator("mark").evaluateAll((all) => all.flatMap((mark) => mark.textContent!.toLowerCase().match(/customer|the/g) ?? []).length), said);
+      assert.ok(said > 0);
+    }
+    await page.keyboard.press("ArrowDown");
+    await has(ids[0]!);
+    await page.keyboard.press("j");
+    await has(ids[1]!);
+    await page.keyboard.press("k");
+    await page.keyboard.press("ArrowUp");
+    await until(() => page.getByRole("searchbox").evaluate((box) => box === document.activeElement), "the box again");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await has(ids[1]!);
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    assert.ok(page.url().includes(`/search/${ids[1]}`));
+    await page.keyboard.press("Escape");
+    await has(ids[1]!);
+    // The menu marks them too.
+    await page.keyboard.press("/");
+    await page.keyboard.type("customer the");
+    await until(async () => {
+      const said = (await dialog(page).locator(".name mark, .excerpt mark").allTextContents()).map((word) => word.toLowerCase());
+      return said.includes("customer") && said.includes("the");
+    }, "both words marked in the menu");
+  });
+
+  test("the roadmap from row to row, and a row that was moved says which it is and where", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const before = [...on.board().order];
+    await card(page, before[0]!).waitFor();
+    const has = (id: string) => until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), `the focus on ${id}`);
+    await page.keyboard.press("ArrowDown");
+    await has(before[0]!);
+    await page.keyboard.press("ArrowDown");
+    await has(before[1]!);
+    await page.keyboard.press("k");
+    await has(before[0]!);
+    await page.keyboard.press("Alt+ArrowDown");
+    const [first, open] = [on.there(before[0]!), before.filter((id) => on.there(id).stands !== "later").length];
+    await told().getByText(`${first.number} "${first.title}" is 2 of ${open} under Next on the roadmap`).waitFor();
+    await has(first.id);
+    await page.keyboard.press("z");
+    await told().getByText(`Put back: ${first.number} "${first.title}" is 1 of ${open} under Next on the roadmap`).waitFor();
+    assert.ok((await told().textContent())!.includes(first.title));
+    await until(() => on.board().order.join() === before.join(), "the order as it was");
   });
 
   test("the command menu does what the keys do, and the page of keys names them", async () => {

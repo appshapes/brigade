@@ -87,6 +87,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Several work items are added one after the other** (work item 603), from one place that has the title, the description and
   what each one is given. It can stay open for the next one, and does so by itself under a roadmap item. What was written and
   picked is kept when it is left, and a refusal is said in it, with the text.
+- **A key acts on the card under the pointer** (work item 605), with no click and without opening it; a card with a focus that
+  one can see comes first. Search and the roadmap are walked by key, and search marks every word in what it found.
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

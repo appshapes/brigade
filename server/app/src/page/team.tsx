@@ -4,8 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
 import { ask, Failed, isOf, sentence } from "../core/ask.ts";
 import { Line, type State } from "../core/line.ts";
-import type { Store, Shown } from "../core/store.ts";
-import type { View } from "../core/view.ts";
+import type { How, Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
 import { Mark } from "./icons.tsx";
 import { goOn } from "./keeping.ts";
@@ -17,9 +16,11 @@ export interface Team {
   store: Store;
   line: Line;
   me: MeAnswer;
-  /** `view` is what the page shows of the board, where the act puts one in a place there. */
-  /** Gives the id of what it is about: a new one has one of its own until the server has answered. */
-  act(act: Act, view?: View): string | undefined;
+  /**
+   * With what the page shows of the board, where the act puts one in a place there, or with the roadmap item that it moves. Gives the
+   * id of what it is about: a new one has one of its own until the server has answered.
+   */
+  act(act: Act, how?: Pick<How, "view" | "moved">): string | undefined;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }
@@ -119,7 +120,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       ([me]) => {
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
-        setTeam({ store, line, me, act: (act, view) => store.act(act, { page: pageNow(), ...(view && { view }) }), again });
+        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), again });
         goOn(store);
       },
       (error) => {

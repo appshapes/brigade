@@ -4,7 +4,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
 import { besideOf, columns, hasEnded, inOrder, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
-import { standing, takenUpBy } from "./looks.tsx";
+import { acted, aimed, useAim } from "./aim.ts";
+import { numbered, standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useTeam } from "./team.tsx";
@@ -16,6 +17,8 @@ export interface Command {
   /** Keys as they are shown: `g b` is one after the other, `mod` is Command or Control. */
   keys?: string;
   group: "This work item" | "The board" | "Go to" | "The page";
+  /** Which work item, for one of the first group: it need not be the one that is open. */
+  about?: string;
   run(): void;
 }
 
@@ -32,13 +35,18 @@ export function useCommands(): () => Command[] {
 
   return () => {
     const shown = store.shown!;
-    // The one with the focus, else the one that is open.
-    const id = document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id ?? beside;
+    const id = aimed(beside);
     const item = id === undefined ? undefined : shown.byId.get(store.now(id));
     const to = (page: Page) => () => void navigate({ to: `/$team/${page}` as "/$team/board", params: { team } });
     const all: Command[] = [];
     if (item) {
-      const on = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "This work item", run });
+      const on = (name: string, keys: string, run: () => void) => all.push({
+        name, keys, group: "This work item", about: `${numbered(item)} ${item.title}`,
+        run: () => {
+          acted(id!);
+          run();
+        },
+      });
       const over = (is: ChangeOf) => () => ui.setOver({ is, id: item.id });
       if (beside !== item.id) on("Open", "Enter", () => open.go(item.id));
       on("Move to a list", "s", over("move"));
@@ -60,7 +68,7 @@ export function useCommands(): () => Command[] {
         const why = whyNot(shown, view, item.list);
         const put = (name: string, keys: string, can: boolean, place: Spot | undefined) => {
           if (here < 0 || !(can || why)) return;
-          on(name, keys, () => (why ? store.say(why.text, why.order) : act({ do: "move", id: item.id, list: item.list, ...(place && { place }) }, view)));
+          on(name, keys, () => (why ? store.say(why.text, why.order) : act({ do: "move", id: item.id, list: item.list, ...(place && { place }) }, { view })));
         };
         put("Move up in its list", "Alt+ArrowUp", here > 0, spotAt(others, here - 1));
         put("Move down in its list", "Alt+ArrowDown", here < others.length, spotAt(others, here + 1));
@@ -92,7 +100,10 @@ export function useCommands(): () => Command[] {
       if (item.kind && !hasEnded(item) && item.stands !== "later") {
         const beside = besideOf(shown, item.id);
         const place = beside.indexOf(item.id);
-        const to = (place: number) => () => act({ do: "order", roadmap: reordered(shown.roadmap, item.id, beside.filter((id) => id !== item.id), place) });
+        const to = (place: number) => () => {
+          act({ do: "order", roadmap: reordered(shown.roadmap, item.id, beside.filter((id) => id !== item.id), place) }, { moved: item.id });
+          requestAnimationFrame(() => document.querySelector(`.roadmap [data-row="${CSS.escape(item.id)}"]`)?.scrollIntoView({ block: "nearest" }));
+        };
         if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", to(place - 1));
         if (place >= 0 && place < beside.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", to(place + 1));
         on("Add a work item under it", "Shift+C", () => ui.setOver({ is: "add", under: item.id }));
@@ -210,6 +221,7 @@ const isTyping = (target: EventTarget | null): boolean =>
 export function useKeys(commands: () => Command[]): void {
   const now = useRef(commands);
   now.current = commands;
+  useAim();
   useEffect(() => {
     let first: { key: string; at: number } | undefined;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -222,7 +234,7 @@ export function useKeys(commands: () => Command[]): void {
       const command = all.find(({ keys }) => keys?.replace(/Shift\+([A-Z])$/, (_, letter: string) => `Shift+${letter.toLowerCase()}`) === (before ?? key));
       if (command) {
         // Enter on a card is its link's, and on a button the button's.
-        if (command.keys === "Enter") return;
+        if (command.keys === "Enter" && (event.target as Element).closest("a, button")) return;
         event.preventDefault();
         command.run();
       } else if (before === undefined && all.some(({ keys }) => keys?.startsWith(`${key} `))) first = { key, at: Date.now() };

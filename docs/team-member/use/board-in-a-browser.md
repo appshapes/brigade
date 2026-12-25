@@ -39,7 +39,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   give way to signs, and the number stands on `Later`.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
-- **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
+- **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments. Every word you typed is
+  marked in what was found; the down arrow goes from the words into it, Enter opens one, and Escape comes back to it.
 - **The roadmap as Now, Next and Later.** A roadmap item is under Now while work under it is in progress, with that work beneath
   it; under Next, in the roadmap's order, until then; and under Later when it is put off. Nobody has to say which: it follows from
   the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
@@ -48,7 +49,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Your stars are in this
   browser alone.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
-- **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command.
+- **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command. A key acts on the card that has the focus, else on the one
+  under the pointer, which stays closed. The arrows, `j` and `k` go from card to card, and from row to row on the roadmap and in a search.
 
 ## What you can do there
 
@@ -57,7 +59,8 @@ work item, say what it waits on, order the roadmap, and name, order and hide the
 or to another place in its own, or press the key that `?` shows. The other cards make room where the one you hold would go; where a
 list has an order that is not the team's, the card says so and which list it goes to. Escape puts it back. Once a card is
 placed the page says where it is, and with a filter on also where it is among all: `351 is 2 of the 3 shown in Todo, and 35 of
-36 in all`. A row of the roadmap is dragged by all of it, and on a phone by its handle.
+36 in all`. After a move on the roadmap it says so too: `12 "Bill by the month" is 2 of 4 under Next on the roadmap`. A row
+there is dragged by all of it, and on a phone by its handle.
 
 - **`c` adds a work item** from anywhere: its title, its description, and below them its list, person, tags and roadmap item, each of
   which opens what picks it. Cmd+Enter or Ctrl+Enter adds it. With `Add another after it` switched on, that empties the text, keeps the

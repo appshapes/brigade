@@ -1,0 +1,169 @@
+// Which work item a key acts on, and the way from row to row on the pages that have rows.
+
+import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { useTeam } from "./team.tsx";
+import { useWhere } from "./ui.tsx";
+
+/** A row says which work item it is of with `data-row`, where more is in it than the link that has the id. */
+const idOn = (element: Element | null | undefined): string | undefined =>
+  element?.closest<HTMLElement>("[data-id]")?.dataset.id ?? element?.closest<HTMLElement>("[data-row]")?.dataset.row;
+
+interface Pointer {
+  x: number;
+  y: number;
+  /** The card that somebody pointed at: it was under the pointer when that last moved, or when they last scrolled. */
+  id: string | undefined;
+  /** A key has acted on it since. */
+  had: boolean;
+  /** What had the focus then, if anything, did not show it. */
+  leads: boolean;
+  page: string;
+}
+let pointer: Pointer | undefined;
+let scrolls = 0;
+
+const under = (x: number, y: number): string | undefined => {
+  const at = document.elementFromPoint(x, y);
+  return at?.closest("#main") && !at.closest(".beside") ? idOn(at) : undefined;
+};
+/** The page alone: the work item that is open is not another page. */
+const pageAt = (): string => location.pathname.split("/").slice(0, 4).join("/");
+const isOver = (): boolean => document.querySelector("dialog[open]") !== null;
+
+/** Keeps in mind which card somebody points at, for `aimed`. A finger points at nothing before it touches. */
+export function useAim(): void {
+  useEffect(() => {
+    const at = (x: number, y: number) => (pointer = { x, y, id: under(x, y), had: false, leads: !document.activeElement?.matches(":focus-visible"), page: pageAt() });
+    const to = ({ clientX, clientY, pointerType, buttons }: PointerEvent) => {
+      if (pointerType === "touch" || buttons !== 0) pointer = undefined;
+      else at(clientX, clientY);
+    };
+    // Who scrolls brings another card under the pointer, and means that. A list that others make shorter scrolls too.
+    const wheel = () => (scrolls = Date.now());
+    const scrolled = () => {
+      if (pointer && !isOver() && Date.now() - scrolls < 300) at(pointer.x, pointer.y);
+    };
+    // Who goes to a card by keys has left the pointer where it was, and means nothing by it until it moves.
+    const focused = ({ target }: FocusEvent) => {
+      if (pointer && idOn(target as Element) !== undefined) pointer.id = undefined;
+    };
+    const away = () => (pointer = undefined);
+    addEventListener("pointermove", to, { passive: true });
+    addEventListener("pointerup", to);
+    addEventListener("wheel", wheel, { passive: true, capture: true });
+    addEventListener("scroll", scrolled, { passive: true, capture: true });
+    addEventListener("focusin", focused);
+    document.documentElement.addEventListener("pointerleave", away);
+    return () => {
+      removeEventListener("pointermove", to);
+      removeEventListener("pointerup", to);
+      removeEventListener("wheel", wheel, { capture: true });
+      removeEventListener("scroll", scrolled, { capture: true });
+      removeEventListener("focusin", focused);
+      document.documentElement.removeEventListener("pointerleave", away);
+    };
+  }, []);
+}
+
+/** The card that is pointed at, if a key may act on it. */
+function pointed({ x, y, id, had }: Pointer): string | undefined {
+  if (id === undefined) return undefined;
+  if (under(x, y) === id) return id;
+  return had && document.querySelector(`#main [data-id="${CSS.escape(id)}"]:not(.beside *)`) ? id : undefined;
+}
+
+/**
+ * The work item a key acts on: the one with the focus; else the one that is open, while the focus is in it; else the one that is
+ * pointed at; else the one that is open. A focus that a click left, and that the page so does not show, comes after the pointer.
+ *
+ * Others move cards too. One that slid under a pointer that rests is not the one that somebody pointed at, so a key acts on
+ * neither. Only a card that a key has just moved away is still meant, until the pointer moves: the same key can go on with it.
+ */
+export function aimed(beside: string | undefined): string | undefined {
+  const at = document.activeElement;
+  const focused = idOn(at);
+  // On another page nobody has pointed at anything yet.
+  const by = pointer?.page === pageAt() && pointer.id !== undefined ? pointer : undefined;
+  if (focused !== undefined) return (by?.leads && pointed(by)) || focused;
+  if (at?.closest(".beside") || !by) return beside;
+  return pointed(by);
+}
+
+/** A key acted on this one. */
+export function acted(id: string): void {
+  if (pointer?.id === id) pointer.had = true;
+}
+
+const PLAIN = ({ metaKey, ctrlKey, altKey, shiftKey }: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) => !metaKey && !ctrlKey && !altKey && !shiftKey;
+
+/**
+ * The rows of a page, each a link with its work item's id: the arrows, `j` and `k` go from one to the next, and closing a work
+ * item gives the focus back to its row. `before` is what stands before the first, for the way back up. While `isDue` the rows are
+ * still to come, and the way down waits for them.
+ */
+export function useRows(root: RefObject<HTMLElement | null>, before?: RefObject<HTMLElement | null>, isDue = false): (event: KeyboardEvent) => void {
+  const { item: beside } = useWhere();
+  const { store } = useTeam();
+  const last = useRef<string>(undefined);
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>("a[data-id]") ?? [])];
+  const go = (row: HTMLElement | undefined | null) => {
+    if (!row) return;
+    last.current = row.dataset.id;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  };
+  const the = (id: string | undefined) => (id === undefined ? undefined : rows().find((row) => store.now(row.dataset.id!) === store.now(id)));
+
+  // With the focus nowhere, an arrow goes to the row that had it last, else to the first.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      const at = document.activeElement;
+      if ((at !== document.body && at?.id !== "main") || document.querySelector("dialog[open]") || event.defaultPrevented || !PLAIN(event)) return;
+      // With a work item beside, these two go from one to the next there.
+      if (!(["ArrowDown", "ArrowUp"].includes(event.key) || (!beside && ["j", "k"].includes(event.key)))) return;
+      const row = the(last.current) ?? rows()[0];
+      if (!row) return;
+      event.preventDefault();
+      go(row);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+
+  const waits = useRef(false);
+  useEffect(() => {
+    if (isDue || !waits.current) return;
+    waits.current = false;
+    if (document.activeElement === before?.current) go(rows()[0]);
+  }, [isDue]);
+
+  const was = useRef(beside);
+  useEffect(() => {
+    if (was.current && !beside && document.activeElement === document.body) go(the(was.current));
+    was.current = beside;
+  });
+
+  return (event) => {
+    const at = event.target as HTMLElement;
+    const by = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1 }[event.key];
+    if (!PLAIN(event)) return;
+    if (at === before?.current) {
+      // In the box the other keys are for the words.
+      waits.current = false;
+      if (event.key !== "ArrowDown" || event.nativeEvent.isComposing) return;
+      event.preventDefault();
+      if (isDue) waits.current = true;
+      else go(rows()[0]);
+      return;
+    }
+    if (!root.current?.contains(at) || (!by && event.key !== "Home" && event.key !== "End")) return;
+    event.preventDefault();
+    const all = rows();
+    if (!by) return go(event.key === "Home" ? all[0] : all.at(-1));
+    // From a button of a row too, to the one that stands after it or before.
+    const isAfter = (row: HTMLElement) => (at.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const next = by > 0 ? all.find(isAfter) : all.findLast((row) => row !== at && !isAfter(row));
+    if (next) go(next);
+    else if (by < 0) before?.current?.focus();
+  };
+}

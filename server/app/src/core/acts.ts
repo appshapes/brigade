@@ -1,7 +1,7 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
 import type { Act, Assignee, Frame, Item, ItemWhole, List, State, Wait } from "../shapes.ts";
-import { above, hasEnded, standsOf, waitsOf } from "./view.ts";
+import { above, hasEnded, PART_NAMES, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
 
 /** The parts of a board that an act can change. */
 export interface Seen extends Frame {
@@ -314,9 +314,10 @@ function rankOf({ id, list, place, state }: Item, { byId }: Seen): string {
 
 /**
  * What was done, in a few words, given the board before it and after it. `among` is what its list shows on the page where it
- * was done: a filter can leave a few of many, and a place among those is what somebody sees.
+ * was done: a filter can leave a few of many, and a place among those is what somebody sees. `moved` is the roadmap item that
+ * another order is for.
  */
-export function said(act: Act, seen: Seen, then: Seen, among: Item[] = []): string {
+export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { among = [], moved }: { among?: Item[] | undefined; moved?: string | undefined } = {}): string {
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
   const name = item?.number ? String(item.number) : "The new work item";
   const list = (key: string) => seen.lists.find((list) => list.key === key)?.name ?? key;
@@ -363,8 +364,13 @@ export function said(act: Act, seen: Seen, then: Seen, among: Item[] = []): stri
       const above = act.roadmap ? seen.byId.get(act.roadmap) : undefined;
       return above ? `${name} put under ${above.number} "${above.title}"` : `${name} is under no roadmap item now`;
     }
-    case "order":
+    case "order": {
+      for (const [part, items] of Object.entries(roadmapOf(then).parts)) {
+        const at = items.findIndex(({ id }) => id === moved);
+        if (at >= 0) return `${items[at]!.number || "The new one,"} "${items[at]!.title}" is ${at + 1} of ${items.length} under ${PART_NAMES[part as Part]} on the roadmap`;
+      }
       return "The roadmap has another order";
+    }
     case "lists":
       return `The lists are ${act.lists.map(list).join(", ")}`;
     case "rename-list":
