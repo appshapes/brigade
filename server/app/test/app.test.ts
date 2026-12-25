@@ -1386,8 +1386,9 @@ describe("every act with the mouse", () => {
     await page.locator('[data-part="settle"]').waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Show the 1 that ended" }).click();
     await page.locator(`.goal [data-id="${goal}"]`).getByText("Done").waitFor();
-    // One that stands in the list for finished work is as done as one that was closed.
-    elsewhere(on.board(), { do: "move", id: others[3]!, list: "done" });
+    // One that is in the list for finished work, from the time when a roadmap item had a list, is as done as one that was closed.
+    on.board().held.get(others[3]!)!.whole.list = "done";
+    elsewhere(on.board(), { do: "comment", id: others[3]!, text: "Seen." });
     await page.getByRole("button", { name: "Hide the 2 that ended" }).waitFor();
     await page.locator(`ul.roadmap .goal [data-id="${others[3]}"]`).getByText("Done").waitFor();
     for (const id of others.slice(0, 2)) standing(id, "todo");
@@ -1395,6 +1396,113 @@ describe("every act with the mouse", () => {
     // Home counts those that are still to come: not the two that ended, nor the one that is put off.
     await on.open("home");
     await page.getByRole("region", { name: "Roadmap" }).getByRole("heading", { name: `${others.length - 1}` }).waitFor();
+  });
+
+  test("a roadmap item is in no list: none is shown or offered, and one is added without", async () => {
+    const goal = on.board().order.find((id) => on.there(id).stands === "lists")!;
+    const page = await on.open(`roadmap/${goal}`);
+    await panel(page).getByRole("button", { name: /^Stands: On the roadmap, under (Now|Next)/ }).waitFor();
+    assert.equal(await panel(page).getByRole("button", { name: /^List:/ }).count(), 0);
+    await panel(page).focus();
+    await page.keyboard.press("s");
+    assert.equal(await dialog(page).count(), 0, "no list is asked for");
+    await page.keyboard.press("?");
+    assert.equal(await dialog(page).getByText("Move to a list").count(), 0);
+    await page.keyboard.press("Escape");
+    // Among what was found, and where others name it, it says its part of the roadmap.
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/search?words=${encodeURIComponent(on.there(goal).title)}`);
+    await page.locator(`.hits [data-id="${goal}"]`).getByText(/^(Now|Next)$/).waitFor();
+    await on.open("roadmap");
+    await page.getByRole("button", { name: "Add a roadmap item" }).click();
+    assert.equal(await chip(page, "List").count(), 0);
+    await dialog(page).getByRole("button", { name: "Work item", exact: true }).click();
+    await chip(page, "List").waitFor();
+    await dialog(page).getByRole("button", { name: "Roadmap item", exact: true }).click();
+    await dialog(page).getByLabel("Title").fill("A goal in no list");
+    await page.keyboard.press(send);
+    const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "A goal in no list")?.whole;
+    await until(() => made() !== undefined, "the goal on the board");
+    assert.deepEqual([made()!.kind, made()!.list], ["roadmap", ""]);
+    await page.locator('[data-part="next"]').getByText("A goal in no list").waitFor();
+  });
+
+  test("a roadmap item that a list from before has as over, or as put off, is taken up again", async () => {
+    const goals = on.board().order.filter((id) => on.there(id).stands === "lists");
+    const page = await on.open("roadmap");
+    const has = (id: string, list: string) => {
+      on.board().held.get(id)!.whole.list = list;
+      elsewhere(on.board(), { do: "comment", id, text: "Seen." });
+    };
+    const isUp = (id: string) => until(() => on.there(id).list === "" && on.there(id).stands === "lists", "it stands on the roadmap again");
+    const hidden = on.board().lists.find(({ hidden }) => hidden)!.key;
+    const [first, second, third] = goals;
+    has(first!, "done");
+    await on.open(`roadmap/${first}`);
+    await panel(page).getByRole("button", { name: /^Stands: Done, since/ }).waitFor();
+    assert.equal(await panel(page).getByRole("button", { name: "Close it" }).count(), 0);
+    await panel(page).focus();
+    await page.keyboard.press("x");
+    await isUp(first!);
+    await panel(page).getByRole("button", { name: "Close it" }).waitFor();
+    await panel(page).focus();
+    await page.keyboard.press("z");
+    await page.getByText("a roadmap item is in none now").waitFor();
+    has(second!, hidden);
+    await on.open(`roadmap/${second}`);
+    await panel(page).getByRole("button", { name: /^Stands: Put off, since/ }).waitFor();
+    await panel(page).focus();
+    // The keys that take a work item one list on or back do nothing here.
+    await page.keyboard.press("]");
+    await page.keyboard.press("[");
+    await page.keyboard.press("l");
+    await told().getByText("taken up again").waitFor();
+    await isUp(second!);
+    assert.equal(await page.locator(".refused").count(), 0);
+    has(third!, hidden);
+    await on.open(`roadmap/${third}`);
+    await panel(page).getByRole("button", { name: /^Stands: Put off, since/ }).click();
+    await dialog(page).getByRole("option", { name: /^On the roadmap/ }).click();
+    await isUp(third!);
+  });
+
+  test("a server that leaves a roadmap item in its old list does not have the page say that it was taken up", async () => {
+    const board = on.board();
+    board.leavesList = false;
+    const id = board.order.find((id) => on.there(id).stands === "lists")!;
+    board.held.get(id)!.whole.list = "done";
+    elsewhere(board, { do: "comment", id, text: "Seen." });
+    const page = await on.open(`roadmap/${id}`);
+    await panel(page).getByRole("button", { name: "Reopen" }).click();
+    await told().getByText("is as it was: it stands in a list from before").waitFor();
+    await panel(page).getByRole("button", { name: /^Stands: Done, since/ }).waitFor();
+  });
+
+  test("a roadmap item that is over by its list is called done, whatever the list is called, and what is said of it is not undone to the list", async () => {
+    const [first, second] = on.board().order.filter((id) => on.there(id).stands === "lists");
+    on.board().lists.find(({ key }) => key === "done")!.name = "Shipped";
+    for (const id of [first!, second!]) {
+      on.board().held.get(id)!.whole.list = "done";
+      elsewhere(on.board(), { do: "comment", id, text: "Seen." });
+    }
+    const page = await on.open("roadmap");
+    await page.getByRole("button", { name: /^Show the \d+ that ended/ }).click();
+    const past = (id: string) => page.locator(`ul.roadmap .goal`, { has: page.locator(`[data-id="${id}"]`) });
+    await past(first!).getByText("Done", { exact: true }).waitFor();
+    assert.equal(await page.getByText("Shipped").count(), 0);
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/search?words=${encodeURIComponent(on.there(first!).title)}`);
+    await page.locator(`.hits [data-id="${first}"]`).getByText("Done", { exact: true }).waitFor();
+    for (const [id, is] of [[first!, "Dropped"], [second!, "Later"]] as const) {
+      await on.open(`roadmap/${id}`);
+      await panel(page).getByRole("button", { name: /^Stands: Done, since/ }).click();
+      await dialog(page).getByRole("option", { name: new RegExp(`^${is}`) }).click();
+      const said = is === "Dropped" ? "dropped" : "later";
+      await until(() => on.there(id).state === said, is);
+      await panel(page).focus();
+      await page.keyboard.press("z");
+      await page.getByText("a roadmap item is in none now").waitFor();
+      assert.deepEqual([on.there(id).state, on.there(id).list], [said, ""]);
+      await page.keyboard.press("Escape");
+    }
   });
 
   test("a roadmap item is dragged by all of its row, which opens nothing, and a click on it opens it", async () => {
@@ -1522,6 +1630,15 @@ describe("every act with the mouse", () => {
     await page.mouse.move(x + 4, y + 40);
     assert.equal(await page.locator(".dragged, [data-before]").count(), 0);
     await page.mouse.up();
+    // Escape takes it back, and nothing is ordered.
+    const [had, now] = [on.board().position, await inPart(page, "next")];
+    await handle(now[1]!).scrollIntoViewIfNeeded();
+    await drag(page, handle(now[1]!), handle(now[0]!), false);
+    await page.locator(".roadmap .dragged").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".dragged, [data-before]").count(), 0);
+    await page.mouse.up();
+    assert.deepEqual([await inPart(page, "next"), on.board().position], [now, had]);
     // What somebody else ordered meanwhile stays.
     const order = on.board().order.filter((id) => id !== first && id !== third);
     await handle(order[1]!).scrollIntoViewIfNeeded();
@@ -1566,7 +1683,99 @@ describe("every act with the mouse", () => {
     await until(() => page.evaluate(() => document.activeElement?.textContent === "Has it ended?"), "the focus on it");
   });
 
-  test("a roadmap item that is taken up again stands at once where its work puts it", async () => {
+  test("what somebody else takes away leaves the focus on nothing, and what the person does keeps it near", async () => {
+    const [first, , third, fourth] = on.board().order as [string, string, string, string];
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const goal = (id: string) => page.locator(`.goal [data-id="${id}"]`);
+    const has = () => page.evaluate(() => (document.activeElement!.matches("body, main") ? "nothing" : ((document.activeElement as HTMLElement).dataset.id ?? document.activeElement!.textContent)));
+    const says = (text: string) => page.getByRole("status").getByText(text).waitFor();
+    const named = (id: string) => `${on.there(id).number} ${on.there(id).title}`;
+    const under = (id: string) => [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.roadmap === id && one.stands === "lists");
+    const page = await on.open("roadmap");
+    // A key that was meant for it changes no other.
+    await goal(third).focus();
+    elsewhere(on.board(), { do: "state", id: third, is: "dropped" });
+    await says(`${named(third)} is dropped now.`);
+    assert.equal(await has(), "nothing");
+    const before = on.board().position;
+    await page.keyboard.press("l");
+    await page.keyboard.press("Enter");
+    assert.equal(on.board().position, before);
+    assert.equal(await dialog(page).count(), 0);
+    // Work in progress that another finishes, or puts back; with something to settle on the page.
+    for (const { id } of under(fourth)) elsewhere(on.board(), { do: "state", id, is: "done" });
+    const [one, two] = under(first);
+    for (const [work, act, words] of [[one!.id, { do: "state", id: one!.id, is: "done" }, "done"], [two!.id, { do: "move", id: two!.id, list: "todo" }, "in Todo"]] as const) {
+      elsewhere(on.board(), { do: "move", id: work, list: "doing" });
+      const row = page.locator(`[data-part="now"] .short [data-id="${work}"]`);
+      await row.focus();
+      elsewhere(on.board(), act);
+      await says(`${named(work)} is ${words} now.`);
+      assert.equal(await has(), "nothing");
+    }
+    // The person's own: it is unfolded and has the focus still, so the next key goes on with it.
+    elsewhere(on.board(), { do: "move", id: two!.id, list: "doing" });
+    await page.locator(`[data-part="now"] .short [data-id="${two!.id}"]`).focus();
+    await page.keyboard.press("[");
+    await until(() => on.there(two!.id).list === "todo", "it in the list before");
+    await inPart(page, "next");
+    assert.equal(await has(), two!.id);
+    await page.keyboard.press("]");
+    await until(() => on.there(two!.id).list === "doing", "it back");
+    assert.equal(await has(), two!.id);
+    // Done, it is on the page no more, and what it was under has the focus.
+    const end = async () => {
+      await page.keyboard.press("x");
+      await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    };
+    await end();
+    await until(async () => (await has()) === first, "the focus on what it was under");
+    // One that ends gives it to the next where it stood: neither to the top nor to a question.
+    const stands = await inPart(page, "next");
+    assert.ok(stands.length > 2);
+    await goal(stands[1]!).focus();
+    await end();
+    await until(async () => (await has()) === stands[2], "the focus on the next");
+    // Who clicked on nothing, or went elsewhere, is not taken back.
+    await goal(stands[2]!).focus();
+    await page.locator('[data-part="next"] h2').click();
+    standing(stands[2]!, "doing");
+    await until(async () => (await inPart(page, "now")).includes(stands[2]!), "it in Now");
+    assert.equal(await has(), "nothing");
+    await goal(stands[2]!).focus();
+    await page.getByRole("link", { name: "Search" }).first().focus();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    standing(stands[2]!, "todo");
+    await until(async () => (await inPart(page, "next")).includes(stands[2]!), "it in Next");
+    assert.equal(await has(), "nothing");
+  });
+
+  test("when the person ends one, the focus goes to what is nearest to it", async () => {
+    const [first, second, third, fourth] = on.board().order as [string, string, string, string];
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const under = (id: string) => [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.roadmap === id && one.stands === "lists");
+    for (const goal of [first, second]) for (const { id } of under(goal)) elsewhere(on.board(), { do: "state", id, is: "done" });
+    const works = [third, fourth].map((goal) => under(goal)[0]!.id) as [string, string];
+    for (const id of works) elsewhere(on.board(), { do: "move", id, list: "doing" });
+    const page = await on.open("roadmap");
+    const has = (id: string, what: string) => until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), what);
+    const end = async (id: string) => {
+      await page.locator(`[data-part] [data-id="${id}"]`).focus();
+      await page.keyboard.press("x");
+      await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    };
+    assert.deepEqual([await inPart(page, "settle"), await inPart(page, "now")], [[first, second], [third, fourth]]);
+    await end(works[1]);
+    await has(fourth, "the focus on what it was under, which has gone to Next");
+    // The row had it, and so has the next one's row: its question would open with Enter.
+    await end(first);
+    await has(second, "the focus on the next one to settle");
+    await end(third);
+    await has((await inPart(page, "next"))[0]!, "the focus on the first in the part after it");
+    assert.deepEqual([await inPart(page, "settle"), await inPart(page, "now")], [[second], []]);
+  });
+
+  for (const { slow, late } of [{ slow: 400, late: 0 }, { slow: 0, late: 400 }]) test(`a roadmap item that is taken up again stands at once where its work puts it (${late ? "the answer" : "what changed"} first)`, async () => {
     const [first] = on.board().order;
     on.board().order.forEach((id) => standing(id, "todo"));
     elsewhere(on.board(), { do: "state", id: first!, is: "later" });
@@ -1581,16 +1790,20 @@ describe("every act with the mouse", () => {
       return ((window as any).seen = seen).length;
     });
     assert.equal(asked, 0);
-    on.server.switches.slow = 400;
+    Object.assign(on.server.switches, { slow, late });
     await page.locator(`.goal [data-id="${first}"]`).focus();
     await page.keyboard.press("l");
     await until(async () => (await inPart(page, "next")).includes(first), "it in Next");
     assert.doesNotMatch(await row.innerText(), /later/);
-    await until(() => on.there(first!).state === "open", "the answer");
+    await until(() => on.there(first!).state === "open", "the act at the server");
+    await page.waitForTimeout(600);
+    assert.doesNotMatch(await row.innerText(), /later/);
     await page.keyboard.press("l");
     await until(async () => (await inPart(page, "later")).join() === first, "it in Later again");
     assert.match(await row.innerText(), /later/);
-    await until(() => on.there(first!).state === "later", "the answer");
+    await until(() => on.there(first!).state === "later", "the act at the server");
+    await page.waitForTimeout(600);
+    assert.match(await row.innerText(), /later/);
     assert.deepEqual(await page.evaluate(() => (window as any).seen), []);
   });
 

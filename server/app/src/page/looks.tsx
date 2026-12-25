@@ -3,7 +3,8 @@
 import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf } from "../core/acts.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isLost, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isLost, PART_NAMES, partOf, waitsOf } from "../core/view.ts";
+import { Icon } from "./icons.tsx";
 
 /** A colour that is always the same for one text. */
 export function hue(text: string): number {
@@ -63,6 +64,13 @@ export function Tag({ tag }: { tag: string }) {
 export const listName = ({ lists, past_lists }: Pick<Shown, "lists" | "past_lists">, key: string): string =>
   [...lists, ...past_lists].find((list: List) => list.key === key)?.name ?? key;
 
+/** Where an open item stands in a word: its list, or for a roadmap item its part of the roadmap. One that a list from before has as over is in none. */
+export const whereWord = (shown: Shown, item: Item): string => (item.kind ? (item.stands === "done" ? "Done" : PART_NAMES[partOf(shown, item.id) ?? "next"]) : listName(shown, item.list));
+
+/** The sign before an item: how far along its list is, or that it is a roadmap item, which is in none. */
+export const ItemMark = ({ shown, item }: { shown: Pick<Shown, "lists" | "finished_list">; item: Pick<Item, "kind" | "list"> }) =>
+  item.kind ? <Icon is="goal" /> : <ListMark shown={shown} list={item.list} />;
+
 /** A number, or that there is none yet. */
 export const numbered = ({ number }: Pick<Item, "number">): string => (number > 0 ? String(number) : "new");
 
@@ -77,7 +85,7 @@ export function standing(shown: Shown, item: Item): string {
   if (hasEnded(item) || item.state === "later") return standWord(item)!;
   const list = listName(shown, item.list);
   if (item.stands === "done") return `Done, since ${list} is for finished work`;
-  if (item.stands !== "later") return item.kind ? "On the roadmap" : "On the lists";
+  if (item.stands !== "later") return !item.kind ? "On the lists" : { settle: "To settle", now: "On the roadmap, under Now", next: "On the roadmap, under Next", later: "" }[partOf(shown, item.id) ?? "next"];
   if (shown.lists.some(({ key, hidden }) => hidden && key === item.list)) return `Put off, since ${list} is hidden`;
   const over = above(shown, item);
   return over ? `Put off with ${numbered(over)} ${over.title}` : "Put off";

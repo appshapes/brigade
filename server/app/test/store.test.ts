@@ -827,16 +827,6 @@ test("a new work item comes last, and one can be put after it before it has a nu
   assert.deepEqual(listed("todo"), listedThere("todo"));
 });
 
-test("a roadmap item's move is put back, with no place", async () => {
-  const { id } = store.shown!.items.find((item) => item.kind && !hasEnded(item) && item.list === "todo")!;
-  store.act({ do: "move", id, list: "doing" });
-  await answered();
-  store.undo();
-  await answered();
-  assert.deepEqual(refused(), []);
-  assert.equal(there(id).list, "todo");
-});
-
 test("a move that says no place stands by its number at once, and its undo gives it no place it never had", async () => {
   const id = listed("todo")[4]!;
   store.act({ do: "move", id, list: "todo", place: "top" });
@@ -933,8 +923,8 @@ test("what was done to a card just added is put back, though it had another name
   assert.deepEqual([there(store.now(id)).list, there(store.now(id)).tags], ["todo", []]);
 });
 
-test("two undos one right after the other take a roadmap item back over both its moves", async () => {
-  const { id } = store.shown!.items.find((item) => item.kind && !hasEnded(item) && item.list === "todo")!;
+test("two undos one right after the other take a work item back over both its moves", async () => {
+  const id = listed("todo")[1]!;
   for (const list of ["doing", "review"]) {
     store.act({ do: "move", id, list });
     await answered();

@@ -37,6 +37,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   it: Now while some of it is in progress, with that work beneath it, Next until then, Later when it is put off, and "To settle"
   when nothing of it is left on the lists, with the question whether it has ended.
   `brigade roadmap` prints the roadmap as before, in one list.
+  A roadmap item has no list in the app any more, and is not moved to one or added to one. Until the server takes that too, one
+  that stands in a hidden list or in the list for finished work is taken up again with `brigade work-item move`, not in the app.
 - **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
   or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
   edit in the app takes the place of the one it shows alone. The app does not show the other yet.

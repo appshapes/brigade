@@ -99,7 +99,7 @@ export function made(ref: string, name: string, size: Size, seed: number): Board
       history: [{ at: created, by: by.name, by_id: by.id, session: "lead", what: "created in Todo" }],
     };
     if (isRoadmap) {
-      whole.kind = "roadmap";
+      Object.assign(whole, { kind: "roadmap", list: "" } satisfies Partial<Item>);
       roadmap.push(whole.id);
     } else if (roll(3) > 0) whole.roadmap = pick(roadmap);
     if (roll(4) > 0) {

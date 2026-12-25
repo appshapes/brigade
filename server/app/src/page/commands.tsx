@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
-import { besideOf, columns, hasEnded, inOrder, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
+import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
@@ -49,8 +49,9 @@ export function useCommands(): () => Command[] {
       });
       const over = (is: ChangeOf) => () => ui.setOver({ is, id: item.id });
       if (beside !== item.id) on("Open", "Enter", () => open.go(item.id));
-      on("Move to a list", "s", over("move"));
-      const at = shown.lists.findIndex(({ key }) => key === item.list);
+      // A roadmap item is in no list: where it stands follows from its work.
+      if (!item.kind) on("Move to a list", "s", over("move"));
+      const at = item.kind ? -1 : shown.lists.findIndex(({ key }) => key === item.list);
       const step = (by: 1 | -1) => {
         for (let next = at + by; next >= 0 && next < shown.lists.length; next += by) {
           const list = shown.lists[next]!;
@@ -89,10 +90,10 @@ export function useCommands(): () => Command[] {
       on("Edit the title and the description", "e", write("edit"));
       on("Comment", "m", write("comment"));
       const state = (is: "open" | "later") => () => act({ do: "state", id: item.id, is });
-      if (hasEnded(item)) on("Reopen", "x", state("open"));
+      if (hasEnded(item) || (isByItsList(item) && item.stands === "done")) on("Reopen", "x", state("open"));
       else on("Close, as done, dropped or for later", "x", over("end"));
       if (item.state === "ended") on("Say how it ended", "Shift+E", over("end"));
-      if (item.state === "later") on("Take up again", "l", state("open"));
+      if (item.state === "later" || (isByItsList(item) && item.stands === "later")) on("Take up again", "l", state("open"));
       // Its list or its roadmap item puts it off, and is what takes it up.
       else if (item.stands === "later") on("Take up again", "l", () => store.say(`${standing(shown, item)}. ${takenUpBy(shown, item)}`, false));
       else if (!hasEnded(item)) on("Put off", "l", state("later"));

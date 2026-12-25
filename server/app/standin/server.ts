@@ -36,6 +36,8 @@ interface Switches {
   down: boolean;
   /** Holds every answer to an act for so many milliseconds. */
   slow: number;
+  /** Holds what changed for so many milliseconds, so that the answer to an act is there before it, as the server's own is. */
+  late: number;
   signedOut: boolean;
   /** Who is signed in, when it is not the one who was. */
   account?: MeAnswer["account"] | undefined;
@@ -73,7 +75,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, signedOut: false, sessions: options.sessions ?? 0 };
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, sessions: options.sessions ?? 0 };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
   // One is somebody's team in which the reader is not the owner, the others are their own.
@@ -98,8 +100,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
     item: ({ id }, board) => board.item(id),
-    changes: ({ after, wait_seconds }, board, ended) =>
-      board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended),
+    changes: async ({ after, wait_seconds }, board, ended) => {
+      const changes = await board.changes(after, Math.min(30, wait_seconds), you(board).id, switches.app ?? built.app, ended);
+      if (switches.late > 0) await new Promise((over) => setTimeout(over, switches.late));
+      return changes;
+    },
     search: ({ query }, board) => board.search(query),
     act: ({ act_id, act }, board) => {
       const refusal = switches.refuse;

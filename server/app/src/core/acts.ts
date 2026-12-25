@@ -1,7 +1,7 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
 import type { Act, Assignee, Frame, Item, ItemWhole, List, State, Wait } from "../shapes.ts";
-import { above, hasEnded, PART_NAMES, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
+import { above, hasEnded, isByItsList, PART_NAMES, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
 
 /** The parts of a board that an act can change. */
 export interface Seen extends Frame {
@@ -87,7 +87,9 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       if (typeof item.comments !== "number") return item;
       return commentedBy(item as Item, seen.you) as Of;
     case "state":
-      return act.is === item.state ? { ...item } : stated(item, act.is, seen);
+      if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
+      // Whoever says how a roadmap item stands takes it out of the list from before.
+      return stated(item.kind ? { ...item, list: "" } : item, act.is, seen);
     case "waits": {
       const { waits_on: _, ...rest } = item;
       return (act.on.length === 0 ? rest : { ...rest, waits_on: act.on }) as Of;
@@ -138,7 +140,8 @@ export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen
 
 /** A new work item before the server gave it a number. */
 export function added(act: ActOn<"add">, id: string, seen: Seen, at: string, place: string): Item {
-  const list = act.list ?? seen.lists.find(({ hidden }) => !hidden)?.key ?? seen.lists[0]?.key ?? "";
+  // A roadmap item is in no list.
+  const list = act.kind ? "" : act.list ?? seen.lists.find(({ hidden }) => !hidden)?.key ?? seen.lists[0]?.key ?? "";
   const item: Item = {
     id, number: 0, title: act.title, list, place, tags: act.tags ?? [], state: "open", stands: "lists", closed: false,
     created_at: at, updated_at: at, comments: 0,
@@ -215,14 +218,13 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
     }
     case "move": {
       if (!was || is?.list !== act.list) return since;
-      // One that the server answered has the place it was given. Nothing puts a roadmap item elsewhere in a list.
-      if (!is.kind && typeof act.place === "object" && "back" in act.place && is.place !== act.place.back) return since;
+      // One that the server answered has the place it was given.
+      if (typeof act.place === "object" && "back" in act.place && is.place !== act.place.back) return since;
       if (!now.lists.some(({ key }) => key === was.list)) {
         const name = before.past_lists.find(({ key }) => key === was.list)?.name ?? was.list;
         return { not: `It came from the list ${name}, which the board does not have any more. Bring that list back first.` };
       }
-      // A roadmap item's order is the roadmap's, and no act gives it a place in a list.
-      const back: Act = { do: "move", id: act.id, list: was.list, ...(!was.kind && { place: { back: was.place } }) };
+      const back: Act = { do: "move", id: act.id, list: was.list, place: { back: was.place } };
       // This move took up what was put off: to another list, or to its own with no place said, which left it where it was.
       const took = was.state === "later" && (was.list !== act.list || is.place === was.place) && is.state === "open";
       // Somebody has put it off since, and going back to another list would take it up.
@@ -243,6 +245,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       return { acts: [{ do: "tag", id: act.id, add, remove }] };
     case "state":
       if (!was || is?.state !== act.is) return since;
+      if (isByItsList(was) && is.list === "") return { not: "It stood in a list from before, and a roadmap item is in none now. Say how it stands instead." };
       if (was.state === act.is) return { not: "It changed nothing, so there is nothing to put back." };
       if (was.state === "ended") return { not: "It had ended, and nobody had said how. Close it to say so." };
       return { acts: [{ do: "state", id: act.id, is: was.state }] };
@@ -351,7 +354,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (act.is === "open") {
         const is = then.byId.get(act.id);
         const still = is?.stands === "done" ? `, and stands as done in ${list(is.list)}` : withGoal(item, act.id, then);
-        return `${name} ${item?.state === "later" ? "taken up again" : "open again"}${still}`;
+        return `${name} ${item?.state === "later" || (item && isByItsList(item) && item.stands === "later") ? "taken up again" : "open again"}${still}`;
       }
       return `${name} ${{ later: "put off", done: "is done", dropped: "dropped" }[act.is]}`;
     case "waits": {
