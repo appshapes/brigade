@@ -1,0 +1,198 @@
+// The pages before the board, on the stand-in: signing in, a link, and what is said when either came to nothing.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { after, before, beforeEach, describe, test } from "node:test";
+import type { Page } from "playwright-core";
+import type { Refusal } from "../src/shapes.ts";
+import { BROWSERS, KINDS, Session } from "./browser.ts";
+
+const ends_at = "2027-01-01T17:00:00Z";
+const refused = (reason: Refusal["details"] extends infer D | undefined ? (D extends { reason?: infer R } ? R : never) : never): Refusal => ({ code: "conflict", message: "This link lets nobody in.", retryable: false, details: { reason } });
+const LINKS = new Map<string, unknown>([
+  ["invited", { team_name: "Harbour Lane", name: "Jonas Weber", by: { name: "Mara Lindqvist" }, ends_at }],
+  ["own", { team_name: "Harbour Lane", ends_at, installation: { human_label: "jonas", joined_at: "2026-12-01T09:00:00Z" } }],
+  ["used", refused("link_used")],
+  ["over", refused("link_over")],
+  ["unknown", refused("link_ended")],
+]);
+const google = { title: "Google", why: "The server's own sentence." };
+
+/** Every page there is: how somebody comes to it, its title, and the one clear thing to do there. */
+const PAGES: { name: string; path: string; said?: object; signedIn?: boolean; title: string; first: string }[] = [
+  { name: "signing in", path: "sign-in", title: "Sign in to your team’s board", first: "Sign in with Google" },
+  { name: "somebody signed in", path: "sign-in", signedIn: true, title: "Hello, Kim Ortiz", first: "To the board" },
+  { name: "an invitation", path: "join#invited", title: "Join Harbour Lane on its board", first: "Sign in with Google" },
+  { name: "a member's own link", path: "join#own", title: "Is this your Brigade?", first: "Yes, it is mine" },
+  { name: "a link that was used", path: "join#used", title: "This invitation has been used", first: "Sign in" },
+  { name: "a link that is over", path: "join#over", title: "This invitation is over", first: "Copy a line to send them" },
+  { name: "a link nobody knows", path: "join#unknown", title: "This link lets nobody in any more", first: "Copy a line to send them" },
+  { name: "a page of a link with none", path: "join", title: "Open your link again", first: "" },
+  { name: "a sign-in that was stopped", path: "signed-in/google", said: { is: "stopped", waits: true, ...google }, title: "You are not signed in yet", first: "Sign in with Google" },
+  { name: "one that took too long", path: "signed-in/google", said: { is: "begin_again", ...google }, title: "Let us begin again", first: "Sign in with Google" },
+  { name: "an account no team knows", path: "signed-in/google", said: { is: "unknown_account", who: "jonas@example.com", ...google }, title: "No team here knows this account yet", first: "Sign in with Google" },
+  { name: "an account that is not taken", path: "signed-in/microsoft", said: { is: "account_not_taken", ...google }, title: "This account cannot be used here", first: "Sign in with Google" },
+  { name: "a provider that does not answer", path: "signed-in/google", said: { is: "unavailable", ...google }, title: "Google could not sign you in just now", first: "Sign in with Google" },
+  { name: "a reason this page has no words for", path: "signed-in/google", said: { is: "something_new", ...google }, title: "You are not signed in yet", first: "Sign in with Google" },
+  { name: "an address with nothing at it", path: "signed-in/google", said: { is: "not_there" }, title: "There is nothing at this address", first: "To the board" },
+];
+
+for (const name of BROWSERS) {
+  describe(`before the board, in ${name}`, () => {
+    let on: Session;
+    let axe: string;
+    before(async () => {
+      axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+      on = await Session.start({ browser: await KINDS[name].launch() });
+    });
+    after(async () => {
+      await on.end();
+      await on.browser.close();
+    });
+    beforeEach(() => {
+      on.server.switches.door.links = new Map(LINKS) as never;
+      on.server.switches.door.said = undefined;
+      on.server.switches.signedOut = true;
+    });
+    const go = async (page: Page, path: string) => {
+      // The same page with another link after its "#" would be the same document.
+      await page.goto("about:blank");
+      await page.goto(`${on.server.address}/app/${path}`);
+      await page.locator("h1").waitFor();
+    };
+    const title = (page: Page) => page.locator("h1").innerText();
+    const providers = (page: Page) => page.locator(".way").allInnerTexts();
+
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`every page says what it is, has one clear thing to do, and has names and contrast, ${colorScheme}`, async () => {
+        const page = await on.another({ colorScheme });
+        for (const { name, path, said, signedIn, title: has, first } of PAGES) {
+          on.server.switches.door.said = said;
+          on.server.switches.signedOut = !signedIn;
+          await go(page, path);
+          // `text-wrap` breaks lines, and says so in Firefox.
+          assert.equal((await title(page)).replace(/\s+/g, " "), has, name);
+          assert.equal(await page.title(), `${has} · Brigade Board`, name);
+          assert.equal((await page.getByRole("button").first().innerText({ timeout: 1000 }).catch(() => "")).trim(), first, name);
+          assert.ok((await page.locator(".deeds .first").count()) <= 1, name);
+          await page.evaluate(`window.axe || (() => { ${axe} })()`);
+          const faults = (await page.evaluate("axe.run().then(({ violations }) => violations)")) as { id: string; nodes: { html: string }[] }[];
+          assert.deepEqual(faults.map(({ id, nodes }) => `${name}: ${id}: ${nodes[0]?.html}`), []);
+        }
+      });
+    }
+
+    test("on a phone nothing is wider than the page, and every button is large enough for a thumb", async () => {
+      const page = await on.another({ viewport: { width: 320, height: 640 } });
+      for (const { name, path, said, signedIn } of PAGES) {
+        on.server.switches.door.said = said;
+        on.server.switches.signedOut = !signedIn;
+        await go(page, path);
+        assert.ok((await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, name);
+        for (const button of await page.locator(".way, .deeds button").all()) assert.ok((await button.boundingBox())!.height >= 44, name);
+      }
+    });
+
+    test("only the providers that the server has are there, and one alone does not read as a choice", async () => {
+      const { door } = on.server.switches;
+      const had = door.providers;
+      await go(on.page, "sign-in");
+      assert.deepEqual(await providers(on.page), ["Sign in with Google", "Sign in with Microsoft"]);
+      await on.page.getByText("With Microsoft, use your work or school account.").waitFor();
+      // One that takes everybody's account at Microsoft does not send anybody away from it.
+      door.providers = [{ name: "microsoft", title: "Microsoft" }];
+      await go(on.page, "sign-in");
+      assert.deepEqual(await providers(on.page), ["Sign in with Microsoft"]);
+      assert.equal(await on.page.getByText(/work or school/).count(), 0);
+      assert.ok(!/\bor\b|choose|either/i.test(await on.page.locator(".words, .ways").allInnerTexts().then((all) => all.join(" "))));
+      door.providers = had;
+    });
+
+    test("nothing is asked of any provider before its button is pressed, and the marks and the letters are the server's own", async () => {
+      const asked: string[] = [];
+      const page = await on.another();
+      page.on("request", (request) => asked.push(request.url()));
+      await go(page, "sign-in");
+      await page.waitForLoadState("networkidle");
+      assert.ok(asked.every((url) => url.startsWith(`${on.server.address}/app/`)), asked.join("\n"));
+      assert.ok(!asked.some((url) => url.includes("/provider/")));
+      assert.ok(await page.evaluate(async () => (await document.fonts.load('500 16px "Google Sans"')).length > 0), "the letters of Google's button");
+      for (const mark of await page.locator(".way img").all()) assert.ok(await mark.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0));
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
+      await page.getByRole("heading", { name: "The provider" }).waitFor();
+      assert.equal(page.url(), `${on.server.address}/provider/google`);
+    });
+
+    test("the secret of a link leaves the address, and the sign-in goes on without it once it was stopped", async () => {
+      const page = await on.another();
+      await go(page, "join#invited");
+      assert.ok(!page.url().includes("#"));
+      await page.getByText("Mara Lindqvist invited you").waitFor();
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
+      await page.getByRole("heading", { name: "The provider" }).waitFor();
+      on.server.switches.door.said = { is: "stopped", waits: true, ...google };
+      await go(page, "signed-in/google");
+      await page.getByText("your invitation still waits for you").waitFor();
+      const asks: string[] = [];
+      page.on("request", (request) => request.url().endsWith("/api/sign-in") && asks.push(request.postData()!));
+      await page.getByRole("button", { name: "Sign in with Microsoft" }).click();
+      await page.getByRole("heading", { name: "The provider" }).waitFor();
+      assert.deepEqual(asks.map((body) => JSON.parse(body)), [{ again: true, provider: "microsoft" }]);
+    });
+
+    test("by the keyboard alone somebody says that a link is not theirs, and it is worth nothing then", async () => {
+      const page = await on.another();
+      await go(page, "join#own");
+      const tab = name === "webkit" ? "Alt+Tab" : "Tab";
+      await page.keyboard.press(tab);
+      await page.keyboard.press(tab);
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "No");
+      await page.keyboard.press("Enter");
+      await page.getByRole("heading", { name: "Nobody was signed in" }).waitFor();
+      // Whoever hears the page is taken to what it says now.
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H1");
+      assert.ok(!on.server.switches.door.links.has("own"));
+    });
+
+    test("what a server says no to is said, and one more try does it", async () => {
+      const page = await on.another();
+      on.server.switches.failing.set("providers", { code: "unavailable", message: "The server is moving.", retryable: true });
+      await go(page, "sign-in");
+      assert.equal(await title(page), "This page could not be opened");
+      await page.getByText("The server is moving.").waitFor();
+      on.server.switches.failing.delete("providers");
+      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      on.server.switches.failing.set("sign-in", { code: "unavailable", message: "Google could not be reached.", retryable: true });
+      await page.getByRole("button", { name: "Sign in with Google" }).press("Enter");
+      await page.getByRole("alert").getByText("Google could not be reached.").waitFor();
+      // The keyboard is where it was, once the button can be pressed again.
+      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Sign in with Google");
+      on.server.switches.failing.delete("sign-in");
+    });
+
+    test("whoever signs out can sign in as somebody else on the same page", async () => {
+      const page = await on.another();
+      on.server.switches.signedOut = false;
+      await go(page, "sign-in");
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      const [request] = await Promise.all([page.waitForRequest(/api\/sign-in$/), page.getByRole("button", { name: "Sign in with Google" }).click()]);
+      assert.equal(request.headers()["brigade-account"], undefined, "it is not asked as the one who left");
+      await page.getByRole("heading", { name: "The provider" }).waitFor();
+    });
+
+    test("whoever chose the dark in the app has these pages dark as well", async () => {
+      const page = await on.another({ colorScheme: "light" });
+      await go(page, "sign-in");
+      const ground = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+      const light = await ground();
+      await page.evaluate(() => localStorage.setItem("brigade-theme", "dark"));
+      await go(page, "sign-in");
+      assert.notEqual(await ground(), light);
+      assert.ok(await page.locator(".way.google .dark").isVisible());
+      assert.ok(!(await page.locator(".way.google .light").isVisible()));
+    });
+  });
+}

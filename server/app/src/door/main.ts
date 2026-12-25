@@ -106,7 +106,8 @@ async function signedIn({ account: { name, address, provider }, teams }: MeAnswe
   const out = (everywhere: boolean) => async () => {
     await ask("sign-out", { everywhere });
     tell("brigade-signed-out");
-    account = undefined;
+    // What is asked from here on is nobody's.
+    isOf((account = undefined));
     await signedOut();
   };
   const add = async () =>

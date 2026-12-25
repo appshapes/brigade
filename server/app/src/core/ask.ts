@@ -43,7 +43,7 @@ const ownTask = (): Promise<void> =>
  * server refuses what this page asks, so that nothing of the one is done as the other.
  */
 let account: string | undefined;
-export const isOf = (id: string): void => void (account = id);
+export const isOf = (id: string | undefined): void => void (account = id);
 
 /** Hears of a request that the server refused because nobody, or somebody else, is signed in here now. */
 const refusals = new Set<() => void>();
