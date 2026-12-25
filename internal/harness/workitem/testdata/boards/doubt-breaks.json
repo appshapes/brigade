@@ -75,7 +75,7 @@
     },
     {
       "path": "requirements/00000000000000e4/000000002-1767294000000-00000013.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":2,\"at\":\"2026-01-01T19:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"considered\":{\"breaks\":{\"00000000000000b4\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":2,\"at\":\"2026-01-01T19:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b4\":\"0000000e.1.1\"},\"breaks\":{\"00000000000000b4\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b4/000000002-1767297600000-00000014.json",
@@ -83,7 +83,7 @@
     },
     {
       "path": "requirements/00000000000000e5/000000002-1767301200000-00000015.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"breaks\":{\"00000000000000b5\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b5\":\"0000000f.1.1\"},\"breaks\":{\"00000000000000b5\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b5/000000002-1767304800000-00000016.json",
@@ -91,7 +91,7 @@
     },
     {
       "path": "requirements/00000000000000e6/000000002-1767308400000-00000017.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T23:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"breaks\":{\"00000000000000b6\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T23:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b6\":\"00000010.1.1\"},\"breaks\":{\"00000000000000b6\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b6/000000002-1767312000000-00000018.json",

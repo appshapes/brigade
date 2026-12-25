@@ -275,15 +275,42 @@ The word is `lists`, `later`, `done`, `dropped` or `ended`, read as every listin
 no more. `edits` is the edits of the demand that nobody said were wording. **Doubt is what stands otherwise than when
 somebody last answered.** So no clock is asked between a mark and a cause, a thing that stands again as it did is no doubt, what is
 read (the hiding of a list, a roadmap item that is put off) needs no change of the item's own, and a file that comes from an
-older machine or by hand shows as well. The one difference from a list of changes: when two people answer at once and only one of
-them had seen a piece of work end, the later answer counts, so it can ask once more. It asks once less in one case: of two `same` of
-one mark, the earlier saw the work done and the later did not, and then the work is opened again. It stands then as it did for the mark
-and for the later answer, and nobody is asked.
+older machine or by hand shows as well.
+
+**An answer settles only what its writer had seen** (ruled by the advisor, 2026-12-25, after QA had found two ways in which an
+answer silenced a question that its writer never had). A doubt whose cause the answer did not know of stays, on every machine, until
+somebody who has it answers. Erring to a question more is right; a question less is not. So an answer writes two things more:
+
+- `"answers": ["<version>"]`: the marks and sames its writer had, those that no other of them named. It takes the place of these and of
+  what these knew. Two answers that did not know each other both count: what stands otherwise than either of them had it is asked, until
+  somebody answers who had both, and that settles the two for good.
+- `"read": {"<item>": "<version>.<changes>.<of standing>"}`: how far its writer had read each item and the roadmap item over it, as the
+  version of the last change, how many changes there were, and how many of those said how it stands (its state, its list, its kind, or a
+  link to a roadmap item, a requirement or a release). Somebody changed the item beside the answer when there are more changes
+  up to that last one than were read, or one after it whose sequence is not higher. Then the answers that the writer knew count for this
+  item too, unless it stands as the answer had it. The ordinary commands write nothing for this, so it holds for the changes of older
+  builds as well.
+
+Every change is counted to find what lies beside, but only a change of standing beside it, or one that follows whatever lies beside it,
+lets the earlier answers count: a comment alone asks nobody again, and a comment that is followed by a change of standing does.
+A change that was made over exactly the last one read counts as made after the answer, also when its writer and the answer's did not
+know of each other: the board stands as if the answer had been given first, and no clock is asked.
+
+**An answer given over how the work stands settles it, by whatever way the work came to stand so** (the advisor's ruling): when somebody
+drops work that was done and closes it as done again, and another who has seen neither answers over "done", nobody is asked. On one
+machine a change that is undone before anybody answers asks nobody either.
+
+The price is a question more when two people change one piece of work at the same moment and one of them answers. What is not
+covered is a list that is hidden or shown beside an answer: to read how far the lists had come would ask everybody again when a list
+is renamed. An answer names at most 200 answers, the last first; one that it leaves out goes on counting, and the next answer names it.
+It says how far it had read the items it counts, at most 2,000 of them, and 500 roadmap items; an item of which it says nothing it has not
+settled. An answer from a build that wrote neither knew nothing, so it asks more and never less.
 
 **An answer belongs to one mark.** What counts is what the mark of today considered, and then each `same` that names it: a
-`same` writes the version of the mark it is said of in `"of"`, and one that names another, or none, counts for nothing.
-So a "nothing changed" that was said of the old mark while somebody marked anew does not stand for the new one, a mark of an
-older day answers nothing about today, and a mark that is corrected takes what it had considered with it.
+`same` writes the version of the mark it is said of in `"of"`. One that names another counts only beside the mark of today: when its
+writer and the mark's did not know each other, or for an item of which the mark's writer had not read all.
+So a "nothing changed" that was said of the old mark while somebody marked anew does not settle the new one, and a mark of an
+older day answers nothing about today.
 
 **A mark that is said again is written when anything behind it stands otherwise than at the last answer**, though that
 puts nothing in doubt: work under a roadmap item that became done is no cause, and is one when it is opened again only if the last
@@ -322,8 +349,8 @@ or that did not count at the last one, is held against how it stood just before 
 made. Its own changes are ordered by their sequence; only here are two things' times compared: the item's with the moment its
 roadmap item began to serve the requirement, was put off, or its list was hidden.
 
-**The bound.** A mark names at most 2,000 items that serve and 2,000 that break, by id, and the last 200 edits: about 60 KB, a tenth of a
-change. An item past them is neither written nor a cause, on every machine alike. Open items are written too: most of the
+**The bound.** A mark names at most 2,000 items that serve and 2,000 that break, by id, and the last 200 edits: with how far each was read about
+160 KB, a sixth of a change. An item past them is neither written nor a cause, on every machine alike. Open items are written too: most of the
 items of a long roadmap item are done, so leaving the open ones out would save little, and one that was open at the answer
 and is then taken away is a cause (7) that could not be told from one named by mistake.
 

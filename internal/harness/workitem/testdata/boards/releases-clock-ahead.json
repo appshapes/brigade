@@ -35,7 +35,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000003-1767339000000-00000009.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-02T07:30:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f2\"]}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-02T07:30:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f2\"]},\"considered\":{\"answers\":[\"00000008\"]}}}"
     },
     {
       "path": "releases/00000000000000f3/000000002-1767261600000-0000000a.json",

@@ -178,7 +178,7 @@
     },
     {
       "path": "requirements/00000000000000e6/000000003-1767225687000-00000047.json",
-      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:27Z\",\"item\":\"00000000000000e6\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"corrects\":\"00000046\"}}"
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:01:27Z\",\"item\":\"00000000000000e6\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"corrects\":\"00000046\",\"considered\":{\"answers\":[\"00000046\"]}}}"
     },
     {
       "path": "requirements/00000000000000e7/000000001-1767225708000-0000016c.json",
@@ -5507,7 +5507,11 @@
           "item": "00000000000000e6",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000047"
+              ]
+            },
             "is": "holds"
           },
           "seq": 4
@@ -5535,6 +5539,9 @@
           "mark": {
             "confirmed": true,
             "considered": {
+              "answers": [
+                "00000041"
+              ],
               "edits": [
                 "00000042"
               ]
@@ -5571,7 +5578,11 @@
           "item": "00000000000000e6",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000047"
+              ]
+            },
             "is": "holds",
             "since": {
               "date": "2026-01-05"
@@ -5607,7 +5618,11 @@
           "item": "00000000000000e6",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000047"
+              ]
+            },
             "is": "holds",
             "since": {
               "before": true
@@ -5637,7 +5652,11 @@
           "item": "00000000000000e5",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000044"
+              ]
+            },
             "is": "dropped"
           },
           "seq": 3
@@ -5681,6 +5700,9 @@
           "mark": {
             "confirmed": true,
             "considered": {
+              "answers": [
+                "0000016d"
+              ],
               "edits": [
                 "0000016e"
               ]
@@ -5709,6 +5731,9 @@
           "item": "00000000000000e7",
           "mark": {
             "considered": {
+              "answers": [
+                "0000016d"
+              ],
               "edits": [
                 "0000016e"
               ]
@@ -5743,7 +5768,11 @@
           "item": "00000000000000e5",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000044"
+              ]
+            },
             "does": "By day.",
             "does_not": "On Sundays.",
             "is": "in_part"
@@ -5923,7 +5952,11 @@
           "item": "00000000000000e5",
           "mark": {
             "confirmed": true,
-            "considered": {},
+            "considered": {
+              "answers": [
+                "00000044"
+              ]
+            },
             "corrects": "00000044",
             "is": "holds"
           },
@@ -6011,6 +6044,9 @@
           "item": "00000000000000e4",
           "mark": {
             "considered": {
+              "answers": [
+                "00000041"
+              ],
               "edits": [
                 "00000042"
               ]
@@ -7302,6 +7338,9 @@
           "item": "00000000000000e1",
           "mark": {
             "considered": {
+              "read": {
+                "00000000000000be": "00000025.1.1"
+              },
               "serves": {
                 "00000000000000be": "lists"
               }
@@ -7346,6 +7385,9 @@
           "mark": {
             "confirmed": true,
             "considered": {
+              "read": {
+                "00000000000000be": "00000025.1.1"
+              },
               "serves": {
                 "00000000000000be": "lists"
               }

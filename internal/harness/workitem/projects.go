@@ -54,7 +54,7 @@ const (
 const (
 	projectFits     = 12*(MaxProjectNameChars+MaxProjectTextChars+MaxOutOfScopeChars) + 16<<10
 	requirementFits = 12*(MaxLabelChars+MaxTitleChars+MaxRequirementTextChars+MaxHeadingChars+MaxCommentChars) + 16<<10
-	markFits        = 12*(2*MaxMarkTextChars+MaxCommentChars) + 2*36*maxConsidered + (24+32*MaxReleasesNamed)*maxConsidered + 12*maxEdits + 16<<10
+	markFits        = 12*(2*MaxMarkTextChars+MaxCommentChars) + 2*30*maxConsidered + (24+32*MaxReleasesNamed)*maxConsidered + 40*(maxConsidered+MaxRoadmap) + 12*(maxEdits+maxAnswers) + 16<<10
 
 	_ = uint(MaxChangeBytes - projectFits)
 	_ = uint(MaxChangeBytes - requirementFits)
