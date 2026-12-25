@@ -163,6 +163,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **Brigade has a new logo** (work item 621, ADR 0080): a B of five points and the edges that join them, where no edge
+  touches a point. The plugin's icon is it, and the release-notes email shows the same one. Every form of it, for a page,
+  a slide, print, a browser's tab and Slack, is in [`brand/`](brand/README.md), with the page that says which to take, how
+  much room it keeps and how small it goes.
 - **A roadmap item is in no list, and the roadmap says `now`, `next` and `later` by itself** (work item 579, ADR 0070). It is under
   `now` once a work item under it is in progress, under `next` while none is, and under `later` when it was put off; before them, under
   `to settle`, is what has nothing left on the lists, with the question whether it ended. `brigade roadmap add` takes no `--list`

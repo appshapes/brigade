@@ -1,6 +1,31 @@
-/* The colours of the product's mark, whose shapes are in `mark.ts`. */
+/*
+ * The product's mark: the files of the logo's set themselves (`brand/`), which the build puts in here. On a light page it is the
+ * tile, which brings its blue with it, and on a dark one the bare mark; on paper, which is light, the tile. No edge of it may touch
+ * a point, and the drawing for 32 pixels closes below that: whatever is shown on fewer of the screen's pixels gets the one for few.
+ * A page that is made larger or smaller in the browser counts as another screen.
+ */
 
-.our-mark { flex: none; width: 20px; height: 20px; }
-.our-mark .field { fill: var(--brand); }
-.our-mark .card-of-it { fill: var(--brand-card); }
-.our-mark .hand-over { fill: none; stroke: var(--brand-hand); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:root {
+  --mark: url("../../../brand/icon/brigade-icon-32.svg");
+  --mark-for-few: url("../../../brand/icon/brigade-icon-16.svg");
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --mark: url("../../../brand/mark/brigade-mark-on-dark-32.svg");
+    --mark-for-few: url("../../../brand/mark/brigade-mark-on-dark-16.svg");
+  }
+}
+@media screen {
+  :root[data-theme="dark"] {
+    --mark: url("../../../brand/mark/brigade-mark-on-dark-32.svg");
+    --mark-for-few: url("../../../brand/mark/brigade-mark-on-dark-16.svg");
+  }
+}
+
+.our-mark { display: block; flex: none; width: 20px; height: 20px; background: var(--mark) center / contain no-repeat; print-color-adjust: exact; }
+@media screen and (max-resolution: 1.59dppx) {
+  .our-mark:not(.name > *, .alone > *) { background-image: var(--mark-for-few); }
+}
+@media screen and (max-resolution: 0.99dppx) {
+  .our-mark { background-image: var(--mark-for-few); }
+}

@@ -70,7 +70,7 @@ function drawn(draws: Draws): string {
 }
 
 /** An element from markup that is written here. Nothing of anybody's is ever in it. */
-export const fromOurs = (svg: string): Element => document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true);
+const fromOurs = (svg: string): Element => document.importNode(new DOMParser().parseFromString(svg, "image/svg+xml").documentElement, true);
 
 /** The drawing. `who` is whose place it has: their first letter stands in it, as text. */
 export function drawing(draws: Draws, who = ""): HTMLElement {

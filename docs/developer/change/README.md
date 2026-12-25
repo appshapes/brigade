@@ -11,6 +11,7 @@
 | change the Brigade server, the backend with no Supabase project | [Change the server](#change-the-server) |
 | change what a skill says, in all five packages or in one | [Change a skill](#change-a-skill) |
 | add Brigade support for another harness | [Add a harness](#add-a-harness) |
+| change the logo, or take a file of it | [Change the logo](#change-the-logo) |
 | know where things are | [Know the layout](#know-the-layout) |
 
 ## Change the protocol
@@ -65,6 +66,14 @@ Details: [Change a skill](skills.md).
 2. An entry in `docs/harnesses.json`, six pages, a CI check, a release-prep step.
 
 Details: [Add a harness](harness-packages.md).
+
+## Change the logo
+
+1. Edit a master, `brand/masters/*.svg`. Never another file of `brand/`: those are made.
+2. `make brand` and `make server-app`, look at what changed, and commit it with the master. `make brand-check` and
+   `make server-app-check` fail on a file that is stale.
+
+Details: [Change the logo](logo.md).
 
 ## Know the layout
 

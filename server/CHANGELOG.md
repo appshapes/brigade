@@ -122,6 +122,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **The board has Brigade's new logo** (work item 621, ADR 0080): a B of five points and the edges that join them. It stands beside
+  the team's name and on the pages before the board, in a form of its own for a light page, a dark one and a small screen, and the
+  browser's tab, which had no icon, shows it too.
 - **A roadmap item is in no list** (work item 579, ADR 0070). The app is given its `part` (`settle`, `now`, `next` or `later`) in the
   place of a list, and an act that puts one in a list is refused (`is_a_roadmap_item`).
 - **The server keeps a connection open after a receive and after the board's two requests** (work item 583, ADR 0056), so

@@ -547,6 +547,14 @@ skills-generate: ## Write the five packages' skills from their one source each, 
 skills-check: ## Fail when a package's copy of a skill is not what its source under skills/ renders: a copy is generated, never edited (CI)
 	go run ./cmd/brigade-skills check
 
+.PHONY: brand
+brand: ## Write every file of the logo in brand/ from its seven masters, brand/masters (work item 621): after any change to a master or to internal/brandset
+	go run ./cmd/brigade-brand write
+
+.PHONY: brand-check
+brand-check: ## Fail when a file of the logo in brand/ is not what its masters make: a picture is made, never edited (make test runs the same check)
+	go run ./cmd/brigade-brand check
+
 .PHONY: board-cases
 board-cases: ## Answer the test boards and the test acts of internal/harness/workitem/testdata again from the Go rules and commands, and write the Unicode tables of server/crates/brigade-board (work items 582 and 588, ADRs 0055 and 0066): after any change to the board's rules, or to what `brigade work-item` and `brigade roadmap` write or refuse; then change the crate until its tests pass
 	go run ./cmd/brigade-board-cases write
