@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
-import { ask, Failed, sentence } from "../core/ask.ts";
+import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { hasEnded, hasWords } from "../core/view.ts";
 import { useRows } from "./aim.ts";
@@ -201,9 +201,15 @@ export function PeoplePage(): ReactNode {
   const [asks, setAsks] = useState<Asked>();
   const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
 
+  // A question that was answered since does not come back with what was asked before that.
+  const [next] = useState(inTurn);
+  const hear = useCallback((request: Promise<PeopleAnswer>) => {
+    const isNews = next();
+    return request.then((answer) => void (isNews() && setPeople(answer)));
+  }, [next]);
   const read = useCallback(() => {
-    ask("people", { team_ref: team }).then(setPeople, (error) => setError(sentence(error)));
-  }, [team]);
+    hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
+  }, [hear, team]);
   // A person who turned out to be another changes the board's people too.
   useEffect(read, [read, shown.people]);
 
@@ -211,7 +217,9 @@ export function PeoplePage(): ReactNode {
   const run = async <Result,>(request: Promise<Result>, then?: (result: Result) => void) => {
     setError(undefined);
     try {
-      then?.(await request);
+      // On a line of its own: a call that is not made does not wait for what it would be given.
+      const result = await request;
+      then?.(result);
       read();
     } catch (error) {
       setError(error instanceof Failed ? sentence(error) : String(error));
@@ -252,7 +260,7 @@ export function PeoplePage(): ReactNode {
                   type="button"
                   onClick={() => {
                     if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
-                    else void run(ask("confirm-list", { team_ref: team, lines: [line.line] }), setPeople);
+                    else void run(hear(ask("confirm-list", { team_ref: team, lines: [line.line] })));
                   }}
                 >
                   Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
@@ -261,7 +269,7 @@ export function PeoplePage(): ReactNode {
             ))}
           </ul>
           {alone.length > 1 && (
-            <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) }), setPeople)}>
+            <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) })))}>
               Yes to the {alone.length} that can mean nobody else
             </button>
           )}
@@ -271,7 +279,7 @@ export function PeoplePage(): ReactNode {
         <section>
           <h2>The team is moving here</h2>
           <p>Until you say that everyone has arrived, a new member's label says nothing about who they are.</p>
-          <button type="button" onClick={() => void run(ask("confirm-list", { team_ref: team, move_done: true }), setPeople)}>Everyone has arrived</button>
+          <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, move_done: true })))}>Everyone has arrived</button>
         </section>
       )}
       <section>
@@ -363,7 +371,7 @@ export function PeoplePage(): ReactNode {
         <Sure
           label={`Is ${nameOf(asks.person)} the same person as ${nameOf(asks.into)}?`} yes="Yes, one person" close={() => setAsks(undefined)}
           run={() => {
-            if (asks.line) void run(ask("confirm-list", { team_ref: team, lines: [asks.line] }), setPeople);
+            if (asks.line) void run(hear(ask("confirm-list", { team_ref: team, lines: [asks.line] })));
             else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
           }}
         >

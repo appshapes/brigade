@@ -1,7 +1,7 @@
 // What the team's owner is asked, and how many there are of it.
 
 import { useEffect, useState } from "react";
-import { ask } from "../core/ask.ts";
+import { ask, inTurn } from "../core/ask.ts";
 import { keepAsks } from "../core/own.ts";
 import { useWhose } from "./bar.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -19,11 +19,13 @@ export function useAsks(): number | undefined {
   useEffect(() => {
     if (!own || there) return;
     let left = false;
+    const next = inTurn();
     const look = () => {
       if (document.visibilityState !== "visible") return;
+      const isNews = next();
       ask("people", { team_ref: team }).then(
         ({ waiting = [], move_done }) => {
-          if (left) return;
+          if (left || !isNews()) return;
           const all = waiting.length + (move_done === false ? 1 : 0);
           keepAsks(whose, all > 0);
           setAsks(all);

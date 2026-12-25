@@ -86,6 +86,19 @@ export async function ask<Name extends keyof Requests>(
   return answer.result;
 }
 
+/**
+ * For what is asked again and again: each asking gets a function that takes its answer, and says whether that is to be believed.
+ * One that is older than another that was taken is not: it says what was so before.
+ */
+export function inTurn(): () => () => boolean {
+  let asked = 0;
+  let taken = 0;
+  return () => {
+    const nth = ++asked;
+    return () => nth >= taken && ((taken = nth), true);
+  };
+}
+
 /** The person is not let in here any more. Anything else that goes wrong may be better in a moment. */
 export const isOut = (error: unknown): boolean => {
   const code = error instanceof Failed ? error.code : error;

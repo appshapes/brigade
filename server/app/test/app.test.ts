@@ -1166,6 +1166,49 @@ test("the owner of a team that moved in is led to the list, confirms it at once 
   assert.equal(await page.getByText("who is who").count(), 0);
 });
 
+test("a question that was answered does not come back with what was asked before that", async () => {
+  const board = on.board(TEAMS.large);
+  board.people.push({ id: "00000000000000f7", name: "pat" });
+  const page = await on.open("people", TEAMS.large);
+  const lines = page.locator("section", { hasText: "These wait for your word" }).locator("li");
+  await until(async () => (await lines.count()) === 3, "three questions");
+  // What is read after the first answer is on its way until the second one is answered too.
+  const held: (() => Promise<void>)[] = [];
+  await page.route("**/people", async (route) => {
+    if (held.length > 0) return route.continue();
+    const answer = await route.fetch();
+    held.push(() => route.fulfill({ response: answer }));
+  });
+  await lines.nth(1).getByRole("button", { name: /^No, somebody new/ }).click();
+  await until(() => held.length === 1, "what is read after the first answer");
+  await lines.nth(0).getByRole("button", { name: /^Yes/ }).click();
+  await until(async () => (await lines.count()) === 1, "the first two gone");
+  const late = page.waitForResponse("**/people");
+  await held[0]!();
+  await (await late).finished();
+  await page.waitForTimeout(100);
+  assert.equal(await lines.count(), 1, "neither is back");
+});
+
+test("who is there is read once an answer is taken, and a refusal of it is said", async () => {
+  const page = await on.open("people", TEAMS.large);
+  const lines = page.locator("section", { hasText: "These wait for your word" }).locator("li");
+  await until(async () => (await lines.count()) === 2, "two questions");
+  let go = () => {};
+  const held = new Promise<void>((over) => (go = over));
+  await page.route("**/part-installation", async (route) => (await held, route.continue()));
+  const read = on.server.asked.get("people")!;
+  await lines.getByRole("button", { name: /^No, somebody new/ }).click();
+  await page.waitForTimeout(200);
+  assert.equal(on.server.asked.get("people"), read, "nothing is read before the answer is taken");
+  go();
+  await until(async () => (await lines.count()) === 1, "the question gone");
+  on.server.switches.failing.set("remove", { code: "invalid_input", message: "They own something here.", retryable: false });
+  await page.getByRole("button", { name: "Remove pat" }).click();
+  await dialog(page).getByRole("button", { name: "Remove pat" }).click();
+  await page.locator("main").getByRole("alert").getByText("They own something here.").waitFor();
+});
+
 test("each question to the owner says what it is about, whoever is called the same, and joining asks once more", async () => {
   const board = on.board(TEAMS.large);
   // Somebody who came by a link, and is called as the one who was there.

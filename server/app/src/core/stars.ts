@@ -3,7 +3,7 @@
 // called is the board's to say.
 
 import type { StarAnswer, StarAsk } from "../shapes.ts";
-import { ask, Failed, sentence } from "./ask.ts";
+import { ask, Failed, inTurn, sentence } from "./ask.ts";
 
 /** One star at a place, or taken away. */
 interface Put {
@@ -114,8 +114,7 @@ export function leaveStars(): void {
   for (const stars of all.values()) stars.leave();
 }
 
-let asked = 0;
-let heard = 0;
+const next = inTurn();
 
 /**
  * Asks who is signed in, and takes each team's stars from the answer: not from one that is older than another that was taken, not
@@ -125,10 +124,9 @@ export async function withStars<Answer extends { teams: { team_ref: string; star
   asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
 ): Promise<Answer> {
   const before = new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
-  const nth = ++asked;
+  const isNews = next();
   const answer = await asking();
-  if (!(await isTheirs(answer)) || nth < heard) return answer;
-  heard = nth;
+  if (!(await isTheirs(answer)) || !isNews()) return answer;
   for (const { team_ref, stars } of answer.teams) {
     const here = starsOf(team_ref);
     if (here.moves === (before.get(team_ref) ?? 0)) here.read(stars);
