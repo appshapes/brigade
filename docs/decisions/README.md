@@ -82,6 +82,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
 - [0075. Ask the owner about a promise of the security page, never about its wording](0075-ask-the-owner-about-a-promise-of-the-security-page-never-its-wording.md)
 - [0076. Let no command that reads write when it is given one more word](0076-let-no-command-that-reads-write-when-it-is-given-one-more-word.md)
+- [0077. Draw the providers' buttons by their rules, from our own server](0077-draw-the-providers-buttons-by-their-rules-from-our-own-server.md)
 
 ## Record a decision
 

@@ -1801,7 +1801,9 @@ page, no request and no command that lets anyone in.
   a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining and parting are the owner's alone,
   asked at that moment too.
 - **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is
-  at the provider a second one, sealed by the server, for 10 minutes. A request that does anything must also come from
+  at the provider a second one, sealed by the server, for 10 minutes. When a sign-in comes to nothing, that one stays for
+  10 minutes more with what the sign-in was for, a link's secret among it, so that it can be tried again; nothing that a
+  provider sends can be an answer to it then. A request that does anything must also come from
   the app's own address with the app's own header, so no other page can make one. The pages load nothing from anywhere
   else, may not be framed, and show what people wrote as text. An answer with a link in it is never compressed,
   because its length would tell of the link. After a sign-in the browser goes back to the page it came from, which can
@@ -1813,7 +1815,8 @@ page, no request and no command that lets anyone in.
   the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever uses that
   browser can read them.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
-  of a browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages
+  of a browser and a link a hash. Of a link that was used or is over it keeps the hash and which of the two it was, for 30
+  days, and tells whoever opens that link. It keeps no token of a provider's. This is in the data directory, with the messages
   (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
   they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,

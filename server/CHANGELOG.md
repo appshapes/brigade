@@ -71,6 +71,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   Nobody gets in by an address: each person needs a link that a member made for them, once. The app is under `/app/`. Four requests are new, `/v1/board/open`, `invite`, `withdraw` and `remove` (section 3f of
   [the contract](../docs/backend-rest-v1.md)), and `board.app` is named where people can sign in. It needs a certificate that
   browsers trust.
+- **The pages before the board have its look, and say what to do next** (work item 618, ADR 0077). Signing in and joining by a
+  link have a button for each provider that the server has, by that provider's own rules for it, and nothing is asked of a provider
+  before its button is pressed. A link that was used and one that is over are two pages, for 30 days after its end. Whoever
+  stops a sign-in, or signs in with an account that no team knows, tries again on the page that says so, and an invitation still waits.
 - **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
   the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
   under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). It starts at a page with the

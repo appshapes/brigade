@@ -45,7 +45,9 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 | `examples/` | An example of each as JSON. `files.json` holds the change files that the board in them is folded from, so a test of `crates/brigade-board` can fold them and compare. |
 | `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
-| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `server.ts` the answers, and what a test can have go wrong. |
+| `src/tokens.css`, `src/product.ts` | The look, and the product's name: each is written there and nowhere else. |
+| `src/door/` | The pages before the board: signing in, a link, and what a provider sent back. One script with no React in it, `main.ts`, and the marks and letters of the providers' buttons, whose sources `files/README.md` names (ADR 0077). |
+| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `server.ts` the answers, and what a test can have go wrong. It answers the pages before the board too: `/app/sign-in` and `/app/join`. |
 | `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
@@ -85,9 +87,9 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 
 ## The look
 
-It is written once: the named values in `src/tokens.css`, which the app and the pages before the board (`src/door/`) both have. Nothing else names a colour, a size
-or weight of type, a corner, a shadow or a time of its own, and no page says how it looks; `test/rules.test.ts` holds both. To
-change the look, change a value there. To add one, say there what it is for.
+It is written once: the named values in `src/tokens.css`, which the app and the pages before the board (`src/door/`) both have.
+Nothing else names a colour, a size or weight of type, a corner, a shadow or a time of its own, and no page says how it looks;
+`test/rules.test.ts` holds both. To change the look, change a value there. To add one, say there what it is for.
 
 - **Two planes.** `--ground` has the side bar; `--sheet` is the one page on it. What lies on the sheet is `--raised` (a card,
   a menu), what is let into it is `--sunk` (a column). Every colour is a pair, for light and for dark.
