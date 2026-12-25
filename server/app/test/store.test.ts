@@ -63,6 +63,15 @@ test("an act is on the page at once, and at the server after it", async () => {
   assert.equal(shown(id).list, "done");
 });
 
+test("whoever comments has answered at once, and still has once the server says so", async () => {
+  const { id } = some(({ answered_by }) => answered_by !== store.shown!.you);
+  store.act({ do: "comment", id, text: "Yes." });
+  assert.equal(shown(id).answered_by, store.shown!.you);
+  await answered();
+  await current();
+  assert.equal(shown(id).answered_by, store.shown!.you);
+});
+
 test("a refused act is taken back, and says why", async () => {
   const { id } = some(({ list }) => list === "todo");
   server.switches.refuse = { code: "conflict", message: "The board is full.", retryable: false, details: { reason: "board_full" } };

@@ -97,6 +97,33 @@ fn change(id: &str, n: usize, minute: usize, more: &Value) -> (String, String) {
     (path, change.to_string())
 }
 
+#[test]
+fn a_row_says_who_answered_last_with_their_own_hand() {
+    let id = "00000000000000a1";
+    let set = json!({"number": 1, "title": "One", "list": "todo"});
+    let mut changes = vec![change(id, 1, 1, &json!({"set": set}))];
+    let answered = |changes: &[(String, String)]| {
+        let board = made(changes);
+        rows(&board)[0].get("answered_by").cloned()
+    };
+    assert_eq!(answered(&changes), None);
+    changes.push(change(
+        id,
+        2,
+        2,
+        &json!({"by_id": "00000000000000b1", "comment": "Yes."}),
+    ));
+    assert_eq!(answered(&changes), Some(json!("00000000000000b1")));
+    // What a session of theirs wrote is not their own answer.
+    changes.push(change(
+        id,
+        3,
+        3,
+        &json!({"by_id": "00000000000000b1", "session": "5e55", "comment": "It is done."}),
+    ));
+    assert_eq!(answered(&changes), None);
+}
+
 fn made(changes: &[(String, String)]) -> Board {
     Board::of(
         changes

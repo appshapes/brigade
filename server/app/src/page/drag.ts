@@ -13,7 +13,8 @@ interface Dragged {
   done(id: string, before: string | undefined): void;
 }
 
-const idOf = (row: Element): string => row.querySelector<HTMLElement>("[data-id]")!.dataset.id!;
+/** A star has its own address, for more than one can be of a work item. */
+const idOf = (row: HTMLElement): string => row.dataset.star ?? row.querySelector<HTMLElement>("[data-id]")!.dataset.id!;
 
 /**
  * Follows a press on a row of `list` until it ends. The list can change meanwhile, by anybody, and what is marked is always
@@ -34,7 +35,7 @@ export function useDragRow({ now, done }: Dragged): { start(event: PointerEvent)
     const isHandle = !!on.closest(".handle");
     if (event.button !== 0 || on.closest("button") || event.metaKey || event.ctrlKey || event.shiftKey || (event.pointerType === "touch" && !isHandle)) return;
     if (isHandle) event.preventDefault();
-    const list = on.closest(".roadmap")!;
+    const list = on.closest("li")!.parentElement!;
     const [x, y] = [event.clientX, event.clientY];
     const rows = () => [...list.children] as HTMLElement[];
     const first = idOf(on.closest("li")!);

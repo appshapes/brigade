@@ -19,15 +19,59 @@
             "team_name": "harbour",
             "person_id": "00000000000000c1",
             "name": "Kim Ortiz",
-            "owner": false
+            "owner": false,
+            "stars": [
+              "board?tag=web",
+              "board/b0a2000000000001"
+            ]
           },
           {
             "team_ref": "0d9e2f70-55a1-4a7c-8f0e-6f2c1b9d3a44",
             "team_name": "lantern",
             "person_id": "00000000000000e1",
             "name": "Kim",
-            "owner": true
+            "owner": true,
+            "stars": []
           }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A star put at the second place.",
+    "request": "star",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "star": "board/b0a2000000000001",
+      "place": 1
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "stars": [
+          "board?tag=web",
+          "board/b0a2000000000001"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A star taken away; the ones that are left.",
+    "request": "star",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "star": "board?tag=web",
+      "gone": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "stars": [
+          "board/b0a2000000000001"
         ]
       }
     }

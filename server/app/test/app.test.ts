@@ -309,12 +309,15 @@ describe("the shell", () => {
     assert.deepEqual([await page.locator(".late button").count(), await lines()], [0, before]);
   });
 
-  test("what the person's own sessions write holds no room on Home, in a browser that has seen nothing and in one that has", async () => {
+  test("what the person or their own sessions wrote last holds no room on Home, in a browser that has seen nothing and in one that has", async () => {
     quiet();
     const [you, sam] = on.board().people;
     const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you!.id && !closed && !kind).slice(0, 4);
     const session = (id: string, text: string) => on.board().act(crypto.randomUUID(), { do: "comment", id, text }, { person: you!, session: "worker" });
-    for (const { id } of mine.slice(0, 3)) session(id, "Half done.");
+    for (const { id } of mine.slice(0, 2)) session(id, "Half done.");
+    // One is answered already, in another browser.
+    on.board().act(crypto.randomUUID(), { do: "comment", id: mine[2]!.id, text: "Which address?" }, { person: sam! });
+    on.board().act(crypto.randomUUID(), { do: "comment", id: mine[2]!.id, text: "The new one." }, { person: you! });
     const { page } = on;
     const [work, waits] = ["Your work", "Waits for you"].map((name) => page.getByRole("region", { name }));
     let answer = () => {};
@@ -701,14 +704,91 @@ describe("the shell", () => {
     await page.getByRole("region", { name: "Waits for you" }).getByText("Is it done?").waitFor();
   });
 
-  test("no title and no address of a person is kept in the browser by a star", async () => {
-    const item = on.some(() => true);
-    const page = await on.open(`board/${item.id}`);
-    await page.locator(".top button[aria-pressed]").click();
-    await page.getByRole("list", { name: "Starred" }).waitFor();
-    const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }));
-    assert.ok(kept.includes(item.id));
-    for (const text of [item.title, "@"]) assert.ok(!kept.includes(text), `${text} in ${kept}`);
+  test("stars follow the person to another browser, and stand in the order they give them", async () => {
+    const [one, two] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const page = await on.open(`board/${one.id}`);
+    const names = (page: Page) => page.getByRole("list", { name: "Starred" }).getByRole("link").allInnerTexts();
+    const are = (page: Page, want: string[], what: string) => until(async () => (await names(page)).join() === want.join(), what);
+    const act = (page: Page) => page.locator(".top button[aria-pressed]");
+    await act(page).click();
+    await on.open(`board/${two.id}`);
+    await act(page).click();
+    await on.open("board?tag=web");
+    await act(page).click();
+    const [first, second] = [one, two].map(({ number, title }) => `${number} ${title}`) as [string, string];
+    await are(page, ["web", second, first], "three stars, the newest on top");
+    const other = await on.another();
+    await on.open("board", undefined, other);
+    await are(other, ["web", second, first], "the same in another browser");
+    // By dragging, which is no click; and with the keys, where the focus stays on it.
+    const rows = page.getByRole("list", { name: "Starred" }).getByRole("listitem");
+    const address = page.url();
+    await drag(page, rows.nth(2), rows.nth(0), "above");
+    await are(page, [first, "web", second], "the last one on top");
+    assert.equal(page.url(), address);
+    await rows.nth(0).getByRole("link").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await are(page, ["web", first, second], "it one further");
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), first);
+    // The work item that is open beside it stays where it is, though the same keys move one; at the end of the stars too.
+    await on.open(`board/${one.id}`);
+    const there = () => on.board().held.get(one.id)!.whole;
+    const [list, position] = [there().list, there().place];
+    const star = page.getByRole("list", { name: "Starred" }).getByRole("link", { name: first });
+    for (const [key, want] of [["ArrowUp", [first, "web", second]], ["ArrowUp", [first, "web", second]], ["ArrowDown", ["web", first, second]], ["ArrowDown", ["web", second, first]], ["ArrowDown", ["web", second, first]], ["ArrowUp", ["web", first, second]]] as const) {
+      await star.focus();
+      await page.keyboard.press(`Alt+${key}`);
+      await are(page, [...want], `the order after ${key}`);
+    }
+    assert.deepEqual([there().list, there().place], [list, position]);
+    // To the last place, and back; one that is held is let go with Escape and is where it was.
+    await drag(page, rows.nth(0), rows.nth(2), "below");
+    await are(page, [first, second, "web"], "the first one last");
+    await drag(page, rows.nth(2), rows.nth(0), "above");
+    await are(page, ["web", first, second], "it first again");
+    await drag(page, rows.nth(2), rows.nth(0), false);
+    await page.locator(".stars .dragged").waitFor();
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await page.locator(".stars .dragged").count(), 0);
+    await are(page, ["web", first, second], "the order it had");
+    // A finger scrolls the side bar, and a press with a key held is the browser's.
+    const press = (more: { pointerType?: string; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => rows.nth(2).evaluate((row, more) => {
+      const say = (type: string, to: EventTarget, clientY: number) => to.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerType: "mouse", clientY, ...more }));
+      say("pointerdown", row, 300);
+      say("pointermove", window, 200);
+      const isDragged = !!document.querySelector(".stars .dragged");
+      say("pointercancel", window, 200);
+      return isDragged;
+    }, more);
+    assert.deepEqual([await press({}), await press({ pointerType: "touch" }), await press({ ctrlKey: true }), await press({ metaKey: true }), await press({ shiftKey: true })], [true, false, false, false, false]);
+    await page.keyboard.press("g");
+    await page.keyboard.press("3");
+    await panel(page).getByRole("heading", { name: two.title }).waitFor();
+    await on.open("board?tag=web");
+    // The other browser has the order when somebody comes back to it, and what it changes itself stays.
+    await until(async () => {
+      // It may ask before the server has the last move.
+      await other.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      return (await names(other)).join() === ["web", first, second].join();
+    }, "the order in the other browser");
+    await other.keyboard.press("g");
+    await other.keyboard.press("2");
+    await panel(other).getByRole("heading", { name: one.title }).waitFor();
+    await other.locator(".top button[aria-pressed=true]").click();
+    await are(other, ["web", second], "one star less");
+    await until(async () => {
+      await page.reload();
+      await page.getByRole("list", { name: "Starred" }).waitFor();
+      return (await names(page)).join() === ["web", second].join();
+    }, "the same after a reload");
+    // One that the server does not take is not shown as if it were there.
+    on.server.switches.failing.set("star", { code: "conflict", message: "Your side bar is full.", retryable: false });
+    await on.open(`board/${one.id}`);
+    await act(page).click();
+    await page.getByText("Your stars are as they were. Your side bar is full.").waitFor();
+    assert.equal(await act(page).getAttribute("aria-pressed"), "false");
+    await are(page, ["web", second], "the stars there were");
   });
 
   test("an address that ends after the team leads Home, with a slash too", async () => {

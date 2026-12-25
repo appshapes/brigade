@@ -102,9 +102,11 @@ change the look, change a value there. To add one, say in that block what it is 
   arrows. A digit takes a choice only where nobody would type one to find something (`digits`).
 - **Nothing of another product is in it**: no icon, picture, wording, colour or code.
 
-What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: the stars, when they last
-looked at Home, whether questions waited for the owner then, and which comments they have seen, as a mark of each with no text and
-no name. It stays there when they sign out, so a star is an address alone: a work item's id, or a board's filters, which are the ids of people, the names of tags and the words that were typed.
+What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: when they last looked at
+Home, whether questions waited for the owner then, and which comments they have seen, as a mark of each with no text and no name.
+It stays there when they sign out. Their stars are with the server, beside their sign-in (`src/core/stars.ts`, ADR 0072), and come
+with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags
+and the words that were typed.
 
 ## How work stands
 

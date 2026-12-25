@@ -1055,7 +1055,7 @@ fn example(name: &str) -> Value {
 /// The members of a work item that do not say who a person is: a server gives its own ids.
 fn told(item: &Value) -> Value {
     let mut item = item.clone();
-    for member in ["assignee_id", "assignee_may_be"] {
+    for member in ["assignee_id", "assignee_may_be", "answered_by"] {
         item.as_object_mut().unwrap().remove(member);
     }
     if let Some(commented) = item.get_mut("commented") {
@@ -1530,6 +1530,62 @@ fn a_board_is_for_whoever_is_let_in_to_its_team() {
     kim.is_signed_out(&world);
 }
 
+/// What a person stars is with the server: in each of their browsers, over a restart, and nobody else's.
+#[test]
+fn stars_follow_the_person_to_another_browser() {
+    let mut world = World::new("app-stars");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let put = |star: &str, more: Value| {
+        let mut asked = json!({"team_ref": team, "star": star});
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        asked
+    };
+    kim.ok(&world, "star", put("board/0123456789abcdef", json!({})));
+    let two = kim.ok(&world, "star", put("board?tag=web&words=%C3%A9", json!({})));
+    assert_eq!(
+        two["stars"],
+        json!(["board?tag=web&words=%C3%A9", "board/0123456789abcdef"])
+    );
+    // Behind the last is the last, however far.
+    kim.ok(
+        &world,
+        "star",
+        put("board/0123456789abcdef", json!({"place": 99})),
+    );
+    kim.ok(&world, "star", put("board/0123456789abcdef", json!({"place": 0})));
+    let mut elsewhere = Browser::default();
+    elsewhere.sign_in(&world, "kim", json!({"provider": "google"}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let stars = |browser: &mut Browser, world: &World| browser.me(world)["teams"][0]["stars"].clone();
+    assert_eq!(
+        stars(&mut elsewhere, &world),
+        json!(["board/0123456789abcdef", "board?tag=web&words=%C3%A9"])
+    );
+    assert_eq!(stars(&mut dana, &world), json!([]));
+    elsewhere.ok(
+        &world,
+        "star",
+        put("board/0123456789abcdef", json!({"gone": true})),
+    );
+    assert_eq!(stars(&mut kim, &world), json!(["board?tag=web&words=%C3%A9"]));
+    for (asked, status) in [
+        (json!({"team_ref": team}), 400),
+        (put("board/1", json!({"place": -1})), 400),
+        (put("board/1", json!({"place": "first"})), 400),
+        (put("board/1", json!({"gone": "yes"})), 400),
+        (json!({"team_ref": "another-team", "star": "board/1"}), 403),
+    ] {
+        assert_eq!(kim.ask(&world, "star", asked.clone()).0, status, "{asked}");
+    }
+    let mut nobody = Browser::default();
+    assert_eq!(nobody.ask(&world, "star", put("board/1", json!({}))).0, 401);
+}
+
 /// Who is in the team is everybody's to read, and how somebody signs in is only the owner's and theirs who let
 /// them in.
 #[test]
@@ -1570,9 +1626,18 @@ fn everybody_reads_who_is_in_the_team() {
 fn a_connection_is_kept_and_a_board_is_compressed() {
     let world = World::new("app-line");
     let dana = world.owner_in();
-    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim"});
+    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim", "star": "board/1"});
     let mut line = Line::to(&world, &dana);
-    for name in ["me", "providers", "people", "board", "changes", "search", "me"] {
+    for name in [
+        "me",
+        "providers",
+        "people",
+        "star",
+        "board",
+        "changes",
+        "search",
+        "me",
+    ] {
         line.sends(&format!("/app/api/{name}"), "", &team);
         let (head, _) = line.answer();
         assert!(

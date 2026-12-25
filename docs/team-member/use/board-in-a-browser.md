@@ -46,8 +46,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
 - **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of what is left. Those that ended are
   at the end of the page.
-- **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Your stars are in this
-  browser alone.
+- **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Drag a star to another place, or
+  press Alt+Up or Alt+Down on it. `g 1` to `g 9` open the first nine. Your stars are in each browser you sign in to, and
+  nobody else in the team sees them; whoever runs the server can.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
 - **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command. A key acts on the card that has the focus, else on the one
   under the pointer, which stays closed. The arrows, `j` and `k` go from card to card, and from row to row on the roadmap and in a search.

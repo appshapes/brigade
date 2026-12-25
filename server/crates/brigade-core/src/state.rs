@@ -1109,6 +1109,16 @@ impl State {
                 }
                 self.end_retry_key_of_team(team_ref);
             }
+            Event::PersonStarred {
+                team_ref,
+                person_id,
+                star,
+                place,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.put_star(person_id, star, *place);
+                }
+            }
             Event::BrowserSignedIn {
                 browser_hash,
                 account,

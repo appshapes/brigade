@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
 import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
+import { calledNow, useStars } from "./bar.tsx";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
 import { spotAt, whyNot } from "./placing.ts";
@@ -32,6 +33,8 @@ export function useCommands(): () => Command[] {
   const navigate = useNavigate();
   const { theme, next } = useTheme();
   const seen = useSetView();
+
+  const { stars, put } = useStars();
 
   return () => {
     const shown = store.shown!;
@@ -145,7 +148,16 @@ export function useCommands(): () => Command[] {
       const more = shown.lists.some((list) => list.hidden);
       if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "Shift+H", () => seen(hidden ? without : { ...without, hidden: true }));
     }
-    const go = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "Go to", run });
+    // A star in the side bar with the focus on it.
+    const star = document.activeElement?.closest<HTMLElement>("[data-star]")?.dataset.star;
+    if (star !== undefined && stars.includes(star)) {
+      const at = stars.indexOf(star);
+      // The work item that is open beside it is not the one that these keys move then.
+      all.splice(0, all.length, ...all.filter(({ keys }) => !/^Alt\+(Shift\+)?Arrow/.test(keys ?? "")));
+      if (at > 0) on("Move the star up", "Alt+ArrowUp", () => put(star, at - 1));
+      if (at < stars.length - 1) on("Move the star down", "Alt+ArrowDown", () => put(star, at + 1));
+    }
+    const go = (name: string, keys: string | undefined, run: () => void) => all.push({ name, group: "Go to", run, ...(keys ? { keys } : {}) });
     go("Home", "g h", to("home"));
     go("The board", "g b", to("board"));
     go("The roadmap", "g r", to("roadmap"));
@@ -153,6 +165,7 @@ export function useCommands(): () => Command[] {
     go("Search in every text", "g s", to("search"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));
+    stars.forEach((star, at) => go(`Starred: ${calledNow(shown, star).name}`, at < 9 ? `g ${at + 1}` : undefined, () => void navigate({ href: `/app/${team}/${star}` })));
     for (const { team_ref, team_name } of me.teams) {
       if (team_ref !== team) {
         all.push({ name: `The team ${team_name}`, group: "Go to", run: () => void navigate({ to: "/$team", params: { team: team_ref } }) });

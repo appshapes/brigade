@@ -1,0 +1,137 @@
+// What a person starred in a team. The server keeps it, for the person alone (ADR 0072), so it is there in each of their
+// browsers. A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is
+// called is the board's to say.
+
+import type { StarAnswer, StarAsk } from "../shapes.ts";
+import { ask, Failed, sentence } from "./ask.ts";
+
+/** One star at a place, or taken away. */
+interface Put {
+  star: string;
+  place?: number;
+}
+
+function placed(stars: string[], { star, place }: Put): string[] {
+  const others = stars.filter((other) => other !== star);
+  return place === undefined ? others : others.toSpliced(place, 0, star);
+}
+
+export class Stars {
+  /** As this tab shows them: what the server has, with what is on its way there. */
+  shown: string[] = [];
+  /** How often it was changed or answered here: a list that was asked for before that is an old one. */
+  moves = 0;
+  private there: string[] = [];
+  private waiting: Put[] = [];
+  private sending = false;
+  private listeners = new Set<() => void>();
+  private readonly send: (star: StarAsk) => Promise<StarAnswer>;
+  private readonly team_ref: string;
+  /** Hears that the server took a change. */
+  private readonly taken: () => void;
+
+  constructor(team_ref: string, send: (star: StarAsk) => Promise<StarAnswer> = (star) => ask("star", star, undefined, true), taken = () => {}) {
+    this.team_ref = team_ref;
+    this.send = send;
+    this.taken = taken;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  /** The list as the server has it. */
+  read(there: string[]): void {
+    this.there = there;
+    const shown = this.waiting.reduce(placed, there);
+    if (shown.join("\n") === this.shown.join("\n")) return;
+    this.shown = shown;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** Puts one at a place, the first when none is said, or with `undefined` takes it away. `say` hears why it was not done. */
+  put(star: string, place: number | undefined, say: (text: string) => void): void {
+    this.waiting.push(place === undefined ? { star } : { star, place });
+    this.moves++;
+    this.read(this.there);
+    void this.go(say);
+  }
+
+  /** The page is going: what waits for an answer before it goes at once, or it would not go at all. */
+  leave(): void {
+    for (const put of this.waiting.slice(1)) void this.send(this.asks(put)).catch(() => {});
+  }
+
+  private asks({ star, place }: Put): StarAsk {
+    return { team_ref: this.team_ref, star, ...(place === undefined ? { gone: true } : { place }) };
+  }
+
+  /** One after the other, so that the server has them in the order they were made. */
+  private async go(say: (text: string) => void): Promise<void> {
+    if (this.sending) return;
+    this.sending = true;
+    while (this.waiting[0]) {
+      const asked = this.asks(this.waiting[0]);
+      let there: string[] | undefined;
+      try {
+        // One whose answer was lost may have been done, and done again it is the same.
+        ({ stars: there } = await this.send(asked).catch((error) => {
+          if (error instanceof Failed && error.retryable) return this.send(asked);
+          throw error;
+        }));
+      } catch (error) {
+        say(`Your stars are as they were. ${sentence(error)}`);
+      }
+      this.waiting.shift();
+      this.moves++;
+      // Another browser's may have come while this one was on its way.
+      this.read(there ?? this.there);
+      if (there) this.taken();
+    }
+    this.sending = false;
+  }
+}
+
+const all = new Map<string, Stars>();
+// Another window of this browser shows them at once.
+let channel: BroadcastChannel | undefined;
+const elsewhere = (): BroadcastChannel => (channel ??= new BroadcastChannel("brigade-stars"));
+
+/** Runs whenever something was starred in another tab of this browser. */
+export function onOthers(run: () => void): () => void {
+  elsewhere().addEventListener("message", run);
+  return () => elsewhere().removeEventListener("message", run);
+}
+
+export function starsOf(team_ref: string): Stars {
+  const stars = all.get(team_ref) ?? new Stars(team_ref, undefined, () => elsewhere().postMessage(""));
+  all.set(team_ref, stars);
+  return stars;
+}
+
+export function leaveStars(): void {
+  for (const stars of all.values()) stars.leave();
+}
+
+let asked = 0;
+let heard = 0;
+
+/**
+ * Asks who is signed in, and takes each team's stars from the answer: not from one that is older than another that was taken, not
+ * those that were changed here meanwhile, and none of somebody who is not the one that this page is of.
+ */
+export async function withStars<Answer extends { teams: { team_ref: string; stars: string[] }[] }>(
+  asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
+): Promise<Answer> {
+  const before = new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
+  const nth = ++asked;
+  const answer = await asking();
+  if (!(await isTheirs(answer)) || nth < heard) return answer;
+  heard = nth;
+  for (const { team_ref, stars } of answer.teams) {
+    const here = starsOf(team_ref);
+    if (here.moves === (before.get(team_ref) ?? 0)) here.read(stars);
+  }
+  return answer;
+}

@@ -69,6 +69,8 @@ export type Reason =
   | "duplicate"
   | "name_taken"
   | "board_full"
+  /** The person has starred as much as the side bar holds. */
+  | "too_many_stars"
   /** The team has no board on this server yet. */
   | "no_board";
 
@@ -148,6 +150,8 @@ export interface Item {
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
+  /** Who wrote the last of them with their own hand. Absent when a session wrote it. */
+  answered_by?: PersonId;
 }
 
 export interface Comment {
@@ -179,7 +183,7 @@ export interface TextVersion {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented"> {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by"> {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -403,7 +407,22 @@ export interface MeAnswer {
     /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
     id: string;
   };
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean }[];
+  /** `stars` is what the person starred there, in their own order. Nobody else is told. */
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[] }[];
+}
+
+/** `star`: puts one at a place among the person's others, or takes it away. A conflict `too_many_stars` when there are 50. */
+export interface StarAsk {
+  team_ref: string;
+  /** An address in the team, from its page on: `board/<id>`, `roadmap/<id>` or `board?<filter>`. */
+  star: string;
+  /** From 0, which it is when none is said. */
+  place?: number;
+  gone?: true;
+}
+export interface StarAnswer {
+  team_ref: string;
+  stars: string[];
 }
 export interface Account {
   provider: "google" | "microsoft";
@@ -548,6 +567,7 @@ export interface Requests {
   search: { asks: SearchAsk; answers: SearchAnswer };
   act: { asks: ActAsk; answers: ActAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
+  star: { asks: StarAsk; answers: StarAnswer };
   "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };
   people: { asks: PeopleAsk; answers: PeopleAnswer };
   invite: { asks: InviteAsk; answers: InviteAnswer };

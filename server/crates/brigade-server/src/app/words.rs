@@ -41,6 +41,9 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         (Code::Conflict, "account_taken", _) => {
             "This account is in the team already. If that person is you too, ask the team's owner to join the two."
         }
+        (Code::Conflict, "too_many_stars", _) => {
+            "You have starred as much as the side bar holds. Take a star away first."
+        }
         (Code::Conflict, "people", _) => "The team has as many people as it can have.",
 
         (Code::InvalidInput, "too_long", _) => "That is more text than the server takes at once.",

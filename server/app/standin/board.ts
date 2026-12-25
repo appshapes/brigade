@@ -554,7 +554,9 @@ function itemOf(whole: Whole): Item {
   const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }) };
+  const last = whole.comments.at(-1);
+  const answered_by = last?.session ? undefined : last?.by_id;
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }) };
 }
 
 function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {

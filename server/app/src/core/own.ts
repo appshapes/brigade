@@ -1,7 +1,5 @@
-// What is a person's own in this browser: what they starred, when they last looked, and which
-// comments of a work item they have seen. The board has nothing of it.
-// A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is called is never kept
-// here: it is the team's, and this stays when somebody signs out.
+// What is a person's own in this browser: when they last looked, and which comments of a work item they have seen. The board
+// has nothing of it. `whose` names the team and the person: two people who use one browser do not see each other's.
 
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 
@@ -10,23 +8,14 @@ export const onOwn = (listener: () => void): (() => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
-// Another tab of this browser starred something, or opened a work item.
+// Another tab of this browser opened a work item.
 globalThis.addEventListener?.("storage", ({ key }) => {
-  if (key === null || key.startsWith("brigade-stars ")) heard();
   const whose = key?.startsWith("brigade-seen ") ? key.slice("brigade-seen ".length) : undefined;
   if (whose === undefined) return;
   // What was seen here stays seen, also when this browser keeps nothing more.
   seenOfAll.set(whose, together(seenOfAll.get(whose), kept(whose)));
   tell();
 });
-
-const read = new Map<string, string[]>();
-const NONE: string[] = [];
-
-function heard(): void {
-  read.clear();
-  tell();
-}
 
 function tell(): void {
   for (const listener of listeners) listener();
@@ -46,29 +35,6 @@ function set(key: string, value: string): void {
   } catch {
     // A full or a forbidden store: it is not kept, and nothing else is wrong.
   }
-}
-
-/** `whose` names the team and the person: two people who use one browser do not see each other's. */
-export function starsOf(whose: string): string[] {
-  const had = read.get(whose);
-  if (had) return had;
-  let stars = NONE;
-  try {
-    const kept: unknown = JSON.parse(get(`brigade-stars ${whose}`) ?? "[]");
-    if (Array.isArray(kept)) stars = kept.filter((one) => typeof one === "string");
-  } catch {
-    // Not written by this app.
-  }
-  read.set(whose, stars);
-  return stars;
-}
-
-/** Stars it, the newest first, or takes the star away. */
-export function star(whose: string, one: string): void {
-  const had = starsOf(whose);
-  const left = had.filter((to) => to !== one);
-  set(`brigade-stars ${whose}`, JSON.stringify(left.length < had.length ? left : [one, ...had]));
-  heard();
 }
 
 /**
@@ -97,9 +63,9 @@ function markOf({ at, session, text }: Comment): string {
 
 /** A comment written on a slow clock leaves the time as it was, and is one more. */
 export const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
-/** Whether others have written more in a work item than was seen of theirs, as far as its row says. */
-export const hasOthers = ({ comments, commented }: Pick<Item, "comments" | "commented">, seen: Seen | undefined, you: string): boolean =>
-  comments - (commented?.[you] ?? 0) > (seen?.others ?? 0);
+/** Whether others have written more in a work item than was seen of theirs, and the person has not answered, as far as its row says. */
+export const hasOthers = ({ comments, commented, answered_by }: Pick<Item, "comments" | "commented" | "answered_by">, seen: Seen | undefined, you: string): boolean =>
+  answered_by !== you && comments - (commented?.[you] ?? 0) > (seen?.others ?? 0);
 /** Whether everything in a work item was seen as it now is. */
 export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
 

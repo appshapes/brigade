@@ -192,6 +192,9 @@ kbd {
 .side li:has([aria-current]) { background: var(--chosen); }
 .side li a[aria-current] { color: var(--text); }
 .side li a[aria-current] > .icon { color: var(--act); }
+.stars li { user-select: none; }
+.stars li[data-before] { box-shadow: 0 -2px 0 var(--act); }
+.stars .dragged { position: relative; z-index: 2; border-radius: var(--round); background: var(--raised); box-shadow: var(--floats); }
 .stars .quiet-act { color: var(--amber); opacity: 0; }
 .stars li:is(:hover, :focus-within) .quiet-act { opacity: 1; }
 .stars .gone a { color: var(--faint); text-decoration: line-through; }

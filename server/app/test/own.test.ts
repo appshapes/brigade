@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { hasOthers, isSeen, onOwn, see, seenOf, star, waitsIn } from "../src/core/own.ts";
+import { hasOthers, isSeen, onOwn, see, seenOf, waitsIn } from "../src/core/own.ts";
 import type { Comment, Item, ItemWhole } from "../src/shapes.ts";
 
 const [you, sam] = ["00000000000000aa", "00000000000000bb"];
@@ -69,6 +69,9 @@ test("room is held for what others wrote, and what the person's sessions write i
   const more = row([asked, done]);
   assert.deepEqual([hasOthers(more, seen(), you), isSeen(more, seen())], [false, false]);
   assert.equal(hasOthers(row([asked, done, said(sam, "Two", 12)]), seen(), you), true);
+  // Whoever has answered, in another browser too, has nothing that waits; their session has not answered for them.
+  const answered = (by: string) => ({ ...row([asked, said(sam, "Two", 12), said(you, "Yes", 13)]), answered_by: by });
+  assert.deepEqual([hasOthers(answered(you), undefined, you), hasOthers(answered(sam), undefined, you)], [false, true]);
   // A comment of nobody known turns out to be the person's, and one is new: as many as before, and it is read.
   const unknown = { at: "2026-12-24T10:09:00Z", text: "From before" };
   see(whose, [whole([unknown, asked])], you, isAsRead);
@@ -105,7 +108,6 @@ test("in a browser that keeps nothing more, it holds for as long as the page is 
   for (let round = 0; round < 3; round++) for (const each of [one, other]) see(whose, [each], you, isAsRead);
   end();
   assert.equal(told, 2);
-  star(whose, "board?tag=web");
   assert.deepEqual([waits(one), waits(other)], [undefined, undefined]);
 });
 

@@ -1,7 +1,9 @@
 //! Who may open the board in a browser: the links, whom an account is, and everything that ends either. Every test
 //! also holds that the log alone gives the same state.
 
-use brigade_core::access::{Act, Identity, Invitation, MAX_LINKS, SignIn, act, look, refuse, sign_in};
+use brigade_core::access::{
+    Act, Identity, Invitation, MAX_LINKS, MAX_STAR_BYTES, MAX_STARS, SignIn, act, look, refuse, sign_in,
+};
 use brigade_core::people::Confirmation;
 use brigade_core::{Outcome, remove_team, take_back};
 
@@ -1315,5 +1317,147 @@ fn a_link_for_a_person_who_was_joined_is_the_other_ones() {
         .of_member(&dana, "/v1/board/invite", json!({"person_id": kims}))
         .unwrap();
     assert_eq!(made["person_id"], json!(sams));
+    rig.done();
+}
+
+#[test]
+fn what_a_person_starred_is_theirs_alone_in_their_own_order_and_goes_with_them() {
+    let (mut rig, dana, sam) = with_a_board();
+    let kim = rig.lets_in(&sam, "kim");
+    rig.lets_in(&sam, "lou");
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let put = |star: &str, place| Act::Star(team.clone(), star.to_owned(), place);
+    let stars = |answer: &Value| answer["stars"].clone();
+    let mine =
+        |rig: &mut Rig, account: &str| rig.act(account, &Act::Me).unwrap()["teams"][0]["stars"].clone();
+    assert_eq!(mine(&mut rig, "kim"), json!([]));
+    for star in ["board/1", "board?tag=web", "roadmap/2"] {
+        rig.act("kim", &put(star, Some(0))).unwrap();
+    }
+    assert_eq!(
+        mine(&mut rig, "kim"),
+        json!(["roadmap/2", "board?tag=web", "board/1"])
+    );
+    // To another place, behind the last too; and what stands there already writes nothing.
+    let moved = rig.act("kim", &put("roadmap/2", Some(1))).unwrap();
+    assert_eq!(stars(&moved), json!(["board?tag=web", "roadmap/2", "board/1"]));
+    let moved = rig.act("kim", &put("board?tag=web", Some(50))).unwrap();
+    assert_eq!(stars(&moved), json!(["roadmap/2", "board/1", "board?tag=web"]));
+    let entries = rig.log.len();
+    rig.act("kim", &put("board?tag=web", Some(2))).unwrap();
+    rig.act("kim", &put("board/9", None)).unwrap();
+    assert_eq!(rig.log.len(), entries);
+    let less = rig.act("kim", &put("board/1", None)).unwrap();
+    assert_eq!(stars(&less), json!(["roadmap/2", "board?tag=web"]));
+    // Nobody else is shown them, and no file of the board has them.
+    for other in ["lou", "dana"] {
+        assert_eq!(mine(&mut rig, other), json!([]));
+        let people = rig.act(other, &Act::People(team.clone())).unwrap();
+        assert!(!people.to_string().contains("tag=web"));
+    }
+    assert!(rig.files().iter().all(|file| !file.content.contains("tag=web")));
+    // Whoever is let in no more leaves none, everybody else keeps theirs, and there are none when they come back.
+    rig.act("lou", &put("board/7", Some(0))).unwrap();
+    rig.act("dana", &Act::Remove(team.clone(), kim.clone())).unwrap();
+    assert_eq!(rig.state.teams[&team].access.stars.len(), 1);
+    assert_eq!(mine(&mut rig, "lou"), json!(["board/7"]));
+    assert_eq!(
+        rig.act("kim", &put("board/1", Some(0))).unwrap_err().code,
+        Code::Unauthenticated
+    );
+    let back = invites_as(&mut rig, &dana, &kim);
+    rig.sign_in("kim", Some(&back)).unwrap();
+    assert_eq!(mine(&mut rig, "kim"), json!([]));
+    rig.done();
+}
+
+#[test]
+fn two_people_who_are_one_have_the_stars_of_both() {
+    // Whose stay in front is the word of the one who stays, whichever of the two ids sorts first.
+    for stays in [0, 1] {
+        let (mut rig, dana, sam) = with_a_board();
+        let ids = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+        let max = rig.lets_in(&sam, "max");
+        let link = rig.open(&dana).unwrap();
+        rig.sign_in("dana", Some(&link)).unwrap();
+        let team = rig.team.clone();
+        let put = |star: &str, place| Act::Star(team.clone(), star.to_owned(), place);
+        for (account, star) in [("kim", "a"), ("kim", "both"), ("lou", "b"), ("lou", "both")] {
+            rig.act(account, &put(star, Some(9))).unwrap();
+        }
+        let joined = Act::Join(team.clone(), ids[stays].clone(), ids[1 - stays].clone());
+        rig.act("dana", &joined).unwrap();
+        // Another person's end takes nothing of theirs, though the two lists still stand under two ids.
+        rig.act("dana", &Act::Remove(team.clone(), max)).unwrap();
+        for account in ["kim", "lou"] {
+            assert_eq!(
+                rig.act(account, &Act::Me).unwrap()["teams"][0]["stars"],
+                [json!(["a", "both", "b"]), json!(["b", "both", "a"])][stays]
+            );
+        }
+        let answer = rig.act("lou", &put("both", None)).unwrap();
+        assert_eq!(answer["stars"], [json!(["a", "b"]), json!(["b", "a"])][stays]);
+        assert_eq!(rig.state.teams[&team].access.stars.len(), 1);
+        rig.done();
+    }
+}
+
+#[test]
+fn two_who_are_one_keep_all_they_starred_and_star_no_more_until_there_is_room() {
+    let (mut rig, dana, sam) = with_a_board();
+    let [kim, lou] = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let put = |star: &str, place| Act::Star(team.clone(), star.to_owned(), place);
+    for account in ["kim", "lou"] {
+        for nth in 0..MAX_STARS {
+            rig.act(account, &put(&format!("{account}/{nth}"), Some(nth)))
+                .unwrap();
+        }
+    }
+    rig.act("dana", &Act::Join(team.clone(), kim, lou)).unwrap();
+    // The one that stands at the front is moved behind all the others.
+    let moved = rig.act("kim", &put("kim/0", Some(2 * MAX_STARS))).unwrap();
+    let stars = moved["stars"].as_array().unwrap();
+    assert_eq!(
+        (stars.len(), stars.last()),
+        (2 * MAX_STARS, Some(&json!("kim/0")))
+    );
+    assert_eq!(
+        reason(&rig.act("lou", &put("one/more", Some(0))).unwrap_err()),
+        "too_many_stars"
+    );
+    rig.done();
+}
+
+#[test]
+fn a_person_stars_no_more_than_the_side_bar_holds() {
+    let (mut rig, _, sam) = with_a_board();
+    rig.lets_in(&sam, "kim");
+    let team = rig.team.clone();
+    let put = |star: &str| Act::Star(team.clone(), star.to_owned(), Some(0));
+    for nth in 0..MAX_STARS {
+        rig.act("kim", &put(&format!("board/{nth}"))).unwrap();
+    }
+    assert_eq!(
+        reason(&rig.act("kim", &put("board/one-more")).unwrap_err()),
+        "too_many_stars"
+    );
+    // One of them can still be moved, and room is made by taking one away.
+    rig.act("kim", &put("board/0")).unwrap();
+    rig.act("kim", &Act::Star(team.clone(), "board/1".into(), None))
+        .unwrap();
+    rig.act("kim", &put("board/one-more")).unwrap();
+    for (star, why) in [
+        (String::new(), "invalid_value"),
+        ("board?words=two words".into(), "invalid_value"),
+        ("board/\u{e9}".into(), "invalid_value"),
+        ("b".repeat(MAX_STAR_BYTES + 1), "too_long"),
+    ] {
+        assert_eq!(reason(&rig.act("kim", &put(&star)).unwrap_err()), why);
+    }
     rig.done();
 }

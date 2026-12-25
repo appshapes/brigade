@@ -95,7 +95,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       account: account(),
       teams: [...boards.values()].map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
-        owner: owner(board) === you(board),
+        owner: owner(board) === you(board), stars: starsOf(board),
       })),
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
@@ -113,6 +113,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         throw new Refused(refusal);
       }
       return board.act(act_id, act, { person: you(board) });
+    },
+    star: ({ star, place = 0, gone }, board) => {
+      const others = starsOf(board).filter((other) => other !== star);
+      const stars = gone ? others : others.toSpliced(place, 0, star);
+      if (stars.length > 50) refuse("conflict", "too_many_stars", "You have starred as much as the side bar holds. Take a star away first.");
+      starred.set(`${board.ref} ${you(board).id}`, stars);
+      return { team_ref: board.ref, stars };
     },
     people: (_, board) => people(board),
     invite: (asks, board) => {
@@ -178,6 +185,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     board.rename(other, other.name);
     return { team_ref: board.ref, person_id: other.id };
   };
+  const starred = new Map<string, string[]>();
+  const starsOf = (board: Board): string[] => starred.get(`${board.ref} ${you(board).id}`) ?? [];
   const settled = new Set<string>();
   const person = (board: Board, id: string): Person =>
     board.people.find((one) => one.id === id) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.");

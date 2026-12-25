@@ -60,7 +60,7 @@ const stated = <Of extends Item | ItemWhole>(item: Of, state: State, seen: Seen)
   ({ ...item, state, stands: standsOf(seen, { ...item, state }), closed: hasEnded({ state }) });
 
 const commentedBy = (item: Item, you: string | undefined): Item =>
-  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 } }) });
+  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you }) });
 
 /** A work item as an act leaves it: always one of its own, which the store gives its place and its time. */
 export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen): Of {
