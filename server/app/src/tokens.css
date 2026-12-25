@@ -31,9 +31,6 @@
   --bad: light-dark(#b0271f, #ff9c92);
   --warn: light-dark(#8a4b00, #f2b56c);
   --found: light-dark(#ffe7b0, #55420f);
-  --brand: #13315c;
-  --brand-card: #ffffff;
-  --brand-hand: #f2a33c;
   --on-face: #ffffff;
   --drawn: #000000; /* What is left whole of a thing that fades out at its edge. */
 

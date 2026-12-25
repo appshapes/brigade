@@ -55,6 +55,8 @@ Makefile's `##` comment, never this page. A trailing ` (CI)` marks a target a wo
 | `antigravity-plugin-check` | Validate the Antigravity CLI package, its three hooks, eighteen skills and canonical release assets (CI) |
 | `skills-generate` | Write the five packages' skills from their one source each, skills/<name>.md (work item 393, ADR 0024): after any change to a source; then `make muse-digest` |
 | `skills-check` | Fail when a package's copy of a skill is not what its source under skills/ renders: a copy is generated, never edited (CI) |
+| `brand` | Write every file of the logo in brand/ from its seven masters, brand/masters (work item 621): after any change to a master or to internal/brandset |
+| `brand-check` | Fail when a file of the logo in brand/ is not what its masters make: a picture is made, never edited (make test runs the same check) |
 | `board-cases` | Answer the test boards and the test acts of internal/harness/workitem/testdata again from the Go rules and commands, and write the Unicode tables of server/crates/brigade-board (work items 582 and 588, ADRs 0055 and 0066): after any change to the board's rules, or to what `brigade work-item` and `brigade roadmap` write or refuse; then change the crate until its tests pass |
 | `docs-generate` | Regenerate docs/developer/reference/make-targets.md from this Makefile's help lines and commands.md from internal/cli's command table (docs-check fails when either is stale) |
 | `plugin-validate` | claude plugin validate on the marketplace and the plugin root |

@@ -8,7 +8,7 @@
 
   .side-of { display: grid; grid-template-rows: auto 1fr; padding: 32px 40px 40px; }
   .name { display: flex; align-items: center; gap: 10px; font-size: var(--lead); font-weight: var(--strong); }
-  .name .our-mark { width: 28px; height: 28px; }
+  .name .our-mark { width: 32px; height: 32px; }
   .sheet { display: grid; align-self: center; gap: 26px; width: min(100%, 392px); margin: 0 auto; padding: 24px 0 48px; }
   .words { display: grid; gap: 12px; }
   h1, b { font-weight: var(--strong); }

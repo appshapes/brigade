@@ -1,6 +1,5 @@
 // What the pages before the board are put together from. They are made without React: a page of a few words is there at once.
 
-import { MARK, MARK_BOX } from "../mark.ts";
 import { PRODUCT } from "../product.ts";
 import { drawing, fromOurs, type Draws } from "./drawing.ts";
 
@@ -13,8 +12,11 @@ export function made<Tag extends keyof HTMLElementTagNameMap>(tag: Tag, content:
   return element;
 }
 
-const ourMark = (): Element =>
-  fromOurs(`<svg xmlns="http://www.w3.org/2000/svg" class="our-mark" viewBox="${MARK_BOX}" aria-hidden="true">${MARK.map(([tag, of]) => `<${tag} ${Object.entries(of).map(([name, is]) => `${name}="${is}"`).join(" ")}/>`).join("")}</svg>`);
+const ourMark = (): Element => {
+  const mark = made("i", [], { className: "our-mark" });
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
+};
 
 export interface Page {
   title: string;

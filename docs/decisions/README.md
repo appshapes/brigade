@@ -87,6 +87,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0077. Draw the providers' buttons by their rules, from our own server](0077-draw-the-providers-buttons-by-their-rules-from-our-own-server.md)
 - [0078. Keep with the server what a person has put away of what is said once](0078-keep-with-the-server-what-a-person-has-put-away-of-what-is-said-once.md)
 - [0079. Keep what is not sent in the browser, and say what went wrong by a reference](0079-keep-what-is-not-sent-in-the-browser-and-say-what-went-wrong-by-a-reference.md)
+- [0080. Make every form of the logo from seven masters](0080-make-every-form-of-the-logo-from-seven-masters.md)
 
 ## Record a decision
 
