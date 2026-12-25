@@ -218,9 +218,15 @@ export function SignedOut({ again }: { again: () => void }) {
       if (document.visibilityState !== "visible") return;
       isBack().then((is) => is && again(), () => {});
     };
-    // Somebody else may be here already, and no other tab have said so. It is asked until there is an answer.
+    // Somebody else may be here already, and no other tab have said so. It is asked until there is an answer. When that was a while
+    // in coming, its person may have signed in again meanwhile, and nothing else says so. A yes at once says nothing new: whoever
+    // was removed from the team is signed in as well.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const first = (wait: number) => void isBack().catch(() => !left && (timer = setTimeout(first, wait, Math.min(wait * 2, 60_000))));
+    const first = (wait: number, isLate = false) =>
+      void isBack().then(
+        (is) => is && isLate && !left && again(),
+        () => !left && (timer = setTimeout(first, wait, Math.min(wait * 2, 60_000), true)),
+      );
     let left = false;
     first(1000);
     looks.add(look);

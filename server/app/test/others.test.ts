@@ -436,6 +436,43 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
+  test("a tab whose person is back while nothing reaches the server is there again with the connection", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Kept");
+    on.server.switches.account = ROBIN;
+    const theirs = await on.context.newPage();
+    // What the tab asks from now on comes to nothing.
+    let failed = 0;
+    await page.route("**/app/api/**", (route) => (failed++, route.abort()));
+    await on.open("board", TEAMS.ours, theirs);
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.account = undefined;
+    await theirs.reload();
+    await theirs.locator("#main [data-id]").first().waitFor();
+    const before = failed;
+    await until(() => failed > before, "one more look that fails");
+    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 1);
+    await page.unroute("**/app/api/**");
+    // No focus and no click here: they bring it back too.
+    await panel(page).waitFor();
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Kept");
+  });
+
+  test("whoever was removed from the team is told so, and the page does not ask on and on", async () => {
+    const page = await on.open();
+    await page.locator("#main [data-id]").first().waitFor();
+    for (const name of ["board", "changes", "item"]) on.server.switches.failing.set(name, { code: "unauthorized", message: "You are not in this team.", retryable: false });
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.waitForTimeout(500);
+    const all = () => [...on.server.asked.values()].reduce((sum, times) => sum + times, 0);
+    const before = all();
+    await page.waitForTimeout(1500);
+    assert.ok(all() - before <= 2, `${all() - before} requests`);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 1);
+  });
+
   test("nothing goes to the board as somebody else who signed in while the page was open", async () => {
     const { id } = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${id}`);
