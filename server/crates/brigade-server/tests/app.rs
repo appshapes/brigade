@@ -474,7 +474,7 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let me = kim.me(&world);
     assert_eq!(
         me["account"],
-        json!({"provider": "google", "name": "kim", "address": "kim@example.com"})
+        json!({"id": me["account"]["id"], "provider": "google", "name": "kim", "address": "kim@example.com"})
     );
     assert_eq!(me["teams"][0]["name"], "Kim Lee");
     assert_eq!(me["teams"][0]["owner"], false);
@@ -804,6 +804,57 @@ fn who_is_signed_in_invites_and_the_owner_removes() {
     );
     lou.ok(&world, "sign-out", json!({"everywhere": true}));
     elsewhere.is_signed_out(&world);
+}
+
+#[test]
+fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser() {
+    let world = World::new("app-account");
+    let (mut kim, mut lou) = (world.invited("kim"), world.invited("lou"));
+    let id = |browser: &mut Browser| browser.me(&world)["account"]["id"].as_str().unwrap().to_owned();
+    let (kims, lous) = (id(&mut kim), id(&mut lou));
+    assert_ne!(kims, lous);
+    assert_eq!(kims.len(), 64, "{kims}");
+    // Lou signs in where Kim's page is open: the cookie is Lou's, and the page still says that it is Kim's.
+    let ask = |browser: &mut Browser, name: &str, body: &Value, account: &str| {
+        let headers = [
+            ("Origin", world.address),
+            ("Brigade-App", "1"),
+            ("Brigade-Account", account),
+        ];
+        let page = browser.send(
+            &world,
+            "POST",
+            &format!("/app/api/{name}"),
+            &headers,
+            &body.to_string(),
+        );
+        (page.status, page.json())
+    };
+    let team = json!({"team_ref": world.team});
+    let adds = act(&world, 7, json!({"do": "add", "title": "Of Kim's page"}));
+    for (name, body) in [
+        ("act", &adds),
+        ("board", &team),
+        ("people", &team),
+        ("sign-out", &json!({})),
+    ] {
+        for account in [kims.as_str(), "", "x"] {
+            let (status, answer) = ask(&mut lou, name, body, account);
+            assert_eq!(
+                (status, answer["error"]["code"].as_str()),
+                (401, Some("unauthenticated")),
+                "{name} {account}: {answer}"
+            );
+        }
+    }
+    assert!(!world.changes().keys().any(|path| path.starts_with("items/")));
+    // Lou is signed in still, `me` says to any page who is, and Lou's own page does what it asks.
+    assert_eq!(
+        ask(&mut lou, "me", &json!({}), &kims).1["result"]["account"]["id"],
+        lous.as_str()
+    );
+    let (status, answer) = ask(&mut lou, "act", &adds, &lous);
+    assert_eq!(status, 200, "{answer}");
 }
 
 #[test]

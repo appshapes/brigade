@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
 import { Store, type Notice } from "../core/store.ts";
-import { choose, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts } from "./drafts.ts";
+import { choose, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
 import { undone } from "./keeping.ts";
 
 /** What is chosen for a new work item, beside its texts. */
@@ -96,7 +96,7 @@ export function tellLeft(written: string[]): void {
 
 /** Lets go of everything this person did and wrote and has not sent, here and in every other tab. */
 export function leaveNothing(): void {
-  elsewhere.postMessage("");
+  elsewhere.postMessage(writerNow());
   letGo();
 }
 const letGo = (): void => {
@@ -105,7 +105,8 @@ const letGo = (): void => {
   tell({ done: undefined, refused: [], conflicts: [] });
 };
 const elsewhere = new BroadcastChannel("brigade-signed-out");
-elsewhere.onmessage = letGo;
+// Somebody else who signs out takes nothing of this person's with them.
+elsewhere.onmessage = ({ data }) => data === writerNow() && letGo();
 
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
 function keepText({ team_ref, shown }: Store, { act }: Notice): Pick<Refused, "kept" | "written"> {

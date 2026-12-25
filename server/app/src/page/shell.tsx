@@ -12,7 +12,7 @@ import { conflictKey } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { SideBar } from "./side.tsx";
 import { read, useTelling } from "./stores.ts";
-import { BUILD, SignedOut, TeamContext, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -26,6 +26,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const { again } = useTeam();
   const shown = useShown();
   const { state } = useLine();
+  const isAnother = useAnother();
   const { page, item } = useWhere();
   const [out, setOut] = useState(false);
   const commands = useCommands();
@@ -36,7 +37,7 @@ function Frame({ over }: { over: Open | undefined }) {
     const name = open ? `${open.number || "New"} ${open.title}` : PAGES[page]?.name;
     document.title = `${name} · ${shown.team_name}`;
   }, [item, page, shown]);
-  if (state === "out") return <SignedOut again={again} />;
+  if (state === "out" || isAnother) return <SignedOut again={again} />;
   return (
     <div className="app">
       <a className="skip" href="#main">To the page</a>

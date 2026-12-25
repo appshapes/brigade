@@ -27,7 +27,9 @@ export class Line {
   newer = false;
   private store: Store;
   private build: string;
-  private channel: BroadcastChannel;
+  /** The tabs of this person's that show this board, once it is known who that is. */
+  private channel: BroadcastChannel | undefined;
+  private name = "";
   private heard = Date.now();
   /** This tab's turn to wait for all of them, while it has it. */
   private turn: symbol | undefined;
@@ -46,9 +48,6 @@ export class Line {
   constructor(store: Store, build: string) {
     this.store = store;
     this.build = build;
-    // Tabs of another build speak another language, so they have a line of their own until they load themselves anew.
-    this.channel = new BroadcastChannel(`brigade-board ${build} ${store.team_ref}`);
-    this.channel.onmessage = ({ data }: MessageEvent<Word>) => this.hear(data);
     this.timer = setInterval(() => this.look(), 5000);
     document.addEventListener("visibilitychange", this.back);
     addEventListener("online", this.back);
@@ -61,12 +60,18 @@ export class Line {
     return () => this.listeners.delete(listener);
   };
 
-  /** Reads the board, and keeps it current from then on. */
-  async start(): Promise<void> {
+  /** Reads the board, and keeps it current from then on, with the other tabs of that account. */
+  async start(account: Promise<string>): Promise<void> {
     // A board that was looked at before may have begun its positions anew since.
     this.store.forget();
     this.store.lost = false;
-    await this.load();
+    const [id] = await Promise.all([account, this.load()]);
+    if (this.ended) return;
+    // Tabs of another build speak another language, so they have a line of their own until they load themselves anew. And what
+    // one person's tab hears is nothing for another's: neither what is on the board, nor that somebody is signed out.
+    this.name = `brigade-board ${this.build} ${this.store.team_ref} ${id}`;
+    this.channel = new BroadcastChannel(this.name);
+    this.channel.onmessage = ({ data }: MessageEvent<Word>) => this.hear(data);
     void this.queue(false);
   }
 
@@ -74,7 +79,7 @@ export class Line {
     this.ended = true;
     this.leave();
     clearInterval(this.timer);
-    this.channel.close();
+    this.channel?.close();
     document.removeEventListener("visibilitychange", this.back);
     removeEventListener("online", this.back);
     removeEventListener("pagehide", this.leave);
@@ -118,7 +123,6 @@ export class Line {
 
   /** Stands in line for the lock, and leads once it has it. */
   private async queue(steal: boolean): Promise<void> {
-    const name = `brigade-board ${this.build} ${this.store.team_ref}`;
     // One place for a tab: what it stood in before is given up.
     this.place?.abort();
     const place = (this.place = new AbortController());
@@ -130,7 +134,7 @@ export class Line {
     };
     try {
       if (!("locks" in navigator)) return await lead();
-      await navigator.locks.request(name, steal ? { steal: true } : { signal: place.signal }, lead);
+      await navigator.locks.request(this.name, steal ? { steal: true } : { signal: place.signal }, lead);
     } catch {
       // A page that is gone stands in no line: it would be turned away at once, and ask again without end.
       if (this.left || place.signal.aborted) return;
@@ -178,7 +182,7 @@ export class Line {
   }
 
   private say(word: Word): void {
-    if (!this.ended) this.channel.postMessage(word);
+    if (!this.ended) this.channel?.postMessage(word);
   }
 
   private hear(word: Word): void {

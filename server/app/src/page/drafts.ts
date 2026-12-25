@@ -56,7 +56,7 @@ function store(): void {
 }
 
 /**
- * Takes up what this person wrote in this tab before, and lets go of what anybody else did. It returns the texts that have
+ * Takes up what this person, by their account's id, wrote in this tab before, and lets go of what anybody else did. It returns the texts that have
  * no box any more.
  */
 export function writes(person: string): string[] {
@@ -89,6 +89,13 @@ export function writes(person: string): string[] {
   }
   changed();
   return left.filter((text) => text.trim() !== "");
+}
+
+/** Whose texts these are. A tab that was loaded while nobody was signed in has them in its storage alone. */
+export function writerNow(): string | undefined {
+  if (writer !== undefined) return writer;
+  const stored = sessionStorage.getItem(STORED);
+  return stored ? (JSON.parse(stored) as { writer: string }).writer : undefined;
 }
 
 /** Lets go of everything: the person signs out. */

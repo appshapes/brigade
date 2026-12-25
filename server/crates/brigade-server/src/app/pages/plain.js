@@ -2,13 +2,37 @@
 
 const page = document.getElementById("page");
 
+// Whose page this is, once `me` has said it. The cookie is the whole browser's, so the server refuses what this page asks when
+// another account signed in in another tab. The app's tabs hear who is signed in, and who signed out: what one person wrote
+// there is not shown to the next.
+let account;
+const tell = (channel, id) => {
+  const to = new BroadcastChannel(channel);
+  to.postMessage(id);
+  to.close();
+};
+
+/** Who is signed in. */
+export async function whoIsIt() {
+  const me = await ask("me");
+  account = me.account.id;
+  tell("brigade-signed-in", account);
+  return me;
+}
+
+export async function signOut(everywhere) {
+  await ask("sign-out", { everywhere });
+  tell("brigade-signed-out", account);
+  account = undefined;
+}
+
 /** Asks the server, and hands back the result or throws its sentence. */
 export async function ask(name, body = {}) {
   let answer;
   try {
     const response = await fetch(`/app/api/${name}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Brigade-App": "1" },
+      headers: { "Content-Type": "application/json", "Brigade-App": "1", ...(account && name !== "me" && { "Brigade-Account": account }) },
       body: JSON.stringify(body),
     });
     answer = await response.json();

@@ -60,6 +60,8 @@ const PENDING_SECONDS: i64 = 10 * 60;
 
 /// The header that every request of the app's has, and no form of another page can.
 const APP_HEADER: &str = "brigade-app";
+/// The account that a page of the app is of, as `me` told it.
+const ACCOUNT_HEADER: &str = "brigade-account";
 
 /// The longest body of a request of the app's, in bytes.
 const MAX_BODY_BYTES: usize = 64 << 10;
@@ -525,6 +527,9 @@ impl App {
         if headers.get(APP_HEADER).is_none_or(|value| value != "1") {
             return refused(Error::refused_value("the header Brigade-App", "1"));
         }
+        if let Err(error) = self.is_of_its_account(engine, name, &headers).await {
+            return refused(error);
+        }
         let most = if name == "act" {
             MAX_ACT_BYTES
         } else {
@@ -556,6 +561,32 @@ impl App {
             keep(&mut answer, BROWSER_COOKIE, "", 0);
         }
         answer
+    }
+
+    /// Whether the browser is still signed in with the account that the page is of. A cookie is the whole browser's: when
+    /// somebody else signs in in another tab, what the first one wrote would go to the board as theirs, and an account that
+    /// the first one adds would be the second one's. `me` is how a page learns its account.
+    async fn is_of_its_account(&self, engine: &Client, name: &str, headers: &HeaderMap) -> Result<(), Error> {
+        let Some(account) = headers.get(ACCOUNT_HEADER) else {
+            return Ok(());
+        };
+        if matches!(name, "me" | "providers" | "link" | "refuse-link") {
+            return Ok(());
+        }
+        let me = engine
+            .app(AppAsk::Act {
+                browser: browser(headers),
+                act: Act::Me,
+            })
+            .await?;
+        if me["account"]["id"].as_str().map(str::as_bytes) == Some(account.as_bytes()) {
+            Ok(())
+        } else {
+            Err(Error {
+                message: "Another account is signed in in this browser now.".to_owned(),
+                ..Error::unknown_credential()
+            })
+        }
     }
 
     /// Answers a request about what a team's board says.

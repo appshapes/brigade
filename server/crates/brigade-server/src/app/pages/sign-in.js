@@ -1,6 +1,6 @@
 // Signs somebody in, and tells who is signed in already who they are here and lets them add another account.
 
-import { acts, ask, heading, made, quiet, run, show, signIn } from "/app/plain.js";
+import { acts, heading, made, quiet, run, show, signIn, signOut, whoIsIt } from "/app/plain.js";
 
 const said = {
   "#already-in": "You were in that team already. The link you opened still waits for the person it is for.",
@@ -21,14 +21,14 @@ async function signedOut() {
 async function home() {
   let me;
   try {
-    me = await ask("me");
+    me = await whoIsIt();
   } catch (error) {
     if (error.code !== "unauthenticated") throw error;
     return signedOut();
   }
   const { account, teams } = me;
   const out = (everywhere) => async () => {
-    await ask("sign-out", { everywhere });
+    await signOut(everywhere);
     await signedOut();
   };
   show(
@@ -58,6 +58,7 @@ async function home() {
         ],
       ],
     ),
+    quiet("What you wrote on the board in this browser and have not sent is deleted when you sign out."),
   );
 }
 

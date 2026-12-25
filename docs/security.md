@@ -1805,7 +1805,12 @@ page, no request and no command that lets anyone in.
   anything must also come from the app's own address with the app's own header, so no other page can make one. The pages
   load nothing from anywhere else, may not be framed, and show what people wrote as text. An answer with a link in it is
   never compressed, because its length would tell of the link. After a sign-in the browser goes back to the
-  page it came from, which can only be one of the app's own addresses.
+  page it came from, which can only be one of the app's own addresses. A tab also keeps what its person is writing and
+  has not sent, with whose it is, until it is sent, they sign out or the tab is closed; nobody else who signs in in that
+  browser is shown it, and it is sent in nobody else's name. The browser keeps for each person and team what they starred
+  (addresses within the board), which comments they have seen and when they last looked (ids and times, with no text and
+  no name), the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever
+  uses that browser can read them.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number; of a
   browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages (section
   20), and in no log line and no file of the board. Every member's machine has the names of invited people, since they

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
-import { ask, Failed, sentence } from "../core/ask.ts";
+import { ask, Failed, isOf, sentence } from "../core/ask.ts";
 import { Line, type State } from "../core/line.ts";
 import type { Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
@@ -50,26 +50,53 @@ export function useWhole(id: string): ItemWhole | null | undefined {
 }
 
 let who: Promise<MeAnswer> | undefined;
-const nameOf = ({ account: { provider, address } }: MeAnswer): string => `${provider} ${address}`;
+
+/** Whether another tab has found somebody else signed in: nothing of this person's is shown to them, though the page is in sight. */
+let another = false;
+const anothers = new Set<() => void>();
+const isAnother = (is: boolean): void => {
+  another = is;
+  for (const heard of anothers) heard();
+};
+export const useAnother = (): boolean => useSyncExternalStore((heard) => (anothers.add(heard), () => void anothers.delete(heard)), () => another);
+const signedIn = new BroadcastChannel("brigade-signed-in");
+/** Looks who is signed in, on a page that is signed out. */
+const looks = new Set<() => void>();
+// The same person signed in again elsewhere: their other tabs go on by themselves.
+signedIn.onmessage = ({ data }: MessageEvent<string>) =>
+  void who?.then(({ account }) => {
+    isAnother(account.id !== data);
+    if (!another) for (const look of looks) look();
+  }, () => {});
+/** This page is of that account from here on, and every request says so. */
+const isNow = ({ account }: MeAnswer): void => {
+  isOf(account.id);
+  isAnother(false);
+  tellLeft(writes(account.id));
+};
+
 /** Who is signed in, asked once for as long as the page is open. */
 export function me(): Promise<MeAnswer> {
   who ??= ask("me", {}).then((me) => {
-    tellLeft(writes(nameOf(me)));
+    isNow(me);
+    // Said once, when the page is loaded: tabs that answered each other would never end.
+    signedIn.postMessage(me.account.id);
     return me;
   });
   who.catch(() => (who = undefined));
   return who;
 }
 
-/** Whether the person who was here is signed in again. Somebody else in this browser does not get what they wrote. */
+/** Whether the person who was here is signed in again, and not somebody else, who does not get what they wrote. */
 async function isBack(): Promise<boolean> {
   const before = await who?.catch(() => undefined);
   const now = await ask("me", {});
-  if (before && nameOf(before) !== nameOf(now)) {
-    throw new Error("Another account is signed in here now. What was written here is shown to the person who wrote it alone.");
+  if (before && before.account.id !== now.account.id) {
+    isAnother(true);
+    return false;
   }
   who = Promise.resolve(now);
-  tellLeft(writes(nameOf(now)));
+  isNow(now);
   return true;
 }
 
@@ -85,7 +112,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     setTeam(undefined);
     setFailed(undefined);
     // Both at once: the board does not wait for who is reading it.
-    Promise.all([me(), line.start()]).then(
+    Promise.all([me(), line.start(me().then(({ account }) => account.id))]).then(
       ([me]) => {
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
@@ -140,6 +167,8 @@ function Kept() {
   const drafts = useWritten();
   const { refused } = useTelling();
   const texts = [...drafts, ...refused.flatMap(({ written }) => written)];
+  // It stays when that one signs out: only the person who wrote here sees it again.
+  if (useAnother()) return <p role="alert">Another account is signed in here now. What was written here is shown to the person who wrote it alone.</p>;
   if (texts.length === 0) return null;
   return (
     <section className="kept">
@@ -151,16 +180,18 @@ function Kept() {
 
 export function SignedOut({ again }: { again: () => void }) {
   const { holds } = useTelling();
-  const [other, setOther] = useState("");
+  const other = useAnother();
   // Signed in again in another tab: this one goes on where it was, with what was written in it.
   useEffect(() => {
     const look = () => {
       if (document.visibilityState !== "visible") return;
-      isBack().then(again, (error) => setOther(error instanceof Failed ? "" : sentence(error)));
+      isBack().then((is) => is && again(), () => {});
     };
+    looks.add(look);
     addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);
     return () => {
+      looks.delete(look);
       removeEventListener("focus", look);
       document.removeEventListener("visibilitychange", look);
     };
@@ -171,7 +202,7 @@ export function SignedOut({ again }: { again: () => void }) {
       <h1>You are signed out here</h1>
       <p>Sign in again to see the board. If somebody removed you from the team, ask its owner for a new link.</p>
       {holds && !other && <p>What you wrote is still here. Sign in in the new tab, come back to this one, and it is where you left it.</p>}
-      {other && <p role="alert">{other}</p>}
+      {other && <Kept />}
       <a className="button first" href={`/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`} {...(holds ? { target: "_blank", rel: "noopener" } : {})}>Sign in{holds && " in a new tab"}</a>
       {!other && <Kept />}
     </main>

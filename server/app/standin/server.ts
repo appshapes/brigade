@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Account, Act, ActAnswer, Invitation, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import type { Act, ActAnswer, Invitation, MeAnswer, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
@@ -38,7 +38,7 @@ interface Switches {
   slow: number;
   signedOut: boolean;
   /** Who is signed in, when it is not the one who was. */
-  account?: Account | undefined;
+  account?: MeAnswer["account"] | undefined;
   /** What the server says its build of the app is, when it is not the one it serves. */
   app?: string | undefined;
   sessions: number;
@@ -79,6 +79,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   // One is somebody's team in which the reader is not the owner, the others are their own.
   const owner = (board: Board): Person => (board.ref === TEAMS.ours ? board.people[1]! : you(board));
 
+  /** Who is signed in. */
+  const account = (): MeAnswer["account"] => switches.account ?? { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@example.com" };
+
   const answers: {
     [Name in keyof Requests]: (
       asks: Requests[Name]["asks"],
@@ -87,7 +90,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
   } = {
     me: () => ({
-      account: switches.account ?? { provider: "google", name: "Kim Ortiz", address: "kim@example.com" },
+      account: account(),
       teams: [...boards.values()].map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
         owner: owner(board) === you(board),
@@ -225,7 +228,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const body = JSON.parse(await text(request));
       const board = boards.get(body.team_ref) ?? (name === "me" || name === "sign-out" ? undefined : null);
       const signedIn = () => {
-        if (switches.signedOut || board === null) {
+        // A page that is another account's is refused as one that is signed out.
+        const of = request.headers["brigade-account"];
+        if (switches.signedOut || board === null || (name !== "me" && of !== undefined && of !== account().id)) {
           throw new Refused({ code: "unauthenticated", message: "Sign in to go on.", retryable: false });
         }
       };

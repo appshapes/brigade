@@ -1272,16 +1272,16 @@ fn all_of(state: &State, account: String) -> BTreeSet<String> {
     all
 }
 
-/// Who an account is, in each team it is let in to.
+/// Who an account is, in each team it is let in to. Its `id` is told to its own browser alone.
 fn me(state: &State, account: &str) -> Value {
     let maker = Maker::Account(account.to_owned());
-    let mut shown = json!({});
+    let mut shown = json!({"id": account});
     let mut teams = Vec::new();
     for team in state.teams.values() {
         let Some(of_team) = team.let_in(account) else {
             continue;
         };
-        shown = json!({"provider": of_team.provider, "name": of_team.name, "address": of_team.address});
+        shown = json!({"id": account, "provider": of_team.provider, "name": of_team.name, "address": of_team.address});
         teams.push(json!({
             "team_ref": team.team_ref,
             "team_name": team.team_name,

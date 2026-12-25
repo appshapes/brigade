@@ -8,6 +8,7 @@
       "protocol_version": "1",
       "result": {
         "account": {
+          "id": "5f0c6d7c0a1b4e8f92d3c4b5a697887968574635241302f1e0dfcebdac9b8a79",
           "provider": "google",
           "name": "Kim Ortiz",
           "address": "kim@example.com"

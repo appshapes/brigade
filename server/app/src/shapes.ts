@@ -1,7 +1,8 @@
 // What the app and its server say to each other: every request under `/app/api/` that this app makes.
 //
-// A request is a POST to `/app/api/<name>` with a JSON body, the header `Brigade-App: 1` and the page's own origin. Its
-// answer is an `Envelope`. The app and its server are one release, so nothing here is frozen.
+// A request is a POST to `/app/api/<name>` with a JSON body, the header `Brigade-App: 1` and the page's own origin. Once `me`
+// has said whose page it is, `Brigade-Account` has that account's `id`: the server refuses it when another account is signed in.
+// Its answer is an `Envelope`. The app and its server are one release, so nothing here is frozen.
 //
 // The board is folded on the server (`server/crates/brigade-board`), and never here: what this file calls an `Item`, a
 // `List` and an `Event` is that crate's, member for member. A member with a `?` is absent when it is empty.
@@ -398,7 +399,10 @@ export interface ActAnswer extends Partial<Frame> {
 
 /** `me`, which asks nothing. `unauthenticated` for a browser that is signed in no more. */
 export interface MeAnswer {
-  account: Account;
+  account: Account & {
+    /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
+    id: string;
+  };
   teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean }[];
 }
 export interface Account {

@@ -56,6 +56,11 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
 - **What somebody wrote is never lost**: a refused text goes back to where it was written, two texts that disagree are
   both shown, and the page does not load itself anew over a draft. Drafts are in the tab's own storage too, under the
   account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.
+- **A page is one account's** (work item 613). The cookie is the whole browser's, so somebody else can sign in in another tab.
+  Every request says whose page it is (`Brigade-Account`, the `id` that `me` gave), and the server refuses it once another
+  account is signed in (ADR 0073). A page never changes from one account to another. The tabs of one account share a line
+  (`core/line.ts`), those of two never do, and the channels for who signed in and who signed out name the account by its id.
+  A page learns whose it is in `isNow` (`page/team.tsx`): what else belongs to one person hangs on it.
 - **A title and a description keep themselves** (ADR 0067), and `page/keeping.ts` alone says when. A text is never written at
   each pause: every write is the whole text, in every member's folder. A draft goes only once the server has answered.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.

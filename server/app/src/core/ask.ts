@@ -38,6 +38,13 @@ const ownTask = (): Promise<void> =>
     port2.postMessage(0);
   });
 
+/**
+ * Whose page this is, once `me` has said it. The cookie is the whole browser's: when somebody else signs in in another tab, the
+ * server refuses what this page asks, so that nothing of the one is done as the other.
+ */
+let account: string | undefined;
+export const isOf = (id: string): void => void (account = id);
+
 /** The most of a body that a browser still delivers once the page is gone is 64 KiB. */
 const OUTLIVES = 60_000;
 /** Whether a request outlives the page it was made on: the browser sees to it that it arrives. */
@@ -54,7 +61,7 @@ export async function ask<Name extends keyof Requests>(
   try {
     const response = await fetch(`/app/api/${name}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "Brigade-App": "1" },
+      headers: { "Content-Type": "application/json", "Brigade-App": "1", ...(account !== undefined && name !== "me" && { "Brigade-Account": account }) },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
       ...(keepalive ? { keepalive } : {}),

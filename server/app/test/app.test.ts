@@ -14,6 +14,8 @@ after(() => browser.close());
 beforeEach(async () => (on = await Session.start({ browser })));
 afterEach(() => on.end());
 
+/** Somebody else who uses the same browser. */
+const ROBIN = { id: "b2", provider: "google", name: "Robin", address: "robin@example.com" } as const;
 const told = () => on.page.locator(".told");
 const isMac = process.platform === "darwin";
 const send = isMac ? "Meta+Enter" : "Control+Enter";
@@ -1864,7 +1866,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.reload();
     await until(async () => (await panel(page).getByLabel("Title").inputValue()) === "Mine and theirs", "the edit after a reload");
     // Somebody else signs in in this tab.
-    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    on.server.switches.account = ROBIN;
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
     await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
     assert.equal(await box.inputValue(), "");
@@ -1880,7 +1882,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     for (const board of on.server.boards.values()) board.wake();
     await page.locator(".kept pre").getByText("Private").waitFor();
     on.server.switches.signedOut = false;
-    on.server.switches.account = { provider: "google", name: "Robin", address: "robin@example.com" };
+    on.server.switches.account = ROBIN;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.getByText("Another account is signed in here now.").waitFor();
     assert.equal(await page.locator(".kept").count(), 0);
@@ -1894,6 +1896,124 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
     for (const one of [page, second]) await until(() => one.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing stored");
     assert.equal(await page.locator(".kept").count(), 0);
+  });
+
+  test("a tab that is signed out stays so for whoever signs in in another one, and is there again for the person who wrote in it", async () => {
+    const id = on.some(() => true).id;
+    const page = await on.open(`board/${id}`);
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("Private");
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.locator(".kept pre").getByText("Private").waitFor();
+    on.server.switches.signedOut = false;
+    const first = on.some(({ list }) => list === "todo");
+    // Their tab hears of a change after it, and tells every other tab of the board.
+    const others = async (title: string) => {
+      const tab = await on.open("board", TEAMS.ours, await on.context.newPage());
+      elsewhere(on.board(), { do: "edit", id: first.id, title: { was: on.there(first.id).title, is: title } });
+      await card(tab, first.id).getByText(title).waitFor();
+      await tab.evaluate(() => new Promise<void>((heard) => setTimeout(heard, 200)));
+      assert.equal(await page.locator("#main").count(), 0, "no board in the tab that is signed out");
+    };
+    on.server.switches.account = ROBIN;
+    await others("While Robin is here");
+    // Beside Robin's window it is in sight, and nobody has clicked into it.
+    await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.locator(".kept").count(), 0);
+    on.server.switches.account = undefined;
+    const back = await on.open("board", TEAMS.ours, await on.context.newPage());
+    // Their own tab goes on by itself: nobody has to click into it.
+    await card(page, first.id).getByText("While Robin is here").waitFor();
+    assert.equal(await box.inputValue(), "Private");
+    assert.equal(await back.getByRole("heading", { name: "You are signed out here" }).count(), 0);
+  });
+
+  test("the first person's tab that is refused does not put out the next person's", async () => {
+    const page = await on.open("board");
+    on.server.switches.account = ROBIN;
+    const theirs = await on.open("board", TEAMS.ours, await on.context.newPage());
+    // It would be back a moment later, so every moment is looked at.
+    await theirs.evaluate(() => {
+      const looks = new MutationObserver(() => document.querySelector("#main") ?? document.body.setAttribute("data-was-out", ""));
+      looks.observe(document.body, { childList: true, subtree: true });
+    });
+    // What the first tab waits for is refused, and Robin's follows the board as before.
+    for (const title of ["Once", "Once more"]) {
+      const { id } = on.some(({ list }) => list === "todo");
+      elsewhere(on.board(), { do: "edit", id, title: { was: on.there(id).title, is: title } });
+      await card(theirs, id).getByText(title, { exact: true }).waitFor();
+    }
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    assert.equal(await theirs.locator("[data-was-out]").count(), 0);
+  });
+
+  test("somebody else who signs out takes nothing of the first person's with them", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("Private");
+    on.server.switches.account = ROBIN;
+    const other = await on.open("board", TEAMS.ours, await on.context.newPage());
+    await page.getByText("Another account is signed in here now.").waitFor();
+    await other.locator(".side .account").click();
+    await other.getByRole("button", { name: "Sign out", exact: true }).click();
+    await other.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    // What they wrote stays hidden from whoever sits there now.
+    assert.equal(await page.getByText("Private").count(), 0);
+    on.server.switches.signedOut = false;
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await box.inputValue(), "Private");
+  });
+
+  test("a text is its account's, whatever the account's address is", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    page.on("dialog", (dialog) => void dialog.accept());
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("Private");
+    on.server.switches.account = { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@new.example.com" };
+    await page.reload();
+    await panel(page).waitFor();
+    assert.equal(await box.inputValue(), "Private");
+    // The address was given to somebody new.
+    on.server.switches.account = { ...ROBIN, address: "kim@new.example.com" };
+    await page.reload();
+    await panel(page).waitFor();
+    assert.equal(await box.inputValue(), "");
+  });
+
+  test("a board that could not be opened shows what was written to nobody else", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    page.on("dialog", (dialog) => void dialog.accept());
+    await panel(page).getByPlaceholder("Comment").fill("Private");
+    on.server.switches.failing.set("board", { code: "unauthorized", message: "You are not in this team.", retryable: false });
+    await page.reload();
+    await page.getByRole("heading", { name: "The board could not be opened" }).waitFor();
+    await page.locator(".kept pre").getByText("Private").waitFor();
+    on.server.switches.failing.clear();
+    on.server.switches.account = ROBIN;
+    await on.open("board", TEAMS.ours, await on.context.newPage());
+    await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.getByText("Private").count(), 0);
+  });
+
+  test("nothing goes to the board as somebody else who signed in while the page was open", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("Private");
+    // No tab was told of a sign-out.
+    on.server.switches.account = ROBIN;
+    await box.press("ControlOrMeta+Enter");
+    await until(() => (on.server.asked.get("act") ?? 0) > 0, "the comment at the server");
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    assert.ok(![...on.board().held.values()].some((of) => JSON.stringify(of).includes("Private")), "nobody has written it");
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    assert.equal(await box.inputValue(), "Private");
   });
 
   test("signing out in one tab leaves no text, no refusal and no act of that person's in another", async () => {
@@ -1967,7 +2087,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.evaluate(([team, id]) => {
       const draft = (text: string) => ({ text, of: "Old" });
       const stored = {
-        writer: "google kim@example.com", choices: [],
+        writer: "a1", choices: [],
         drafts: [[`${team} ${id} description`, draft("The second")], [`${team} ${id} conflict 3 description`, draft("The first")], [`${team} new-1 comment`, draft("On a new one")]],
       };
       sessionStorage.setItem("brigade-drafts", JSON.stringify(stored));
@@ -2690,7 +2810,7 @@ describe("a title and a description keep themselves", () => {
     page.on("dialog", (dialog) => void dialog.accept());
     // As a page leaves two that went while a write was on its way: the first arrived, and the second did not.
     const stored = {
-      writer: "google kim@example.com", choices: [],
+      writer: "a1", choices: [],
       drafts: [
         [`${TEAMS.ours} ${item.id} description`, { of: item.description ?? "", sent: "Arrived", text: "Arrived, and more" }],
         [`${TEAMS.ours} ${other.id} title`, { of: other.title, sent: "Did not arrive", text: "Did not arrive" }],
@@ -3021,7 +3141,7 @@ describe("a title and a description keep themselves", () => {
   test("a text of a work item that is gone is shown, and holds nobody after that", async () => {
     const page = await on.open("board");
     const gone = "00000000000000aa";
-    const stored = { writer: "google kim@example.com", choices: [], drafts: [[`${TEAMS.ours} ${gone} description`, { of: "", sent: "Written on it", text: "Written on it" }]] };
+    const stored = { writer: "a1", choices: [], drafts: [[`${TEAMS.ours} ${gone} description`, { of: "", sent: "Written on it", text: "Written on it" }]] };
     await page.evaluate((stored) => addEventListener("pagehide", () => sessionStorage.setItem("brigade-drafts", stored)), JSON.stringify(stored));
     await page.reload();
     await told().locator("pre").getByText("Written on it").waitFor();

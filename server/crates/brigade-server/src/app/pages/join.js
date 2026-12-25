@@ -1,6 +1,6 @@
 // The page of a link: whose team it is for, and whom to sign in with.
 
-import { acts, ask, day, heading, made, quiet, run, show, signIn } from "/app/plain.js";
+import { acts, ask, day, heading, made, quiet, run, show, signIn, whoIsIt } from "/app/plain.js";
 
 // The secret stands after the "#", so no request for this page had it. It leaves the address, and with it the
 // browser's history, before anything else happens.
@@ -19,7 +19,7 @@ run(async () => {
     of = await ask("link", { link });
   } catch (error) {
     // Whoever opens the link that let them in once more is on their way to the board.
-    if (error.code === "conflict" && (await ask("me").then(() => true, () => false))) {
+    if (error.code === "conflict" && (await whoIsIt().then(() => true, () => false))) {
       location.replace("/app/");
       return;
     }

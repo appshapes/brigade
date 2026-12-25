@@ -123,6 +123,61 @@ for (const name of BROWSERS) {
       for (const { context } of [ann, ben]) await context.close();
     });
 
+    test("what one person wrote is neither shown to nor sent as another who signs in in the same browser", async () => {
+      const { context, page: nia } = await invited("Nia");
+      const enters = async (who: string) => {
+        const page = await context.newPage();
+        await page.goto(await real.invitation(who));
+        await page.getByRole("heading", { name: "invited you to the board of harbour" }).waitFor();
+        real.who = who;
+        await page.getByRole("button", { name: "Continue with Google" }).click();
+        await page.locator("#main [data-id]").first().waitFor();
+        return page;
+      };
+      await nia.locator(".board [data-id]").first().click();
+      const box = panel(nia).getByPlaceholder("Comment");
+      await box.fill("Nia's own words");
+      const stale = await context.newPage();
+      await stale.goto(`${real.address}/app/sign-in`);
+      await stale.getByText("nia@example.com").waitFor();
+      // While nobody has told Nia's tab of anything, what it asks is refused. `keepalive` and all: it goes at the same moment.
+      const oto = await enters("Oto");
+      await oto.keyboard.press("c");
+      await dialog(oto).getByRole("textbox", { name: "Title" }).fill("Of Oto");
+      await oto.keyboard.press("ControlOrMeta+Enter");
+      const written = async () => {
+        const { changes } = (await real.member("changes", { after: null })) as { changes: { content: string }[] };
+        return changes.map(({ content }) => content);
+      };
+      await until(async () => (await written()).some((content) => content.includes("Of Oto")), "Oto's own at the server");
+      await nia.getByText("Another account is signed in here now.").waitFor();
+      assert.equal(await nia.getByText("Nia's own words").count(), 0);
+      // The page as it was, brought back by hand: the server does not take its word for who it is.
+      const answer = await nia.evaluate(async () => {
+        const asks = (name: string, body: object, account?: string) =>
+          fetch(`/app/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json", "Brigade-App": "1", ...(account && { "Brigade-Account": account }) }, body: JSON.stringify(body) }).then((answer) => answer.json());
+        const me = await asks("me", {});
+        const team_ref = me.result.teams[0].team_ref;
+        return [(await asks("board", { team_ref }, "of somebody else")).error?.code, (await asks("board", { team_ref }, me.result.account.id)).ok, me.result.teams[0].name];
+      });
+      assert.deepEqual(answer, ["unauthenticated", true, "Oto"]);
+      assert.ok(!(await written()).some((content) => content.includes("Nia's own words")), "nobody has written it");
+      // The server's own page that still says Nia: an account she adds there does not become Oto's.
+      await stale.getByRole("button", { name: "Add another account" }).click();
+      await stale.getByRole("button", { name: "Continue with Google" }).click();
+      await stale.getByText("Another account is signed in in this browser now.").waitFor();
+      // Oto signs out there, and Nia comes back: her words are where she left them, and her tab goes on by itself.
+      await oto.goto(`${real.address}/app/sign-in`);
+      await oto.getByRole("button", { name: "Sign out", exact: true }).click();
+      await oto.getByRole("heading", { name: "Sign in to the Brigade Board" }).waitFor();
+      real.who = "Nia";
+      await oto.getByRole("button", { name: "Continue with Google" }).click();
+      await oto.locator("#main").waitFor();
+      await panel(nia).waitFor();
+      assert.equal(await box.inputValue(), "Nia's own words");
+      await context.close();
+    });
+
     test("an invited person invites another, and withdraws a link", async () => {
       const { context, page } = await invited("Eve");
       const invites = async (name: string) => {
