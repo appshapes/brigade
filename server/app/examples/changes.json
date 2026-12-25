@@ -17,6 +17,24 @@
         "cursor": "b1.22.000000000000000000000000fd256544",
         "items": [
           {
+            "id": "00000000000000a1",
+            "number": 1,
+            "title": "A customer signs up without help",
+            "list": "doing",
+            "place": "500000000100000000000000a1",
+            "assignee": "dana@example.com",
+            "assignee_id": "0123456789abcdef",
+            "tags": [],
+            "state": "open",
+            "stands": "lists",
+            "closed": false,
+            "kind": "roadmap",
+            "part": "next",
+            "created_at": "2026-12-01T09:00:00Z",
+            "updated_at": "2026-12-01T09:00:00Z",
+            "comments": 0
+          },
+          {
             "id": "00000000000000b2",
             "number": 3,
             "title": "Say which field of the sign-up form is wrong",

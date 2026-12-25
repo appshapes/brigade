@@ -46,7 +46,8 @@ where your PATH has it.
    a host or a person, leave that word out of the slug. `recorded:` means the name is applied at your user's next prompt. `not recorded:` means this host cannot name
    a session from inside it. A refused name (it has a credential's shape, or names a local path) is said to your
    user once and not tried in another form. In all three the work goes on.
-4. **Agree the work.** Say in a few lines what the work item asks for, how you will do it and what would make
+4. **Agree the work.** Where `show` printed what the work item serves, its requirements and what its project leaves out of
+   scope are part of what it asks for: the work is done when those hold, as far as it was meant to bring them. Say in a few lines what the work item asks for, how you will do it and what would make
    it done; with other sessions named, also the part each one takes. Ask your user only what the work item
    leaves open and you cannot settle from the project itself; everything else is a routine call: make it, say
    so, and go on.
@@ -88,7 +89,9 @@ where your PATH has it.
    is still open, leave it where it is and say why. Close it
    with `brigade work-item close <number> done`, or `dropped` when it is not going to be done, only when your user says it is
    finished with: closing takes it off the board's lists. What the change printed about other work items (one that waited
-   on this one, a roadmap item with nothing left on the lists) belongs in your report. Then run `brigade doing` again, with a sentence that says where the work item now stands.
+   on this one, a roadmap item with nothing left on the lists) belongs in your report. A line that begins `to say:` or `in doubt:` asks
+   whether a requirement holds, or still does: it goes to your user with what you checked of it, and only their answer is written
+   (the `project` skill); it holds nothing up. Then run `brigade doing` again, with a sentence that says where the work item now stands.
 8. **Report** to your user. Lead with the list the work item is in and the commits, then what was done, then
    what is still open and whose it is.
 

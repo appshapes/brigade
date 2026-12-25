@@ -1,6 +1,6 @@
 # 0046. A release closes the Done work items it carries
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0070
 - **Date:** 2026-12-13
 - **Supersedes:** none
 

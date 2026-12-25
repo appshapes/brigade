@@ -1,0 +1,837 @@
+{
+  "rule": "What changed for a project is its marks but one that says the same or was corrected, its demands, its releases that came out, what slipped out of one, what breaks a requirement now, and its roadmap items that ended or were put off, the latest first.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T01:00:00Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767232800000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A note is everywhere\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"A note is everywhere\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000001-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/00000000000000f2/000000001-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f2\",\"seq\":1,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.2\"}}"
+    },
+    {
+      "path": "releases/00000000000000f3/000000001-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f3\",\"seq\":1,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.3\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000001-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"kind\":\"roadmap\",\"project\":\"00000000000000d1\",\"serves\":{\"add\":[\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000001-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a2\",\"seq\":1,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"kind\":\"roadmap\",\"project\":\"00000000000000d1\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000001-1767258000000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a3\",\"seq\":1,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Item 3\",\"kind\":\"roadmap\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000001-1767261600000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":1,\"at\":\"2026-01-01T10:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"Item 4\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000001-1767265200000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":5,\"title\":\"Item 5\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b3/000000001-1767268800000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b3\",\"seq\":1,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":6,\"title\":\"Item 6\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b4/000000001-1767272400000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b4\",\"seq\":1,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":7,\"title\":\"Item 7\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000001-1767276000000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b5\",\"seq\":1,\"at\":\"2026-01-01T14:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":8,\"title\":\"Item 8\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000002-1767279600000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T15:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000003-1767283200000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T16:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"does\":\"Text\",\"does_not\":\"Pictures\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000004-1767286800000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":4,\"at\":\"2026-01-01T17:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000010\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000005-1767290400000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":5,\"at\":\"2026-01-01T18:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"corrects\":\"00000010\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000002-1767294000000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T19:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A note is on every machine\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000002-1767297600000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-01T20:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000002-1767301200000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"drop\":[\"00000000000000f1\"],\"add\":[\"00000000000000f2\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b3/000000002-1767304800000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b3\",\"seq\":2,\"at\":\"2026-01-01T22:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"dropped\",\"releases\":{\"drop\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000002-1767308400000-00000017.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b5\",\"seq\":2,\"at\":\"2026-01-01T23:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"drop\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000003-1767312000000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b5\",\"seq\":3,\"at\":\"2026-01-02T00:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000002-1767315600000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-02T01:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-02\",\"carried\":{\"00000000000000b1\":\"00000013\"},\"without\":[\"00000000000000b4\"]}}"
+    },
+    {
+      "path": "releases/00000000000000f3/000000002-1767319200000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f3\",\"seq\":2,\"at\":\"2026-01-02T02:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-02\",\"dropped\":true}}"
+    },
+    {
+      "path": "items/00000000000000b4/000000002-1767322800000-0000001b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b4\",\"seq\":2,\"at\":\"2026-01-02T03:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e2\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000003-1767326400000-0000001c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":3,\"at\":\"2026-01-02T04:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e2\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000004-1767330000000-0000001d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":4,\"at\":\"2026-01-02T05:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"drop\":[\"00000000000000e2\"]}}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000002-1767333600000-0000001e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":2,\"at\":\"2026-01-02T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000002-1767337200000-0000001f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a2\",\"seq\":2,\"at\":\"2026-01-02T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000002-1767340800000-00000020.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a3\",\"seq\":2,\"at\":\"2026-01-02T08:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000003-1767344400000-00000021.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":3,\"at\":\"2026-01-02T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"drop\":[\"00000000000000f2\"]}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000a1",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000007",
+        "list": "",
+        "tags": [],
+        "state": "done",
+        "kind": "roadmap",
+        "project": "00000000000000d1",
+        "serves": [
+          "00000000000000e1"
+        ],
+        "created_at": "2026-01-01T07:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T06:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "created as a roadmap item"
+          },
+          {
+            "at": "2026-01-02T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "in_project": "00000000000000d1",
+        "done_by": "0000001e"
+      },
+      {
+        "id": "00000000000000a2",
+        "number": 2,
+        "title": "Item 2",
+        "title_version": "00000008",
+        "list": "",
+        "tags": [],
+        "state": "later",
+        "kind": "roadmap",
+        "project": "00000000000000d1",
+        "created_at": "2026-01-01T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created as a roadmap item"
+          },
+          {
+            "at": "2026-01-02T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "put off"
+          }
+        ],
+        "stands": "later",
+        "part": "later",
+        "in_project": "00000000000000d1"
+      },
+      {
+        "id": "00000000000000a3",
+        "number": 3,
+        "title": "Item 3",
+        "title_version": "00000009",
+        "list": "",
+        "tags": [],
+        "state": "done",
+        "kind": "roadmap",
+        "created_at": "2026-01-01T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T08:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created as a roadmap item"
+          },
+          {
+            "at": "2026-01-02T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "00000020"
+      },
+      {
+        "id": "00000000000000b1",
+        "number": 4,
+        "title": "Item 4",
+        "title_version": "0000000a",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "roadmap": "00000000000000a1",
+        "releases": [
+          "00000000000000f1"
+        ],
+        "created_at": "2026-01-01T10:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T20:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          },
+          {
+            "at": "2026-01-02T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "said what it breaks"
+          },
+          {
+            "at": "2026-01-02T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it breaks nothing now"
+          }
+        ],
+        "stands": "done",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1",
+        "in_releases": {
+          "00000000000000f1": "earlier"
+        },
+        "done_by": "00000014"
+      },
+      {
+        "id": "00000000000000b2",
+        "number": 5,
+        "title": "Item 5",
+        "title_version": "0000000b",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "roadmap": "00000000000000a1",
+        "created_at": "2026-01-01T11:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T09:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T21:00:00Z",
+            "by": "dana@example.com",
+            "what": "said which release it is for"
+          },
+          {
+            "at": "2026-01-02T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it is for no release now"
+          }
+        ],
+        "stands": "lists",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1"
+      },
+      {
+        "id": "00000000000000b3",
+        "number": 6,
+        "title": "Item 6",
+        "title_version": "0000000c",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "dropped",
+        "roadmap": "00000000000000a1",
+        "created_at": "2026-01-01T12:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T22:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T22:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: dropped; said that it is for no release now"
+          }
+        ],
+        "stands": "dropped",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1"
+      },
+      {
+        "id": "00000000000000b4",
+        "number": 7,
+        "title": "Item 7",
+        "title_version": "0000000d",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "roadmap": "00000000000000a1",
+        "breaks": [
+          "00000000000000e2"
+        ],
+        "releases": [
+          "00000000000000f1"
+        ],
+        "created_at": "2026-01-01T13:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T03:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T13:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "said what it breaks"
+          }
+        ],
+        "stands": "lists",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1",
+        "in_releases": {
+          "00000000000000f1": "without"
+        }
+      },
+      {
+        "id": "00000000000000b5",
+        "number": 8,
+        "title": "Item 8",
+        "title_version": "0000000e",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "roadmap": "00000000000000a1",
+        "releases": [
+          "00000000000000f1"
+        ],
+        "created_at": "2026-01-01T14:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T23:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it is for no release now"
+          },
+          {
+            "at": "2026-01-02T00:00:00Z",
+            "by": "dana@example.com",
+            "what": "said which release it is for"
+          }
+        ],
+        "stands": "lists",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1",
+        "in_releases": {
+          "00000000000000f1": "unsaid"
+        }
+      }
+    ],
+    "skipped": 0,
+    "roadmap": [
+      "00000000000000a2"
+    ],
+    "next_number": 9,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-01-01T02:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T18:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T16:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part"
+          },
+          {
+            "at": "2026-01-01T17:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-01T18:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it does not hold, in the place of a mark that was wrong"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000002"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000f",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000010",
+            "is": "in_part",
+            "does": "Text",
+            "does_not": "Pictures",
+            "confirmed": true,
+            "corrected": true,
+            "at": "2026-01-01T16:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000011",
+            "is": "same",
+            "of": "00000010",
+            "at": "2026-01-01T17:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000012",
+            "is": "does_not_hold",
+            "confirmed": true,
+            "corrects": "00000010",
+            "at": "2026-01-01T18:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T19:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T19:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "A note is on every machine",
+          "version": "00000013"
+        },
+        "text": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R3"
+    },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-01T04:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-02T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "published; said what it carried"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.1",
+        "published": "2026-01-02",
+        "planning": [
+          "00000000000000b1",
+          "00000000000000b4",
+          "00000000000000b5"
+        ],
+        "carried": [
+          "00000000000000b1"
+        ],
+        "without": [
+          "00000000000000b4"
+        ]
+      },
+      {
+        "id": "00000000000000f3",
+        "created_at": "2026-01-01T06:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T02:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-02T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "published; dropped"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.3",
+        "published": "2026-01-02",
+        "dropped": true
+      },
+      {
+        "id": "00000000000000f2",
+        "created_at": "2026-01-01T05:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.2"
+      }
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "slipped",
+          "item": "00000000000000b2",
+          "release": "00000000000000f2",
+          "at": "2026-01-02T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "slipped",
+          "item": "00000000000000b2",
+          "release": "00000000000000f2",
+          "at": "2026-01-02T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "put_off",
+          "item": "00000000000000a2",
+          "at": "2026-01-02T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "ended",
+          "item": "00000000000000a1",
+          "at": "2026-01-02T06:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "ended",
+          "item": "00000000000000a1",
+          "at": "2026-01-02T06:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "broken",
+          "requirement": "00000000000000e2",
+          "item": "00000000000000b4",
+          "at": "2026-01-02T03:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "slipped",
+          "item": "00000000000000b4",
+          "release": "00000000000000f1",
+          "at": "2026-01-02T01:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-02T01:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "slipped",
+          "item": "00000000000000b4",
+          "release": "00000000000000f1",
+          "at": "2026-01-02T01:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "dropped",
+          "item": "00000000000000b3",
+          "at": "2026-01-01T22:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "slipped",
+          "item": "00000000000000b2",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T21:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "slipped",
+          "item": "00000000000000b2",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T21:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "at": "2026-01-01T19:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "does_not_hold",
+          "at": "2026-01-01T18:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "same",
+          "at": "2026-01-01T17:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-01T15:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T03:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T02:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    },
+    "readings": [
+      {
+        "requirement": "00000000000000e1",
+        "reads": "no_longer",
+        "mark": {
+          "version": "00000012",
+          "is": "does_not_hold",
+          "confirmed": true,
+          "corrects": "00000010",
+          "at": "2026-01-01T18:00:00Z",
+          "by": "dana@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-01T21:00:00Z",
+          "after": [
+            {
+              "cause": "slipped",
+              "item": "00000000000000b2",
+              "release": "00000000000000f1",
+              "at": "2026-01-01T21:00:00Z",
+              "by": "dana@example.com"
+            },
+            {
+              "cause": "dropped",
+              "item": "00000000000000b3",
+              "at": "2026-01-01T22:00:00Z",
+              "by": "dana@example.com"
+            },
+            {
+              "cause": "slipped",
+              "item": "00000000000000b4",
+              "release": "00000000000000f1",
+              "at": "2026-01-02T01:00:00Z",
+              "by": "dana@example.com"
+            },
+            {
+              "cause": "ended",
+              "item": "00000000000000a1",
+              "at": "2026-01-02T06:00:00Z",
+              "by": "dana@example.com"
+            },
+            {
+              "cause": "slipped",
+              "item": "00000000000000b2",
+              "release": "00000000000000f2",
+              "at": "2026-01-02T09:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

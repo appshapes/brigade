@@ -1,0 +1,142 @@
+// changed.go is what changed for a project since a day (work item 579): for
+// whoever comes back to its page.
+package workitem
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// What happened, as a Happened says it.
+const (
+	HappenedMarked    = "marked"
+	HappenedDemanded  = "demanded"
+	HappenedEnded     = "ended"
+	HappenedPutOff    = "put_off"
+	HappenedSlipped   = "slipped"
+	HappenedPublished = "published"
+	HappenedBroken    = "broken"
+	HappenedInDoubt   = "in_doubt"
+)
+
+// HappenedNew is what a HappenedDemanded says in Is of a demand that was made
+// then: any other asks for something else than it did.
+const HappenedNew = "new"
+
+// MaxHappened caps what one answer has of it, the latest.
+const MaxHappened = 500
+
+// A Happened is one thing that changed, and what it is about: a requirement,
+// with a mark's word, HappenedNew or a doubt's cause in Is, an item or a release. An item that slipped, or that
+// breaks a requirement, has both.
+type Happened struct {
+	What        string `json:"what"`
+	Requirement string `json:"requirement,omitzero"`
+	Is          string `json:"is,omitzero"`
+	Item        string `json:"item,omitzero"`
+	Release     string `json:"release,omitzero"`
+	Said
+}
+
+// Changed is what changed for the project from that moment on, the latest
+// first: the marks that were set and stand, and none that is said ahead, the answers that one is still so, the demands that are new or ask for
+// something else, the releases that came out, what a release came out without
+// or lost while it was planned, the work that came to break a requirement and
+// put no mark in doubt by it,
+// each thing that put a mark in doubt which nobody has answered yet, and the
+// roadmap items that ended or were put off. An item is said once for each,
+// as it stands now: what was opened again since is none.
+func (b *Board) Changed(project string, from time.Time) []Happened {
+	var out []Happened
+	add := func(h Happened) {
+		if !h.At.Before(from) {
+			out = append(out, h)
+		}
+	}
+	for _, r := range b.Requirements(project) {
+		add(Happened{What: HappenedDemanded, Requirement: r.ID, Is: HappenedNew, Said: r.made})
+		for _, e := range r.edits {
+			add(Happened{What: HappenedDemanded, Requirement: r.ID, Said: e.Said})
+		}
+		for _, m := range r.Marks {
+			if m.Is == MarkSame || m.Confirmed && !m.Corrected {
+				add(Happened{What: HappenedMarked, Requirement: r.ID, Is: m.Is, Said: m.Said})
+			}
+		}
+		var asked []string
+		if doubt := b.Reading(r).Doubt; doubt != nil {
+			for _, c := range doubt.After {
+				if c.Cause == CauseBreaks {
+					asked = append(asked, c.Item)
+				}
+				add(Happened{What: HappenedInDoubt, Requirement: r.ID, Is: c.Cause, Item: c.Item, Release: c.Release, Said: c.Said})
+			}
+		}
+		for _, it := range b.Breaking(r.ID) {
+			if at := it.crossed(true, func(s *footing) bool { return slices.Contains(s.breaks, r.ID) }); at != nil && !slices.Contains(asked, it.ID) {
+				add(Happened{What: HappenedBroken, Requirement: r.ID, Item: it.ID, Said: at.Said})
+			}
+		}
+	}
+	mine := map[string]*Release{}
+	for _, r := range b.Releases(project) {
+		if r.Dropped {
+			continue
+		}
+		mine[r.ID] = r
+		if r.Out() {
+			said := r.out
+			said.At = r.at
+			add(Happened{What: HappenedPublished, Release: r.ID, Said: said})
+		}
+	}
+	for _, it := range b.Items {
+		if in := b.ProjectOf(it); it.IsRoadmap() && in != nil && in.ID == project {
+			switch stands := b.Stands(it); {
+			case stands == StateLater:
+				add(Happened{What: HappenedPutOff, Item: it.ID, Said: b.turned(it, true)})
+			case isEnded(stands):
+				add(Happened{What: HappenedEnded, Item: it.ID, Said: b.turned(it, true)})
+			}
+		}
+		for id, said := range it.slips(mine) {
+			add(Happened{What: HappenedSlipped, Item: it.ID, Release: id, Said: said})
+		}
+	}
+	slices.SortFunc(out, func(x, y Happened) int {
+		return cmp.Or(y.At.Compare(x.At), strings.Compare(x.What, y.What), strings.Compare(x.Requirement, y.Requirement),
+			strings.Compare(x.Item, y.Item), strings.Compare(x.Release, y.Release), strings.Compare(x.Is, y.Is))
+	})
+	return out
+}
+
+// slips is when the item last slipped out of each of those releases: the
+// release came out without it, or the item left it and was not put off or
+// dropped by the same change. What a release carried is in it. No clock is
+// asked: a publish names its moment first and then moves what is unfinished.
+func (it *Item) slips(of map[string]*Release) map[string]Said {
+	out := map[string]Said{}
+	for i := 1; i < len(it.trail); i++ {
+		now := &it.trail[i]
+		for _, id := range it.trail[i-1].releases {
+			r := of[id]
+			if r == nil || slices.Contains(now.releases, id) || r.Out() && r.says[it.ID].version != "" || now.state == StateLater || now.state == StateDropped {
+				continue
+			}
+			out[id] = now.Said
+		}
+	}
+	for _, id := range it.Releases {
+		// One that names it again did not slip by leaving it.
+		delete(out, id)
+	}
+	for id, r := range of {
+		names := func(s footing) bool { return slices.Contains(s.releases, id) }
+		if r.CameWithout(it.ID) && slices.ContainsFunc(it.trail, names) {
+			out[id] = r.says[it.ID].Said
+		}
+	}
+	return out
+}

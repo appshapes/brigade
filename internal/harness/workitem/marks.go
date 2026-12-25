@@ -173,7 +173,9 @@ type Reading struct {
 	Reads       string `json:"reads"`
 	// Mark is the one that counts today, and Coming those said for what is
 	// not so yet.
-	Mark   *Mark  `json:"mark,omitzero"`
+	Mark *Mark `json:"mark,omitzero"`
+	// Same is the last that somebody said that Mark is still so.
+	Same   *Said  `json:"same,omitzero"`
 	Coming []Mark `json:"coming,omitzero"`
 	// ReplacedBy is the ids of the requirements that take its place, or will
 	// once they hold.
@@ -499,6 +501,14 @@ func (r *Requirement) MarkNamed(version string) *Mark {
 // Reading is how the page reads a requirement.
 func (b *Board) Reading(r *Requirement) Reading {
 	out := Reading{Requirement: r.ID, Reads: ReadsUnsaid, Mark: r.Mark(), Coming: r.coming()}
+	if out.Mark != nil {
+		for _, m := range slices.Backward(r.Marks) {
+			if m.Is == MarkSame && m.Of == out.Mark.Version {
+				out.Same = &m.Said
+				break
+			}
+		}
+	}
 	replaced := false
 	for _, by := range b.requirements {
 		if by.Replaces != r.ID || by.ID == r.ID {
@@ -645,6 +655,7 @@ func (b *Board) link() {
 	for i, it := range b.Items {
 		b.at[it.ID] = i
 	}
+	b.parts = b.readParts()
 	b.saidIn = map[string][]*Release{}
 	for _, r := range b.releases {
 		for id := range r.says {

@@ -163,6 +163,7 @@
           }
         ],
         "stands": "lists",
+        "part": "next",
         "in_project": "00000000000000d2"
       },
       {
@@ -365,6 +366,31 @@
     "next_labels": {
       "00000000000000d1": "R3",
       "00000000000000d2": "R1"
+    },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "broken",
+          "requirement": "00000000000000e2",
+          "item": "0000000000000004",
+          "at": "2026-01-01T00:00:10Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T00:00:04Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T00:00:03Z",
+          "by": "dana@example.com"
+        }
+      ]
     }
   }
 }

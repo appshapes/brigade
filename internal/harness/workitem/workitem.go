@@ -364,6 +364,8 @@ type Board struct {
 	behind behind
 	// saidIn is the releases that say something of an item, by its id.
 	saidIn map[string][]*Release
+	// parts is where each roadmap item is on the roadmap, by its id.
+	parts map[string]string
 	// at is where each item is in Items, by its id.
 	at map[string]int
 	// people is who the board's labels stand for; nil on a Board nobody
@@ -813,7 +815,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; ")})
 		}
 	}
-	if it.Number == 0 || it.Title == "" || it.List == "" {
+	if it.Number == 0 || it.Title == "" || it.List == "" && !it.IsRoadmap() {
 		return nil
 	}
 	it.titles, it.descriptions = titles, descriptions
@@ -985,6 +987,14 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 			what = append(what, "put in a project")
 		}
 		it.Project = *s.Project
+	}
+	if s.State != nil && s.List == nil && it.IsRoadmap() && it.List != "" {
+		// The list of a roadmap item from before counts until somebody says
+		// how the item stands (roadmap.go).
+		if len(what) == 0 {
+			what = append(what, "taken off the lists")
+		}
+		it.List, it.Place = "", Place{}
 	}
 	what = append(what, s.Serves.apply(&it.Serves, maxLinksRead, "said what it serves", "said that it serves nothing now")...)
 	what = append(what, s.Breaks.apply(&it.Breaks, maxLinksRead, "said what it breaks", "said that it breaks nothing now")...)

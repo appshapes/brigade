@@ -18,7 +18,7 @@ use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
-use brigade_board::marks::Questions;
+use brigade_board::marks::{Questions, start_of};
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
@@ -157,6 +157,10 @@ impl Fold {
         let files = changes
             .iter()
             .map(|change| (change.path.as_str(), change.content.as_bytes()));
+        let was_under: Vec<(String, u64)> = touched
+            .iter()
+            .filter_map(|(id, at)| Some((self.board.item(id)?.roadmap.clone(), *at)))
+            .collect();
         let mut pages: Vec<String> = Vec::new();
         for change in changes.iter().filter(|_| !first) {
             pages.extend(pages_with(&self.board, change));
@@ -185,8 +189,21 @@ impl Fold {
             self.pages.insert(page, stand.position);
         }
         if first || of_others > 0 {
+            let parts = self.board.parts();
+            if first {
+                // Where a roadmap item is on the roadmap can have changed with any work that was ever under it.
+                let under: Vec<(&str, u64)> = touched
+                    .iter()
+                    .filter_map(|(id, at)| Some((self.board.item(id)?, *at)))
+                    .flat_map(|(item, at)| item.ever_under().map(move |above| (above, at)))
+                    .collect();
+                for (above, at) in under {
+                    let had = touched.entry(above).or_insert(at);
+                    *had = at.max(*had);
+                }
+            }
             for item in self.board.items() {
-                let text = text(&self.board.row(item))?;
+                let text = text(&self.board.row(item, &parts))?;
                 let at = touched.get(item.id.as_str()).copied();
                 match self.rows.get_mut(&item.id) {
                     Some(row) if row.text == text && at.is_none() => {}
@@ -197,10 +214,34 @@ impl Fold {
                 }
             }
         } else {
+            // The roadmap item that a work item was under, or is, can be in another part of the roadmap since.
+            let above = touched.iter().filter_map(|(id, at)| {
+                let now = self.board.item(id)?.roadmap.as_str();
+                Some((now, *at))
+            });
+            let above: Vec<(String, u64)> = above
+                .map(|(id, at)| (id.to_owned(), at))
+                .chain(was_under)
+                .filter(|(id, _)| !id.is_empty())
+                .collect();
+            let parts = if above.is_empty() {
+                BTreeMap::new()
+            } else {
+                self.board.parts()
+            };
             for (id, at) in touched {
                 if let Some(item) = self.board.item(id) {
-                    let text = text(&self.board.row(item))?;
+                    let text = text(&self.board.row(item, &parts))?;
                     self.rows.insert(id.to_owned(), Written { text, at });
+                }
+            }
+            for (id, at) in above {
+                if let Some(item) = self.board.item(&id).filter(|item| item.is_roadmap()) {
+                    let text = text(&self.board.row(item, &parts))?;
+                    match self.rows.get_mut(&id) {
+                        Some(row) if row.text == text => {}
+                        _ => drop(self.rows.insert(id, Written { text, at })),
+                    }
                 }
             }
         }
@@ -326,6 +367,23 @@ impl Fold {
             "{{\"position\":{},\"requirement\":{}}}",
             self.position,
             text(&self.board.whole_requirement(requirement))?
+        ))
+    }
+
+    /// What changed for a project since the start of a day.
+    fn changed(&self, id: &str, since: &str) -> Result<String, Error> {
+        let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
+        let from = start_of(since).ok_or_else(|| Error::refused_value("since", "a day, as 2026-12-24"))?;
+        let (rows, more) = self.board.changed_rows(project, from);
+        let more = if more > 0 {
+            format!(",\"more\":{more}")
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "{{\"position\":{},\"changed\":{}{more}}}",
+            self.position,
+            text(&rows)?
         ))
     }
 
@@ -556,7 +614,9 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[(&List, usize)]) 
         (Reason::NoSuchList, _) => "The board does not have that list any more.",
         (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
         (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
-        (Reason::IsARoadmapItem, "place") => "A roadmap item has its place on the roadmap.",
+        (Reason::IsARoadmapItem, "list") => {
+            "A roadmap item is in no list: the work under it says where it is on the roadmap. Say how it ended, put it off, take it up again, or give it another place on the roadmap."
+        }
         (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
         (Reason::RoadmapItemClosed, _) => "That roadmap item has ended.",
         (Reason::WaitsOnItself, _) => "The two would wait on each other, and neither would ever be done.",
@@ -631,6 +691,8 @@ pub enum Question {
     Item(String),
     Project(String),
     Requirement(String),
+    /// What changed for a project since a day.
+    Changed(String, String),
     /// What changed after a cursor.
     Changes(String),
     Search(String),
@@ -762,6 +824,7 @@ impl Folds {
             Question::Item(id) => fold.item(&id),
             Question::Project(id) => fold.project(&id),
             Question::Requirement(id) => fold.requirement(&id),
+            Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Changes(_) => {
                 let since = stand.from.map(|from| fold.since(from, reader, &build));
@@ -1329,6 +1392,28 @@ mod tests {
         assert_eq!(alone["requirement"]["comments"][0]["text"], "Seen.");
         let row = &fold.rows[under].text;
         assert!(row.contains(&format!("\"in_project\":\"{id}\"")), "{row}");
+        // What changed for the project, the latest first, with the work it is about.
+        let changed = |since: &str| {
+            fold.changed(&id, since)
+                .map(|said| serde_json::from_str::<Value>(&said).unwrap())
+        };
+        let since = changed("2026-01-01").unwrap();
+        let what: Vec<(&Value, &Value)> = since["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| (&one["what"], &one["requirement"]))
+            .collect();
+        assert_eq!(
+            what,
+            [(&json!("broken"), &json!(of)), (&json!("demanded"), &json!(of))]
+        );
+        assert_eq!(
+            (&since["changed"][0]["item"]["id"], &since["more"]),
+            (&json!(under), &Value::Null)
+        );
+        assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
+        assert!(changed("yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err());
         // An open page is read again after what it shows, and after nothing else.
         let read = |fold: &Fold| fold.parts[5].as_ref().unwrap().text.clone();
         for (act, told) in [

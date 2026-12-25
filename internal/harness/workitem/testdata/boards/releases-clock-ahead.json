@@ -223,6 +223,49 @@
         "published": "2026-01-02T06:00:01Z"
       }
     ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "does_not_hold",
+          "at": "2026-01-02T07:30:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-02T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f2",
+          "at": "2026-01-02T06:00:01Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-02T06:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f3",
+          "at": "2026-01-01T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    },
     "readings": [
       {
         "requirement": "00000000000000e1",

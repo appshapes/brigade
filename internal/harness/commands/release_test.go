@@ -12,7 +12,7 @@ func TestReleases(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	folder := f.withBoard(t)
-	none, with := ProjectOptions{}, WorkItemOptions{Projects: true}
+	none, with := ProjectOptions{}, WorkItemOptions{}
 	f.say(t, Project, none, "", "add", "Lantern")
 	f.say(t, Requirement, none, "A note is on every machine", "add", "Lantern")
 	f.say(t, Requirement, none, "Only members read", "add", "Lantern")
@@ -33,7 +33,7 @@ func TestReleases(t *testing.T) {
 		hasAll(t, f.workItem(t, with, "", "release", n, "Lantern", "1.1"), " goes out in Lantern 1.1\n")
 	}
 	f.say(t, Requirement, ProjectOptions{Since: ptrTo("before")}, "", "mark", "Lantern", "R2", "holds")
-	hasAll(t, f.workItem(t, WorkItemOptions{Projects: true, Releases: []string{"1.1"}}, "", "waits", "4"), `waits: 4 "Waiter" waits on Lantern 1.1`)
+	hasAll(t, f.workItem(t, WorkItemOptions{Releases: []string{"1.1"}}, "", "waits", "4"), `waits: 4 "Waiter" waits on Lantern 1.1`)
 	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("1.1")}, "", "mark", "Lantern", "R1", "holds"), "marked: Lantern R1 holds, since Lantern 1.1, which is not out: said ahead")
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    said ahead: holds, since Lantern 1.1 (said ", "    nobody has said whether it holds\n")
 	f.workItem(t, with, "", "move", "1", "done")
@@ -51,8 +51,8 @@ func TestReleases(t *testing.T) {
 	}
 	hasAll(t, f.out.String(),
 		"published: \"Lantern 1.1\", with 1 work item\nto go out in \"Lantern server 1.2\" now: 2, 3\n4 waited on it and waits on nothing now\n",
-		"said ahead of it, and confirmed by nobody: is each so now?\n  Lantern R1 \"A note is on every machine\": holds (said ",
-		"  brigade release confirm Lantern 1.1 --all, or",
+		"said ahead of it, and confirmed by nobody. Is each so now? Ask your user, or whoever knows: that the release is out, or its work done, does not show it.\n  Lantern R1 \"A note is on every machine\": holds (said ",
+		"  of those they say are so: brigade release confirm Lantern 1.1 <label>… (--all when they said it of every one)",
 		"in doubt: Lantern R2 \"Only members read\", of which somebody said that it holds: 2 \"Lock\" is not to go out in Lantern 1.1 any more\n")
 	// That it came out makes nothing true by itself.
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    nobody has said whether it holds\n")
@@ -65,7 +65,7 @@ func TestReleases(t *testing.T) {
 	}
 
 	// What it carried is off the board, until it is opened again.
-	list := func(o WorkItemOptions) string { o.Projects = true; return f.workItem(t, o, "", "list") }
+	list := func(o WorkItemOptions) string { return f.workItem(t, o, "", "list") }
 	if got := list(WorkItemOptions{}); strings.Contains(got, "Sync") {
 		t.Errorf("a work item that is out is on the board:\n%s", got)
 	}
@@ -85,7 +85,7 @@ func TestReleases(t *testing.T) {
 	if it := readBoard(t, folder).ByNumber(3)[0]; len(it.Releases) != 0 {
 		t.Errorf("put off, and still to go out in %v", it.Releases)
 	}
-	f.workItem(t, WorkItemOptions{Projects: true, Releases: []string{"Lantern server 1.2"}}, "", "waits", "4")
+	f.workItem(t, WorkItemOptions{Releases: []string{"Lantern server 1.2"}}, "", "waits", "4")
 	hasAll(t, f.say(t, Release, none, "", "drop", "Lantern", "server 1.2"), "to go out in it, and in none now unless they name another: 2\n", "4 waited on it: ask whether it is still needed")
 	hasAll(t, f.say(t, Release, none, "", "drop", "Lantern", "1.1"), "in doubt: Lantern R1", "the release Lantern 1.1, which it was said of, was dropped")
 	id := readBoard(t, folder).Releases(readBoard(t, folder).Projects()[0].ID)[1].ID
@@ -103,7 +103,7 @@ func TestReleaseRefusals(t *testing.T) {
 	f.say(t, Requirement, none, "One", "add", "Lantern")
 	f.say(t, Release, ProjectOptions{Published: ptrTo("2026-01-02")}, "", "add", "Lantern", "1.0")
 	f.say(t, Release, none, "", "add", "Lantern", "1.1")
-	f.workItem(t, WorkItemOptions{Projects: true}, "Sync", "add")
+	f.workItem(t, WorkItemOptions{}, "Sync", "add")
 	ahead := f.inv(nil, "").Deps.now().Add(72 * time.Hour).Format(time.DateOnly)
 	for _, tc := range []struct {
 		opts ProjectOptions
@@ -147,13 +147,12 @@ func TestReleaseRefusals(t *testing.T) {
 		{WorkItemOptions{Releases: []string{"1.1"}}, []string{"waits", "1", "none"}, "invalid_input none_alone"},
 		{WorkItemOptions{Releases: []string{"1.1"}}, []string{"close", "1", "done"}, "usage "},
 	} {
-		tc.opts.Projects = true
 		if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", tc.args...), tc.opts)); !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%v: %s, want %s", tc.args, got, tc.want)
 		}
 	}
-	f.workItem(t, WorkItemOptions{Projects: true}, "", "later", "1")
-	if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", "release", "1", "Lantern", "1.1"), WorkItemOptions{Projects: true})); !strings.HasPrefix(got, "invalid_input not_on_the_lists") {
+	f.workItem(t, WorkItemOptions{}, "", "later", "1")
+	if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", "release", "1", "Lantern", "1.1"), WorkItemOptions{})); !strings.HasPrefix(got, "invalid_input not_on_the_lists") {
 		t.Errorf("a release for what is put off: %s", got)
 	}
 	if got := f.refused(t, Requirement(f.inv(f.sessionEnv(), "", "mark", "Lantern", "R1", "holds"), ProjectOptions{Since: ptrTo("2.0")})); !strings.HasPrefix(got, "not_found no_such_release") {
@@ -198,4 +197,35 @@ func TestReleaseTellsWhatItTurned(t *testing.T) {
 	f.say(t, Requirement, since("1.0"), "", "mark", "Lantern", "R3", "does-not-hold")
 	f.say(t, Requirement, since("2.0"), "", "mark", "Lantern", "R3", "holds")
 	hasAll(t, f.say(t, Release, day("2026-01-03"), "", "publish", "Lantern", "2.0"), "turned: Lantern R3 no longer holds now, where it holds before")
+}
+
+// What was said ahead of a requirement that was dropped or replaced since is
+// not asked: to confirm it would take the requirement up again. Its label does.
+func TestWhatIsGivenUpIsNotConfirmedWithTheRest(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	none, with := ProjectOptions{}, "1.4"
+	f.say(t, Project, none, "", "add", "Lantern")
+	for range 3 {
+		f.say(t, Requirement, none, "A note is everywhere", "add", "Lantern")
+	}
+	f.say(t, Release, none, "", "add", "Lantern", "1.4")
+	for _, label := range []string{"R1", "R2", "R3"} {
+		f.say(t, Requirement, ProjectOptions{Since: &with}, "", "mark", "Lantern", label, "holds")
+	}
+	f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "dropped")
+	f.say(t, Requirement, none, "", "mark", "Lantern", "R2", "holds")
+	f.say(t, Requirement, ProjectOptions{Demand: true}, "Something else", "edit", "Lantern", "R2")
+	f.say(t, Requirement, none, "", "mark", "Lantern", "R4", "holds")
+	for _, got := range []string{
+		f.say(t, Release, none, "", "publish", "Lantern", "1.4"),
+		f.say(t, Release, none, "", "show", "Lantern", "1.4"),
+		f.say(t, Release, ProjectOptions{All: true}, "", "confirm", "Lantern", "1.4"),
+	} {
+		if !strings.Contains(got, "Lantern R3") || strings.Contains(got, "Lantern R1") || strings.Contains(got, "Lantern R2") {
+			t.Errorf("only R3 is to confirm:\n%s", got)
+		}
+	}
+	hasAll(t, f.say(t, Release, none, "", "confirm", "Lantern", "1.4", "R1"), "confirmed: Lantern R1 holds, since Lantern 1.4")
 }

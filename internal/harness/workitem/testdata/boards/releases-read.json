@@ -221,6 +221,28 @@
         "line": "server",
         "name": "0.9"
       }
-    ]
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "published",
+          "release": "00000000000000f4",
+          "at": "2025-12-24T09:30:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f2",
+          "at": "2025-12-01T23:59:59Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f8",
+          "at": "2025-12-01T00:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
   }
 }

@@ -60,7 +60,8 @@ pub struct Item {
     pub title_beside: Vec<TextVersion>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub description_beside: Vec<TextVersion>,
-    /// The key of its list, and that list's name; no name for a list the board no longer has.
+    /// The key of its list, and that list's name; no name for a list the board no longer has. A roadmap item is in none,
+    /// but for one from before that nobody has said how it stands since.
     pub list: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub list_name: String,
@@ -132,6 +133,12 @@ fn replace<T: Clone + PartialEq>(field: &mut T, value: Option<&T>) -> bool {
 }
 
 impl Item {
+    /// The ids of the roadmap items that it is or once was under.
+    pub fn ever_under(&self) -> impl Iterator<Item = &str> {
+        let under = self.trail.iter().map(|had| had.roadmap.as_str());
+        under.filter(|id| !id.is_empty())
+    }
+
     #[must_use]
     pub fn is_roadmap(&self) -> bool {
         self.kind == ROADMAP
@@ -213,7 +220,7 @@ impl Item {
                 });
             }
         }
-        if item.number == 0 || item.title.is_empty() || item.list.is_empty() {
+        if item.number == 0 || item.title.is_empty() || item.list.is_empty() && !item.is_roadmap() {
             return None;
         }
         (item.title_version, item.title_beside) = titles.told();
@@ -347,6 +354,13 @@ impl Item {
                 "put in a project"
             };
             what.push(text.to_owned());
+        }
+        if set.state.is_some() && set.list.is_none() && self.is_roadmap() && !self.list.is_empty() {
+            // The list of a roadmap item from before counts until somebody says how the item stands (`Board::parts`).
+            if what.is_empty() {
+                what.push("taken off the lists".to_owned());
+            }
+            (self.list, self.place) = (String::new(), None);
         }
         for (had, now, most, said, none) in [
             (

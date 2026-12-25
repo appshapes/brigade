@@ -27,6 +27,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
+  `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
+  the releases it goes out in. Work that its releases carried is off the lists.
 - **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
   work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work
   item says what it waits on, another work item or a person for something, and whoever is waited for finds it on Home. A
@@ -36,9 +39,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The roadmap in the browser is Now, Next and Later** (work item 612). Where a roadmap item stands follows from the work under
   it: Now while some of it is in progress, with that work beneath it, Next until then, Later when it is put off, and "To settle"
   when nothing of it is left on the lists, with the question whether it has ended.
-  `brigade roadmap` prints the roadmap as before, in one list.
-  A roadmap item has no list in the app any more, and is not moved to one or added to one. Until the server takes that too, one
-  that stands in a hidden list or in the list for finished work is taken up again with `brigade work-item move`, not in the app.
+  `brigade roadmap` says the same in a plugin that has `brigade project`.
+  A roadmap item has no list any more, and is not moved to one or added to one.
 - **A project's page in the browser** (work item 612). It shows what the project must do and how true each of it is, with
   the work that serves it and the project's own part of the roadmap, and a person says all of it there: how true a requirement is, that it
   is still so, a new one, its texts, its place, what serves it. A work item's page has its project and what it serves, and the roadmap can be
@@ -105,6 +107,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **A roadmap item is in no list** (work item 579, ADR 0070). The app is given its `part` (`settle`, `now`, `next` or `later`) in the
+  place of a list, and an act that puts one in a list is refused (`is_a_roadmap_item`).
 - **The server keeps a connection open after a receive and after the board's two requests** (work item 583, ADR 0056), so
   the next one saves the round trips of a new connection. It still closes the connection after every other answer, and a
   kept one that is not used for 60 seconds.

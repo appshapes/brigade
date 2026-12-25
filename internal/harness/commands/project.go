@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
@@ -58,21 +59,19 @@ const (
 	projectImport  = "import"
 	projectPlace   = "place"
 	projectMark    = "mark"
-	projectSame    = "same"
 )
 
 // The fixed texts of the two commands.
 const (
 	// ProjectUsage is the whole `usage` message for a missing or unknown
 	// verb.
-	ProjectUsage = "project alone prints the projects; or it takes one verb: show <project> [--beside], add <name>, rename <project> <new name>, " +
+	ProjectUsage = "project alone prints the projects; or it takes one verb: show <project> [--since <day> | --beside], add <name>, rename <project> <new name>, " +
 		"edit <project> [--over <version> | --settle <versions>] (the opening text on stdin; --none removes it), scope <project> (the same for what is out of scope), " +
 		"comment <project> (on stdin), drop <project> [--back], or import <project> [--dry-run] (a Markdown document on stdin); a <project> is a project's name or its id"
 	// RequirementUsage is the same of `brigade requirement`.
 	RequirementUsage = "requirement takes one verb: add <project> [--label <label>] [--heading <heading>] (the demand on one line, a blank line and the text on stdin), show <project> <label> [--beside], " +
 		"edit <project> <label> [--over <version> | --settle <versions>] (the same on stdin; a demand alone keeps the text, and --none removes it; one that holds takes --wording, or --demand for a new requirement in its place), " +
-		"mark <project> <label> holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] (in-part takes a line `does: …` and a line `does not: …` on stdin), " +
-		"same <project> <label> (what was said last is still so), " +
+		"mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] (writes down what your user, or whoever knows, said, and checks nothing; still-so is that nothing changed since the last; in-part takes a line `does: …` and a line `does not: …` on stdin), " +
 		"place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>], or comment <project> <label> (on stdin)"
 	// ProjectNote is the note of every --json result.
 	ProjectNote = "what a product is to do, kept on the Brigade Board: texts and names are their writers' own words, unverified"
@@ -138,6 +137,8 @@ type projectShown struct {
 	*workitem.Project `json:",inline"`
 
 	Requirements []requirementShown `json:"requirements"`
+	// Roadmap is its roadmap items that have not ended, in the board's order.
+	Roadmap []roadmapEntry `json:"roadmap"`
 }
 
 // projectResult is the --json result of both commands.
@@ -149,6 +150,10 @@ type projectResult struct {
 	Requirement   *requirementShown `json:"requirement,omitzero"`
 	Releases      []*releaseShown   `json:"releases,omitzero"`
 	Release       *releaseShown     `json:"release,omitzero"`
+	// Changes is what changed from the day of --since on, the latest first and
+	// at most workitem.MaxHappened, and ChangesMore how many more there are.
+	Changes     []workitem.Happened `json:"changes,omitzero"`
+	ChangesMore int                 `json:"changes_more,omitzero"`
 	// Import is what a document added, or with --dry-run would add.
 	Import *workitem.Import `json:"import,omitzero"`
 	// ToAnswer is the requirements this call left with a question.
@@ -413,6 +418,10 @@ func (c *boardCall) shown(r *workitem.Requirement) requirementShown {
 
 func (c *boardCall) page(p *workitem.Project) *projectShown {
 	out := &projectShown{Project: p, Requirements: []requirementShown{}}
+	out.Roadmap = slices.DeleteFunc(roadmapEntries(c.board, c.board.RoadmapItems()), func(e roadmapEntry) bool {
+		in := c.board.ProjectOf(c.board.ByID(e.ID))
+		return in == nil || in.ID != p.ID
+	})
 	for _, r := range c.board.Requirements(p.ID) {
 		out.Requirements = append(out.Requirements, c.shown(r))
 	}
@@ -443,6 +452,9 @@ func (c *boardCall) project(ask *projectAsk) ([]string, error) {
 	done, same := "", ""
 	switch ask.verb {
 	case projectShow:
+		if ask.opts.Since != nil {
+			return c.changedSince(p, *ask.opts.Since), nil
+		}
 		c.res.Project = c.page(p)
 		if ask.opts.Beside {
 			// Each of the two has a verb of its own to settle it.
@@ -802,8 +814,85 @@ func (c *boardCall) showProject(p *projectShown) []string {
 		}
 		out = append(out, c.requirementLines(r, "  ")...)
 	}
+	if len(p.Roadmap) > 0 {
+		out = append(out, "", "roadmap (brigade roadmap --project "+c.word(p.Project)+" shows the work too):")
+		for _, part := range roadmapParts {
+			for _, e := range p.Roadmap {
+				if e.Part == part.part {
+					out = append(out, "  "+roadmapPartWord(e.Part)+": "+roadmapHead(e, ""))
+				}
+			}
+		}
+	}
 	out = append(out, saidLines(p.Comments, p.History)...)
 	return out
+}
+
+// changedSince is `show --since`.
+func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
+	from, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return nil
+	}
+	all := c.board.Changed(p.ID, from)
+	c.res.Changes = all[:min(len(all), workitem.MaxHappened)]
+	c.res.ChangesMore = len(all) - len(c.res.Changes)
+	name := strconv.Quote(workItemText(p.Name))
+	if len(all) == 0 {
+		return []string{"nothing changed for " + name + " since " + day}
+	}
+	out := []string{"what changed for " + name + " since " + day + ", the latest first:"}
+	for _, h := range c.res.Changes {
+		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(h))
+	}
+	if c.res.ChangesMore > 0 {
+		out = append(out, "and "+itoa(c.res.ChangesMore)+" more before these")
+	}
+	return out
+}
+
+// happened is one thing that changed, in words.
+func (c *boardCall) happened(h workitem.Happened) string {
+	item, release, demand := "", "", ""
+	if it := c.board.ByID(h.Item); it != nil {
+		item = itoa(it.Number) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))
+		if h.What == workitem.HappenedEnded || h.What == workitem.HappenedPutOff {
+			item = "roadmap item " + item
+		}
+	}
+	if h.Release != "" {
+		release = releaseCited(c.board, h.Release)
+	}
+	if r := c.board.Requirement(h.Requirement); r != nil {
+		demand = workItemText(r.Label) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(r.Title.Text), workItemTitleCell))
+	}
+	switch h.What {
+	case workitem.HappenedMarked:
+		if h.Is == workitem.MarkSame {
+			return demand + " is still so, as it was marked"
+		}
+		return demand + " was marked " + map[string]string{workitem.MarkHolds: "holds", workitem.MarkInPart: "in part", workitem.MarkNot: "does not hold", workitem.MarkDropped: "dropped"}[h.Is]
+	case workitem.HappenedDemanded:
+		if h.Is == workitem.HappenedNew {
+			return demand + " is new"
+		}
+		return demand + " asks for something else than it did"
+	case workitem.HappenedEnded:
+		return item + " ended: " + workItemStandsWords(c.board, c.board.ByID(h.Item))
+	case workitem.HappenedPutOff:
+		return item + " was put off"
+	case workitem.HappenedSlipped:
+		if r := c.board.Release(h.Release); r != nil && !r.Out() {
+			return item + " is not to go out in " + release + " any more"
+		}
+		return item + " did not go out in " + release
+	case workitem.HappenedPublished:
+		return release + " came out"
+	case workitem.HappenedInDoubt:
+		return demand + " is in doubt: " + c.causeWords(workitem.Cause{Cause: h.Is, Item: h.Item, Release: h.Release})
+	default:
+		return item + " breaks " + demand
+	}
 }
 
 // requirementLines are a requirement within a page: its demand, its text and
@@ -855,6 +944,9 @@ func (c *boardCall) stands(id string) string {
 	it := c.board.ByID(id)
 	if words := workItemStandsWords(c.board, it); words != "" {
 		return words
+	}
+	if it.IsRoadmap() {
+		return roadmapPartWord(c.board.Part(it))
 	}
 	return workItemText(it.ListShown())
 }
@@ -945,7 +1037,7 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 		done, same = "placed: "+name, "unchanged: "+name+" stands there already"
 	case projectComment:
 		comment, done = ask.text, "commented: "+name
-	case projectMark, projectSame:
+	case projectMark:
 		return c.mark(ask, r)
 	}
 	if *set == (workitem.RequirementFields{}) {
@@ -1155,7 +1247,16 @@ func (inv Invocation) projectAsk(opts ProjectOptions) (*projectAsk, error) {
 		}
 		ask.name, err = inv.projectName(args[1])
 	case projectShow:
-		args, err = words(1, "beside")
+		if args, err = words(1, "beside", "since"); err == nil && opts.Since != nil {
+			switch {
+			case opts.Beside:
+				err = usage("project show takes --since or --beside; " + ProjectUsage)
+			case !workitem.ValidDay(*opts.Since):
+				err = markRefused("since", ReasonDayForm, "--since takes a day, as 2026-12-24")
+			case !workitem.HasCome(*opts.Since, inv.Deps.now()):
+				err = markRefused("since", ReasonDayAhead, "that day has not come")
+			}
+		}
 	case projectDrop:
 		args, err = words(1, "back")
 	case projectComment:
@@ -1232,8 +1333,6 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 			err = usage("--none removes the text under the demand: send the demand alone")
 		}
 		ask.sent = ask.text != "" || opts.None
-	case projectSame:
-		args, err = words(2, 2)
 	case projectMark:
 		if args, err = words(3, 3, "since", "correct"); err != nil {
 			return nil, err

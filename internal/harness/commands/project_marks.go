@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"strconv"
@@ -12,7 +13,7 @@ import (
 )
 
 // What people say of a requirement and what puts it in doubt (work item
-// 579): the verbs mark and same, the lines that print both, and the question
+// 579): the verb mark, the lines that print what it wrote, and the question
 // every command ends with that left a requirement in doubt.
 
 // The details.reason values of the refusals.
@@ -29,7 +30,8 @@ const questionsShown = 8
 
 // markWords is what mark takes, by what a change says.
 var markWords = map[string]string{
-	"holds": workitem.MarkHolds, "in-part": workitem.MarkInPart, "does-not-hold": workitem.MarkNot, "dropped": workitem.MarkDropped,
+	"still-so": workitem.MarkSame,
+	"holds":    workitem.MarkHolds, "in-part": workitem.MarkInPart, "does-not-hold": workitem.MarkNot, "dropped": workitem.MarkDropped,
 }
 
 // markSays is how a requirement reads, in words that follow its name.
@@ -90,7 +92,10 @@ func markRefused(field, reason, why string) *protocol.Error {
 func (inv Invocation) markAsked(word string, opts ProjectOptions) (workitem.MarkFields, error) {
 	m := workitem.MarkFields{Is: markWords[word]}
 	if m.Is == "" {
-		return m, usage("requirement mark takes holds, in-part, does-not-hold or dropped; " + RequirementUsage)
+		return m, usage("requirement mark takes still-so, holds, in-part, does-not-hold or dropped; " + RequirementUsage)
+	}
+	if m.Is == workitem.MarkSame && (opts.Since != nil || opts.Correct != nil) {
+		return m, usage("requirement mark still-so says that the last mark stands as it is, so it takes no --since and no --correct")
 	}
 	if s := opts.Since; s != nil {
 		switch {
@@ -116,7 +121,7 @@ func (inv Invocation) markAsked(word string, opts ProjectOptions) (workitem.Mark
 		m.Corrects = *v
 	}
 	if m.Is != workitem.MarkInPart {
-		return m, nil
+		return m, inv.noWords(word)
 	}
 	raw, err := inv.readBoardStdin("text", "text", 2*workitem.MaxMarkTextChars, 8*workitem.MaxMarkTextChars+64)
 	if err != nil {
@@ -137,6 +142,44 @@ func (inv Invocation) markAsked(word string, opts ProjectOptions) (workitem.Mark
 		*t.to = text
 	}
 	return m, nil
+}
+
+// noWords refuses words that were sent with an answer that takes none: a
+// reservation that is dropped unsaid reads as an answer without one.
+func (inv Invocation) noWords(answer string) error {
+	if !inv.wordsOnStdin() {
+		return nil
+	}
+	return markRefused("text", ReasonMarkForm, answer+" takes no words on stdin, and nothing was marked: requirement mark <project> <label> in-part says what holds and what does not, and requirement comment says anything else")
+}
+
+// strayWait is how long a command that takes no words looks for some.
+const strayWait = 250 * time.Millisecond
+
+// wordsOnStdin reports whether somebody sent words to a command that takes
+// none, so that they are not dropped unsaid. It does not wait for the end: a
+// host may hand a command a stdin that nobody writes to and nobody closes.
+func (inv Invocation) wordsOnStdin() bool {
+	if inv.In == nil || inv.Deps.isTerminal(inv.In) {
+		return false
+	}
+	found := make(chan bool, 1)
+	go func() {
+		buf := make([]byte, 512)
+		for {
+			n, err := inv.In.Read(buf)
+			if len(bytes.TrimSpace(buf[:n])) > 0 || err != nil {
+				found <- n > 0 && len(bytes.TrimSpace(buf[:n])) > 0
+				return
+			}
+		}
+	}()
+	select {
+	case words := <-found:
+		return words
+	case <-time.After(strayWait):
+		return false
+	}
 }
 
 // cutInPart is the two texts of what holds in part: each begins with its word
@@ -168,7 +211,7 @@ func cutInPart(raw string) (does, doesNot string, ok bool) {
 	return does, doesNot, does != "" && doesNot != ""
 }
 
-// mark is `mark` and `same`.
+// mark is `mark`.
 func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, error) {
 	name, reading := c.cite(r), c.board.Reading(r)
 	m, done := ask.mark, ""
@@ -177,7 +220,7 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		c.res.Requirement = &shown
 		return []string{"unchanged: " + why}, nil
 	}
-	if ask.verb == projectSame {
+	if m.Is == workitem.MarkSame {
 		switch {
 		case reading.Mark == nil:
 			return nil, &protocol.Error{
@@ -188,7 +231,7 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		case reading.Doubt == nil && c.board.Seen(r):
 			return unchanged(name + " " + markSays[reading.Reads] + ", and nothing puts that in doubt")
 		}
-		m, done = workitem.MarkFields{Is: workitem.MarkSame}, "answered: "+name+" "+markSays[reading.Mark.Is]+" still"
+		done = "answered: " + name + " " + markSays[reading.Mark.Is] + " still"
 	} else {
 		if err := c.sinceReleases(ask, r, &m); err != nil {
 			return nil, err
@@ -331,6 +374,9 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 		}
 		out = append(out, line+" (said "+saidBy(reading.Mark.Said)+")")
 		out = append(out, inPartLines(reading.Mark)...)
+		if reading.Same != nil {
+			out = append(out, "still so (said "+saidBy(*reading.Same)+")")
+		}
 		if len(cited) > 0 {
 			out = append(out, strings.Join(cited, " and ")+map[bool]string{true: " takes", false: " take"}[len(cited) == 1]+" its place once that holds")
 		}
@@ -456,7 +502,9 @@ func (inv Invocation) asksAfter(store workitem.Store, before workitem.Questions)
 }
 
 // askAgain is each requirement the act left with a question, and the lines
-// that ask it, with the command that answers.
+// that ask it: whom to ask, and the command that writes the answer down. A
+// command beside a bare question was run to find the answer out, which wrote it
+// (QA, 2026-12-25).
 func (c *boardCall) askAgain(before workitem.Questions) ([]toAnswer, []string) {
 	var asked []toAnswer
 	var lines []string
@@ -466,7 +514,7 @@ func (c *boardCall) askAgain(before workitem.Questions) ([]toAnswer, []string) {
 		one := toAnswer{Question: ask, Named: c.cite(r), Title: r.Title.Text, Reads: reading.Reads}
 		asked = append(asked, one)
 		title := " " + strconv.Quote(protocol.TruncateRunes(workItemText(r.Title.Text), workItemTitleCell))
-		mark := "brigade requirement mark " + c.argued(r) + " holds | in-part | does-not-hold | dropped"
+		mark, answers := "What they say is written down, and nothing is checked, by brigade requirement mark "+c.argued(r)+" ", "holds | in-part | does-not-hold | dropped"
 		var why []string
 		for _, cause := range ask.New {
 			why = append(why, c.causeWords(cause))
@@ -476,9 +524,10 @@ func (c *boardCall) askAgain(before workitem.Questions) ([]toAnswer, []string) {
 		}
 		if len(ask.New) > 0 {
 			lines = append(lines, "in doubt: "+one.Named+title+", of which somebody said that it "+markSays[reading.Mark.Is]+": "+strings.Join(why, "; "),
-				"  is it still so? brigade requirement same "+c.argued(r)+", or "+mark)
+				"  ask your user, or whoever knows, whether it is still so. "+mark+"still-so | "+answers)
 		} else {
-			lines = append(lines, "to say: does "+one.Named+title+" hold? "+strings.Join(why, "; "), "  "+mark)
+			lines = append(lines, "to say: does "+one.Named+title+" hold? "+strings.Join(why, "; "),
+				"  ask your user, or whoever knows. "+mark+answers)
 		}
 	}
 	if more := len(asked) - questionsShown; more > 0 {

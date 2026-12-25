@@ -122,6 +122,9 @@ pub struct Record {
     pub history: Vec<Event>,
     #[serde(skip)]
     pub(crate) extent: Extent,
+    /// Who made it.
+    #[serde(skip)]
+    pub(crate) made: Said,
 }
 
 /// One product with a page of its own.
@@ -372,6 +375,7 @@ pub(crate) fn record(
         created_by_id: creator.id,
         updated_at: Instant::NONE,
         extent: Extent::of(changes),
+        made: Said::of(first, people),
         ..Record::default()
     };
     for (index, change) in changes.iter().enumerate() {

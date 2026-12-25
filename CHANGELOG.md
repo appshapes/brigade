@@ -21,7 +21,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   then its board travels as it did, and its changes carry its member's label alone. See "The board of a team on a
   Brigade server comes through the server" and "A person of a team has an id" below.
   On a team with a board: update on the day your administrator names, and start every session again. `brigade work-item
-  close` needs a word from now on, `done` or `dropped`, in a script of yours too
+  close` needs a word from now on, `done` or `dropped`, and a roadmap item is in no list any more, so `brigade roadmap add` takes no
+  `--list` and a move of one is refused, in a script of yours too
   ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)). See "A work item says how it ended" below.
   `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
   yours too, with `--drop <list>` for one that goes with open work in it. Until you update, one word after `lists` still
@@ -39,13 +40,27 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
   Of any team with a board: have all members update on one day. An older Brigade shows as open what a newer one ended or put
   off, and may offer it as the next work item; and what was closed before and is opened again by a newer one it goes on
-  showing as closed, so that its member does not see the work. `brigade sessions --all` shows each session's version; once none is older,
+  showing as closed, so that its member does not see the work. A roadmap item that a newer one adds it does not see at all, and it can give its
+  number to a new work item; the next command of a newer Brigade gives one of the two another. `brigade sessions --all` shows each session's version; once none is older,
   say of what was closed before how it ended. See "A work item says how it ended" below.
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.
 
 ### Added
 
+- **A team can say what each of its products is to do, and see which of it holds** (work item 579, ADR 0070). `brigade project add`
+  makes a project on the Brigade Board, with an opening text, what is out of scope, and requirements that are cited by a label
+  (`Lantern R17`); `brigade project import` makes them of a Markdown document. `brigade work-item serves` and `breaks` say what work is
+  for, and `work-item show` then prints what the work has to satisfy. `brigade requirement mark` says that one holds, in part or not:
+  only a person's word does. When work behind it ends, is put off, is opened again or slips from a release, the page says that it is in
+  doubt, and the command asks whether it is still so. `brigade project show --since <day>` lists what changed. A team with no
+  project is asked nothing and sees nothing of it ([Say what a product is to do](docs/team-member/use/projects.md)).
+- **A release on the board says what it carried** (work item 579, ADR 0070). `brigade release publish` names the finished work that
+  a release came out with, which leaves the lists by itself; it refuses while something planned for it is not done, and lists what
+  was said ahead of it for a person to confirm. `brigade work-item waits --release` waits for one. It releases nothing: it says
+  what was released.
+- **The skill `project`** does all of this when you ask your session, in every package: "what does Lantern still have to do?", "R2
+  holds now", "Lantern 1.4 is out". It marks nothing on its own.
 - **A work item says how it ended, and what is put off is not closed** (work item 609, ADR 0068). `brigade work-item close
   <number> done` or `dropped` says which, with `--comment` for why, and a close with neither is refused (`how_needed`).
   `brigade work-item later <number>` puts one off: the listing leaves it out and counts it, `list --later` shows it, and
@@ -130,6 +145,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **A roadmap item is in no list, and the roadmap says `now`, `next` and `later` by itself** (work item 579, ADR 0070). It is under
+  `now` once a work item under it is in progress, under `next` while none is, and under `later` when it was put off; before them, under
+  `to settle`, is what has nothing left on the lists, with the question whether it ended. `brigade roadmap add` takes no `--list`
+  any more, and `work-item move` refuses a roadmap item and names what to do. The list one had from before counts until somebody
+  says that it ended, is put off or is open. `brigade roadmap --project <project>` prints one project's. In `--json` each has `part`
+  ([Keep a roadmap](docs/team-member/use/work-items.md#keep-a-roadmap)).
 - **A finished work item's scratch is removed** (work item 593, ADR 0065), in every package's `work-item-start` skill.
   Before its landing comment, a session that finished a work item removes the scratch it made for it: notes, logs,
   screenshots and test output that are no part of what the work item asked for, and a copy of the repository made for

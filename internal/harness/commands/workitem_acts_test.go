@@ -53,6 +53,8 @@ type actCase struct {
 		Published     *string  `json:"published,omitzero"`
 		Releases      []string `json:"release,omitzero"`
 		Drops         []string `json:"drop,omitzero"`
+		Project       string   `json:"project,omitzero"`
+		Serves        []string `json:"serves,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -70,7 +72,7 @@ func (c *actCase) run(f *fixture) error {
 	inv := f.inv(f.sessionEnv(), c.Stdin, c.Command[1:]...)
 	switch c.Command[0] {
 	case "roadmap":
-		return Roadmap(inv, RoadmapOptions{List: c.Flags.List})
+		return Roadmap(inv, RoadmapOptions{List: c.Flags.List, Project: c.Flags.Project, Serves: c.Flags.Serves})
 	case "project":
 		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
 	case "release":
@@ -83,7 +85,7 @@ func (c *actCase) run(f *fixture) error {
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
-		Projects: true, Not: c.Flags.Not, Releases: c.Flags.Releases, Drops: c.Flags.Drops,
+		Not: c.Flags.Not, Releases: c.Flags.Releases, Project: c.Flags.Project, Drops: c.Flags.Drops,
 	})
 }
 

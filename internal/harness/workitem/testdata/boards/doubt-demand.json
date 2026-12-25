@@ -195,6 +195,70 @@
     "next_labels": {
       "00000000000000d1": "R3"
     },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "at": "2026-01-01T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "at": "2026-01-01T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "demand",
+          "at": "2026-01-01T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "same",
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e2",
+          "is": "does_not_hold",
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-01T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T03:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T02:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    },
     "readings": [
       {
         "requirement": "00000000000000e1",
@@ -204,6 +268,10 @@
           "is": "holds",
           "confirmed": true,
           "at": "2026-01-01T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        "same": {
+          "at": "2026-01-01T08:00:00Z",
           "by": "dana@example.com"
         },
         "doubt": {

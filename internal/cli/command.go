@@ -155,12 +155,15 @@ func init() {
 		},
 		{
 			Name:    "work-item",
-			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… | none | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
-			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a member with what for on stdin, or none), place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
+			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
+			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
 				fs.Var(&eachValue{}, "to", "a `member`, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them; waits: the member the work item waits on, once for each of several")
 				fs.Bool("mine", false, "this session's own member, in place of --to")
+				fs.String("project", "", "add: the `project` the new work item is in, by its name or its id")
+				fs.Var(&eachValue{}, "release", "waits: a `release` the work item waits on until it is out, once for each of several")
+				fs.Bool("not", false, "serves, breaks and release: it does not")
 				fs.Bool("nobody", false, "assign: assign the work item to nobody; list: only the work items assigned to nobody")
 				fs.String("tag", "", "add: the new work item's tags, separated by commas; list: only the work items carrying this tag")
 				fs.Bool("closed", false, "list: the work items that ended instead of the open ones, each with how it ended")
@@ -182,13 +185,18 @@ func init() {
 		},
 		{
 			Name:    "roadmap",
-			Args:    "[add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…]",
-			Summary: "read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item",
+			Args:    "[--project <project>] | add [--project <project>] [--serves '<project> <label>']… | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…",
+			Summary: "read and change the roadmap of the Brigade Board: alone it prints what is to settle (nothing of it is left on the lists, and nobody said that it ended), now (work on it is in progress), next (in order) and later, each roadmap item with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind, in no list: show, edit, comment on, put off and close it with brigade work-item",
 			Flags: func(fs *flag.FlagSet) {
-				fs.String("list", "", "add: the list the new roadmap item goes into, by its key or its name (the board's first shown list when unset)")
+				fs.String("project", "", "the `project`, by its name or its id: alone, only its roadmap items; add: the one the new roadmap item is in")
+				fs.Var(&eachValue{}, "serves", "add: a `requirement` the new roadmap item serves, its project and its label in one word, once for each of several")
+				fs.String("list", "", "refused: a roadmap item is in no list")
 			},
 			Run: runRoadmap,
 		},
+		projectCommand,
+		requirementCommand,
+		releaseCommand,
 		{
 			Name:    "board",
 			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
@@ -523,7 +531,7 @@ func runWorkItem(cx *Context, args []string) error {
 		Drops:         eachFlag(cx, "drop"),
 		Description:   cx.Bool("description"),
 		Earlier:       intFlagGiven(cx, "earlier"),
-		Projects:      offered,
+		Project:       stringFlag(cx, "project"),
 		Not:           cx.Bool("not"),
 	})
 }
@@ -531,7 +539,7 @@ func runWorkItem(cx *Context, args []string) error {
 // runRoadmap is the table's Run for `roadmap` (work item 404; the verb
 // and its words are positional arguments).
 func runRoadmap(cx *Context, args []string) error {
-	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list"), Projects: offered})
+	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list"), Project: stringFlag(cx, "project"), Serves: eachFlag(cx, "serves")})
 }
 
 // runBoard is the table's Run for `board` (work item 585; the verb and its

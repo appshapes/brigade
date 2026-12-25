@@ -75,7 +75,7 @@ sees every list.
 
 A list is a state with a key, set once from its first name and never changed, and a name, which can change.
 Up to 24 lists, each name up to 64 characters. A work item in a list the new ones leave out stays where it is.
-A board holds 20,000 work items and a work item 2,000 changes; past either, `brigade work-item` refuses
+A board holds 20,000 work items, 200 projects, 5,000 requirements and 5,000 releases, and each of them 2,000 changes; past either, `brigade work-item` refuses
 (`conflict`, `board_full`) rather than write what would not be read.
 
 ## What the folder holds
@@ -84,7 +84,8 @@ Changes, never a work item as a file. Each act — adding a work item, moving it
 file, written once and never rewritten: `items/<id>/<sequence>-<time>-<random>.json`, and
 `lists/<sequence>-<time>-<random>.json` for the board's lists: the lists named, one renamed, one hidden or shown;
 and `roadmap/<sequence>-<time>-<random>.json` for the order of the roadmap items, which are work items of
-another kind under `items/`. On a Brigade server that knows people, the server adds `people/<id>/`, one directory for each
+another kind under `items/`. What a product is to do is in `projects/<id>/`, `requirements/<id>/` and `releases/<id>/`, in
+change files of the same form. On a Brigade server that knows people, the server adds `people/<id>/`, one directory for each
 person, with the name to show and the labels. A work item is what its changes add up to, the
 last change of a field winning. Two machines therefore never write the same file, and the sync engine makes no
 conflict copy. Nothing is ever removed: a closed work item stays in the folder, and so does every change.

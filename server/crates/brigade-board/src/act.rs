@@ -24,7 +24,7 @@ use crate::projects::{
     MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, Requirement, RequirementFields, Text,
 };
 use crate::releases::{CARRIED, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
-use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, OPEN, Wait};
+use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
 
@@ -59,6 +59,9 @@ pub enum Act {
         tags: Vec<String>,
         kind: Option<Kind>,
         roadmap: Option<String>,
+        project: Option<String>,
+        #[serde(default)]
+        serves: Vec<String>,
     },
     Edit {
         id: String,
@@ -132,6 +135,8 @@ pub enum Act {
     RenameProject {
         id: String,
         name: String,
+        /// The name that was read, for whoever wants it renamed only from that.
+        was: Option<String>,
     },
     EditProject {
         id: String,
@@ -234,6 +239,7 @@ pub enum Act {
     RenameRelease {
         id: String,
         name: String,
+        was: Option<String>,
     },
     DropRelease {
         id: String,
@@ -541,6 +547,14 @@ fn release_name(raw: &str, field: &'static str) -> Result<String, Refusal> {
     Ok(name)
 }
 
+/// Refuses another name for what has another by now than the one that was read, when that was said.
+fn renames(now: &str, was: Option<&String>, is: &str, field: &'static str) -> Result<(), Refusal> {
+    match was {
+        Some(was) if now != is && now != line(was) => no(Reason::TextChanged, field),
+        _ => Ok(()),
+    }
+}
+
 /// The day a release came out, as somebody gives it.
 fn day_out(day: Option<&String>, who: &Author<'_>) -> Result<Option<String>, Refusal> {
     match day {
@@ -711,6 +725,12 @@ impl Board {
             }
         }
         Ok((links != Links::default()).then_some(links))
+    }
+
+    /// The project that an item in none is in by what it is for: that of the first requirement it comes to serve.
+    fn project_served(&self, serves: Option<&Links>) -> Option<String> {
+        let first = self.requirement(serves?.add.first()?)?;
+        Some(self.project(&first.project)?.record.id.clone())
     }
 
     /// The open roadmap item with that id.
@@ -1051,9 +1071,10 @@ impl Act {
                     ..Made::default()
                 });
             }
-            Self::RenameProject { id, name } => {
+            Self::RenameProject { id, name, was } => {
                 let name = project_name(name)?;
                 let project = board.project_named(id)?;
+                renames(&project.name, was.as_ref(), &name, "project_name")?;
                 board.free_name(&name, &project.record.id)?;
                 set.name = (name != project.name).then_some(name);
                 project
@@ -1168,9 +1189,10 @@ impl Act {
                     ..Made::default()
                 });
             }
-            Self::RenameRelease { id, name } => {
+            Self::RenameRelease { id, name, was } => {
                 let name = release_name(name, "release_name")?;
                 let one = board.release_of(id)?;
+                renames(&one.name, was.as_ref(), &name, "release_name")?;
                 board.free_release(&one.project, &one.line, &name, &one.record.id)?;
                 set.name = (name != one.name).then_some(name);
                 one
@@ -1419,6 +1441,8 @@ impl Act {
             tags: typed,
             kind,
             roadmap,
+            project,
+            serves,
         } = self
         else {
             return no(Reason::NoSuchWorkItem, "do");
@@ -1428,10 +1452,13 @@ impl Act {
         let tags = tags(typed)?;
         let lists = &board.lists.current;
         let list = match list {
-            Some(key) => board.list_of(key)?,
+            // Where it is on the roadmap is read from the work under it.
+            Some(_) if kind.is_some() => return no(Reason::IsARoadmapItem, "list"),
+            None if kind.is_some() => None,
+            Some(key) => Some(board.list_of(key)?),
             // Not one that is left out of the board, or the new work item would be born out of sight.
             None => match lists.iter().find(|list| !list.hidden).or_else(|| lists.first()) {
-                Some(first) => first,
+                Some(first) => Some(first),
                 None => return no(Reason::NoSuchList, "list"),
             },
         };
@@ -1443,16 +1470,24 @@ impl Act {
             return no(Reason::TooMany, "roadmap");
         }
         let under = roadmap.as_ref().map(|id| board.roadmap_item_of(id)).transpose()?;
+        let project = project.as_ref().map(|id| board.project_named(id)).transpose()?;
+        let serves = board.links_of(&[], serves, &[])?;
+        let mut project = project.map(|project| project.record.id.clone());
+        if project.is_none() && under.is_none_or(|under| board.project_of(under).is_none()) {
+            project = board.project_served(serves.as_ref());
+        }
         let (label, id) = assignee.map_or((None, None), |(label, id)| (Some(label), id));
         let set = Fields {
             title: Some(title),
             description: (!text.is_empty()).then_some(text),
-            list: Some(list.key.clone()),
+            list: list.map(|list| list.key.clone()),
             assignee: label,
             assignee_id: id,
             tags: (!tags.is_empty()).then_some(tags),
             kind: kind.map(|Kind::Roadmap| ROADMAP.to_owned()),
             roadmap: under.map(|item| item.id.clone()),
+            project,
+            serves,
             ..Fields::default()
         };
         let file = who.add(board, set).map_err(of("title"))?;
@@ -1503,11 +1538,11 @@ impl Act {
             }
             Self::Move { id, list, place } => {
                 let item = board.item_of(id)?;
+                if item.is_roadmap() {
+                    return no(Reason::IsARoadmapItem, "list");
+                }
                 let key = &board.list_of(list)?.key;
                 if let Some(place) = place {
-                    if item.is_roadmap() {
-                        return no(Reason::IsARoadmapItem, "place");
-                    }
                     let placed = board.placed(item, key, place.spot());
                     set.place = placed.map_err(Refused::Misplaced).map_err(of("place"))?;
                 }
@@ -1551,7 +1586,12 @@ impl Act {
             }
             Self::State { id, is } => {
                 let item = board.item_of(id)?;
-                set.state = (is.word() != item.state).then(|| is.word().to_owned());
+                // A roadmap item from before stands as its list says until a change says a state, which takes it off the
+                // lists.
+                let by_its_list =
+                    item.is_roadmap() && *is == State::Open && board.stands(item) != ON_THE_LISTS;
+                let other = is.word() != item.state || by_its_list;
+                set.state = other.then(|| is.word().to_owned());
                 // Work that is put off or dropped goes out in no release that is still to come.
                 if [State::Later, State::Dropped].contains(is) {
                     let left = board.unreleased(item).into_iter().take(MAX_RELEASES_NAMED);
@@ -1595,6 +1635,9 @@ impl Act {
             Self::Serves { id, add, remove } => {
                 let item = board.item_of(id)?;
                 set.serves = board.links_of(&item.serves, add, remove)?;
+                if board.project_of(item).is_none() {
+                    set.project = board.project_served(set.serves.as_ref());
+                }
                 item
             }
             Self::Breaks { id, add, remove } => {
