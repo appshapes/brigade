@@ -75,10 +75,14 @@ export const isAnyKept = (): boolean => names().length > 0;
 
 /** What somebody wrote in an act. */
 export const wordsOf = (act: Act): string[] =>
-  Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
+  Object.entries(act).flatMap(([name, value]) => {
+    // An edit has the text it takes the place of as well, which is on the board.
+    const text: unknown = typeof value === "object" && value !== null && "is" in value ? value.is : value;
+    return ["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : [];
+  });
 
-/** Those that stand: what was put back is nothing that anybody misses. */
-export const standing = (acts: KeptAct[]): KeptAct[] => acts.filter(({ act_id }) => !acts.some(({ undoes }) => undoes === act_id));
+/** Those that stand: neither what was put back, which nobody misses, nor what puts it back, whose text was on the board before. */
+export const standing = (acts: KeptAct[]): KeptAct[] => acts.filter(({ act_id, undoes: back }) => back === undefined && !acts.some(({ undoes }) => undoes === act_id));
 
 /** Everything that one person wrote in this browser and that is not on the board, for a page that has no board. */
 export const textsOf = (writer: string): string[] => [...new Set(names().flatMap((name) => {
