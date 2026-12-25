@@ -77,6 +77,21 @@ impl Rig {
         teams.first().map(|team| text(team, "person_id"))
     }
 
+    /// Whether no browser is of anybody whom a team lets in.
+    fn is_nobody_in(&self) -> bool {
+        let is_in = |account: &str| {
+            self.state
+                .teams
+                .values()
+                .any(|team| team.let_in(account).is_some())
+        };
+        !self
+            .state
+            .browsers
+            .values()
+            .any(|browser| is_in(&browser.account))
+    }
+
     fn invite_by(&mut self, account: &str, name: &str) -> String {
         let asked = Invitation {
             name: name.to_owned(),
@@ -533,7 +548,15 @@ fn a_link_is_dead_after_each_act_that_ends_its_makers_membership() {
         let is_in = what == "their credential is revoked";
         assert_eq!(rig.person_of("sam").is_some(), is_in, "{what}");
         assert_eq!(rig.is_dead(&in_the_app), !is_in, "{what}");
-        assert_eq!(rig.state.browsers.is_empty(), !is_in, "{what}");
+        assert_eq!(rig.is_nobody_in(), !is_in, "{what}");
+        // Whoever is out of a team that is there still is told so, and its name with it.
+        let left = rig
+            .act("sam", &Act::Me)
+            .ok()
+            .map(|me| me["left"][0]["team_name"].clone());
+        let told =
+            (!is_in && !rig.state.teams.is_empty()).then(|| json!(rig.state.teams[&rig.team].team_name));
+        assert_eq!(left.filter(|name| !name.is_null()), told, "{what}");
         rig.done();
     }
 }
@@ -619,7 +642,7 @@ fn an_account_goes_with_the_last_installation_and_not_before() {
     let revoked = rig.revoke(&dana, json!({"principal_ref": second.principal}));
     assert_eq!(revoked["let_out"][0]["name"], "sam");
     assert_eq!(rig.person_of("sam"), None);
-    assert_eq!(reason(&rig.sign_in("sam", None).unwrap_err()), "unknown_account");
+    assert_eq!(reason(&rig.sign_in("sam", None).unwrap_err()), "left_team");
     // Whom she invited stays, and the owner still reads who that was.
     let kim = rig.person_of("kim").unwrap();
     assert_eq!(
@@ -748,9 +771,14 @@ fn a_second_account_is_the_same_person_in_every_team() {
     // It came by the same invitation, so it ends with it.
     rig.of_member(&dana, "/v1/board/remove", json!({"person_id": kim}))
         .unwrap();
-    assert!(rig.state.browsers.is_empty());
-    // A browser that is not signed in adds nothing.
-    let error = rig.signs("lee", None, Some("browser of kim")).unwrap_err();
+    assert!(rig.is_nobody_in());
+    for account in ["kim", "kim@work"] {
+        assert_eq!(reason(&rig.sign_in(account, None).unwrap_err()), "left_team");
+    }
+    // A browser that is let in nowhere adds nothing, and neither does one that is not signed in.
+    assert!(rig.signs("lee", None, Some("browser of kim")).is_err());
+    assert_eq!(rig.person_of("lee"), None);
+    let error = rig.signs("lee", None, Some("browser of nobody")).unwrap_err();
     assert_eq!(error.code, Code::Unauthenticated);
     rig.done();
 }
@@ -780,6 +808,23 @@ fn a_browser_is_signed_in_for_thirty_days_or_until_it_signs_out() {
     assert!(rig.act("kim", &Act::Me).is_ok());
     rig.clock += 1;
     assert_eq!(rig.act("kim", &Act::Me).unwrap_err().code, Code::Unauthenticated);
+    rig.done();
+}
+
+#[test]
+fn a_team_forgets_after_thirty_days_who_was_in_it() {
+    let (mut rig, dana, _) = with_a_board();
+    let kim = rig.lets_in(&dana, "kim");
+    rig.of_member(&dana, "/v1/board/remove", json!({"person_id": kim}))
+        .unwrap();
+    // Nothing of them is there but the hash of the account.
+    let access = serde_json::to_value(&rig.state.teams[&rig.team].access).unwrap();
+    assert_eq!(access["left"].as_object().unwrap().len(), 1);
+    assert_eq!(access.get("accounts"), None);
+    rig.clock += 30 * 24 * 60 * 60 - 1;
+    assert_eq!(reason(&rig.sign_in("kim", None).unwrap_err()), "left_team");
+    rig.clock += 1;
+    assert_eq!(reason(&rig.sign_in("kim", None).unwrap_err()), "unknown_account");
     rig.done();
 }
 
@@ -946,7 +991,7 @@ fn a_team_that_is_taken_back_when_everybody_left_lets_nobody_stay_in_the_app() {
     assert_eq!(rig.took(outcome)["revoked"], 0);
     assert_eq!(rig.person_of("kim"), None);
     assert!(rig.is_dead(&theirs) && rig.is_dead(&kims));
-    assert!(rig.state.browsers.is_empty());
+    assert!(rig.is_nobody_in());
     rig.done();
 }
 
@@ -1413,7 +1458,7 @@ fn what_a_person_starred_is_theirs_alone_in_their_own_order_and_goes_with_them()
     assert_eq!(mine(&mut rig, "lou"), json!(["board/7"]));
     assert_eq!(
         rig.act("kim", &put("board/1", Some(0))).unwrap_err().code,
-        Code::Unauthenticated
+        Code::Unauthorized
     );
     let back = invites_as(&mut rig, &dana, &kim);
     rig.sign_in("kim", Some(&back)).unwrap();

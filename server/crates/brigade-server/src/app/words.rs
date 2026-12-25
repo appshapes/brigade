@@ -64,6 +64,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         (Code::InvalidInput, _, "invitation_id") => {
             "That invitation is not open any more: somebody used it, it ended, or it was withdrawn."
         }
+        (Code::Conflict, "left_team", _) => "This account is not in the team any more.",
         (Code::InvalidInput, _, "mine") => "Say first that the link is yours.",
         (Code::InvalidInput, "malformed_json", _) => {
             "The server could not read what this page sent, so nothing was changed. If you wrote or pasted a text, there is \
@@ -86,9 +87,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "The board is open in as many places as the server keeps up with. It goes on here in a moment."
         }
         (Code::Unavailable, _, _) => "The server cannot answer just now. Try again in a moment.",
-        (Code::Internal, _, _) => {
-            "Something went wrong on the server. Whoever runs it finds what it was in its log."
-        }
+        (Code::Internal, _, _) => "Something went wrong on the server.",
         _ => return None,
     })
 }
@@ -103,7 +102,13 @@ pub fn said(mut error: Error) -> Error {
         let detail = |name| error.details.get(name).map_or("", String::as_str);
         let words = sentence(error.code, detail("reason"), detail("field"));
         debug_assert!(words.is_some(), "nobody wrote a sentence for {error}");
-        error.message = words.unwrap_or("This could not be done.").to_owned();
+        words
+            .unwrap_or("This could not be done.")
+            .clone_into(&mut error.message);
+        if let Some(reference) = error.details.get("reference") {
+            error.message +=
+                &format!(" Whoever runs it finds what it was in its log, by the reference {reference}.");
+        }
     }
     error
 }

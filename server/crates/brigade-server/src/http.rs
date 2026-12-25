@@ -472,7 +472,7 @@ where
         async move {
             let response = match gateway_route(&shared, &request) {
                 Some((gateways, route)) => gateway_answer(gateways, route, request).await,
-                None if shared.app.is_some() && App::takes(request.uri().path()) => match &shared.app {
+                None if shared.app.is_some() && App::takes(&request) => match &shared.app {
                     Some(app) => app.answer(&shared.engine, &shared.stopping, request).await,
                     None => respond(Err(Error::no_such_endpoint())),
                 },

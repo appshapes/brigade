@@ -325,6 +325,22 @@ impl Browser {
         self.ok(world, "me", json!({}))
     }
 
+    /// The team let them go: they are told of that, and there is nothing else for them.
+    fn is_let_go(&mut self, world: &World) {
+        let me = self.me(world);
+        assert_eq!(
+            (&me["teams"], &me["left"][0]["team_name"]),
+            (&json!([]), &json!("ops")),
+            "{me}"
+        );
+        let (status, error) = self.ask(world, "board", json!({"team_ref": world.team}));
+        assert_eq!(
+            (status, error["code"].as_str()),
+            (403, Some("unauthorized")),
+            "{error}"
+        );
+    }
+
     fn is_signed_out(&mut self, world: &World) {
         let (status, error) = self.ask(world, "me", json!({}));
         assert_eq!(
@@ -612,6 +628,139 @@ fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
     );
 }
 
+/// Whoever is out hears that they are, by the team's name, and nothing else of it. Nobody else hears that they were in it.
+#[test]
+fn whom_a_team_let_go_is_told_so_and_is_let_in_nowhere() {
+    let world = World::new("app-left");
+    let mut kim = world.invited("kim");
+    let mut owner = world.owner_in();
+    let people = owner.ok(&world, "people", json!({"team_ref": world.team}));
+    let kims = people["people"].as_array().unwrap().iter();
+    let id = text(
+        kims.clone().find(|one| one["name"] == "kim").unwrap(),
+        "person_id",
+    );
+    assert!(kim.me(&world).get("left").is_none());
+    let after = kim.ok(&world, "board", json!({"team_ref": world.team}))["cursor"].clone();
+    owner.ok(&world, "remove", json!({"team_ref": world.team, "person_id": id}));
+
+    // The page that is open is refused the board, and asks who it is of.
+    let team = json!({"team_ref": world.team});
+    for name in ["board", "people", "changes", "invite"] {
+        let mut body = team.clone();
+        body["name"] = json!("Lee");
+        body["after"] = after.clone();
+        let (status, error) = kim.ask(&world, name, body);
+        assert_eq!(
+            (status, error["code"].as_str()),
+            (403, Some("unauthorized")),
+            "{name}: {error}"
+        );
+    }
+    let me = kim.me(&world);
+    assert_eq!(me["teams"], json!([]));
+    assert_eq!(me["left"], json!([{"team_ref": world.team, "team_name": "ops"}]));
+    let had: Vec<&String> = me["account"].as_object().unwrap().keys().collect();
+    assert_eq!(had, ["id"], "nothing of the person is kept");
+
+    // Signing in anew says the same, and an account that was never here hears nothing of the team.
+    let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(
+        (page.status, page.said()["is"].as_str()),
+        (409, Some("left_team"))
+    );
+    assert_eq!(page.said()["team"], "ops");
+    let page = Browser::default().sign_in(&world, "lou", json!({"provider": "google"}));
+    assert_eq!(page.said()["is"], "unknown_account");
+    assert!(!page.body.contains("ops"), "{}", page.body);
+
+    // Let in again, they are in.
+    let link = text(&world.member("invite", json!({"person_id": id})), "link");
+    kim.sign_in(
+        &world,
+        "kim",
+        json!({"provider": "google", "link": secret_of(&link)}),
+    );
+    let me = kim.me(&world);
+    assert_eq!(
+        (me["teams"][0]["team_name"].as_str(), me.get("left")),
+        (Some("ops"), None)
+    );
+}
+
+/// What went wrong is in the log alone, and both have the one reference.
+#[test]
+fn a_fault_says_a_reference_that_the_log_has() {
+    let world = World::new("app-fault");
+    let mut kim = world.invited("kim");
+    let boards = world.scratch.path("data").join("boards");
+    let files: Vec<_> = std::fs::read_dir(&boards)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    let had = std::fs::read(&files[0]).unwrap();
+    std::fs::write(&files[0], vec![b'x'; had.len()]).unwrap();
+    let (status, error) = kim.ask(&world, "board", json!({"team_ref": world.team}));
+    assert_eq!(
+        (status, error["code"].as_str()),
+        (500, Some("internal")),
+        "{error}"
+    );
+    let reference = text(&error["details"], "reference");
+    assert!(
+        reference.len() == 9 && reference.as_bytes()[4] == b'-',
+        "{reference}"
+    );
+    assert_eq!(
+        error["message"],
+        format!(
+            "Something went wrong on the server. Whoever runs it finds what it was in its log, by the reference {reference}."
+        )
+    );
+    let log = world.log();
+    let line = log.lines().find(|line| line.contains(&reference)).unwrap();
+    assert!(line.contains("the board's app failed at board"), "{line}");
+    assert!(!line.contains("kim") && !line.contains(&world.team), "{line}");
+    let again = kim.ask(&world, "board", json!({"team_ref": world.team})).1;
+    assert_ne!(text(&again["details"], "reference"), reference);
+}
+
+/// Whoever types the server's name comes to the app, and a wrong address has a page; what the contract says stays as it is.
+#[test]
+fn a_browser_at_any_address_of_the_server_gets_a_page() {
+    let world = World::new("app-anywhere");
+    let mut kim = Browser::default();
+    let mut ask = |method: &str, target: &str, accept: &str| {
+        kim.send(&world, method, target, &[("Accept", accept)], "")
+    };
+    let page = "text/html,application/xhtml+xml,*/*;q=0.8";
+    let start = ask("GET", "/", page);
+    assert_eq!((start.status, start.header("location")), (303, Some("/app/")));
+    for target in ["/board", "/index.php", "/app/none.txt", "/v2/info"] {
+        let wrong = ask("GET", target, page);
+        assert_eq!(
+            (wrong.status, wrong.said()["is"].as_str()),
+            (404, Some("not_there")),
+            "{target}"
+        );
+        assert_eq!(wrong.header("cache-control"), Some("no-store"), "{target}");
+    }
+    for (method, target, accept) in [
+        ("GET", "/", "*/*"),
+        ("GET", "/v1/none", page),
+        ("POST", "/board", page),
+        ("GET", "/favicon.ico", "image/png,*/*"),
+    ] {
+        let answer = ask(method, target, accept);
+        assert_eq!(
+            (answer.status, answer.json()["ok"].as_bool()),
+            (404, Some(false)),
+            "{method} {target}"
+        );
+    }
+}
+
 #[test]
 fn a_link_that_ended_while_its_reader_was_at_the_provider_lets_nobody_in() {
     let world = World::new("app-ended");
@@ -879,7 +1028,7 @@ fn who_is_signed_in_invites_and_the_owner_removes() {
         (&removed["name"], &removed["changed"]),
         (&json!("kim"), &json!(true))
     );
-    kim.is_signed_out(&world);
+    kim.is_let_go(&world);
     lou.me(&world);
     let page = kim.sign_in(&world, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 409);
@@ -1638,12 +1787,12 @@ fn a_board_is_for_whoever_is_let_in_to_its_team() {
     );
     for line in &mut lines {
         let (head, body) = line.answer();
-        assert!(head.starts_with("http/1.1 401"), "{head}");
+        assert!(head.starts_with("http/1.1 403"), "{head}");
         let body = String::from_utf8(body).unwrap();
         assert!(!body.contains("items"), "{body}");
     }
     assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-    kim.is_signed_out(&world);
+    kim.is_let_go(&world);
 }
 
 /// What a person stars is with the server: in each of their browsers, over a restart, and nobody else's.

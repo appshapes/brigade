@@ -193,6 +193,10 @@ pub struct Access {
     /// The accounts, by their hash.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub accounts: BTreeMap<String, Account>,
+    /// The accounts that were let in and are not any more, by their hash, with when the server forgets that, and nothing
+    /// else of them. Such an account is told that it is not in the team any more, and nothing of what the team has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub left: BTreeMap<String, Timestamp>,
     /// What each person starred, in their own order, by the id the person had then. Only they are shown it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stars: BTreeMap<String, Vec<String>>,
@@ -396,8 +400,23 @@ impl Team {
         let mut access = std::mem::take(&mut self.access);
         // The rules read the team, so it has its access while they do.
         self.access.clone_from(&access);
+        let until = at.plus_seconds(SPENT_SECONDS);
+        let left = &mut access.left;
         let before = access.accounts.len();
-        access.accounts.retain(|_, account| self.account_stands(account));
+        access.accounts.retain(|hash, account| {
+            let stands = self.account_stands(account);
+            if !stands {
+                left.insert(hash.clone(), until);
+            }
+            stands
+        });
+        while left.len() > MAX_SPENT {
+            let first = left.iter().min_by_key(|(_, until)| **until);
+            let Some(hash) = first.map(|(hash, _)| hash.clone()) else {
+                break;
+            };
+            left.remove(&hash);
+        }
         self.access.accounts.clone_from(&access.accounts);
         access.end_links(at, |_, link| !self.link_stands(link));
         let gone = access.accounts.len() < before;
@@ -569,12 +588,22 @@ impl State {
         }
     }
 
+    /// A browser stays signed in while a team knows its account, and while one says that it was in it: that one is told so,
+    /// and is let in nowhere.
     pub(crate) fn prune_browsers(&mut self) {
         let teams = &self.teams;
         self.browsers.retain(|_, browser| {
             let mut teams = teams.values();
-            teams.any(|team| team.access.accounts.contains_key(&browser.account))
+            teams.any(|Team { access, .. }| {
+                access.accounts.contains_key(&browser.account) || access.left.contains_key(&browser.account)
+            })
         });
+    }
+
+    /// The teams that the account was let in to, and is not any more.
+    fn left_by(&self, account: &str, now: Timestamp) -> impl Iterator<Item = &Team> {
+        let teams = self.teams.values();
+        teams.filter(move |team| team.access.left.get(account).is_some_and(|until| *until > now))
     }
 
     /// The account a browser is signed in with.
@@ -1114,6 +1143,12 @@ pub fn sign_in(
     let let_in = result["let_in"] == true;
     let mut teams = state.teams.values();
     if !let_in && !teams.any(|team| team.let_in(&who.identity.account).is_some()) {
+        let left = state.left_by(&who.identity.account, now);
+        let names: Vec<&str> = left.map(|team| team.team_name.as_str()).collect();
+        if !names.is_empty() {
+            let error = Error::conflict("this account is not in the team any more", "left_team");
+            return Err(error.with("team_name", names.join(", ")));
+        }
         return Err(Error::conflict(
             "this account is in no team here: ask somebody in the team for a link",
             "unknown_account",
@@ -1266,7 +1301,7 @@ pub fn act(
     };
     match act {
         Act::Me => {
-            let result = me(state, &account);
+            let result = me(state, &account, now);
             Ok(outcome(state, Vec::new(), result, now))
         }
         Act::SignOut { everywhere } => {
@@ -1422,8 +1457,8 @@ fn all_of(state: &State, account: String) -> BTreeSet<String> {
     all
 }
 
-/// Who an account is, in each team it is let in to. Its `id` is told to its own browser alone.
-fn me(state: &State, account: &str) -> Value {
+/// Who an account is, in each team it is let in to, and the teams it is not in any more. Its `id` is told to its own browser alone.
+fn me(state: &State, account: &str, now: Timestamp) -> Value {
     let maker = Maker::Account(account.to_owned());
     let mut shown = json!({"id": account});
     let mut teams = Vec::new();
@@ -1441,5 +1476,13 @@ fn me(state: &State, account: &str) -> Value {
             "stars": team.stars(&of_team.person_id),
         }));
     }
-    json!({"account": shown, "teams": teams})
+    let mut result = json!({"account": shown, "teams": teams});
+    let left = state.left_by(account, now);
+    let left: Vec<Value> = left
+        .map(|team| json!({"team_ref": team.team_ref, "team_name": team.team_name}))
+        .collect();
+    if !left.is_empty() {
+        result["left"] = json!(left);
+    }
+    result
 }

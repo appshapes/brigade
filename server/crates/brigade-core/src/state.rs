@@ -1104,6 +1104,7 @@ impl State {
                     let person_id = people.now(&access.person_id);
                     team.access.removed.retain(|id| people.now(id) != person_id);
                     team.access.accounts.insert(account.clone(), access.clone());
+                    team.access.left.remove(account);
                 }
             }
             Event::PersonRemoved { team_ref, person_id } => {
@@ -1243,6 +1244,7 @@ impl State {
         for team in self.teams.values_mut() {
             team.access.end_links(at, |_, link| link.ends_at <= at);
             team.access.spent.retain(|_, spent| spent.until > at);
+            team.access.left.retain(|_, until| *until > at);
             let session_teams = &mut self.session_teams;
             team.sessions.retain(|session_id, session| {
                 let keep = session.retained(at);

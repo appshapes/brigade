@@ -23,14 +23,14 @@ use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
 use brigade_core::people::Confirmation;
-use brigade_core::{Error, Timestamp, envelope_error};
+use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
 use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{
-    ACCEPT_ENCODING, CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
-    COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION, ORIGIN, REFERRER_POLICY, SET_COOKIE,
+    ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE, COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION, ORIGIN, REFERRER_POLICY, SET_COOKIE,
     STRICT_TRANSPORT_SECURITY, VARY, X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::{Method, Request, Response};
@@ -246,6 +246,34 @@ impl From<Error> for SentBack {
     }
 }
 
+/// The letters and digits of a reference: none that is read as another.
+const REFERENCE: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// Gives a fault of the server's own a reference, made by chance, and writes it in the log with what went wrong: whoever
+/// met it says it to whoever runs the server. Neither has a word of the person's or of the board's. Every other refusal
+/// stays as it is.
+fn referred(mut error: Error, asked: &str) -> Error {
+    if error.code != Code::Internal {
+        return error;
+    }
+    let mut bytes = [0_u8; 8];
+    // Without randomness the log still says what it was.
+    if SystemRandom::new().fill(&mut bytes).is_ok() {
+        let letters: String = bytes
+            .iter()
+            .map(|byte| char::from(REFERENCE[usize::from(byte % 32)]))
+            .collect();
+        let reference = format!("{}-{}", &letters[..4], &letters[4..]);
+        error.details.insert("reference", reference);
+    }
+    let reference = error.details.get("reference").map_or("none", String::as_str);
+    note(&format!(
+        "the board's app failed at {asked}, reference {reference}: {}",
+        error.message
+    ));
+    error
+}
+
 /// Text that nobody can guess.
 fn unguessable() -> Result<String, Error> {
     let mut bytes = [0_u8; 32];
@@ -364,10 +392,21 @@ impl App {
         })
     }
 
-    /// Whether a request for that path is the app's.
+    /// Whether a request is the app's: one for its own addresses, and a browser's for a page at an address that is nobody's.
+    /// The contract's paths are never the app's, and neither is a request that does not ask for a page by name, as no
+    /// adapter does.
     #[must_use]
-    pub fn takes(path: &str) -> bool {
-        path == "/app" || path.starts_with("/app/")
+    pub fn takes<Body>(request: &Request<Body>) -> bool {
+        let path = request.uri().path();
+        let asks_for_a_page = || {
+            let accept = request
+                .headers()
+                .get(ACCEPT)
+                .and_then(|accept| accept.to_str().ok());
+            matches!(*request.method(), Method::GET | Method::HEAD)
+                && accept.is_some_and(|accept| accept.contains("text/html"))
+        };
+        path == "/app" || path.starts_with("/app/") || (!path.starts_with("/v1/") && asks_for_a_page())
     }
 
     /// Whom people sign in with, for the server's own line.
@@ -435,7 +474,7 @@ impl App {
     /// The page that says why nobody was signed in, and offers one more try.
     fn sent_back(&self, provider: &str, sent: &SentBack) -> Response<Full<Bytes>> {
         let reason = sent.error.details.get("reason").map(String::as_str);
-        let error = words::said(sent.error.clone());
+        let error = words::said(referred(sent.error.clone(), "a sign-in"));
         let mut of = json!({
             "is": reason.unwrap_or(error.code.as_str()),
             "why": error.message,
@@ -443,6 +482,12 @@ impl App {
         });
         if let Some(provider) = self.provider(provider) {
             of["title"] = json!(provider.kind.title());
+        }
+        if let Some(team) = error.details.get("team_name") {
+            of["team"] = json!(team);
+        }
+        if let Some(reference) = error.details.get("reference") {
+            of["reference"] = json!(reference);
         }
         if let Some(was) = sent.was {
             of["was"] = json!(was);
@@ -539,8 +584,8 @@ impl App {
         } else {
             let name = path.strip_prefix("/app/");
             match (name, name.and_then(|name| self.files.get(name))) {
-                (None, _) => sent_to("/app/"),
-                (_, None) => self.not_there(404, "There is no such page."),
+                (None, _) if matches!(path.as_str(), "/" | "/app") => sent_to("/app/"),
+                (None, _) | (_, None) => self.not_there(404, "There is no such page."),
                 (_, Some(found)) => {
                     for_good = found.for_good;
                     let mut answer = if takes_gzip(request.headers()) {
@@ -643,6 +688,8 @@ impl App {
             }
             Err(error) => Err(error),
         };
+        // The name is one of the app's own, as was asked above.
+        let answered = answered.map_err(|error| referred(error, name));
         let signed_out = name == "sign-out" && answered.is_ok();
         let mut answer = enveloped(answered, of_a_board(name) && takes_gzip(&headers));
         if read && may_be_repeated(name) {
