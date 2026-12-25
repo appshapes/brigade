@@ -255,5 +255,43 @@ for (const name of BROWSERS) {
       assert.ok(await page.locator(".way.google .dark").isVisible());
       assert.ok(!(await page.locator(".way.google .light").isVisible()));
     });
+
+    test("the drawing has its shadow and its grey in every browser", async () => {
+      // To take a picture Playwright gives the page a style, which our own policy refuses. The other tests hold the policy.
+      const page = await on.another({ viewport: { width: 1440, height: 900 }, bypassCSP: true });
+      const reads = await on.another();
+      // What the browser drew, and not what the style says: Safari knows a filter of a style on a part of a drawing, and draws none.
+      const drew = async (clip: { x: number; y: number; width: number; height: number }) =>
+        reads.evaluate(async (png) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d")!;
+          canvas.drawImage(image, 0, 0);
+          const { data } = canvas.getImageData(0, 0, image.width, image.height);
+          let [light, colour] = [0, 0];
+          for (let at = 0; at < data.length; at += 4) {
+            const [red, green, blue] = [data[at]!, data[at + 1]!, data[at + 2]!];
+            light += (red + green + blue) / 3 / (data.length / 4);
+            colour = Math.max(colour, Math.max(red, green, blue) - Math.min(red, green, blue));
+          }
+          return { light, colour };
+        }, (await page.screenshot({ clip })).toString("base64"));
+      const under = async () => {
+        const up = (await page.locator(".drawn [filter]").first().boundingBox())!;
+        return { x: up.x + 30, y: up.y + up.height + 4, width: up.width - 60, height: 16 };
+      };
+      const faces = async () => (await page.locator(".drawn .d-face[cy='40']").first().boundingBox())!;
+      for (const [path, isStill] of [["sign-in", false], ["join#over", true]] as const) {
+        await go(page, path);
+        const [below, face] = [await under(), await faces()];
+        const [shaded, { colour }] = [await drew(below), await drew(face)];
+        // A pale colour is one as well: a face that is only faded has 25.
+        assert.equal(colour < 18, isStill, `${path}: a face has a colour of ${colour}`);
+        await page.locator(".drawn [filter]").evaluateAll((all) => all.forEach((one) => one.removeAttribute("filter")));
+        const plain = await drew(below);
+        assert.ok(plain.light - shaded.light > 5, `${path}: under the card it is ${shaded.light}, and ${plain.light} with no shadow`);
+      }
+    });
   });
 }
