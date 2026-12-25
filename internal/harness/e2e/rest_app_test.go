@@ -296,7 +296,7 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	if id, owner, why := hers.who(); id != aliceID || !owner || why != "" {
 		t.Errorf("alice's browser is %q, owner %v, %s; her sessions are %s", id, owner, why, aliceID)
 	}
-	if why := newAppBrowser(t, backend.url, code).signIn("mallory", opened.Link, true); why != "link_ended" {
+	if why := newAppBrowser(t, backend.url, code).signIn("mallory", opened.Link, true); why != "link_used" {
 		t.Errorf("the link used again: %q", why)
 	}
 
