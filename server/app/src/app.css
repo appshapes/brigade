@@ -490,6 +490,8 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 
 /* What is told */
 
+/* A long title is cut, and does not push what closes it out of the window. */
+.told, .told > div { grid-template-columns: minmax(0, 1fr); }
 .told { position: fixed; z-index: 4; right: 24px; bottom: 24px; display: grid; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 24px)); }
 .told [role="status"] { display: grid; gap: 8px; }
 .told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
@@ -613,6 +615,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .of-project { margin-bottom: 14px; }
 .of-project h1 { margin-bottom: 6px; }
 .of-project > p { margin-bottom: 10px; }
+.of-project > p:empty { display: none; }
+/* It goes under the releases as a whole where it does not fit beside them. */
+.how-much { display: inline-block; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .page.project { overflow-wrap: anywhere; }
 .project .marks { font-size: var(--read); line-height: 1.6; }
 .scope { margin-top: 16px; }
@@ -659,6 +664,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .page.project .part + .part { margin-top: 22px; }
 .project aside .part > header { padding: 0 2px; }
 .project .nothing { padding: 2px; }
+.part > header > button .icon { width: 12px; height: 12px; }
+.day h3 { padding: 6px 2px 2px; color: var(--quiet); font-size: var(--small); font-weight: var(--strong); }
+.lines .room { display: flex; align-items: center; gap: 9px; padding-inline: 9px; }
+.project .part > .more { margin-top: 6px; }
 .sign:is(.dropped, .replaced) { opacity: .8; }
 .need:focus-visible, .need:target { border-radius: var(--round-card); outline: 2px solid var(--act); outline-offset: 6px; }
 .need .text.title textarea { font-size: var(--read); line-height: 1.45; letter-spacing: 0; }
