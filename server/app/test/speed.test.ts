@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, panel, Session, until } from "./browser.ts";
+import { BROWSERS, card, dialog, panel, Session, until } from "./browser.ts";
 
 const middle = (all: number[]): number => all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)]!;
 
@@ -120,7 +120,10 @@ async function measure(on: Session, team: string): Promise<Measured> {
 const said = ({ megabytes, ...times }: Measured): string =>
   Object.entries(times).map(([name, all]) => `${name} ${middle(all).toFixed(0)} ms (at most ${Math.max(...all).toFixed(0)})`).join(", ") + `, ${megabytes.toFixed(0)} MB`;
 
-test("5,000 work items open, change and follow at the plan's speeds", async (t) => {
+/** The plan's figures are for one browser, and only Chromium says what memory a page takes. */
+const skip = !BROWSERS.includes("chromium");
+
+test("5,000 work items open, change and follow at the plan's speeds", { skip }, async (t) => {
   const on = await Session.start();
   try {
     const measured = await measure(on, TEAMS.large);
@@ -136,7 +139,7 @@ test("5,000 work items open, change and follow at the plan's speeds", async (t) 
   }
 });
 
-test("a board at the cap of 20,000", { skip: !process.env.CAP }, async (t) => {
+test("a board at the cap of 20,000", { skip: skip || !process.env.CAP }, async (t) => {
   const on = await Session.start({ cap: true });
   try {
     t.diagnostic(said(await measure(on, TEAMS.cap)));
