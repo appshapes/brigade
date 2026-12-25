@@ -14,7 +14,7 @@ const has = ({ texts }: Mine): boolean => texts.length > 0;
 const copy = (mine: Mine): Deed[] => (has(mine) ? [copies("Copy the text", mine.texts.join("\n\n"))] : []);
 /** What happens to a text when its page is closed. */
 const closing = (mine: Mine): string[] =>
-  !has(mine) ? [] : [mine.isOnlyHere ? "This browser could not keep your text. Leave this page open, or copy it first." : "You can close this page. What you wrote is there when you open the board again."];
+  !has(mine) ? (mine.isSomebodys ? ["What was written in this browser and not sent is kept in it. Whoever wrote it has it back once the board opens."] : []) : [mine.isOnlyHere ? "This browser could not keep your text. Leave this page open, or copy it first." : "You can close this page. What you wrote is there when you open the board again."];
 
 const toBoard = (): Deed => ["To the board", () => location.assign("/app/")];
 
@@ -50,7 +50,7 @@ export const signedOut = (signIn: { href: string; isNewTab: boolean }, mine = NO
   title: "You are signed out", draws: has(mine) ? "kept" : "gone",
   lead: `It has been a while, or you signed out somewhere else. Sign in, and you go on where you were${has(mine) ? ", in the middle of the sentence" : ""}.`,
   body: [...keptCard(mine), deedsOf(made("a", signIn.isNewTab ? "Sign in in a new tab" : "Sign in", { href: signIn.href, ...(signIn.isNewTab && { target: "_blank", rel: "noopener" }) }), ...copy(mine))],
-  small: signIn.isNewTab ? ["Come back to this tab then: it goes on by itself, with everything that is on it."] : [],
+  small: signIn.isNewTab ? ["Come back to this tab then: it goes on by itself, with everything that is on it."] : has(mine) ? [] : closing(mine),
 });
 
 /** The one who was here is not the one who is signed in now. */

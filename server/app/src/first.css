@@ -8,7 +8,11 @@
 .old p, .late p { margin: 0 0 12px; }
 
 /* The page for an old browser is hidden by what `build.ts` names as the oldest that the app is made for, and by nothing older. */
-.old { display: block; background: #fff; color: #222; }
+.old { display: block; position: fixed; top: 0; right: 0; bottom: 0; left: 0; max-width: none; overflow: auto; background: #e8ebf0; color: #16202e; }
+.old h1, .old p { max-width: 24em; margin-right: auto; margin-left: auto; }
+.old p { max-width: 39em; }
+.old .whose { margin-bottom: 40px; font-weight: 600; }
+.old .which { color: #4d5a6b; }
 .old ~ #app { display: none; }
 @supports (color: light-dark(red, red)) and (text-wrap: balance) {
   .old { display: none; }

@@ -3,7 +3,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { oneLine } from "../core/acts.ts";
-import { dropOld, letGoOf, OwnEntry, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
+import { dropOld, isAnyKept, letGoOf, OwnEntry, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
 
 export interface Draft {
   text: string;
@@ -77,6 +77,9 @@ function store(): void {
 }
 /** Whether what is written here would be gone with the page: the browser did not take it. */
 export const isOnlyHere = (): boolean => !isStored;
+
+/** Whether the browser keeps a text, and nobody has said who is here. */
+export const isSomebodys = (): boolean => writer === undefined && isAnyKept();
 
 /** Hears of what was written on pages that are gone, when it is here. */
 let heard: () => void = () => {};

@@ -112,6 +112,8 @@ export const day = (time: string): string => new Date(time).toLocaleString(undef
 export interface Mine {
   texts: string[];
   isOnlyHere: boolean;
+  /** There is a text in this browser, and nobody has said yet who is here: it may be somebody else's, and is not shown. */
+  isSomebodys?: boolean;
 }
 const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.25 8.4 3.1 3.1 6.4-7"/></svg>';
 export function keptCard({ texts, isOnlyHere }: Mine): HTMLElement[] {

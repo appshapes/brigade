@@ -5,7 +5,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, ty
 import { ask, Failed } from "../core/ask.ts";
 import { show, type Mine, type Page } from "../door/parts.ts";
 import { answers, failed, stopped, told } from "../door/wrong.ts";
-import { isOnlyHere, useUnanswered } from "./drafts.ts";
+import { isOnlyHere, isSomebodys, useUnanswered } from "./drafts.ts";
 import { leaveNothing, useTelling } from "./stores.ts";
 
 /** What is shown is another one with another `is`, or when what is written changes. */
@@ -14,7 +14,7 @@ export function Wrong({ is, page, isAnothers = false }: { is: string; page: (min
   const drafts = useUnanswered();
   const { refused } = useTelling();
   const texts = isAnothers ? [] : [...new Set([...drafts, ...refused.flatMap(({ written }) => written)])];
-  const mine: Mine = { texts, isOnlyHere: isOnlyHere() };
+  const mine: Mine = { texts, isOnlyHere: isOnlyHere(), isSomebodys: !isAnothers && isSomebodys() };
   useLayoutEffect(() => show(page(mine), at.current!), [is, JSON.stringify(mine)]);
   return <div ref={at} className="instead" />;
 }

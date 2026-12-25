@@ -107,6 +107,7 @@ for (const name of BROWSERS) {
           assert.equal((await page.locator(".deeds .first").innerText()).trim(), first, name);
           assert.ok((await page.locator(".deeds > *").count()) <= 2, name);
           assert.equal(await page.locator(".kept-card pre").getByText("Half a thought").count(), hasMine ? 1 : 0, name);
+          if (title === "You are signed out") await page.getByText("What was written in this browser and not sent is kept in it.").waitFor();
           // Whoever hears the page is taken to its title, and hears what it says with it.
           assert.equal(await page.evaluate(() => document.activeElement?.tagName), "H1", name);
           assert.ok(await heading.evaluate((it) => document.getElementById(it.getAttribute("aria-describedby")!)?.textContent), name);
@@ -184,6 +185,9 @@ for (const name of BROWSERS) {
       on.server.switches.failing.set("board", unavailable).set("me", unavailable);
       await page.reload();
       await page.getByRole("heading", { name: "The board does not answer just now" }).waitFor();
+      // Nobody has said who is here, so the text is not shown. That there is one is said.
+      await page.getByText("What was written in this browser and not sent is kept in it.").waitFor();
+      assert.equal(await page.getByText("Half a thought").count(), 0);
       await page.context().setOffline(true);
       await page.getByRole("heading", { name: "You are offline" }).waitFor();
       on.server.switches.failing.clear();

@@ -68,6 +68,9 @@ export function letGoOf(writer: string): void {
   for (const name of names()) if (read(name)?.writer === writer) localStorage.removeItem(name);
 }
 
+/** Whether anybody's text is kept in this browser. Whose it is, and what it says, is not told. */
+export const isAnyKept = (): boolean => names().length > 0;
+
 /** What somebody wrote in an act. */
 export const wordsOf = (act: Act): string[] =>
   Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
