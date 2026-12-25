@@ -405,8 +405,9 @@ name is a new list; and a list left out is dropped. A work item in a dropped lis
 list's key and counted apart, and is back in its list when the list is named again, by the name it had or by
 its key.
 
-A list that holds open work items is dropped only when `--drop` names it, once for each such list. The output ends
-with what the lists were, so that a mistake can be put back:
+A list that holds open work items is dropped only when `--drop` names it, once for each such list. A roadmap item that
+a Brigade up to 0.65.0 put in a list counts too, and is called one: no listing shows it there. The output ends with what
+the lists were, so that a mistake can be put back:
 
 ```
 $ brigade work-item set-lists Wanting Doing Done

@@ -1,5 +1,5 @@
 {
-  "rule": "A list that holds open work is left out of the lists only by name: what is put off is open, and what ended is not.",
+  "rule": "A list that holds open work or a roadmap item from before is left out of the lists only by name, and each kind is counted apart: what is put off is open, and what ended is not.",
   "files": [
     {
       "path": "items/00000000000000aa/000000001-1767225600001-00000001.json",
@@ -22,6 +22,14 @@
       "text": "{\"v\":1,\"item\":\"00000000000000ee\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":5,\"title\":\"Plain title\",\"list\":\"done\",\"state\":\"done\"}}"
     },
     {
+      "path": "items/00000000000000ff/000000001-1767225600008-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000ff\",\"seq\":1,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":8,\"title\":\"Plain title\",\"list\":\"doing\",\"kind\":\"roadmap\"}}"
+    },
+    {
+      "path": "items/0000000000000099/000000001-1767225600009-00000009.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000099\",\"seq\":1,\"at\":\"2026-01-01T00:00:09Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"set\":{\"number\":9,\"title\":\"Plain title\",\"list\":\"empty\",\"kind\":\"roadmap\"}}"
+    },
+    {
       "path": "lists/000000001-1767225600006-00000006.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"},{\"key\":\"empty\",\"name\":\"Empty\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
     },
@@ -41,7 +49,7 @@
         "Review"
       ],
       "gives": {
-        "refused": "list_not_empty: todo 1 doing 2"
+        "refused": "list_not_empty: todo 1+0 doing 2+1 empty 0+1"
       }
     },
     {
@@ -57,7 +65,7 @@
         "doing"
       ],
       "gives": {
-        "refused": "list_not_empty: todo 1"
+        "refused": "list_not_empty: todo 1+0 empty 0+1"
       }
     },
     {
@@ -71,7 +79,8 @@
       ],
       "drop": [
         "doing",
-        "todo"
+        "todo",
+        "empty"
       ],
       "gives": {
         "files": [
@@ -91,6 +100,9 @@
       "names": [
         "Doing",
         "Todo"
+      ],
+      "drop": [
+        "empty"
       ],
       "gives": {
         "files": [
@@ -240,10 +252,66 @@
           }
         ],
         "stands": "done"
+      },
+      {
+        "id": "00000000000000ff",
+        "number": 8,
+        "title": "Plain title",
+        "title_version": "00000008",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "kind": "roadmap",
+        "created_at": "2026-01-01T00:00:08Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:08Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "created in Doing as a roadmap item"
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true,
+        "part": "next"
+      },
+      {
+        "id": "0000000000000099",
+        "number": 9,
+        "title": "Plain title",
+        "title_version": "00000009",
+        "list": "empty",
+        "list_name": "Empty",
+        "tags": [],
+        "state": "open",
+        "kind": "roadmap",
+        "created_at": "2026-01-01T00:00:09Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:09Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "created in Empty as a roadmap item"
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true,
+        "part": "next"
       }
     ],
     "skipped": 0,
-    "next_number": 6,
+    "roadmap": [
+      "00000000000000ff",
+      "0000000000000099"
+    ],
+    "next_number": 10,
     "finished_list": "done"
   }
 }

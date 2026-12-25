@@ -367,8 +367,12 @@ export class Board {
           if (lists.some(({ key }) => key === drop)) refuse("invalid_input", "duplicate", "A list is to stay on the board and to go.", "drop");
         }
         const held = this.lists.filter(({ key }) => !act.drop?.includes(key) && !lists.some((list) => list.key === key)).flatMap(({ key, name }) => {
-          const open = [...this.held.values()].filter(({ whole }) => whole.list === key && !isOff(whole)).length;
-          return open ? `${name} holds ${open} open work ${open === 1 ? "item" : "items"}` : [];
+          const open = [...this.held.values()].filter(({ whole }) => whole.list === key && !isOff(whole));
+          const inIt = (["work", "roadmap"] as const).flatMap((kind) => {
+            const { length } = open.filter(({ whole }) => (whole.kind ?? "work") === kind);
+            return length ? `${length} open ${kind} ${length === 1 ? "item" : "items"}` : [];
+          });
+          return inIt.length ? `${name} holds ${inIt.join(" and ")}` : [];
         });
         if (held.length) {
           refuse("conflict", "list_not_empty", `${held.join(", ")}, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.`, "lists");

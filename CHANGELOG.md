@@ -191,7 +191,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   the board's only list, for the whole team and without a question, and what it printed looked like an answer. `lists` only
   shows the lists now, and refuses any word after it (`lists_takes_no_name`). `brigade work-item set-lists <name>…` names them
   anew. It refuses to leave out a list that holds open work items (`list_not_empty`, with each such list and how many it
-  holds) until `--drop <list>` names it, and it ends with what the lists were; `--json` has that as `lists_before`. The
+  holds, a roadmap item that an older Brigade put there counted apart) until `--drop <list>` names it, and it ends with what the lists were; `--json` has that as `lists_before`. The
   skills `work-items` and `work-item-next`, which only look, no longer allow a command that writes beforehand in Claude Code.
   A member on an older Brigade can still replace the lists by the old command, and every Brigade goes on reading what that
   wrote: `set-lists` with the names from before puts them back.

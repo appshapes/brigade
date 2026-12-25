@@ -31,6 +31,15 @@ const MAX_SAID_READ: usize = 20_000;
 /// The most releases an item is read to name.
 pub(crate) const MAX_RELEASES_READ: usize = 80;
 
+/// A list that naming the lists anew would leave out though it holds `open` work items that nobody has ended, or `roadmap`
+/// roadmap items: a Brigade up to 0.65.0 put those in a list too, where no listing shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dropped<'a> {
+    pub list: &'a List,
+    pub open: usize,
+    pub roadmap: usize,
+}
+
 /// How an item is in a release that is not out.
 pub const PLANNED: &str = "planned";
 /// In one that is out with it, and in one that came out without it.
@@ -400,23 +409,32 @@ impl Board {
         item.ended() || self.shipped(item)
     }
 
-    /// Every list of the board that `next` leaves out and that holds an open work item, with how many, but for those
-    /// whose key is in `may` (ADR 0076). Open is what nobody ended and no release carried: what is put off, what is in
-    /// a hidden list and a roadmap item are too.
+    /// Every list of the board that `next` leaves out and that holds an open work item or an open roadmap item, but for
+    /// those whose key is in `may` (ADR 0076). Open is what nobody ended and no release carried: what is put off and
+    /// what is in a hidden list are too.
     #[must_use]
-    pub fn dropping(&self, next: &[List], may: &[String]) -> Vec<(&List, usize)> {
+    pub fn dropping<'a>(&'a self, next: &[List], may: &[String]) -> Vec<Dropped<'a>> {
         let goes = |list: &&List| by_key(next, &list.key).is_none() && !may.contains(&list.key);
-        let open = |list: &List| {
-            let held = self.items().filter(|item| item.list == list.key);
-            held.filter(|item| !self.off_board(item)).count()
+        let held = |list: &'a List| {
+            let mut held = Dropped {
+                list,
+                open: 0,
+                roadmap: 0,
+            };
+            for item in self
+                .items()
+                .filter(|item| item.list == list.key && !self.off_board(item))
+            {
+                *(if item.is_roadmap() {
+                    &mut held.roadmap
+                } else {
+                    &mut held.open
+                }) += 1;
+            }
+            held
         };
-        self.lists
-            .current
-            .iter()
-            .filter(goes)
-            .map(|list| (list, open(list)))
-            .filter(|(_, open)| *open > 0)
-            .collect()
+        let current = self.lists.current.iter().filter(goes).map(held);
+        current.filter(|held| held.open + held.roadmap > 0).collect()
     }
 
     /// The releases the item names that are not out.

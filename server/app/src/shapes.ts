@@ -692,7 +692,7 @@ export type Act =
   /**
    * The board's lists in order, each by the key or the name of one it has or had, or a new name. `was` has the keys of
    * those the browser had, in order: when the board has others by now, the act is refused `lists_changed`. `drop` has the
-   * keys of those the person said may go though open work items are in them; without it the act is refused `list_not_empty`.
+   * keys of those the person said may go though open work items, or roadmap items from before, are in them; without it the act is refused `list_not_empty`.
    */
   | { do: "lists"; was: ListKey[]; lists: string[]; drop?: ListKey[] }
   | { do: "rename-list"; list: ListKey; name: string }

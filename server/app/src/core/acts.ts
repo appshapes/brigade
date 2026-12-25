@@ -447,7 +447,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
   const on = "id" in act ? onProject(act.id) : undefined;
   const name = on ? nameOn(then, act) : item?.number ? String(item.number) : "The new work item";
-  const list = (key: string) => seen.lists.find((list) => list.key === key)?.name ?? key;
+  const list = (key: string) => [...seen.lists, ...then.lists, ...seen.past_lists].find((list) => list.key === key)?.name ?? key;
   switch (act.do) {
     case "add":
       return act.kind ? `Added the roadmap item "${act.title}"` : `Added "${act.title}"`;
@@ -503,9 +503,9 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return "The roadmap has another order";
     }
     case "lists":
-      return `The lists are ${act.lists.map(list).join(", ")}`;
+      return `The lists are now ${act.lists.map(list).join(", ")}; they were ${act.was.map(list).join(", ")}`;
     case "rename-list":
-      return `A list is called ${act.name} now`;
+      return `The list ${list(act.list)} is called ${act.name} now`;
     case "hide-list":
       return `${list(act.list)} is hidden`;
     case "unhide-list":

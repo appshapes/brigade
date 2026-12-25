@@ -18,8 +18,8 @@ use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::decisions::place;
 use brigade_board::item::Item;
-use brigade_board::lists::List;
 use brigade_board::marks::{Questions, Still, start_of};
+use brigade_board::releases::Dropped;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
@@ -575,8 +575,8 @@ enum Next {
 }
 
 /// A refused act as its error, in a sentence for whoever made it. `crowded` is the number of the work item that makes
-/// room where there was none, and `dropping` the lists that hold open work items, with how many.
-fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[(&List, usize)]) -> Error {
+/// room where there was none, and `dropping` the lists that are not empty, with how much is in each.
+fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> Error {
     let Refusal { reason, field } = refusal;
     let name = match field {
         "text" => "comment",
@@ -695,9 +695,14 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[(&List, usize)]) 
         (Reason::ListNotEmpty, _) => {
             let held: Vec<String> = dropping
                 .iter()
-                .map(|(list, open)| {
-                    let items = if *open == 1 { "item" } else { "items" };
-                    format!("{} holds {open} open work {items}", list.name)
+                .map(|Dropped { list, open, roadmap }| {
+                    // The page shows no roadmap item in a list, so it is called what it is.
+                    let kinds = [(*open, "work"), (*roadmap, "roadmap")];
+                    let held = kinds.iter().filter(|(count, _)| *count > 0).map(|(count, kind)| {
+                        let items = if *count == 1 { "item" } else { "items" };
+                        format!("{count} open {kind} {items}")
+                    });
+                    format!("{} holds {}", list.name, held.collect::<Vec<_>>().join(" and "))
                 })
                 .collect();
             &format!(
@@ -1230,7 +1235,7 @@ mod tests {
 
     #[test]
     fn a_list_with_open_work_that_would_go_is_named_with_how_much_it_holds() {
-        let list = |name: &str| List {
+        let list = |name: &str| brigade_board::lists::List {
             key: name.to_lowercase(),
             name: name.to_owned(),
             hidden: false,
@@ -1239,11 +1244,18 @@ mod tests {
             reason: Reason::ListNotEmpty,
             field: "lists",
         };
-        let said = refused(refusal, None, &[(&list("Review"), 1), (&list("Doing"), 3)]);
+        let lists = [list("Review"), list("Doing"), list("Parked")];
+        let held = |at: usize, open, roadmap| Dropped {
+            list: &lists[at],
+            open,
+            roadmap,
+        };
+        let said = refused(refusal, None, &[held(0, 1, 0), held(1, 3, 1), held(2, 0, 2)]);
         assert_eq!(said.code, Code::Conflict);
         assert_eq!(
             said.message,
-            "Review holds 1 open work item, Doing holds 3 open work items, so nothing was taken off the board. \
+            "Review holds 1 open work item, Doing holds 3 open work items and 1 open roadmap item, \
+             Parked holds 2 open roadmap items, so nothing was taken off the board. \
              The page of the lists asks first, and then takes such a list off."
         );
     }

@@ -1559,16 +1559,26 @@ func workItemNoSuchList(board *workitem.Board) *protocol.Error {
 }
 
 // workItemListNotEmpty is the `invalid_input` refusal of lists that leave
-// out one with open work items: which, and how many.
+// out one that is not empty: which, and how many of which kind are in it. No
+// listing shows a roadmap item in a list, so it is called what it is.
 func workItemListNotEmpty(held []workitem.Dropped) *protocol.Error {
 	names := make([]string, 0, len(held))
 	keys := make([]string, 0, len(held))
 	for _, l := range held {
-		items := " open work items"
-		if l.Open == 1 {
-			items = " open work item"
+		var in []string
+		for _, kind := range []struct {
+			count int
+			word  string
+		}{{l.Open, "open work item"}, {l.Roadmap, "open roadmap item"}} {
+			switch kind.count {
+			case 0:
+			case 1:
+				in = append(in, "1 "+kind.word)
+			default:
+				in = append(in, itoa(kind.count)+" "+kind.word+"s")
+			}
 		}
-		names = append(names, l.Key+" ("+strconv.Quote(workItemText(l.Name))+") with "+itoa(l.Open)+items)
+		names = append(names, l.Key+" ("+strconv.Quote(workItemText(l.Name))+") with "+strings.Join(in, " and "))
 		keys = append(keys, l.Key)
 	}
 	return &protocol.Error{

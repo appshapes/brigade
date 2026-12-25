@@ -25,7 +25,7 @@ use crate::projects::{
     Links, MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME,
     MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, Requirement, RequirementFields, Text,
 };
-use crate::releases::{CARRIED, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
+use crate::releases::{CARRIED, Dropped, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
 use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
@@ -1821,10 +1821,10 @@ impl Act {
         board.crowded(board.item(id)?, list, place.as_ref()?.spot())
     }
 
-    /// The lists that this would take off the board though they hold open work items, for an act that was refused
-    /// because of them, each with how many.
+    /// The lists that this would take off the board though they are not empty, for an act that was refused because of
+    /// them, each with how much is in it.
     #[must_use]
-    pub fn dropping<'a>(&self, board: &'a Board) -> Vec<(&'a List, usize)> {
+    pub fn dropping<'a>(&self, board: &'a Board) -> Vec<Dropped<'a>> {
         let Self::Lists { lists, drop, .. } = self else {
             return Vec::new();
         };

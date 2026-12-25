@@ -384,7 +384,7 @@ impl Act {
                 if !held.is_empty() {
                     let held: String = held
                         .iter()
-                        .map(|(list, open)| format!(" {} {open}", list.key))
+                        .map(|held| format!(" {} {}+{}", held.list.key, held.open, held.roadmap))
                         .collect();
                     return Err(format!("list_not_empty:{held}"));
                 }

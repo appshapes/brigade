@@ -616,7 +616,7 @@ func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error
 		if held := b.Dropping(lists, a.Drop); len(held) > 0 {
 			words := []string{refusedNotEmpty}
 			for _, l := range held {
-				words = append(words, fmt.Sprintf("%s %d", l.Key, l.Open))
+				words = append(words, fmt.Sprintf("%s %d+%d", l.Key, l.Open, l.Roadmap))
 			}
 			return strings.Join(words, " "), nil
 		}
