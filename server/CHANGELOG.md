@@ -78,7 +78,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Whatever goes wrong has a page that says what to do** (work item 620, ADR 0079): a server that does not answer, no connection,
   a fault, a page that broke, a team that let you go, an address with nothing at it, a browser that is too old. When the server does not answer, the page
   tries again by itself. What somebody was writing is kept in their browser until it is sent, for 30 days at most, also when the tab is closed or
-  the browser crashes; it goes when they sign out. A fault has a short reference that the server's log has too, on the line `the board's app failed at`.
+  the browser crashes; it goes when they sign out. A fault has a short reference that the server's log has too, on the line that begins `the board's app failed at` or `the board's app stopped in a browser`.
   A browser that asks for `/` is led to the app, and at an address with nothing at it gets a page, where it got JSON; what is under `/v1/` is as it was.
 - **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
   the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in

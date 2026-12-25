@@ -731,7 +731,9 @@ fn a_fault_says_a_reference_that_the_log_has() {
     assert!(line.contains("the board's app failed at board"), "{line}");
     assert!(!line.contains("kim") && !line.contains(&world.team), "{line}");
     let again = kim.ask(&world, "board", json!({"team_ref": world.team})).1;
-    assert_ne!(text(&again["details"], "reference"), reference);
+    // Every page that meets it asks again: in a minute it has one line, and all of them one reference.
+    assert_eq!(text(&again["details"], "reference"), reference);
+    assert_eq!(world.log().matches("the board's app failed at").count(), 1);
 }
 
 /// A page that stopped gets a reference for whoever is signed in, and the log says where it was and no word of theirs.
@@ -746,8 +748,11 @@ fn a_page_that_stopped_is_in_the_log_by_its_reference() {
     let line = format!("stopped in a browser, reference {reference}: TypeError at 1:58231 of app-0a1b2c3d");
     assert!(world.log().contains(&line), "{}", world.log());
     assert!(!world.log().contains("my text"));
-    let more = (0..10).filter(|_| kim.ok(&world, "fault", what.clone()).get("reference").is_some());
-    assert_eq!(more.count(), 9, "so many a minute");
+    let more = (0..5).filter(|_| kim.ok(&world, "fault", what.clone()).get("reference").is_some());
+    assert_eq!(more.count(), 2, "so many of one person a minute");
+    let mut lou = world.invited("lou");
+    let hers = text(&lou.ok(&world, "fault", what), "reference");
+    assert_ne!(hers, reference, "and nobody else has fewer for it");
 }
 
 /// Whoever types the server's name comes to the app, and a wrong address has a page; what the contract says stays as it is.

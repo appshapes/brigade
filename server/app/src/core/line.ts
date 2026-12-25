@@ -19,7 +19,7 @@ type Word =
 
 const WAIT_SECONDS = 25;
 /** How long a board has to come, on a slow line too. Nobody looks at an empty page for longer. */
-const LOADS = 60_000;
+export const LOADS = 60_000;
 /** How long a tab that is looked at hears nothing before it asks for itself, and takes the lock. */
 const SILENCE = (WAIT_SECONDS + 15) * 1000;
 

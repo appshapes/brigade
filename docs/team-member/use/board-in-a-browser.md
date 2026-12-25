@@ -112,7 +112,7 @@ there is dragged by all of it, and on a phone by its handle.
 | the invitation has been used, or is over | run the command again: a link works once, and yours for 5 minutes |
 | no team here knows this account yet | you signed in with another account than the first time, or never opened your own link: run `brigade board open` |
 | this installation's person signs in with another account | sign in with that one, or add this one in the app |
-| You are not in <team> any more | somebody took you out of the team: `Copy a line to send them` has the words to ask with |
+| You are not in <team> any more | somebody took you out of the team, or the membership that let you in has ended: `Copy a line to send them` has the words to ask with |
 | the server takes no personal Microsoft account | sign in with one from work or school, or with Google |
 
 ## When something goes wrong

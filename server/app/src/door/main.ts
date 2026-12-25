@@ -6,7 +6,7 @@
 // `wrong.ts`.
 
 import { ask, Failed, isOf } from "../core/ask.ts";
-import { dropOld, letGoOf } from "../core/kept.ts";
+import { dropOld, letGoOf, textsOf } from "../core/kept.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
 import { bold, copies, day, deeds, does, made, show, type Page } from "./parts.ts";
@@ -124,7 +124,7 @@ async function signedOut(): Promise<void> {
 }
 
 /** Tells who is signed in already who they are here, and lets them sign out or add another account. */
-async function signedIn({ account: { id, name, address, provider }, teams }: MeAnswer): Promise<void> {
+async function signedIn({ account: { id, name, address, provider }, teams, left }: MeAnswer): Promise<void> {
   const called = teams[0]?.name || name || address;
   const news = { "already-in": "You were in that team already. The link you opened still waits for the person it is for.", added: "That account is yours here too now." }[mark];
   const out = (everywhere: boolean) => async () => {
@@ -136,6 +136,7 @@ async function signedIn({ account: { id, name, address, provider }, teams }: MeA
     isOf((account = undefined));
     await signedOut();
   };
+  if (teams.length === 0 && left) return show(removed(left.map(({ team_name }) => team_name).join(" and "), address || name, ["Sign out", out(false)], { texts: textsOf(id), isOnlyHere: false }));
   const add = async () =>
     show({
       title: "Add another account of yours", lead: "You sign in with either of them from then on, and are the same person.", draws: "place", place: called,
@@ -282,7 +283,8 @@ async function start(shows: () => unknown = () => (said.is ? sentBack() : isJoin
   } catch (error) {
     // A link is in this page and nowhere else, so it is not loaded anew for one more try.
     const again = () => start(shows);
-    show(error instanceof Failed ? failed(error, { asks: () => answers("providers"), again }) : stopped(told(error), undefined, again));
+    const asks = (isAgain: boolean) => Promise.all([answers("providers", {}), ...(isAgain ? [answers("me", {}), answers("link", mark ? { link: mark } : { again: true })] : [])]);
+    show(error instanceof Failed ? failed(error, { asks, again }) : stopped(told(error), undefined, again));
   }
 }
 void start();

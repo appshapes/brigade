@@ -5,7 +5,7 @@ import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
 import { ask, Failed, inTurn, isNotLetIn, isOf } from "../core/ask.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
-import { Line, type State } from "../core/line.ts";
+import { Line, LOADS, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import { writes } from "./drafts.ts";
@@ -87,7 +87,7 @@ const isNow = ({ account }: MeAnswer): void => {
 
 /** Who is signed in, asked once for as long as the page is open. */
 export function me(): Promise<MeAnswer> {
-  who ??= withStars(() => ask("me", {})).then((me) => {
+  who ??= withStars(() => ask("me", {}, AbortSignal.timeout(LOADS))).then((me) => {
     isNow(me);
     // Said once, when the page is loaded: tabs that answered each other would never end.
     signedIn.postMessage(me.account.id);
@@ -140,7 +140,11 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
     Promise.all([me(), line.start(me().then(({ account, teams }) => ({ account: account.id, you: teams.find((team) => team.team_ref === team_ref)?.person_id })))]).then(
       ([me]) => {
         if (left) return;
-        localStorage.setItem("brigade-team", team_ref);
+        try {
+          localStorage.setItem("brigade-team", team_ref);
+        } catch {
+          // A full or a forbidden store: the board opens all the same.
+        }
         setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), again });
         goesOn(store);
       },
@@ -187,7 +191,7 @@ export function Opening() {
 export function Trouble({ error, again, team_ref }: { error: unknown; again: () => void; team_ref?: string }) {
   if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut again={again} />;
   if (isNotLetIn(error) && team_ref) return <NotLetIn refused={error} team_ref={team_ref} again={again} />;
-  return <DidNotCome error={error} again={again} />;
+  return <DidNotCome error={error} again={again} team_ref={team_ref} />;
 }
 
 /**
@@ -221,7 +225,7 @@ export function NotLetIn({ refused, team_ref, again }: { refused?: Failed; team_
     };
   }, [refused, team_ref, again]);
   if (isAnother) return <SignedOut again={again} />;
-  if (now?.isIn) return <DidNotCome error={refused} again={again} />;
+  if (now?.isIn) return <DidNotCome error={refused} again={again} team_ref={team_ref} />;
   if (now) {
     const team = now.me.left?.find((team) => team.team_ref === team_ref);
     if (!team) return <Wrong is="not there" page={notThere} />;

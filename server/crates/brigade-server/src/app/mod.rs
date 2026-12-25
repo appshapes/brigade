@@ -164,8 +164,8 @@ pub struct App {
     places: Semaphore,
     /// The sign-ins that failed, said at most once a minute for each reason.
     refusals: Refusals,
-    /// When the pages stopped that the log says.
-    faults: std::sync::Mutex<Vec<Timestamp>>,
+    /// Whose pages stopped that the log says, and when.
+    faults: std::sync::Mutex<Vec<(String, Timestamp)>>,
     files: Files,
     /// The boards that somebody asked for lately.
     folds: Folds,
@@ -248,8 +248,29 @@ impl From<Error> for SentBack {
     }
 }
 
-/// How many pages that stopped the log says in a minute.
-const FAULTS_A_MINUTE: usize = 10;
+/// How many pages that stopped the log says in a minute, and how many of one account.
+const FAULTS_A_MINUTE: usize = 30;
+const FAULTS_OF_ONE_A_MINUTE: usize = 3;
+
+/// The kinds of error that a browser has. A page says one of these, or the log says none.
+const KINDS: [&str; 16] = [
+    "Error",
+    "TypeError",
+    "RangeError",
+    "ReferenceError",
+    "SyntaxError",
+    "URIError",
+    "EvalError",
+    "AggregateError",
+    "InternalError",
+    "AbortError",
+    "DataCloneError",
+    "InvalidStateError",
+    "NotAllowedError",
+    "NotFoundError",
+    "QuotaExceededError",
+    "SecurityError",
+];
 
 /// The letters and digits of a reference: none that is read as another.
 const REFERENCE: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -272,7 +293,18 @@ fn referred(mut error: Error, asked: &str) -> Error {
     if error.code != Code::Internal {
         return error;
     }
+    // Many pages can meet one fault, and each asks again: in a minute it has one line, and one reference.
+    static LAST: std::sync::Mutex<Vec<(String, String, Timestamp)>> = std::sync::Mutex::new(Vec::new());
+    let what = format!("{asked}: {}", error.message);
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let now = now();
+    last.retain(|(_, _, at)| (0..60).contains(&at.seconds_until(now)));
+    if let Some((_, reference, _)) = last.iter().find(|(had, _, _)| *had == what) {
+        error.details.extend([("reference", reference.clone())]);
+        return error;
+    }
     let made = reference();
+    last.extend(made.clone().map(|reference| (what, reference, now)));
     note(&format!(
         "the board's app failed at {asked}, reference {}: {}",
         made.as_deref().unwrap_or("none"),
@@ -287,19 +319,17 @@ fn referred(mut error: Error, asked: &str) -> Error {
 /// Where the app stopped in a browser, as its page says it: the kind of the error and its place in the script, and never
 /// its words, which can have somebody's text in them. What is no such thing is left out.
 fn stopped_at(kind: &str, place: &str, build: &str) -> String {
-    let is_kind =
-        kind.ends_with("Error") && kind.len() <= 40 && kind.bytes().all(|byte| byte.is_ascii_alphabetic());
+    let is_kind = KINDS.contains(&kind);
     let is_place = place.len() <= 20
         && place.split_once(':').is_some_and(|(line, column)| {
             [line, column]
                 .iter()
                 .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
         });
-    let is_build = build.len() <= 20
-        && build
-            .strip_prefix("app-")
-            .or_else(|| build.strip_prefix("door-"))
-            .is_some_and(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let is_build = build
+        .strip_prefix("app-")
+        .or_else(|| build.strip_prefix("door-"))
+        .is_some_and(|hash| hash.len() == 8 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let or = |is: bool, text: &str, other: &str| if is { text.to_owned() } else { other.to_owned() };
     format!(
         "{} at {} of {}",
@@ -429,15 +459,16 @@ impl App {
     }
 
     /// Whether one more page that stopped is written in the log: a person could fill it otherwise.
-    fn may_say_a_fault(&self, now: Timestamp) -> bool {
+    fn may_say_a_fault(&self, account: &str, now: Timestamp) -> bool {
         let mut said = self
             .faults
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        said.retain(|at| (0..60).contains(&at.seconds_until(now)));
-        let may = said.len() < FAULTS_A_MINUTE;
+        said.retain(|(_, at)| (0..60).contains(&at.seconds_until(now)));
+        let of_one = said.iter().filter(|(whose, _)| whose == account).count();
+        let may = said.len() < FAULTS_A_MINUTE && of_one < FAULTS_OF_ONE_A_MINUTE;
         if may {
-            said.push(now);
+            said.push((account.to_owned(), now));
         }
         may
     }
@@ -855,10 +886,11 @@ impl App {
             // A page that stopped: whoever is signed in gets a reference for it, so many a minute.
             "fault" => {
                 let (browser, act) = (browser(headers), Act::Me);
-                engine.app(AppAsk::Act { browser, act }).await?;
+                let me = engine.app(AppAsk::Act { browser, act }).await?;
+                let account = me["account"]["id"].as_str().unwrap_or_default();
                 let said = |name| asked.text(name).ok().flatten().unwrap_or_default();
                 let at = stopped_at(&said("kind"), &said("place"), &said("app"));
-                let made = self.may_say_a_fault(now()).then(reference).flatten();
+                let made = self.may_say_a_fault(account, now()).then(reference).flatten();
                 if let Some(reference) = &made {
                     note(&format!(
                         "the board's app stopped in a browser, reference {reference}: {at}"
@@ -1192,7 +1224,7 @@ mod tests {
         let bare = "an error at no place of no build";
         assert_eq!(stopped_at("", "", ""), bare);
         assert_eq!(stopped_at("Kim's text", "1:2\nx", "app-kim"), bare);
-        assert_eq!(stopped_at("KimError\n", ":", "../app-1"), bare);
+        assert_eq!(stopped_at("KimError", ":", "../app-1"), bare);
     }
 
     /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.

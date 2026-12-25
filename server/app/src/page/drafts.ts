@@ -3,7 +3,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { oneLine } from "../core/acts.ts";
-import { dropOld, letGoOf, OwnEntry, type Entry, type KeptAct } from "../core/kept.ts";
+import { dropOld, letGoOf, OwnEntry, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
 
 export interface Draft {
   text: string;
@@ -53,6 +53,8 @@ let waiting: KeptAct[] = [];
 let left: [text: string, at: number][] = [];
 /** The same, which no page has shown yet. */
 let untold: [text: string, at: number][] = [];
+/** What was taken up from a page that is gone, for as long as nobody has written on. */
+const resting = new WeakSet<Draft>();
 /** Whether the browser has all of it. */
 let isStored = true;
 
@@ -118,6 +120,7 @@ function take(entry: Entry<Draft>): void {
     // One text has one box. The one that is in it stays, and the other is shown.
     if (had && isWritten(had) && had.text !== draft.text) return void leaves(draft.text, written);
     drafts.set(key, draft);
+    resting.add(draft);
     since.set(key, { of: draft.text, at: written });
   };
   for (const [key, choice, written] of entry.choices) {
@@ -230,6 +233,17 @@ export function useWritten(): string[] {
   });
 }
 
+/** The same with what was sent and not answered, for a page that has no board to say so. */
+let unanswered: string[] = [];
+export function useUnanswered(): string[] {
+  const written = useWritten();
+  return useSyncExternalStore(onDraft, () => {
+    const sent = [...waiting, ...sending].flatMap(({ act }) => wordsOf(act));
+    const now = [...new Set([...written, ...left.map(([text]) => text), ...untold.map(([text]) => text), ...sent])];
+    if (now.length !== unanswered.length || now.some((text, at) => text !== unanswered[at])) unanswered = now;
+    return unanswered;
+  });
+}
 export const chosen = <Of extends object>(key: string): Partial<Of> => (choices.get(key) as Partial<Of>) ?? {};
 export function choose(key: string, choice: object | undefined): void {
   if (choice) choices.set(key, choice);
@@ -258,9 +272,12 @@ export function moved(from: string, to: string): void {
   }
 }
 
-/** Whether there is a text that is nowhere but here: one that is on its way is the act's that carries it. */
+/**
+ * Whether somebody writes on this page: one that is on its way is the act's that carries it, and one that a page before this one left is
+ * in the browser's storage, where the page after this one finds it too.
+ */
 export const isWriting = (): boolean =>
-  [...drafts.values()].some(({ text, of, sent }) => oneLine(text) !== oneLine(sent ?? of));
+  [...drafts.values()].some((draft) => oneLine(draft.text) !== oneLine(draft.sent ?? draft.of) && !(isStored && resting.has(draft)));
 
 /** The boxes of texts that keep themselves, for as long as each is on the page: what has the text in it kept. */
 const boxes = new Set<() => void>();

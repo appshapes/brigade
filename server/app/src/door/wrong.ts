@@ -31,9 +31,9 @@ export function removed(team: string | undefined, who: string | undefined, other
   const line = `I am not in ${team ?? "the team"} any more. Is that right? If not, could you send me a new link?`;
   return {
     title: `You are not in ${of} any more`, draws: "outside", place: who, ...(who && { who: { name: who, says: who } }),
-    lead: "Somebody in the team has taken you off it. What you put on its board stays there. We know this can come as a surprise; if it is a mistake, it is quickly undone.",
+    lead: "Somebody in the team has taken you off it, or the membership that let you in has ended. What you put on its board stays there. We know this can come as a surprise; if it is a mistake, it is quickly undone.",
     body: [...keptCard(mine), deedsOf(copies("Copy a line to send them", line), otherwise)],
-    small: [`“${line}”`],
+    small: [`“${line}”`, ...(has(mine) ? ["What you wrote here is deleted when you sign out. Copy it first, if you want it."] : [])],
   };
 }
 
@@ -61,7 +61,7 @@ export const anotherIsHere = (): Page => ({
 });
 
 /** What was asked for did not come. `asks` finds out whether there is an answer again, and `again` opens what was asked for. */
-export function failed(error: Failed, { asks, again, mine = NOTHING }: { asks: () => Promise<unknown>; again: () => unknown; mine?: Mine | undefined }): Page {
+export function failed(error: Failed, { asks, again, mine = NOTHING }: { asks: (isAgain: boolean) => Promise<unknown>; again: () => unknown; mine?: Mine | undefined }): Page {
   const draws = has(mine) ? "kept" : "gone";
   const kept = keptCard(mine);
   if (error.retryable) {
@@ -99,9 +99,9 @@ export function forWhoeverRuns(when: string, reference: string | undefined | Pro
   return [[`${when}, tell whoever looks after your server, with this: ${day(new Date().toISOString())}`, by, "."]];
 }
 
-/** Whether the server answers again, whatever it says. */
-export const answers = (request: "me" | "providers"): Promise<unknown> =>
-  ask(request, {}).catch((error: unknown) => {
+/** Whether the server answers again, whatever it says. One that takes a request and says nothing does not. */
+export const answers = <Name extends "me" | "board" | "providers" | "link">(request: Name, body: Parameters<typeof ask<Name>>[1]): Promise<unknown> =>
+  ask(request, body, AbortSignal.timeout(20_000)).catch((error: unknown) => {
     if (error instanceof Failed && error.retryable) throw error;
   });
 

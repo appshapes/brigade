@@ -10,6 +10,8 @@ import type { Act } from "./acts.ts";
 const BEGINS = "brigade-drafts ";
 /** The page that this tab had before, whose lock can still be held in the moment it is loaded anew. */
 const BEFORE = "brigade-page";
+/** The same, said by that page as it went. A tab that was made as a copy of another one has the name, and not this. */
+const GONE = "brigade-page-gone";
 export const KEPT_FOR = 30 * 24 * 60 * 60 * 1000;
 
 /** `at` is when it was written, in milliseconds. */
@@ -66,17 +68,34 @@ export function letGoOf(writer: string): void {
   for (const name of names()) if (read(name)?.writer === writer) localStorage.removeItem(name);
 }
 
+/** What somebody wrote in an act. */
+export const wordsOf = (act: Act): string[] =>
+  Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
+
+/** Everything that one person wrote in this browser and that is not on the board, for a page that has no board. */
+export const textsOf = (writer: string): string[] => [...new Set(names().flatMap((name) => {
+  const entry = read<{ text: string; of?: string }>(name);
+  if (entry?.writer !== writer) return [];
+  return [...entry.drafts.flatMap(([, { text, of }]) => (text.trim() !== "" && text !== of ? [text] : [])), ...entry.left.map(([text]) => text), ...entry.acts.flatMap(({ act }) => wordsOf(act))];
+}))];
+
 /** The entry of this page. */
 export class OwnEntry<Draft> {
   private readonly name = BEGINS + crypto.randomUUID();
   private before: string | null = null;
+  private isGone = false;
   /** Lets go of the lock: another page of its person may take it up. */
   leave: () => void = () => {};
 
   constructor() {
     try {
       this.before = sessionStorage.getItem(BEFORE);
+      this.isGone = this.before !== null && sessionStorage.getItem(GONE) === this.before;
       sessionStorage.setItem(BEFORE, this.name);
+      const says = (is: boolean) => () => void (sessionStorage.getItem(BEFORE) === this.name && sessionStorage.setItem(GONE, is ? this.name : ""));
+      addEventListener("pagehide", says(true));
+      // One that the browser kept, and shows again.
+      addEventListener("pageshow", says(false));
     } catch {
       // A browser that keeps nothing keeps no text either.
     }
@@ -105,14 +124,16 @@ export class OwnEntry<Draft> {
     localStorage.removeItem(this.name);
   }
 
-  /** What this person wrote on the page that was in this tab before. What anybody else did there stays theirs. */
+  /**
+   * What this person wrote on the page that was in this tab before. What anybody else did there stays theirs. A page that never said
+   * that it went can be open still, in the tab that this one is a copy of: `ofGone` finds out by its lock.
+   */
   ofTab(writer: string, take: (entry: Entry<Draft>) => void): void {
     const { before } = this;
-    const entry = before ? read<Draft>(before) : undefined;
+    const entry = before && this.isGone ? read<Draft>(before) : undefined;
     if (entry?.writer !== writer) return;
     this.before = null;
     take(entry);
-    // A tab that was made as a copy of another one has read what the other one still has, and that one writes it again.
     localStorage.removeItem(before!);
   }
 

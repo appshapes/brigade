@@ -75,6 +75,8 @@ export async function ask<Name extends keyof All>(
       method: "POST",
       headers: { "Content-Type": "application/json", "Brigade-App": "1", ...(account !== undefined && name !== "me" && { "Brigade-Account": account }) },
       body: JSON.stringify(body),
+      // The page's address can hold what somebody searched for.
+      referrerPolicy: "origin",
       ...(signal ? { signal } : {}),
       ...(keepalive ? { keepalive } : {}),
     });

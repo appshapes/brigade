@@ -1817,16 +1817,18 @@ page, no request and no command that lets anyone in.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
   of a browser and a link a hash. Of a link that was used or is over it keeps the hash and which of the two it was, for 30
   days, and tells whoever opens that link. Of an account that a team let go it keeps with that team the hash and the time, for 30
-  days: that account, once signed in, is told that it is not in the team any more, and by the team's name; it is let in to nothing, and nobody
+  days: that account, once signed in, is told that it is not in the team any more, whatever ended it, and by the team's name; it is let in to nothing, and nobody
   else is told. Its browser stays signed in until then or until it signs out. It keeps no token of a provider's. This is in the data directory, with the messages
   (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
   they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
   people, lists, tags, roadmap items and states. Nobody else is shown them, the owner included; whoever runs the
   server can read them in the data directory. They end when the person is let in no more; the data directory keeps
-  what was once written to it, as it does of an account. When something breaks, the log has a line with a reference made by
-  chance, which the page shows: what broke, and for a page of the app the kind of the error and its place in the script, with nothing
-  of the person or the board.
+  what was once written to it, as it does of an account. When something breaks, the server's log has a line with a reference made by
+  chance, which the page shows. For a fault of the server it says what was asked for, by the request's name, and what broke. For a page of the app
+  that stopped the browser reports three things: the kind of the error, its place in the script and the build of the app. It sends no message
+  of the error, which can hold what somebody wrote, and no address with what was searched for. The server takes each of the three only in the
+  form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one line in a minute. Neither line says who it was, which team, or anything of its board.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

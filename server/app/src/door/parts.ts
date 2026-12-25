@@ -122,21 +122,27 @@ export function keptCard({ texts, isOnlyHere }: Mine): HTMLElement[] {
 }
 
 let wait = 5000;
+/** When something was opened last because there was an answer. */
+let openedAt = 0;
 /**
  * Asks again by itself, a little later each time, and as soon as the browser is back in the network: `asks` until it is answered, and
- * then `opens` what was not there. It ends with the page it stands on.
+ * then `opens` what was not there. It ends with the page it stands on. When what was opened did not come either, `asks` is told that it
+ * is again, and the wait goes on from what it was: this page is not made anew every few seconds under whoever reads it.
  */
-export function tries(asks: () => Promise<unknown>, opens: () => unknown, says: (seconds: number) => string): { line: HTMLElement; now: () => Promise<void> } {
+export function tries(asks: (isAgain: boolean) => Promise<unknown>, opens: () => unknown, says: (seconds: number) => string): { line: HTMLElement; now: () => Promise<void> } {
   const text = made("span");
   const line = made("p", [made("i"), text], { className: "fine trying" });
+  const isAgain = Date.now() - openedAt < 2 * 60_000;
+  if (!isAgain) wait = 5000;
   let at = Date.now() + wait;
   let isAsking = false;
   const write = () => (text.textContent = says(Math.max(1, Math.ceil((at - Date.now()) / 1000))));
   const now = async () => {
     if (isAsking) return;
     isAsking = true;
+    text.textContent = "We are trying now.";
     try {
-      await asks();
+      await asks(isAgain);
     } catch {
       wait = Math.min(wait * 2, 60_000);
       at = Date.now() + wait;
@@ -145,8 +151,11 @@ export function tries(asks: () => Promise<unknown>, opens: () => unknown, says: 
     } finally {
       isAsking = false;
     }
-    wait = 5000;
     end();
+    // Another page may stand here by now.
+    if (!line.isConnected) return;
+    openedAt = Date.now();
+    wait = Math.min(wait * 2, 60_000);
     opens();
   };
   const byItself = () => {

@@ -80,6 +80,8 @@ interface Sent {
   page: string | undefined;
   at: string;
   since: number;
+  /** When it was sent first, by a page that is gone. */
+  first?: number;
   /** The place its work item has on the page until the server says which it is. */
   place: string | undefined;
   /** The position the board had after it, once the server answered. */
@@ -515,17 +517,17 @@ export class Store {
 
   /** What somebody wrote and the server has not answered: the page after this one sends it again. */
   waiting(): KeptAct[] {
-    return this.sent.flatMap(({ act_id, act, done, since, how }) =>
-      done === undefined && !how.undoes && !how.edit && isOfWords(act) ? [{ team_ref: this.team_ref, act_id, act: withIds(act, this.now), at: since }] : []);
+    return this.sent.flatMap(({ act_id, act, done, since, first, how }) =>
+      done === undefined && !how.undoes && !how.edit && isOfWords(act) ? [{ team_ref: this.team_ref, act_id, act: withIds(act, this.now), at: first ?? since }] : []);
   }
 
   /** Sends what a page that is gone had sent and heard nothing of. The server knows an act by its id, and does it once. */
   resume(acts: KeptAct[]): void {
-    for (const { act_id, act } of acts) {
+    for (const { act_id, act, at } of acts) {
       if (this.sent.some((one) => one.act_id === act_id)) continue;
       const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
       const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how: {}, page: pageOf(act) });
+      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: {}, page: pageOf(act) });
     }
     this.changed();
     void this.send();

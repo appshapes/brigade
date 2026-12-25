@@ -5,15 +5,15 @@ import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, ty
 import { ask, Failed } from "../core/ask.ts";
 import { show, type Mine, type Page } from "../door/parts.ts";
 import { answers, failed, stopped, told } from "../door/wrong.ts";
-import { isOnlyHere, useWritten } from "./drafts.ts";
+import { isOnlyHere, useUnanswered } from "./drafts.ts";
 import { leaveNothing, useTelling } from "./stores.ts";
 
 /** What is shown is another one with another `is`, or when what is written changes. */
 export function Wrong({ is, page, isAnothers = false }: { is: string; page: (mine: Mine) => Page; isAnothers?: boolean }) {
   const at = useRef<HTMLDivElement>(null);
-  const drafts = useWritten();
+  const drafts = useUnanswered();
   const { refused } = useTelling();
-  const texts = isAnothers ? [] : [...drafts, ...refused.flatMap(({ written }) => written)];
+  const texts = isAnothers ? [] : [...new Set([...drafts, ...refused.flatMap(({ written }) => written)])];
   const mine: Mine = { texts, isOnlyHere: isOnlyHere() };
   useLayoutEffect(() => show(page(mine), at.current!), [is, JSON.stringify(mine)]);
   return <div ref={at} className="instead" />;
@@ -25,16 +25,16 @@ const follows = (tell: () => void): (() => void) => {
 };
 
 /** What was asked for did not come. An error that is no answer of the server's is this page's own. */
-export function DidNotCome({ error, again }: { error: unknown; again: () => void }) {
+export function DidNotCome({ error, again, team_ref }: { error: unknown; again: () => void; team_ref?: string | undefined }) {
   const isOnline = useSyncExternalStore(follows, () => navigator.onLine);
   const wasOnline = useRef(isOnline);
   useEffect(() => {
     // The page is another one once the connection is back, and that one waits before it asks.
-    if (isOnline && !wasOnline.current) void answers("me").then(again, () => {});
+    if (isOnline && !wasOnline.current) void answers("me", {}).then(again, () => {});
     wasOnline.current = isOnline;
   }, [isOnline]);
   if (!(error instanceof Failed)) return <Stopped error={error} />;
-  return <Wrong is={`failed ${isOnline} ${error.code} ${error.message}`} page={(mine) => failed(error, { asks: () => answers("me"), again, mine })} />;
+  return <Wrong is={`failed ${isOnline} ${error.code} ${error.message}`} page={(mine) => failed(error, { asks: (isAgain) => (isAgain && team_ref ? answers("board", { team_ref }) : answers("me", {})), again, mine })} />;
 }
 
 export async function signOut(): Promise<void> {

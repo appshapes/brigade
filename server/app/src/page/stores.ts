@@ -3,7 +3,8 @@
 
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
-import { TEXTS, type Act, type ActOn } from "../core/acts.ts";
+import { TEXTS, type ActOn } from "../core/acts.ts";
+import { wordsOf } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
@@ -130,8 +131,6 @@ export function goesOn(store: Store): void {
   goOn(store);
 }
 const shows = (text: string, written: string[]): void => tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });
-const wordsOf = (act: Act): string[] =>
-  Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
 onTaken(() => {
   // What has no box in this page is shown, once.
   const left = takeLeft();

@@ -49,8 +49,8 @@ const breaks = (page: Page, how: (board: any) => unknown) =>
     how(answer.result);
     await route.fulfill({ response, json: answer });
   });
-/** It is read, and fails as it is drawn. */
-const untold = (board: any) => board.items.forEach((item: any) => (item.title = { is: "no text" }));
+/** It is read, and fails as it is drawn, with an error whose message has a word of the board. */
+const untold = (board: any) => board.items.forEach((item: any) => (item.title = { berths: 3 }));
 
 for (const name of BROWSERS) {
   describe(`when there is no board to show, in ${name}`, () => {
@@ -71,6 +71,7 @@ for (const name of BROWSERS) {
       switches.failing.clear();
       switches.letGo.clear();
       switches.signedOut = false;
+      switches.app = undefined;
       for (const [ref, board] of boards) on.server.boards.set(ref, board);
     };
     beforeEach(heals);
@@ -155,6 +156,29 @@ for (const name of BROWSERS) {
       assert.equal(await page.locator(".beside").getByPlaceholder("Comment").inputValue(), "Half a thought");
     });
 
+    test("a board that does not come while the rest answers is asked for later each time, and nothing moves under whoever reads", async () => {
+      const page = await writes();
+      on.server.switches.failing.set("board", unavailable);
+      await page.reload();
+      const heading = page.getByRole("heading", { name: "The board does not answer just now" });
+      await heading.waitFor();
+      const asked = () => on.server.asked.get("board") ?? 0;
+      const first = asked();
+      // The server answers one question, so the page tries the board, once.
+      await until(() => asked() > first, "the board asked for again");
+      await heading.waitFor();
+      await page.getByText(/next in (?:10|[789]) seconds/).waitFor();
+      const copy = page.getByRole("button", { name: "Copy the text" });
+      await copy.focus();
+      await heading.evaluate((it) => it.setAttribute("data-same", ""));
+      await page.getByRole("button", { name: "Try now" }).click();
+      await page.getByRole("alert").getByText("There is no answer yet.").waitFor();
+      assert.equal(await page.locator("[data-same]").count(), 1, "the page stays as it is");
+      on.server.switches.failing.clear();
+      await page.getByRole("button", { name: "Try now" }).click();
+      await page.locator(".beside").getByPlaceholder("Comment").waitFor();
+    });
+
     test("whoever has no connection is told so, and the board opens as soon as they are back", async () => {
       const page = await writes();
       on.server.switches.failing.set("board", unavailable).set("me", unavailable);
@@ -180,18 +204,25 @@ for (const name of BROWSERS) {
     test("a page that breaks tells the server where, and nothing of what was on it", async () => {
       const page = await writes();
       await breaks(page, untold);
-      const [told] = await Promise.all([page.waitForRequest("**/app/api/fault"), page.reload()]);
+      await page.addInitScript(() => {
+        const said = console.error;
+        console.error = (...what: unknown[]) => (document.documentElement.setAttribute("data-said", what.map((one) => (one instanceof Error ? one.message : "")).join()), said(...what));
+      });
+      const [told] = await Promise.all([page.waitForRequest("**/app/api/fault"), page.goto(`${on.server.address}/app/${TEAMS.ours}/board?unknown=harbour+wall`)]);
+      await until(async () => (await page.locator("html").getAttribute("data-said"))?.includes("berths") ?? false, "an error whose message has a word of the board");
       const { kind, place, app, ...rest } = told.postDataJSON();
       assert.equal(kind, "Error");
       assert.match(place, /^\d+:\d+$/);
       assert.match(app, /^app-[0-9a-f]{8}$/);
-      assert.deepEqual(Object.keys(rest).filter((name) => name !== "protocol_version"), []);
+      // Nor the error's own message, nor what was searched for, nor who or which team it was.
+      assert.deepEqual(rest, {});
+      assert.equal((await told.allHeaders()).referer, `${on.server.address}/`);
       await page.locator(".ref").getByText("7F3K-Q2M4").waitFor();
       broke();
       await page.unrouteAll();
       await page.getByRole("button", { name: "Open it again" }).click();
-      await page.locator(".beside").getByPlaceholder("Comment").waitFor();
-      assert.equal(await page.locator(".beside").getByPlaceholder("Comment").inputValue(), "Half a thought");
+      await page.locator("#main").waitFor();
+      assert.ok(await page.evaluate(() => Object.values(localStorage).some((kept) => String(kept).includes("Half a thought"))));
     });
 
     test("whoever was let go keeps their text only until they sign out", async () => {
@@ -203,6 +234,62 @@ for (const name of BROWSERS) {
       await page.getByRole("button", { name: "Sign out" }).click();
       await page.waitForURL("**/app/sign-in");
       assert.equal(await page.evaluate(() => Object.values(localStorage).some((kept) => String(kept).includes("Half a thought"))), false);
+    });
+
+    test("whoever their only team let go is told so where they sign in, with what they had sent and nobody answered", async () => {
+      const page = await writes();
+      on.server.switches.failing.set("act", unavailable);
+      await page.locator(".beside").getByPlaceholder("Comment").press("ControlOrMeta+Enter");
+      await until(() => (on.server.asked.get("act") ?? 0) > 0, "the comment on its way");
+      for (const ref of on.server.boards.keys()) if (ref !== TEAMS.ours) on.server.boards.delete(ref);
+      on.server.switches.letGo.add(TEAMS.ours);
+      for (const path of [`${TEAMS.ours}/board`, "sign-in"]) {
+        await go(page, path);
+        assert.equal(await page.locator("main.door h1").innerText(), "You are not in harbour any more", path);
+        await page.locator(".kept-card pre").getByText("Half a thought").waitFor();
+        await page.getByText("What you wrote here is deleted when you sign out.").waitFor();
+      }
+    });
+
+    test("a copy of a tab does not bring back what the first one has sent", async () => {
+      const page = await writes();
+      const copied = await page.evaluate(() => ({ ...sessionStorage }));
+      const copy = await page.context().newPage();
+      await copy.addInitScript((copied) => sessionStorage.getItem("brigade-page") ?? Object.entries(copied).forEach(([name, value]) => sessionStorage.setItem(name, value as string)), copied);
+      await copy.goto(page.url());
+      const box = (of: Page) => of.locator(".beside").getByPlaceholder("Comment");
+      await box(copy).waitFor();
+      await box(page).press("ControlOrMeta+Enter");
+      await copy.locator(".beside").getByText("Half a thought").waitFor();
+      assert.equal(await box(copy).inputValue(), "");
+      // A page that is loaded anew has its text at once.
+      await box(copy).fill("Mine");
+      await copy.reload();
+      await box(copy).waitFor();
+      assert.equal(await box(copy).inputValue(), "Mine");
+    });
+
+    test("a text that a closed page left does not keep the page from a new build", async () => {
+      const page = await writes();
+      const other = await page.context().newPage();
+      await page.close();
+      await other.goto(`${on.server.address}/app/${TEAMS.large}/board`);
+      await other.locator("#main [data-id]").first().waitFor();
+      await other.evaluate(() => Object.assign(window, { before: true }));
+      on.server.switches.app = "app-00000000";
+      await until(() => {
+        // The request that waits was asked of the build before, so a later one says so.
+        for (const board of on.server.boards.values()) board.wake();
+        return other.evaluate(() => !("before" in window)).catch(() => false);
+      }, "the page loaded anew");
+      on.server.switches.app = undefined;
+    });
+
+    test("a browser whose storage is full opens the board all the same", async () => {
+      const page = await on.another();
+      await page.addInitScript(() => (Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }));
+      await page.goto(`${on.server.address}/app/${TEAMS.ours}/board`);
+      await page.locator("#main [data-id]").first().waitFor();
     });
 
     test("a work item and a project that the board does not have say so, beside a board that is there", async () => {
@@ -227,7 +314,8 @@ for (const name of BROWSERS) {
         assert.ok(!(await late.isVisible()), "nobody is told anything while it is on its way");
         await page.evaluate(() => document.getAnimations().forEach((one) => one.finish()));
         assert.ok(await late.isVisible());
-        assert.equal((await late.getByRole("link").innerText()).trim(), "Load the page again");
+        // A link's secret is in the address of the door alone, and a link here would lose it.
+        assert.equal(await late.getByRole("link").count(), path === "sign-in" ? 0 : 1);
         await page.context().close();
       }
       on.faults.length = 0;
