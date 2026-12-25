@@ -133,7 +133,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
           )}
           {promised(project, one).map((mark) => <p key={mark.version} className="quiet">{READS[mark.is === "does_not_hold" ? "not_yet" : mark.is]} with {listed(releasesOf(project, mark.since).map((one) => `${releaseName(one)}${one.dropped ? " (dropped)" : ""}`))}: said for a release, not confirmed.</p>)}
           {one.doubt && (
-            <Question words={<><b>In doubt since {dayOf(one.doubt.since)}</b>, after {listed(one.doubt.after.map((cause) => causeWords(project, cause)))}. Is it still so?</>}>
+            <Question words={<><b>In doubt since {dayOf(one.doubt.since)}</b>, after {listed(one.doubt.after.map((cause) => causeWords(project, cause)))}. That may have changed it. Is it still so?</>}>
               <button type="button" onClick={() => act({ do: "same-requirement", id })}>Yes, it is still so</button>
               <button type="button" className="plain" aria-haspopup="dialog" onClick={mark_()}>No, say how it is</button>
             </Question>

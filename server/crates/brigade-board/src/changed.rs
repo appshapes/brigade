@@ -50,7 +50,7 @@ impl<'a> Happened<'a> {
 
 impl Board {
     /// What changed for the project from that moment on, the latest first: the marks that were set and stand, and none
-    /// that is said ahead, the answers that one is still so, the demands that are new or ask for something else, the
+    /// that is said ahead, the answers that one is still so, what was taken back, the demands that are new or ask for something else, the
     /// releases that came out, what a release came out without or lost while it was planned, the work that came to break a
     /// requirement and put no mark in doubt by it, each thing that put a mark in doubt which nobody has answered yet, and
     /// the roadmap items that ended or were put off. A work item is said once for each, as it stands now: what was opened
@@ -75,7 +75,7 @@ impl Board {
             let marks = one
                 .marks
                 .iter()
-                .filter(|mark| mark.is == SAME || mark.confirmed && !mark.corrected);
+                .filter(|mark| (mark.is == SAME || one.takes_back(mark) || mark.confirmed) && !mark.gone());
             all.extend(marks.map(|mark| Happened {
                 is: &mark.is,
                 ..of("marked", &mark.said)

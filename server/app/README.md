@@ -139,9 +139,10 @@ list of that kind alone, never for a count.
 A project's page is read whole, as an open work item is: `src/core/reader.ts` reads both, and again when the board says that one
 changed. `src/core/project.ts` lays the acts that are not answered yet over it, and `src/core/named.ts` says which project a requirement
 belongs to, because an act names the requirement alone. How a requirement `reads` is the server's to say, and so is what an act leaves to be answered
-(`to_say`). What was said
-for a release that is out is answered with a mark that names the same release: any other leaves the question. A team that never made a project has no `projects` in its answer, and the app shows it no trace of any of this: `test/projects.test.ts` holds
-that.
+(`to_say`). What changed since a day is a request of its own, `project-since`, read again when the project's row or a work item of
+its changes; `src/core/changed.ts` has its words, and its days, which are the reader's own while the server's are those of UTC. What was said
+for a release that is out is answered with a mark that names the same release: any other leaves the question. A team that never made a project has no `projects` in its answer, and the app shows it no trace of any of this but
+the command that adds the first one: `test/projects.test.ts` holds that.
 
 ## What the server places
 

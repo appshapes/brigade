@@ -56,7 +56,7 @@ func TestReleases(t *testing.T) {
 		"in doubt: Lantern R2 \"Only members read\", of which somebody said that it holds: 2 \"Lock\" is not to go out in Lantern 1.1 any more\n")
 	// That it came out makes nothing true by itself.
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    nobody has said whether it holds\n")
-	hasAll(t, f.say(t, Release, ProjectOptions{All: true}, "", "confirm", "Lantern", "1.1"), "confirmed: Lantern R1 holds, since Lantern 1.1\n")
+	hasAll(t, f.say(t, Release, ProjectOptions{All: true}, "", "confirm", "Lantern", "1.1"), "confirmed: Lantern R1 holds, since Lantern 1.1 (version ")
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    holds, since Lantern 1.1 (said ")
 	hasAll(t, f.say(t, Release, ProjectOptions{All: true}, "", "confirm", "Lantern", "1.1"), "unchanged: nothing that was said ahead of")
 	if got := f.say(t, Release, none, "", "list", "Lantern"); got != "RELEASE     OUT         WORK ITEMS           TO CONFIRM\n1.0         2026-01-02  0 carried            -\n1.1         2026-09-02  1 carried            -\n"+

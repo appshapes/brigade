@@ -47,6 +47,7 @@ type actCase struct {
 		Not           bool     `json:"not,omitzero"`
 		Since         *string  `json:"since,omitzero"`
 		Correct       *string  `json:"correct,omitzero"`
+		TakeBack      *string  `json:"take-back,omitzero"`
 		Wording       bool     `json:"wording,omitzero"`
 		Demand        bool     `json:"demand,omitzero"`
 		Line          *string  `json:"line,omitzero"`
@@ -80,7 +81,7 @@ func (c *actCase) run(f *fixture) error {
 	case "requirement":
 		return Requirement(inv, ProjectOptions{
 			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading,
-			Since: c.Flags.Since, Correct: c.Flags.Correct, Wording: c.Flags.Wording, Demand: c.Flags.Demand,
+			Since: c.Flags.Since, Correct: c.Flags.Correct, TakeBack: c.Flags.TakeBack, Wording: c.Flags.Wording, Demand: c.Flags.Demand,
 		})
 	}
 	return WorkItem(inv, WorkItemOptions{

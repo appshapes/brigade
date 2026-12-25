@@ -59,7 +59,7 @@ would import into "Lantern": 1 requirement; nothing was written
 `brigade project` lists the projects. `brigade project show <project>` prints one:
 
 ```
-requirements:
+requirements (brigade requirement show Lantern <label> prints everything that was said of one):
 
   Notes
   R1  A note is on every machine within a minute
@@ -119,6 +119,8 @@ requirement with what is true of it, and what is out of scope.
   from now.
 - **All that was said stays**, with who said it. A mark that was wrong is taken back by the right one with
   `--correct <version>`, the eight characters that `requirement show` prints beside it.
+- **An answer given in error is taken back** when there is no right one to put in its place, as
+  [below](#take-an-answer-back) says.
 
 ### When a requirement is in doubt
 
@@ -142,6 +144,26 @@ answered at the same time, the question is there until somebody answers who has 
 
 When work for a requirement is done and nobody has ever said whether it holds, the command asks that:
 `to say: does Lantern R1 "…" hold?`.
+
+### Take an answer back
+
+```
+$ brigade requirement mark Lantern R3 --take-back 5c1f09ab
+taken back: that Lantern R3 is still so, said 2026-12-25 09:14 UTC by alice@example.com; it counts for nothing, and stays in the history
+in doubt: Lantern R3 "Only members read a note", of which somebody said that it holds: 3 "Shared folders" was put off
+  ask your user, or whoever knows, …
+what stands now: Lantern R3 holds, as said 2026-12-20 16:02 UTC by sam@example.com
+```
+
+It works for a mark, a confirmation and a `still-so`, whoever gave it. The answer counts for nothing from then on, as if nobody had
+given it, and what it had settled is asked again. `requirement show` goes on showing it, as taken back. The version is what `mark`,
+`release confirm` and `requirement show` print.
+
+- A `still-so` that was said over a mark goes with the mark, and the command names each one and who said it.
+- When the mark had corrected another, the other counts again.
+- It is for the one answer that was given in error. Those before it stay as they were, and count again.
+- Somebody who said `still-so` later, before the taking back had reached their machine, has settled what they were asked and no more.
+- Taking back cannot be taken back: say again whether it holds.
 
 ### Change what is asked
 
@@ -198,7 +220,8 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
 | `invalid_input`, `label_form`, `name_form`, `day_form` | a label, a name or a day is not written so; the message says how |
 | `invalid_input`, `wording_or_demand` | an edit of a demand that holds needs `--wording` or `--demand` |
 | `invalid_input`, `mark_form` | `in-part` says on stdin what it does and what it does not, and every other answer, `still-so` and `release confirm` too, takes no words |
-| `not_found`, `no_such_mark` | `--correct` names no mark of this requirement |
+| `not_found`, `no_such_mark` | `--correct` or `--take-back` names nothing that was said of this requirement |
+| `invalid_input`, `mark_gone`, `mark_taken_back` | that answer counts for nothing already; or it is itself a taking back, and cannot be taken back |
 | `invalid_input`, `since_ahead`, `day_ahead` | that day has not come |
 | `invalid_input`, `which_release` | two lines have a release of that name: name it with its line |
 | `conflict`, `unfinished` | work that names the release is not done, and `--unfinished` says where it goes |

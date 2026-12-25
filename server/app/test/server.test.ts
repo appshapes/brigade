@@ -186,8 +186,14 @@ for (const name of BROWSERS) {
         await page.locator(".side").getByText("Sign-up").click();
         const of = (nth: number) => page.locator(`[id="00000000000000e${nth}"]`);
         await of(1).getByText(/In doubt since December 7, after what it asks for was changed/).waitFor();
+        await page.goto(`${page.url()}?since=2026-12-01`);
+        await page.getByRole("link", { name: /R1 is in doubt/ }).waitFor();
         await of(1).getByRole("button", { name: "Yes, it is still so" }).click();
         await of(1).getByRole("note").waitFor({ state: "detached" });
+        // What the server answers keeps who said so.
+        await page.getByRole("link", { name: "R1 was said to be still so" }).waitFor();
+        assert.equal(await page.getByRole("link", { name: /R1 is in doubt/ }).count(), 0);
+        await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
         await of(3).focus();
         await page.keyboard.press("s");
         await dialog(page).getByRole("radio", { name: "In part" }).check({ force: true });
@@ -211,6 +217,16 @@ for (const name of BROWSERS) {
         await of(3).getByText("On a Sunday.").waitFor();
         await page.locator("[data-requirement]").getByText("A name is taken in any alphabet").waitFor();
         assert.equal(await of(1).getByRole("note").count(), 0);
+        await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
+        // A roadmap item that is put off is in no list, and is among those for later in every place that says so.
+        await page.goto(`${real.address}/app/${real.team}/roadmap/00000000000000a1`);
+        await panel(page).waitFor();
+        await panel(page).focus();
+        await page.keyboard.press("l");
+        await panel(page).getByRole("button", { name: /^Stands: Put off/ }).waitFor();
+        await page.getByRole("heading", { name: /^Later/ }).waitFor();
+        await page.reload();
+        await panel(page).getByRole("button", { name: /^Stands: Put off/ }).waitFor();
         await context.close();
       } finally {
         await real.close();
@@ -218,7 +234,7 @@ for (const name of BROWSERS) {
       }
     });
 
-    test("one answer confirms what was said for a release", async () => {
+    test("what changed since a day is on a project's page, and one answer confirms what was said for a release", async () => {
       const shared = real;
       const by = { by: "dana@example.com", by_id: "0123456789abcdef", session: "lead" };
       const [release, other, third, fourth] = ["00000000000000f1", "00000000000000f2", "00000000000000e3", "00000000000000e4"] as const;
@@ -238,16 +254,25 @@ for (const name of BROWSERS) {
       ]);
       try {
         const { context, page } = await invited("Kim");
-        const at = `${real.address}/app/${real.team}/projects/00000000000000d1`;
+        const at = `${real.address}/app/${real.team}/projects/00000000000000d1?since=2026-12-01`;
         await page.goto(at);
         const of = (nth: number) => page.locator(`[id="00000000000000e${nth}"]`);
+        const part = page.getByRole("region", { name: "What changed", exact: true });
         await of(3).getByText("Holds with 1.4: said for a release, not confirmed.").waitFor();
+        await part.getByRole("link", { name: /R1 is in doubt/ }).waitFor();
+        // The first lines are in sight, and the others at a press.
+        await part.getByRole("button", { name: /^Show all/ }).click();
+        await part.getByText("The project was added").waitFor();
+        assert.equal(await part.getByRole("link", { name: /is new/ }).count(), 4);
+        assert.equal(await part.getByRole("link", { name: /R3 was said to hold/ }).count(), 0);
         // It comes out, and the page hears of it.
         await real.push([file("releases", release, 2, 20, "0000003f", { release: { published: "2026-12-08" } })]);
         const all = page.getByRole("note").filter({ hasText: "Yes, both are so" });
         await of(3).getByText("1.4 is out. Is it so?").waitFor();
         await all.getByText("1.4 is out. R3 was said to hold with 1.4, and R4 to hold in part. Is it so?").waitFor();
+        await part.getByText("1.4 came out").waitFor();
         await all.getByRole("button", { name: "Yes, both are so" }).click();
+        await part.getByRole("link", { name: /R4 was said to hold in part/ }).waitFor();
         await all.waitFor({ state: "detached" });
         await page.getByRole("status").getByText("Both are confirmed for 1.4").waitFor();
         await page.reload();

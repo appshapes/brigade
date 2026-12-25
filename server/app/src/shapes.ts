@@ -79,6 +79,7 @@ export type Reason =
   | "no_such_project"
   | "no_such_requirement"
   | "no_such_release"
+  | "invalid_value"
   /** Another requirement of the project has the label, or had it. */
   | "label_taken"
   | "label_form"
@@ -277,6 +278,15 @@ export interface Work {
   waits_on?: Wait[];
 }
 
+/** An answer that a mark is still so. The server gives its `version`, which the page does not know of one it has just sent. */
+export interface Still {
+  version?: string;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+}
+
 /** From when a mark is true: some releases, a day, or since before the board kept it. */
 export type Since = { releases: ReleaseId[] } | { date: string } | { before: true };
 
@@ -324,7 +334,7 @@ export interface Requirement {
   reads: Reads;
   mark?: Mark;
   /** The last answer that this mark is still so. */
-  same?: { at: Time; by: string; by_id?: PersonId; session?: string };
+  same?: Still;
   /** What was said for a release that nobody has confirmed. */
   coming?: Mark[];
   doubt?: { since: Time; after: Cause[] };
@@ -383,6 +393,34 @@ export interface ProjectAnswer {
 }
 /** The most characters of each text, and the most requirements that one work item serves or breaks. */
 export type ProjectLimits = Record<"name" | "text" | "out_of_scope" | "label" | "heading" | "title" | "requirement_text" | "comment" | "links" | "mark" | "release" | "releases", number>;
+
+/** `project-since`: what changed for a project from a day on, which begins in UTC. */
+export interface ProjectSinceAsk {
+  team_ref: string;
+  id: ProjectId;
+  /** As 2026-12-24. */
+  since: string;
+}
+export interface ProjectSinceAnswer {
+  position: number;
+  /** The latest first. */
+  changed: Changed[];
+  /** How many there are before these, when that is any. */
+  more?: number;
+}
+/** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
+export interface Changed {
+  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt";
+  requirement?: RequirementId;
+  /** What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. */
+  is?: Mark["is"] | "same" | "taken_back" | "new" | Cause["cause"];
+  item?: Work;
+  release?: ReleaseId;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+}
 
 /** `requirement`: one of them with its comments and its history. */
 export interface RequirementAsk {
@@ -635,6 +673,10 @@ export interface ActAnswer extends Partial<Frame> {
   to_say?: ToSay[];
   /** The causes of a doubt that this act answers: more than the page showed, when one came meanwhile. */
   answered?: Cause[];
+  /** The version of what the act said of a requirement, by which it can be taken back. */
+  said?: string;
+  /** The answers that go with a mark which the act took back, because they were said over it. */
+  gone_with?: Still[];
 }
 /** Is it still so, `after` these; or, of one that nobody has marked, does it hold now that these are `done`. */
 export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement: Requirement; done: Work[] };
@@ -811,6 +853,7 @@ export interface Requests {
   search: { asks: SearchAsk; answers: SearchAnswer };
   act: { asks: ActAsk; answers: ActAnswer };
   project: { asks: ProjectAsk; answers: ProjectAnswer };
+  "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };

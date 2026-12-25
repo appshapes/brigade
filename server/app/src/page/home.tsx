@@ -10,7 +10,7 @@ import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personN
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { Icon, type IconName } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, waitWords } from "./looks.tsx";
+import { called, Face, inShort, ListMark, listName, numbered, waitWords } from "./looks.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
@@ -29,10 +29,6 @@ function useReads(ids: string[]): void {
     return () => ends.forEach((end) => end());
   }, [store, all]);
 }
-
-/** The beginning of a text in one line, without its marks. */
-const inShort = (text: string): string =>
-  text.slice(0, 600).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*]|>|\d+\.)\s+/gm, "").replace(/[*`]+/g, "").replace(/\s+/g, " ").slice(0, 160);
 
 export function HomePage(): ReactNode {
   const shown = useShown();

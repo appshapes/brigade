@@ -29,7 +29,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
   `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
-  the releases it goes out in. Work that its releases carried is off the lists.
+  the releases it goes out in. An answer that was given in error is taken back with the act `take-back-mark`. Work that its releases
+  carried is off the lists.
 - **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
   work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work
   item says what it waits on, another work item or a person for something, and whoever is waited for finds it on Home. A
@@ -46,7 +47,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   is still so, a new one, its texts, its place, what serves it. A work item's page has its project and what it serves, and the roadmap can be
   one project's. A work item that waits on a release says so until that is out, and one that a release carried is off the board, among
   what ended. Once a release is out, the page asks whether what was said for it is so, of each requirement and of all of them in one
-  answer. A team with no project sees nothing of it. What changed since a day is not in it yet.
+  answer. It says what changed since a day, the last seven until another is asked for: what was said, what somebody commented on the project or changed in its texts, what came into doubt and why,
+  what came out, and what ended or was put off. A team with no project sees nothing of it but "Add a project" in the
+  command menu, which begins its first.
 - **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
   or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
   edit in the app takes the place of the one it shows alone. The app does not show the other yet.

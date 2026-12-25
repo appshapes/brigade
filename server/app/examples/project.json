@@ -218,6 +218,95 @@
     }
   },
   {
+    "shows": "What changed for a project from a day on, the latest first.",
+    "request": "project-since",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000d1",
+      "since": "2026-12-06"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 33,
+        "changed": [
+          {
+            "what": "demanded",
+            "requirement": "00000000000000e1",
+            "at": "2026-12-07T09:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          },
+          {
+            "what": "in_doubt",
+            "requirement": "00000000000000e1",
+            "is": "demand",
+            "at": "2026-12-07T09:00:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          },
+          {
+            "what": "marked",
+            "requirement": "00000000000000e2",
+            "is": "in_part",
+            "at": "2026-12-06T10:31:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "session": "worker"
+          },
+          {
+            "what": "marked",
+            "requirement": "00000000000000e1",
+            "is": "holds",
+            "at": "2026-12-06T10:30:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          },
+          {
+            "what": "demanded",
+            "requirement": "00000000000000e4",
+            "is": "new",
+            "at": "2026-12-06T10:13:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          },
+          {
+            "what": "demanded",
+            "requirement": "00000000000000e3",
+            "is": "new",
+            "at": "2026-12-06T10:12:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          },
+          {
+            "what": "demanded",
+            "requirement": "00000000000000e2",
+            "is": "new",
+            "at": "2026-12-06T10:11:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          },
+          {
+            "what": "demanded",
+            "requirement": "00000000000000e1",
+            "is": "new",
+            "at": "2026-12-06T10:10:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
+          }
+        ]
+      }
+    }
+  },
+  {
     "shows": "One of them, with its comments and its history.",
     "request": "requirement",
     "asks": {
@@ -999,7 +1088,8 @@
             "unsaid": 1,
             "in_doubt": 1
           }
-        ]
+        ],
+        "said": "00000040"
       }
     }
   },
@@ -1096,7 +1186,8 @@
             "unsaid": 1,
             "in_doubt": 1
           }
-        ]
+        ],
+        "said": "00000040"
       }
     }
   },
@@ -1224,7 +1315,8 @@
             "unsaid": 1,
             "in_doubt": 1
           }
-        ]
+        ],
+        "said": "00000040"
       }
     }
   },
@@ -1352,7 +1444,8 @@
             "unsaid": 2,
             "in_doubt": 0
           }
-        ]
+        ],
+        "said": "00000040"
       }
     }
   },
@@ -1404,7 +1497,8 @@
           "same": {
             "at": "2026-12-08T08:00:00Z",
             "by": "Kim Ortiz",
-            "by_id": "00000000000000c1"
+            "by_id": "00000000000000c1",
+            "version": "00000040"
           },
           "served_by": [
             {
@@ -1480,7 +1574,8 @@
             "unsaid": 2,
             "in_doubt": 0
           }
-        ]
+        ],
+        "said": "00000040"
       }
     }
   },

@@ -84,7 +84,11 @@ func TestAProjectOnTwoMachinesThroughTheRealBinary(t *testing.T) {
 	has(b.board(b.alice, "", "release", "publish", "Lantern", "1.0"), `published: "Lantern 1.0", with 1 work item`, "Lantern R2")
 	has(b.board(b.alice, "", "release", "confirm", "Lantern", "1.0", "--all"), "confirmed: Lantern R2 holds")
 	reaches(b.bob, "R2 \"A note can be found\" was marked holds", "project", "show", "Lantern", "--since", "2026-01-01")
-	if on := b.titles(b.bob); slices.Contains(on, "3 Index the words") {
-		t.Errorf("released work is on bob's lists: %v", on)
-	}
+	// The mark says nothing of the files that take the work off his lists: they
+	// arrive by themselves.
+	var on []string
+	testutil.Await(t, waitLong, pollEvery, "released work is off bob's lists", func() bool {
+		on = b.titles(b.bob)
+		return !slices.Contains(on, "3 Index the words")
+	}, func() string { return strings.Join(on, "\n") + b.boardState() })
 }
