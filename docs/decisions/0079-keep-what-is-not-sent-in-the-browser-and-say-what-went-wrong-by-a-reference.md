@@ -10,7 +10,7 @@ When there was no board to show, the app said so in one bare sentence. What some
 
 ## Decision
 
-1. **What somebody writes and has not sent is kept in the browser's storage until it is sent.** It survives a closed tab, a crash and a restart. It goes when it is sent or put away, when its person signs out in that browser, and after 30 days. Nobody else who signs in there is shown it, and it is sent in nobody else's name. This is the owner's ruling.
+1. **What somebody writes and has not sent is kept in the browser's storage until it is sent.** It survives a closed tab and a restart, and a crash of the whole browser but for the last seconds, which some browsers write to the disk later. It goes when it is sent or put away, when its person signs out in that browser, and after 30 days. Nobody else who signs in there is shown it, and it is sent in nobody else's name. This is the owner's ruling.
 2. **The server remembers for 30 days whom a team let go**, whatever ended their membership: a hash of the account and the time, with the team. It uses it for one thing, to tell that account, once it is signed in, that it is not in the team any more, and the team's name. The browser of such an account stays signed in, and is let in to nothing.
 3. **A fault has a reference**, eight letters and digits made by chance. The page has it as small print, and the server's log has it with what broke. It says nothing of the person or of the board.
 4. **A page of the app that breaks tells the server where**: the kind of the error, the place in the script and the build, and nothing else. The server takes the kind from a list of its own, and writes no other word of what it is sent, at most three such lines of one account in a minute and thirty in all.

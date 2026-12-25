@@ -1,5 +1,5 @@
-// What somebody wrote and has not sent, in the browser's own storage (work item 620): it is there after a closed tab, a crash
-// and a restart. Each page has an entry of its own, so that two tabs do not write over each other's, and says by a lock that it
+// What somebody wrote and has not sent, in the browser's own storage (work item 620): it is there after a closed tab and a
+// restart, and after a crash of the whole browser but for the last seconds, which some browsers write to the disk later. Each page has an entry of its own, so that two tabs do not write over each other's, and says by a lock that it
 // is still there. An entry whose page is gone is taken up by the next page of the same person.
 //
 // An entry is one person's, by their account's id. It goes when what is in it is sent or put away, when its person signs out,

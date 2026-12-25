@@ -1818,7 +1818,7 @@ page, no request and no command that lets anyone in.
   else, may not be framed, and show what people wrote as text. An answer with a link in it is never compressed,
   because its length would tell of the link. After a sign-in the browser goes back to the page it came from, which can
   only be one of the app's own addresses. The browser also keeps what its person is writing and has not sent, with whose it
-  is, so that a closed tab or a crash takes nothing: until it is sent or put away, they sign out in that browser, or 30 days have passed.
+  is, so that a closed tab takes nothing, and a crash of the whole browser at most the last seconds: until it is sent or put away, they sign out in that browser, or 30 days have passed.
   Nobody else who signs in in that browser is shown it, and it is sent in nobody else's name; whoever can read the browser's own files can read it. The browser keeps for
   each person and team which comments they have seen, when they last looked and whether questions waited for the
   team's owner then (ids, times, counts, a short mark made of each comment, and one yes or no; no text and no name),

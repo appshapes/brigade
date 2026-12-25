@@ -129,8 +129,8 @@ there is dragged by all of it, and on a phone by its handle.
 
 ## When something goes wrong
 
-- **What you are writing is kept in your browser** until it is sent, for 30 days at most: also when you close the tab, or the
-  browser crashes. Open the same address in the same browser and it is there. Signing out deletes it, and nobody else who signs in there sees it.
+- **What you are writing is kept in your browser** until it is sent, for 30 days at most: also when you close the tab. When the
+  whole browser crashes, the last seconds of it can be lost. Open the same address in the same browser and it is there. Signing out deletes it, and nobody else who signs in there sees it.
 - **When the board does not answer**, the page tries again by itself, and opens as soon as there is an answer.
 - **"Something broke on our side"** has a time and a short reference in its last lines. Give both to whoever runs your server:
   they find it in the server's log by the reference.
