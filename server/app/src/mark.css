@@ -1,0 +1,6 @@
+/* The colours of the product's mark, whose shapes are in `mark.ts`. */
+
+.our-mark { flex: none; width: 20px; height: 20px; }
+.our-mark .field { fill: var(--brand); }
+.our-mark .card-of-it { fill: var(--brand-card); }
+.our-mark .hand-over { fill: none; stroke: var(--brand-hand); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

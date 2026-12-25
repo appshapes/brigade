@@ -5,6 +5,7 @@
  */
 
 @import "./tokens.css";
+@import "./mark.css";
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
@@ -96,10 +97,6 @@ kbd {
   background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--tiny); font-weight: var(--strong); line-height: 1; letter-spacing: 0;
 }
 .face.nobody { border: 1.5px dashed var(--faint); background: none; }
-.our-mark { flex: none; width: 20px; height: 20px; }
-.our-mark .field { fill: var(--brand); }
-.our-mark .card-of-it { fill: var(--brand-card); }
-.our-mark .hand-over { fill: none; stroke: var(--brand-hand); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The side bar */
 

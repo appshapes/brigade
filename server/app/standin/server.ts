@@ -62,6 +62,8 @@ export interface StandIn {
   asked: Map<string, number>;
   /** What came and is not answered yet, by the end of its address. */
   open(): string[];
+  /** Knows no more by which link a browser came: ten minutes are over. */
+  forgets(): void;
   close(): Promise<void>;
 }
 
@@ -247,6 +249,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   let came: string | undefined;
   const linked = ({ link, again }: { link?: string; again?: boolean }): LinkAnswer => {
     const secret = link ?? (again ? came : undefined);
+    if (again && secret === undefined) return refuse("conflict", "begin_again", "This page has waited too long.");
     const of = secret === undefined ? undefined : switches.door.links.get(secret);
     if (!of) return refuse("conflict", "link_ended", "This link lets nobody in.");
     if ("code" in of) throw new Refused(of);
@@ -260,7 +263,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.door.links.delete(what.link!);
       return { refused: true };
     },
-    "sign-in": ({ provider, link }) => {
+    "sign-in": ({ provider, link, again }) => {
+      if (again) linked({ again });
       came = link ?? came;
       return { url: `${address}/provider/${provider}` };
     },
@@ -362,6 +366,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   timer = setTimeout(work, switches.sessions || 500);
   return {
     address, boards, switches, asked, open: () => [...open],
+    forgets: () => void (came = undefined),
     close: () => {
       clearTimeout(timer);
       server.closeAllConnections();

@@ -53,6 +53,8 @@ export type Reason =
   | "link_used"
   | "link_over"
   | "link_ended"
+  /** What a sign-in was for is not known any more: it took too long, or was begun in another browser. */
+  | "begin_again"
   /** Neither of the work items it was to go beside is in the list any more. Nothing was written. */
   | "neighbours_gone"
   /** So many work items were put between those two that nothing more goes there. Nothing was written. */

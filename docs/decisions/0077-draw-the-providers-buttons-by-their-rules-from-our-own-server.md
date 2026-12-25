@@ -16,7 +16,7 @@ People come to the board through a page before it: a sign-in, or a link that a m
 4. **Both are as wide as the words above them and 44 high**, with the mark and the type in proportion. The rules are drawn at 40 (Google) and 41 (Microsoft); 44 is what a thumb needs. The two have one corner, that of our own controls, so that neither looks like the one to choose.
 5. **Only what the server has is there**, and with one provider nothing on the page reads as a choice. A server whose Microsoft takes no personal account says so under the button.
 6. **One page answers for all of it**: the sign-in, a link, and whatever a provider sent back. It has the look of the app, from the same named values (`server/app/src/tokens.css`), and no React.
-7. **A sign-in that came to nothing can be tried again on the page that says so.** The server keeps what it was for, its link among it, in the sealed cookie for 10 more minutes, and takes out all that a provider could answer to.
+7. **A sign-in that came to nothing can be tried again on the page that says so.** The server leaves the invitation it was for in the sealed cookie until that ends by itself, 10 minutes after the sign-in began, and takes out all that a provider could answer to. The page names whose invitation it is. A member's own link and an account that was to be added are not kept: the next person at that browser would go on as the one who left, so they are asked for anew.
 8. **A link says whether it was used or is over**, for 30 days after its end. The server keeps its hash and that one word.
 
 ## Alternatives considered
@@ -24,7 +24,8 @@ People come to the board through a page before it: a sign-in, or a link that a m
 - **The providers' own scripts or pictures.** They are always up to date, and each is asked of the provider's server by whoever opens the page.
 - **Our own buttons with the marks in them.** Google's rules allow no other colours, and a button that looks like neither is trusted less.
 - **The system's type on both.** The rules name a type. The cut of Google's is 2 KB.
-- **The link's secret kept in the page for a second try.** The page is another one once somebody comes back from the provider, and a secret in its address or its storage is what the `#` is there to avoid.
+- **Send the browser back to the invitation's own address, with the link in it.** The server would have to write the secret into an answer's header, which proxies may log, and nothing it sends has one today.
+- **Keep the cookie for longer.** Whoever comes back after 10 minutes opens the link in their mail once more.
 - **"Used or over" in one sentence, as before.** Whoever was let in by a link needs no new one, and whoever was not does.
 
 ## Evidence

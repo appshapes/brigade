@@ -4,6 +4,7 @@
  */
 
 @import "../tokens.css";
+@import "../mark.css";
 
 /* Google's own type for the words of its button, and nothing else: a cut that has their letters alone (`files/README.md`). */
 @font-face { font-family: "Google Sans"; src: url("/app/google-sans.woff2") format("woff2"); font-weight: 500; }
@@ -20,10 +21,7 @@ a { color: var(--act); text-underline-offset: 2px; }
 .door { display: grid; grid-template-columns: minmax(420px, 5fr) 8fr; min-height: 100%; font-size: var(--read); line-height: 1.55; }
 .side-of { display: grid; grid-template-rows: auto 1fr; padding: 32px 40px 40px; }
 .name { display: flex; align-items: center; gap: 10px; font-size: var(--lead); font-weight: var(--strong); }
-.our-mark { flex: none; width: 28px; height: 28px; }
-.our-mark .field { fill: var(--brand); }
-.our-mark .card-of-it { fill: var(--brand-card); }
-.our-mark .hand-over { fill: none; stroke: var(--brand-hand); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.name .our-mark { width: 28px; height: 28px; }
 .sheet { display: grid; align-self: center; gap: 26px; width: min(100%, 392px); margin: 0 auto; padding: 24px 0 48px; }
 .words { display: grid; gap: 12px; }
 h1 { font-size: var(--display); line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
