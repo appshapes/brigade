@@ -1327,3 +1327,31 @@ func TestWorkItemHiddenListsJSON(t *testing.T) {
 		t.Fatalf("unhide-list result %v", shown)
 	}
 }
+
+// TestSetListsSaysWhatPutsThemBack: the words that the output gives for the
+// lists from before put those same lists back, a list whose name is another
+// one's key now by its key, and nothing is promised where no word does.
+func TestSetListsSaysWhatPutsThemBack(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	set := func(drops []string, names ...string) string {
+		return f.workItem(t, WorkItemOptions{Drops: drops}, "", append([]string{"set-lists"}, names...)...)
+	}
+	set(nil, "Todo", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "rename-list", "done", "Doing")
+	f.workItem(t, WorkItemOptions{}, "Held", "add")
+	f.workItem(t, WorkItemOptions{}, "", "move", "1", "done")
+	if got := set([]string{"done"}, "Todo", "New"); !strings.HasSuffix(got, `the lists were, in this order: "Todo", done (called "Doing"). set-lists with these names, and the key where one is given, puts them back`+"\n") {
+		t.Fatalf("a name that is another list's key: %q", got)
+	}
+	if got := set(nil, "Todo", "done"); !strings.HasPrefix(got, "KEY   NAME   SHOWN\ntodo  Todo   yes\ndone  Doing  yes\n") {
+		t.Fatalf("put back by the key: %q", got)
+	}
+	// The list doing comes back, and then done: its name is what doing answers to.
+	set([]string{"done"}, "Todo")
+	set(nil, "Todo", "doing")
+	if got := set(nil, "Todo", "done"); !strings.HasSuffix(got, `the lists were, in this order: "Todo", doing (called "Doing")`+"\n") {
+		t.Fatalf("a list that no word finds now: %q", got)
+	}
+}

@@ -48,7 +48,7 @@ func names(lists []List) string {
 	return strings.Join(out, ",")
 }
 
-// setLists names the board's lists anew, as `brigade work-item lists` does.
+// setLists names the board's lists anew, as `brigade work-item set-lists` does.
 func setLists(t *testing.T, s Store, who Author, list ...string) {
 	t.Helper()
 	b := read(t, s.Folder)

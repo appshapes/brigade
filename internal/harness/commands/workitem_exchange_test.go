@@ -423,3 +423,33 @@ func TestAnEmptiedFileComesBackWithoutAWatcher(t *testing.T) {
 		t.Fatalf("list = %q", got)
 	}
 }
+
+// TestSetListsOnAPartOfTheBoard: a machine that lacks some of the board
+// cannot say that a list holds no open work, so it leaves out none that is
+// not named with --drop, and can still order them and add one.
+func TestSetListsOnAPartOfTheBoard(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	place := f.withServedBoard(t)
+	f.rec.on("board changes", changesDoc(t, "1", true, boardItem("00000000000000aa", "01", "First")), awayAnswer())
+	f.rec.on("board push", awayAnswer())
+	before := changeFiles(t, place.Folder)
+	err := WorkItem(f.inv(f.sessionEnv(), "", "set-lists", "Todo", "Done"), WorkItemOptions{})
+	if reasonOf(err) != ReasonBoardArriving || !strings.Contains(err.Error(), "would be without Doing, and this machine does not have all of the board") {
+		t.Fatalf("set-lists on a part: %v", err)
+	}
+	after := changeFiles(t, place.Folder)
+	for path := range after {
+		if _, had := before[path]; !had && !strings.Contains(path, "00000000000000aa") {
+			t.Errorf("the refusal wrote %s", path)
+		}
+	}
+	f.rec.on("board changes", awayAnswer())
+	if got := f.workItem(t, WorkItemOptions{}, "", "set-lists", "Doing", "Todo", "Done", "Parked"); !strings.Contains(got, "parked  Parked") {
+		t.Fatalf("an order and a new list on a part = %q", got)
+	}
+	f.rec.on("board changes", awayAnswer())
+	if got := f.workItem(t, WorkItemOptions{Drops: []string{"doing"}}, "", "set-lists", "Todo", "Done", "Parked"); strings.Contains(got, "doing ") {
+		t.Fatalf("a list named with --drop on a part = %q", got)
+	}
+}

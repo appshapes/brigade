@@ -296,6 +296,26 @@ test("an undo of dropping a hidden list brings it back hidden", async () => {
   assert.deepEqual(board().lists, was);
 });
 
+test("an undo of bringing a list back takes no work off the board that was opened again in it since", async () => {
+  const was = board().lists.map(({ key }) => key);
+  const { id } = some(({ list }) => list === "todo");
+  elsewhere(board(), { do: "lists", was, lists: [...was, "Once"] });
+  elsewhere(board(), { do: "move", id, list: "once" });
+  elsewhere(board(), { do: "state", id, is: "done" });
+  elsewhere(board(), { do: "lists", was: [...was, "once"], lists: was });
+  await current();
+  store.act({ do: "lists", was, lists: [...was, "once"] });
+  await answered();
+  elsewhere(board(), { do: "state", id, is: "open" });
+  await current();
+  store.undo();
+  await until(() => refused().length > 0, "a refusal");
+  assert.match(refused()[0]!.text, /Once holds 1 open work item/);
+  assert.equal(board().lists.at(-1)!.key, "once");
+  elsewhere(board(), { do: "move", id, list: "todo" });
+  elsewhere(board(), { do: "lists", was: [...was, "once"], lists: was });
+});
+
 test("an undo gives back how it stood: what was done is done again, and what a move took up is put off again", async () => {
   const { id, list } = some((item) => item.list === "todo");
   const is = async (state: Item["state"]) => {

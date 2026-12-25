@@ -419,6 +419,9 @@ done     Done     yes
 the lists were, in this order: "Hibernating", "Wanting", "Doing", "Done". set-lists with these names puts them back
 ```
 
+On a machine that does not have all of the board, because the team's Brigade server cannot be reached, it leaves out
+no list that `--drop` does not name: open work may be in it that is not here yet.
+
 `brigade work-item lists` only shows them, and refuses a name after it. In a Brigade up to 0.65.0 it took the names
 and replaced the lists, so one word typed by mistake did it for the whole team; a member who has not updated can still
 do that, and `set-lists` puts the lists back.

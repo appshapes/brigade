@@ -134,9 +134,10 @@ export function ListsPage(): ReactNode {
         </section>
       )}
       {asked && (
+        // The act names the list only where this said that work is in it: what comes to it meanwhile is for the server to refuse.
         <Sure
           label={`Take ${asked.name} off the board?`} yes="Take it off" close={() => setAsks(undefined)}
-          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), drop: [asked.key] })}
+          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), ...(held > 0 && { drop: [asked.key] }) })}
         >
           {held > 0
             ? `The ${held} open work ${held === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${held === 1 ? "it" : "them"}.`

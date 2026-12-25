@@ -307,9 +307,11 @@ const workItemTitleCell = 72
 // workItemAsk is one call of `brigade work-item` once its words are
 // read: the verb, and what the caller gave it, cleaned.
 type workItemAsk struct {
-	verb   string
-	drops  []string
-	number int
+	// partial is set where this machine holds a part of the board only.
+	partial bool
+	verb    string
+	drops   []string
+	number  int
 	// title and description are add's and edit's; comment is comment's.
 	title, description, comment string
 	// list is add's --list, move's and rename-list's list, or the
@@ -401,6 +403,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	if err != nil {
 		return err
 	}
+	ask.partial = server.partial()
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: workItemNote(m)}
 	before := board.Questions()
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)
@@ -587,6 +590,14 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			}
 			may = append(may, l.Key)
 		}
+		if ask.partial {
+			// What is not here may hold open work of a list that looks empty.
+			if gone := slices.DeleteFunc(slices.Clone(board.Lists), func(l workitem.List) bool {
+				return slices.Contains(may, l.Key) || slices.ContainsFunc(lists, func(kept workitem.List) bool { return kept.Key == l.Key })
+			}); len(gone) > 0 {
+				return nil, workItemListUnknown(gone)
+			}
+		}
 		if held := board.Dropping(lists, may); len(held) > 0 {
 			return nil, workItemListNotEmpty(held)
 		}
@@ -596,7 +607,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		before, were := workItemStandings(board), board.Lists
 		res.Lists, res.ListsBefore, res.Changed, board.Lists = lists, were, true, lists
 		others, waited := workItemOthers(board, before, "", "")
-		return slices.Concat(workItemListTable(lists), others, waited, []string{workItemListsWere(were, lists)}), nil
+		return slices.Concat(workItemListTable(lists), others, waited, []string{workItemListsWere(board, were)}), nil
 	case workItemRename:
 		was, renamed, found, taken := board.Renamed(ask.list, ask.rename)
 		switch {
@@ -1558,23 +1569,47 @@ func workItemListNotEmpty(held []workitem.Dropped) *protocol.Error {
 	}
 }
 
+// workItemListUnknown is the `unavailable` refusal of lists that leave some
+// out while this machine holds a part of the board: whether open work is in
+// them is not known here.
+func workItemListUnknown(gone []workitem.List) *protocol.Error {
+	return &protocol.Error{
+		Code: protocol.CodeUnavailable,
+		Message: "the board's lists would be without " + workItemListNames(gone) + ", and this machine does not have all of the board now, so it cannot say whether open work items are in them: nothing was changed. " +
+			"Run the command again once the team's Brigade server can be reached, or name each such list with --drop <list>",
+		Details: map[string]string{"field": "lists", "reason": ReasonBoardArriving},
+	}
+}
+
 // workItemListsWere says what the lists were before set-lists: a fact, from
-// which a mistake can be put back, and never a command to run next.
-func workItemListsWere(were, are []workitem.List) string {
+// which a mistake can be put back, and never a command to run next. A list
+// whose name would find another one now is given with its key, and nothing is
+// promised of one that neither finds.
+func workItemListsWere(board *workitem.Board, were []workitem.List) string {
 	names := make([]string, 0, len(were))
 	var hidden []string
+	back, words := true, "these names"
 	for _, l := range were {
 		name := strconv.Quote(workItemText(l.Name))
+		ref, ok := board.Word(l, were)
+		back = back && ok
+		if ref != l.Name {
+			name, words = l.Key+" (called "+name+")", "these names, and the key where one is given,"
+		}
 		if l.Hidden {
 			// One that is still on the board is still hidden.
-			if !slices.ContainsFunc(are, func(is workitem.List) bool { return is.Key == l.Key }) {
+			if _, on := board.List(l.Key); !on {
 				hidden = append(hidden, name)
 			}
 			name += " (hidden)"
 		}
 		names = append(names, name)
 	}
-	line := "the lists were, in this order: " + strings.Join(names, ", ") + ". set-lists with these names puts them back"
+	line := "the lists were, in this order: " + strings.Join(names, ", ")
+	if !back {
+		return line
+	}
+	line += ". set-lists with " + words + " puts them back"
 	if len(hidden) > 0 {
 		line += ", and hide-list hides " + strings.Join(hidden, ", ") + " again"
 	}

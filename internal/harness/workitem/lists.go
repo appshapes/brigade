@@ -253,6 +253,23 @@ func (b *Board) Named(names []string) (lists []List, clash string, ok bool) {
 	return lists, "", true
 }
 
+// Word is the word by which Named finds l, a list of were, which are the lists
+// that the board had until its lists were named anew: its name, or its key
+// where another list answers to the name now. ok is false where one on the
+// board answers to both, and l cannot be named until that one is gone.
+func (b *Board) Word(l List, were []List) (word string, ok bool) {
+	other := func(lists []List, is func(List) bool) bool {
+		return slices.ContainsFunc(lists, func(o List) bool { return o.Key != l.Key && is(o) })
+	}
+	called := func(word string) func(List) bool {
+		return func(o List) bool { return o.Key == strings.ToLower(word) || strings.EqualFold(o.Name, word) }
+	}
+	if !other(slices.Concat(b.Lists, b.past, were), called(l.Name)) {
+		return l.Name, true
+	}
+	return l.Key, !other(b.Lists, called(l.Key))
+}
+
 // A Dropped is a list that naming the lists anew would leave out though it
 // holds Open work items that nobody has ended.
 type Dropped struct {

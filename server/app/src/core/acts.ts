@@ -367,11 +367,15 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       if (!stands) return since;
       // One that was hidden and dropped comes back shown, so it is hidden again.
       const again = before.lists.filter(({ key, hidden }) => hidden && !now.lists.some((list) => list.key === key));
-      // A list that came back with work in it goes again with that. Work that came to one since is for the server to refuse.
+      // A list that came back with work in it goes again with that. Work that came to one since, or was opened again in it, is for the server to refuse.
       const held = [...now.byId.values()].filter((item) => !isOff(item));
+      const stood = ({ id, list }: Item) => {
+        const had = before.byId.get(id);
+        return had?.list === list && !isOff(had);
+      };
       const drop = keysOf(now.lists).filter((key) => {
         const here = held.filter(({ list }) => list === key);
-        return !before.lists.some((list) => list.key === key) && here.length > 0 && here.every(({ id }) => before.byId.get(id)?.list === key);
+        return !before.lists.some((list) => list.key === key) && here.length > 0 && here.every(stood);
       });
       return {
         acts: [{ do: "lists", was: keysOf(now.lists), lists: keysOf(before.lists), ...(drop.length > 0 && { drop }) }, ...again.map(({ key }): Act => ({ do: "hide-list", list: key }))],

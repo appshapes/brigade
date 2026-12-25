@@ -881,6 +881,32 @@ describe("every act with the mouse", () => {
     assert.equal(on.there(id).list, "blocked");
   });
 
+  test("a list that was said to be empty stays when work comes to it before the server hears of it", async () => {
+    const page = await on.open("lists");
+    const board = on.board();
+    await page.getByLabel("The name of a new list").fill("Soon");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await until(() => board.lists.at(-1)!.key === "soon", "the new list");
+    await page.getByRole("button", { name: "Take off the board: Soon" }).click();
+    await dialog(page).getByText("No open work item is in it.").waitFor();
+    // The act waits on its way, and the work comes first.
+    let hold!: () => void;
+    const held = new Promise<void>((go) => (hold = go));
+    let sent = false;
+    await page.route("**/act", async (route) => {
+      sent = true;
+      await held;
+      await route.continue();
+    });
+    await dialog(page).getByRole("button", { name: "Take it off" }).click();
+    await until(() => sent, "the act on its way");
+    const { id } = on.some(({ list }) => list === "todo");
+    elsewhere(board, { do: "move", id, list: "soon" });
+    hold();
+    await told().getByText("Soon holds 1 open work item, so nothing was taken off the board.").waitFor();
+    assert.equal(board.lists.at(-1)!.key, "soon");
+  });
+
   test("the people, where joining and removing each ask once more", async () => {
     const page = await on.open("people", TEAMS.large);
     const board = on.board(TEAMS.large);
