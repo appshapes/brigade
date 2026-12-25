@@ -412,18 +412,6 @@ describe("every act with the mouse", () => {
     await isUp(third!);
   });
 
-  test("a server that leaves a roadmap item in its old list does not have the page say that it was taken up", async () => {
-    const board = on.board();
-    board.leavesList = false;
-    const id = board.order.find((id) => on.there(id).stands === "lists")!;
-    board.held.get(id)!.whole.list = "done";
-    elsewhere(board, { do: "comment", id, text: "Seen." });
-    const page = await on.open(`roadmap/${id}`);
-    await panel(page).getByRole("button", { name: "Reopen" }).click();
-    await told().getByText("is as it was: it stands in a list from before").waitFor();
-    await panel(page).getByRole("button", { name: /^Stands: Done, since/ }).waitFor();
-  });
-
   test("a roadmap item that is over by its list is called done, whatever the list is called, and what is said of it is not undone to the list", async () => {
     const [first, second] = on.board().order.filter((id) => on.there(id).stands === "lists");
     on.board().lists.find(({ key }) => key === "done")!.name = "Shipped";

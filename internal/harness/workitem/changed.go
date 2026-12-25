@@ -41,7 +41,7 @@ type Happened struct {
 }
 
 // Changed is what changed for the project from that moment on, the latest
-// first: the marks that were set and stand, and none that is said ahead, the answers that one is still so, the demands that are new or ask for
+// first: the marks that were set and stand, and none that is said ahead, the answers that one is still so, what was taken back, the demands that are new or ask for
 // something else, the releases that came out, what a release came out without
 // or lost while it was planned, the work that came to break a requirement and
 // put no mark in doubt by it,
@@ -61,7 +61,10 @@ func (b *Board) Changed(project string, from time.Time) []Happened {
 			add(Happened{What: HappenedDemanded, Requirement: r.ID, Said: e.Said})
 		}
 		for _, m := range r.Marks {
-			if m.Is == MarkSame || m.Confirmed && !m.Corrected {
+			if m.Is == MarkTakenBack && markAt(r.Marks, m.Of) < 0 {
+				continue // it names no answer
+			}
+			if (m.Is == MarkSame || m.Is == MarkTakenBack || m.Confirmed) && !m.Gone() {
 				add(Happened{What: HappenedMarked, Requirement: r.ID, Is: m.Is, Said: m.Said})
 			}
 		}

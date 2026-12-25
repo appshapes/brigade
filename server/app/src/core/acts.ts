@@ -516,7 +516,9 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "same-requirement":
       return `${name} is as it was said`;
     case "place-requirement":
-      return act.heading === undefined ? `${name} has another place` : `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
+      if (act.heading !== undefined) return `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
+      if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;
+      return `${name} stands ${act.place.before ? "before" : "after"} ${requirementOf(then.pages, act.place.before ?? act.place.after!)?.one.label || "another one"} now`;
     case "in-project":
       return `${name} is of ${act.project === null ? "no project of its own" : (then.projects?.find(({ id }) => id === bareId(act.project!))?.name ?? "another project")}`;
     case "serves":

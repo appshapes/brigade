@@ -122,6 +122,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
     search: ({ query }, board) => board.search(query),
     project: ({ id }, board) => board.project(id),
+    "project-since": ({ id, since }, board) => board.projectSince(id, since),
     requirement: ({ id }, board) => board.requirement(id),
     act: ({ act_id, act }, board) => {
       const refusal = switches.refuse;

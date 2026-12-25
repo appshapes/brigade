@@ -461,9 +461,9 @@ impl Requirement {
         let (mut title, mut text) = (Written::default(), Written::default());
         let record = record(id, changes, people, |change, by| {
             let mut what = Vec::new();
-            if let Some((mark, words)) = Mark::of(change, by) {
+            if let Some((mark, words)) = Mark::of(change, by, &made.marks) {
                 made.marks.push(mark);
-                what.push(words);
+                what.extend(words);
             }
             let Some(set) = &change.requirement else {
                 return what;

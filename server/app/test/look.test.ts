@@ -284,9 +284,19 @@ describe("the other browsers", () => {
         await column(second, "doing").locator(`[data-id="${id}"]`).waitFor();
         assert.equal(on.there(id).list, "doing");
         const { id: theirs } = on.some(({ list }) => list === "todo");
-        elsewhere(on.board(), { do: "move", id: theirs, list: "review" });
-        await Promise.all([page, second].map((page) => column(page, "review").locator(`[data-id="${theirs}"]`).waitFor()));
-        assert.equal(on.board().waiters(), 1);
+        // The tabs draw a change before one of them asks for the next.
+        const isOneWaiting = async (change: () => Promise<unknown>) => {
+          await until(() => on.board().waiters() === 1, "that one of the tabs waits at the server");
+          on.board().mostWaiters = 0;
+          await change();
+          await until(() => on.board().waiters() === 1, "that one of them waits there again");
+          assert.equal(on.board().mostWaiters, 1);
+        };
+        const goesTo = (list: string) => isOneWaiting(() => {
+          elsewhere(on.board(), { do: "move", id: theirs, list });
+          return Promise.all([page, second].map((page) => column(page, list).locator(`[data-id="${theirs}"]`).waitFor()));
+        });
+        await goesTo("review");
         await page.keyboard.press("ControlOrMeta+k");
         await dialog(page).waitFor();
         await page.keyboard.press("Escape");
@@ -298,9 +308,7 @@ describe("the other browsers", () => {
         await page.reload();
         await second.reload();
         await column(second, "review").locator(`[data-id="${theirs}"]`).waitFor();
-        elsewhere(on.board(), { do: "move", id: theirs, list: "todo" });
-        await Promise.all([page, second].map((page) => column(page, "todo").locator(`[data-id="${theirs}"]`).waitFor()));
-        assert.equal(on.board().waiters(), 1);
+        await goesTo("todo");
       } finally {
         await on.context.close();
         await other.close();
@@ -471,6 +479,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("project", at, async (page) => {
       await page.getByRole("button", { name: "What it is not to do" }).click();
       await row(page, 1).getByRole("button", { name: /^2 comments/ }).click();
+    });
+    await see("what changed", `${at}?since=2026-11-01`, async (page) => {
+      await page.getByRole("button", { name: /^Show all/ }).click();
+      await page.getByRole("button", { name: "Since November 1" }).click();
+      await dialog(page).waitFor();
     });
     await see("a filter of it", at, (page) => page.getByRole("button", { name: "3 not yet" }).click());
     await see("a requirement written", at, async (page) => {

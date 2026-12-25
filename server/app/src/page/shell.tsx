@@ -231,6 +231,7 @@ function Told() {
               {done.notice.back && done.notice.act?.do !== "order" && <Which id={done.notice.id} />}
             </p>
             {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
+            {done.notice.act?.do === "add-project" && <OpenProject name={done.notice.act.name} />}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}
@@ -239,6 +240,14 @@ function Told() {
       </div>
     </div>
   );
+}
+
+/** The way to a project that was added just now. No two of a team have one name. */
+function OpenProject({ name }: { name: string }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const project = useShown().projects?.find((one) => one.name === name)?.id;
+  return project && <button type="button" className="plain" onClick={() => (read.done(), void navigate({ to: "/$team/projects/$project", params: { team, project } }))}>Open it</button>;
 }
 
 /** Which work item was put back as it was, or was not changed, and where that is: nobody has to have it before them. */

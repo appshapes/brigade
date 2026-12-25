@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +29,13 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 	files := g.c.Files
 	g.r.Shuffle(len(files), func(i, j int) { files[i], files[j] = files[j], files[i] })
 	g.c.Before = len(files) - g.r.IntN(len(files)/4+2)
+	first, _, err := g.c.readMemory()
+	if err != nil {
+		return nil, err
+	}
+	if err := g.asks(first); err != nil {
+		return nil, err
+	}
 	b, err := g.c.read(dir)
 	if err != nil {
 		return nil, err
@@ -43,6 +51,8 @@ type generator struct {
 	projects, requirements, releases []string
 	// versions is the names of the changes made so far, as a text's versions.
 	versions []string
+	// marked is those of them that said something of the requirement at hand.
+	marked []string
 }
 
 // bits are what a random text is made of: words, every kind of space, what
@@ -177,10 +187,12 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 }
 
 // changesOf is the versions of the item's changes so far.
-func (g *generator) changesOf(id string) []string {
+func (g *generator) changesOf(id string) []string { return g.changesIn(workitem.ItemsDir + "/" + id) }
+
+func (g *generator) changesIn(dir string) []string {
 	var out []string
 	for _, f := range g.c.Files {
-		if name, ok := strings.CutPrefix(f.Path, workitem.ItemsDir+"/"+id+"/"); ok {
+		if name, ok := strings.CutPrefix(f.Path, dir+"/"); ok {
 			if parts := strings.Split(strings.TrimSuffix(name, ".json"), "-"); len(parts) == 3 {
 				out = append(out, parts[2])
 			}
@@ -327,7 +339,7 @@ func (g *generator) requirement(first bool) any {
 // mark is what somebody says of a requirement, with how some of the board's
 // items stood.
 func (g *generator) mark(items []string) any {
-	mark := map[string]any{"is": pick[any](g, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkInPart, workitem.MarkNot, workitem.MarkNot, workitem.MarkSame, workitem.MarkSame, workitem.MarkDropped, "maybe", nil)}
+	mark := map[string]any{"is": pick[any](g, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkInPart, workitem.MarkNot, workitem.MarkNot, workitem.MarkSame, workitem.MarkSame, workitem.MarkTakenBack, workitem.MarkTakenBack, workitem.MarkDropped, "maybe", nil)}
 	for _, text := range []string{"does", "does_not"} {
 		if g.one(0.3) {
 			mark[text] = pick[any](g, g.text(10), g.text(10), "", nil)
@@ -413,13 +425,73 @@ func (g *generator) mark(items []string) any {
 	if recent := g.versions[max(0, len(g.versions)-4):]; g.one(0.2) && len(recent) > 0 {
 		mark["corrects"] = pick[any](g, pick(g, recent...), pick(g, recent...), "nope", nil)
 	}
+	if len(g.marked) > 0 && (mark["is"] == workitem.MarkTakenBack || mark["is"] == workitem.MarkSame) && g.one(0.8) {
+		mark["of"] = pick(g, g.marked...)
+	}
 	return pick[any](g, mark, mark, mark, mark, mark, mark, mark, mark, mark, nil)
+}
+
+// asks gives the answers that a mark is still so the questions that their
+// writers were asked: mostly some of those that the board asks as it is.
+func (g *generator) asks(b *workitem.Board) error {
+	for i := range g.c.Files {
+		f := &g.c.Files[i]
+		id, _, _ := strings.Cut(strings.TrimPrefix(f.Path, workitem.RequirementsDir+"/"), "/")
+		r := b.Requirement(id)
+		if r == nil || !strings.Contains(f.Text, `"`+workitem.MarkSame+`"`) {
+			continue
+		}
+		var c map[string]any
+		if json.Unmarshal([]byte(f.Text), &c) != nil {
+			continue
+		}
+		mark, _ := c["mark"].(map[string]any)
+		had, _ := mark["considered"].(map[string]any)
+		if had == nil || g.one(0.1) {
+			continue
+		}
+		asked := []any{}
+		for _, version := range g.changesIn(workitem.RequirementsDir + "/" + id) {
+			if g.one(0.4) {
+				asked = append(asked, workitem.CauseDemand+" "+version)
+			}
+		}
+		if doubt := b.Reading(r).Doubt; doubt != nil {
+			for _, cause := range doubt.After {
+				if cause.Cause == workitem.CauseDemand || g.one(0.4) {
+					continue
+				}
+				at := cause.At
+				if g.one(0.2) {
+					at = at.Add(time.Duration(g.r.IntN(3)-1) * time.Hour)
+				}
+				words := []string{cause.Cause, cause.Item, cause.Release, at.UTC().Format(time.RFC3339Nano)}
+				words = slices.DeleteFunc(words, func(word string) bool { return word == "" })
+				asked = append(asked, strings.Join(words, " "))
+			}
+		}
+		if g.one(0.2) {
+			asked = append(asked, pick[any](g, "nope", "", nil, "demand nope", "released", "ended "+pick(g, g.releases...)+" nope", "ended "+pick(g, g.releases...)+" 2026-01-01T00:00:00+01:00", "put_off  2026-01-01T00:00:00Z"))
+		}
+		had["asked"] = asked
+		data, err := json.Marshal(c, json.Deterministic(true))
+		if err != nil {
+			return err
+		}
+		f.Text = string(data)
+	}
+	return nil
 }
 
 // records makes the changes of each project, requirement or release.
 func (g *generator) records(dir, member string, ids, items []string, state func(first bool) any) error {
 	for _, id := range ids {
-		for i := range g.r.IntN(7) {
+		most := 7
+		if dir == workitem.RequirementsDir {
+			most = 10
+		}
+		g.marked = nil
+		for i := range g.r.IntN(most) {
 			c := map[string]any{"item": id, member: state(i == 0)}
 			if g.one(0.3) {
 				c["comment"] = g.text(10)
@@ -430,8 +502,12 @@ func (g *generator) records(dir, member string, ids, items []string, state func(
 					delete(c, member)
 				}
 			}
+			had := len(g.versions)
 			if err := g.change(dir+"/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
+			}
+			if c["mark"] != nil && len(g.versions) > had {
+				g.marked = append(g.marked, g.versions[len(g.versions)-1])
 			}
 		}
 	}
@@ -613,9 +689,6 @@ func (g *generator) board() error {
 		if err := g.records(workitem.ProjectsDir, "project", g.projects, ids, g.project); err != nil {
 			return err
 		}
-		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, ids, g.requirement); err != nil {
-			return err
-		}
 	}
 	for _, id := range ids {
 		for i := range g.r.IntN(14) + 1 {
@@ -642,6 +715,9 @@ func (g *generator) board() error {
 	}
 	if projects {
 		// After the items, whose versions they name.
+		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, ids, g.requirement); err != nil {
+			return err
+		}
 		if err := g.records(workitem.ReleasesDir, "release", g.releases, ids, func(first bool) any { return g.release(ids, first) }); err != nil {
 			return err
 		}
@@ -794,6 +870,9 @@ func (g *generator) acts(b *workitem.Board) {
 		mark := &workitem.MarkFields{Is: pick(g, workitem.MarkHolds, workitem.MarkInPart, workitem.MarkSame), Does: g.text(4)}
 		if g.one(0.6) {
 			mark.Since = pick(g, &workitem.Since{Releases: []string{pick(g, g.releases...), pick(g, g.releases...)}}, &workitem.Since{Before: true}, &workitem.Since{Date: "2026-01-02"}, &workitem.Since{Date: "2027-01-02"})
+		}
+		if len(r.Marks) > 0 && g.one(0.3) {
+			mark = &workitem.MarkFields{Is: workitem.MarkTakenBack, Of: pick(g, r.Marks...).Version}
 		}
 		acts = append(acts, Act{Do: "mark", Item: r.ID, SetMark: mark}, Act{Do: "change-requirement", Item: r.ID, Comment: g.text(5), SetRequirement: &workitem.RequirementFields{Title: ptr(g.text(5)), Text: ptr(g.text(5))}},
 			Act{Do: "place-requirement", Item: r.ID, Spot: pick(g, workitem.Spot{Top: true}, workitem.Spot{Bottom: true}, workitem.Spot{After: some()}, workitem.Spot{Before: some()})})

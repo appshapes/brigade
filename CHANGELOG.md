@@ -53,7 +53,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   (`Lantern R17`); `brigade project import` makes them of a Markdown document. `brigade work-item serves` and `breaks` say what work is
   for, and `work-item show` then prints what the work has to satisfy. `brigade requirement mark` says that one holds, in part or not:
   only a person's word does. When work behind it ends, is put off, is opened again or slips from a release, the page says that it is in
-  doubt, and the command asks whether it is still so. `brigade project show --since <day>` lists what changed. A team with no
+  doubt, and the command asks whether it is still so. An answer that was given in error is taken back with `requirement mark --take-back`, and what
+  it had settled is asked again. `brigade project show --since <day>` lists what changed. A team with no
   project is asked nothing and sees nothing of it ([Say what a product is to do](docs/team-member/use/projects.md)).
 - **A release on the board says what it carried** (work item 579, ADR 0070). `brigade release publish` names the finished work that
   a release came out with, which leaves the lists by itself; it refuses while something planned for it is not done, and lists what

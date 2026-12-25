@@ -1,0 +1,2167 @@
+{
+  "rule": "An answer that was taken back counts for nothing, as if it had not been given: a mark, and with it what was still so of it, or a still so. A correction puts back what it corrected. A still so whose writer had an answer that was taken back since, and did not know that, settles what was new to its writer; what stood as that answer had it is asked again. A mark says how it is, whatever was asked. A take-back is no answer, and takes back none.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T01:00:00Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e01/000000001-1767232800000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e01\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A still so is taken back: what it had answered is asked again\"}}"
+    },
+    {
+      "path": "items/0000000000000b01/000000001-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b01\",\"seq\":1,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e01\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e01/000000002-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e01\",\"seq\":2,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b01\":\"00000003.1.1\"},\"serves\":{\"0000000000000b01\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b01/000000002-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b01\",\"seq\":2,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e01/000000003-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e01\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000004\",\"considered\":{\"answers\":[\"00000004\"],\"read\":{\"0000000000000b01\":\"00000005.2.2\"},\"serves\":{\"0000000000000b01\":\"done\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e01/000000004-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e01\",\"seq\":4,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000006\",\"considered\":{\"answers\":[\"00000006\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e02/000000001-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e02\",\"seq\":1,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"The only mark is taken back: nobody has said\"}}"
+    },
+    {
+      "path": "items/0000000000000b02/000000001-1767258000000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b02\",\"seq\":1,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e02\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b02/000000002-1767261600000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b02\",\"seq\":2,\"at\":\"2026-01-01T10:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e02/000000002-1767265200000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e02\",\"seq\":2,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b02\":\"0000000a.2.2\"},\"serves\":{\"0000000000000b02\":\"done\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e02/000000003-1767268800000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e02\",\"seq\":3,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000000b\",\"considered\":{\"answers\":[\"0000000b\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e03/000000001-1767272400000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e03\",\"seq\":1,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R3\",\"title\":\"A mark is taken back, and what was still so of it goes with it\"}}"
+    },
+    {
+      "path": "items/0000000000000b03/000000001-1767276000000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b03\",\"seq\":1,\"at\":\"2026-01-01T14:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Item 3\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e03\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e03/000000002-1767279600000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e03\",\"seq\":2,\"at\":\"2026-01-01T15:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b03\":\"0000000e.1.1\"},\"serves\":{\"0000000000000b03\":\"lists\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e03/000000003-1767283200000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e03\",\"seq\":3,\"at\":\"2026-01-01T16:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"answers\":[\"0000000f\"],\"read\":{\"0000000000000b03\":\"0000000e.1.1\"},\"serves\":{\"0000000000000b03\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b03/000000002-1767286800000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b03\",\"seq\":2,\"at\":\"2026-01-01T17:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e03/000000004-1767290400000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e03\",\"seq\":4,\"at\":\"2026-01-01T18:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000010\",\"considered\":{\"answers\":[\"00000010\"],\"read\":{\"0000000000000b03\":\"00000011.2.2\"},\"serves\":{\"0000000000000b03\":\"done\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e03/000000005-1767294000000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e03\",\"seq\":5,\"at\":\"2026-01-01T19:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000010\",\"considered\":{\"answers\":[\"00000012\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e04/000000001-1767297600000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e04\",\"seq\":1,\"at\":\"2026-01-01T20:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R4\",\"title\":\"A correction is taken back: what it had corrected counts again\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e04/000000002-1767301200000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e04\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/0000000000000e04/000000003-1767304800000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e04\",\"seq\":3,\"at\":\"2026-01-01T22:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"corrects\":\"00000015\",\"does\":\"By day.\",\"does_not\":\"By night.\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000015\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e04/000000004-1767308400000-00000017.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e04\",\"seq\":4,\"at\":\"2026-01-01T23:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000016\",\"considered\":{\"answers\":[\"00000016\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e05/000000001-1767312000000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e05\",\"seq\":1,\"at\":\"2026-01-02T00:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R5\",\"title\":\"A correction and what it corrected are taken back\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e05/000000002-1767315600000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e05\",\"seq\":2,\"at\":\"2026-01-02T01:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/0000000000000e05/000000003-1767319200000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e05\",\"seq\":3,\"at\":\"2026-01-02T02:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"corrects\":\"00000019\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000019\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e05/000000004-1767322800000-0000001b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e05\",\"seq\":4,\"at\":\"2026-01-02T03:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000001a\",\"considered\":{\"answers\":[\"0000001a\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e05/000000005-1767326400000-0000001c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e05\",\"seq\":5,\"at\":\"2026-01-02T04:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000019\",\"considered\":{\"answers\":[\"0000001b\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e06/000000001-1767330000000-0000001d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e06\",\"seq\":1,\"at\":\"2026-01-02T05:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R6\",\"title\":\"Answered later by somebody who did not know: what was new to them is settled, and the rest is asked\"}}"
+    },
+    {
+      "path": "items/0000000000000b04/000000001-1767333600000-0000001e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b04\",\"seq\":1,\"at\":\"2026-01-02T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"Item 4\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e06\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b05/000000001-1767337200000-0000001f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b05\",\"seq\":1,\"at\":\"2026-01-02T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":5,\"title\":\"Item 5\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e06\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e06/000000002-1767340800000-00000020.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e06\",\"seq\":2,\"at\":\"2026-01-02T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b04\":\"0000001e.1.1\",\"0000000000000b05\":\"0000001f.1.1\"},\"serves\":{\"0000000000000b04\":\"lists\",\"0000000000000b05\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b04/000000002-1767344400000-00000021.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b04\",\"seq\":2,\"at\":\"2026-01-02T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e06/000000003-1767348000000-00000022.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e06\",\"seq\":3,\"at\":\"2026-01-02T10:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000020\",\"considered\":{\"answers\":[\"00000020\"],\"read\":{\"0000000000000b04\":\"00000021.2.2\",\"0000000000000b05\":\"0000001f.1.1\"},\"serves\":{\"0000000000000b04\":\"done\",\"0000000000000b05\":\"lists\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e06/000000004-1767351600000-00000023.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e06\",\"seq\":4,\"at\":\"2026-01-02T11:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000022\",\"considered\":{\"answers\":[\"00000022\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b05/000000002-1767355200000-00000024.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b05\",\"seq\":2,\"at\":\"2026-01-02T12:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e06/000000004-1767358800000-00000025.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e06\",\"seq\":4,\"at\":\"2026-01-02T13:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000020\",\"considered\":{\"answers\":[\"00000022\"],\"read\":{\"0000000000000b04\":\"00000021.2.2\",\"0000000000000b05\":\"00000024.2.2\"},\"serves\":{\"0000000000000b04\":\"done\",\"0000000000000b05\":\"later\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e07/000000001-1767362400000-00000026.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e07\",\"seq\":1,\"at\":\"2026-01-02T14:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R7\",\"title\":\"Answered later by somebody who knew: all is settled\"}}"
+    },
+    {
+      "path": "items/0000000000000b06/000000001-1767366000000-00000027.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b06\",\"seq\":1,\"at\":\"2026-01-02T15:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":6,\"title\":\"Item 6\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e07\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b07/000000001-1767369600000-00000028.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b07\",\"seq\":1,\"at\":\"2026-01-02T16:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":7,\"title\":\"Item 7\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e07\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e07/000000002-1767373200000-00000029.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e07\",\"seq\":2,\"at\":\"2026-01-02T17:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b06\":\"00000027.1.1\",\"0000000000000b07\":\"00000028.1.1\"},\"serves\":{\"0000000000000b06\":\"lists\",\"0000000000000b07\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b06/000000002-1767376800000-0000002a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b06\",\"seq\":2,\"at\":\"2026-01-02T18:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e07/000000003-1767380400000-0000002b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e07\",\"seq\":3,\"at\":\"2026-01-02T19:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000029\",\"considered\":{\"answers\":[\"00000029\"],\"read\":{\"0000000000000b06\":\"0000002a.2.2\",\"0000000000000b07\":\"00000028.1.1\"},\"serves\":{\"0000000000000b06\":\"done\",\"0000000000000b07\":\"lists\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e07/000000004-1767384000000-0000002c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e07\",\"seq\":4,\"at\":\"2026-01-02T20:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000002b\",\"considered\":{\"answers\":[\"0000002b\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b07/000000002-1767387600000-0000002d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b07\",\"seq\":2,\"at\":\"2026-01-02T21:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e07/000000005-1767391200000-0000002e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e07\",\"seq\":5,\"at\":\"2026-01-02T22:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000029\",\"considered\":{\"answers\":[\"0000002c\"],\"read\":{\"0000000000000b06\":\"0000002a.2.2\",\"0000000000000b07\":\"0000002d.2.2\"},\"serves\":{\"0000000000000b06\":\"done\",\"0000000000000b07\":\"later\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e08/000000001-1767394800000-0000002f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e08\",\"seq\":1,\"at\":\"2026-01-02T23:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R8\",\"title\":\"Marked later by somebody who did not know: a mark says how it is\"}}"
+    },
+    {
+      "path": "items/0000000000000b08/000000001-1767398400000-00000030.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b08\",\"seq\":1,\"at\":\"2026-01-03T00:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":8,\"title\":\"Item 8\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e08\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b09/000000001-1767402000000-00000031.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b09\",\"seq\":1,\"at\":\"2026-01-03T01:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":9,\"title\":\"Item 9\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e08\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e08/000000002-1767405600000-00000032.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e08\",\"seq\":2,\"at\":\"2026-01-03T02:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b08\":\"00000030.1.1\",\"0000000000000b09\":\"00000031.1.1\"},\"serves\":{\"0000000000000b08\":\"lists\",\"0000000000000b09\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b08/000000002-1767409200000-00000033.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b08\",\"seq\":2,\"at\":\"2026-01-03T03:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e08/000000003-1767412800000-00000034.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e08\",\"seq\":3,\"at\":\"2026-01-03T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000032\",\"considered\":{\"answers\":[\"00000032\"],\"read\":{\"0000000000000b08\":\"00000033.2.2\",\"0000000000000b09\":\"00000031.1.1\"},\"serves\":{\"0000000000000b08\":\"done\",\"0000000000000b09\":\"lists\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e08/000000004-1767416400000-00000035.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e08\",\"seq\":4,\"at\":\"2026-01-03T05:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000034\",\"considered\":{\"answers\":[\"00000034\"]}}}"
+    },
+    {
+      "path": "items/0000000000000b09/000000002-1767420000000-00000036.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b09\",\"seq\":2,\"at\":\"2026-01-03T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e08/000000004-1767423600000-00000037.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e08\",\"seq\":4,\"at\":\"2026-01-03T07:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000034\"],\"read\":{\"0000000000000b08\":\"00000033.2.2\",\"0000000000000b09\":\"00000036.2.2\"},\"serves\":{\"0000000000000b08\":\"done\",\"0000000000000b09\":\"later\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e09/000000001-1767427200000-00000038.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e09\",\"seq\":1,\"at\":\"2026-01-03T08:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R9\",\"title\":\"Two people take one back\"}}"
+    },
+    {
+      "path": "items/0000000000000b10/000000001-1767430800000-00000039.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b10\",\"seq\":1,\"at\":\"2026-01-03T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":10,\"title\":\"Item 10\",\"list\":\"todo\",\"serves\":{\"add\":[\"0000000000000e09\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e09/000000002-1767434400000-0000003a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e09\",\"seq\":2,\"at\":\"2026-01-03T10:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"0000000000000b10\":\"00000039.1.1\"},\"serves\":{\"0000000000000b10\":\"lists\"}}}}"
+    },
+    {
+      "path": "items/0000000000000b10/000000002-1767438000000-0000003b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000b10\",\"seq\":2,\"at\":\"2026-01-03T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e09/000000003-1767441600000-0000003c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e09\",\"seq\":3,\"at\":\"2026-01-03T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"0000003a\",\"considered\":{\"answers\":[\"0000003a\"],\"read\":{\"0000000000000b10\":\"0000003b.2.2\"},\"serves\":{\"0000000000000b10\":\"done\"}}}}"
+    },
+    {
+      "path": "requirements/0000000000000e09/000000004-1767445200000-0000003d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e09\",\"seq\":4,\"at\":\"2026-01-03T13:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000003c\",\"considered\":{\"answers\":[\"0000003c\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e09/000000004-1767448800000-0000003e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e09\",\"seq\":4,\"at\":\"2026-01-03T14:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000003c\",\"considered\":{\"answers\":[\"0000003c\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000001-1767452400000-0000003f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":1,\"at\":\"2026-01-03T15:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R10\",\"title\":\"What names no answer takes nothing back\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000002-1767456000000-00000040.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":2,\"at\":\"2026-01-03T16:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000003-1767459600000-00000041.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":3,\"at\":\"2026-01-03T17:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"does\":\"a\",\"does_not\":\"b\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000040\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000004-1767463200000-00000042.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":4,\"at\":\"2026-01-03T18:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000041\",\"considered\":{\"answers\":[\"00000041\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000005-1767466800000-00000043.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":5,\"at\":\"2026-01-03T19:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000042\",\"considered\":{\"answers\":[\"00000042\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000006-1767470400000-00000044.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":6,\"at\":\"2026-01-03T20:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000abcd\",\"considered\":{\"answers\":[\"0000abcd\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000007-1767474000000-00000045.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":7,\"at\":\"2026-01-03T21:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e10/000000008-1767477600000-00000046.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e10\",\"seq\":8,\"at\":\"2026-01-03T22:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"nope\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e11/000000001-1767481200000-00000047.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e11\",\"seq\":1,\"at\":\"2026-01-03T23:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R11\",\"title\":\"Said to be still so beside the taking back of its mark\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e11/000000002-1767484800000-00000048.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e11\",\"seq\":2,\"at\":\"2026-01-04T00:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/0000000000000e11/000000003-1767488400000-00000049.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e11\",\"seq\":3,\"at\":\"2026-01-04T01:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000048\",\"considered\":{\"answers\":[\"00000048\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e11/000000003-1767492000000-0000004a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e11\",\"seq\":3,\"at\":\"2026-01-04T02:00:00Z\",\"by\":\"sam@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"00000048\",\"considered\":{\"answers\":[\"00000048\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e12/000000001-1767495600000-0000004b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e12\",\"seq\":1,\"at\":\"2026-01-04T03:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R12\",\"title\":\"The demand was edited\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e12/000000002-1767499200000-0000004c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e12\",\"seq\":2,\"at\":\"2026-01-04T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/0000000000000e12/000000003-1767502800000-0000004d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e12\",\"seq\":3,\"at\":\"2026-01-04T05:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"The demand was edited, and asks for more\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e12/000000004-1767506400000-0000004e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e12\",\"seq\":4,\"at\":\"2026-01-04T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"of\":\"0000004c\",\"considered\":{\"answers\":[\"0000004c\"],\"edits\":[\"0000004d\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e12/000000005-1767510000000-0000004f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e12\",\"seq\":5,\"at\":\"2026-01-04T07:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"0000004e\",\"considered\":{\"answers\":[\"0000004e\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000001-1767513600000-00000050.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-04T08:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e13/000000001-1767517200000-00000051.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e13\",\"seq\":1,\"at\":\"2026-01-04T09:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R13\",\"title\":\"A confirmation is taken back: it is to confirm again\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e13/000000002-1767520800000-00000052.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e13\",\"seq\":2,\"at\":\"2026-01-04T10:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"since\":{\"releases\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000002-1767524400000-00000053.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-04T11:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-02\"}}"
+    },
+    {
+      "path": "requirements/0000000000000e13/000000003-1767528000000-00000054.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e13\",\"seq\":3,\"at\":\"2026-01-04T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"since\":{\"releases\":[\"00000000000000f1\"]},\"confirmed\":true,\"considered\":{\"answers\":[\"00000052\"]}}}"
+    },
+    {
+      "path": "requirements/0000000000000e13/000000004-1767531600000-00000055.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000e13\",\"seq\":4,\"at\":\"2026-01-04T13:00:00Z\",\"by\":\"kim@example.com\",\"mark\":{\"is\":\"taken_back\",\"of\":\"00000054\",\"considered\":{\"answers\":[\"00000054\"]}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000b01",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e01"
+        ],
+        "created_at": "2026-01-01T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "00000005"
+      },
+      {
+        "id": "0000000000000b02",
+        "number": 2,
+        "title": "Item 2",
+        "title_version": "00000009",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e02"
+        ],
+        "created_at": "2026-01-01T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T10:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "0000000a"
+      },
+      {
+        "id": "0000000000000b03",
+        "number": 3,
+        "title": "Item 3",
+        "title_version": "0000000e",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e03"
+        ],
+        "created_at": "2026-01-01T14:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T17:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T17:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "00000011"
+      },
+      {
+        "id": "0000000000000b04",
+        "number": 4,
+        "title": "Item 4",
+        "title_version": "0000001e",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e06"
+        ],
+        "created_at": "2026-01-02T06:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T09:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "00000021"
+      },
+      {
+        "id": "0000000000000b05",
+        "number": 5,
+        "title": "Item 5",
+        "title_version": "0000001f",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "later",
+        "serves": [
+          "0000000000000e06"
+        ],
+        "created_at": "2026-01-02T07:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T12:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "put off"
+          }
+        ],
+        "stands": "later"
+      },
+      {
+        "id": "0000000000000b06",
+        "number": 6,
+        "title": "Item 6",
+        "title_version": "00000027",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e07"
+        ],
+        "created_at": "2026-01-02T15:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T18:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T18:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "0000002a"
+      },
+      {
+        "id": "0000000000000b07",
+        "number": 7,
+        "title": "Item 7",
+        "title_version": "00000028",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "later",
+        "serves": [
+          "0000000000000e07"
+        ],
+        "created_at": "2026-01-02T16:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T21:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T16:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T21:00:00Z",
+            "by": "dana@example.com",
+            "what": "put off"
+          }
+        ],
+        "stands": "later"
+      },
+      {
+        "id": "0000000000000b08",
+        "number": 8,
+        "title": "Item 8",
+        "title_version": "00000030",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e08"
+        ],
+        "created_at": "2026-01-03T00:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T03:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T00:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-03T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "00000033"
+      },
+      {
+        "id": "0000000000000b09",
+        "number": 9,
+        "title": "Item 9",
+        "title_version": "00000031",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "later",
+        "serves": [
+          "0000000000000e08"
+        ],
+        "created_at": "2026-01-03T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T06:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-03T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "put off"
+          }
+        ],
+        "stands": "later"
+      },
+      {
+        "id": "0000000000000b10",
+        "number": 10,
+        "title": "Item 10",
+        "title_version": "00000039",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "serves": [
+          "0000000000000e09"
+        ],
+        "created_at": "2026-01-03T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T11:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-03T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "done_by": "0000003b"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 11,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "0000000000000e01",
+        "created_at": "2026-01-01T02:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "A still so is taken back: what it had answered is asked again",
+          "version": "00000002"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000004",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000006",
+            "is": "same",
+            "of": "00000004",
+            "taken_back": true,
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000007",
+            "is": "taken_back",
+            "of": "00000006",
+            "at": "2026-01-01T07:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e02",
+        "created_at": "2026-01-01T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T12:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T12:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "The only mark is taken back: nobody has said",
+          "version": "00000008"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000b",
+            "is": "holds",
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000000c",
+            "is": "taken_back",
+            "of": "0000000b",
+            "at": "2026-01-01T12:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e03",
+        "created_at": "2026-01-01T13:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T19:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T13:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T16:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it does not hold"
+          },
+          {
+            "at": "2026-01-01T18:00:00Z",
+            "by": "sam@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-01T19:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it does not hold, which dana@example.com had said; with it goes that nothing changed, which sam@example.com had said over it"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R3",
+        "title": {
+          "text": "A mark is taken back, and what was still so of it goes with it",
+          "version": "0000000d"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000f",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000010",
+            "is": "does_not_hold",
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-01T16:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000012",
+            "is": "same",
+            "of": "00000010",
+            "at": "2026-01-01T18:00:00Z",
+            "by": "sam@example.com"
+          },
+          {
+            "version": "00000013",
+            "is": "taken_back",
+            "of": "00000010",
+            "at": "2026-01-01T19:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e04",
+        "created_at": "2026-01-01T20:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T23:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T20:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T21:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T22:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part, in the place of a mark that was wrong"
+          },
+          {
+            "at": "2026-01-01T23:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds in part, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R4",
+        "title": {
+          "text": "A correction is taken back: what it had corrected counts again",
+          "version": "00000014"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000015",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-01T21:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000016",
+            "is": "in_part",
+            "does": "By day.",
+            "does_not": "By night.",
+            "confirmed": true,
+            "corrects": "00000015",
+            "taken_back": true,
+            "at": "2026-01-01T22:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000017",
+            "is": "taken_back",
+            "of": "00000016",
+            "at": "2026-01-01T23:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e05",
+        "created_at": "2026-01-02T00:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T04:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T00:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-02T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-02T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it does not hold, in the place of a mark that was wrong"
+          },
+          {
+            "at": "2026-01-02T03:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it does not hold, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-02T04:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R5",
+        "title": {
+          "text": "A correction and what it corrected are taken back",
+          "version": "00000018"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000019",
+            "is": "holds",
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-02T01:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000001a",
+            "is": "does_not_hold",
+            "confirmed": true,
+            "corrects": "00000019",
+            "taken_back": true,
+            "at": "2026-01-02T02:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000001b",
+            "is": "taken_back",
+            "of": "0000001a",
+            "at": "2026-01-02T03:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "0000001c",
+            "is": "taken_back",
+            "of": "00000019",
+            "at": "2026-01-02T04:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e06",
+        "created_at": "2026-01-02T05:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T13:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-02T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-02T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-02T11:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-02T13:00:00Z",
+            "by": "sam@example.com",
+            "what": "said that nothing changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R6",
+        "title": {
+          "text": "Answered later by somebody who did not know: what was new to them is settled, and the rest is asked",
+          "version": "0000001d"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000020",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-02T08:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000022",
+            "is": "same",
+            "of": "00000020",
+            "taken_back": true,
+            "at": "2026-01-02T10:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000023",
+            "is": "taken_back",
+            "of": "00000022",
+            "at": "2026-01-02T11:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "00000025",
+            "is": "same",
+            "of": "00000020",
+            "at": "2026-01-02T13:00:00Z",
+            "by": "sam@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e07",
+        "created_at": "2026-01-02T14:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T22:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-02T17:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-02T19:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-02T20:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-02T22:00:00Z",
+            "by": "sam@example.com",
+            "what": "said that nothing changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R7",
+        "title": {
+          "text": "Answered later by somebody who knew: all is settled",
+          "version": "00000026"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000029",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-02T17:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000002b",
+            "is": "same",
+            "of": "00000029",
+            "taken_back": true,
+            "at": "2026-01-02T19:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000002c",
+            "is": "taken_back",
+            "of": "0000002b",
+            "at": "2026-01-02T20:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "0000002e",
+            "is": "same",
+            "of": "00000029",
+            "at": "2026-01-02T22:00:00Z",
+            "by": "sam@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e08",
+        "created_at": "2026-01-02T23:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T23:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-03T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-03T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-03T05:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-03T07:00:00Z",
+            "by": "sam@example.com",
+            "what": "said that it holds"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R8",
+        "title": {
+          "text": "Marked later by somebody who did not know: a mark says how it is",
+          "version": "0000002f"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000032",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-03T02:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000034",
+            "is": "same",
+            "of": "00000032",
+            "taken_back": true,
+            "at": "2026-01-03T04:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000035",
+            "is": "taken_back",
+            "of": "00000034",
+            "at": "2026-01-03T05:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "00000037",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-03T07:00:00Z",
+            "by": "sam@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e09",
+        "created_at": "2026-01-03T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T14:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-03T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-03T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-03T13:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-03T14:00:00Z",
+            "by": "sam@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R9",
+        "title": {
+          "text": "Two people take one back",
+          "version": "00000038"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000003a",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-03T10:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000003c",
+            "is": "same",
+            "of": "0000003a",
+            "taken_back": true,
+            "at": "2026-01-03T12:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000003d",
+            "is": "taken_back",
+            "of": "0000003c",
+            "at": "2026-01-03T13:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "0000003e",
+            "is": "taken_back",
+            "of": "0000003c",
+            "at": "2026-01-03T14:00:00Z",
+            "by": "sam@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e10",
+        "created_at": "2026-01-03T15:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-03T22:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-03T16:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-03T17:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part"
+          },
+          {
+            "at": "2026-01-03T18:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds in part, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-03T19:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back an answer that is not here"
+          },
+          {
+            "at": "2026-01-03T20:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back an answer that is not here"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R10",
+        "title": {
+          "text": "What names no answer takes nothing back",
+          "version": "0000003f"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000040",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-03T16:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000041",
+            "is": "in_part",
+            "does": "a",
+            "does_not": "b",
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-03T17:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000042",
+            "is": "taken_back",
+            "of": "00000041",
+            "at": "2026-01-03T18:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "00000043",
+            "is": "taken_back",
+            "of": "00000042",
+            "at": "2026-01-03T19:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "00000044",
+            "is": "taken_back",
+            "of": "0000abcd",
+            "at": "2026-01-03T20:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e11",
+        "created_at": "2026-01-03T23:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-04T02:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-03T23:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-04T00:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-04T01:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds, which dana@example.com had said"
+          },
+          {
+            "at": "2026-01-04T02:00:00Z",
+            "by": "sam@example.com",
+            "what": "said that nothing changed, over a mark that was taken back"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R11",
+        "title": {
+          "text": "Said to be still so beside the taking back of its mark",
+          "version": "00000047"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000048",
+            "is": "holds",
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-04T00:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000049",
+            "is": "taken_back",
+            "of": "00000048",
+            "at": "2026-01-04T01:00:00Z",
+            "by": "kim@example.com"
+          },
+          {
+            "version": "0000004a",
+            "is": "same",
+            "of": "00000048",
+            "at": "2026-01-04T02:00:00Z",
+            "by": "sam@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e12",
+        "created_at": "2026-01-04T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-04T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-04T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-04T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-04T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-04T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that nothing changed"
+          },
+          {
+            "at": "2026-01-04T07:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that nothing changed, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R12",
+        "title": {
+          "text": "The demand was edited, and asks for more",
+          "version": "0000004d"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000004c",
+            "is": "holds",
+            "confirmed": true,
+            "at": "2026-01-04T04:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000004e",
+            "is": "same",
+            "of": "0000004c",
+            "taken_back": true,
+            "at": "2026-01-04T06:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000004f",
+            "is": "taken_back",
+            "of": "0000004e",
+            "at": "2026-01-04T07:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      },
+      {
+        "id": "0000000000000e13",
+        "created_at": "2026-01-04T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-04T13:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-04T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-04T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-04T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-04T13:00:00Z",
+            "by": "kim@example.com",
+            "what": "took back that it holds, which dana@example.com had said"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R13",
+        "title": {
+          "text": "A confirmation is taken back: it is to confirm again",
+          "version": "00000051"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000052",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f1"
+              ]
+            },
+            "at": "2026-01-04T10:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000054",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f1"
+              ]
+            },
+            "confirmed": true,
+            "taken_back": true,
+            "at": "2026-01-04T12:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "00000055",
+            "is": "taken_back",
+            "of": "00000054",
+            "at": "2026-01-04T13:00:00Z",
+            "by": "kim@example.com"
+          }
+        ]
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R14"
+    },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-04T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-04T11:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-04T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-04T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "published"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.0",
+        "published": "2026-01-02"
+      }
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "marked",
+          "requirement": "0000000000000e13",
+          "is": "taken_back",
+          "at": "2026-01-04T13:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e13",
+          "is": "new",
+          "at": "2026-01-04T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e12",
+          "is": "taken_back",
+          "at": "2026-01-04T07:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e12",
+          "at": "2026-01-04T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e12",
+          "is": "demand",
+          "at": "2026-01-04T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e12",
+          "is": "holds",
+          "at": "2026-01-04T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e12",
+          "is": "new",
+          "at": "2026-01-04T03:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e11",
+          "is": "taken_back",
+          "at": "2026-01-04T01:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e11",
+          "is": "new",
+          "at": "2026-01-03T23:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e10",
+          "is": "taken_back",
+          "at": "2026-01-03T18:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e10",
+          "is": "holds",
+          "at": "2026-01-03T16:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e10",
+          "is": "new",
+          "at": "2026-01-03T15:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e09",
+          "is": "taken_back",
+          "at": "2026-01-03T14:00:00Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e09",
+          "is": "taken_back",
+          "at": "2026-01-03T13:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e09",
+          "is": "ended",
+          "item": "0000000000000b10",
+          "at": "2026-01-03T11:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e09",
+          "is": "holds",
+          "at": "2026-01-03T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e09",
+          "is": "new",
+          "at": "2026-01-03T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e08",
+          "is": "holds",
+          "at": "2026-01-03T07:00:00Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e08",
+          "is": "taken_back",
+          "at": "2026-01-03T05:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e08",
+          "is": "holds",
+          "at": "2026-01-03T02:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-02T23:59:59Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e08",
+          "is": "new",
+          "at": "2026-01-02T23:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e07",
+          "is": "same",
+          "at": "2026-01-02T22:00:00Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e07",
+          "is": "taken_back",
+          "at": "2026-01-02T20:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e07",
+          "is": "holds",
+          "at": "2026-01-02T17:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e07",
+          "is": "new",
+          "at": "2026-01-02T14:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e06",
+          "is": "same",
+          "at": "2026-01-02T13:00:00Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e06",
+          "is": "put_off",
+          "item": "0000000000000b05",
+          "at": "2026-01-02T12:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e06",
+          "is": "taken_back",
+          "at": "2026-01-02T11:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e06",
+          "is": "ended",
+          "item": "0000000000000b04",
+          "at": "2026-01-02T09:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e06",
+          "is": "holds",
+          "at": "2026-01-02T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e06",
+          "is": "new",
+          "at": "2026-01-02T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e05",
+          "is": "taken_back",
+          "at": "2026-01-02T04:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e05",
+          "is": "taken_back",
+          "at": "2026-01-02T03:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e05",
+          "is": "new",
+          "at": "2026-01-02T00:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e04",
+          "is": "taken_back",
+          "at": "2026-01-01T23:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e04",
+          "is": "holds",
+          "at": "2026-01-01T21:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e04",
+          "is": "new",
+          "at": "2026-01-01T20:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e03",
+          "is": "taken_back",
+          "at": "2026-01-01T19:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e03",
+          "is": "ended",
+          "item": "0000000000000b03",
+          "at": "2026-01-01T17:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e03",
+          "is": "holds",
+          "at": "2026-01-01T15:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e03",
+          "is": "new",
+          "at": "2026-01-01T13:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e02",
+          "is": "taken_back",
+          "at": "2026-01-01T12:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e02",
+          "is": "new",
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e01",
+          "is": "taken_back",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "kim@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "0000000000000e01",
+          "is": "ended",
+          "item": "0000000000000b01",
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "0000000000000e01",
+          "is": "holds",
+          "at": "2026-01-01T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "0000000000000e01",
+          "is": "new",
+          "at": "2026-01-01T02:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    },
+    "readings": [
+      {
+        "requirement": "0000000000000e01",
+        "reads": "holds",
+        "mark": {
+          "version": "00000004",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-01T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-01T05:00:00Z",
+          "after": [
+            {
+              "cause": "ended",
+              "item": "0000000000000b01",
+              "at": "2026-01-01T05:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "requirement": "0000000000000e03",
+        "reads": "holds",
+        "mark": {
+          "version": "0000000f",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-01T15:00:00Z",
+          "by": "dana@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-01T17:00:00Z",
+          "after": [
+            {
+              "cause": "ended",
+              "item": "0000000000000b03",
+              "at": "2026-01-01T17:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "requirement": "0000000000000e04",
+        "reads": "holds",
+        "mark": {
+          "version": "00000015",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-01T21:00:00Z",
+          "by": "dana@example.com"
+        }
+      },
+      {
+        "requirement": "0000000000000e06",
+        "reads": "holds",
+        "mark": {
+          "version": "00000020",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-02T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        "same": {
+          "version": "00000025",
+          "at": "2026-01-02T13:00:00Z",
+          "by": "sam@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-02T09:00:00Z",
+          "after": [
+            {
+              "cause": "ended",
+              "item": "0000000000000b04",
+              "at": "2026-01-02T09:00:00Z",
+              "by": "dana@example.com"
+            },
+            {
+              "cause": "put_off",
+              "item": "0000000000000b05",
+              "at": "2026-01-02T12:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "requirement": "0000000000000e07",
+        "reads": "holds",
+        "mark": {
+          "version": "00000029",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-02T17:00:00Z",
+          "by": "dana@example.com"
+        },
+        "same": {
+          "version": "0000002e",
+          "at": "2026-01-02T22:00:00Z",
+          "by": "sam@example.com"
+        }
+      },
+      {
+        "requirement": "0000000000000e08",
+        "reads": "holds",
+        "mark": {
+          "version": "00000037",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-03T07:00:00Z",
+          "by": "sam@example.com"
+        }
+      },
+      {
+        "requirement": "0000000000000e09",
+        "reads": "holds",
+        "mark": {
+          "version": "0000003a",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-03T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-03T11:00:00Z",
+          "after": [
+            {
+              "cause": "ended",
+              "item": "0000000000000b10",
+              "at": "2026-01-03T11:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "requirement": "0000000000000e10",
+        "reads": "holds",
+        "mark": {
+          "version": "00000040",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-03T16:00:00Z",
+          "by": "dana@example.com"
+        }
+      },
+      {
+        "requirement": "0000000000000e12",
+        "reads": "holds",
+        "mark": {
+          "version": "0000004c",
+          "is": "holds",
+          "confirmed": true,
+          "at": "2026-01-04T04:00:00Z",
+          "by": "dana@example.com"
+        },
+        "doubt": {
+          "since": "2026-01-04T05:00:00Z",
+          "after": [
+            {
+              "cause": "demand",
+              "at": "2026-01-04T05:00:00Z",
+              "by": "dana@example.com"
+            }
+          ]
+        }
+      },
+      {
+        "requirement": "0000000000000e13",
+        "reads": "unsaid",
+        "coming": [
+          {
+            "version": "00000052",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f1"
+              ]
+            },
+            "at": "2026-01-04T10:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

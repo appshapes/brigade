@@ -11,7 +11,7 @@ import (
 var (
 	projectCommand = Command{
 		Name: "project", Args: "[show <project> [--since <day> | --beside] | add <name> | rename <project> <new name> | edit <project> [--over <version> | --settle <versions>] [--none] | scope <project> [--over <version> | --settle <versions>] [--none] | comment <project> | drop <project> [--back] | import <project> [--dry-run]]",
-		Summary: "read and change what a product is to do, kept on the Brigade Board: alone it prints the team's projects, each with how many of its requirements hold; show prints a project's page, its opening text, what is out of scope, its requirements with what is true of each, and its part of the roadmap (--since <day>: what changed from that day on, in place of the page); add makes a project, edit and scope change its two texts (on stdin), and import takes a Markdown document on stdin, each heading a requirement. A <project> is its name or its id",
+		Summary: "read and change what a product is to do, kept on the Brigade Board: alone it prints the team's projects, each with how many of its requirements hold; show prints a project's page, its opening text, what is out of scope, its requirements with what is true of each, and its part of the roadmap (--since <day>: what changed from that day on, in place of the page); add makes a project, edit and scope change its two texts (on stdin), and import takes a Markdown document on stdin, each heading a requirement. One requirement is brigade requirement: its page, its words, and what is said of it, which is written, corrected and taken back there. A <project> is its name or its id",
 		Flags: func(fs *flag.FlagSet) {
 			textFlags(fs)
 			fs.String("since", "", "show: what changed from a `day` on, as 2026-12-24, in place of the page")
@@ -23,14 +23,15 @@ var (
 		},
 	}
 	requirementCommand = Command{
-		Name: "requirement", Args: "add <project> [--label <label>] [--heading <heading>] | show <project> <label> [--beside] | edit <project> <label> [--wording | --demand] [--over <version> | --settle <versions>] [--none] | mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] | place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>] | comment <project> <label>",
-		Summary: "read and change one thing that a project must do, named by the project and its label: add one or edit its words (the demand on one line, a blank line and the text on stdin), write down whether it holds, as your user or whoever knows said it (mark, which checks nothing: still-so is that nothing changed since the last mark, and in-part takes what it does and what it does not on stdin), give it its place on the page, or comment on it. Work names what it serves with brigade work-item serves",
+		Name: "requirement", Args: "add <project> [--label <label>] [--heading <heading>] | show <project> <label> [--beside] | edit <project> <label> [--wording | --demand] [--over <version> | --settle <versions>] [--none] | mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] | mark <project> <label> --take-back <version> | place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>] | comment <project> <label>",
+		Summary: "read and change one thing that a project must do, named by the project and its label: add one or edit its words (the demand on one line, a blank line and the text on stdin), write down whether it holds, as your user or whoever knows said it (mark, which checks nothing: still-so is that nothing changed since the last mark, and in-part takes what it does and what it does not on stdin), correct a mark that was wrong when the right one is known (mark --correct), take back the one answer that was given in error when it is not (mark --take-back, which leaves the answers before it as they were), give it its place on the page, or comment on it. Work names what it serves with brigade work-item serves",
 		Flags: func(fs *flag.FlagSet) {
 			textFlags(fs)
 			fs.String("label", "", "add: the label people cite it by, in place of the project's next")
 			fs.String("heading", "", "add and place: the heading of the page it stands under, empty for none")
 			fs.String("since", "", "mark: from when it is so, a `day` as 2026-12-24, one or more releases with commas between them, or before for since before this was kept")
 			fs.String("correct", "", "mark: the `version` of the mark that was wrong and counts for nothing from now on")
+			fs.String("take-back", "", "mark: the `version` of an answer that was given in error: it alone counts for nothing from now on, with none in its place; the answers before it stay as they were, and what it had answered is asked again")
 			fs.Bool("wording", false, "edit: it asks for what it asked for before, in other words")
 			fs.Bool("demand", false, "edit: it asks for something else, and becomes a requirement of its own that takes this one's place once it holds")
 		},
@@ -67,7 +68,7 @@ func projectOptions(cx *Context) harnesscmd.ProjectOptions {
 	return harnesscmd.ProjectOptions{
 		Over: stringFlagGiven(cx, "over"), Settle: stringFlagGiven(cx, "settle"), Beside: cx.Bool("beside"), None: cx.Bool("none"),
 		Back: cx.Bool("back"), DryRun: cx.Bool("dry-run"), Label: stringFlagGiven(cx, "label"), Heading: stringFlagGiven(cx, "heading"),
-		Since: stringFlagGiven(cx, "since"), Correct: stringFlagGiven(cx, "correct"), Wording: cx.Bool("wording"), Demand: cx.Bool("demand"),
+		Since: stringFlagGiven(cx, "since"), Correct: stringFlagGiven(cx, "correct"), TakeBack: stringFlagGiven(cx, "take-back"), Wording: cx.Bool("wording"), Demand: cx.Bool("demand"),
 		Line: stringFlagGiven(cx, "line"), Published: stringFlagGiven(cx, "published"), Unfinished: stringFlagGiven(cx, "unfinished"), All: cx.Bool("all"), Not: cx.Bool("not"),
 	}
 }

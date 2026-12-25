@@ -18,7 +18,7 @@ use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
-use brigade_board::marks::{Questions, start_of};
+use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
 use brigade_core::access::Reader;
@@ -427,7 +427,12 @@ impl Fold {
             String::from_utf8(bytes).map_err(|_| Error::internal("the server could not write a change"))?;
         let change = Change { path, content };
         let before = self.board.questions().map(Box::new);
-        Ok(Next::Put(reader.person_id.clone(), change, made, before))
+        Ok(Next::Put(
+            reader.person_id.clone(),
+            change,
+            Box::new(made),
+            before,
+        ))
     }
 
     /// What an act touched, as it is now: its work item, or its project by id and its requirement in whole, and what
@@ -464,8 +469,23 @@ impl Fold {
                 text(&self.board.release_row(release))?
             ));
         }
+        if let Some(said) = &made.said {
+            answer.push_str(&format!(",\"said\":{}", text(said)?));
+        }
+        // Nobody's answer is gone without a word of it.
+        let one = made
+            .requirement
+            .as_deref()
+            .and_then(|id| self.board.requirement(id));
+        let gone_with = one.zip(made.took_back.as_deref());
+        let gone_with = gone_with.map(|(one, version)| one.goes_with(version));
+        if let Some(gone_with) = gone_with.filter(|with| !with.is_empty()) {
+            let gone_with = gone_with.into_iter().map(Still::of).collect::<Vec<_>>();
+            answer.push_str(&format!(",\"gone_with\":{}", text(&gone_with)?));
+        }
         // Whoever answers is told of what: a cause may have come since they read.
-        let answered = before.zip(made.requirement.as_deref());
+        let answered = before.filter(|_| made.took_back.is_none());
+        let answered = answered.zip(made.requirement.as_deref());
         let answered = answered.map(|(before, id)| self.board.happened(self.board.answered(before, id)));
         if let Some(answered) = answered.filter(|answered| !answered.is_empty()) {
             answer.push_str(&format!(",\"answered\":{}", text(&answered)?));
@@ -508,7 +528,7 @@ enum Next {
     /// It is done, or there is nothing to do: the answer.
     Answer(String),
     /// Whose it is, the change to put on the board, what it is about, and what was open before it.
-    Put(String, Change, Made, Option<Box<Questions>>),
+    Put(String, Change, Box<Made>, Option<Box<Questions>>),
 }
 
 /// A refused act as its error, in a sentence for whoever made it. `crowded` is the number of the work item that makes
@@ -592,6 +612,13 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[(&List, usize)]) 
         (Reason::SinceAhead, _) => "That day has not come. A mark says what is so: say it when it is.",
         (Reason::NoSuchMark, "corrects") => {
             "That mark does not count any more. Look at the page as it is now."
+        }
+        (Reason::NoSuchMark, "version") => {
+            "Nobody said that of this requirement. Look at the page as it is now."
+        }
+        (Reason::MarkGone, _) => "That answer counts for nothing already. Look at the page as it is now.",
+        (Reason::MarkTakenBack, _) => {
+            "That took an answer back, and cannot be taken back itself. Say again whether it holds."
         }
         (Reason::NoSuchMark, _) => "Nobody has said yet whether it holds, so nothing can still be so.",
         (Reason::ListsChanged, _) => {
@@ -1246,6 +1273,9 @@ mod tests {
             let answer = match example["request"].as_str().unwrap() {
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "project-since" => {
+                    read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
+                }
                 _ => does(&mut fold, "a", &asks["act"]),
             };
             let (mut answer, name) = match answer {
@@ -1533,6 +1563,27 @@ mod tests {
             ),
             ([1, 1, 0], None, &json!(under), &json!("dropped"))
         );
+        // An answer that was given in error is taken back by the version that the act gave, and the question is there again.
+        let asked = |answer: &Value| answer["to_say"][0]["after"][0]["item"]["id"].clone();
+        assert_eq!(same["said"], same["requirement"]["same"]["version"]);
+        let take = json!({"do": "take-back-mark", "id": one, "version": same["said"]});
+        let back = act(&mut fold, take.clone());
+        assert_eq!((asked(&back), back.get("answered")), (json!(under), None));
+        assert_eq!((back.get("said"), back.get("gone_with")), (None, None));
+        let again = json!({"do": "same-requirement", "id": one});
+        let same = does(&mut fold, "again", &again).unwrap();
+        assert_ne!(same["said"], take["version"]);
+        // With a mark goes what was still so of it, and the answer names each one with whose it was.
+        let mark = &same["requirement"]["mark"]["version"];
+        let back = act(
+            &mut fold,
+            json!({"do": "take-back-mark", "id": one, "version": mark}),
+        );
+        let gone = back["gone_with"].as_array().unwrap();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0]["version"], same["said"]);
+        assert_eq!(gone[0]["by"], same["requirement"]["same"]["by"]);
+        assert_eq!(counts(&back, ["in_part", "unsaid", "in_doubt"]), [0, 2, 0]);
         // What takes its place is another requirement, and changes how this one reads once it holds.
         let anew = act(
             &mut fold,
@@ -1686,6 +1737,10 @@ mod tests {
             (
                 json!({"do": "same-requirement", "id": of}),
                 "Nobody has said yet whether it holds, so nothing can still be so.",
+            ),
+            (
+                json!({"do": "take-back-mark", "id": of, "version": "00000000"}),
+                "Nobody said that of this requirement. Look at the page as it is now.",
             ),
             (
                 json!({"do": "in-project", "id": "00000000000000b1", "project": "x"}),

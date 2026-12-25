@@ -13,7 +13,9 @@ use crate::change::{
 use crate::changed::MAX_HAPPENED;
 use crate::item::Item;
 use crate::lists::List;
-use crate::marks::{Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said};
+use crate::marks::{
+    Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
+};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -254,7 +256,7 @@ pub struct RequirementRow<'a> {
     pub mark: Option<&'a Mark>,
     /// The last that somebody said that `mark` is still so.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub same: Option<&'a Said>,
+    pub same: Option<Still<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coming: Vec<&'a Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]

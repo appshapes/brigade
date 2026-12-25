@@ -625,7 +625,7 @@ func (c *Change) sanitize() {
 	}
 	if c.Mark != nil {
 		c.Mark.sanitize()
-		if !validMark(c.Mark.Is) {
+		if !validMark(c.Mark.Is) || c.Mark.Is == MarkTakenBack && c.Mark.Of == "" {
 			c.Mark = nil
 		}
 	}
