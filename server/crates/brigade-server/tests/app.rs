@@ -591,10 +591,14 @@ fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
         (409, Some("unknown_account"))
     );
 
-    // A member says that a link is theirs, and stops.
+    // A member says that a link is theirs, and goes back from the provider before it answers.
     let own = text(&world.member("open", json!({})), "link");
     let mut dana = Browser::default();
     let what = json!({"provider": "google", "link": secret_of(&own), "mine": true});
+    dana.ok(&world, "sign-in", what.clone());
+    refused(&mut dana, "sign-in");
+    refused(&mut dana, "link");
+    // They stop there.
     let said = stops(&mut dana, what);
     assert_eq!((&said["was"], &said["waits"]), (&json!("own"), &json!(false)));
     refused(&mut dana, "sign-in");
@@ -1819,6 +1823,14 @@ fn a_sign_in_goes_back_to_where_it_was_begun() {
     let mut kim = world.invited("kim");
     let back = format!("/app/{}/board?tag=web", world.team);
     let page = kim.sign_in(&world, "kim", json!({"provider": "google", "back": back}));
+    assert_eq!(page.header("location"), Some(back.as_str()));
+    // Also when it was stopped, and tried again from the page that said so.
+    let what = json!({"provider": "google", "back": back});
+    let url = text(&kim.ok(&world, "sign-in", what), "url");
+    let state = members(url.split_once('?').unwrap().1)["state"].clone();
+    let target = format!("/app/signed-in/google?state={state}&error=access_denied");
+    assert_eq!(kim.get(&world, &target).said()["is"], "stopped");
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google", "again": true}));
     assert_eq!(page.header("location"), Some(back.as_str()));
     // To no place that is not the app's, and signed in all the same.
     for back in [

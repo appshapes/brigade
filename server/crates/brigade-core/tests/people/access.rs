@@ -221,6 +221,9 @@ fn a_link_that_let_somebody_in_and_one_that_is_over_are_told_apart_for_a_while()
     }
     let own = rig.open(&sam).unwrap();
     assert!(!rig.is_dead(&own));
+    // They are gone from what the server keeps, and not only from what it says.
+    let spent = &rig.state.teams[&rig.team].access.spent;
+    assert!(spent.is_empty(), "{spent:?}");
     rig.done();
 }
 

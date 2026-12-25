@@ -1310,6 +1310,8 @@ describe("every act with the keyboard alone", () => {
     const move = (x: number, y: number) => page.evaluate(([x, y]) => void document.elementFromPoint(x!, y!)!.dispatchEvent(
       new PointerEvent("pointermove", { bubbles: true, clientX: x!, clientY: y!, pointerType: "mouse" }),
     ), [x, y]);
+    // It rests where it came last, and not where it was first.
+    await page.mouse.move(x, y + 1);
     await page.mouse.move(x, y);
     await card(page, b).focus();
     await page.keyboard.press("ArrowDown");
