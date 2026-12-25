@@ -1587,6 +1587,109 @@
     }
   },
   {
+    "shows": "What was said of one was said in error: it counts for nothing, and nobody has said anything of it now.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000d1",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e1",
+        "version": "00000028"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 34,
+        "changed": true,
+        "project": "00000000000000d1",
+        "requirement": {
+          "id": "00000000000000e1",
+          "project": "00000000000000d1",
+          "label": "R1",
+          "heading": "The form",
+          "title": {
+            "text": "A customer signs up without help",
+            "version": "00000022"
+          },
+          "text": {
+            "text": "On a phone too, and with a screen reader.",
+            "version": "0000002a"
+          },
+          "place": "500000000100000000000000e1",
+          "reads": "unsaid",
+          "served_by": [
+            {
+              "id": "00000000000000a1",
+              "number": 1,
+              "title": "A customer signs up without help",
+              "assignee": "dana@example.com",
+              "stands": "lists"
+            }
+          ],
+          "created_at": "2026-12-06T10:10:00Z",
+          "updated_at": "2026-12-08T08:00:00Z",
+          "comments": [],
+          "history": [
+            {
+              "at": "2026-12-06T10:10:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-06T10:30:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "said that it holds"
+            },
+            {
+              "at": "2026-12-07T09:00:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "text changed"
+            },
+            {
+              "at": "2026-12-08T08:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "took back that it holds, which dana@example.com had said"
+            }
+          ]
+        },
+        "projects": [
+          {
+            "changed": 33,
+            "id": "00000000000000d2",
+            "name": "Invoices",
+            "requirements": 0,
+            "holds": 0,
+            "in_part": 0,
+            "does_not_hold": 0,
+            "unsaid": 0,
+            "in_doubt": 0
+          },
+          {
+            "changed": 34,
+            "id": "00000000000000d1",
+            "name": "Sign-up",
+            "requirements": 4,
+            "holds": 0,
+            "in_part": 1,
+            "does_not_hold": 0,
+            "unsaid": 3,
+            "in_doubt": 0
+          }
+        ]
+      }
+    }
+  },
+  {
     "shows": "Nobody has said anything of it that could be still so.",
     "request": "act",
     "asks": {

@@ -566,6 +566,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .need dt { color: var(--quiet); }
 .need p { margin-top: 5px; }
 .need .lost { margin-top: 11px; }
+.answers { display: grid; gap: 14px; margin: 4px 0; padding: 0; list-style: none; }
+.answers li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.answers p { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
 .need .lost p { margin-top: 0; }
 .under-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; margin-top: 10px; }
 .of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }

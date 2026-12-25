@@ -40,6 +40,15 @@ export function ProjectPage(): ReactNode {
 type Only = Reads | "answer";
 const SHOWN: Reads[] = ["holds", "in_part", "not_yet", "no_longer", "unsaid", "dropped", "replaced"];
 
+/** The line with the counts stays over what scrolls, in as many rows as it takes. Whatever is gone to comes to stand under it. */
+function overRows(line: HTMLElement | null): (() => void) | undefined {
+  const page = line?.closest<HTMLElement>(".page");
+  if (!line || !page) return undefined;
+  const looks = new ResizeObserver(() => (page.style.scrollPaddingTop = `${line.offsetHeight}px`));
+  looks.observe(line);
+  return () => looks.disconnect();
+}
+
 function Whole({ project }: { project: Project }) {
   const { store, act } = useTeam();
   const ui = useUi();
@@ -146,7 +155,7 @@ function Whole({ project }: { project: Project }) {
           <IsKept id={id} />
         </header>
         <div className="on-narrow"><Waits project={project} /></div>
-        <div className="tally" role="group" aria-label="Show only">
+        <div ref={overRows} className="tally" role="group" aria-label="Show only">
           <h2>What it must do</h2>
           {SHOWN.flatMap((is) => {
             const count = requirements.filter(({ reads }) => reads === is).length;

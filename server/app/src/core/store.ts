@@ -1,10 +1,10 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { after, added, frameAfter, idOf, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOfNew, said, saidOf, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
-import { bareId, onProject, ofRequirement } from "./named.ts";
-import { causeWords, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
+import { bareId, onProject, ofRequirement, short } from "./named.ts";
+import { causeWords, dayOf, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
@@ -70,6 +70,8 @@ export interface How {
   heard?(refusal?: Notice): boolean;
 }
 
+const NOTHING_SAID = "The board had it so already, so there is no answer to take back.";
+
 interface Sent {
   act_id: string;
   act: Act;
@@ -124,7 +126,7 @@ const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "pro
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
 const UNDOABLE = 50;
 /** What nothing puts back. */
-const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "mark-requirement", "same-requirement"]);
+const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "take-back-mark"]);
 
 export class Store {
   readonly team_ref: string;
@@ -387,9 +389,14 @@ export class Store {
     if (had?.of === of && had.sent === key) return had.project;
     let project = of;
     const you = this.frame.people.find((person) => person.id === this.team?.you);
+    // An answer that is taken back before the page has it from the server is as if it had never been given.
+    const versionOf = ({ act_id }: Sent) => this.now(saidOf(act_id));
+    const gone = new Set(over.flatMap(({ act }) => (act.do === "take-back-mark" ? this.now(act.version) : [])));
+    const made = over.map(versionOf).filter((version) => gone.has(version));
     for (const sent of over) {
+      if (gone.has(versionOf(sent)) || (sent.act.do === "take-back-mark" && made.includes(this.now(sent.act.version)))) continue;
       const now = withIds(sent.act, this.now);
-      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
     }
     this.laidOn.set(id, { of, sent: key, project });
     return project;
@@ -530,7 +537,7 @@ export class Store {
       const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
@@ -582,7 +589,10 @@ export class Store {
       const had = was ?? before.byId.get(id) ?? before.byId.get(this.now(id));
       if (had) before = { ...before, byId: new Map(before.byId).set(this.now(id), had) };
     }
-    const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id));
+    if (this.now(saidOf(last.sent.act_id)) === saidOf(last.sent.act_id) && last.sent.done !== undefined && (act.do === "mark-requirement" || act.do === "same-requirement")) {
+      return this.tell({ kind: "not undone", text: NOTHING_SAID, id });
+    }
+    const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id), this.now(saidOf(last.sent.act_id)));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     const { edit, moved, project } = last.sent.how;
     for (const one of back.acts) this.act(one, { undoes: true, ...(moved && { moved, project }) });
@@ -605,6 +615,15 @@ export class Store {
       }
       try {
         let act = withIds(next.act, this.now);
+        if (act.do === "take-back-mark" && isSaidOf(act.version)) {
+          this.refused(next, NOTHING_SAID);
+          continue;
+        }
+        // What was wrong never came to the board, so there is nothing to say of it.
+        if (act.do === "mark-requirement" && act.corrects && isSaidOf(act.corrects)) {
+          const { corrects: _, ...rest } = act;
+          act = rest;
+        }
         // A list that the server refused to add is left out of what was done after it.
         if (act.do === "lists") {
           const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
@@ -673,6 +692,7 @@ export class Store {
       this.firstNamed.set(id, made);
       this.onNamed?.(made, id);
     }
+    if (answer.said) this.named.set(saidOf(sent.act_id), answer.said);
     if (sent.page) this.projects.changed([sent.page], answer.position);
     sent.act = asMade(sent.act, answer);
     if (sent.act.do === "lists") {
@@ -686,6 +706,7 @@ export class Store {
     sent.how.heard?.();
     this.ask(answer);
     this.alsoAnswered(sent, answer);
+    this.alsoGone(sent, answer);
   }
 
   /** An answer settles every doubt that the server knew. One that the page had not shown is told of: they may not have meant it for that. */
@@ -696,6 +717,13 @@ export class Store {
     const unseen = answered.filter((one) => !saw.some(({ cause, at, item }) => cause === one.cause && at === one.at && item?.id === one.item?.id));
     if (unseen.length === 0) return;
     this.say(`Your answer on ${labelOf(found.one)} counts for this too, which the page had not shown yet: ${listed(unseen.map((one) => causeWords(project, one)))}.`, false);
+  }
+
+  /** With a mark goes what others said over it, and whoever takes it back hears whose that was. */
+  private alsoGone({ id }: Sent, { gone_with = [] }: ActAnswer): void {
+    const found = id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
+    if (!found || gone_with.length === 0) return;
+    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${short(by || "somebody")} on ${dayOf(at)}`))}.`, false);
   }
 
   private ask({ to_say = [], item }: ActAnswer): void {
@@ -715,7 +743,8 @@ export class Store {
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
-    const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id);
+    const isBack = (one: Sent) => one.act.do === "take-back-mark" && one.act.version === saidOf(sent.act_id);
+    const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
     this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));

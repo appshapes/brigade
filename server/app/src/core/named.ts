@@ -12,3 +12,6 @@ export function onProject(id: string): { project: string; requirement?: string }
 }
 
 export const bareId = (id: string): string => id.slice(id.lastIndexOf(":") + 1);
+
+/** A name as it is said: of an address, what is before the @. */
+export const short = (name: string): string => name.replace(/(.)@.*/, "$1");

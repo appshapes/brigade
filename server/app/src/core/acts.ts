@@ -63,6 +63,10 @@ export function idOf(act: Act): string | undefined {
 export const keyFor = (name: string): string => `\n${name.toLowerCase()}`;
 export const isKeyFor = (word: string): boolean => word.startsWith("\n");
 
+/** What an act said of a requirement, until the server has given it a version. */
+export const saidOf = (act_id: string): string => `said ${act_id}`;
+export const isSaidOf = (version: string): boolean => version.startsWith("said ");
+
 /** The same act on the ids and the keys at the server, for a work item or a list that was added here a moment ago. */
 export function withIds(act: Act, now: (id: string) => string): Act {
   const named = { ...act } as { id?: string; list?: string; lists?: string[]; was?: string[]; roadmap?: string | string[] | null };
@@ -72,6 +76,8 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (named.id) named.id = now(named.id);
   if (typeof named.roadmap === "string") named.roadmap = now(named.roadmap);
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
+  if (act.do === "take-back-mark") return { ...act, id: now(act.id), version: now(act.version) };
+  if (act.do === "mark-requirement" && act.corrects) return { ...act, id: now(act.id), corrects: now(act.corrects) };
   if (act.do === "waits") return { ...act, id: now(act.id), on: act.on.map((wait) => ("item" in wait ? { item: now(wait.item) } : wait)) };
   if (act.do === "serves" || act.do === "breaks") return { ...act, id: now(act.id), add: act.add.map(now), remove: act.remove.map(now) };
   if ((act.do === "move" || act.do === "place-requirement") && typeof act.place === "object") {
@@ -260,9 +266,10 @@ export type Undo = { acts: Act[] } | { not: string };
 /**
  * What puts `act` back, given the board before it and the board now.
  *
+ * `version` is that of what it said of a requirement.
  * It puts back what the act itself changed. What somebody else has changed since is theirs, and stays.
  */
-export function undo(act: Act, before: Seen, now: Seen, id: string | undefined): Undo {
+export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, version = ""): Undo {
   const [was, is] = [id ? before.byId.get(id) : undefined, id ? now.byId.get(id) : undefined];
   const since = { not: "Somebody has changed that since, so nothing was put back." };
   switch (act.do) {
@@ -284,7 +291,9 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       return { not: "It stays on the board, where others may have read it." };
     case "mark-requirement":
     case "same-requirement":
-      return { not: "Mark it again to say something else." };
+      return { acts: [{ do: "take-back-mark", id: act.id, version }] };
+    case "take-back-mark":
+      return { not: "Say again how true it is." };
     case "drop-project":
       return { acts: [{ ...act, dropped: !act.dropped }] };
     case "place-requirement": {
@@ -515,6 +524,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return `${name} ${{ holds: "holds", in_part: "holds in part", does_not_hold: "does not hold", dropped: "is dropped" }[act.is]}`;
     case "same-requirement":
       return `${name} is as it was said`;
+    case "take-back-mark":
+      return `The answer on ${name === "The requirement" ? "the requirement" : name} is taken back`;
     case "place-requirement":
       if (act.heading !== undefined) return `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
       if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;

@@ -1,10 +1,10 @@
 // One requirement on its project's page: what it asks for, how true it is, and what can be done with it.
 
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import type { Mark, Project, Reads, Requirement, Since as SinceWhen, Work } from "../shapes.ts";
+import type { Mark, Project, Reads, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
 import { oneLine, type ActOn } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { causeWords, dayOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
+import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, roadmapOf } from "../core/view.ts";
 import type { Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
@@ -56,7 +56,7 @@ export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, aske
   const found = requirementOf(store.shown?.pages, id);
   if (!found) return [];
   const { one, all } = found;
-  const over = (what: "edit" | "heading" | "plan") => () => ui.setOver({ is: "requirement", id, what });
+  const over = (what: "edit" | "heading" | "plan" | "back") => () => ui.setOver({ is: "requirement", id, what });
   const beside = underHeadings(all).find(({ requirements }) => requirements.includes(one))!.requirements;
   const at = beside.indexOf(one);
   const named = (of: Requirement | undefined) => of && ofRequirement(found.project, of.id);
@@ -70,6 +70,7 @@ export function actsOn({ store, act }: Pick<Team, "store" | "act">, ui: Ui, aske
     { name: "Put it under a heading", keys: "t", run: over("heading") },
     ...(before ? [{ name: "Move up", keys: "Alt+ArrowUp", run: () => void act({ do: "place-requirement", id, place: { before } }) }] : []),
     ...(after ? [{ name: "Move down", keys: "Alt+ArrowDown", run: () => void act({ do: "place-requirement", id, place: { after } }) }] : []),
+    ...(answersOf(one).length > 0 ? [{ name: "Take an answer back", keys: "Shift+Z", run: over("back") }] : []),
     { name: "Copy its address", keys: "y", run: () => void navigator.clipboard.writeText(addressOf(store, id)) },
   ];
 }
@@ -156,6 +157,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
             {replaces && <a href={`#${replaces.id}`} className="quiet small">Replaces {labelOf(replaces)}</a>}
             {by.map((other) => <a key={other.id} href={`#${other.id}`} className="quiet small">{one.reads === "replaced" ? "Replaced by" : "Will be replaced by"} {labelOf(other)}</a>)}
             {mark && <Since project={project} mark={mark} same={one.same} />}
+            {goingOf(one).length > 0 && <p className="quiet small">An answer is being taken back.</p>}
           </div>
           <div className="acts">
             {!one.served_by && (one.reads === "unsaid" || one.reads === "not_yet" || one.reads === "no_longer") && (
@@ -229,7 +231,7 @@ function Comments({ id, one, isAsked }: { id: string; one: Requirement; isAsked:
 
 type Opened = { id: string; at?: Place | undefined; close: () => void };
 
-export function RequirementOver({ id: asked, what, at, close }: Opened & { what: "all" | "edit" | "heading" | "plan" }) {
+export function RequirementOver({ id: asked, what, at, close }: Opened & { what: "all" | "edit" | "heading" | "plan" | "back" }) {
   const team = useTeam();
   const shown = useShown();
   const ui = useUi();
@@ -239,6 +241,7 @@ export function RequirementOver({ id: asked, what, at, close }: Opened & { what:
   const { one, all, project } = found;
   const common = { about: `${one.label}  ${one.title.text}`, at, close };
   if (what === "edit") return <Edit id={id} one={one} close={close} />;
+  if (what === "back") return <TakeBack id={id} one={one} project={shown.pages.get(project)!} close={close} />;
   if (what === "all") {
     const acts = actsOn(team, ui, id);
     return <Pick {...common} label={`What to do with ${labelOf(one)}`} hint="Do what?" options={acts.map(({ name, keys }): Option => ({ key: name, name, hint: <Keys keys={keys} /> }))} pick={(name) => acts.find((one) => one.name === name)?.run()} />;
@@ -274,6 +277,41 @@ export function RequirementOver({ id: asked, what, at, close }: Opened & { what:
         team.act({ do: "serves", id: key, add: serves ? [] : [id], remove: serves ? [id] : [] });
       }}
     />
+  );
+}
+
+/** What the page goes by of what was answered, the last first: that it is still so, how true it is, and what is said for a release to come. */
+function answersOf(one: Requirement): (Mark | Still)[] {
+  const { mark, same, coming = [] } = one;
+  const going = goingOf(one);
+  return [...(same ? [same] : []), ...coming, ...(mark ? [mark] : [])].filter(({ version }) => version && !going.includes(version));
+}
+const SAID: Record<Mark["is"], string> = { holds: "it holds", in_part: "it holds in part", does_not_hold: "it does not hold", dropped: "it is dropped" };
+
+/** One that was given in error counts for nothing, and the question that it settled is asked again. */
+function TakeBack({ id, one, project, close }: { id: string; one: Requirement; project: Project; close: () => void }) {
+  const { act } = useTeam();
+  const shown = useShown();
+  const by = (said: Still | Mark) => `${called(shown, said.by) || "somebody"} on ${dayOf(said.at)}`;
+  const words = (said: Still | Mark) => {
+    if (!("is" in said)) return "that it is still so";
+    const releases = releasesOf(project, said.since);
+    return `that ${SAID[said.is]}${!said.confirmed && releases.length > 0 ? ` with ${listed(releases.map(releaseName))}` : ""}`;
+  };
+  return (
+    <Dialog label={`Take an answer on ${labelOf(one)} back`} close={close}>
+      <h2>Take an answer on {labelOf(one)} back</h2>
+      <p>It counts for nothing from then on, and stays in the history. What was said before it counts again, and what it had settled is asked again.</p>
+      <ul className="answers">
+        {answersOf(one).map((said, nth) => (
+          <li key={said.version}>
+            <p><b>{words(said)[0]!.toUpperCase() + words(said).slice(1)}</b><br /><span className="quiet">said by {by(said)}{said === one.mark && one.same && `. With it goes every “still so” said of it, the last by ${by(one.same)}`}</span></p>
+            <button type="button" data-first={nth === 0 || undefined} aria-label={`Take it back: ${words(said)}`} onClick={() => (act({ do: "take-back-mark", id, version: said.version! }), close())}>Take it back</button>
+          </li>
+        ))}
+      </ul>
+      <div className="acts"><button type="button" onClick={close}>Leave it</button></div>
+    </Dialog>
   );
 }
 
