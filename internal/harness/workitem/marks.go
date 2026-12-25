@@ -2,8 +2,11 @@ package workitem
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -63,6 +66,10 @@ const (
 	MaxMarkTextChars = 2000
 	maxConsidered    = 2000
 	maxEdits         = 200
+	// maxAnswers is how many answers one names that did not know each other. The
+	// latest are named; one that is left out counts on, and the next answer
+	// names it.
+	maxAnswers = 200
 )
 
 // MarkFields is a mark as a change carries it.
@@ -93,10 +100,19 @@ type Since struct {
 // said that nothing changed: how each item that counts for it stood, by its
 // id, and the edits of its demand. What stands otherwise now is a doubt. So no
 // clock is asked, and what came from an older machine, or by hand, shows too.
+//
+// Answers is the answers that its writer had before them: the versions of the
+// marks and of the sames that no other of them named. Read is how far they had
+// read each item and the roadmap item over it. An answer takes the place of those it knew, and of what those
+// knew, for all work of which its writer had read every change there was; of two
+// that did not know each other both count (see views). One that names none knew
+// none.
 type Considered struct {
-	Serves map[string]string `json:"serves,omitempty"`
-	Breaks map[string]string `json:"breaks,omitempty"`
-	Edits  []string          `json:"edits,omitempty"`
+	Answers []string          `json:"answers,omitempty"`
+	Read    map[string]string `json:"read,omitempty"`
+	Serves  map[string]string `json:"serves,omitempty"`
+	Breaks  map[string]string `json:"breaks,omitempty"`
+	Edits   []string          `json:"edits,omitempty"`
 	// Releases is how each of the items was in the releases it named, and
 	// Dropped which of the mark's own releases were dropped.
 	Releases map[string]map[string]string `json:"releases,omitempty"`
@@ -119,6 +135,8 @@ type Mark struct {
 	Said
 
 	considered *Considered
+	// knew is the places of the answers that its writer had before them.
+	knew []int
 	// from is the moment it is true from.
 	from time.Time
 }
@@ -242,7 +260,47 @@ func (m *MarkFields) sanitize() {
 	}
 }
 
+// readTo is how far somebody has read an item: the version of its last change,
+// how many changes it had, and how many of those said how it stands.
+type readTo struct {
+	last          string
+	all, standing int
+}
+
+func (r readTo) String() string { return fmt.Sprintf("%s.%d.%d", r.last, r.all, r.standing) }
+
+// parseRead reads what String wrote; ok is false for any other text.
+func parseRead(text string) (r readTo, ok bool) {
+	parts := strings.Split(text, ".")
+	if len(parts) != 3 {
+		return r, false
+	}
+	r.last = parts[0]
+	r.all, _ = strconv.Atoi(parts[1])
+	r.standing, _ = strconv.Atoi(parts[2])
+	return r, ValidVersion(r.last) && r.all > 0 && r.all <= MaxChanges && r.standing >= 0 && r.standing <= r.all && r.String() == text
+}
+
+// read is how far whoever has the item's first n changes has read it.
+func (it *Item) read(n int) readTo {
+	r := readTo{last: it.written[n-1].version, all: n}
+	for _, w := range it.written[:n] {
+		if w.stands {
+			r.standing++
+		}
+	}
+	return r
+}
+
 func (c *Considered) sanitize() {
+	c.Answers = named(c.Answers, maxAnswers)
+	read := map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(c.Read)) {
+		if _, ok := parseRead(c.Read[id]); ok && ValidID(id) && len(read) < maxConsidered+MaxRoadmap {
+			read[id] = c.Read[id]
+		}
+	}
+	c.Read = read
 	for _, stood := range []*map[string]string{&c.Serves, &c.Breaks} {
 		clean := map[string]string{}
 		for _, id := range slices.Sorted(maps.Keys(*stood)) {
@@ -252,13 +310,7 @@ func (c *Considered) sanitize() {
 		}
 		*stood = clean
 	}
-	var edits []string
-	for _, v := range c.Edits {
-		if ValidVersion(v) && !slices.Contains(edits, v) && len(edits) < maxEdits {
-			edits = append(edits, v)
-		}
-	}
-	c.Edits = edits
+	c.Edits = named(c.Edits, maxEdits)
 	releases := map[string]map[string]string{}
 	for _, id := range slices.Sorted(maps.Keys(c.Releases)) {
 		in := map[string]string{}
@@ -279,6 +331,17 @@ func (c *Considered) sanitize() {
 		}
 	}
 	c.Dropped = dropped
+}
+
+// named is the first most of those that are versions, each once.
+func named(all []string, most int) []string {
+	var out []string
+	for _, v := range all {
+		if ValidVersion(v) && !slices.Contains(out, v) && len(out) < most {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func validStand(s string) bool {
@@ -320,9 +383,20 @@ func (r *Requirement) mark(c *Change, said Said) []string {
 	return []string{markWords(m)}
 }
 
-// correct says of each mark whether a later one corrected it.
+// correct says of each mark whether a later one corrected it, and which of
+// those before it its writer had.
 func (r *Requirement) correct() {
+	at := make(map[string]int, len(r.Marks))
 	for i := range r.Marks {
+		m := &r.Marks[i]
+		if m.knew = nil; m.considered != nil {
+			for _, version := range m.considered.Answers {
+				if j, ok := at[version]; ok {
+					m.knew = append(m.knew, j)
+				}
+			}
+		}
+		at[m.Version] = i
 		for j := i - 1; j >= 0 && r.Marks[i].Corrects != ""; j-- {
 			if wrong := &r.Marks[j]; wrong.Version == r.Marks[i].Corrects {
 				wrong.Corrected = true
@@ -638,6 +712,26 @@ func (b *Board) servesFor(it *Item, r *Requirement) (word string, itself bool) {
 
 // Considers is what a mark of the requirement written now considers.
 func (b *Board) Considers(r *Requirement) *Considered {
+	c := b.standing(r)
+	c.Read = map[string]string{}
+	for _, it := range b.carriable(r) {
+		c.Read[it.ID] = it.read(len(it.written)).String()
+		if above := b.RoadmapOf(it); above != nil {
+			c.Read[above.ID] = above.read(len(above.written)).String()
+		}
+	}
+	known := make([]bool, len(r.Marks))
+	for i := len(r.Marks) - 1; i >= 0 && len(c.Answers) < maxAnswers; i-- {
+		if !known[i] {
+			c.Answers = append(c.Answers, r.Marks[i].Version)
+			r.knownBy(i, known)
+		}
+	}
+	return c
+}
+
+// standing is how everything behind the requirement stands now.
+func (b *Board) standing(r *Requirement) *Considered {
 	c := &Considered{Serves: map[string]string{}, Breaks: map[string]string{}, Releases: map[string]map[string]string{}}
 	for _, it := range b.counted(r) {
 		c.Serves[it.ID], _ = b.servesFor(it, r)
@@ -659,46 +753,204 @@ func (b *Board) Considers(r *Requirement) *Considered {
 	return c
 }
 
-// answered is what the mark of today considered, and every answer that it is
-// still so: of each item how it stood at the last that had it. An answer
-// belongs to the mark that it was given to, and counts for no other: whoever
-// said that nothing changed since one had not read the next.
-func (r *Requirement) answered(today *Mark) Considered {
-	all := Considered{Serves: map[string]string{}, Breaks: map[string]string{}, Releases: map[string]map[string]string{}}
-	add := func(had *Considered) {
-		if had == nil {
-			return
-		}
-		for _, words := range []map[string]string{had.Serves, had.Breaks} {
-			for id := range words {
-				// An item that it had and that named no release then is in none.
-				delete(all.Releases, id)
+// knownBy marks every answer that the writer of the mark at that place had
+// before them, and what the writers of those had.
+func (r *Requirement) knownBy(i int, known []bool) {
+	for next := []int{i}; len(next) > 0; {
+		last := next[len(next)-1]
+		next = next[:len(next)-1]
+		for _, j := range r.Marks[last].knew {
+			if !known[j] {
+				known[j] = true
+				next = append(next, j)
 			}
 		}
-		maps.Copy(all.Serves, had.Serves)
-		maps.Copy(all.Breaks, had.Breaks)
-		maps.Copy(all.Releases, had.Releases)
-		all.Dropped = append(all.Dropped, had.Dropped...)
-		all.Edits = append(all.Edits, had.Edits...)
 	}
-	add(today.considered)
+}
+
+// counting is the places of the answers that count over the mark of today, by
+// what they say of the work, and which of them were said over it: that mark, every
+// answer that it is still so, and what its writer did not know. An answer that
+// its writer had read counts only for work of which they had not read all, and
+// one that somebody gave to another mark after this one was said counts for
+// nothing.
+func (r *Requirement) counting(today *Mark) (count []int, over []bool) {
+	now := slices.IndexFunc(r.Marks, func(m Mark) bool { return m.Version == today.Version })
+	before, after := make([]bool, len(r.Marks)), make([]bool, len(r.Marks))
+	over = make([]bool, len(r.Marks))
+	r.knownBy(now, before)
 	for i := range r.Marks {
-		if m := &r.Marks[i]; m.Is == MarkSame && m.Of == today.Version {
-			add(m.considered)
+		m := &r.Marks[i]
+		after[i] = slices.ContainsFunc(m.knew, func(j int) bool { return j == now || after[j] })
+		of := i == now || m.Is == MarkSame && m.Of == today.Version
+		if of || !after[i] && (m.Is == MarkSame || m.Confirmed) {
+			count, over[i] = append(count, i), of || !before[i]
 		}
 	}
-	return all
+	return count, over
+}
+
+// written is one change of an item.
+type written struct {
+	version string
+	seq     int
+	// stands is whether it says how the item stands: its state, its list, or
+	// what it is linked to.
+	stands bool
+}
+
+func newWritten(c *Change) written {
+	s := cmp.Or(c.Set, &Fields{})
+	return written{c.version(), c.Seq, s.State != nil || s.Closed != nil || s.List != nil || s.Kind != nil || s.Roadmap != nil || s.Serves != nil || s.Breaks != nil || s.Releases != nil}
+}
+
+// beside reports whether somebody changed how the item stands, or what it is
+// linked to, without knowing what somebody else had read of it, and that one
+// not this. Whoever had the last change that was read writes a higher sequence.
+// So one that was written beside it stands before it, where there are more than
+// were read then, or after it with the same sequence, and no clock is asked. One
+// that was made over exactly what was read counts as made after the answer.
+//
+// A comment beside it is no such change, but it tells of one: whoever comments
+// there and then says how the item stands writes a higher sequence. Of an
+// answer that does not say how far it had read, and of one whose changes are
+// not all here yet, nobody knows.
+func (it *Item) beside(to string) bool {
+	had, ok := parseRead(to)
+	i := slices.IndexFunc(it.written, func(w written) bool { return w.version == had.last })
+	if !ok || i < 0 || i+1 < had.all {
+		return true
+	}
+	after := it.written[i+1:]
+	if i+1 == had.all && !slices.ContainsFunc(after, func(w written) bool { return w.seq <= it.written[i].seq }) {
+		return false
+	}
+	return it.read(i+1).standing != had.standing || slices.ContainsFunc(after, func(w written) bool { return w.stands })
+}
+
+// settles reports whether that answer takes the place, for an
+// item, of the answers that its writer knew: when nobody changed the item, or
+// the roadmap item over it, beside it, or when the item stands as the answer
+// had it, which asks what its writer was asked.
+func (b *Board) settles(had *Considered, id string, now *Considered) bool {
+	it, read := b.ByID(id), had.Read
+	if it == nil || had.same(now, id) {
+		return true
+	}
+	if it.beside(read[id]) {
+		return false
+	}
+	above := b.RoadmapOf(it)
+	return above == nil || read[above.ID] == "" || !above.beside(read[above.ID])
+}
+
+// views is how everything stood in the eyes of whoever answered over the mark of
+// today: one view, and more where the answers of two count for one item. now is
+// how everything stands.
+//
+// An answer settles only what its writer had seen. For an item it takes the
+// place of every answer they knew, unless somebody changed the item beside
+// what they had read and it does not stand as they had it: then those count
+// too. And of two answers that did not know each other both count, until
+// somebody answers who had them. An edit of the demand and a release that was
+// dropped are no standing: whoever saw one has answered it.
+func (b *Board) views(r *Requirement, today *Mark, now *Considered) []Considered {
+	count, over := r.counting(today)
+	known := map[int][]bool{}
+	knew := func(i, j int) bool {
+		if known[i] == nil {
+			known[i] = make([]bool, len(r.Marks))
+			r.knownBy(i, known[i])
+		}
+		return known[i][j]
+	}
+	views := []Considered{{}}
+	ids := map[string]bool{}
+	for _, i := range count {
+		if had := r.Marks[i].considered; had != nil {
+			if over[i] {
+				views[0].Dropped = append(views[0].Dropped, had.Dropped...)
+				views[0].Edits = append(views[0].Edits, had.Edits...)
+			}
+			for _, words := range []map[string]string{had.Serves, had.Breaks} {
+				for id := range words {
+					ids[id] = true
+				}
+			}
+		}
+	}
+	views[0].Serves, views[0].Breaks, views[0].Releases = map[string]string{}, map[string]string{}, map[string]map[string]string{}
+	for id := range ids {
+		var counts []*Considered
+		var settle []int
+		for _, i := range slices.Backward(count) {
+			had := r.Marks[i].considered
+			if !had.has(id) || slices.ContainsFunc(settle, func(by int) bool { return knew(by, i) }) {
+				continue
+			}
+			counts = append(counts, had)
+			if b.settles(had, id, now) {
+				settle = append(settle, i)
+			}
+		}
+		for len(views) < len(counts) {
+			// The last that counts for an item stands in every view after it.
+			views = append(views, views[len(views)-1].clone())
+		}
+		for i := range views {
+			views[i].take(counts[min(i, len(counts)-1)], id)
+		}
+	}
+	return views
+}
+
+// has reports whether the answer had the item.
+func (c *Considered) has(id string) bool {
+	if c == nil {
+		return false
+	}
+	_, serves := c.Serves[id]
+	_, breaks := c.Breaks[id]
+	return serves || breaks
+}
+
+// same reports whether the item stands alike in both.
+func (c *Considered) same(o *Considered, id string) bool {
+	return c.Serves[id] == o.Serves[id] && c.Breaks[id] == o.Breaks[id] && maps.Equal(c.Releases[id], o.Releases[id])
+}
+
+// take takes how the item stood from an answer.
+func (c *Considered) take(from *Considered, id string) {
+	if word, ok := from.Serves[id]; ok {
+		c.Serves[id] = word
+	}
+	if word, ok := from.Breaks[id]; ok {
+		c.Breaks[id] = word
+	}
+	if in, ok := from.Releases[id]; ok {
+		c.Releases[id] = in
+	}
+}
+
+func (c Considered) clone() Considered {
+	c.Serves, c.Breaks, c.Releases = maps.Clone(c.Serves), maps.Clone(c.Breaks), maps.Clone(c.Releases)
+	return c
 }
 
 // Seen reports whether everything behind the requirement stands as it did at
-// the last answer over its mark of today: to give that answer again would say
-// nothing.
+// the last answer over its mark of today, and at each of several that did not
+// know each other: to give that answer again would say nothing.
 func (b *Board) Seen(r *Requirement) bool {
 	today := r.Mark()
 	if today == nil {
 		return false
 	}
-	had, now := r.answered(today), b.Considers(r)
+	now := b.standing(r)
+	return !slices.ContainsFunc(b.views(r, today, now), func(had Considered) bool { return !b.asIn(now, &had, today) })
+}
+
+// asIn reports whether everything stands now as in what was considered.
+func (b *Board) asIn(now, had *Considered, today *Mark) bool {
 	for _, words := range [][2]map[string]string{{now.Serves, had.Serves}, {now.Breaks, had.Breaks}} {
 		for id, word := range words[0] {
 			if words[1][id] != word || !maps.Equal(now.Releases[id], had.Releases[id]) {
@@ -717,17 +969,49 @@ func isEnded(stands string) bool {
 }
 
 // doubt is what stands otherwise than when somebody last said that today's
-// mark is so; nil when nothing does.
+// mark is so, in the eyes of any who had not seen the other's answer; nil when
+// nothing does.
 func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
-	had, moved := r.answered(today), map[string]bool{}
 	var after []Cause
+	views := b.views(r, today, b.standing(r))
 	if today.Is != MarkNot {
 		for _, e := range r.edits[max(0, len(r.edits)-maxEdits):] {
-			if !slices.Contains(had.Edits, e.version) {
+			if !slices.Contains(views[0].Edits, e.version) {
 				after = append(after, Cause{Cause: CauseDemand, Said: e.Said})
 			}
 		}
 	}
+	for i := range views {
+		had := len(after)
+		for _, cause := range b.causes(r, today, &views[i]) {
+			at := slices.IndexFunc(after[:had], cause.happened)
+			switch {
+			case at < 0:
+				after = append(after, cause)
+			case cause.At.After(after[at].At):
+				after[at] = cause
+			}
+		}
+	}
+	if len(after) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(after, func(x, y Cause) int {
+		return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Cause, y.Cause), cmp.Compare(x.Item, y.Item), cmp.Compare(x.Release, y.Release))
+	})
+	return &Doubt{Since: after[0].At, After: after}
+}
+
+// happened reports whether two views found one thing. A release that came out
+// is one, whichever of its items a view had not.
+func (c Cause) happened(o Cause) bool {
+	return c.Cause == o.Cause && c.Item == o.Item && c.Release == o.Release && (c.Cause == CauseReleased || c.At.Equal(o.At))
+}
+
+// causes is what stands otherwise than one view had it.
+func (b *Board) causes(r *Requirement, today *Mark, had *Considered) []Cause {
+	var after []Cause
+	moved := map[string]bool{}
 	add := func(it *Item, cause string, said Said) {
 		if cause != "" {
 			after = append(after, Cause{Cause: cause, Item: it.ID, Said: said})
@@ -766,14 +1050,7 @@ func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
 			add(it, CauseUnlinked, left.Said)
 		}
 	}
-	after = append(after, b.releaseCauses(r, today, &had, moved)...)
-	if len(after) == 0 {
-		return nil
-	}
-	slices.SortStableFunc(after, func(x, y Cause) int {
-		return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Cause, y.Cause), cmp.Compare(x.Item, y.Item), cmp.Compare(x.Release, y.Release))
-	})
-	return &Doubt{Since: after[0].At, After: after}
+	return append(after, b.releaseCauses(r, today, had, moved)...)
 }
 
 // before is how the item stood when it began to count for the requirement: to

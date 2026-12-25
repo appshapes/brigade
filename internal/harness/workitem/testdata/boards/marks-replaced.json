@@ -31,7 +31,7 @@
     },
     {
       "path": "requirements/00000000000000e2/000000003-1767254400000-00000008.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000007\"]}}}"
     },
     {
       "path": "requirements/00000000000000e3/000000001-1767258000000-00000009.json",

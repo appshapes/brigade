@@ -251,6 +251,8 @@ type Item struct {
 	DescriptionBeside  []TextVersion `json:"description_beside,omitzero"`
 	// trail is how it stood after each of its changes (marks.go).
 	trail []footing
+	// written is its changes, in their order.
+	written []written
 	// titles and descriptions are what those four are read from.
 	titles, descriptions versions
 	// List is the key of the list the item is in, as its last move
@@ -788,6 +790,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			titles = write(titles, c.Set.Title, over.Title, "title")
 			descriptions = write(descriptions, c.Set.Description, over.Description, "description")
 		}
+		it.written = append(it.written, newWritten(c))
 		it.follow(c, Said{At: c.At, By: by, ByID: byID, Session: c.Session})
 		if i == 0 {
 			// The first change is the item's creation, whatever it set.

@@ -15,7 +15,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000002-1767240000000-00000004.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"serves\":{\"00000000000000b1\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b1\":\"00000003.1.1\"},\"serves\":{\"00000000000000b1\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b1/000000002-1767243600000-00000005.json",
@@ -23,7 +23,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000003-1767247200000-00000006.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"serves\":{\"00000000000000b1\":\"dropped\"}},\"since\":{\"date\":\"2025-11-01\"}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000004\"],\"read\":{\"00000000000000b1\":\"00000005.2.2\"},\"serves\":{\"00000000000000b1\":\"dropped\"}},\"since\":{\"date\":\"2025-11-01\"}}}"
     }
   ],
   "board": {

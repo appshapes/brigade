@@ -176,6 +176,19 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 	return set
 }
 
+// changesOf is the versions of the item's changes so far.
+func (g *generator) changesOf(id string) []string {
+	var out []string
+	for _, f := range g.c.Files {
+		if name, ok := strings.CutPrefix(f.Path, workitem.ItemsDir+"/"+id+"/"); ok {
+			if parts := strings.Split(strings.TrimSuffix(name, ".json"), "-"); len(parts) == 3 {
+				out = append(out, parts[2])
+			}
+		}
+	}
+	return out
+}
+
 // overs gives a change what it says of the versions of its texts.
 func (g *generator) overs(set map[string]any, texts ...string) {
 	if !g.one(0.6) {
@@ -370,6 +383,24 @@ func (g *generator) mark(items []string) any {
 				}
 			}
 			had["releases"] = pick[any](g, in, in, in, in, in, nil)
+		}
+		if recent := g.versions[max(0, len(g.versions)-5):]; g.one(0.7) && len(recent) > 0 {
+			had["answers"] = pick[any](g, []any{pick(g, recent...)}, []any{pick(g, recent...)}, []any{pick(g, recent...), pick(g, recent...)}, []any{pick(g, recent...), "nope", nil}, nil)
+		}
+		if g.one(0.8) {
+			read := map[string]any{}
+			for _, id := range items {
+				if had := g.changesOf(id); g.one(0.7) && len(had) > 0 {
+					i := len(had) - 1 - g.r.IntN(min(3, len(had)))
+					if g.one(0.7) {
+						read[id] = had[i] + "." + strconv.Itoa(i+1) + "." + strconv.Itoa(1+g.r.IntN(i+1))
+						continue
+					}
+					to := had[i] + "."
+					read[id] = pick[any](g, to+"1.1", to+"2.1", to+"3.1", to+"3.3", to+"4.2", to+"6.0", to+"0.0", to+"03.1", to+"3.4", to+"3", to+"3.1.1", to+"2001.1", "nope", nil)
+				}
+			}
+			had["read"] = pick[any](g, read, read, read, read, read, nil)
 		}
 		if g.one(0.1) {
 			had["dropped"] = pick[any](g, []any{pick(g, g.releases...), "nope", nil}, nil)

@@ -23,7 +23,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000003-1767247200000-00000006.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000005\"]}}}"
     },
     {
       "path": "requirements/00000000000000e2/000000002-1767250800000-00000007.json",
@@ -31,11 +31,11 @@
     },
     {
       "path": "requirements/00000000000000e2/000000003-1767254400000-00000008.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"date\":\"2026-01-01\"}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"date\":\"2026-01-01\"},\"considered\":{\"answers\":[\"00000007\"]}}}"
     },
     {
       "path": "requirements/00000000000000e2/000000004-1767258000000-00000009.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":4,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"date\":\"2025-12-30\"}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":4,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"date\":\"2025-12-30\"},\"considered\":{\"answers\":[\"00000008\"]}}}"
     },
     {
       "path": "requirements/00000000000000e3/000000002-1767261600000-0000000a.json",
@@ -43,11 +43,11 @@
     },
     {
       "path": "requirements/00000000000000e3/000000003-1767265200000-0000000b.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":3,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"date\":\"2026-01-01\"},\"corrects\":\"0000000a\"}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":3,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"date\":\"2026-01-01\"},\"corrects\":\"0000000a\",\"considered\":{\"answers\":[\"0000000a\"]}}}"
     },
     {
       "path": "requirements/00000000000000e3/000000004-1767268800000-0000000c.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":4,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"before\":true}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":4,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"before\":true},\"considered\":{\"answers\":[\"0000000b\"]}}}"
     }
   ],
   "board": {

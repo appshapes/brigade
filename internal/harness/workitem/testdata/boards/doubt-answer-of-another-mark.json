@@ -1,5 +1,5 @@
 {
-  "rule": "An answer belongs to the mark that it was given to: one that was said of an older mark while somebody marked anew counts for the new one no more than the older mark does.",
+  "rule": "An answer belongs to the mark that it was given to: one that was said of an older mark while somebody marked anew does not say that the new one is still so, and takes no question away; what stands otherwise than it had is asked.",
   "files": [
     {
       "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
@@ -15,7 +15,7 @@
     },
     {
       "path": "requirements/00000000000000e1/000000002-1767240000000-00000004.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"considered\":{\"serves\":{\"00000000000000b1\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b1\":\"00000003.1.1\"},\"serves\":{\"00000000000000b1\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b1/000000002-1767243600000-00000005.json",
@@ -23,11 +23,11 @@
     },
     {
       "path": "requirements/00000000000000e1/000000003-1767247200000-00000006.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"serves\":{\"00000000000000b1\":\"done\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"answers\":[\"00000004\"],\"read\":{\"00000000000000b1\":\"00000005.2.2\"},\"serves\":{\"00000000000000b1\":\"done\"}}}}"
     },
     {
       "path": "requirements/00000000000000e1/000000004-1767250800000-00000007.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":4,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"serves\":{\"00000000000000b1\":\"lists\"}},\"of\":\"00000004\"}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":4,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"answers\":[\"00000004\"],\"read\":{\"00000000000000b1\":\"00000005.2.2\"},\"serves\":{\"00000000000000b1\":\"lists\"}},\"of\":\"00000004\"}}"
     },
     {
       "path": "items/00000000000000b1/000000003-1767254400000-00000008.json",
@@ -43,7 +43,7 @@
     },
     {
       "path": "requirements/00000000000000e2/000000002-1767265200000-0000000b.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"serves\":{\"00000000000000b2\":\"lists\"}}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"considered\":{\"read\":{\"00000000000000b2\":\"0000000a.1.1\"},\"serves\":{\"00000000000000b2\":\"lists\"}}}}"
     },
     {
       "path": "items/00000000000000b2/000000002-1767268800000-0000000c.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "requirements/00000000000000e2/000000003-1767272400000-0000000d.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"serves\":{\"00000000000000b2\":\"done\"}},\"of\":\"\"}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"answers\":[\"0000000b\"],\"read\":{\"00000000000000b2\":\"0000000c.2.2\"},\"serves\":{\"00000000000000b2\":\"done\"}},\"of\":\"\"}}"
     }
   ],
   "board": {
