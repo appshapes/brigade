@@ -233,6 +233,8 @@ async function sentBack(): Promise<void> {
   } catch (error) {
     // It was used, or taken back, while its reader was at the provider.
     if (isEnded(reason(error))) return ended(reason(error));
+    // Without whose it is, nobody goes on with it. One that has waited too long is not gone on with anyway.
+    if (reason(error) !== "begin_again") throw error;
   }
   const whose = invited?.name ? [[bold("The invitation "), `is for ${invited.name}, to the board of ${invited.team_name}.`]] : [];
   const calm = waits ? " Nothing has happened, and your invitation still waits for you." : " Nothing has happened.";

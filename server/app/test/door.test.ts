@@ -183,6 +183,10 @@ for (const name of BROWSERS) {
       on.server.switches.failing.set("link", { code: "conflict", message: "It is over.", retryable: false, details: { reason: "link_over" } });
       await go(page, "signed-in/google");
       assert.equal(await title(page), "This invitation is over");
+      // Nor is it gone on with while nobody can say whose it is.
+      on.server.switches.failing.set("link", { code: "unavailable", message: "The server is moving.", retryable: true });
+      await go(page, "signed-in/google");
+      assert.equal(await title(page), "This page could not be opened");
       on.server.switches.failing.delete("link");
     });
 
