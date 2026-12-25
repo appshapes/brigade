@@ -4,6 +4,7 @@ import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterPro
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { MeAnswer } from "./shapes.ts";
+import { isDay } from "./core/changed.ts";
 import { parsed, viewOf, written } from "./core/view.ts";
 import { inNoTeam, notThere, removed } from "./door/wrong.ts";
 import { BoardPage } from "./page/board.tsx";
@@ -45,7 +46,7 @@ const search = createRoute({
   component: withItem(SearchPage),
 });
 const searchItem = createRoute({ getParentRoute: () => search, path: "$item", component: Beside });
-const project = createRoute({ getParentRoute: () => team, path: "projects/$project", component: withItem(ProjectPage) });
+const project = createRoute({ getParentRoute: () => team, path: "projects/$project", validateSearch: ({ since }: Record<string, unknown>): { since?: string } => (isDay(since) ? { since } : {}), component: withItem(ProjectPage) });
 const projectItem = createRoute({ getParentRoute: () => project, path: "$item", component: Beside });
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });

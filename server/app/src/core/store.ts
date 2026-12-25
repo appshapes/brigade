@@ -1,13 +1,13 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, RequirementWhole, ToSay } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
 import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
-import { columns, hasEnded, isByItsList, standsOf, type View } from "./view.ts";
+import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -115,6 +115,12 @@ interface Waiting {
 const isTwice = ({ act, done }: Sent): boolean =>
   done === undefined && (["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
 
+/** The projects of which a work item that changed tells something that it did not: how it stands, what it is to go out in, what it breaks. */
+function toldOf(had: Item | undefined, item: Item): string[] {
+  const of = (one: Item | undefined) => JSON.stringify([one?.stands, one?.in_project, one?.releases, one?.breaks]);
+  return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
+}
+
 const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const satisfies (keyof Frame)[];
 
 /** How long an act that nobody answers is sent again, and how old it can be when the next page does. The server knows an act's id for a day at least. */
@@ -149,6 +155,8 @@ export class Store {
   private readonly items: Reader<ItemWhole>;
   private readonly projects: Reader<Project>;
   private readonly requirements: Reader<RequirementWhole>;
+  /** What changed for a project since a day: each by both, with a space between them. */
+  private readonly since: Reader<ProjectSinceAnswer>;
   /** What was read of each before an act that `isTwice`. */
   private before = new Map<string, Read<unknown>>();
   /** The most characters of a project's texts, once one was read. */
@@ -186,6 +194,11 @@ export class Store {
     this.requirements = new Reader(async (id) => {
       const { position, requirement } = await ask("requirement", { team_ref, id: bareId(id) });
       return { one: requirement, at: position };
+    }, read);
+    this.since = new Reader(async (asked) => {
+      const [id, since] = asked.split(" ") as [string, string];
+      const answer = await ask("project-since", { team_ref, id, since });
+      return { one: answer, at: answer.position };
     }, read);
   }
 
@@ -243,6 +256,7 @@ export class Store {
     this.items.forget();
     this.projects.forget();
     this.requirements.forget();
+    this.since.forget();
     // What was answered is in whatever is read from now on.
     for (const sent of this.sent) if (sent.done !== undefined) sent.done = 0;
     this.position = -1;
@@ -252,6 +266,7 @@ export class Store {
   take(changes: Changes): void {
     if (changes.position < this.position) return;
     const waits = this.sent.some(({ act, done }) => act.do === "add" && done === undefined);
+    const told = new Set(changes.items.flatMap((item) => toldOf(this.rows.get(item.id)?.item, item)));
     for (const item of changes.items) {
       if (waits && !this.rows.has(item.id)) this.aside.push({ item, at: changes.position });
       else this.takeRow(item, changes.position);
@@ -265,12 +280,16 @@ export class Store {
     const all = changes.lists || changes.people;
     this.items.changed(all ? this.items.all() : changes.items.map(({ id }) => id), changes.position);
     if (changes.projects) this.readProjects(changes.position);
+    this.since.changed(this.since.all().filter((asked) => told.has(asked.split(" ")[0]!)), changes.position);
   }
 
   /** A row says when its project's page last changed. One that has no row is dropped, or was never there. */
   private readProjects(position: number): void {
     for (const id of this.projects.all()) {
       this.projects.changed([id], this.frame.projects?.find((row) => row.id === id)?.changed ?? position);
+    }
+    for (const asked of this.since.all()) {
+      this.since.changed([asked], this.frame.projects?.find((row) => asked.startsWith(`${row.id} `))?.changed ?? position);
     }
   }
 
@@ -441,6 +460,12 @@ export class Store {
     const one = requirementOf(this.shown?.pages, id)?.one;
     return one && (field === "title" ? one.title : one.text).text;
   }
+
+  /** Reads what changed for a project since a day of UTC, as `opened` does. */
+  openedSince(project: string, day: string): () => void {
+    return this.since.opened(`${project} ${day}`);
+  }
+  changedSince = (project: string, day: string): ProjectSinceAnswer | undefined => this.since.get(`${project} ${day}`)?.one;
 
   /** Reads a requirement with what was said of it, as `opened` does. */
   openedWhole(id: string): () => void {
@@ -685,10 +710,6 @@ export class Store {
     this.settle();
     this.changed(sent.id);
     if (answer.changed && answer.item) this.items.changed([answer.item.id], answer.position);
-    // A server from before part 5 of 579 takes a roadmap item out of its old list by a move alone.
-    if (!answer.changed && answer.item && sent.act.do === "state" && isByItsList(answer.item)) {
-      this.say(`${answer.item.number} ${answer.item.title} is as it was: it stands in a list from before. Move it with brigade work-item move.`, false);
-    }
     sent.how.heard?.();
     this.ask(answer);
     this.alsoAnswered(sent, answer);

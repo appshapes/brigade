@@ -688,7 +688,7 @@ func (c *boardCall) confirm(ask *projectAsk, p *workitem.Project, r *workitem.Re
 		ahead = named
 	}
 	var lines []string
-	at := map[int]string{}
+	at := map[int][2]string{}
 	for _, one := range ahead {
 		if !c.board.IsSo(one.Mark.Since, c.inv.Deps.now()) {
 			why := " once every release it was said of is out"
@@ -700,11 +700,12 @@ func (c *boardCall) confirm(ask *projectAsk, p *workitem.Project, r *workitem.Re
 		}
 		of := c.board.Requirement(one.Requirement)
 		m := workitem.MarkFields{Is: one.Mark.Is, Does: one.Mark.Does, DoesNot: one.Mark.DoesNot, Since: one.Mark.Since}
-		if err := c.store.Mark(c.board, of, m, "", c.who); err != nil {
+		version, err := c.store.Mark(c.board, of, m, "", c.who)
+		if err != nil {
 			return nil, projectWriteError(err)
 		}
 		c.res.Changed = true
-		at[len(lines)] = one.Requirement
+		at[len(lines)] = [2]string{one.Requirement, version}
 		lines = append(lines, "confirmed: "+one.Named+" "+markSays[m.Is]+", since "+sinceWords(c.board, m.Since))
 	}
 	if !c.res.Changed {
@@ -714,8 +715,8 @@ func (c *boardCall) confirm(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if err := c.again(); err != nil {
 		return nil, err
 	}
-	for i, id := range at {
-		lines[i] += c.todayWords(c.board.Requirement(id))
+	for i, wrote := range at {
+		lines[i] += c.todayWords(c.board.Requirement(wrote[0])) + versionWords(wrote[1])
 	}
 	return c.wroteRelease(r.ID, lines...)
 }

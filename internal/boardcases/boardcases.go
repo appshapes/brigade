@@ -671,7 +671,10 @@ func (a *Act) doProject(b *workitem.Board, s workitem.Store, who workitem.Author
 		if r == nil {
 			return errors.New("the board has no requirement " + a.Item)
 		}
-		err = s.Mark(b, r, *a.SetMark, a.Comment, who)
+		if a.SetMark.Is == workitem.MarkTakenBack {
+			return s.TakeBack(r, a.SetMark.Of, who)
+		}
+		_, err = s.Mark(b, r, *a.SetMark, a.Comment, who)
 	case "place-requirement":
 		r := b.Requirement(a.Item)
 		if r == nil {

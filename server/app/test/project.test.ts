@@ -44,6 +44,7 @@ test("every cause of a doubt is a sentence, and one the app does not know is too
   assert.equal(say("released", { release: "00000000000000f1" }), "desktop 1.4 came out");
   assert.equal(say("release_dropped", { release: "00000000000000f2" }), "desktop 1.5 was dropped");
   assert.equal(say("slipped", { item, release: "00000000000000f2" }), "77 “A note is lost when two machines write it” left desktop 1.5");
+  assert.match(say("ended", { item: { ...note.doubt!.after[0]!.item!, stands: "done" } }), /” was done$/);
   for (const cause of ["demand", "ended", "put_off", "dropped", "opened_again", "slipped", "breaks", "released", "release_dropped", "unlinked", "of tomorrow"]) {
     for (const more of [{}, { item }]) assert.doesNotMatch(say(cause, more), /undefined|null/);
   }

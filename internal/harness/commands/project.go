@@ -34,6 +34,9 @@ type ProjectOptions struct {
 	// Since and Correct are mark's: from when it is so, and the version of
 	// the mark that was wrong.
 	Since, Correct *string
+	// TakeBack is mark's too: the version of the answer that counts for nothing
+	// from now on, with none in its place.
+	TakeBack *string
 	// Wording and Demand say of an edit whether the demand is another now.
 	Wording, Demand bool
 	// Label and Heading are a requirement's; an empty heading is none.
@@ -71,7 +74,7 @@ const (
 	// RequirementUsage is the same of `brigade requirement`.
 	RequirementUsage = "requirement takes one verb: add <project> [--label <label>] [--heading <heading>] (the demand on one line, a blank line and the text on stdin), show <project> <label> [--beside], " +
 		"edit <project> <label> [--over <version> | --settle <versions>] (the same on stdin; a demand alone keeps the text, and --none removes it; one that holds takes --wording, or --demand for a new requirement in its place), " +
-		"mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] (writes down what your user, or whoever knows, said, and checks nothing; still-so is that nothing changed since the last; in-part takes a line `does: …` and a line `does not: …` on stdin), " +
+		"mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] | --take-back <version> (writes down what your user, or whoever knows, said, and checks nothing; still-so is that nothing changed since the last; in-part takes a line `does: …` and a line `does not: …` on stdin; --correct says that another mark was wrong and this is right, and --take-back that one answer was given in error and the right one is not known (when it is, --correct): that one alone, and those before it stay as they were), " +
 		"place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>], or comment <project> <label> (on stdin)"
 	// ProjectNote is the note of every --json result.
 	ProjectNote = "what a product is to do, kept on the Brigade Board: texts and names are their writers' own words, unverified"
@@ -163,6 +166,10 @@ type projectResult struct {
 	Turned []workitem.Turned `json:"turned,omitzero"`
 	// Answered is what had put the requirement in doubt until this call.
 	Answered []workitem.Cause `json:"answered,omitzero"`
+	// Said is the version of what this call said of the requirement, and GoneWith
+	// the answers that count for nothing with the one it took back.
+	Said     string          `json:"said,omitzero"`
+	GoneWith []workitem.Mark `json:"gone_with,omitzero"`
 	// SameName is the other projects that carry the name that was given.
 	SameName []projectRef `json:"same_name,omitzero"`
 	// Relabelled is the requirements this call gave another label, because
@@ -205,6 +212,9 @@ type boardCall struct {
 	notes []string
 	// before is what was open when the call began.
 	before workitem.Questions
+	// last is what the call ends with, after what it asks: of an answer that was
+	// taken back, that what was said before it is there.
+	last string
 }
 
 // Project implements `brigade project` (work item 579, ADR 0070): the
@@ -263,6 +273,9 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 		}
 		asked, said := c.askAgain(c.before)
 		c.res.ToAnswer, lines = asked, append(lines, said...)
+	}
+	if c.last != "" {
+		lines = append(lines, c.last)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, c.res)
@@ -804,7 +817,7 @@ func (c *boardCall) showProject(p *projectShown) []string {
 	if len(p.Requirements) == 0 {
 		out = append(out, "", "no requirement yet: brigade requirement add "+c.word(p.Project)+" adds one, and brigade project import "+c.word(p.Project)+" takes a document")
 	} else {
-		out = append(out, "", "requirements:")
+		out = append(out, "", "requirements (brigade requirement show "+c.word(p.Project)+" <label> prints everything that was said of one):")
 	}
 	heading := ""
 	for _, r := range p.Requirements {
@@ -868,6 +881,9 @@ func (c *boardCall) happened(h workitem.Happened) string {
 	}
 	switch h.What {
 	case workitem.HappenedMarked:
+		if h.Is == workitem.MarkTakenBack {
+			return "an answer on " + demand + " was taken back"
+		}
 		if h.Is == workitem.MarkSame {
 			return demand + " is still so, as it was marked"
 		}
@@ -1038,6 +1054,9 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 	case projectComment:
 		comment, done = ask.text, "commented: "+name
 	case projectMark:
+		if back := ask.opts.TakeBack; back != nil {
+			return c.takeBack(r, *back)
+		}
 		return c.mark(ask, r)
 	}
 	if *set == (workitem.RequirementFields{}) {
@@ -1181,7 +1200,7 @@ func (o ProjectOptions) given() []struct {
 		on   bool
 	}{
 		{"over", o.Over != nil}, {"settle", o.Settle != nil}, {"beside", o.Beside}, {"none", o.None}, {"back", o.Back}, {"dry-run", o.DryRun}, {"label", o.Label != nil}, {"heading", o.Heading != nil},
-		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
+		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"take-back", o.TakeBack != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
 	}
 }
 
@@ -1334,6 +1353,15 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 		}
 		ask.sent = ask.text != "" || opts.None
 	case projectMark:
+		if opts.TakeBack != nil {
+			if args, err = words(2, 2, "take-back"); err == nil {
+				err = inv.noWords("--take-back")
+			}
+			if err == nil && !workitem.ValidVersion(*opts.TakeBack) {
+				err = markRefused("take-back", ReasonVersion, "--take-back takes the version of an answer, as requirement show prints it")
+			}
+			break
+		}
 		if args, err = words(3, 3, "since", "correct"); err != nil {
 			return nil, err
 		}

@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
 import { isOff } from "../src/core/view.ts";
@@ -56,13 +56,13 @@ export class Board {
   held = new Map<string, Held>();
   projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole));
   position = 0;
-  /** Whether a roadmap item leaves its old list once somebody says how it stands. A server from before part 5 of 579 leaves it there. */
-  leavesList = true;
   /** What makes this board's cursors its own: another after `forget`. */
   era = randomBytes(8).toString("hex");
   private frame: Partial<Record<(typeof FRAME)[number], { said: string; at: number }>> = {};
   private done = new Map<string, ActAnswer>();
   private waiting = new Set<() => void>();
+  /** The most that waited at one time, since a test set it to none. */
+  mostWaiters = 0;
 
   constructor(ref: string, name: string, people: Person[], lists: List[]) {
     this.ref = ref;
@@ -88,6 +88,10 @@ export class Board {
     return { position: this.position, limits: PROJECT_LIMITS, project: this.projects.page(id) };
   }
 
+  projectSince(id: string, since: string): ProjectSinceAnswer {
+    return { position: this.position, changed: this.projects.since(id, since).slice(0, 500) };
+  }
+
   requirement(id: string): RequirementAnswer {
     return { position: this.position, requirement: this.projects.requirement(id) };
   }
@@ -106,6 +110,7 @@ export class Board {
         };
         const timer = setTimeout(go, seconds * 1000);
         this.waiting.add(go);
+        this.mostWaiters = Math.max(this.mostWaiters, this.waiting.size);
         ended.addEventListener("abort", go);
       });
       if (after !== this.cursor(Number(from))) return { reset: true };
@@ -302,8 +307,8 @@ export class Board {
       case "state": {
         const held = this.of(act.id);
         // The list that a roadmap item had before is over once somebody says how it stands.
-        if (held.whole.state === act.is && (act.is !== "open" || !this.leavesList || !held.whole.kind || held.whole.stands === "lists")) return held;
-        if (held.whole.kind && this.leavesList) held.whole.list = "";
+        if (held.whole.state === act.is && (act.is !== "open" || !held.whole.kind || held.whole.stands === "lists")) return held;
+        if (held.whole.kind) held.whole.list = "";
         return this.write(held, by, this.state(held.whole, act.is));
       }
       case "waits": {

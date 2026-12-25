@@ -412,6 +412,7 @@ export function useSearch(words: string): { found: Found[]; more: boolean; state
 }
 
 function AllKeys({ commands, close }: { commands: () => Command[]; close: () => void }) {
+  const { projects } = useShown();
   const [all] = useState(() => commands().filter(({ keys }) => keys));
   const groups = [...new Set(all.map(({ group }) => group))];
   const here = all.some(({ group }) => group === "This work item");
@@ -431,7 +432,7 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
           </section>
         ))}
       </div>
-      <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first. A key acts on the card with the focus, else on the one under the pointer. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
+      <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first.{!!projects?.length && " On a project’s page J and K go from requirement to requirement."} A key acts on the card with the focus, else on the one under the pointer. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
       <div className="acts"><button type="button" autoFocus onClick={close}>Back</button></div>
     </Dialog>
   );
