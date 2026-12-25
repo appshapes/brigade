@@ -1143,6 +1143,22 @@ describe("every act with the keyboard alone", () => {
     });
   }
 
+  test("whoever goes on from a card by Tab to what is none has the pointer's again", async () => {
+    const page = await on.open();
+    const [a, b] = inList("todo") as [string, string];
+    await card(page, a).focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await card(page, b).hover();
+    for (let presses = 0; presses < 20; presses++) {
+      if (await page.evaluate(() => !document.activeElement?.closest("[data-id]"))) break;
+      await page.keyboard.press(process.platform === "darwin" && page.context().browser()!.browserType().name() === "webkit" ? "Alt+Shift+Tab" : "Shift+Tab");
+    }
+    await page.keyboard.press("]");
+    await until(() => on.there(b).list === "doing", "the one that is pointed at");
+    assert.equal(on.there(a).list, "todo");
+  });
+
   test("whoever lets go of a row or a card that is gone has not pointed at the one below", async () => {
     on.board().order.forEach((id) => standing(id, "todo"));
     const page = await on.open("roadmap");

@@ -71,6 +71,8 @@ const looks = new Set<() => void>();
 // The same person signed in again elsewhere: their other tabs go on by themselves.
 signedIn.onmessage = ({ data }: MessageEvent<string>) =>
   void who?.then(({ account }) => {
+    // This is newer than what was asked before it.
+    nextLook()();
     isAnother(account.id !== data);
     if (!another) for (const look of looks) look();
   }, () => {});
@@ -93,10 +95,10 @@ export function me(): Promise<MeAnswer> {
   return who;
 }
 
-const look = inTurn();
+const nextLook = inTurn();
 /** Whether the person who was here is signed in again, and not somebody else, who does not get what they wrote. */
 async function isBack(): Promise<boolean> {
-  const isNews = look();
+  const isNews = nextLook();
   const before = await who?.catch(() => undefined);
   const now = await withStars(() => ask("me", {}), isSame);
   // Somebody may have signed in since this was asked, and a later look have the answer to that. One that never came says nothing.
@@ -214,21 +216,26 @@ export function SignedOut({ again }: { again: () => void }) {
   const other = useAnother();
   // Signed in again in another tab: this one goes on where it was, with what was written in it.
   useEffect(() => {
-    const look = () => {
-      if (document.visibilityState !== "visible") return;
-      isBack().then((is) => is && again(), () => {});
-    };
     // Somebody else may be here already, and no other tab have said so. It is asked until there is an answer. When that was a while
     // in coming, its person may have signed in again meanwhile, and nothing else says so. A yes at once says nothing new: whoever
     // was removed from the team is signed in as well.
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const first = (wait: number, isLate = false) =>
-      void isBack().then(
-        (is) => is && isLate && !left && again(),
-        () => !left && (timer = setTimeout(first, wait, Math.min(wait * 2, 60_000), true)),
-      );
     let left = false;
-    first(1000);
+    const asks = (wait: number, isNew: boolean) => {
+      clearTimeout(timer);
+      isBack().then(
+        (is) => {
+          // Whoever comes back to a tab is told of twice, by the tab and by the window: the board is read once.
+          if (is && isNew && !left) again();
+        },
+        () => {
+          clearTimeout(timer);
+          if (!left) timer = setTimeout(asks, wait, Math.min(wait * 2, 60_000), true);
+        },
+      );
+    };
+    const look = () => document.visibilityState === "visible" && asks(1000, true);
+    asks(1000, false);
     looks.add(look);
     addEventListener("focus", look);
     document.addEventListener("visibilitychange", look);

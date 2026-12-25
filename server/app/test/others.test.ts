@@ -495,6 +495,107 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Kept");
   });
 
+  test("a look that comes to nothing when its person signs in elsewhere is made again, and the board is read once for whoever comes back", async () => {
+    const page = await on.open();
+    await page.locator("#main [data-id]").first().waitFor();
+    on.server.switches.account = ROBIN;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await until(() => (on.server.asked.get("me") ?? 0) >= 2, "the answer that it is somebody else");
+    let failed = 0;
+    await page.route("**/app/api/**", (route) => (failed++, route.abort()));
+    on.server.switches.account = undefined;
+    const theirs = await on.open("board", TEAMS.ours, await on.context.newPage());
+    await theirs.locator("#main [data-id]").first().waitFor();
+    await until(() => failed > 0, "the look that comes to nothing");
+    await page.unroute("**/app/api/**");
+    await page.locator("#main [data-id]").first().waitFor();
+    await theirs.close();
+    // Signed out once more, and back with both words that a tab is told with.
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    let boards = 0;
+    page.on("request", (request) => request.url().endsWith("/board") && boards++);
+    // The page asks for the stars as well, and first. The second look is answered once the board is there.
+    let nth = 0;
+    let go = () => {};
+    const isThere = new Promise<void>((over) => (go = over));
+    await page.route("**/app/api/me", async (route) => (++nth > 2 && (await isThere), route.continue()));
+    await page.evaluate(() => (document.dispatchEvent(new Event("visibilitychange")), dispatchEvent(new Event("focus"))));
+    await page.locator("#main [data-id]").first().waitFor();
+    assert.equal(nth, 3);
+    const late = page.waitForResponse("**/app/api/me");
+    go();
+    await (await late).finished();
+    await page.waitForTimeout(300);
+    assert.equal(boards, 1);
+  });
+
+  test("an answer from before somebody else signed in shows them nothing", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Private");
+    let nth = 0;
+    let go = () => {};
+    const held = new Promise<void>((over) => (go = over));
+    let isAnswered = false;
+    await page.route("**/app/api/me", async (route) => {
+      if (++nth > 1) return route.abort();
+      on.server.switches.signedOut = false;
+      const response = await route.fetch();
+      isAnswered = true;
+      await held;
+      await route.fulfill({ response });
+    });
+    on.server.switches.signedOut = true;
+    await page.keyboard.press(send);
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await until(() => isAnswered, "the answer that it is them, on its way");
+    on.server.switches.account = ROBIN;
+    await on.open("board", TEAMS.ours, await on.context.newPage());
+    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await until(() => nth > 1, "a later look that comes to nothing");
+    const late = page.waitForResponse("**/app/api/me");
+    go();
+    await (await late).finished();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByText("Another account is signed in here now.").count(), 1);
+    assert.equal(await page.getByText("Private").count(), 0);
+  });
+
+  test("what was refused because the sign-in was over is told of on whatever page they come back to", async () => {
+    const page = await on.open("roadmap");
+    await page.getByRole("link", { name: "Board" }).first().click();
+    const { id } = on.some(({ list }) => list === "todo");
+    await card(page, id).hover();
+    on.server.switches.signedOut = true;
+    await page.keyboard.press("]");
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.goBack();
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.locator('[data-part="next"]').waitFor();
+    await told().getByText("You were signed out here when it was sent.").waitFor();
+  });
+
+  test("a refusal that a dialog tells of says which team it was in", async () => {
+    const page = await on.open(`board/${on.some(() => true).id}`);
+    on.server.switches.refuse = refusal;
+    const answer = hold(on);
+    await panel(page).getByPlaceholder("Comment").fill("For harbour");
+    await page.keyboard.press(send);
+    await page.locator(".side .team").click();
+    await dialog(page).getByRole("option", { name: "lantern" }).click();
+    await page.locator(".side .team").getByText("lantern").waitFor();
+    await page.keyboard.press("ControlOrMeta+k");
+    await dialog(page).getByRole("combobox").waitFor();
+    answer();
+    await dialog(page).getByRole("alert").getByText("This was not done in harbour.").waitFor();
+  });
+
   test("whoever was removed from the team is told so, and the page does not ask on and on", async () => {
     const page = await on.open();
     await page.locator("#main [data-id]").first().waitFor();

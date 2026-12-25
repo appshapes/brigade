@@ -1,9 +1,10 @@
 // A dialog, and the one that picks something from a list. The browser's own `<dialog>` keeps the focus inside, closes on
 // Escape and gives the focus back.
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { useTelling, type Refused } from "./stores.ts";
+import { TeamContext } from "./team.tsx";
 
 export const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
 export const isSend = (event: { key: string; metaKey: boolean; ctrlKey: boolean }): boolean =>
@@ -95,12 +96,15 @@ export function Dialog({ label, close, send, wide, tells, as, at, children }: Fr
  */
 function Refusals({ but }: { but: Frame["tells"] }) {
   const { refused } = useTelling();
+  const team = useContext(TeamContext);
   const [before] = useState(() => new Set(refused.map(({ key }) => key)));
   return (
     <div role="alert" className="said">
-      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, notice: { act, kind, text }, kept }) => (
-        <p key={key}>{[act?.do === "add" ? `“${act.title}” was not added.` : kind === "refused" && "This was not done.", text, kept].filter(Boolean).join(" ")}</p>
-      ))}
+      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, store, notice: { act, kind, text }, kept }) => {
+        const where = store && store !== team?.store ? ` in ${store.shown?.team_name}` : "";
+        const what = act?.do === "add" ? `“${act.title}” was not added${where}.` : kind === "refused" && `This was not done${where}.`;
+        return <p key={key}>{[what, text, kept].filter(Boolean).join(" ")}</p>;
+      })}
     </div>
   );
 }

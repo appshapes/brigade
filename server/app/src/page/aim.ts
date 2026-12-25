@@ -62,6 +62,10 @@ export function useAim(): void {
     const focused = ({ target }: FocusEvent) => {
       if (pointer && idOn(target as Element) !== undefined) pointer.id = undefined;
     };
+    // Who goes on from it by themselves has lost nothing.
+    const tab = ({ key }: globalThis.KeyboardEvent) => {
+      if (pointer && key === "Tab") pointer.beside = undefined;
+    };
     const away = () => (pointer = undefined);
     addEventListener("pointermove", to, { passive: true });
     addEventListener("pointerdown", down, { passive: true, capture: true });
@@ -69,6 +73,7 @@ export function useAim(): void {
     addEventListener("wheel", wheel, { passive: true, capture: true });
     addEventListener("scroll", scrolled, { passive: true, capture: true });
     addEventListener("focusin", focused);
+    addEventListener("keydown", tab, { capture: true });
     document.documentElement.addEventListener("pointerleave", away);
     return () => {
       removeEventListener("pointermove", to);
@@ -77,6 +82,7 @@ export function useAim(): void {
       removeEventListener("wheel", wheel, { capture: true });
       removeEventListener("scroll", scrolled, { capture: true });
       removeEventListener("focusin", focused);
+      removeEventListener("keydown", tab, { capture: true });
       document.documentElement.removeEventListener("pointerleave", away);
     };
   }, []);
@@ -92,7 +98,7 @@ function pointed({ x, y, id, had }: Pointer): string | undefined {
 /**
  * The work item a key acts on: the one with the focus; else the one that is open, while the focus is in it; else the one that is
  * pointed at; else the one that is open. A focus that a click left, and that the page so does not show, comes after the pointer.
- * One that it showed comes before it, also when somebody else has taken that work item away: a key acts on nothing then.
+ * One that it showed comes before it, also when somebody else has taken that work item away: a key is not for the one pointed at then.
  *
  * Others move cards too. One that slid under a pointer that rests is not the one that somebody pointed at, so a key acts on
  * neither. Only a card that a key has just moved away is still meant, until the pointer moves: the same key can go on with it.

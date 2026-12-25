@@ -3,6 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
+import { isOut } from "../core/ask.ts";
 import { Store, type Notice } from "../core/store.ts";
 import { choose, chosen, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
 import { onKept, undone } from "./keeping.ts";
@@ -27,7 +28,7 @@ export interface Refused {
   kept?: string | undefined;
   /** What was written, when it could go back nowhere: it is shown with the refusal. */
   written: string[];
-  /** It came while no page was there to tell of it. */
+  /** It came while no page was there to tell of it, or none was a moment later: the person was signed out. */
   unseen?: boolean;
 }
 
@@ -94,7 +95,7 @@ function heard(store: Store, notice: Notice): void {
   const { kept, written } = keepText(store, notice);
   // What was being written on a new work item goes with it when that is refused.
   const on = notice.act?.do === "add" ? takeDrafts(`${store.team_ref} ${notice.id} `) : [];
-  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on], unseen: !isTelling }] });
+  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on], unseen: !isTelling || isOut(notice.code) }] });
 }
 
 onKept.add((store, id, field) => {
