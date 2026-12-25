@@ -92,10 +92,7 @@ button:disabled { cursor: default; }
 .h1 { --hue: 250; } .h2 { --hue: 150; } .h3 { --hue: 25; } .h4 { --hue: 310; } .h5 { --hue: 250; }
 .d-you { fill: var(--on-face); font-size: var(--body); font-weight: var(--strong); text-anchor: middle; }
 .d-shade { flood-color: var(--shade); }
-/* Safari puts no filter of a style on a part of a drawing, so what has a colour is given another. */
 .still { opacity: 0.38; }
-.still :is(.d-tag, .d-face, .d-half, .d-done) { fill: var(--quiet); }
-.still .d-doing { stroke: var(--quiet); }
 
 @media (max-width: 900px) {
   h1 { font-size: var(--display-small); }

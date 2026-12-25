@@ -16,9 +16,10 @@ const LANES: Drawn[][] = [
 ];
 const HEADS = [44, 58, 50, 38];
 
-/** The shadow of what is held up. It belongs to the drawing, because Safari puts no filter of a style on a part of one.
- * Its place is the drawing's, and not a share of what casts it: a shadow is as wide under something small. */
-const SHADE = '<filter id="lifts" filterUnits="userSpaceOnUse" x="200" y="140" width="500" height="340" color-interpolation-filters="sRGB"><feDropShadow class="d-shade" dx="0" dy="14" stdDeviation="22"/></filter>';
+/** The shadow of what is held up, and the grey of what stands still. They belong to the drawing, because Safari puts no filter of a style
+ * on a part of one. Their place is the drawing's, and not a share of what they are for: a shadow is as wide under something small. */
+const FILTERS = '<filter id="lifts" filterUnits="userSpaceOnUse" x="200" y="140" width="500" height="340" color-interpolation-filters="sRGB"><feDropShadow class="d-shade" dx="0" dy="14" stdDeviation="22"/></filter>'
+  + '<filter id="stills" filterUnits="userSpaceOnUse" x="0" y="0" width="980" height="900" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/></filter>';
 const LIFTED = 'filter="url(#lifts)"';
 
 const state = (x: number, y: number, lane: number): string =>
@@ -37,7 +38,7 @@ const card = (x: number, y: number, lane: number, [lines, tag, wide, face]: Draw
 
 function drawn(draws: Draws): string {
   const isStill = draws === "outside" || draws === "gone";
-  const out: string[] = [SHADE, `<g${isStill ? ' class="still"' : ""}>`];
+  const out: string[] = [FILTERS, `<g${isStill ? ' class="still" filter="url(#stills)"' : ""}>`];
   let [gapX, gapY] = [0, 0];
   LANES.forEach((lane, at) => {
     const x = 28 + at * WIDE;
