@@ -110,7 +110,7 @@ export function causeWords(project: Project, { cause, item, release }: Cause): s
   const name = found ? releaseName(found) : "a release";
   switch (cause) {
     case "demand": return "what it asks for was changed";
-    case "ended": return `${what} ended`;
+    case "ended": return `${what} ${item?.stands === "done" ? "was done" : "ended"}`;
     case "put_off": return `${what} was put off`;
     case "dropped": return `${what} was dropped`;
     case "release_dropped": return `${name} was dropped`;

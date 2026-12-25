@@ -1,6 +1,6 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Mark, Project } from "../shapes.ts";
+import type { Cause, Changed, Comment, Mark, Project } from "../shapes.ts";
 import { causeWords, labelOf, releaseName } from "./project.ts";
 
 const two = (number: number): string => String(number).padStart(2, "0");
@@ -29,8 +29,29 @@ export const askedFor = (day: string): string => new Date(startOf(day).getTime()
 const MARKED: Record<Mark["is"] | "same" | "taken_back", string> = { same: "was said to be still so", holds: "was said to hold", in_part: "was said to hold in part", does_not_hold: "was said not to hold", dropped: "was dropped", taken_back: "had an answer taken back" };
 const ENDED: Record<string, string> = { done: "is done", dropped: "was dropped" };
 
+/** What somebody wrote on the project itself, which its page has: a comment, or another text. */
+interface Own extends Pick<Comment, "at" | "by" | "by_id" | "session"> {
+  what: "commented" | "written";
+  says: string;
+}
+/** One line of what changed. */
+export type Told = Changed | Own;
+
+/** What the history of a project says of its texts, and what a reader is told. */
+const WRITTEN: Record<string, string> = {
+  created: "The project was added", renamed: "It has another name", "text changed": "What it is for was changed", "what is out of scope changed": "What it is not to do was changed",
+  dropped: "The project was dropped", "taken back": "The project was taken up again",
+};
+
+function ownOf({ comments, history }: Project): Own[] {
+  const said = comments.map(({ text, ...by }): Own => ({ ...by, what: "commented", says: text }));
+  const written = history.flatMap(({ what, ...by }) => what.split("; ").flatMap((one): Own[] => (WRITTEN[one] ? [{ ...by, what: "written", says: WRITTEN[one] }] : [])));
+  return [...said, ...written];
+}
+
 /** One thing that changed, in words, with the title of what it is about. Nothing for one that this app does not know. */
-export function changedWords(project: Project, change: Changed): { says: string; title: string } | undefined {
+export function changedWords(project: Project, change: Told): { says: string; title: string } | undefined {
+  if ("says" in change) return { says: change.says, title: "" };
   const { what, requirement, is, item, release } = change;
   const one = project.requirements.find(({ id }) => id === requirement);
   const label = one ? labelOf({ label: one.label, title: { text: "a requirement" } }) : "a requirement";
@@ -51,13 +72,15 @@ export function changedWords(project: Project, change: Changed): { says: string;
   }
 }
 
-/** What changed from a day on, by the reader's own days, the latest first. */
-export function byDay(project: Project, changed: readonly Changed[], from: string): { day: string; changed: Changed[] }[] {
-  const days = new Map<string, Changed[]>();
+/** What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told that is older than what it did send. */
+export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0): { day: string; changed: Told[] }[] {
+  const days = new Map<string, Told[]>();
   // Another demand that put a mark in doubt is told once, as that.
   const isTold = (one: Changed) => one.what === "demanded" && changed.some(({ what, is, requirement, at }) => what === "in_doubt" && is === "demand" && requirement === one.requirement && at === one.at);
-  for (const one of changed) {
-    if (isTold(one)) continue;
+  const last = more > 0 ? Math.min(...changed.map(({ at }) => Date.parse(at))) : -Infinity;
+  const own = ownOf(project).filter(({ at }) => Date.parse(at) >= last);
+  const all: Told[] = [...changed.filter((one) => !isTold(one)), ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  for (const one of all) {
     // A release that says a day alone came out on that day everywhere.
     const published = one.what === "published" ? project.releases.find(({ id }) => id === one.release)?.published : undefined;
     const day = published?.length === 10 ? published : asDay(new Date(one.at));

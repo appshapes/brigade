@@ -6,7 +6,7 @@ import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { ofProject, ofRequirement, onProject } from "../src/core/named.ts";
 import { Store, type Notice } from "../src/core/store.ts";
-import type { Changes, Project, Requirement } from "../src/shapes.ts";
+import type { Changes, Item, Project, Requirement } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
@@ -338,4 +338,32 @@ test("a project is read again after a failure, and when the server begins its po
   theirs({ do: "comment-project", id: LANTERN, text: "From the start." });
   store.load(await ask("board", { team_ref: TEAMS.ours }));
   await until(() => page().comments.at(-1)!.text === "From the start.", "the project of the new beginning");
+});
+
+test("what changed is asked again when a work item of the project stands otherwise, though the project's row is as it was", async () => {
+  const goal = store.shown!.items.find(({ kind, in_project, stands }) => kind === "roadmap" && in_project === LANTERN && stands === "lists")!;
+  const close = store.openedSince(LANTERN, "2026-12-01");
+  await until(() => !!store.changedSince(LANTERN, "2026-12-01"), "what changed");
+  const before = server.asked.get("project-since") ?? 0;
+  const next = (change: Partial<Item>): Changes => ({
+    you: store.shown!.you, app: "app-test", cursor: "later", position: store.position + 1, items: [{ ...goal, ...change }],
+  });
+  // Its title is not told there, and how it stands is.
+  store.take(next({ title: "In other words" }));
+  await new Promise((over) => setTimeout(over, 50));
+  assert.equal(server.asked.get("project-since") ?? 0, before);
+  store.take(next({ stands: "done" }));
+  await until(() => (server.asked.get("project-since") ?? 0) > before, "what changed asked again");
+  close();
+});
+
+test("a move says where the requirement stands now", () => {
+  const says = (place: "top" | "bottom" | { after?: string; before?: string }) => {
+    store.act({ do: "place-requirement", id: on(6), place });
+    return notices.at(-1)!.text;
+  };
+  const [second, third] = [2, 3].map((nth) => shown(nth).label);
+  assert.deepEqual([says({ before: on(2) }), says({ after: on(3) }), says("top"), says("bottom")], [
+    `R6 stands before ${second} now`, `R6 stands after ${third} now`, "R6 stands first now", "R6 stands last now",
+  ]);
 });

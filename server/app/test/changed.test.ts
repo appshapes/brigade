@@ -46,7 +46,7 @@ test("a day is the reader's own, on both sides of UTC and where a clock changes"
       assert.equal(askedFor(day), asks, there);
       const marked = (at: number): Changed => ({ what: "marked", requirement: first!.id, is: "holds", at: new Date(at).toISOString(), ...by });
       const start = Date.parse(begins);
-      assert.deepEqual(byDay(project, [marked(start), marked(start - 1000)], day).map(({ day, changed }) => [day, changed.length]), [[day, 1]], there);
+      assert.deepEqual(byDay({ ...project, history: [] }, [marked(start), marked(start - 1000)], day).map(({ day, changed }) => [day, changed.length]), [[day, 1]], there);
       assert.equal(daysAgo(1, new Date(start)), daysAgo(0, new Date(start - 1000)), there);
     }
   } finally {
@@ -56,10 +56,11 @@ test("a day is the reader's own, on both sides of UTC and where a clock changes"
 });
 
 test("a release that says a day alone came out on that day everywhere, and the days are in order", () => {
+  // It was written down later than it came out.
   const release = { ...out!, published: "2026-12-18" };
   const with14 = { ...project, releases: [release] };
   const late: Changed = { what: "marked", requirement: first!.id, is: "holds", at: new Date(2026, 11, 19, 0, 10).toISOString(), ...by };
-  const published: Changed = { what: "published", release: release.id, at: "2026-12-18T23:59:59Z", ...by };
+  const published: Changed = { what: "published", release: release.id, at: "2026-12-20T12:00:00Z", ...by };
   assert.deepEqual(byDay(with14, [published, late], "2026-12-01").map(({ day, changed }) => [day, changed[0]!.what]), [["2026-12-19", "marked"], ["2026-12-18", "published"]]);
 });
 
@@ -69,4 +70,18 @@ test("a demand that put a mark in doubt is told once, and one that did not is to
   const doubt: Changed = { what: "in_doubt", is: "demand", requirement: first!.id, at, ...by };
   const told = (...changed: Changed[]) => byDay(project, changed, "2026-12-01").flatMap(({ changed }) => changed.map(({ what }) => what));
   assert.deepEqual([told(demanded, doubt), told(demanded), told(demanded, { ...doubt, is: "put_off" })], [["in_doubt"], ["demanded"], ["demanded", "in_doubt"]]);
+});
+
+test("a comment and a changed text of the project stand among what changed, and nothing else of its history", () => {
+  const at = (hour: number) => new Date(2026, 11, 19, hour).toISOString();
+  const own = {
+    ...project,
+    comments: [{ at: at(9), ...by, text: "Ruled." }, { at: "2026-11-01T09:00:00Z", ...by, text: "Long ago." }],
+    history: [{ at: at(8), ...by, what: "created" }, { at: at(9), ...by, what: "commented" }, { at: at(11), ...by, what: "renamed; what is out of scope changed; of tomorrow" }],
+  };
+  const told = byDay(own, [{ what: "marked", is: "holds", requirement: first!.id, at: at(10), ...by }], "2026-12-01").flatMap(({ changed }) => changed.map((one) => changedWords(own, one)!.says));
+  assert.deepEqual(told, ["It has another name", "What it is not to do was changed", `${first!.label} was said to hold`, "Ruled.", "The project was added"]);
+  // Where the server had more, what is older than what it sent would hide that something is missing between.
+  const cut = byDay(own, [{ what: "marked", is: "holds", requirement: first!.id, at: at(10), ...by }], "2026-12-01", 3).flatMap(({ changed }) => changed);
+  assert.equal(cut.length, 3);
 });

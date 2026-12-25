@@ -50,7 +50,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer` or `Not said`,
   since when and who said it, and which work serves it. A number over the requirements shows those of one kind alone. Beside them stand
   the project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
-- **What changed**, below them: what was said of its requirements, which came into doubt and why, which are new, which releases
+- **What changed**, below them: what was said of its requirements, the comments on the project and which of its texts were changed,
+  which requirements came into doubt and why, which are new, which releases
   came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
   seven days. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line under the project's name says how many changes there are, and goes to them.

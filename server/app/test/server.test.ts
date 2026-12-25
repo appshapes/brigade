@@ -260,6 +260,9 @@ for (const name of BROWSERS) {
         const part = page.getByRole("region", { name: "What changed", exact: true });
         await of(3).getByText("Holds with 1.4: said for a release, not confirmed.").waitFor();
         await part.getByRole("link", { name: /R1 is in doubt/ }).waitFor();
+        // The first lines are in sight, and the others at a press.
+        await part.getByRole("button", { name: /^Show all/ }).click();
+        await part.getByText("The project was added").waitFor();
         assert.equal(await part.getByRole("link", { name: /is new/ }).count(), 4);
         assert.equal(await part.getByRole("link", { name: /R3 was said to hold/ }).count(), 0);
         // It comes out, and the page hears of it.
