@@ -17,8 +17,9 @@ const LANES: Drawn[][] = [
 ];
 const HEADS = [44, 58, 50, 38];
 
-/** The shadow of what is held up. It belongs to the drawing, because Safari puts no filter of a style on a part of one. */
-const SHADE = '<filter id="lifts" x="-40%" y="-40%" width="180%" height="220%" color-interpolation-filters="sRGB"><feDropShadow class="d-shade" dx="0" dy="14" stdDeviation="22"/></filter>';
+/** The shadow of what is held up. It belongs to the drawing, because Safari puts no filter of a style on a part of one.
+ * Its place is the drawing's, and not a share of what casts it: a shadow is as wide under something small. */
+const SHADE = '<filter id="lifts" filterUnits="userSpaceOnUse" x="200" y="140" width="500" height="340" color-interpolation-filters="sRGB"><feDropShadow class="d-shade" dx="0" dy="14" stdDeviation="22"/></filter>';
 const LIFTED = 'filter="url(#lifts)"';
 
 const state = (x: number, y: number, lane: number): string =>
