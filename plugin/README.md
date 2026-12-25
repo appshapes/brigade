@@ -51,9 +51,10 @@ whole [Team Member](../docs/team-member/README.md) tree; what the model reads,
   (`/brigade:work-item <number>`, `/brigade:work-item add <title>`: read, add or change one),
   `work-item-start` (`/brigade:work-item-start <number> [<session>…]`: take one and work it through, leading the
   other sessions of yours that you name), `work-item-next`
-  (`/brigade:work-item-next [tag <tag>] [count]`: which one to take next, read from the board and the roster) and
+  (`/brigade:work-item-next [tag <tag>] [count]`: which one to take next, read from the board and the roster),
+  `project` (`/brigade:project [<project>]`: what a product is to do, which of it holds and what each release carried) and
   `board-people` (`/brigade:board-people`: on a Brigade server, who the board's people are and who opens it in a browser).
-- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and sixteen skills; there is nothing else
+- **No MCP server and no channel wiring.** The plugin is a CLI, four hooks and seventeen skills; there is nothing else
   in the tree, and `make plugin-check` enforces it.
 
 ## What leaves your machine, and where it goes

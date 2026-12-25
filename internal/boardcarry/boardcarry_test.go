@@ -74,6 +74,26 @@ func board(t *testing.T) string {
 	return folder
 }
 
+// putOffRoadmapItem adds a roadmap item, which is in no list, and puts it off.
+func putOffRoadmapItem(t *testing.T, folder string) {
+	t.Helper()
+	s := workitem.Store{Folder: folder}
+	for _, set := range []workitem.Fields{{Title: ptr("A machine without a session"), Kind: ptr(workitem.KindRoadmap)}, {State: ptr(workitem.StateLater)}} {
+		b, err := workitem.Read(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at := b.ByNumber(275); len(at) > 0 {
+			err = s.Change(at[0], &set, "", alice)
+		} else {
+			_, err = s.Add(b, set, alice)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // TestCopyCarriesABoardOverAsItsReadersSeeIt: every work item arrives
 // with its id, number, list, comments and history, and the lists with
 // their names and what is hidden, and a project with its requirement; a
@@ -83,6 +103,7 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	from := board(t)
 	to := filepath.Join(t.TempDir(), "boards", "now")
+	putOffRoadmapItem(t, from)
 	src, err := workitem.Read(from)
 	if err != nil {
 		t.Fatal(err)
@@ -91,8 +112,8 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copy: %v", err)
 	}
-	if done.Items != 3 || done.Changes != 9 || done.Written != 9 || done.Left != 2 {
-		t.Errorf("copied = %+v, want 3 work items, a project and a requirement in 9 changes, all written, and the two files that are no change left behind", done)
+	if done.Items != 4 || done.Changes != 11 || done.Written != 11 || done.Left != 2 {
+		t.Errorf("copied = %+v, want 4 work items, a project and a requirement in 11 changes, all written, and the two files that are no change left behind", done)
 	}
 	got, err := workitem.Read(to)
 	if err != nil {
@@ -111,6 +132,9 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	closed := got.ByNumber(274)[0]
 	if closed.State != workitem.StateEnded || closed.List != "done" || len(closed.Comments) != 1 || closed.Comments[0].Text != "Landed on master." || closed.CreatedBy != alice.Member || len(closed.History) != 3 {
 		t.Errorf("work item 274 as carried = %+v", closed)
+	}
+	if goal := got.ByNumber(275)[0]; !goal.IsRoadmap() || goal.List != "" || got.Part(goal) != workitem.PartLater {
+		t.Errorf("the roadmap item, which is in no list, as carried = %+v", goal)
 	}
 	if len(got.Lists) != 4 || !got.Lists[0].Hidden || got.Lists[1].Name != "Wanting" {
 		t.Errorf("lists as carried = %+v", got.Lists)
@@ -134,7 +158,7 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 		}
 	}
 	again, err := Copy(from, to)
-	if err != nil || again.Written != 0 || again.Changes != 9 {
+	if err != nil || again.Written != 0 || again.Changes != 11 {
 		t.Errorf("a second run: %+v %v, want nothing written", again, err)
 	}
 }

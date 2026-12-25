@@ -15,7 +15,7 @@ server too.` There the board needs no `syncthing`, and a member whose `sync` opt
 ## Ask in words, or with a command
 
 Your session runs `brigade work-item` when you ask it to: "show me the brigade board", "put that on the board",
-"what is assigned to me", "move 41 to Doing", "show me the board in a browser". It knows the board by its name and as "the board". Four skills are the short forms; on Claude Code they are slash commands, and the other
+"what is assigned to me", "move 41 to Doing", "show me the board in a browser". It knows the board by its name and as "the board". Five skills are the short forms; on Claude Code they are slash commands, and the other
 harnesses name them their own way ([the skills, by harness](../../agent/in-a-team/README.md)).
 
 | Command | What it does |
@@ -24,6 +24,7 @@ harnesses name them their own way ([the skills, by harness](../../agent/in-a-tea
 | `/brigade:work-item <number>` | shows one work item; `add <title>`, and `<number> move <list>`, `assign me`, `place top`, `comment <text>`, `tag <tags>`, `edit`, `close done`, `close dropped`, `later`, `waits <number>`, `reopen`, add one or change it |
 | `/brigade:work-item-start <number> [<session>…]` | has the session take the work item and work it through: it assigns it to you, moves it to the list for work in progress, names itself after the work item, does the work, removes the scratch files it made for it, comments what it did and moves it on; with other sessions of yours named, it [leads them](#start-a-work-item-alone-or-with-your-other-sessions) |
 | `/brigade:work-item-next` | says which work item to take next and why, read from the board and the team's roster: your own unfinished one in the list for work in progress first, then the unassigned ones; one another session holds is shown as taken; `tag <tag>` narrows it and a count lists that many; it changes nothing and ends with the command that starts the top one |
+| `/brigade:project [<project>]` | shows what a product is to do and which of it holds, and changes it at your word ([Say what a product is to do](projects.md)) |
 
 ## Start a work item, alone or with your other sessions
 
@@ -219,6 +220,8 @@ put off: 47 "Sign in with a passkey"
 - **What was closed before a board could say how** stands as done in that list, and reads `ended, not said how`
   anywhere else. `close 41 done` or `close 41 dropped` says it afterwards.
 - **What is open in a hidden list stands as put off**, and comes back when it is moved to a list that is shown.
+- **Finished work that a release carried is off the lists by itself**, for a team that keeps its releases on the board
+  ([Keep its releases](projects.md#keep-its-releases)): it needs no close.
 - **Every line a change prints says how the work item stands after it**, what takes it up when it is open and yet put off,
   and which others it touched: those that waited on it, the roadmap item it is under, the work items under a roadmap item
   or in a list that was hidden.
@@ -237,6 +240,7 @@ waits: 41 "Fix the login redirect" waits on 43; dana@example.com for: a yes to t
   on. `waits 41 none` ends it.
 - **A wait on a work item is over by itself once that one is done.** Put off, it goes on and says so. When that one was
   dropped, what 41 waited for will not come, and the board asks whether it is still needed: `waits` answers.
+- **A wait on a release** (`waits 41 --release 'Lantern 1.4'`) is over when that is out ([Keep its releases](projects.md#keep-its-releases)).
 - **A wait on a member ends when somebody takes it off.** Nothing is sent to the member: a message to their session
   is `brigade send`.
 - **Two work items cannot wait on each other**, directly or through others (`waits_on_itself`).
@@ -246,11 +250,11 @@ waits: 41 "Fix the login redirect" waits on 43; dana@example.com for: a yes to t
 ## Keep a roadmap
 
 A roadmap item is a goal larger than one work item: a release, a migration, a review's findings. The roadmap is
-the roadmap items in the order the team gave them, each with the work items that carry it.
+the roadmap items in the order the team gave them, each with the work items that carry it, in `now`, `next` and `later`.
 
 ```bash
 brigade roadmap                              # the roadmap
-brigade roadmap add <<'EOF'                  # a new roadmap item; --list <list> puts it in another list than the first
+brigade roadmap add <<'EOF'                  # a new roadmap item; --project <project> puts it in one
 Sign-in works everywhere
 
 Every browser, every tenant. Reached when no sign-in bug is open.
@@ -262,19 +266,25 @@ brigade roadmap order 12 9 15                # the roadmap items in this order; 
 
 ```
 $ brigade roadmap
-1. 12 "Sign-in works everywhere" (Doing): 1 done, 2 on the lists
-     NUMBER  LIST   ASSIGNED          TITLE
-     41      Doing  rjae@example.com  Fix the login redirect
-     44      Todo   -                 Add the reset mail
-2. 9 "Billing by seat" (Todo): no work items under it
-later:
-  3. 15 "A plan for schools" (Todo, put off): 0 done, 4 later, 0 on the lists
+to settle, as nothing of it is left on the lists: has it ended? (brigade work-item close <number> done | dropped, or later <number>)
+  4. 17 "Leave the old host": 3 done, 0 on the lists
+now, work on it is in progress:
+  1. 12 "Sign-in works everywhere": 1 done, 2 on the lists
+       NUMBER  LIST   ASSIGNED          TITLE
+       41      Doing  rjae@example.com  Fix the login redirect
+       44      Todo   -                 Add the reset mail
+next, in this order:
+  2. 9 "Billing by seat": no work items under it
+later, put off and not dropped:
+  3. 15 "A plan for schools": 0 done, 4 later, 0 on the lists
 under no roadmap item: 7 on the lists (brigade work-item list shows the board)
 ```
 
 - **A roadmap item is a work item of another kind.** It has a number from the same sequence, a title, a
-  description, a list, comments and a history. Show, edit, comment on, move and close it with
-  `brigade work-item`, by its number. Its list says how far the goal is.
+  description, comments and a history. Show, edit, comment on, put off and close it with `brigade work-item`, by its number.
+- **It is in no list. The work under it says where it is**: `now` once a work item under it is in progress, `next` while none
+  is, and `later` when somebody put it off. A move of one to a list is refused, and `brigade roadmap add` takes no `--list`. The
+  list that an older Brigade gave one no longer counts once somebody says that it ended, is put off or is open.
 - **A work item is under one roadmap item at most**, and a roadmap item is under none. Putting a work item under
   another takes it off the one it was under. One roadmap item can carry work items of every repository of the
   team.
@@ -285,13 +295,14 @@ under no roadmap item: 7 on the lists (brigade work-item list shows the board)
   reading and with nothing written on them, and come back when it is reopened. What is in progress stays on the lists:
   the list whose key is `doing` and each shown one between it and the list for finished work, or, with no such key, each
   shown one between the first and that. So one work item can be taken up alone, by a move to such a list.
-- **Nobody ends a goal by accident.** When nothing under a roadmap item is left on the lists, the listing asks
+- **Nobody ends a goal by accident.** When nothing under a roadmap item is left on the lists, it comes first, under `to settle`, and the listing asks
   whether it has ended; `close <number> done`, `close <number> dropped` or `later <number>` answers.
 - **The order is the last one named.** `order` writes the whole order as one change. Two machines that reorder
   at the same moment end with the later of the two. A roadmap item added meanwhile goes to the end.
 - **A listing of work leaves roadmap items out.** `brigade work-item list` counts them in its last line
   (`roadmap items, which are no work to pick up: 2`). `brigade work-item show` of one lists what is under it,
   and of a work item says which roadmap item it is under.
+- **`brigade roadmap --project <project>`** prints one project's part of it. The order is one for the whole board.
 - **`/brigade:work-item-next` follows the roadmap.** After work that is under way, it takes the work items under
   the first roadmap item, then the second, and those under none last.
 - **A roadmap item that ended is off the roadmap.** Its work items read as under none until it is reopened.
@@ -321,7 +332,7 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   what is put off and the closed work items. The filters stay in the page's address, so a reload keeps them.
 - **By roadmap item.** "Group by" turns the columns into the roadmap: one for each roadmap item, in order,
   headed by its number, its title and how its work items stand, and a last one for the work
-  items under none. Each card then shows its list. Grouped by list, a roadmap item is a card that says so. A
+  items under none. Each card then shows its list. A roadmap item is in no list, so grouped by list it is not among the cards. A
   closed roadmap item is a column only with the closed work items switched on.
 - **No network.** The page carries its own style, script and data. Its Content-Security-Policy lets it load
   nothing else, so it opens with the backend down and the machine offline.
@@ -517,7 +528,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to |
 | `invalid_input`, `not_a_roadmap_item` | `roadmap put` or `roadmap order` named a work item where a roadmap item belongs |
-| `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one, or `place` to place one in a list: `roadmap order` orders them |
+| `invalid_input`, `is_a_roadmap_item` | `roadmap put` was asked to put a roadmap item under one, or `move`, `place` or `roadmap add --list` to put one in a list: `roadmap order` orders them, and `work-item close` and `later` say what became of one |
 | `invalid_input`, `not_in_list` | `place` named a work item of another list, a roadmap item, or the work item itself to stand beside |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item named is closed: `brigade work-item reopen` puts it back on the roadmap |
 | `invalid_input`, `out_in_board` | `page --out` named a file in the board folder, which is shared with every teammate |

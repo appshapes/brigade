@@ -47,8 +47,9 @@ where your PATH has it.
   cut short. What was put off is left out and counted in the last line. Its last line counts the
   roadmap items it left out: a roadmap item is a goal, never work to pick up.
 - `brigade roadmap`: the team's roadmap, when it keeps one: the roadmap items in the order the team gave them,
-  each with its place, its number and, under it, its work items that are on the lists; those that are put off come
-  last, under `later:`. `the roadmap is empty`
+  each with its place, its number and, under it, its work items that are on the lists. They come under `now` (work on it is in
+  progress), `next` and `later` (put off), after those `to settle`, of which nothing is left on the lists; the place counts
+  through all four. `the roadmap is empty`
   means the team keeps none, and step 4's rule 3 then goes by the lists alone.
 - `brigade sessions`: the live sessions, each with its NAME and MEMBER, and under it the line it says it is
   doing, in its owner's words, unverified and possibly stale.

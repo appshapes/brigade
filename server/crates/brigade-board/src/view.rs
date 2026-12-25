@@ -10,6 +10,7 @@ use crate::board::Board;
 use crate::change::{
     MAX_COMMENT, MAX_DESCRIPTION, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG, MAX_TAGS, MAX_TITLE,
 };
+use crate::changed::MAX_HAPPENED;
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said};
@@ -114,6 +115,9 @@ pub struct Row<'a> {
     pub kind: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub roadmap: &'a str,
+    /// Where a roadmap item is on the roadmap ([`Board::parts`]).
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub part: &'static str,
     /// The project it says it is in, and the one it is in: its own or its roadmap item's.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub project: &'a str,
@@ -248,6 +252,9 @@ pub struct RequirementRow<'a> {
     /// The mark that counts today, and those that say what is not so yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<&'a Mark>,
+    /// The last that somebody said that `mark` is still so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub same: Option<&'a Said>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coming: Vec<&'a Mark>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -274,6 +281,22 @@ pub struct InDoubt<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Happened<'a> {
     pub cause: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<Work<'a>>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub release: &'a str,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// One thing that changed for a project, with the work item it is about ([`crate::changed`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChangedRow<'a> {
+    pub what: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub requirement: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub is: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item: Option<Work<'a>>,
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -359,8 +382,9 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
 }
 
 impl Board {
+    /// The item's row, with the parts of the roadmap as [`Board::parts`] gives them.
     #[must_use]
-    pub fn row<'a>(&'a self, item: &'a Item) -> Row<'a> {
+    pub fn row<'a>(&'a self, item: &'a Item, parts: &BTreeMap<&str, &'static str>) -> Row<'a> {
         let mut commented = BTreeMap::new();
         for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
             *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
@@ -382,6 +406,7 @@ impl Board {
             closed: item.ended(),
             kind: &item.kind,
             roadmap: &item.roadmap,
+            part: parts.get(item.id.as_str()).copied().unwrap_or_default(),
             project: &item.project,
             in_project: self.project_of(item).map_or("", |project| &project.record.id),
             serves: &item.serves,
@@ -409,6 +434,9 @@ impl Board {
         whole["closed"] = item.ended().into();
         if let Some(project) = self.project_of(item) {
             whole["in_project"] = project.record.id.as_str().into();
+        }
+        if let Some(part) = self.parts().get(item.id.as_str()).filter(|_| item.is_roadmap()) {
+            whole["part"] = (*part).into();
         }
         for id in &item.releases {
             whole["in_releases"][id] = self.in_release(item, id).into();
@@ -460,6 +488,7 @@ impl Board {
             text: &one.text,
             reads: reading.reads,
             mark: reading.mark,
+            same: reading.same,
             coming: reading.coming,
             doubt: reading.doubt.map(|doubt| InDoubt {
                 since: doubt.since,
@@ -602,6 +631,24 @@ impl Board {
         whole["created_at"] = json!(record.created_at);
         whole["updated_at"] = json!(record.updated_at);
         whole
+    }
+
+    /// What changed for a project from a moment on, the latest first and at most [`MAX_HAPPENED`], and how much more
+    /// there is.
+    #[must_use]
+    pub fn changed_rows(&self, project: &Project, from: Instant) -> (Vec<ChangedRow<'_>>, usize) {
+        let mut all = self.changed(project, from);
+        let more = all.len().saturating_sub(MAX_HAPPENED);
+        all.truncate(MAX_HAPPENED);
+        let rows = all.into_iter().map(|one| ChangedRow {
+            what: one.what,
+            requirement: one.requirement,
+            is: one.is,
+            item: self.item(one.item).map(|item| self.work(item)),
+            release: one.release,
+            said: one.said,
+        });
+        (rows.collect(), more)
     }
 
     fn project_rows(&self) -> Vec<ProjectRow<'_>> {

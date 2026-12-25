@@ -52,8 +52,7 @@
         "number": 1,
         "title": "Item 1",
         "title_version": "00000003",
-        "list": "todo",
-        "list_name": "Todo",
+        "list": "",
         "tags": [],
         "state": "later",
         "kind": "roadmap",
@@ -73,7 +72,8 @@
             "what": "put off"
           }
         ],
-        "stands": "later"
+        "stands": "later",
+        "part": "later"
       },
       {
         "id": "00000000000000b1",
@@ -178,6 +178,32 @@
     ],
     "next_labels": {
       "00000000000000d1": "R2"
+    },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "put_off",
+          "item": "00000000000000b1",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T02:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
     },
     "readings": [
       {

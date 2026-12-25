@@ -195,8 +195,11 @@ brigade work-item close <n> done                     # one per work item
   a server release. That release closes it.
 - A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
   its work waits on a release of that repository; otherwise that repository's release closes it.
-- Close a roadmap item in Done tagged `brigade` once every work item under it is closed, the ones closed in this
-  pass included. `brigade roadmap` counts a work item in Done as done, so its count with 0 on the lists is not the
-  test: one under it may wait for the other release.
+- Close a roadmap item tagged `brigade` that `brigade roadmap` shows under `to settle`, or that ended with a list from
+  before ([ADR 0070](../../decisions/0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)), once every work item under
+  it is closed, the ones closed in this pass included. `brigade roadmap` counts a work item in Done as done, so its count with
+  0 on the lists is not the test: one under it may wait for the other release.
+- Once the board has the project Brigade with its releases, `brigade release publish Brigade '<line> <v>'` says what the
+  release carried, and that work leaves the lists with no close. The first release after that writes it into this page.
 - A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
 - Outside a release, closing is the owner's word.

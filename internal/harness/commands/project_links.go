@@ -38,9 +38,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	if verb == workItemProject {
 		least = 2
 	}
-	bare := opts
-	bare.Projects, bare.Not = false, false
-	if len(args) < least || verb == workItemProject && (len(args) > 2 || opts.Not) || bareFlags(bare) {
+	if len(args) < least || verb == workItemProject && (len(args) > 2 || opts.Not) || bareFlags(opts) {
 		return usage(WorkItemLinksUsage)
 	}
 	number, err := workItemNumber(args[0])
@@ -82,7 +80,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 
 // bareFlags reports whether any flag of the other verbs was given.
 func bareFlags(o WorkItemOptions) bool {
-	return o.List != "" || o.To != "" || o.Mine || o.Nobody || o.Tag != "" || o.Closed || o.Later || o.Waiting || o.Comment || o.All || o.Out != "" || o.NoOpen ||
+	return o.List != "" || o.Project != "" || o.To != "" || o.Mine || o.Nobody || o.Tag != "" || o.Closed || o.Later || o.Waiting || o.Comment || o.All || o.Out != "" || o.NoOpen ||
 		len(o.Releases) > 0 || o.NoDescription || o.Over != nil || o.Settle != nil || o.Beside || o.Description || o.Earlier != nil
 }
 
@@ -132,6 +130,34 @@ func (c *boardCall) link(verb string, number int, args []string, not bool, res *
 	return line, nil
 }
 
+// requirements is each requirement named as one word, its project's name and
+// its label, for a flag.
+func (c *boardCall) requirements(words []string) ([]*workitem.Requirement, error) {
+	var out []*workitem.Requirement
+	for _, word := range words {
+		word = strings.TrimSpace(word)
+		i := strings.LastIndexByte(word, ' ')
+		if i < 0 {
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--serves names a requirement by its project and its label in one word, as 'Lantern R17'", Details: map[string]string{"field": "label", "reason": ReasonNoSuchRequirement}}
+		}
+		p, err := c.named(strings.TrimSpace(word[:i]))
+		if err != nil {
+			return nil, err
+		}
+		r, err := c.labelled(p, word[i+1:])
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	if len(out) > workitem.MaxLinks {
+		return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "an item serves at most " + itoa(workitem.MaxLinks) + " requirements", Details: map[string]string{"field": "label", "reason": ReasonTooManyLinks}}
+	}
+	return out, nil
+}
+
 // linkFields is what serves and breaks change, and the line that says it.
 func (c *boardCall) linkFields(verb string, it *workitem.Item, args []string, not bool, set *workitem.Fields) (string, error) {
 	p, err := c.named(args[0])
@@ -171,6 +197,12 @@ func (c *boardCall) linkFields(verb string, it *workitem.Item, args []string, no
 		set.Breaks = links
 	} else {
 		set.Serves = links
+	}
+	if verb == workItemServes && !not && c.board.ProjectOf(it) == nil {
+		// What it is for says which project it is in, as when a roadmap item is
+		// added: it is read there, with what is out of scope.
+		set.Project = &p.ID
+		line += ", and is in " + workItemText(p.Name)
 	}
 	return line, nil
 }

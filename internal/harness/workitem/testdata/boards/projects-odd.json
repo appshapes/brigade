@@ -158,6 +158,17 @@
     ],
     "next_labels": {
       "00000000000000d1": "R1"
+    },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e4",
+          "is": "new",
+          "at": "2026-01-01T00:00:14Z",
+          "by": "dana@example.com"
+        }
+      ]
     }
   }
 }

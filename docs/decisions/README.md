@@ -77,6 +77,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0067. Write a text when its writer leaves it, and undo an edit as one](0067-write-a-text-when-its-writer-leaves-it-and-undo-an-edit-as-one.md)
 - [0068. Say how work ended and what it waits on, and read the rest](0068-say-how-work-ended-and-what-it-waits-on.md)
 - [0069. Keep both texts when two people write one at once](0069-keep-both-texts-when-two-people-write-one-at-once.md)
+- [0070. Keep a project's PRD on the board, apart from its roadmap](0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)
 - [0072. Keep what a person starred with the server, beside their sign-in](0072-keep-what-a-person-starred-with-the-server-beside-their-sign-in.md)
 - [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
 - [0075. Ask the owner about a promise of the security page, never about its wording](0075-ask-the-owner-about-a-promise-of-the-security-page-never-its-wording.md)

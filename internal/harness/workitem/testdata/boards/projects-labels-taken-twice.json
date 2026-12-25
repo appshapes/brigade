@@ -291,6 +291,47 @@
     "label_clashes": [
       "00000000000000e2",
       "00000000000000e3"
-    ]
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e4",
+          "is": "new",
+          "at": "2026-01-01T00:00:06Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e3",
+          "is": "new",
+          "at": "2026-01-01T00:00:05Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T00:00:04Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T00:00:03Z",
+          "by": "dana@example.com"
+        }
+      ],
+      "00000000000000d2": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e5",
+          "is": "new",
+          "at": "2026-01-01T00:00:07Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
   }
 }

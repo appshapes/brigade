@@ -156,6 +156,12 @@ export interface Item {
   /** Whether it ended, whatever was said of how: `state` is `done`, `dropped` or `ended`. */
   closed: boolean;
   kind?: "roadmap";
+  /**
+   * Where a roadmap item that has not ended is on the roadmap, which the work under it says and nobody writes: `settle` when
+   * nothing of its work is left on the lists, so that somebody has to say whether it ended; `now` with work in progress;
+   * `later` when it is put off. A roadmap item is in no list: `list` is then empty.
+   */
+  part?: "settle" | "now" | "next" | "later";
   /** The id its last change wrote. It is under a roadmap item when the board has that item as one. */
   roadmap?: ItemId;
   created_at: Time;

@@ -1377,9 +1377,10 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What
   the server does hold is a change's content: the first one it got under a name stays, so a file overwritten or
   deleted on one machine is put back from the server and reaches nobody through it. A forged change can do to the
-  board whatever a member can, under any name. The readers take only files with a change's name, size and shape,
-  follow no symlink (a change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which
-  nothing is written either), and cap and sanitise every string; the human form of `brigade work-item show` indents a
+  board whatever a member can, under any name, and so also to what a project's page says the product must do, to which
+  of it holds and to whether a release is published. The readers take only files with a change's name, size and shape,
+  follow no symlink (a change, a work item's directory, or `items`, `lists`, `roadmap`, `projects`,
+  `requirements` and `releases` themselves, through which nothing is written either), and cap and sanitise every string; the human form of `brigade work-item show` indents a
   description and a comment under their headings, so no line of them stands where a field would.
 - **Who is who** (work item 585,
   [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)). A Brigade server

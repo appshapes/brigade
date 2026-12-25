@@ -43,6 +43,16 @@ func readBoard(t *testing.T, folder string) *workitem.Board {
 	return b
 }
 
+// listedBefore puts a roadmap item in a list, as a build from before the
+// roadmap's parts did.
+func listedBefore(t *testing.T, folder string, number int, list string) {
+	t.Helper()
+	it := readBoard(t, folder).ByNumber(number)[0]
+	if err := (workitem.Store{Folder: folder}).Change(it, &workitem.Fields{List: &list}, "", workitem.Author{Member: "alice@example.com"}); err != nil {
+		t.Fatalf("put %d in %s: %v", number, list, err)
+	}
+}
+
 // workItem runs one `brigade work-item` call in the fixture's session and
 // returns what it printed.
 func (f *fixture) workItem(t *testing.T, opts WorkItemOptions, stdin string, args ...string) string {

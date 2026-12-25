@@ -80,6 +80,9 @@ pub struct Release {
     /// The moment it came out.
     #[serde(skip)]
     at: Instant,
+    /// Who said last when it came out.
+    #[serde(skip)]
+    pub(crate) out: Said,
     /// When it was dropped and by whom.
     #[serde(skip)]
     pub(crate) dropped_by: Said,
@@ -169,6 +172,7 @@ impl Release {
             };
             what.push(words.to_owned());
             self.published.clone_from(is);
+            self.out = said.clone();
             self.at = if self.is_out() {
                 moment(is, change.at)
             } else {
@@ -229,6 +233,11 @@ impl Release {
     pub(crate) fn without(&self, item: &str) -> Option<&Said> {
         let says = self.says.get(item).filter(|(version, _)| version.is_empty());
         says.map(|(_, said)| said)
+    }
+
+    /// When it was said, and by whom, that it came out without the item; none while it is not out, or says otherwise.
+    pub(crate) fn came_without(&self, item: &str) -> Option<&Said> {
+        self.without(item).filter(|_| self.is_out())
     }
 
     /// The work items it says something of.

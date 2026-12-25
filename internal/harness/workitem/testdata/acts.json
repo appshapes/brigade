@@ -291,6 +291,18 @@
     {
       "path": "items/0000000000000107/000000001-1767225735000-00000219.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:15Z\",\"item\":\"0000000000000107\",\"by\":\"alice@example.com\",\"set\":{\"number\":24,\"title\":\"Number 24\",\"list\":\"todo\",\"releases\":{\"add\":[\"0000000000000030\",\"0000000000000031\",\"0000000000000032\",\"0000000000000033\",\"0000000000000034\",\"0000000000000035\",\"0000000000000036\"]}}}"
+    },
+    {
+      "path": "items/0000000000000108/000000001-1767225736000-0000021a.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:16Z\",\"item\":\"0000000000000108\",\"by\":\"alice@example.com\",\"set\":{\"number\":25,\"title\":\"A goal in a list from before\",\"list\":\"done\",\"kind\":\"roadmap\"}}"
+    },
+    {
+      "path": "items/0000000000000109/000000001-1767225737000-0000021b.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:17Z\",\"item\":\"0000000000000109\",\"by\":\"alice@example.com\",\"set\":{\"number\":26,\"title\":\"A goal in no list\",\"kind\":\"roadmap\"}}"
+    },
+    {
+      "path": "items/000000000000010a/000000001-1767225738000-0000021c.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:18Z\",\"item\":\"000000000000010a\",\"by\":\"alice@example.com\",\"set\":{\"number\":27,\"title\":\"Number 27\",\"list\":\"later\",\"kind\":\"roadmap\"}}"
     }
   ],
   "acts": [
@@ -311,7 +323,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 25,
+            "number": 28,
             "title": "A new one"
           }
         }
@@ -353,7 +365,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 25,
+            "number": 28,
             "tags": [
               "a",
               "b",
@@ -389,7 +401,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 25,
+            "number": 28,
             "title": "x"
           }
         }
@@ -413,17 +425,7 @@
         "list": "doing"
       },
       "gives": {
-        "in": "items",
-        "change": {
-          "seq": 1,
-          "set": {
-            "description": "Why.",
-            "kind": "roadmap",
-            "list": "doing",
-            "number": 25,
-            "title": "A goal"
-          }
-        }
+        "refused": "is_a_roadmap_item"
       }
     },
     {
@@ -1860,7 +1862,10 @@
         "change": {
           "order": [
             "00000000000000a2",
-            "00000000000000a1"
+            "00000000000000a1",
+            "0000000000000108",
+            "0000000000000109",
+            "000000000000010a"
           ],
           "seq": 1
         }
@@ -5413,6 +5418,7 @@
           "item": "00000000000000a1",
           "seq": 2,
           "set": {
+            "project": "00000000000000d1",
             "serves": {
               "add": [
                 "00000000000000e1"
@@ -5721,9 +5727,10 @@
       },
       "command": [
         "requirement",
-        "same",
+        "mark",
         "Lamp",
-        "R4"
+        "R4",
+        "still-so"
       ],
       "gives": {
         "in": "requirements/00000000000000e7",
@@ -6034,9 +6041,10 @@
       },
       "command": [
         "requirement",
-        "same",
+        "mark",
         "Lamp",
-        "R1"
+        "R1",
+        "still-so"
       ],
       "gives": {
         "in": "requirements/00000000000000e4",
@@ -6066,9 +6074,10 @@
       },
       "command": [
         "requirement",
-        "same",
+        "mark",
         "Lamp",
-        "R2"
+        "R2",
+        "still-so"
       ],
       "gives": {}
     },
@@ -6080,9 +6089,10 @@
       },
       "command": [
         "requirement",
-        "same",
+        "mark",
         "Lantern",
-        "R1"
+        "R1",
+        "still-so"
       ],
       "gives": {
         "refused": "no_such_mark"
@@ -7487,6 +7497,365 @@
       },
       "gives": {
         "refused": "too_many"
+      }
+    },
+    {
+      "rule": "A new roadmap item in no list.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "description": "Why."
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal\n\nWhy.",
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "description": "Why.",
+            "kind": "roadmap",
+            "number": 28,
+            "title": "A goal"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A new roadmap item in a project.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "project": "00000000000000d1"
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal",
+      "flags": {
+        "project": "Lantern"
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "kind": "roadmap",
+            "number": 28,
+            "project": "00000000000000d1",
+            "title": "A goal"
+          }
+        }
+      }
+    },
+    {
+      "rule": "What a new roadmap item serves says its project.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "serves": [
+          "00000000000000e4",
+          "00000000000000e1"
+        ]
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal",
+      "flags": {
+        "serves": [
+          "Lamp R1",
+          "Lantern R1"
+        ]
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "kind": "roadmap",
+            "number": 28,
+            "project": "00000000000000d2",
+            "serves": {
+              "add": [
+                "00000000000000e4",
+                "00000000000000e1"
+              ]
+            },
+            "title": "A goal"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A new roadmap item in one project that serves another's.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "project": "00000000000000d1",
+        "serves": [
+          "00000000000000e4"
+        ]
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal",
+      "flags": {
+        "project": "Lantern",
+        "serves": [
+          "Lamp R1"
+        ]
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "kind": "roadmap",
+            "number": 28,
+            "project": "00000000000000d1",
+            "serves": {
+              "add": [
+                "00000000000000e4"
+              ]
+            },
+            "title": "A goal"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A new roadmap item in a project that the board does not have.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "project": "00000000000000d9"
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal",
+      "flags": {
+        "project": "00000000000000d9"
+      },
+      "gives": {
+        "refused": "no_such_project"
+      }
+    },
+    {
+      "rule": "A new roadmap item that serves what the project does not ask.",
+      "act": {
+        "do": "add",
+        "title": "A goal",
+        "kind": "roadmap",
+        "serves": [
+          "00000000000000e9"
+        ]
+      },
+      "command": [
+        "roadmap",
+        "add"
+      ],
+      "stdin": "A goal",
+      "flags": {
+        "serves": [
+          "Lantern R9"
+        ]
+      },
+      "gives": {
+        "refused": "no_such_requirement"
+      }
+    },
+    {
+      "rule": "A new work item in a project.",
+      "act": {
+        "do": "add",
+        "title": "A step",
+        "project": "00000000000000d1"
+      },
+      "command": [
+        "work-item",
+        "add"
+      ],
+      "stdin": "A step",
+      "flags": {
+        "project": "Lantern"
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "list": "todo",
+            "number": 28,
+            "project": "00000000000000d1",
+            "title": "A step"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item goes in no list.",
+      "act": {
+        "do": "move",
+        "id": "00000000000000a1",
+        "list": "doing"
+      },
+      "command": [
+        "work-item",
+        "move",
+        "1",
+        "doing"
+      ],
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
+      "rule": "Nor does one in a list from before.",
+      "act": {
+        "do": "move",
+        "id": "0000000000000108",
+        "list": "todo"
+      },
+      "command": [
+        "work-item",
+        "move",
+        "25",
+        "todo"
+      ],
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
+      "rule": "A roadmap item that a list from before ended, said to be open.",
+      "act": {
+        "do": "state",
+        "id": "0000000000000108",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "25"
+      ],
+      "gives": {
+        "in": "items/0000000000000108",
+        "change": {
+          "item": "0000000000000108",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item that a hidden list from before puts off, said to be open.",
+      "act": {
+        "do": "state",
+        "id": "000000000000010a",
+        "is": "open"
+      },
+      "command": [
+        "work-item",
+        "reopen",
+        "27"
+      ],
+      "gives": {
+        "in": "items/000000000000010a",
+        "change": {
+          "item": "000000000000010a",
+          "seq": 2,
+          "set": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item that a list from before ended, said to be done.",
+      "act": {
+        "do": "state",
+        "id": "0000000000000108",
+        "is": "done"
+      },
+      "command": [
+        "work-item",
+        "close",
+        "25",
+        "done"
+      ],
+      "gives": {
+        "in": "items/0000000000000108",
+        "change": {
+          "item": "0000000000000108",
+          "seq": 2,
+          "set": {
+            "state": "done"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item that a list from before ended, said to be later.",
+      "act": {
+        "do": "state",
+        "id": "0000000000000108",
+        "is": "later"
+      },
+      "command": [
+        "work-item",
+        "later",
+        "25"
+      ],
+      "gives": {
+        "in": "items/0000000000000108",
+        "change": {
+          "item": "0000000000000108",
+          "seq": 2,
+          "set": {
+            "state": "later"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Work goes under a roadmap item in no list.",
+      "act": {
+        "do": "put",
+        "id": "00000000000000b1",
+        "roadmap": "0000000000000109"
+      },
+      "command": [
+        "roadmap",
+        "put",
+        "4",
+        "26"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "roadmap": "0000000000000109"
+          }
+        }
       }
     }
   ]

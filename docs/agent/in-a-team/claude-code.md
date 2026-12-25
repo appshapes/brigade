@@ -1,6 +1,6 @@
 # Claude Code: the skills a session loads
 
-The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships sixteen skills. They are the model's
+The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships seventeen skills. They are the model's
 documentation inside a team; this page only names them.
 
 | Skill | Who invokes it | What it carries |
@@ -21,6 +21,7 @@ documentation inside a team; this page only names them.
 | [`plugin/skills/work-item-start/SKILL.md`](../../../plugin/skills/work-item-start/SKILL.md) | `/brigade:work-item-start <number> [<session>…]` | take a work item and work it through: read, assign to the user, move to the list for work in progress, name the session `<number>-<slug>` unless its name already begins with the number, do the work, remove the scratch it made for it, comment what was done, move to the list for finished work; with other sessions of the user's named, lead them as followers, each with a part and a first message of its own |
 | [`plugin/skills/work-item-next/SKILL.md`](../../../plugin/skills/work-item-next/SKILL.md) | `/brigade:work-item-next [tag <tag>] [count]` | say which work item to take next and why, from the board and the roster: the user's own unfinished one first, one another session holds reported as taken; it changes nothing and ends with the command that starts the top one |
 | [`plugin/skills/board-people/SKILL.md`](../../../plugin/skills/board-people/SKILL.md) | `/brigade:board-people [confirm \| join \| part \| open \| invite \| withdraw \| remove]`, and the model when the user asks who is who on the board, or to let somebody in to it | the `brigade board` commands: who the people of the board are, and who opens it in a browser. It acts on the user's own ask alone, shows what a confirmation would settle and waits for a yes, says that a join cannot be undone, and never reads the file a link is in. Its grant covers `people` and `open` |
+| [`plugin/skills/project/SKILL.md`](../../../plugin/skills/project/SKILL.md) | `/brigade:project [<project> \| since <day> <project> \| add <name> \| import <project>]`, and the model when the user asks what a product must do, what holds or what a release carried, or when a command asks whether a requirement holds | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
 
 What the harness does around you:
 

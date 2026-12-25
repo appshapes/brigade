@@ -224,6 +224,36 @@ fn what_only_the_app_can_ask() {
     }
 }
 
+/// Whoever renames says the name they read: another name by now is somebody else's, and the same name is no conflict.
+#[test]
+fn a_name_is_changed_only_from_the_one_that_was_read() {
+    let board = board(&cases());
+    let (project, release) = ("00000000000000d1", "0000000000000022");
+    let rename = |what: &str, id: &str, was: &str, name: &str| {
+        made(&board, &json!({"do": what, "id": id, "was": was, "name": name})).map(|made| made.file.is_some())
+    };
+    let changed = |field| {
+        Err(Refusal {
+            reason: Reason::TextChanged,
+            field,
+        })
+    };
+    assert_eq!(
+        rename("rename-project", project, " Lantern ", "Lantern two"),
+        Ok(true)
+    );
+    assert_eq!(
+        rename("rename-project", project, "Torch", "Lantern two"),
+        changed("project_name")
+    );
+    assert_eq!(rename("rename-project", project, "Torch", "Lantern"), Ok(false));
+    assert_eq!(rename("rename-release", release, "1.1", "1.1.0"), Ok(true));
+    assert_eq!(
+        rename("rename-release", release, "1.2", "1.1.0"),
+        changed("release_name")
+    );
+}
+
 /// A release with work that it does not name yet, and one that comes out now.
 #[test]
 fn a_release_is_said_in_acts_of_one_change() {

@@ -147,7 +147,8 @@
             "what": "put under a roadmap item"
           }
         ],
-        "stands": "lists"
+        "stands": "lists",
+        "part": "next"
       },
       {
         "id": "00000000000000cc",
@@ -171,7 +172,8 @@
             "what": "created in Todo as a roadmap item"
           }
         ],
-        "stands": "lists"
+        "stands": "lists",
+        "part": "next"
       },
       {
         "id": "00000000000000aa",
@@ -195,7 +197,8 @@
             "what": "created in Todo as a roadmap item"
           }
         ],
-        "stands": "lists"
+        "stands": "lists",
+        "part": "next"
       },
       {
         "id": "0000000000000001",
