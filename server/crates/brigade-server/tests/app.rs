@@ -1,7 +1,6 @@
 //! The board's app over HTTP: a link, a sign-in with a provider, and what a browser that is signed in may ask.
 //!
-//! The provider is a stand-in on this machine. It answers what Google and Microsoft answer, signs its tokens with a
-//! key of `testdata/app`, and gives a code for whom the test says signed in. The rules of who is let in have their own
+//! The providers and the browser are `common/door.rs`'s. The rules of who is let in have their own
 //! tests in `brigade-core`; these hold that a browser meets them, and that nobody passes with a token that is not
 //! theirs.
 
@@ -9,322 +8,35 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::digest::{SHA256, digest};
-use ring::rand::SystemRandom;
-use ring::rsa::PublicKeyComponents;
-use ring::signature::{KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
 use serde_json::{Value, json};
 
 #[allow(dead_code, reason = "shared with tests that need more of it")]
 mod common;
+#[allow(dead_code, reason = "shared with the test of what a release left")]
+#[path = "common/door.rs"]
+mod door;
 #[allow(dead_code, reason = "shared with the gateways' tests")]
 #[path = "common/standin.rs"]
 mod standin;
 
 use common::{Scratch, Server, log_arguments, text};
-use standin::{Asked, Said, StandIn};
+use door::{ADDRESS, Browser, Providers, SECRET, Site, members, secret_of};
 
-const TENANT: &str = "11111111-1111-1111-1111-111111111111";
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
-const SECRET: &str = "a-client-secret-for-tests";
-
-/// The members of a query or a form.
-fn members(text: &str) -> BTreeMap<String, String> {
-    let decoded = |text: &str| {
-        let mut bytes = Vec::new();
-        let mut rest = text.as_bytes();
-        while let [byte, after @ ..] = rest {
-            if *byte == b'%' {
-                bytes.push(u8::from_str_radix(std::str::from_utf8(&after[..2]).unwrap(), 16).unwrap());
-                rest = &after[2..];
-            } else {
-                bytes.push(*byte);
-                rest = after;
-            }
-        }
-        String::from_utf8(bytes).unwrap()
-    };
-    text.split('&')
-        .map(|member| {
-            let (name, value) = member.split_once('=').unwrap();
-            (name.to_owned(), decoded(value))
-        })
-        .collect()
-}
-
-fn key(name: &str) -> RsaKeyPair {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/app");
-    RsaKeyPair::from_pkcs8(&std::fs::read(dir.join(name)).unwrap()).unwrap()
-}
-
-fn token(of: &RsaKeyPair, claims: &Value) -> String {
-    let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
-    let signed = format!("{}.{}", part(&json!({"alg": "RS256", "kid": "k1"})), part(claims));
-    let mut signature = vec![0; of.public_key().modulus_len()];
-    of.sign(
-        &RSA_PKCS1_SHA256,
-        &SystemRandom::new(),
-        signed.as_bytes(),
-        &mut signature,
-    )
-    .unwrap();
-    format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature))
-}
-
-/// What the stand-in knows of the codes it gave: what a browser asked with, and the token's claims.
-type Codes = Arc<Mutex<BTreeMap<String, (BTreeMap<String, String>, Value, &'static str)>>>;
-
-/// Both providers, on one address each.
-fn provider(codes: &Codes, microsoft: bool) -> StandIn {
-    let codes = Arc::clone(codes);
-    let public = PublicKeyComponents::<Vec<u8>>::from(key("signing-key.der").public_key());
-    StandIn::start(move |asked: &Asked| {
-        let origin = format!("http://{}", asked.header("host").unwrap());
-        let path = asked.target().split('?').next().unwrap().to_owned();
-        if path.ends_with("/.well-known/openid-configuration") {
-            Said::json(
-                200,
-                &json!({"issuer": origin, "authorization_endpoint": format!("{origin}/authorize"),
-                        "token_endpoint": format!("{origin}/token"), "jwks_uri": format!("{origin}/keys")}),
-            )
-        } else if path == "/keys" {
-            let mut key = json!({"kid": "k1", "kty": "RSA", "use": "sig",
-                                 "n": URL_SAFE_NO_PAD.encode(&public.n), "e": URL_SAFE_NO_PAD.encode(&public.e)});
-            if microsoft {
-                key["issuer"] = json!(format!("{origin}/{{tenantid}}/v2.0"));
-            }
-            Said::json(200, &json!({"keys": [key]}))
-        } else if path == "/token" {
-            let form = members(asked.body());
-            // A code is good once, for whoever asked for it.
-            let Some((of, claims, signer)) = codes.lock().unwrap().remove(&form["code"]) else {
-                return Said::json(400, &json!({"error": "invalid_grant"}));
-            };
-            let challenge = URL_SAFE_NO_PAD.encode(digest(&SHA256, form["code_verifier"].as_bytes()));
-            if form["client_secret"] != SECRET {
-                return Said::json(401, &json!({"error": "invalid_client"}));
-            }
-            if challenge != of["code_challenge"]
-                || form["redirect_uri"] != of["redirect_uri"]
-                || form["client_id"] != of["client_id"]
-                || form["grant_type"] != "authorization_code"
-            {
-                return Said::json(400, &json!({"error": "invalid_grant"}));
-            }
-            Said::json(
-                200,
-                &json!({"id_token": token(&key(signer), &claims), "access_token": "not-kept"}),
-            )
-        } else {
-            Said::json(404, &json!({}))
-        }
-    })
-}
 
 struct World {
     server: Server,
     scratch: Scratch,
     arguments: Vec<String>,
-    /// The address people know the server by, which is not where a test reaches it.
     address: &'static str,
-    codes: Codes,
-    google: StandIn,
-    microsoft: StandIn,
+    providers: Providers,
     owner: String,
     team: String,
 }
 
-/// A browser: its cookies, and what it does.
-#[derive(Default)]
-struct Browser {
-    cookies: BTreeMap<String, String>,
-}
-
-struct Page {
-    status: u16,
-    head: String,
-    body: String,
-}
-
-impl Page {
-    fn header(&self, name: &str) -> Option<&str> {
-        let mut lines = self.head.lines().filter_map(|line| line.split_once(": "));
-        lines
-            .find(|(header, _)| header.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value)
-    }
-
-    /// What the page before the board is told.
-    fn said(&self) -> Value {
-        let (_, after) = self.body.split_once("name=\"brigade-door\" content=\"").unwrap();
-        let said = after.split('"').next().unwrap();
-        serde_json::from_str(&said.replace("&quot;", "\"").replace("&amp;", "&")).unwrap()
-    }
-
-    fn json(&self) -> Value {
-        serde_json::from_str(&self.body).unwrap_or_else(|_| panic!("not JSON: {}", self.body))
-    }
-}
-
 impl Browser {
-    fn send(
-        &mut self,
-        world: &World,
-        method: &str,
-        target: &str,
-        headers: &[(&str, &str)],
-        body: &str,
-    ) -> Page {
-        let authority = world.server.url.strip_prefix("http://").unwrap();
-        let mut request = format!(
-            "{method} {target} HTTP/1.1\r\nHost: {authority}\r\nConnection: close\r\nContent-Length: {}\r\n",
-            body.len()
-        );
-        for (name, value) in headers {
-            request.push_str(&format!("{name}: {value}\r\n"));
-        }
-        if !self.cookies.is_empty() {
-            let cookies: Vec<String> = self
-                .cookies
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"))
-                .collect();
-            request.push_str(&format!("Cookie: {}\r\n", cookies.join("; ")));
-        }
-        request.push_str("\r\n");
-        request.push_str(body);
-        let mut stream = TcpStream::connect(authority).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
-        stream.write_all(request.as_bytes()).unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
-        // A picture is no text, and nothing here reads one.
-        let answer = String::from_utf8_lossy(&answer);
-        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
-        for line in head.lines() {
-            let Some((name, set)) = line.split_once(": ") else {
-                continue;
-            };
-            if !name.eq_ignore_ascii_case("set-cookie") {
-                continue;
-            }
-            for must in ["; Path=/", "; Secure", "; HttpOnly", "; SameSite=Lax"] {
-                assert!(set.contains(must), "{set}");
-            }
-            let (name, value) = set.split(';').next().unwrap().split_once('=').unwrap();
-            assert!(name.starts_with("__Host-"), "{name}");
-            if set.contains("Max-Age=0") {
-                self.cookies.remove(name);
-            } else {
-                self.cookies.insert(name.to_owned(), value.to_owned());
-            }
-        }
-        Page {
-            status: head.split(' ').nth(1).unwrap().parse().unwrap(),
-            head: head.to_owned(),
-            body: body.to_owned(),
-        }
-    }
-
-    fn get(&mut self, world: &World, target: &str) -> Page {
-        self.send(world, "GET", target, &[], "")
-    }
-
-    /// Asks as the app's page asks.
-    fn ask(&mut self, world: &World, name: &str, body: Value) -> (u16, Value) {
-        let headers = [("Origin", world.address), ("Brigade-App", "1")];
-        let page = self.send(
-            world,
-            "POST",
-            &format!("/app/api/{name}"),
-            &headers,
-            &body.to_string(),
-        );
-        let envelope = page.json();
-        let member = if envelope["ok"] == true { "result" } else { "error" };
-        (page.status, envelope[member].clone())
-    }
-
-    fn ok(&mut self, world: &World, name: &str, body: Value) -> Value {
-        let (status, result) = self.ask(world, name, body);
-        assert_eq!(status, 200, "{name}: {result}");
-        result
-    }
-
-    /// Has an act taken while members push, as the app's page does: one that met too many pushes is refused as
-    /// `unavailable` and to be sent again, and is then sent again as it was, under the same id. Every try of the
-    /// server's that comes to nothing has met another push, so there are never more such answers than `pushes`.
-    fn taken(&mut self, world: &World, pushes: usize, body: &Value) -> Value {
-        let mut last = Value::Null;
-        for _ in 0..=pushes {
-            let (status, answer) = self.ask(world, "act", body.clone());
-            if status != 503 || answer["code"] != "unavailable" || answer["retryable"] != true {
-                assert_eq!(status, 200, "act: {answer}");
-                return answer;
-            }
-            last = answer;
-        }
-        panic!("an act was refused more often than there were pushes: {last}");
-    }
-
-    /// Goes to the provider and is sent back by it, with a token that says what `claims` makes of it.
-    fn at_the_provider(&mut self, world: &World, url: &str, who: &str, change: impl Fn(&mut Value)) -> Page {
-        self.at_the_provider_signed(world, url, who, "signing-key.der", change)
-    }
-
-    fn at_the_provider_signed(
-        &mut self,
-        world: &World,
-        url: &str,
-        who: &str,
-        signer: &'static str,
-        change: impl Fn(&mut Value),
-    ) -> Page {
-        let (endpoint, query) = url.split_once('?').unwrap();
-        let of = members(query);
-        assert_eq!(
-            (of["response_type"].as_str(), of["code_challenge_method"].as_str()),
-            ("code", "S256")
-        );
-        assert_eq!(of["scope"], "openid profile email");
-        let origin = endpoint.strip_suffix("/authorize").unwrap();
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-        let mut claims = json!({"aud": of["client_id"], "exp": now + 3600, "nonce": of["nonce"], "name": who,
-                                "email": format!("{who}@example.com")});
-        if origin == world.google.url {
-            claims["iss"] = json!(origin);
-            claims["sub"] = json!(format!("id of {who}"));
-        } else {
-            claims["iss"] = json!(format!("{origin}/{TENANT}/v2.0"));
-            claims["tid"] = json!(TENANT);
-            claims["oid"] = json!(format!("id of {who}"));
-        }
-        change(&mut claims);
-        let code = format!("code-{who}-{}", of["state"]);
-        let back = of["redirect_uri"].strip_prefix(world.address).unwrap().to_owned();
-        let state = of["state"].clone();
-        world
-            .codes
-            .lock()
-            .unwrap()
-            .insert(code.clone(), (of, claims, signer));
-        self.get(world, &format!("{back}?state={state}&code={code}"))
-    }
-
-    fn sign_in(&mut self, world: &World, who: &str, what: Value) -> Page {
-        let url = text(&self.ok(world, "sign-in", what), "url");
-        self.at_the_provider(world, &url, who, |_| {})
-    }
-
-    fn me(&mut self, world: &World) -> Value {
-        self.ok(world, "me", json!({}))
-    }
-
     /// The team let them go: they are told of that, and there is nothing else for them.
     fn is_let_go(&mut self, world: &World) {
         let me = self.me(world);
@@ -351,30 +63,22 @@ impl Browser {
     }
 }
 
-/// What a link has after its `#`.
-fn secret_of(link: &str) -> Value {
-    json!(link.split_once('#').unwrap().1)
+impl Site for World {
+    fn url(&self) -> &str {
+        &self.server.url
+    }
+
+    fn providers(&self) -> &Providers {
+        &self.providers
+    }
 }
 
 impl World {
     fn new(name: &str) -> Self {
         let scratch = Scratch::new(name);
-        let codes = Codes::default();
-        let (google, microsoft) = (provider(&codes, false), provider(&codes, true));
-        let address = "https://brigade.example.com";
-        std::fs::write(scratch.path("secret"), format!("{SECRET}\n")).unwrap();
-        let config = json!({"address": address, "providers": [
-            {"name": "google", "client_id": "us-at-google", "client_secret_file": scratch.path("secret"),
-             "stand_in": google.url},
-            {"name": "microsoft", "client_id": "us-at-microsoft", "client_secret_file": scratch.path("secret"),
-             "client_secret_ends": "2000-01-01", "stand_in": microsoft.url},
-        ]});
-        std::fs::write(scratch.path("app.json"), config.to_string()).unwrap();
+        let providers = Providers::start();
         let mut arguments = log_arguments("file", &scratch);
-        arguments.extend([
-            "--app-config".to_owned(),
-            scratch.path("app.json").display().to_string(),
-        ]);
+        arguments.extend(providers.configured(&scratch));
         let server = Server::start(&scratch, &arguments);
         let made = server
             .post(
@@ -388,10 +92,8 @@ impl World {
             server,
             scratch,
             arguments,
-            address,
-            codes,
-            google,
-            microsoft,
+            address: ADDRESS,
+            providers,
             owner: text(made, "credential"),
             team: text(made, "team_ref"),
         };
@@ -901,7 +603,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
 
     // A personal Microsoft account is refused in words of its own.
     let url = text(&browser.ok(&world, "sign-in", what("microsoft")), "url");
-    let issuer = format!("{}/{PERSONAL}/v2.0", world.microsoft.url);
+    let issuer = format!("{}/{PERSONAL}/v2.0", world.providers.microsoft.url);
     let page = browser.at_the_provider(&world, &url, "kim", |claims| {
         claims["tid"] = json!(PERSONAL);
         claims["iss"] = json!(issuer);

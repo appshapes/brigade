@@ -3,8 +3,8 @@
 Each directory here is named for a released version of the Brigade server and holds what that server left
 behind (work item 385):
 
-- `data/` is its data directory after it stopped: `record.key`, `log/records.log` and `snapshots/`. It ran on
-  the file log.
+- `data/` is its data directory after it stopped: `record.key`, `log/records.log` and `snapshots/`, and from
+  0.11.0 on `boards/`, a file for each team that has a board. It ran on the file log.
 - `entries.jsonl` is that log opened with that key, one entry to a line, so that the stored form of a record
   can be read here and seen in a diff. A test holds that the lines are the bytes the sealed log holds.
 - `feed-data/` is its data directory after it was killed on the Cavalry feed (work item 387): `record.key`,
@@ -35,12 +35,14 @@ otherwise.
 The scenario is `first_run`, `between_the_runs` and `second_run` in `crates/brigade-server/tests/stored.rs`: a
 team whose sessions hold pending and acknowledged messages, a session with every fact a registration carries,
 a session closed and opened again, a team with every record of its administration, teams taken in by the
-operator and by a request, and a team the operator removed. It is run twice: on the file log, stopped at the
+operator and by a request, and a team the operator removed. From 0.11.0 on `a_board` and `the_board_goes_on` add a
+team with a board: changes pushed by its members, one of them longer than an entry, and people who come to it in
+a browser with a link and an account of the stand-in providers (`common/door.rs`). It is run twice: on the file log, stopped at the
 end, and on the Cavalry feed with a snapshot every eight entries and the feed rolled at each, killed at the
 end. So the feed's directory holds what a server's does after months: recordings one after another, the
 earliest purged, and a last one that the kill left live with entries no snapshot covers.
 
-Its log holds 18 of the 20 kinds of record. The two it does not hold are `team.move_recorded` and
+The log of 0.11.0 holds 34 of the 36 kinds of record. The two it does not hold are `team.move_recorded` and
 `team.move_cleared`: a recorded move keeps the move ticket whole, in the log and in the state, and a ticket has
 the shape of a join secret, which no file of this repository holds. Their bytes are written by hand in
 `crates/brigade-core/src/record.rs` and `crates/brigade-server/src/snapshot.rs`.
@@ -50,7 +52,8 @@ key there before the released server first starts, as an operator gives a second
 first one's key. It is the 32 bytes `brigade-stored-form-test-key-385`, which are in the test's source for
 everyone to read, and a test holds that every directory here is sealed under that key and no other. The log
 holds the hashes of credentials and join secrets of a server that ran for two seconds on a developer's
-machine, and never a credential or a secret. The join secrets of the two teams that "live elsewhere" are made
+machine, and never a credential or a secret; the hashes of accounts, links and cookies in it are of people who
+do not exist, at `example.com`. The join secrets of the two teams that "live elsewhere" are made
 up by the scenario.
 
 ## Writing the directory of a release
@@ -95,3 +98,8 @@ directories stay as they are.
   `cargo build --release --locked`, on macOS, arm64, by one run of the writer. On the file log, 45 entries and
   three snapshots of format 3. On the feed: recordings 6 to 8 of nine with the last live, in the format of
   Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 20416.
+- `0.11.0`: written on 2026-12-25 by the published `brigade-server_0.11.0_darwin_arm64` of the release `server-v0.11.0`
+  (commit `31f2bcaf`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
+  It is the first with a team's board.

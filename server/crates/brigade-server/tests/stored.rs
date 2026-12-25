@@ -17,8 +17,15 @@ use serde_json::{Value, json};
 // This file uses part of what the tests of the running server share.
 #[allow(dead_code)]
 mod common;
+#[allow(dead_code)]
+#[path = "common/door.rs"]
+mod door;
+#[allow(dead_code)]
+#[path = "common/standin.rs"]
+mod standin;
 
 use common::{Scratch, Server, text};
+use door::{Browser, Providers, Site, secret_of};
 
 /// The first release whose directory is kept. It is never taken away: a directory that release wrote is
 /// somebody's until they say otherwise.
@@ -422,14 +429,149 @@ fn second_run(server: &Server, first: &FirstRun, elsewhere: &str) {
     asking.join(elsewhere, "nina");
 }
 
+/// The team with a board, and who is signed in to it in a browser.
+struct WithABoard {
+    dana: Member,
+    pia: Member,
+    danas: Browser,
+    kims: Browser,
+}
+
+impl Site for (&Server, &Providers) {
+    fn url(&self) -> &str {
+        &self.0.url
+    }
+
+    fn providers(&self) -> &Providers {
+        self.1
+    }
+}
+
+/// A change of a board, as a member's machine writes it, by its number.
+fn change(number: u32, more: Value) -> Value {
+    let mut content = json!({"v": 1, "item": "00000000000000aa", "seq": number, "at": "2026-12-25T00:00:00Z", "by": "dana"});
+    for (name, value) in more.as_object().unwrap() {
+        content[name] = value.clone();
+    }
+    json!({"path": format!("items/00000000000000aa/{number:09}-1767225600000-{number:08x}.json"),
+           "content": content.to_string()})
+}
+
+/// An act of the app's page on a team's board, by its number.
+fn act(team_ref: &str, number: u32, act: Value) -> Value {
+    json!({"team_ref": team_ref, "act_id": format!("0b5c1a52-7d0e-4c55-9b1e-{number:012x}"), "act": act})
+}
+
+/// What a team with a board does in the first run: members push it, one of the changes longer than an entry, and
+/// people come to it in a browser, by a link and with an account. Everybody here is made up.
+fn a_board(server: &Server, providers: &Providers) -> WithABoard {
+    let (asking, site) = (Asking(server), (server, providers));
+    let (dana, secret) = asking.create("harbour", "dana");
+    let pia = asking.join(&secret, "pia");
+    let team = json!(dana.team_ref);
+    let long = "A long description. ".repeat(5_000);
+    asking.ask(
+        &dana,
+        "/v1/board/push",
+        json!({"team_ref": team, "changes": [
+            change(1, json!({"set": {"number": 1, "title": "Paint the boathouse", "list": "todo"}})),
+            change(2, json!({"set": {"description": long}})),
+            // A person's file that a member's machine kept, under an id that is nobody's here.
+            {"path": "people/00000000000000bb/000000003-1767225600000-0000000b.json",
+             "content": json!({"v": 1, "item": "00000000000000bb", "seq": 3, "at": "2026-12-25T00:00:00Z",
+                               "person": {"name": "Noor", "labels": [{"label": "noor"}]}}).to_string()},
+        ]}),
+    );
+    // The owner comes by their installation's own link, and three others by an invitation; a fourth one's is withdrawn.
+    let link = |of: &Value| secret_of(&text(of, "link"));
+    let own = asking.ask(&dana, "/v1/board/open", json!({"team_ref": team}));
+    let signs_in = |who: &str, provider: &str, link: Value, mine: bool| {
+        let mut browser = Browser::default();
+        let mut what = json!({"provider": provider, "link": link});
+        if mine {
+            what["mine"] = json!(true);
+        }
+        let page = browser.sign_in(&site, who, what);
+        assert_eq!(page.status, 303, "{who}: {}", page.body);
+        browser
+    };
+    let mut danas = signs_in("dana", "microsoft", link(&own), true);
+    let invited = |name: &str| {
+        let invitation = json!({"team_ref": team, "name": name});
+        asking.ask(&dana, "/v1/board/invite", invitation)
+    };
+    let mut kims = signs_in("kim", "google", link(&invited("Kim")), false);
+    let mut lous = signs_in("lou", "google", link(&invited("Lou")), false);
+    let max = kims.ok(&site, "invite", json!({"team_ref": team, "name": "Max"}));
+    let withdrawn = json!({"team_ref": team, "invitation_id": max["invitation_id"]});
+    kims.ok(&site, "withdraw", withdrawn);
+
+    // What a person has for themselves: stars, one of them taken away again, and what they have put away.
+    for star in ["board", "projects"] {
+        kims.ok(&site, "star", json!({"team_ref": team, "star": star, "place": 0}));
+    }
+    kims.ok(
+        &site,
+        "star",
+        json!({"team_ref": team, "star": "board", "gone": true}),
+    );
+    kims.ok(&site, "put-away", json!({"team_ref": team, "what": "welcome"}));
+    // An act, the owner's word on who is who, and somebody the owner removes.
+    let add = json!({"do": "add", "title": "Order the new lines", "list": "todo"});
+    kims.ok(&site, "act", act(&dana.team_ref, 1, add));
+    let settled = json!({"team_ref": team, "all": true, "move_done": true});
+    danas.ok(&site, "confirm-list", settled);
+    let lou = lous.me(&site)["teams"][0]["person_id"].clone();
+    danas.ok(&site, "remove", json!({"team_ref": team, "person_id": lou}));
+    // A browser that is signed out, and the same account in another one.
+    let mut elsewhere = Browser::default();
+    let page = elsewhere.sign_in(&site, "kim", json!({"provider": "google"}));
+    assert_eq!(page.status, 303, "{}", page.body);
+    elsewhere.ok(&site, "sign-out", json!({}));
+    WithABoard {
+        dana,
+        pia,
+        danas,
+        kims,
+    }
+}
+
+/// What that team does in the second run, with the browsers of the first: so what a snapshot holds of it and what
+/// the entries after it add are both in the directory.
+fn the_board_goes_on(server: &Server, providers: &Providers, with: &mut WithABoard) {
+    let (asking, site) = (Asking(server), (server, providers));
+    let WithABoard {
+        dana,
+        pia,
+        danas,
+        kims,
+    } = with;
+    let team = json!(dana.team_ref);
+    asking.ask(
+        pia,
+        "/v1/board/push",
+        json!({"team_ref": team, "changes": [change(3, json!({"by": "pia", "set": {"list": "doing"}}))]}),
+    );
+    let add = json!({"do": "add", "title": "Ask for the mooring's papers", "list": "todo"});
+    kims.ok(&site, "act", act(&dana.team_ref, 2, add));
+    kims.ok(
+        &site,
+        "star",
+        json!({"team_ref": team, "star": "board", "place": 1}),
+    );
+    // An invitation that waits when the server ends, and an account signed out everywhere.
+    danas.ok(&site, "invite", json!({"team_ref": team, "name": "Noor"}));
+    danas.ok(&site, "sign-out", json!({"everywhere": true}));
+}
+
 /// A retry key as a client mints one.
 const RETRY_KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// The files a server keeps its state in, under its data directory: the key, the snapshots, and the log,
-/// which is one file or the directory of a Cavalry feed. Its lock and its certificate are not among them.
+/// The files a server keeps its state in, under its data directory: the key, the snapshots, the boards of its
+/// teams, and the log, which is one file or the directory of a Cavalry feed. Its lock and its certificate are not among them.
 fn kept_files(data: &Path) -> Vec<PathBuf> {
     let mut files = vec![PathBuf::from("record.key")];
-    for dir in ["snapshots", "log", "feed"] {
+    for dir in ["snapshots", "log", "feed", "boards"] {
         let Ok(entries) = std::fs::read_dir(data.join(dir)) else {
             continue;
         };
@@ -522,14 +664,18 @@ fn leave_a_directory(binary: &Path, whole: &Path) {
     let scratch = Scratch::new("stored-writer");
     let log = ["--log".to_owned(), "file".to_owned()];
     with_the_tests_key(&scratch);
-    let start = || Server::try_start_the(binary, &scratch, &log).unwrap();
+    let providers = Providers::start();
+    let running = [log.to_vec(), providers.configured(&scratch)].concat();
+    let start = || Server::try_start_the(binary, &scratch, &running).unwrap();
 
     let server = start();
     let first = first_run(&server);
+    let mut with_a_board = a_board(&server, &providers);
     server.stop();
     let elsewhere = between_the_runs(binary, &scratch, &log, &first);
     let server = start();
     second_run(&server, &first, &elsewhere);
+    the_board_goes_on(&server, &providers, &mut with_a_board);
     server.stop();
 
     copy_the_directory(&scratch.path("data"), &whole.join("data"));
@@ -550,16 +696,20 @@ fn leave_a_feed(binary: &Path, whole: &Path) {
     let scratch = Scratch::new("stored-writer-feed");
     let roll = ["--feed-roll-bytes".to_owned(), "1".to_owned()];
     let log = [common::log_arguments("cavalry", &scratch), roll.to_vec()].concat();
-    let running = [log.clone(), vec!["--snapshot-every".to_owned(), "8".to_owned()]].concat();
+    let providers = Providers::start();
+    let every = vec!["--snapshot-every".to_owned(), "8".to_owned()];
+    let running = [log.clone(), every, providers.configured(&scratch)].concat();
     with_the_tests_key(&scratch);
     let start = || Server::try_start_the(binary, &scratch, &running).unwrap();
 
     let server = start();
     let first = first_run(&server);
+    let mut with_a_board = a_board(&server, &providers);
     server.stop();
     let elsewhere = between_the_runs(binary, &scratch, &log, &first);
     let server = start();
     second_run(&server, &first, &elsewhere);
+    the_board_goes_on(&server, &providers, &mut with_a_board);
     // Killed while nothing is being answered: everything the directory holds was answered.
     server.kill();
     let lengths = keep_the_feed(&scratch.path("data"), &whole.join("feed-data"));
