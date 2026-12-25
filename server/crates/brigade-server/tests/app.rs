@@ -415,6 +415,11 @@ impl World {
         self.server.ok(&self.owner, &format!("/v1/board/{name}"), &body)
     }
 
+    /// Where somebody comes whom a link let in: the team it was for, whatever board they had open last.
+    fn home(&self) -> String {
+        format!("/app/{}/home", self.team)
+    }
+
     /// A person who was invited and signed in.
     fn invited(&self, who: &str) -> Browser {
         let link = text(&self.member("invite", json!({"name": who})), "link");
@@ -422,7 +427,7 @@ impl World {
         let page = browser.sign_in(self, who, json!({"provider": "google", "link": secret_of(&link)}));
         assert_eq!(
             (page.status, page.header("location")),
-            (303, Some("/app/")),
+            (303, Some(self.home().as_str())),
             "{}",
             page.body
         );
@@ -440,7 +445,7 @@ impl World {
         );
         assert_eq!(
             (page.status, page.header("location")),
-            (303, Some("/app/")),
+            (303, Some(self.home().as_str())),
             "{}",
             page.body
         );
@@ -507,7 +512,10 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let forged = kim.get(&world, "/app/signed-in/google?state=&code=x");
     assert_eq!(forged.said()["is"], "begin_again", "{}", forged.body);
     let page = kim.at_the_provider(&world, &url, "lee", |_| {});
-    assert_eq!((page.status, page.header("location")), (303, Some("/app/")));
+    assert_eq!(
+        (page.status, page.header("location")),
+        (303, Some(world.home().as_str()))
+    );
     kim.ok(&world, "sign-out", json!({"everywhere": true}));
     // A new link for the rest: that one let its person in.
     let invited = world.member("invite", json!({"name": "Kim Lee"}));
@@ -724,6 +732,22 @@ fn a_fault_says_a_reference_that_the_log_has() {
     assert!(!line.contains("kim") && !line.contains(&world.team), "{line}");
     let again = kim.ask(&world, "board", json!({"team_ref": world.team})).1;
     assert_ne!(text(&again["details"], "reference"), reference);
+}
+
+/// A page that stopped gets a reference for whoever is signed in, and the log says where it was and no word of theirs.
+#[test]
+fn a_page_that_stopped_is_in_the_log_by_its_reference() {
+    let world = World::new("app-stopped");
+    let what = json!({"kind": "TypeError", "place": "1:58231", "app": "app-0a1b2c3d", "words": "my text"});
+    let (status, _) = Browser::default().ask(&world, "fault", what.clone());
+    assert_eq!(status, 401);
+    let mut kim = world.invited("kim");
+    let reference = text(&kim.ok(&world, "fault", what.clone()), "reference");
+    let line = format!("stopped in a browser, reference {reference}: TypeError at 1:58231 of app-0a1b2c3d");
+    assert!(world.log().contains(&line), "{}", world.log());
+    assert!(!world.log().contains("my text"));
+    let more = (0..10).filter(|_| kim.ok(&world, "fault", what.clone()).get("reference").is_some());
+    assert_eq!(more.count(), 9, "so many a minute");
 }
 
 /// Whoever types the server's name comes to the app, and a wrong address has a page; what the contract says stays as it is.

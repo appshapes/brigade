@@ -164,6 +164,8 @@ pub struct App {
     places: Semaphore,
     /// The sign-ins that failed, said at most once a minute for each reason.
     refusals: Refusals,
+    /// When the pages stopped that the log says.
+    faults: std::sync::Mutex<Vec<Timestamp>>,
     files: Files,
     /// The boards that somebody asked for lately.
     folds: Folds,
@@ -246,32 +248,64 @@ impl From<Error> for SentBack {
     }
 }
 
+/// How many pages that stopped the log says in a minute.
+const FAULTS_A_MINUTE: usize = 10;
+
 /// The letters and digits of a reference: none that is read as another.
 const REFERENCE: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/// Gives a fault of the server's own a reference, made by chance, and writes it in the log with what went wrong: whoever
-/// met it says it to whoever runs the server. Neither has a word of the person's or of the board's. Every other refusal
-/// stays as it is.
+/// A reference made by chance, for a line of the log and for whoever met what that says. Without randomness the log
+/// still says what it was.
+fn reference() -> Option<String> {
+    let mut bytes = [0_u8; 8];
+    SystemRandom::new().fill(&mut bytes).ok()?;
+    let letters: String = bytes
+        .iter()
+        .map(|byte| char::from(REFERENCE[usize::from(byte % 32)]))
+        .collect();
+    Some(format!("{}-{}", &letters[..4], &letters[4..]))
+}
+
+/// Gives a fault of the server's own a reference, and writes it in the log with what went wrong: whoever met it says it to
+/// whoever runs the server. Neither has a word of the person's or of the board's. Every other refusal stays as it is.
 fn referred(mut error: Error, asked: &str) -> Error {
     if error.code != Code::Internal {
         return error;
     }
-    let mut bytes = [0_u8; 8];
-    // Without randomness the log still says what it was.
-    if SystemRandom::new().fill(&mut bytes).is_ok() {
-        let letters: String = bytes
-            .iter()
-            .map(|byte| char::from(REFERENCE[usize::from(byte % 32)]))
-            .collect();
-        let reference = format!("{}-{}", &letters[..4], &letters[4..]);
-        error.details.insert("reference", reference);
-    }
-    let reference = error.details.get("reference").map_or("none", String::as_str);
+    let made = reference();
     note(&format!(
-        "the board's app failed at {asked}, reference {reference}: {}",
+        "the board's app failed at {asked}, reference {}: {}",
+        made.as_deref().unwrap_or("none"),
         error.message
     ));
     error
+        .details
+        .extend(made.map(|reference| ("reference", reference)));
+    error
+}
+
+/// Where the app stopped in a browser, as its page says it: the kind of the error and its place in the script, and never
+/// its words, which can have somebody's text in them. What is no such thing is left out.
+fn stopped_at(kind: &str, place: &str, build: &str) -> String {
+    let is_kind =
+        kind.ends_with("Error") && kind.len() <= 40 && kind.bytes().all(|byte| byte.is_ascii_alphabetic());
+    let is_place = place.len() <= 20
+        && place.split_once(':').is_some_and(|(line, column)| {
+            [line, column]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        });
+    let is_build = build.len() <= 20
+        && build
+            .strip_prefix("app-")
+            .is_some_and(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let or = |is: bool, text: &str, other: &str| if is { text.to_owned() } else { other.to_owned() };
+    format!(
+        "{} at {} of {}",
+        or(is_kind, kind, "an error"),
+        or(is_place, place, "no place"),
+        or(is_build, build, "no build")
+    )
 }
 
 /// Text that nobody can guess.
@@ -387,9 +421,24 @@ impl App {
             sealer: Sealer::new(&key).map_err(|error| error.to_string())?,
             places: Semaphore::new(PLACES),
             refusals: Refusals::default(),
+            faults: std::sync::Mutex::default(),
             folds: Folds::new(&files.build),
             files,
         })
+    }
+
+    /// Whether one more page that stopped is written in the log: a person could fill it otherwise.
+    fn may_say_a_fault(&self, now: Timestamp) -> bool {
+        let mut said = self
+            .faults
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        said.retain(|at| (0..60).contains(&at.seconds_until(now)));
+        let may = said.len() < FAULTS_A_MINUTE;
+        if may {
+            said.push(now);
+        }
+        may
     }
 
     /// Whether a request is the app's: one for its own addresses, and a browser's for a page at an address that is nobody's.
@@ -645,6 +694,7 @@ impl App {
                 | "join-persons"
                 | "part-installation"
                 | "confirm-list"
+                | "fault"
         ) || of_a_board(name);
         if !known {
             return refused(Error::no_such_endpoint());
@@ -801,6 +851,20 @@ impl App {
                 };
                 return engine.app(ask).await;
             }
+            // A page that stopped: whoever is signed in gets a reference for it, so many a minute.
+            "fault" => {
+                let (browser, act) = (browser(headers), Act::Me);
+                engine.app(AppAsk::Act { browser, act }).await?;
+                let said = |name| asked.text(name).ok().flatten().unwrap_or_default();
+                let at = stopped_at(&said("kind"), &said("place"), &said("app"));
+                let made = self.may_say_a_fault(now()).then(reference).flatten();
+                if let Some(reference) = &made {
+                    note(&format!(
+                        "the board's app stopped in a browser, reference {reference}: {at}"
+                    ));
+                }
+                return Ok(made.map_or_else(|| json!({}), |reference| json!({"reference": reference})));
+            }
             "sign-in" => {
                 let (url, pending) = self.begun(engine, asked, headers).await?;
                 *kept = Some(pending);
@@ -926,14 +990,18 @@ impl App {
         let mut again: Option<(String, i64)> = None;
         let mut answer = match self.completed(engine, name, query, headers).await {
             Ok((result, browser, back)) => {
-                let mut sent = sent_to(if result["already_in"] == true {
-                    "/app/sign-in#already-in"
+                let to = if result["already_in"] == true {
+                    "/app/sign-in#already-in".to_owned()
                 } else if result["added"] == true {
-                    "/app/sign-in#added"
+                    "/app/sign-in#added".to_owned()
+                } else if let Some(team_ref) = result["team_ref"].as_str() {
+                    // Whom a link lets in goes to that team, and not to another one that was open in this browser.
+                    format!("/app/{team_ref}/home")
                 } else {
                     // It was held to the same when the sign-in was begun, and the cookie is sealed.
-                    back.as_deref().and_then(way_back).unwrap_or("/app/")
-                });
+                    back.as_deref().and_then(way_back).unwrap_or("/app/").to_owned()
+                };
+                let mut sent = sent_to(&to);
                 if let Some(browser) = browser {
                     keep(&mut sent, BROWSER_COOKIE, &browser, BROWSER_SECONDS);
                 }
@@ -1114,6 +1182,16 @@ mod tests {
         // What is left of one that came to nothing is no sign-in that anything answers.
         let again = pending.for_another_try();
         assert!(!again.is_answered(Some(""), "", Timestamp(99)));
+    }
+
+    #[test]
+    fn a_page_that_stopped_says_no_words() {
+        let said = stopped_at("TypeError", "1:58231", "app-0a1b2c3d");
+        assert_eq!(said, "TypeError at 1:58231 of app-0a1b2c3d");
+        let bare = "an error at no place of no build";
+        assert_eq!(stopped_at("", "", ""), bare);
+        assert_eq!(stopped_at("Kim's text", "1:2\nx", "app-kim"), bare);
+        assert_eq!(stopped_at("KimError\n", ":", "../app-1"), bare);
     }
 
     /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.

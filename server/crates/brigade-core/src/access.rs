@@ -1137,7 +1137,7 @@ pub fn sign_in(
                 link_hash: hash.clone(),
                 used: true,
             });
-            result = json!({"let_in": true, "team_name": team.team_name});
+            result = json!({"let_in": true, "team_ref": team.team_ref, "team_name": team.team_name});
         }
     }
     let let_in = result["let_in"] == true;
