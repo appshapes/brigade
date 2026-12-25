@@ -5,6 +5,7 @@ import { chromium, firefox, webkit, type Browser, type BrowserContext, type Brow
 import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 export const KINDS = { chromium, firefox, webkit };
 type Kind = keyof typeof KINDS;
@@ -116,7 +117,7 @@ export class Session {
   /** The first open work item that fits, whose card is in sight, as it is now: what happens to it later is `there`'s to say. */
   some(fits: (item: Whole) => boolean, team?: string): Whole {
     const items = [...this.board(team).held.values()].map(({ whole }) => whole);
-    return structuredClone(items.filter((item) => !item.kind && !item.closed && fits(item))[0]!);
+    return structuredClone(items.filter((item) => !item.kind && !hasEnded(item) && fits(item))[0]!);
   }
 
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {

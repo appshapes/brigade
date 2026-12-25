@@ -297,7 +297,7 @@
             "at": "2026-12-01T09:00:00Z",
             "by": "sam@example.com",
             "session": "worker",
-            "what": "waits on something else now"
+            "what": "said what it waits on"
           },
           {
             "at": "2026-12-01T10:00:00Z",

@@ -9,6 +9,7 @@ import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 /** Where the pictures go (a picture needs a style of Playwright's own, which the policy would stop), when somebody wants to look: `SHOTS=<directory> node --test test/look.test.ts`. */
 const SHOTS = process.env.SHOTS;
@@ -48,7 +49,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     on = await Session.start({ browser, context: { viewport: { width: 1440, height: 900 }, colorScheme, bypassCSP: true, reducedMotion: "reduce" } });
     const item = on.some(({ comments, tags }) => comments.length > 1 && tags.length > 1);
     // One of each kind: what waits, on something dropped too, what is put off and what ended.
-    const others = [...on.board().held.values()].map(({ whole }) => whole).filter(({ id, closed, kind, list }) => id !== item.id && !closed && !kind && list === "doing");
+    const others = [...on.board().held.values()].map(({ whole }) => whole).filter(({ id, state, kind, list }) => id !== item.id && !hasEnded({ state }) && !kind && list === "doing");
     const you = on.board().people[0]!;
     const goals = on.board().order.slice(-3);
     elsewhere(on.board(), { do: "waits", id: item.id, on: [{ item: others[0]!.id }, { item: others[1]!.id }, { member: "pat", member_id: "00000000000000c2", for: "a price" }] });

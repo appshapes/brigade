@@ -1378,7 +1378,7 @@ mod tests {
         let changes = changes();
         let mut fold = folded(&changes, &[changes.len()]);
         let comment = json!({"do": "comment", "id": "00000000000000b1", "text": "Seen."});
-        let close = json!({"do": "close", "id": "00000000000000b1"});
+        let close = json!({"do": "state", "id": "00000000000000b1", "is": "done"});
         let one = does(&mut fold, "1", &comment).unwrap();
         assert_eq!(one["changed"], true);
         // The same text by another act is another comment, and a colleague's change comes after it.
@@ -1390,8 +1390,8 @@ mod tests {
         does(&mut fold, "3", &close).unwrap();
         let again = does(&mut fold, "1", &comment).unwrap();
         assert_eq!(
-            (&again["changed"], &again["item"]["closed"]),
-            (&json!(true), &json!(true))
+            (&again["changed"], &again["item"]["state"]),
+            (&json!(true), &json!("done"))
         );
         assert_eq!(again["item"]["comments"], two["item"]["comments"]);
         // A new work item is found by its id.
@@ -1403,7 +1403,12 @@ mod tests {
         assert_eq!(again["roadmap"], new["roadmap"]);
         // One that changed nothing left nothing, and is judged as the board is by now.
         assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], false);
-        does(&mut fold, "6", &json!({"do": "reopen", "id": "00000000000000b1"})).unwrap();
+        does(
+            &mut fold,
+            "6",
+            &json!({"do": "state", "id": "00000000000000b1", "is": "open"}),
+        )
+        .unwrap();
         assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], true);
     }
 

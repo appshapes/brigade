@@ -7,6 +7,7 @@ import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 const AT = `projects/${LANTERN}`;
 const row = (page: Page, nth: number): Locator => page.locator(`[id="${requirement(nth)}"]`);
@@ -982,7 +983,7 @@ for (const browser of BROWSERS) {
     assert.equal(await asks.count(), 0);
     await panel(page).focus();
     await page.keyboard.press("z");
-    await until(() => !session.there(goal.id).closed, "open again");
+    await until(() => !hasEnded(session.there(goal.id)), "open again");
     await close();
     await asks.waitFor();
     // Somebody else says it before this person does.

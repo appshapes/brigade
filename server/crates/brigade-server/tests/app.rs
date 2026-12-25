@@ -1556,8 +1556,8 @@ fn an_act_is_done_once() {
     for again in [&add, &upper] {
         let again = kim.ok(&world, "act", again.clone());
         assert_eq!(
-            (&again["changed"], &again["item"]["id"], &again["item"]["closed"]),
-            (&json!(true), &json!(id), &json!(true))
+            (&again["changed"], &again["item"]["id"], &again["item"]["state"]),
+            (&json!(true), &json!(id), &json!("ended"))
         );
         assert!(
             again.get("lists").is_some(),

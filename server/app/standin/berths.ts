@@ -143,7 +143,7 @@ export function berths(ref: string): Board {
     const comments = said.map(([who, text], nth) => ({ at: day(46 + nth, 10 + nth), ...by(who), text }));
     const whole: ItemWhole = {
       id: key, number, place: byNumber(number) + key, title, description: text, list, tags, state, stands: "lists",
-      closed: state === "done" || state === "dropped", created_at: at, created_by: author.by, created_by_id: author.by_id, updated_at: comments.at(-1)?.at ?? at, comments,
+      created_at: at, created_by: author.by, created_by_id: author.by_id, updated_at: comments.at(-1)?.at ?? at, comments,
       history: [{ at, ...author, what: more.kind ? "created as a roadmap item" : "created in Todo" }, ...comments.map(({ at, by, by_id }) => ({ at, by, by_id, what: "commented" }))],
       ...(who !== undefined && { assignee: PEOPLE[who]!.name, assignee_id: PEOPLE[who]!.id }), ...more,
     };

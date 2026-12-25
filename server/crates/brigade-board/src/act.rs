@@ -132,13 +132,6 @@ pub enum Act {
         #[serde(deserialize_with = "waits_as_shown")]
         on: Vec<Wait>,
     },
-    /// What the app sends for an end until it says how: nobody said it.
-    Close {
-        id: String,
-    },
-    Reopen {
-        id: String,
-    },
     Put {
         id: String,
         #[serde(deserialize_with = "Option::deserialize")]
@@ -1100,8 +1093,6 @@ impl Act {
             | Self::Comment { id, .. }
             | Self::State { id, .. }
             | Self::Waits { id, .. }
-            | Self::Close { id }
-            | Self::Reopen { id }
             | Self::Put { id, .. }
             | Self::InProject { id, .. }
             | Self::Serves { id, .. }
@@ -1153,8 +1144,6 @@ impl Act {
             | Self::Comment { .. }
             | Self::State { .. }
             | Self::Waits { .. }
-            | Self::Close { .. }
-            | Self::Reopen { .. }
             | Self::Put { .. }
             | Self::InProject { .. }
             | Self::Serves { .. }
@@ -1756,12 +1745,6 @@ impl Act {
                 let alike =
                     waits.len() == had.len() && waits.iter().zip(&had).all(|(one, had)| one.same(had));
                 set.waits_on = (!alike).then_some(waits);
-                item
-            }
-            Self::Close { id } | Self::Reopen { id } => {
-                let item = board.item_of(id)?;
-                let closed = matches!(self, Self::Close { .. });
-                set.closed = (closed != item.ended()).then_some(closed);
                 item
             }
             Self::Put { id, roadmap } => {

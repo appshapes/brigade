@@ -7,6 +7,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
@@ -1086,7 +1087,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
 
   test("what is in a hidden list for finished work is not put off, and is named by its list", async () => {
     const done = on.board().lists.at(-1)!;
-    const there = [...on.board().held.values()].filter(({ whole }) => whole.list === done.key && !whole.closed && !whole.kind).map(({ whole }) => whole);
+    const there = [...on.board().held.values()].filter(({ whole }) => whole.list === done.key && !hasEnded(whole) && !whole.kind).map(({ whole }) => whole);
     elsewhere(on.board(), { do: "hide-list", list: done.key });
     elsewhere(on.board(), { do: "edit", id: there[0]!.id, title: { was: there[0]!.title, is: "Quillwort" } });
     const page = await on.open();
@@ -1114,7 +1115,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.keyboard.press("j");
     await until(() => page.url().includes(`/search/${ids[1]}`), "the next hit");
     const third = on.board().held.get(ids[2]!)!.whole;
-    if (third.closed) elsewhere(on.board(), { do: "state", id: third.id, is: "open" });
+    if (hasEnded(third)) elsewhere(on.board(), { do: "state", id: third.id, is: "open" });
     await hits.nth(2).focus();
     await page.keyboard.press("l");
     await until(() => on.there(ids[2]!).state === "later", "the third hit changed");

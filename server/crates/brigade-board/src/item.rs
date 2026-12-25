@@ -339,12 +339,14 @@ impl Item {
             self.state = state;
         }
         if replace(&mut self.waits_on, waits.as_ref()) {
-            let now = if self.waits_on.is_empty() {
-                "nothing"
-            } else {
-                "something else"
-            };
-            what.push(format!("waits on {now} now"));
+            what.push(
+                if self.waits_on.is_empty() {
+                    "said that it waits on nothing now"
+                } else {
+                    "said what it waits on"
+                }
+                .to_owned(),
+            );
         }
         if replace(&mut self.kind, set.kind.as_ref()) {
             what.push(

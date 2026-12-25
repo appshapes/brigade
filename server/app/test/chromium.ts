@@ -5,6 +5,7 @@ import { after, afterEach, before, beforeEach } from "node:test";
 import type { Browser } from "playwright-core";
 import { elsewhere } from "../standin/server.ts";
 import { BROWSERS, KINDS, Session } from "./browser.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 export let browser: Browser;
 export let on: Session;
@@ -21,7 +22,7 @@ export const send = isMac ? "Meta+Enter" : "Control+Enter";
 
 /** Has the roadmap items stand where a test wants them: what is under each is done, in Doing or in Todo. */
 export const standing = (goal: string, list: "done" | "doing" | "todo") => {
-  for (const { whole } of [...on.board().held.values()].filter(({ whole }) => whole.roadmap === goal && !whole.closed)) {
+  for (const { whole } of [...on.board().held.values()].filter(({ whole }) => whole.roadmap === goal && !hasEnded(whole))) {
     elsewhere(on.board(), { do: "state", id: whole.id, is: list === "done" ? "done" : "open" });
     elsewhere(on.board(), { do: "move", id: whole.id, list });
   }

@@ -2,6 +2,7 @@
 
 import type { Item, ItemWhole, Mark, Person, Requirement } from "../src/shapes.ts";
 import { Board, byNumber } from "./board.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 /** Numbers that look random and are the same each time. */
 export function dice(seed: number): (sides: number) => number {
@@ -90,7 +91,6 @@ export function made(ref: string, name: string, size: Size, seed: number): Board
       tags: [...new Set(Array.from({ length: roll(3) }, () => pick(TAGS)))],
       state: !closed ? "open" : at % 7 === 0 ? "dropped" : at % 11 === 0 ? "ended" : "done",
       stands: "lists",
-      closed,
       created_at: created,
       created_by: by.name,
       created_by_id: by.id,
@@ -123,7 +123,7 @@ export const CAP: Size = { open: 5000, closed: 14_800, roadmap: 200, long: 2 };
 
 /** Has somebody's session change something, as sessions do. */
 export function session(board: Board, roll: (sides: number) => number): void {
-  const items = [...board.held.values()].map(({ whole }) => whole).filter(({ closed, kind }) => !closed && !kind);
+  const items = [...board.held.values()].map(({ whole }) => whole).filter(({ state, kind }) => !hasEnded({ state }) && !kind);
   const { id, title } = items[roll(items.length)]!;
   const by = { person: board.people[1 + roll(3)]!, session: "worker" };
   const list = board.lists[1 + roll(board.lists.length - 1)]!.key;

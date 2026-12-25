@@ -7,12 +7,13 @@ import type { Act } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, column, dialog, drag, panel, Session, until, waiting } from "./browser.ts";
 import { on, send } from "./chromium.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 describe("what is shown", () => {
   test("the board has every open work item, in its list, and says what a hidden list holds", async () => {
     const page = await on.open();
     for (const { key, name, hidden } of on.board().lists) {
-      const there = [...on.board().held.values()].filter(({ whole }) => whole.list === key && !whole.closed && !whole.kind).length;
+      const there = [...on.board().held.values()].filter(({ whole }) => whole.list === key && !hasEnded(whole) && !whole.kind).length;
       if (hidden) await page.getByRole("button", { name: `${there} put off` }).waitFor();
       else assert.equal(await column(page, key).locator("h2").innerText(), `${name} ${there}`);
     }
@@ -36,7 +37,7 @@ describe("what is shown", () => {
     await page.keyboard.type("the");
     await page.keyboard.press("Enter");
     await until(() => new URL(page.url()).search === "?tag=billing&words=the", "the filters in the address");
-    const fits = [...on.board().held.values()].filter(({ whole }) => !whole.closed && !whole.kind && whole.tags.includes("billing") && /the/i.test(whole.title));
+    const fits = [...on.board().held.values()].filter(({ whole }) => !hasEnded(whole) && !whole.kind && whole.tags.includes("billing") && /the/i.test(whole.title));
     const hidden = new Set(on.board().lists.filter((list) => list.hidden).map(({ key }) => key));
     const seen = fits.filter(({ whole }) => !hidden.has(whole.list)).length;
     await page.getByText(`${seen} work items`).waitFor();
@@ -166,7 +167,7 @@ describe("the shell", () => {
     const you = on.board().people[0]!.id;
     const mine = on.some(({ assignee_id }) => assignee_id === you);
     elsewhere(on.board(), { do: "comment", id: mine.id, text: "Which **address** is meant?" });
-    const others = [...on.board().held.values()].filter(({ whole }) => whole.assignee_id !== you && !whole.closed).slice(0, 12);
+    const others = [...on.board().held.values()].filter(({ whole }) => whole.assignee_id !== you && !hasEnded(whole)).slice(0, 12);
     for (const { whole } of others) elsewhere(on.board(), { do: "comment", id: whole.id, text: "Seen" });
     await on.open("home");
     const waits = page.getByRole("region", { name: "Waits for you" });
@@ -228,7 +229,7 @@ describe("the shell", () => {
   test("Home is there at once, with room for what waits, and nothing on it moves when that is filled", async () => {
     quiet();
     const you = on.board().people[0]!.id;
-    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 3);
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 3);
     for (const { id } of mine) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
     const { page } = on;
     // The page's clock stands still, and the texts come when this says so.
@@ -294,7 +295,7 @@ describe("the shell", () => {
   test("what the person or their own sessions wrote last holds no room on Home, in a browser that has seen nothing and in one that has", async () => {
     quiet();
     const [you, sam] = on.board().people;
-    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you!.id && !closed && !kind).slice(0, 4);
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you!.id && !hasEnded({ state }) && !kind).slice(0, 4);
     const session = (id: string, text: string) => on.board().act(crypto.randomUUID(), { do: "comment", id, text }, { person: you!, session: "worker" });
     for (const { id } of mine.slice(0, 2)) session(id, "Half done.");
     // One is answered already, in another browser.
@@ -347,7 +348,7 @@ describe("the shell", () => {
     const { page } = on;
     const you = on.board().people[0]!;
     const at = (minutes: number) => new Date(Date.now() - 86_400_000 - minutes * 60_000).toISOString();
-    [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind }) => !closed && !kind).slice(0, 40).forEach((whole, nth) => Object.assign(whole, {
+    [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind }) => !hasEnded({ state }) && !kind).slice(0, 40).forEach((whole, nth) => Object.assign(whole, {
       assignee: you.name, assignee_id: you.id, updated_at: at(nth), comments: [{ at: at(nth), text: `Said ${nth}`, by: "sam", by_id: "5a" }],
     }));
     quiet("Said ");
@@ -422,7 +423,7 @@ describe("the shell", () => {
   test("one text that cannot be read holds back the others for ten seconds, and nothing calls them new", async () => {
     quiet();
     const you = on.board().people[0]!.id;
-    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 4);
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 4);
     // The one that changed last stands first, and no two of them in one millisecond.
     const now = Date.now();
     for (const [nth, { id }] of mine.entries()) {
@@ -455,7 +456,7 @@ describe("the shell", () => {
     const { page } = on;
     const you = on.board().people[0]!;
     const at = (minutes: number) => new Date(Date.now() - 86_400_000 - minutes * 60_000).toISOString();
-    [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind }) => !closed && !kind).slice(0, 13).forEach((whole, nth) => Object.assign(whole, {
+    [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind }) => !hasEnded({ state }) && !kind).slice(0, 13).forEach((whole, nth) => Object.assign(whole, {
       assignee: you.name, assignee_id: you.id, updated_at: at(nth), comments: [{ at: at(nth), text: `Said ${nth}`, by: "sam", by_id: "5a" }],
     }));
     quiet("Said ");
@@ -485,7 +486,7 @@ describe("the shell", () => {
   test("the lines that wait stay when the server begins its positions anew", async () => {
     quiet();
     const you = on.board().people[0]!.id;
-    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 8);
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 8);
     for (const { id } of mine) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
     const page = await on.open("home");
     await waiting(page, "Show 2 more");
@@ -509,7 +510,7 @@ describe("the shell", () => {
   test("a line that waits stays when others come, however many there are", async () => {
     quiet();
     const you = on.board().people[0]!.id;
-    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 11);
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, state, kind }) => assignee_id === you && !hasEnded({ state }) && !kind).slice(0, 11);
     for (const { id } of mine.slice(0, 10)) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
     const page = await on.open("home");
     await waiting(page, "Show 4 more");
@@ -528,7 +529,7 @@ describe("the shell", () => {
     quiet();
     const you = on.board().people[0]!;
     const at = (minutes: number) => new Date(Date.now() - 86_400_000 - minutes * 60_000).toISOString();
-    const own = [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind }) => !closed && !kind).slice(0, 75);
+    const own = [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind }) => !hasEnded({ state }) && !kind).slice(0, 75);
     own.forEach((whole, nth) => Object.assign(whole, {
       assignee: you.name, assignee_id: you.id, updated_at: at(nth),
       comments: [{ at: at(nth), text: `Said ${nth}`, ...(nth === 74 ? { by: "sam", by_id: "5a" } : { by: you.name, by_id: you.id }) }],
@@ -892,7 +893,7 @@ describe("the shell", () => {
   test("a filter is chosen in the menu, joined by a second value, and taken away alone or with all others", async () => {
     // How many fit of what the open board shows: neither ended nor put off.
     const fit = (fits: (item: ReturnType<Session["there"]>) => boolean) =>
-      [...on.board().held.values()].filter(({ whole }) => !whole.kind && !whole.closed && whole.stands !== "later" && fits(whole)).length;
+      [...on.board().held.values()].filter(({ whole }) => !whole.kind && !hasEnded(whole) && whole.stands !== "later" && fits(whole)).length;
     const [you] = on.board().people;
     const isWeb = ({ tags }: { tags: string[] }) => tags.includes("web");
     const isMail = ({ tags }: { tags: string[] }) => tags.includes("mail");
@@ -1055,7 +1056,7 @@ describe("the shell", () => {
     await part("Your work").waitFor();
     await on.open();
     const you = on.board().people[0]!;
-    const open = [...on.board().held.values()].map(({ whole }) => whole).filter(({ closed, kind, list }) => !closed && !kind && list !== "done");
+    const open = [...on.board().held.values()].map(({ whole }) => whole).filter(({ state, kind, list }) => !hasEnded({ state }) && !kind && list !== "done");
     const mine = open.filter(({ assignee_id }) => assignee_id === you.id).slice(0, 11);
     const others = open.filter(({ assignee_id, assignee }) => !!assignee && assignee_id !== you.id).slice(0, 10);
     assert.deepEqual([mine.length, others.length], [11, 10]);

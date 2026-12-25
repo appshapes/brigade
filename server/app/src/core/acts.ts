@@ -111,7 +111,7 @@ function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "ass
 /** What a release carried is back on the board with whatever is said of it next. */
 function stated<Of extends Item | ItemWhole>({ shipped: _, ...item }: Of, state: State, seen: Seen): Of {
   const is = { ...item, state } as Of;
-  return { ...is, stands: standsOf(seen, is), closed: hasEnded({ state }) };
+  return { ...is, stands: standsOf(seen, is) };
 }
 
 const commentedBy = (item: Item, you: string | undefined): Item =>
@@ -211,7 +211,7 @@ export function added(act: ActOn<"add">, id: string, seen: Seen, at: string, pla
   // A roadmap item is in no list.
   const list = act.kind ? "" : act.list ?? seen.lists.find(({ hidden }) => !hidden)?.key ?? seen.lists[0]?.key ?? "";
   const item: Item = {
-    id, number: 0, title: act.title, list, place, tags: act.tags ?? [], state: "open", stands: "lists", closed: false,
+    id, number: 0, title: act.title, list, place, tags: act.tags ?? [], state: "open", stands: "lists",
     created_at: at, updated_at: at, comments: 0,
     ...(act.kind ? { kind: act.kind } : {}),
     ...(act.roadmap ? { roadmap: act.roadmap } : {}),

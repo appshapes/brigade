@@ -126,8 +126,6 @@ pub struct Row<'a> {
     pub stands: &'a str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<Wait>,
-    /// Whether it ended: for the app, until it reads the two above.
-    pub closed: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub kind: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -456,7 +454,6 @@ impl Board {
             state: &item.state,
             stands: self.stands(item),
             waits_on: self.waits_shown(item),
-            closed: item.ended(),
             kind: &item.kind,
             roadmap: &item.roadmap,
             part: parts.get(item.id.as_str()).copied().unwrap_or_default(),
@@ -478,7 +475,7 @@ impl Board {
         }
     }
 
-    /// The work item with its texts, and its place, how it stands and whether it ended as its [`Row`] has them.
+    /// The work item with its texts, and its place and how it stands as its [`Row`] has them.
     #[must_use]
     pub fn whole(&self, item: &Item) -> Value {
         let mut whole = json!(item);
@@ -488,7 +485,6 @@ impl Board {
         if !waits.is_empty() {
             whole["waits_on"] = json!(waits);
         }
-        whole["closed"] = item.ended().into();
         if let Some(project) = self.project_of(item) {
             whole["in_project"] = project.record.id.as_str().into();
         }

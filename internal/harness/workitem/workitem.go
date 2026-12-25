@@ -994,9 +994,9 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 	}
 	if s.WaitsOn != nil && !slices.Equal(*s.WaitsOn, it.WaitsOn) {
 		if len(*s.WaitsOn) == 0 {
-			what, *s.WaitsOn = append(what, "waits on nothing now"), nil
+			what, *s.WaitsOn = append(what, "said that it waits on nothing now"), nil
 		} else {
-			what = append(what, "waits on something else now")
+			what = append(what, "said what it waits on")
 		}
 		it.WaitsOn = *s.WaitsOn
 	}

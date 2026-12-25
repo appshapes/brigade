@@ -9,6 +9,7 @@ import type {
 import { sameWaits } from "../src/core/acts.ts";
 import { isOff } from "../src/core/view.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 export const LIMITS: Limits = {
   title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500, waits: 12,
@@ -221,7 +222,7 @@ export class Board {
         const number = this.nextNumber();
         const whole: Whole = {
           id, number, title, list: list.key, place: byNumber(number) + id,
-          list_name: list.name, tags: tagsOf(act.tags ?? []), state: "open", stands: "lists", closed: false,
+          list_name: list.name, tags: tagsOf(act.tags ?? []), state: "open", stands: "lists",
           created_at: at, updated_at: at,
           comments: [], history: [],
         };
@@ -318,7 +319,7 @@ export class Board {
         if (JSON.stringify(on) === JSON.stringify(held.whole.waits_on ?? [])) return held;
         if (on.length > 0) held.whole.waits_on = on;
         else delete held.whole.waits_on;
-        return this.write(held, by, on.length > 0 ? "waits on something else now" : "waits on nothing now");
+        return this.write(held, by, on.length > 0 ? "said what it waits on" : "said that it waits on nothing now");
       }
       case "put": {
         const held = this.of(act.id);
@@ -443,7 +444,7 @@ export class Board {
   }
 
   private framed(): Frame {
-    const open = [...this.held.values()].map(({ whole }) => whole).filter(({ kind, closed }) => kind && !closed);
+    const open = [...this.held.values()].map(({ whole }) => whole).filter(({ kind, state }) => kind && !hasEnded({ state }));
     const named = this.order.filter((id) => open.some((item) => item.id === id));
     const others = open.filter(({ id }) => !named.includes(id)).sort((a, b) => a.number - b.number);
     const finished = this.lists.find(({ key }) => key === "done") ?? this.lists.findLast(({ hidden }) => !hidden);
@@ -565,14 +566,14 @@ export class Board {
   private roadmapItem(id: string): Whole {
     const { whole } = this.of(id);
     if (!whole.kind) refuse("invalid_input", "not_a_roadmap_item", "That is a work item, and no roadmap item.", "roadmap");
-    if (whole.closed) refuse("invalid_input", "roadmap_item_closed", "That roadmap item is closed.", "roadmap");
+    if (hasEnded(whole)) refuse("invalid_input", "roadmap_item_closed", "That roadmap item is closed.", "roadmap");
     return whole;
   }
 
   /** Says the state, and hands back the history's words for it. */
   private state(whole: Whole, is: Item["state"]): string {
     const was = whole.state;
-    Object.assign(whole, { state: is, closed: is !== "open" && is !== "later" });
+    whole.state = is;
     delete whole.shipped;
     if (is === "open") return was === "later" ? "taken up again" : "reopened";
     return is === "later" ? "put off" : `ended: ${is}`;

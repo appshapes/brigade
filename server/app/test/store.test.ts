@@ -440,7 +440,7 @@ test("an undo of a wait knows it by the words the board made of it", async () =>
 
 test("how something ended that nobody had said cannot be put back, and is said", async () => {
   const { id } = some(() => true);
-  Object.assign(board().held.get(id)!.whole, { state: "ended", closed: true });
+  Object.assign(board().held.get(id)!.whole, { state: "ended" });
   elsewhere(board(), { do: "comment", id, text: "Closed long ago" });
   await current();
   await until(() => shown(id).state === "ended", "it ended");

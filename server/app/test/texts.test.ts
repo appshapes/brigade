@@ -6,6 +6,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 describe("a title and a description keep themselves", () => {
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
@@ -303,12 +304,12 @@ describe("a title and a description keep themselves", () => {
     const page = await on.open(`board/${item.id}`);
     await panel(page).getByRole("button", { name: "Close work item" }).click();
     await dialog(page).getByRole("option", { name: /^Done/ }).click();
-    await until(() => on.there(item.id).closed === true, "it closed");
+    await until(() => hasEnded(on.there(item.id)), "it closed");
     await edit(page, "Typed since");
     await away();
     await until(() => on.there(item.id).description === "Typed since", "the text");
     await told().getByRole("button", { name: /^Undo/ }).click({ delay: 80 });
-    await until(() => !on.there(item.id).closed, "it open again");
+    await until(() => !hasEnded(on.there(item.id)), "it open again");
     assert.equal(on.there(item.id).description, "Typed since");
     assert.equal(await box().inputValue(), "Typed since");
   });
@@ -417,10 +418,10 @@ describe("a title and a description keep themselves", () => {
     await page.keyboard.type(" two");
     await panel(page).getByRole("button", { name: "Close work item" }).click();
     await dialog(page).getByRole("option", { name: /^Done/ }).click();
-    await until(() => on.there(item.id).description === "One two" && on.there(item.id).closed === true, "both");
+    await until(() => on.there(item.id).description === "One two" && hasEnded(on.there(item.id)), "both");
     assert.match(await told().getByRole("status").innerText(), /is done/);
     await told().getByRole("button", { name: /^Undo/ }).click();
-    await until(() => !on.there(item.id).closed, "it open again");
+    await until(() => !hasEnded(on.there(item.id)), "it open again");
     assert.equal(on.there(item.id).description, "One two");
     // One that was refused, and is put right after something else was done, is the last one.
     on.server.switches.slow = 0;
@@ -432,13 +433,13 @@ describe("a title and a description keep themselves", () => {
     await panel(page).getByRole("alert").waitFor();
     await panel(page).getByRole("button", { name: "Close work item" }).click();
     await dialog(page).getByRole("option", { name: /^Done/ }).click();
-    await until(() => on.there(item.id).closed === true, "it closed");
+    await until(() => hasEnded(on.there(item.id)), "it closed");
     await box().fill("Put right");
     await page.keyboard.press("Escape");
     await until(() => on.there(item.id).description === "Put right", "the text put right");
     await page.keyboard.press("z");
     await until(() => on.there(item.id).description === "One two three", "the text from before");
-    assert.equal(on.there(item.id).closed, true);
+    assert.equal(hasEnded(on.there(item.id)), true);
   });
 
   test("a refusal of a part is no refusal of the whole text", async () => {

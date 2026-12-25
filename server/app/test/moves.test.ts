@@ -5,6 +5,7 @@ import { after, afterEach, before, beforeEach, describe, test } from "node:test"
 import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { atRest, BROWSERS, card, column, drag, KINDS, Session, until } from "./browser.ts";
+import { hasEnded } from "../src/core/view.ts";
 
 interface Box {
   x: number;
@@ -60,7 +61,7 @@ for (const kind of BROWSERS) {
     afterEach(() => on.end());
 
     const there = (list: string, team?: string) =>
-      [...on.board(team).held.values()].map(({ whole }) => whole).filter((item) => item.list === list && !item.kind && !item.closed)
+      [...on.board(team).held.values()].map(({ whole }) => whole).filter((item) => item.list === list && !item.kind && !hasEnded(item))
         .sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
     /** What was drawn on its way since this was asked last. */
     const ways = (page: Page): Promise<Way[]> =>

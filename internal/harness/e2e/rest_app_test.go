@@ -383,11 +383,11 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	act(danas, map[string]any{"do": "tag", "id": id, "add": []string{"web, mail"}, "remove": []string{}})
 	act(danas, map[string]any{"do": "comment", "id": id, "text": "Seen on the train."})
 	act(hers, map[string]any{"do": "move", "id": id, "list": "doing"})
-	act(danas, map[string]any{"do": "close", "id": id})
+	act(danas, map[string]any{"do": "state", "id": id, "is": "done"})
 	var shown string
 	testutil.Eventually(t, waitLong, pollEvery, func() bool {
 		shown = b.mustRun(b.restEnv(alice), "", "work-item", "show", "2").stdout
-		return strings.Contains(shown, "closed")
+		return strings.Contains(shown, "ended: done")
 	})
 	t.Logf("what the app wrote, by `brigade work-item show`:\n%s", shown)
 	for _, want := range []string{"From the browser", "Two\n    lines.", "Dana Li", "assigned to " + aliceLabel, "web, mail", "Seen on the train.", "moved to Doing"} {

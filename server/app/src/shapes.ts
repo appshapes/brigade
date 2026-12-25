@@ -222,8 +222,6 @@ export interface Item {
   stands: Stands;
   /** As its last change wrote it: one on an item that stands as `done` is over, and what ended waits on nothing. */
   waits_on?: Wait[];
-  /** Whether it ended, whatever was said of how: `state` is `done`, `dropped` or `ended`. */
-  closed: boolean;
   kind?: "roadmap";
   /**
    * Where a roadmap item that has not ended is on the roadmap, which the work under it says and nobody writes: `settle` when
