@@ -253,7 +253,7 @@ Print a refusal once and stop; never retry with another form, nor at all but whe
 | `not_found`, `no_earlier_description` | the work item has not had that many descriptions before the one it has; the message says how many it has had |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
 | `invalid_input`, `lists_takes_no_name` | `lists` only shows the board's lists: the message has the command for each thing that can have been meant. Nothing was changed |
-| `invalid_input`, `list_not_empty` | `set-lists` would drop a list that holds open work items; the message names each, with how many. Ask your user before you add `--drop` |
+| `invalid_input`, `list_not_empty` | `set-lists` would drop a list that holds open work items, or roadmap items that an older Brigade put there; the message names each, with how many. Ask your user before you add `--drop` |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to, as its name or its key |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_a_roadmap_item` | the number named as a roadmap item is a work item's: `brigade roadmap` shows the roadmap items |

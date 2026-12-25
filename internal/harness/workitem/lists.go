@@ -271,30 +271,36 @@ func (b *Board) Word(l List, were []List) (word string, ok bool) {
 }
 
 // A Dropped is a list that naming the lists anew would leave out though it
-// holds Open work items that nobody has ended.
+// holds Open work items that nobody has ended, or Roadmap roadmap items: a
+// Brigade up to 0.65.0 put those in a list too, where no listing shows them.
 type Dropped struct {
 	List
-	Open int `json:"open"`
+	Open    int `json:"open"`
+	Roadmap int `json:"roadmap"`
 }
 
 // Dropping is every list of the board that lists leaves out and that holds an
-// open work item, in the board's order, but for those whose key is in may
-// (ADR 0076). An item is open here until it ended or a release carried it:
-// one put off, one in a hidden list and a roadmap item are too.
+// open work item or an open roadmap item, in the board's order, but for those
+// whose key is in may (ADR 0076). An item is open here until it ended or a
+// release carried it: one put off and one in a hidden list are too.
 func (b *Board) Dropping(lists []List, may []string) []Dropped {
 	var out []Dropped
 	for _, l := range b.Lists {
 		if _, kept := byKey(lists, l.Key); kept || slices.Contains(may, l.Key) {
 			continue
 		}
-		open := 0
+		held := Dropped{List: l}
 		for _, it := range b.Items {
-			if it.List == l.Key && !it.Ended() && !b.Shipped(it) {
-				open++
+			switch {
+			case it.List != l.Key || it.Ended() || b.Shipped(it):
+			case it.IsRoadmap():
+				held.Roadmap++
+			default:
+				held.Open++
 			}
 		}
-		if open > 0 {
-			out = append(out, Dropped{List: l, Open: open})
+		if held.Open+held.Roadmap > 0 {
+			out = append(out, held)
 		}
 	}
 	return out

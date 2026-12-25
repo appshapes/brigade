@@ -869,6 +869,36 @@ describe("every act with the mouse", () => {
     assert.equal(on.there(id).list, "blocked");
   });
 
+  test("a roadmap item that an older Brigade put in a list is called one, and whoever changes the lists reads what they were", async () => {
+    const board = on.board();
+    const names = () => board.lists.map(({ name }) => name).join();
+    elsewhere(board, { do: "lists", was: board.lists.map(({ key }) => key), lists: [...board.lists.map(({ key }) => key), "Goals"] });
+    const goal = board.order.find((id) => !on.there(id).list)!;
+    const puts = (list: string) => {
+      on.board().held.get(goal)!.whole.list = list;
+      elsewhere(board, { do: "comment", id: goal, text: "Seen." });
+    };
+    puts("goals");
+    const page = await on.open("lists");
+    await page.locator(".settings li", { has: page.getByLabel("The name of the list Goals") }).getByText("0 open", { exact: true }).waitFor();
+    // Without the word that its question sends, the act is refused, and says of what.
+    const was = board.lists.map(({ key }) => key);
+    assert.throws(() => elsewhere(board, { do: "lists", was, lists: was.slice(0, -1) }), /Goals holds 1 open roadmap item, so nothing was taken off the board\./);
+    await page.getByRole("button", { name: "Take off the board: Goals" }).click();
+    const words = (await dialog(page).innerText()).replace(/\s+/g, " ");
+    assert.match(words, /No open work item is in it\. An older Brigade put a roadmap item in it, which stays on the roadmap\. It can be brought back\./);
+    await dialog(page).getByRole("button", { name: "Take it off" }).click();
+    await until(() => names() === "Later,Todo,Doing,Review,Done", "it off the board");
+    await page.getByText("The lists are now Later, Todo, Doing, Review, Done; they were Later, Todo, Doing, Review, Done, Goals").waitFor();
+    // One that comes back has its name there, and not its key.
+    await page.getByRole("button", { name: "Bring back Goals" }).click();
+    await page.getByText("The lists are now Later, Todo, Doing, Review, Done, Goals; they were Later, Todo, Doing, Review, Done", { exact: true }).waitFor();
+    puts("review");
+    const { length } = [...board.held.values()].filter(({ whole }) => whole.list === "review" && !isOff(whole) && !whole.kind);
+    await page.getByRole("button", { name: "Take off the board: Review" }).click();
+    await dialog(page).getByText(new RegExp(`The ${length} open work items in it stay, .* An older Brigade put a roadmap item in it`)).waitFor();
+  });
+
   test("a list that was said to be empty stays when work comes to it before the server hears of it", async () => {
     const page = await on.open("lists");
     const board = on.board();

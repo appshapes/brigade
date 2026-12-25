@@ -100,7 +100,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   Of two people who write one title or one description, the second sees both texts and chooses. One account may write 64 MiB
   in an hour. The team's owner is told in the app what waits for their word, and says there who is who and that everyone has
   arrived. A board whose lists nobody ever changed shows its three lists.
-  A list that holds open work goes off the board only from the question that says how much is in it (work item 617).
+  A list that holds open work goes off the board only from the question that says how much is in it, and whoever changes
+  the lists is told what they were (work item 617).
 - **A title and a description are edited where they stand** (work item 602, ADR 0067), with nothing to save. The text goes to
   the board when its writer leaves it, when they go to another window or close the tab, and after half a minute without a
   key; a line says whether it is kept. All of an edit is one step to undo. A text that somebody else changed meanwhile is

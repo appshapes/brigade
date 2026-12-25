@@ -380,24 +380,32 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[str
 // before, and in waited what that means for those that wait on them. with
 // ends each kind's word where one thing took them all along.
 func workItemOthers(board *workitem.Board, before map[string]string, but, with string) (others, waited []string) {
-	kinds := []struct{ stands, word string }{
-		{workitem.StateLater, "put off" + with},
-		{workitem.StandsOnLists, "back on the lists" + with},
-		{workitem.StateDone, "done now, by their list"},
-		{workitem.StateEnded, "ended, not said how"},
+	kinds := []struct{ stands, word, roadmap string }{
+		{stands: workitem.StateLater, word: "put off" + with},
+		// A roadmap item is in no list, and stands so on the roadmap.
+		{stands: workitem.StandsOnLists, word: "back on the lists" + with, roadmap: "back on the roadmap" + with},
+		{stands: workitem.StateDone, word: "done now, by their list"},
+		{stands: workitem.StateEnded, word: "ended, not said how"},
 	}
 	for _, k := range kinds {
-		var numbers []string
+		var numbers, goals []string
 		for _, it := range board.Items {
 			stood, known := before[it.ID]
 			if it.ID == but || !known || stood == k.stands || board.Stands(it) != k.stands {
 				continue
 			}
-			numbers = append(numbers, itoa(it.Number))
+			if it.IsRoadmap() && k.roadmap != "" {
+				goals = append(goals, itoa(it.Number))
+			} else {
+				numbers = append(numbers, itoa(it.Number))
+			}
 			waited = append(waited, workItemWaitedLines(board, it, k.stands, stood)...)
 		}
 		if len(numbers) > 0 {
 			others = append(others, k.word+": "+strings.Join(numbers, ", "))
+		}
+		if len(goals) > 0 {
+			others = append(others, k.roadmap+": "+strings.Join(goals, ", "))
 		}
 	}
 	return others, waited

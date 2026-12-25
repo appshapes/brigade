@@ -96,8 +96,10 @@ export function ListsPage(): ReactNode {
     setName("");
   };
   const asked = lists.find(({ key }) => key === asks);
-  // What the server goes by when it holds a list: a roadmap item is in it too.
-  const held = shown.items.filter((item) => item.list === asks && !isOff(item)).length;
+  // What the server goes by when it holds a list. A Brigade up to 0.65.0 put a roadmap item in one too, where no page shows it.
+  const held = shown.items.filter((item) => item.list === asks && !isOff(item));
+  const work = held.filter((item) => !item.kind).length;
+  const goals = held.length - work;
   return (
     <div className="page">
       <h1 className="said">Lists</h1>
@@ -137,11 +139,13 @@ export function ListsPage(): ReactNode {
         // The act names the list only where this said that work is in it: what comes to it meanwhile is for the server to refuse.
         <Sure
           label={`Take ${asked.name} off the board?`} yes="Take it off" close={() => setAsks(undefined)}
-          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), ...(held > 0 && { drop: [asked.key] }) })}
+          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), ...(held.length > 0 && { drop: [asked.key] }) })}
         >
-          {held > 0
-            ? `The ${held} open work ${held === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${held === 1 ? "it" : "them"}.`
-            : "No open work item is in it."} It can be brought back.
+          {work > 0
+            ? `The ${work} open work ${work === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${work === 1 ? "it" : "them"}.`
+            : "No open work item is in it."}{" "}
+          {goals > 0 && `An older Brigade put ${goals === 1 ? "a roadmap item in it, which stays" : `${goals} roadmap items in it, which stay`} on the roadmap. `}
+          It can be brought back.
         </Sure>
       )}
     </div>
