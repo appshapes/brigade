@@ -1143,6 +1143,48 @@ describe("every act with the keyboard alone", () => {
     });
   }
 
+  for (const where of ["roadmap", "board"] as const)
+    for (const hasMouse of [true, false])
+      test(`on the ${where}, what has the focus is taken away while another one is open beside, and a key is not for that one${hasMouse ? "" : ", without a mouse"}`, async () => {
+        on.board().order.forEach((id) => standing(id, "todo"));
+        const [a, b, c] = (where === "roadmap" ? on.board().order : inList("todo")) as [string, string, string];
+        for (const id of [a, b]) elsewhere(on.board(), { do: "assign", id, to: null });
+        const page = await on.open(`${where}/${a}`);
+        await panel(page).getByPlaceholder("Comment").waitFor();
+        const row = (id: string) => (where === "roadmap" ? page.locator(`.goal [data-id="${id}"]`) : card(page, id));
+        const to = async (id: string, from: string) => {
+          await row(from).focus();
+          await page.keyboard.press("ArrowDown");
+          await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), "the focus on the next");
+        };
+        await to(c, b);
+        if (hasMouse) await row(b).hover();
+        elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+        await until(() => page.evaluate(() => !document.activeElement?.closest("[data-id]")), "the focus on none of them");
+        for (const key of ["l", "i", "]", "x"]) await page.keyboard.press(key);
+        await page.waitForTimeout(100);
+        assert.deepEqual([on.server.asked.get("act") ?? 0, await dialog(page).count()], [0, 0]);
+        // Whoever goes into the one that is open means that.
+        await panel(page).getByRole("button", { name: /^Assigned/ }).focus();
+        await page.keyboard.press("i");
+        await until(() => on.there(a).assignee !== undefined, "the one that is open");
+        assert.equal(on.there(b).assignee, undefined);
+      });
+
+  test("what has the focus and is open beside is taken away, and a key is for it all the same", async () => {
+    const [, b, c] = inList("todo") as [string, string, string];
+    const page = await on.open(`board/${c}`);
+    await panel(page).getByPlaceholder("Comment").waitFor();
+    await card(page, b).focus();
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the one that is open");
+    elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+    await card(page, c).waitFor({ state: "detached" });
+    // It says that it was dropped, and `x` opens it again.
+    await page.keyboard.press("x");
+    await until(() => !on.there(c).closed, "the one that is open");
+  });
+
   test("whoever goes on from a card by Tab to what is none has the pointer's again", async () => {
     const page = await on.open();
     const [a, b] = inList("todo") as [string, string];

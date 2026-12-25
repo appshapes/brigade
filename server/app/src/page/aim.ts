@@ -17,11 +17,11 @@ interface Pointer {
   had: boolean;
   /** What had the focus then, if anything, did not show it. */
   leads: boolean;
-  /** The one that had the focus then, and showed it: once that is gone, a key is for nothing until the pointer moves. */
-  beside: string | undefined;
   page: string;
 }
 let pointer: Pointer | undefined;
+/** The one on the page that has the focus and shows it, or had it when somebody else took it away. */
+let held: { id: string; page: string } | undefined;
 let scrolls = 0;
 
 const under = (x: number, y: number): string | undefined => {
@@ -32,14 +32,23 @@ const under = (x: number, y: number): string | undefined => {
 const pageAt = (): string => location.pathname.split("/").slice(0, 4).join("/");
 const isThere = (id: string): boolean => document.querySelector(`#main :is([data-id="${CSS.escape(id)}"], [data-row="${CSS.escape(id)}"]):not(.beside *)`) !== null;
 const isOver = (): boolean => document.querySelector("dialog[open]") !== null;
+const hold = (on: Element | null): void => {
+  const id = on?.matches("#main :focus-visible:not(.beside *)") ? idOn(on) : undefined;
+  held = id === undefined ? undefined : { id, page: pageAt() + location.search };
+};
+/** What had the focus is gone, and the person has not gone on from it, to another filter for one. */
+const isLost = (): boolean => held !== undefined && held.page === pageAt() + location.search && idOn(document.activeElement) !== held.id && !isThere(held.id);
 
 /** Keeps in mind which card somebody points at, for `aimed`. A finger points at nothing before it touches. */
-export function useAim(): void {
+export function useAim(beside: string | undefined): void {
+  // Who opens another one, or puts it away, has gone on.
+  useEffect(() => {
+    if (isLost()) held = undefined;
+  }, [beside]);
   useEffect(() => {
     const at = (x: number, y: number) => {
-      const on = document.activeElement;
-      const isShown = !!on?.matches(":focus-visible");
-      pointer = { x, y, id: under(x, y), had: false, leads: !isShown, beside: isShown ? idOn(on) : undefined, page: pageAt() };
+      if (isLost()) held = undefined;
+      pointer = { x, y, id: under(x, y), had: false, leads: !document.activeElement?.matches(":focus-visible"), page: pageAt() };
     };
     const to = ({ clientX, clientY, pointerType, buttons }: PointerEvent) => {
       if (pointerType === "touch" || buttons !== 0) pointer = undefined;
@@ -47,7 +56,10 @@ export function useAim(): void {
     };
     // Who held one that somebody else took away meanwhile lets go over another, and has not pointed at that.
     let pressed: string | undefined;
-    const down = ({ clientX, clientY }: PointerEvent) => (pressed = under(clientX, clientY));
+    const down = ({ clientX, clientY }: PointerEvent) => {
+      pressed = under(clientX, clientY);
+      if (!isOver()) held = undefined;
+    };
     const up = (event: PointerEvent) => {
       to(event);
       if (pressed !== undefined && !isThere(pressed)) pointer = undefined;
@@ -61,10 +73,14 @@ export function useAim(): void {
     // Who goes to a card by keys has left the pointer where it was, and means nothing by it until it moves.
     const focused = ({ target }: FocusEvent) => {
       if (pointer && idOn(target as Element) !== undefined) pointer.id = undefined;
+      // What is open over the page gives the focus back, and the board takes it when its card is taken away.
+      if (!(target as Element).closest("dialog") && (idOn(target as Element) !== undefined || !isLost())) hold(target as Element);
     };
-    // Who goes on from it by themselves has lost nothing.
-    const tab = ({ key }: globalThis.KeyboardEvent) => {
-      if (pointer && key === "Tab") pointer.beside = undefined;
+    // The focus that a click left is shown from the first key on. Who goes on by Tab has lost nothing.
+    const key = ({ key }: globalThis.KeyboardEvent) => {
+      if (isOver()) return;
+      if (key === "Tab") held = undefined;
+      else if (idOn(document.activeElement) !== undefined) hold(document.activeElement);
     };
     const away = () => (pointer = undefined);
     addEventListener("pointermove", to, { passive: true });
@@ -73,7 +89,7 @@ export function useAim(): void {
     addEventListener("wheel", wheel, { passive: true, capture: true });
     addEventListener("scroll", scrolled, { passive: true, capture: true });
     addEventListener("focusin", focused);
-    addEventListener("keydown", tab, { capture: true });
+    addEventListener("keydown", key, { capture: true });
     document.documentElement.addEventListener("pointerleave", away);
     return () => {
       removeEventListener("pointermove", to);
@@ -82,7 +98,7 @@ export function useAim(): void {
       removeEventListener("wheel", wheel, { capture: true });
       removeEventListener("scroll", scrolled, { capture: true });
       removeEventListener("focusin", focused);
-      removeEventListener("keydown", tab, { capture: true });
+      removeEventListener("keydown", key, { capture: true });
       document.documentElement.removeEventListener("pointerleave", away);
     };
   }, []);
@@ -98,7 +114,8 @@ function pointed({ x, y, id, had }: Pointer): string | undefined {
 /**
  * The work item a key acts on: the one with the focus; else the one that is open, while the focus is in it; else the one that is
  * pointed at; else the one that is open. A focus that a click left, and that the page so does not show, comes after the pointer.
- * One that it showed comes before it, also when somebody else has taken that work item away: a key is not for the one pointed at then.
+ * One that it showed comes before it, also when somebody else has taken that work item away: a key is for nothing then, until the
+ * person goes on, unless that one is open and says itself what became of it.
  *
  * Others move cards too. One that slid under a pointer that rests is not the one that somebody pointed at, so a key acts on
  * neither. Only a card that a key has just moved away is still meant, until the pointer moves: the same key can go on with it.
@@ -109,8 +126,9 @@ export function aimed(beside: string | undefined): string | undefined {
   // On another page nobody has pointed at anything yet.
   const by = pointer?.page === pageAt() && pointer.id !== undefined ? pointer : undefined;
   if (focused !== undefined) return (by?.leads && pointed(by)) || focused;
-  if (at?.closest(".beside") || !by || by.beside !== undefined) return beside;
-  return pointed(by);
+  if (at?.closest(".beside")) return beside;
+  if (isLost()) return held!.id === beside ? beside : undefined;
+  return by && !(held && isOver()) ? pointed(by) : beside;
 }
 
 /** A key acted on this one. */

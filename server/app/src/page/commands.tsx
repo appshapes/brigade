@@ -232,10 +232,10 @@ const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
 
 /** Runs the command of each key, unless somebody is writing or something is open over the page. */
-export function useKeys(commands: () => Command[]): void {
+export function useKeys(commands: () => Command[], beside: string | undefined): void {
   const now = useRef(commands);
   now.current = commands;
-  useAim();
+  useAim(beside);
   useEffect(() => {
     let first: { key: string; at: number } | undefined;
     const onKeyDown = (event: KeyboardEvent) => {

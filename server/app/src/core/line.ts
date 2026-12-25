@@ -194,6 +194,8 @@ export class Line {
 
   private hear(word: Word): void {
     if (this.ended) return;
+    // It can be late, and the person be back in this tab by now. So who hears that nobody is signed in asks for themselves.
+    if ("state" in word && word.state === "out") return void (this.state !== "out" && this.catchUp());
     if ("state" in word) return this.is(word.state);
     // What fails here is asked for again with the next word.
     this.hearAnswer(word.from, word.answer).catch((error) => this.is(isOut(error) ? "out" : "lost"));

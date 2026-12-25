@@ -275,6 +275,39 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await back.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
+  test("another tab's word that nobody is signed in comes late, and does not put out a tab whose person is back", async () => {
+    const { id } = on.some(() => true);
+    const page = await on.open(`board/${id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Private");
+    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    await second.locator("#main [data-id]").first().waitFor();
+    await until(() => on.board().waiters() === 1, "that one of them waits at the server");
+    // The second one is refused as well, and hears it only once the first one is there again.
+    let refused = 0;
+    let go = () => {};
+    const isBack = new Promise<void>((then) => (go = then));
+    await second.route("**/app/api/changes", async (route) => {
+      const response = await route.fetch();
+      if (!response.ok()) {
+        refused++;
+        await isBack;
+      }
+      await route.fulfill({ response });
+    });
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await until(() => refused > 0, "that the second one is refused");
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(page).waitFor();
+    go();
+    await second.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private");
+  });
+
   for (const isLaterFirst of [false, true])
     test(`one's own tab goes on by itself when the answer takes longer than its next look is away${isLaterFirst ? ", and that one is answered first" : ""}`, async () => {
       const page = await on.open();

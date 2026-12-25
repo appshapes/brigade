@@ -38,7 +38,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const isGone = wasGone || state === "out" || isAnother;
   if (isGone && !wasGone) setWasGone(true);
   // Nothing is done on a board that is not shown.
-  useKeys(isGone ? none : commands);
+  useKeys(isGone ? none : commands, item);
   useNewBuild(over !== undefined);
   useEffect(() => {
     if (isGone) return;
