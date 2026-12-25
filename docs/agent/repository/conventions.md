@@ -103,7 +103,8 @@
   2. **Agree** in a few lines what it asks for, the parts of the repository it touches (the binary, a package,
      `supabase/`, `server/`, the documentation), what is decided and what is still to confirm. Ask the user only
      about a reading that leads to materially different work, a departure from the work item or from a rule file,
-     a change to the frozen protocol, the frozen REST contract or `docs/security.md`, something to apply to a
+     a change to the frozen protocol or the frozen REST contract, a behaviour that makes a promise of
+     `docs/security.md` weaker or accepts a new risk (the bullet on that page below), something to apply to a
      hosted project or a running server before the user can test it, or a choice the rules leave to them; any
      other is a routine call, made and said.
   3. **Build** after `brigade sessions --here` and a clean `git status` (the commit chain stages every
@@ -150,25 +151,35 @@
   its count is not the test). Both commands print the step at their end and run none of it. A pre-release closes
   nothing, and the standing work items 434 to 436 are closed already. Outside a release, closing is still the owner's
   word.
-- **Decisions** (ADRs 0001 and 0002; the file's own rules are in [documentation.md](documentation.md)). An ADR is required
-  for a change to the frozen protocol or the frozen REST contract, to what `docs/security.md` argues, to an
-  invariant in [invariants.md](invariants.md), to a default that every team gets, and for a new module in the
-  shipped binary; it is encouraged for anything a newcomer would ask "why" about. A decision that waits on
-  someone (the owner's own hand, another session, evidence not yet measured) is not a file: it is a work item
-  tagged `decision` beside `brigade`, with the question, the options and the evidence in the ADR template's
-  sections and the ruling as a comment; the owner's ruling is asked for with
-  `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin; the session
-  that receives the answer records it with `brigade work-item comment <work item>`, the owner's words on stdin;
-  and the asking session, or another session of the member who asked, closes the ask with
-  `brigade decision --close <the ask's id>`, the ruling as its outcome on stdin (a session of another member that
-  receives the answer records it and tells the asker; ADR 0002). Once it is ruled, the ADR lands with the change
-  it explains, its References name the work item, and the work item's landing
-  comment names the ADR. A decision a session makes on its own inside a work item needs no work item of its own:
-  its ADR lands in that work item's change. The rulings made before ADR 0001 stay where they were written (no
-  backfill). A decision is written once: a plan is how a piece of work is designed and the execution log is
-  where the work stands, and from ADR 0001 on a plan, a log row and a rule file name the ADR by its number
-  instead of retelling its reasons. A runner has no board: an agent there writes the ADR in its change and names
-  the work item its pull request's title names.
+- **What `docs/security.md` promises is the owner's; its wording is a session's** (the owner's ruling of 2026-12-25,
+  work item 614, ADR 0075). The owner is asked about a behaviour that makes a promise of that page weaker or accepts
+  a new risk, unless a ruling of his already says so: who can read, keep or do something; how long it stays; what a
+  session may do without its user. He is asked once, when the work is agreed and before it is built, and never about
+  a sentence. Every other wording is the session's: one that follows from such a ruling, from what the page already
+  argues or from code that is there, a list made complete, an untrue sentence put right, a promise made stronger.
+  When the true sentence promises less than the untrue one did, the behaviour behind it is a question for the owner.
+  The wording lands in the commit that changes the behaviour, and waits for nobody. The landing comment quotes each
+  sentence of the page that was removed or weakened, with the ruling behind it, or says "none"; the review reads the
+  removed lines first, and the new ones against the running thing. This is a session's rule: what an agent on a
+  runner may do with the page is in that agent's own file.
+- **Decisions** (ADRs 0001 and 0002; the file's own rules are in [documentation.md](documentation.md)). An ADR is
+  required for a change to the frozen protocol or the frozen REST contract, to what `docs/security.md` argues (not for
+  a list there made longer or a sentence put right), to an invariant in [invariants.md](invariants.md), to a default
+  that every team gets, and for a new module in the shipped binary; it is encouraged for anything a newcomer would ask
+  "why" about. A decision that waits on someone (the owner's own hand, another session, evidence not yet measured) is
+  not a file: it is a work item tagged `decision` beside `brigade`, with the question, the options and the evidence in
+  the ADR template's sections and the ruling as a comment; the owner's ruling is asked for with `brigade decision --to
+  <the owner's roster label> --card <work item>`, the question on stdin; the session that receives the answer records
+  it with `brigade work-item comment <work item>`, the owner's words on stdin; and the asking session, or another
+  session of the member who asked, closes the ask with `brigade decision --close <the ask's id>`, the ruling as its
+  outcome on stdin (a session of another member that receives the answer records it and tells the asker; ADR 0002).
+  Once it is ruled, the ADR lands with the change it explains, its References name the work item, and the work item's
+  landing comment names the ADR. A decision a session makes on its own inside a work item needs no work item of its
+  own: its ADR lands in that work item's change. The rulings made before ADR 0001 stay where they were written (no
+  backfill). A decision is written once: a plan is how a piece of work is designed and the execution log is where the
+  work stands, and from ADR 0001 on a plan, a log row and a rule file name the ADR by its number instead of retelling
+  its reasons. A runner has no board: an agent there writes the ADR in its change and names the work item its pull
+  request's title names.
 - **Skills of this repository** live in `.claude/skills/`: `commit`, `playwright-cli`. The Brigade plugin's own
   skills (`plugin/skills/`, `muse/brigade/skills/`, `codex/brigade/skills/`, `grok/brigade/skills/`,
   `antigravity/brigade/skills/`) are the product. Never edit a `SKILL.md` there: change the skill's one source, `skills/<name>.md`, then run

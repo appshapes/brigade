@@ -1374,14 +1374,13 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
-  nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What the
-  server does hold is a change's content: the first one it got under a name stays, so a file overwritten or deleted on
-  one machine is put back from the server and reaches nobody through it. A forged change can retitle, move, assign, close or renumber any work item, say how it ended, that it is put off, or what it waits on, put it under another roadmap
-  item, reorder the roadmap, or add a comment
-  under any name. The readers take only files with a change's name, size and shape, follow no symlink (a
-  change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),
-  and cap and sanitise every string; the human form of `brigade work-item show` indents a description and a comment under
-  their headings, so no line of them stands where a field would.
+  nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What
+  the server does hold is a change's content: the first one it got under a name stays, so a file overwritten or
+  deleted on one machine is put back from the server and reaches nobody through it. A forged change can do to the
+  board whatever a member can, under any name. The readers take only files with a change's name, size and shape,
+  follow no symlink (a change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which
+  nothing is written either), and cap and sanitise every string; the human form of `brigade work-item show` indents a
+  description and a comment under their headings, so no line of them stands where a field would.
 - **Who is who** (work item 585,
   [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)). A Brigade server
   from 0.11.0 on gives each person of a team an id, and writes the person's name and labels into the board, under `people/`. Those files
@@ -1800,23 +1799,26 @@ page, no request and no command that lets anyone in.
   the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and
   a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining and parting are the owner's alone,
   asked at that moment too.
-- **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is at
-  the provider a second one, sealed by the server, for 10 minutes. A request that does
-  anything must also come from the app's own address with the app's own header, so no other page can make one. The pages
-  load nothing from anywhere else, may not be framed, and show what people wrote as text. An answer with a link in it is
-  never compressed, because its length would tell of the link. After a sign-in the browser goes back to the
-  page it came from, which can only be one of the app's own addresses. A tab also keeps what its person is writing and
-  has not sent, with whose it is, until it is sent, they sign out or the tab is closed; nobody else who signs in in that
-  browser is shown it, and it is sent in nobody else's name. The browser keeps for each person and team which comments they
-  have seen and when they last looked (ids and times, with no text and no name), the team last opened and whether the app
-  is dark or light. These stay when a person signs out, and whoever uses that browser can read them.
-- **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number; of a
-  browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages (section
-  20), and in no log line and no file of the board. Every member's machine has the names of invited people, since they
-  are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what they starred:
-  addresses within the board, which hold the ids of work items and the words of a filter. Nobody else is shown them, the
-  owner included; whoever runs the server can read them in the data directory. They end when the person is let in no
-  more; the data directory keeps what was once written to it, as it does of an account.
+- **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is
+  at the provider a second one, sealed by the server, for 10 minutes. A request that does anything must also come from
+  the app's own address with the app's own header, so no other page can make one. The pages load nothing from anywhere
+  else, may not be framed, and show what people wrote as text. An answer with a link in it is never compressed,
+  because its length would tell of the link. After a sign-in the browser goes back to the page it came from, which can
+  only be one of the app's own addresses. A tab also keeps what its person is writing and has not sent, with whose it
+  is, until it is sent, they sign out, the tab is closed, or the tab is loaded again while somebody else is signed in;
+  nobody else who signs in in that browser is shown it, and it is sent in nobody else's name. The browser keeps for
+  each person and team which comments they have seen, when they last looked and whether questions waited for the
+  team's owner then (ids, times, counts, a short mark made of each comment, and one yes or no; no text and no name),
+  the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever uses that
+  browser can read them.
+- **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
+  of a browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages
+  (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
+  since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
+  they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
+  people, lists, tags, roadmap items and states. Nobody else is shown them, the owner included; whoever runs the
+  server can read them in the data directory. They end when the person is let in no more; the data directory keeps
+  what was once written to it, as it does of an account.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

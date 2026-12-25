@@ -79,6 +79,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0069. Keep both texts when two people write one at once](0069-keep-both-texts-when-two-people-write-one-at-once.md)
 - [0072. Keep what a person starred with the server, beside their sign-in](0072-keep-what-a-person-starred-with-the-server-beside-their-sign-in.md)
 - [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
+- [0075. Ask the owner about a promise of the security page, never about its wording](0075-ask-the-owner-about-a-promise-of-the-security-page-never-its-wording.md)
 
 ## Record a decision
 

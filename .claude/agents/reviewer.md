@@ -119,7 +119,12 @@ your errand**: `go.mod`, `tools.mod` and the action pins belong to the dependenc
   the binary, with no ADR in `docs/decisions/` in the same PR, is a blocker (ADR 0001). So is an ADR whose Status
   is Proposed, and an edit to an ADR already on `master` beyond its Status line, a dated Corrected entry in its
   header or a link's target; `make docs-check` fails on those two, and on an ADR missing from the index's list.
-  An ADR the PR itself adds may be revised on the branch.
+  An ADR the PR itself adds may be revised on the branch. A list of `docs/security.md` made longer, or a sentence there
+  put right, needs none (ADR 0075).
+- **`docs/security.md`.** Read the lines the diff removes there before the ones it adds. A promise that is removed
+  or made weaker, with no ruling of the owner's named for it in the PR's body or its ADR, is a blocker: the page and
+  the code can agree because the sentence was rewritten to fit (ADR 0075). A sentence that said something untrue may
+  go without one, when the true one promises no less. Then read each new sentence against the code.
 - **Layering.** `internal/harness` must not import `internal/adapters/supabase` (depguard). The plugin speaks
   only the adapter protocol and spawns the bundled adapter as a child process.
 - **Tests stay Docker-free.** `make test` must not need Docker or a stack; live Supabase tests are opt-in behind
