@@ -8,6 +8,7 @@ import { bareId, ofProject, ofRequirement } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, roadmapOf, waitsOf } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
+import { HowMuchChanged, WhatChanged } from "./changed.tsx";
 import { Dialog } from "./dialog.tsx";
 import { useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
@@ -64,6 +65,27 @@ function Whole({ project }: { project: Project }) {
   useLayoutEffect(() => {
     if (focused.current && document.activeElement === document.body) document.getElementById(bareId(store.now(focused.current)))?.focus({ preventScroll: true });
   });
+  // A work item that was opened beside gives the focus back to where it was opened: the link that had it last, or was pressed.
+  const { item: beside } = useWhere();
+  const was = useRef(beside);
+  const opened = useRef<{ link: HTMLElement; id: string; row: string | undefined }>(undefined);
+  useEffect(() => {
+    const [closed, from] = [was.current, opened.current];
+    was.current = beside;
+    if (!closed || beside || document.activeElement !== document.body) return;
+    // What waits stands here twice, and one of the two is not drawn.
+    const isDrawn = (one: HTMLElement | undefined) => !!one && one.isConnected && one.getClientRects().length > 0;
+    const link = (id: string, within: Document | HTMLElement | null) =>
+      [...(within?.querySelectorAll<HTMLElement>(`a[data-id="${CSS.escape(store.now(id))}"]:not(.beside *)`) ?? [])].find(isDrawn);
+    const row = from?.row ? document.getElementById(from.row) : null;
+    const to = (isDrawn(from?.link) && from!.link) || (from && link(from.id, row)) || link(from?.id ?? closed, document) || row;
+    to?.focus({ preventScroll: true });
+    to?.scrollIntoView({ block: "nearest" });
+  }, [beside, store]);
+  const opens = (at: Element) => {
+    const link = at.closest<HTMLElement>("a[data-id]");
+    opened.current = link ? { link, id: link.dataset.id!, row: link.closest("[data-requirement]")?.id } : undefined;
+  };
   // A link to one that the filter leaves out shows them all again, and goes to it then.
   const [sought, seek] = useState<string>();
   useLayoutEffect(() => {
@@ -88,11 +110,16 @@ function Whole({ project }: { project: Project }) {
   return (
     <div
       className="page project"
-      onFocus={({ target }) => (focused.current = target.closest<HTMLElement>("[data-requirement]")?.dataset.requirement)}
+      onFocus={({ target }) => {
+        focused.current = target.closest<HTMLElement>("[data-requirement]")?.dataset.requirement;
+        opens(target);
+      }}
       // It went elsewhere, or somebody clicked on nothing. When a button goes, nothing else has it; a dialog gives it back.
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
       onPointerDown={() => (focused.current = undefined)}
-      onClick={({ target }) => {
+      onClick={({ target, metaKey, ctrlKey, shiftKey }) => {
+        // Safari gives a link that is clicked no focus.
+        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
         if (to && !document.getElementById(to) && requirements.some(({ id }) => id === to)) {
           setOnly(undefined);
@@ -104,7 +131,7 @@ function Whole({ project }: { project: Project }) {
         <header className="of-project" data-texts tabIndex={-1}>
           <Text id={id} field="title" text={project.name} at={at} setAt={setAt} label="Name of the project" limit={limits?.name}>{(name) => <h1>{name}</h1>}</Text>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
-          {releases && <p className="quiet">{releases}</p>}
+          <p className="quiet">{releases}<HowMuchChanged project={project} /></p>
           <Text id={id} field="description" text={project.text?.text ?? ""} at={at} setAt={setAt} label="What the project is for" limit={limits?.text}>
             {(text) => (text ? <Marks text={text} level={2} /> : <p className="quiet">Nobody has written yet what it is for.</p>)}
           </Text>
@@ -146,6 +173,7 @@ function Whole({ project }: { project: Project }) {
       <aside aria-label="Its work">
         <div className="on-wide"><Waits project={project} /></div>
         <Goals project={project.id} />
+        <WhatChanged project={project} />
       </aside>
     </div>
   );
@@ -174,10 +202,10 @@ function Together({ project, show }: { project: Project; show: (() => void) | un
   });
 }
 
-export function Part({ name, icon, count, children }: { name: string; icon?: "waits"; count?: ReactNode; children: ReactNode }) {
+export function Part({ name, id, icon, count, end, children }: { name: string; id?: string; icon?: "waits"; count?: ReactNode; end?: ReactNode; children: ReactNode }) {
   return (
-    <section className="part" aria-label={name}>
-      <header>{icon && <Icon is={icon} />}<h2>{name} {count !== undefined && <span className="quiet">{count}</span>}</h2></header>
+    <section className="part" aria-label={name} id={id} tabIndex={id ? -1 : undefined}>
+      <header>{icon && <Icon is={icon} />}<h2>{name} {count !== undefined && <span className="quiet">{count}</span>}</h2>{end}</header>
       {children}
     </section>
   );

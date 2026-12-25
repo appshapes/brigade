@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
@@ -10,7 +10,10 @@ export const PROJECT_LIMITS: ProjectLimits = {
   name: 48, text: 65_536, out_of_scope: 16_384, label: 32, heading: 200, title: 200, requirement_text: 16_384, comment: 16_384, links: 24, mark: 2000, release: 48, releases: 8,
 };
 
-type Kept = Omit<Requirement, "comments" | "reads" | "served_by" | "broken_by"> & { comments: Comment[]; history: Event[]; held?: boolean; /** It held before what is said of it now. */ hadHeld?: boolean };
+type Kept = Omit<Requirement, "comments" | "reads" | "served_by" | "broken_by"> & {
+  comments: Comment[]; history: Event[]; held?: boolean; /** It held before what is said of it now. */ hadHeld?: boolean; marks: Mark[]; demands: Said[];
+};
+type Said = Pick<Changed, "at" | "by" | "by_id" | "session">;
 interface One {
   project: Omit<Project, "requirements">;
   requirements: Kept[];
@@ -32,7 +35,7 @@ export class Projects {
   put({ requirements, ...project }: Project): void {
     const kept = requirements.map(({ comments, reads, served_by: _, broken_by: __, ...one }): Kept => ({
       ...one, comments: Array.from({ length: comments }, (_, nth) => ({ at: project.history[0]!.at, by: "sam@example.com", text: `Comment ${nth + 1}` })),
-      history: [], held: reads === "holds" || reads === "in_part" || reads === "no_longer", hadHeld: reads === "no_longer",
+      history: [], marks: one.mark ? [one.mark] : [], demands: [], held: reads === "holds" || reads === "in_part" || reads === "no_longer", hadHeld: reads === "no_longer",
     }));
     this.all.set(project.id, { project, requirements: kept, said: "", at: 0 });
   }
@@ -61,9 +64,34 @@ export class Projects {
 
   requirement(id: string): RequirementWhole {
     const { one, project } = this.find(id);
-    const { held: _, hadHeld: __, ...kept } = one;
+    const { held: _, hadHeld: __, marks: ___, demands: ____, ...kept } = one;
     const [first, last] = [one.history[0], one.history.at(-1)].map((event) => event?.at ?? project.project.history[0]!.at) as [string, string];
     return structuredClone({ ...this.rowOf(project, one), ...kept, reads: this.reads(project, one), created_at: first, updated_at: last });
+  }
+
+  /** What changed from the first moment of a day on, but for what slipped out of a release: no act here takes work out of one. */
+  since(id: string, since: string): Changed[] {
+    const { project, requirements } = this.of(id);
+    if (!/^\d{4}-\d\d-\d\d$/.test(since)) refuse("invalid_input", "invalid_value", "Say a day, as 2026-12-24.", "since");
+    const saidOf = ({ at, by = "", by_id, session }: Partial<Said> & { at: string }): Said => ({ at, by, ...(by_id && { by_id }), ...(session && { session }) });
+    const last = (item: Whole) => saidOf(item.history.at(-1)!);
+    const items = [...this.items()];
+    const all: Changed[] = requirements.flatMap((one): Changed[] => [
+      { what: "demanded", requirement: one.id, is: "new", ...saidOf(one.history.find(({ what }) => what === "created") ?? project.history[0]!) },
+      ...one.demands.map((said): Changed => ({ what: "demanded", requirement: one.id, ...said })),
+      ...one.marks.map((mark): Changed => ({ what: "marked", requirement: one.id, is: mark.is, ...saidOf(mark) })),
+      ...(one.same ? [{ what: "marked", requirement: one.id, is: "same", ...saidOf(one.same) } as const] : []),
+      ...(one.doubt?.after ?? []).map(({ cause, item, release, ...said }): Changed => ({ what: "in_doubt", requirement: one.id, is: cause, ...(item && { item }), ...(release && { release }), ...saidOf(said) })),
+      // A break that put it in doubt is told once, as that.
+      ...items.filter(({ id, breaks }) => breaks?.includes(one.id) && !one.doubt?.after.some(({ cause, item }) => cause === "breaks" && item?.id === id)).map((item): Changed => ({ what: "broken", requirement: one.id, item: workOf(item), ...last(item) })),
+    ]);
+    for (const { id, published, dropped } of project.releases) {
+      if (published && !dropped) all.push({ what: "published", release: id, ...saidOf({ ...project.history[0]!, at: published.length === 10 ? `${published}T23:59:59Z` : published }) });
+    }
+    for (const item of items) {
+      if (item.kind && item.project === id && item.stands !== "lists") all.push({ what: item.stands === "later" ? "put_off" : "ended", item: workOf(item), ...last(item) });
+    }
+    return all.filter(({ at }) => at >= `${since}T00:00:00`).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
 
   onRelease(wait: Extract<Wait, { release: string }>): Wait {
@@ -101,7 +129,7 @@ export class Projects {
   }
 
   private rowOf(project: One, kept: Kept, links = this.links()): Requirement {
-    const { held: _, hadHeld: ___, history: __, comments, ...one } = kept;
+    const { held: _, hadHeld: __, history: ___, marks: ____, demands: _____, comments, ...one } = kept;
     const [served_by, broken_by] = [links.serves.get(one.id) ?? [], links.breaks.get(one.id) ?? []];
     return { ...one, reads: this.reads(project, kept), comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }) };
   }
@@ -151,7 +179,7 @@ export class Projects {
       const last = project.requirements.map(({ place }) => place).sort().at(-1) ?? "5";
       const one: Kept = {
         id: randomBytes(8).toString("hex"), project: act.project, label, place: `${last}m`, title: text(title), text: text(act.text ? checked(act.text, PROJECT_LIMITS.requirement_text, "requirement_text", block) : ""),
-        ...(act.heading && { heading: checked(act.heading, PROJECT_LIMITS.heading, "heading", oneLine) }), comments: [], history: [],
+        ...(act.heading && { heading: checked(act.heading, PROJECT_LIMITS.heading, "heading", oneLine) }), comments: [], history: [], marks: [], demands: [],
       };
       event(one, "created");
       project.requirements.push(one);
@@ -194,6 +222,7 @@ export class Projects {
           return answer(made.id);
         }
         Object.assign(one, { ...(title && { title }), ...(words && { text: words }) });
+        if (!act.wording) one.demands.push({ at, by: "", ...said(by) });
         event(one, act.title ? "retitled" : "text changed");
         return answer();
       }
@@ -237,6 +266,7 @@ export class Projects {
         const left = one.coming?.filter(({ since }) => !(since && "releases" in since && since.releases.every((id) => releases.includes(id))));
         if (left?.length) one.coming = left;
         else delete one.coming;
+        one.marks = [...one.marks.filter(({ version }) => version !== act.corrects), mark];
         const answers = one.doubt?.after;
         event(one, `marked ${act.is}`);
         // What is said of a release that is still to come is not so yet.

@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { TEAMS } from "../standin/server.ts";
 
 const AT = `projects/${LANTERN}`;
 const row = (page: Page, nth: number): Locator => page.locator(`[id="${requirement(nth)}"]`);
@@ -43,6 +44,108 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("?");
     assert.doesNotMatch(await dialog(page).innerText(), /project|requirement/i);
   }, false);
+
+  each("a team with no project begins one from the command menu, and has it on its pages then", async (session, page) => {
+    await session.open("home");
+    await page.keyboard.press("ControlOrMeta+k");
+    assert.deepEqual((await dialog(page).getByRole("option").allInnerTexts()).filter((name) => /project|requirement/i.test(name)).map((name) => name.trim()), ["Add a project"], "that command alone");
+    await page.keyboard.type("Add a project");
+    await dialog(page).getByRole("option", { name: "Add a project" }).click();
+    await dialog(page).getByLabel("What is it called?").fill("Breakwater");
+    await page.keyboard.press("Enter");
+    await page.getByRole("navigation").getByRole("link", { name: "Breakwater" }).waitFor();
+    // On a phone the side bar is folded away: what says that it was added goes to it.
+    await page.locator(".told").getByRole("button", { name: "Open it" }).click();
+    await page.getByRole("heading", { level: 1, name: "Breakwater" }).waitFor();
+    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.keyboard.type("The first");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.getByRole("link", { name: "R1", exact: true }).waitFor();
+  }, false);
+
+  each("a work item that is closed beside the page gives the focus back to where it was opened", async (session, page) => {
+    await session.open(AT);
+    const [first, second] = [2, 3].map((nth) => there(session, nth).served_by!.map(({ id }) => id));
+    const both = first!.find((id) => second!.includes(id));
+    const isOn = (nth: number, id: string) => until(() => page.evaluate(([row, id]) => {
+      const at = document.activeElement as HTMLElement;
+      return at.dataset.id === id && at.closest("[data-requirement]")?.id === row;
+    }, [requirement(nth), id] as const), `the focus on ${id} under R${nth}`);
+    // Each has the same work, and the focus goes back to the one that was pressed.
+    const shared = both ?? first![0]!;
+    for (const nth of both ? [3, 2] : [2]) {
+      await row(page, nth).locator(`a[data-id="${shared}"]`).click();
+      await panel(page).waitFor();
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+      await isOn(nth, shared);
+    }
+    // By its button too, and after another one was opened from it.
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    const other = session.some(({ kind }) => !kind).id;
+    await page.evaluate((path) => (history.pushState({}, "", path), dispatchEvent(new PopStateEvent("popstate"))), `/app/${TEAMS.ours}/${AT}/${other}`);
+    await until(() => page.url().endsWith(other), "another one beside it");
+    await panel(page).getByRole("button", { name: "Hide this panel" }).click();
+    await panel(page).waitFor({ state: "detached" });
+    await isOn(2, shared);
+    // Opened by a key on another link, it goes back to that one, and not to what was pressed before.
+    const last = row(page, 7).locator("a[data-id]").or(row(page, 5).locator("a[data-id]")).last();
+    const [lastId, lastRow] = await last.evaluate((link) => [(link as HTMLElement).dataset.id!, link.closest("[data-requirement]")!.id]);
+    await last.focus();
+    await page.keyboard.press("e");
+    await panel(page).waitFor();
+    await until(() => page.evaluate(() => document.activeElement?.matches("textarea, input") ?? false), "its title is written");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
+    await isOn(Number.parseInt(lastRow!.slice(-1), 36), lastId!);
+  });
+
+  each("one that waits is opened from the list that is drawn while a work item is open, and the focus finds the one that is drawn after it", async (session, page) => {
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await session.open(AT);
+    const mine = session.board().people[0]!;
+    const [one, two] = [...session.board().held.values()].map(({ whole }) => whole).filter(({ in_project, kind, stands }) => in_project === LANTERN && !kind && stands === "lists");
+    for (const { id } of [one!, two!]) theirs(session, { do: "waits", id, on: [{ member: mine.name, member_id: mine.id, for: "a word" }] });
+    const waits = page.locator(".on-narrow, .on-wide").filter({ visible: true });
+    const isSeen = (id: string) => until(() => page.evaluate((id) => {
+      const at = document.activeElement as HTMLElement;
+      return at.dataset.id === id && !!at.closest(".on-wide") && at.getClientRects().length > 0;
+    }, id), `the focus on ${id} where it is seen`);
+    await waits.locator(`a[data-id="${one!.id}"]`).click();
+    await panel(page).waitFor();
+    await waits.locator(`a[data-id="${two!.id}"]`).click();
+    await until(() => page.url().endsWith(two!.id), "the other beside it");
+    await panel(page).getByRole("button", { name: "Hide this panel" }).click();
+    await panel(page).waitFor({ state: "detached" });
+    await isSeen(two!.id);
+  });
+
+  each("a refusal about a long title is all in the window, with what closes it", async (session, page) => {
+    const need = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements[2]!;
+    need.title = { ...need.title, text: "A title with as many words as somebody can think of when nobody has told them to stop writing one more ".repeat(3).trim() };
+    const item = session.some(({ kind, list }) => !kind && list === "todo");
+    session.board().held.get(item.id)!.whole.title = "Donaudampfschifffahrtsgesellschaftskapitaen".repeat(5);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const [at, on] of [[AT, row(page, 3)], ["board?as=list", page.locator(`#main [data-id="${item.id}"]`)]] as const) {
+        await session.open(at);
+        session.server.switches.refuse = { code: "invalid_input", message: "Not like this.", retryable: false };
+        await on.focus();
+        if (at === AT) {
+          await page.keyboard.press("m");
+          await page.keyboard.type("A word");
+          await page.keyboard.press("ControlOrMeta+Enter");
+        } else await page.keyboard.press("i");
+        const close = page.getByRole("button", { name: "I have read this" });
+        await close.waitFor();
+        const [box, all] = [(await close.boundingBox())!, (await page.locator(".told .refused").boundingBox())!];
+        assert.ok(all.x >= 0 && all.x + all.width <= width && box.x + box.width <= width, `at ${width}: ${JSON.stringify([box, all])}`);
+        await close.click();
+      }
+    }
+  });
 
   each("a project's page says what it must do, what is true of it and what comes", async (session, page) => {
     await session.open(AT);
@@ -882,6 +985,73 @@ for (const browser of BROWSERS) {
     await until(() => !there(session, 1).coming, "confirmed");
     assert.match(await row(page, 1).innerText(), /^No longer/);
     assert.equal(there(session, 1).reads, "no_longer");
+  });
+
+  each("what changed since a day is on the project's page, and the day is in its address", async (session, page) => {
+    const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
+    for (const need of one.requirements) delete need.doubt;
+    await session.open(AT);
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    await part.getByText(/^Nothing changed since /).waitFor();
+    assert.equal(await page.getByRole("link", { name: /change/ }).count(), 0);
+    // Somebody else's word comes in by itself, and so does the end of a roadmap item.
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });
+    await part.getByRole("link", { name: /R4 was said not to hold/ }).waitFor();
+    // The first lines say how much it is, and a press goes to it.
+    await page.locator("header").getByRole("link", { name: "1 change in the last 7 days" }).click();
+    await until(() => page.evaluate(() => document.activeElement?.id === "what-changed"), "the focus on what changed");
+    const goal = there(session, 2).served_by![0]!;
+    theirs(session, { do: "state", id: goal.id, is: "later" });
+    await part.getByRole("link", { name: new RegExp(`${goal.number} was put off`) }).click();
+    await panel(page).waitFor();
+    // Its first link on the page is under a requirement, and the focus goes back to this one.
+    await page.keyboard.press("Escape");
+    await until(() => page.evaluate((id) => !!document.activeElement?.matches(`#what-changed a[data-id="${id}"]`), goal.id), "the focus on what was pressed there");
+    // What holds and may no longer be so is news as well, until somebody says that it is still so.
+    await session.open(AT);
+    const held = project(session).requirements.find(({ reads, doubt, served_by }) => reads === "holds" && !doubt && served_by?.some(({ stands }) => stands === "lists"))!;
+    const work = held.served_by!.find(({ stands }) => stands === "lists")!;
+    theirs(session, { do: "state", id: work.id, is: "later" });
+    const doubt = part.getByRole("link", { name: new RegExp(`${held.label} is in doubt.*after ${work.number} “`, "s") });
+    await doubt.click();
+    await until(() => page.evaluate((id) => document.activeElement?.closest("[data-requirement]")?.id === id, held.id), "the focus on the requirement, which asks");
+    theirs(session, { do: "same-requirement", id: held.id });
+    await part.getByRole("link", { name: `${held.label} was said to be still so` }).waitFor();
+    assert.equal(await doubt.count(), 0);
+    // One that the filter leaves out is shown again, and has the focus.
+    await page.getByRole("button", { name: /hold$/ }).first().click();
+    await row(page, 4).waitFor({ state: "detached" });
+    await part.getByRole("link", { name: /R4 was said not to hold/ }).click();
+    await row(page, 4).waitFor();
+    await until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(4)), "the focus on it");
+    // From the day a release came out on.
+    one.project.releases = [{ id: "00000000000000a1", name: "1.4", published: "2026-11-20" }];
+    await session.open(AT);
+    await part.getByRole("button", { name: "The last 7 days" }).click();
+    await dialog(page).getByRole("option", { name: /Since 1\.4 came out/ }).click();
+    await until(() => new URL(page.url()).searchParams.get("since") === "2026-11-20", "the day in the address");
+    await part.getByRole("button", { name: /^Show all/ }).click();
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName === "A" && [...document.querySelectorAll("#what-changed .lines li")].indexOf(document.activeElement.closest("li")!)), 6, "the focus is on the first that it showed");
+    await part.getByText("1.4 came out").waitFor();
+    // Another day, written.
+    await part.getByRole("button", { name: "Since November 20" }).click();
+    await page.keyboard.type("2026-12-01");
+    await dialog(page).getByRole("option", { name: /Since December 1/ }).waitFor();
+    await page.keyboard.press("Enter");
+    await until(() => new URL(page.url()).searchParams.get("since") === "2026-12-01", "that day in the address");
+    // One that came out yesterday is found by its name, beside the day that everybody has, and two of one day are one choice.
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toLocaleDateString("sv");
+    one.project.releases.push({ id: "00000000000000a2", name: "1.5", published: day(1) }, { id: "00000000000000a3", name: "1.6", published: day(12) }, { id: "00000000000000a4", name: "1.7", published: day(12) });
+    theirs(session, { do: "comment-project", id: LANTERN, text: "Out." });
+    await session.open(AT);
+    await part.getByRole("button", { name: "The last 7 days" }).click();
+    await dialog(page).getByRole("option", { name: /Since 1\.[67] and 1\.[67] came out/ }).waitFor();
+    await page.keyboard.type("1.5");
+    await dialog(page).getByRole("option", { name: /Since yesterday.*1\.5 came out/s }).waitFor();
+    await page.keyboard.press("Enter");
+    await until(() => new URL(page.url()).searchParams.get("since") === day(1), "yesterday in the address");
+    await session.open(`${AT}?since=2026-12-01`);
+    assert.equal(await part.getByText("1.4 came out").count(), 0);
   });
 
   each("a roadmap item is taken off a requirement, and j goes among those of the one project", async (session, page) => {

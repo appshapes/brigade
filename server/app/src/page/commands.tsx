@@ -148,7 +148,8 @@ export function useCommands(): () => Command[] {
       const { dropped } = shown.pages.get(project)!;
       on(dropped ? "Take the project up again" : "Drop the project", undefined, () => void act({ do: "drop-project", id: ofProject(project), dropped: !dropped }));
     }
-    if (hasProjects) on("Add a project", undefined, () => ui.setOver({ is: "add-project" }));
+    // Every team can begin with one: of projects this alone is there before the first.
+    on("Add a project", undefined, () => ui.setOver({ is: "add-project" }));
     on("Undo the last change", "z", () => store.undo());
     on("Undo the last change", "mod+z", () => store.undo());
     on("Search", "/", () => ui.setOver({ is: "menu", items: true }));

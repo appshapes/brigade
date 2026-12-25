@@ -72,6 +72,7 @@ export type Reason =
   | "no_such_project"
   | "no_such_requirement"
   | "no_such_release"
+  | "invalid_value"
   /** Another requirement of the project has the label, or had it. */
   | "label_taken"
   | "label_form"
@@ -376,6 +377,34 @@ export interface ProjectAnswer {
 }
 /** The most characters of each text, and the most requirements that one work item serves or breaks. */
 export type ProjectLimits = Record<"name" | "text" | "out_of_scope" | "label" | "heading" | "title" | "requirement_text" | "comment" | "links" | "mark" | "release" | "releases", number>;
+
+/** `project-since`: what changed for a project from a day on, which begins in UTC. */
+export interface ProjectSinceAsk {
+  team_ref: string;
+  id: ProjectId;
+  /** As 2026-12-24. */
+  since: string;
+}
+export interface ProjectSinceAnswer {
+  position: number;
+  /** The latest first. */
+  changed: Changed[];
+  /** How many there are before these, when that is any. */
+  more?: number;
+}
+/** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
+export interface Changed {
+  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt";
+  requirement?: RequirementId;
+  /** What a mark says, or that it is still so; `new` where the requirement was made then; what put one in doubt that is so still. */
+  is?: Mark["is"] | "same" | "new" | Cause["cause"];
+  item?: Work;
+  release?: ReleaseId;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+}
 
 /** `requirement`: one of them with its comments and its history. */
 export interface RequirementAsk {
@@ -801,6 +830,7 @@ export interface Requests {
   search: { asks: SearchAsk; answers: SearchAnswer };
   act: { asks: ActAsk; answers: ActAnswer };
   project: { asks: ProjectAsk; answers: ProjectAnswer };
+  "project-since": { asks: ProjectSinceAsk; answers: ProjectSinceAnswer };
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };

@@ -1205,6 +1205,9 @@ mod tests {
             let answer = match example["request"].as_str().unwrap() {
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "project-since" => {
+                    read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
+                }
                 _ => does(&mut fold, "a", &asks["act"]),
             };
             let (mut answer, name) = match answer {

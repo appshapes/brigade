@@ -982,8 +982,11 @@ describe("over time", () => {
       elsewhere(on.board(), { do: "move", id, list });
       await Promise.all(open.map((page) => column(page, list).locator(`[data-id="${id}"]`).waitFor()));
     };
+    // The tabs draw a change before one of them asks for the next.
+    on.board().mostWaiters = 0;
     await move("doing", pages);
-    assert.equal(on.board().waiters(), 1);
+    await until(() => on.board().waiters() === 1, "that one of them waits again");
+    assert.equal(on.board().mostWaiters, 1);
     // The first tab has waited for the others until now.
     await pages.shift()!.close();
     await until(() => on.board().waiters() === 1, "another tab that waits");
