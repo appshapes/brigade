@@ -1,6 +1,6 @@
 // One request to the server.
 
-import type { Envelope, Refusal, Requests } from "../shapes.ts";
+import type { DoorRequests, Envelope, Refusal, Requests } from "../shapes.ts";
 
 /** A request that was not done: the server's refusal, or no answer at all. */
 export class Failed extends Error {
@@ -57,14 +57,16 @@ const OUTLIVES = 60_000;
 /** Whether a request outlives the page it was made on: the browser sees to it that it arrives. */
 export const outlives = (body: unknown): boolean => new TextEncoder().encode(JSON.stringify(body)).length <= OUTLIVES;
 
+type All = Requests & DoorRequests;
+
 /** `keepalive` has a request outlive the page, when it is short enough for that. */
-export async function ask<Name extends keyof Requests>(
+export async function ask<Name extends keyof All>(
   name: Name,
-  body: Requests[Name]["asks"],
+  body: All[Name]["asks"],
   signal?: AbortSignal,
   keepalive = false,
-): Promise<Requests[Name]["answers"]> {
-  let answer: Envelope<Requests[Name]["answers"]>;
+): Promise<All[Name]["answers"]> {
+  let answer: Envelope<All[Name]["answers"]>;
   try {
     const response = await fetch(`/app/api/${name}`, {
       method: "POST",

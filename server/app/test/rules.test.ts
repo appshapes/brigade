@@ -1,21 +1,23 @@
-// The rules of the look: what a page looks like is said once, in the first block of `src/app.css`, and every page uses that.
+// The rules of the look: what a page looks like is said once, in `src/tokens.css`, and every page uses that.
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { describe, test } from "node:test";
 
 const src = new URL("../src/", import.meta.url);
-const css = (await readFile(new URL("app.css", src), "utf8")).replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
-const end = css.indexOf("\n}");
-const [named, rest] = [css.slice(0, end), css.slice(end)];
-const before = css.slice(0, end).split("\n").length;
+const bare = async (name: string) => (await readFile(new URL(name, src), "utf8")).replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
+const named = await bare("tokens.css");
+const styles = await Promise.all(["app.css", "door/door.css"].map(async (name) => ({ name, text: await bare(name) })));
+const rest = styles.map(({ text }) => text).join("\n");
+const css = `${named}\n${rest}`;
 const pages = await Promise.all(
   (await readdir(src, { recursive: true })).filter((name) => name.endsWith(".tsx")).map(async (name) => ({ name, text: await readFile(new URL(name, src), "utf8") })),
 );
 
 /** The lines below the named values in which something is said that has a name there, or has to have one. */
 const found = (what: RegExp, but?: RegExp): string[] =>
-  rest.split("\n").flatMap((line, at) => [...line.matchAll(what)].filter(([one]) => !but?.test(one)).map(([one]) => `app.css:${before + at}: ${one}`));
+  styles.flatMap(({ name, text }) =>
+    text.split("\n").flatMap((line, at) => (/^@font-face /.test(line) ? [] : [...line.matchAll(what)].filter(([one]) => !but?.test(one)).map(([one]) => `${name}:${at + 1}: ${one}`))));
 
 // The names CSS has for colours.
 const NAMES = new RegExp(`(?<![-\\w.#])(?:${(
@@ -44,7 +46,7 @@ describe("nothing but the named values says", () => {
   test("a corner", () => assert.deepEqual(found(/\bborder(?:-[a-z]+)*-radius:\s*[^;}]+/g, /^border(?:-[a-z]+)*-radius:\s*(?:(?:var\(--(?:round|pill)[a-z-]*\)|0|50%)\s*)+$/), []));
   test("a shadow that is no line", () =>
     assert.deepEqual(found(/\bbox-shadow:\s*[^;}]+/g, /^box-shadow:\s*(?:none|var\(--(?:rests|lies|floats)\)|(?:inset )?(?:-?[\d.]+(?:px)? ){2}0(?: [\d.]+px)? (?:var\(--[a-z-]+\)|color-mix\(.*))$/), []));
-  test("a filter, which can draw a shadow or a colour", () => assert.deepEqual(found(/\b(?:backdrop-)?filter:\s*[^;}]+/g), []));
+  test("a filter, which can draw a shadow or a colour", () => assert.deepEqual(found(/\b(?:backdrop-)?filter:\s*[^;}]+/g, /^filter: var\(--(?:lifts|stills)\)$/), []));
   test("how long something takes", () => assert.deepEqual(found(/\b[\d.]+m?s\b/g, /^0s$/), []));
 });
 

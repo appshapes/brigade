@@ -155,12 +155,13 @@ pub struct Spent {
 impl Access {
     /// Ends the links that `ends` names.
     pub(crate) fn end_links(&mut self, at: Timestamp, ends: impl Fn(&str, &Link) -> bool) {
-        let over: Vec<String> = self
-            .links
-            .extract_if(.., |hash, link| ends(hash, link))
-            .map(|(hash, _)| hash)
+        let links = self.links.iter();
+        let over: Vec<String> = links
+            .filter(|(hash, link)| ends(hash, link))
+            .map(|(hash, _)| hash.clone())
             .collect();
         for hash in over {
+            self.links.remove(&hash);
             self.spend(&hash, false, at);
         }
     }

@@ -1,84 +1,10 @@
 /*
- * The Brigade Board in a browser. The rules of the look are the values in this first block, and nothing below it names a
+ * The Brigade Board in a browser. The rules of the look are the values in `tokens.css`, and nothing here names a
  * colour, a size of type, a corner, a shadow or a time of its own (`test/rules.test.ts` holds that). README.md says what
  * each is for.
  */
 
-:root {
-  color-scheme: light dark;
-
-  /* Two planes: the ground, and the sheet that the page is on. What is over the sheet is raised, what is in it is sunk. */
-  --ground: light-dark(#e9ecf1, #0e1218);
-  --sheet: light-dark(#fbfcfd, #151a22);
-  --raised: light-dark(#ffffff, #1e2530);
-  --sunk: light-dark(#f1f3f7, #11161d);
-  --over: light-dark(rgb(19 49 92 / 0.06), rgb(190 210 240 / 0.08));
-  --chosen: light-dark(rgb(19 49 92 / 0.1), rgb(190 210 240 / 0.14));
-  --veil: light-dark(rgb(14 24 40 / 0.28), rgb(0 0 0 / 0.55));
-
-  /* Three greys of text, the last for signs and never for words that have to be read; and two lines. */
-  --text: light-dark(#17202e, #e7ebf2);
-  --quiet: light-dark(#566072, #a0abbd);
-  --faint: light-dark(#828c9d, #6f7b8f);
-  --line: light-dark(#dfe3ea, #28303d);
-  --edge: light-dark(#858f9f, #78849a);
-
-  /* Navy acts and is chosen, amber is the star and work under way, green is finished. */
-  --act: light-dark(#13315c, #a9c4f2);
-  --act-more: light-dark(#1d4580, #c3d6f8);
-  --on-act: light-dark(#ffffff, #0f1a2c);
-  --amber: light-dark(#bf6f0a, #f2a33c);
-  --good: light-dark(#1f7a4b, #63c893);
-  --bad: light-dark(#b0271f, #ff9c92);
-  --warn: light-dark(#8a4b00, #f2b56c);
-  --found: light-dark(#ffe7b0, #55420f);
-  --brand: #13315c;
-  --brand-card: #ffffff;
-  --brand-hand: #f2a33c;
-  --on-face: #ffffff;
-  --drawn: #000000; /* What is left whole of a thing that fades out at its edge. */
-
-  /* Type: the machine's own. Four sizes, two weights. */
-  --font: system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --small: 12px;
-  --body: 13px;
-  --read: 14px;
-  --title: 20px;
-  --in-a-box: 16px; /* On a phone: a browser there enlarges the page for a box with smaller type. */
-  --tiny: 10px;
-  --plain: 400;
-  --strong: 500;
-
-  /* Steps of four; a control is as high as `--control`. */
-  --control: 28px;
-  --bar: 46px;
-  --side: 236px;
-  --round: 7px;
-  --round-in: 5px;
-  --round-card: 9px;
-  --round-sheet: 12px;
-  --pill: 99px;
-
-  --rests: 0 0 0 1px var(--line), 0 1px 2px light-dark(rgb(20 34 60 / 0.06), rgb(0 0 0 / 0.3));
-  --lies: 0 0 0 1px var(--line), 0 1px 3px light-dark(rgb(20 34 60 / 0.05), rgb(0 0 0 / 0.25));
-  --floats: 0 0 0 1px light-dark(rgb(20 34 60 / 0.1), rgb(255 255 255 / 0.1)), 0 4px 12px light-dark(rgb(20 34 60 / 0.1), rgb(0 0 0 / 0.4)), 0 18px 48px light-dark(rgb(20 34 60 / 0.18), rgb(0 0 0 / 0.5));
-
-  /* A card that goes to another place is drawn going there for this long, and nothing waits for it. */
-  --moves: 120ms cubic-bezier(0.2, 0.8, 0.3, 1);
-  /* What opens takes this long. What a key does takes none. */
-  --opens-in: 120ms;
-  --opens: var(--opens-in) cubic-bezier(0.2, 0.8, 0.3, 1);
-  --after-a-moment: 200ms 150ms;
-  --hovers: 80ms ease-out;
-
-  font: var(--plain) var(--body)/1.45 var(--font);
-  color: var(--text);
-  background: var(--ground);
-  -webkit-font-smoothing: antialiased;
-}
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+@import "./tokens.css";
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }

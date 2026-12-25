@@ -85,9 +85,9 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 
 ## The look
 
-It is written once: the named values in the first block of `src/app.css`. Nothing below that block names a colour, a size
+It is written once: the named values in `src/tokens.css`, which the app and the pages before the board (`src/door/`) both have. Nothing else names a colour, a size
 or weight of type, a corner, a shadow or a time of its own, and no page says how it looks; `test/rules.test.ts` holds both. To
-change the look, change a value there. To add one, say in that block what it is for.
+change the look, change a value there. To add one, say there what it is for.
 
 - **Two planes.** `--ground` has the side bar; `--sheet` is the one page on it. What lies on the sheet is `--raised` (a card,
   a menu), what is let into it is `--sunk` (a column). Every colour is a pair, for light and for dark.

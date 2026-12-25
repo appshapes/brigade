@@ -49,6 +49,10 @@ export type Reason =
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
   | "list_not_empty"
+  /** A link that lets nobody in: it let somebody in, it ran out or was taken back, or the server knows nothing of it any more. */
+  | "link_used"
+  | "link_over"
+  | "link_ended"
   /** Neither of the work items it was to go beside is in the list any more. Nothing was written. */
   | "neighbours_gone"
   /** So many work items were put between those two that nothing more goes there. Nothing was written. */
@@ -814,6 +818,38 @@ export interface Requests {
   "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
   "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
   "confirm-list": { asks: ConfirmListAsk; answers: ConfirmListAnswer };
+}
+
+/** What the pages before the board ask, which nobody has to be signed in for. */
+export interface DoorRequests {
+  /** Whom somebody can sign in with here. `work_only`: this server takes no personal account of that one. */
+  providers: { asks: Record<string, never>; answers: { providers: { name: string; title: string; work_only?: boolean }[] } };
+  /** What a link says before anybody signs in with it: a conflict `link_used`, `link_over` or `link_ended` when it lets nobody in. */
+  link: { asks: SignInAsk; answers: LinkAnswer };
+  "refuse-link": { asks: SignInAsk; answers: { refused: boolean } };
+  "sign-in": { asks: SignInAsk & { provider: string }; answers: { url: string } };
+}
+/** What a sign-in is for. */
+export interface SignInAsk {
+  /** The secret of a link. */
+  link?: string;
+  /** For what the sign-in before it in this browser was for: its link, its page. The browser's cookie says which. */
+  again?: boolean;
+  /** Whoever opened a member's own link says that it is theirs. */
+  mine?: boolean;
+  /** One more account of whoever is signed in. */
+  add?: boolean;
+  /** The app's page to go to then. */
+  back?: string;
+}
+export interface LinkAnswer {
+  team_name: string;
+  ends_at: string;
+  /** Of an invitation: whom it is for, and who made it. */
+  name?: string;
+  by?: { name: string };
+  /** Of a member's own link: the computer it was made on. */
+  installation?: { human_label: string; joined_at: string };
 }
 
 /** One example: a request and the whole envelope of its answer. A file of `examples/` has one or more, by what each shows. */
