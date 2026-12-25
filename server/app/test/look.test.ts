@@ -205,7 +205,7 @@ test("on a phone everything fits, and a card is moved with taps", async () => {
   await panel(page).getByRole("button", { name: /^List: / }).tap();
   await dialog(page).getByRole("option", { name: "Doing" }).tap();
   await until(() => on.there(id).list === "doing", "the move at the server");
-  await panel(page).getByRole("button", { name: "Close this panel" }).tap();
+  await panel(page).getByRole("button", { name: "Hide this panel" }).tap();
   await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
 });
 
@@ -301,6 +301,9 @@ describe("a page whose style comes after its script", () => {
       try {
         on = await Session.start({ browser: own });
         await on.context.addInitScript(() => {
+          // The app draws after ten seconds in any case. Here it never does, or that would hide that it no longer hears of the style.
+          const later = setTimeout;
+          Object.assign(globalThis, { setTimeout: (then: () => void, ms?: number, ...rest: unknown[]) => (ms === 10_000 ? 0 : later(then, ms, ...rest)) });
           const drawn = new Set<number>();
           Object.assign(globalThis, { drawn });
           new MutationObserver(() => {

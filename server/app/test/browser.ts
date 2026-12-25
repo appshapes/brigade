@@ -144,20 +144,60 @@ export async function tabTo(page: Page, to: Locator, key = "Tab"): Promise<void>
   assert.fail(`Tab never comes to ${to}`);
 }
 
-/** Drags with the mouse in steps, as a hand does: to the middle of something, or to its upper or its lower part. */
+/** Where the page was told of the pointer last. */
+type Told = { told?: [x: number, y: number] | undefined };
+
+/**
+ * Presses `from`, moves to `to` and lets go there, or not. No step is made again because the app did not do what it should:
+ * that fails at once. But a WebKit with no window, on a Mac, has told the page of a pointer hundreds of points from where the
+ * test had sent it, in the moment somebody at that Mac went to another desktop. So every step is held against what the page
+ * was told, and one that arrived elsewhere is made again, at most three times, and said.
+ */
 export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
-  // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well. And
-  // WebKit on a Mac has told the page of a pointer a screen's width beside this one, in several browsers at once: probably while
-  // somebody went to another desktop. So the press waits until the pointer is there.
-  await until(async () => {
-    const start = (await from.boundingBox())!;
-    await page.mouse.move(start.x + start.width / 2, start.y + 12);
-    return from.evaluate((element) => element.matches(":hover") && document.getAnimations().every(({ playState, effect }) =>
-      playState !== "running" || !(effect as KeyframeEffect).target?.closest("#main li")));
-  }, "the pointer on what is dragged");
+  // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well. What
+  // is in the list already begins to move with the next frame.
+  await until(() => page.evaluate(async () => {
+    for (let frames = 0; frames < 2; frames++) await new Promise(requestAnimationFrame);
+    return document.getAnimations().every(({ playState, effect }) => playState !== "running" || !(effect as KeyframeEffect).target?.closest("#main li"));
+  }), "every card at rest");
+  await page.evaluate(() => {
+    const here = window as Told;
+    if ("told" in here) return;
+    here.told = undefined;
+    for (const kind of ["pointermove", "pointerdown", "pointerup"] as const) addEventListener(kind, ({ clientX, clientY }) => (here.told = [clientX, clientY]), true);
+  });
+  let elsewhere = 0;
+  /** Whether the page was told of the place that the pointer was sent to. */
+  const arrives = async (x: number, y: number, send: () => Promise<void>): Promise<boolean> => {
+    await page.evaluate(() => void ((window as Told).told = undefined));
+    await send();
+    const told = await page.evaluate(async ([x, y]) => {
+      const here = window as Told;
+      const isThere = () => !!here.told && Math.hypot(here.told[0] - x!, here.told[1] - y!) < 2;
+      for (const end = performance.now() + 500; !isThere() && performance.now() < end;) await new Promise((over) => setTimeout(over, 10));
+      return isThere() ? undefined : here.told ?? null;
+    }, [x, y]);
+    if (told === undefined) return true;
+    assert.ok(told, `the page was told of no pointer at ${x}, ${y}`);
+    const said = `the Mac moved the pointer: sent to ${x}, ${y}, and the page was told of ${told.join(", ")}`;
+    assert.ok(++elsewhere <= 3, said);
+    console.log(said);
+    return false;
+  };
+  const start = (await from.boundingBox())!;
+  const [x, y] = [start.x + start.width / 2, start.y + 12];
+  for (let isPressed = false; !isPressed;) {
+    // A pointer that is there already would tell of nothing.
+    await page.mouse.move(x, y - 6);
+    if (!(await arrives(x, y, () => page.mouse.move(x, y)))) continue;
+    assert.ok(await from.evaluate((element) => element.matches(":hover")), "the pointer is on what is dragged");
+    isPressed = await arrives(x, y, () => page.mouse.down());
+    if (!isPressed) await page.mouse.up();
+  }
   const end = (await to.boundingBox())!;
-  await page.mouse.down();
-  const down = drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300);
-  await page.mouse.move(end.x + end.width / 2, end.y + down, { steps: 8 });
-  if (drop) await page.mouse.up();
+  const [toX, toY] = [end.x + end.width / 2, end.y + (drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300))];
+  while (!(await arrives(toX, toY, () => page.mouse.move(toX, toY, { steps: 8 }))));
+  assert.ok(await page.locator("html.dragging, .dragged").count(), "the drag has begun");
+  // What is let go elsewhere is let go: there is nothing to make again.
+  if (drop) assert.ok(await arrives(toX, toY, () => page.mouse.up()), "the pointer let go where it was sent");
 }
