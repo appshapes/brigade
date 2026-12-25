@@ -1472,6 +1472,35 @@ describe("when an act does not go well", () => {
     assert.deepEqual([await more.isChecked(), await title.inputValue()], [false, "Row three"]);
   });
 
+  test("a description alone is something written, and a row with nothing written is over after a reload", async () => {
+    const page = await on.open();
+    const form = dialog(page);
+    const [title, words] = ["Title", "Description"].map((name) => form.getByRole("textbox", { name }));
+    const more = form.getByRole("switch", { name: "Add another after it" });
+    const begins = async () => {
+      await page.locator("#main [data-id]").first().waitFor();
+      await page.keyboard.press("c");
+      await title!.waitFor();
+      return [await more.isChecked(), await title!.inputValue(), await words!.inputValue(), /Noor/.test(await chip(page, "Assigned to").innerText())];
+    };
+    await begins();
+    await more.check();
+    await choose(page, "Assigned to", "Noor");
+    await title!.fill("Row one");
+    await title!.press("ControlOrMeta+Enter");
+    await form.getByText("Added “Row one”.").waitFor();
+    await words!.fill("Words alone");
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    assert.deepEqual(await begins(), [true, "", "Words alone", true]);
+    await page.reload();
+    assert.deepEqual(await begins(), [true, "", "Words alone", true]);
+    // Emptied, and never left with Escape.
+    await words!.fill("");
+    await page.reload();
+    assert.deepEqual(await begins(), [false, "", "", false]);
+  });
+
   test("a row that is left with nothing written is over, and the next new one begins as the first did", async () => {
     const page = await on.open();
     const form = dialog(page);
