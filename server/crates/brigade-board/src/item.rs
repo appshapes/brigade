@@ -80,6 +80,15 @@ pub struct Item {
     /// The id of the roadmap item it is under, as its last change wrote it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub roadmap: String,
+    /// The project it says it is in: [`Board::project_of`](crate::Board::project_of) says which it is in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub project: String,
+    /// The ids of the requirements it serves, and of those it breaks: of any project, and one may not be on this
+    /// machine yet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub serves: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub breaks: Vec<String>,
     /// Where it was last put by hand, which counts in the list it names alone ([`Item::standing`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<Place>,
@@ -316,6 +325,22 @@ impl Item {
                 "put under a roadmap item"
             };
             what.push(text.to_owned());
+        }
+        if replace(&mut self.project, set.project.as_ref()) {
+            let text = if self.project.is_empty() {
+                "taken out of its project"
+            } else {
+                "put in a project"
+            };
+            what.push(text.to_owned());
+        }
+        for (had, now, verb) in [
+            (&mut self.serves, &set.serves, "serves"),
+            (&mut self.breaks, &set.breaks, "breaks"),
+        ] {
+            if let Some(links) = now {
+                what.extend(links.apply(had, verb));
+            }
         }
         what
     }

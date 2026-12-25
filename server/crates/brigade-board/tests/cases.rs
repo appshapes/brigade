@@ -12,6 +12,7 @@ use brigade_board::Board;
 use brigade_board::change::Fields;
 use brigade_board::lists::{Clash, find};
 use brigade_board::place::{Misplaced, Spot};
+use brigade_board::projects::{Project, ProjectFields, RequirementFields};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused, clean_block, clean_line};
 use serde::Deserialize;
@@ -58,6 +59,8 @@ struct Act {
     number: i64,
     item: String,
     set: Option<Fields>,
+    set_project: Option<ProjectFields>,
+    set_requirement: Option<RequirementFields>,
     comment: String,
     list: String,
     hidden: bool,
@@ -148,6 +151,7 @@ fn board_of(board: &Board, counts: bool) -> Value {
     };
     if counts {
         put("held", board.items().count().into());
+        put("held_requirements", board.requirements().len().into());
         return out;
     }
     put("lists", json!(board.lists.current));
@@ -165,6 +169,23 @@ fn board_of(board: &Board, counts: bool) -> Value {
         board.finished_list().map_or("", |list| &list.key).into(),
     );
     put("people", board.people.everyone().map(|who| json!(who)).collect());
+    put("projects", json!(board.projects()));
+    put("requirements", json!(board.requirements()));
+    let next = |project: &&Project| {
+        (
+            project.record.id.clone(),
+            json!(board.next_label(&project.record.id)),
+        )
+    };
+    let next: serde_json::Map<String, Value> = board.projects().iter().map(next).collect();
+    if !next.is_empty() {
+        put("next_labels", next.into());
+    }
+    let clashes = board.label_clashes();
+    put(
+        "label_clashes",
+        clashes.iter().map(|one| one.record.id.as_str()).collect(),
+    );
     let placed = board.items().any(|item| item.place.is_some());
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
@@ -186,6 +207,9 @@ fn board_of(board: &Board, counts: bool) -> Value {
         if let Some(above) = board.roadmap_of(item) {
             value["under"] = above.id.as_str().into();
         }
+        if let Some(project) = board.project_of(item) {
+            value["in_project"] = project.record.id.as_str().into();
+        }
         value
     });
     put("items", items.collect());
@@ -200,6 +224,7 @@ fn word(refused: Refused) -> &'static str {
         Refused::Empty => "empty",
         Refused::TooLong => "too_long",
         Refused::SecretShaped => "secret_shaped",
+        Refused::OneAtATime => "one_at_a_time",
         Refused::Misplaced(Misplaced::NoRoom) => "no_room",
         Refused::Misplaced(Misplaced::NeighboursGone) => "neighbours_gone",
         Refused::Misplaced(Misplaced::NotItsPlace) => "not_its_place",
@@ -224,11 +249,11 @@ impl Act {
             Err(Clash(name)) => (Vec::new(), Some(format!("clash: {name}"))),
         };
         let mut out = json!({});
-        if refused.as_deref() == Some("no_room") {
-            let item = board.item(&self.item).expect("a work item of the board");
-            if let Some(crowded) = board.crowded(item, &self.list, self.spot.spot()) {
-                out["crowded"] = crowded.id.as_str().into();
-            }
+        if refused.as_deref() == Some("no_room")
+            && let Some(item) = board.item(&self.item)
+            && let Some(crowded) = board.crowded(item, &self.list, self.spot.spot())
+        {
+            out["crowded"] = crowded.id.as_str().into();
         }
         if !files.is_empty() {
             let mut files: Vec<(String, String)> = files
@@ -294,6 +319,36 @@ impl Act {
             "hide-list" => who.hide_list(board, &list().key, self.hidden),
             "set-order" => who.set_order(board, self.names.clone()),
             "repair" => return Ok(who.repair(board)),
+            "repair-labels" => return Ok(who.repair_labels(board)),
+            "add-project" => who.add_project(board, self.set_project.clone().expect("its fields")),
+            "change-project" => who.change_project(
+                board.project(&self.item).expect("a project of the board"),
+                self.set_project.clone(),
+                &filled(&self.comment, self.fill.as_ref()),
+            ),
+            "add-requirement" => {
+                who.add_requirement(board, self.set_requirement.clone().expect("its fields"))
+            }
+            "change-requirement" => who.change_requirement(
+                board.requirement(&self.item).expect("a requirement of the board"),
+                self.set_requirement.clone(),
+                &filled(&self.comment, self.fill.as_ref()),
+            ),
+            "place-requirement" => {
+                let one = board.requirement(&self.item).expect("a requirement of the board");
+                let placed = board.place_of(Some(one), &one.project, self.spot.spot());
+                match placed {
+                    Ok(None) => return Ok((Vec::new(), Ok(()))),
+                    Err(misplaced) => Err(Refused::Misplaced(misplaced)),
+                    Ok(place) => {
+                        let set = RequirementFields {
+                            place,
+                            ..RequirementFields::default()
+                        };
+                        who.change_requirement(one, Some(set), "")
+                    }
+                }
+            }
             other => panic!("no such act: {other}"),
         };
         Ok(made.map_or_else(|refused| (Vec::new(), Err(refused)), |file| (vec![file], Ok(()))))
@@ -351,9 +406,15 @@ fn differences(text: &str) -> Vec<String> {
         let mut grown = Board::of([]);
         for (path, bytes) in files.iter().rev() {
             let file = (path.as_str(), bytes.as_slice());
-            let ours = ["lists/", "roadmap/", "people/", "items/"]
-                .iter()
-                .any(|of| path.starts_with(of));
+            let places = [
+                "lists/",
+                "roadmap/",
+                "people/",
+                "items/",
+                "projects/",
+                "requirements/",
+            ];
+            let ours = places.iter().any(|of| path.starts_with(of));
             assert!(
                 grown.put([file]).len() <= usize::from(ours),
                 "{path} is another's"

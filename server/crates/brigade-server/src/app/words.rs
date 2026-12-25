@@ -14,6 +14,8 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "You are not let in to this team's board. If somebody removed you, ask the team's owner for a new link."
         }
         (Code::NotFound, "no_such_work_item", _) => "The board has no such work item.",
+        (Code::NotFound, "no_such_project", _) => "The board has no such project.",
+        (Code::NotFound, "no_such_requirement", _) => "The project has no such requirement.",
         (Code::NotFound, _, _) => "This server has nothing of that kind. Load the page again.",
 
         (Code::Conflict, "no_board", _) => {

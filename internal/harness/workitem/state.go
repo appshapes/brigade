@@ -14,10 +14,10 @@ import (
 )
 
 // State is a hash of the names the reader takes as changes (isChangeName)
-// in the lists, the roadmap's order, each person's directory and each work
-// item's, by the reader's own walk (source.list; a symlink is followed nowhere, and a
-// directory that is not one holds nothing). It reads directory listings
-// only, never a file. File sync's marker and a file still arriving under
+// in the lists, the roadmap's order and the directory of each person, work
+// item, project and requirement, by the reader's own walk
+// (source.list; a symlink is followed nowhere, and a directory that is not one
+// holds nothing). It reads directory listings only, never a file. File sync's marker and a file still arriving under
 // a temporary name are no change and do not move it. A folder that does
 // not exist yet is the empty board's state, as Read takes it; a directory
 // that cannot be listed is an error.
@@ -47,7 +47,7 @@ func State(folder string) (string, error) {
 	for _, below := range []struct {
 		dir string
 		cap int
-	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}} {
+	}{{PeopleDir, MaxPeople}, {ItemsDir, MaxItems}, {ProjectsDir, MaxProjects}, {RequirementsDir, MaxRequirements}} {
 		entries, _, err := disk{}.list(filepath.Join(folder, below.dir))
 		if err != nil {
 			return "", err

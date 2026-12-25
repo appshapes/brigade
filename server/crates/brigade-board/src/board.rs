@@ -7,6 +7,7 @@ use crate::change::{Change, MAX_CHANGES, MAX_ITEMS, change_name, valid_id};
 use crate::item::Item;
 use crate::lists::{List, Lists};
 use crate::people::{MAX_PEOPLE, People};
+use crate::projects::{MAX_PROJECTS, MAX_REQUIREMENTS, Project, Requirement};
 
 /// The entries of one directory by name: `None` for one that a reader does not take.
 ///
@@ -100,6 +101,55 @@ fn put_below(files: &mut BTreeMap<String, Directory>, id: &str, below: Option<(&
     }
 }
 
+/// A place that has a directory for each id, and what each makes.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Below<T> {
+    files: BTreeMap<String, Directory>,
+    /// What the directories make, past the reader's cap too.
+    folded: BTreeMap<String, T>,
+    /// The first entry past the reader's cap, when there is one.
+    end: Option<String>,
+}
+
+impl<T> Below<T> {
+    /// Folds the directories of those ids again, and finds the end: the first `most` that make something, out of at
+    /// most twice as many entries.
+    fn fold(&mut self, ids: &BTreeSet<String>, most: usize, make: impl Fn(&str, &[&Change]) -> Option<T>) {
+        for id in ids {
+            match self
+                .files
+                .get(id)
+                .and_then(|directory| make(id, &directory.changes()))
+            {
+                Some(one) => self.folded.insert(id.clone(), one),
+                None => self.folded.remove(id),
+            };
+        }
+        let mut held = 0;
+        self.end = self.files.keys().enumerate().find_map(|(index, id)| {
+            if index >= 2 * most || held >= most {
+                return Some(id.clone());
+            }
+            held += usize::from(self.folded.contains_key(id));
+            None
+        });
+    }
+
+    fn within(&self, id: &str) -> bool {
+        self.end.as_deref().is_none_or(|end| id < end)
+    }
+
+    /// What a reader takes, by id.
+    pub(crate) fn held(&self) -> impl Iterator<Item = &T> {
+        let within = self.folded.iter().take_while(|(id, _)| self.within(id));
+        within.map(|(_, one)| one)
+    }
+
+    pub(crate) fn get(&self, id: &str) -> Option<&T> {
+        self.folded.get(id).filter(|_| self.within(id))
+    }
+}
+
 /// How far the changes of a directory go: the highest sequence, and how many there are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Extent {
@@ -131,6 +181,8 @@ pub struct Board {
     folded: BTreeMap<String, Item>,
     /// The first entry of `items/` past a reader's cap, when there is one.
     items_end: Option<String>,
+    pub(crate) project_files: Below<Project>,
+    pub(crate) requirement_files: Below<Requirement>,
 
     pub lists: Lists,
     pub people: People,
@@ -151,12 +203,13 @@ impl Board {
     /// Takes more files, folds what they touch once, and gives back the paths of those that are new: a name the
     /// board has keeps the content it came with first.
     ///
-    /// A path is one below `lists/`, `roadmap/`, `people/` or `items/`; what lies below an entry of the last two that
-    /// is no person's and no work item's directory is one entry with it. Anything else in the folder is not the
+    /// A path is one below `lists/`, `roadmap/`, `people/`, `projects/`, `requirements/` or `items/`; what lies below
+    /// an entry of the last four that is no directory of an id is one entry with it. Anything else in the folder is not the
     /// board's, as file sync's marker.
     pub fn put<'a>(&mut self, files: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Vec<&'a str> {
         let mut new = Vec::new();
         let (mut lists, mut roadmap, mut people, mut items) = (false, false, false, BTreeSet::new());
+        let (mut projects, mut requirements) = (BTreeSet::new(), BTreeSet::new());
         let entries = self.item_files.len();
         for (path, content) in files {
             let mut parts = path.splitn(4, '/');
@@ -191,6 +244,19 @@ impl Board {
                     people |= put == Put::Read || put == Put::Beside;
                     put
                 }
+                (Some(place @ ("projects" | "requirements")), Some(id), below) => {
+                    let below = below.map(|name| (name, parts.next().is_none().then_some(content)));
+                    let (files, touched) = if place == "projects" {
+                        (&mut self.project_files.files, &mut projects)
+                    } else {
+                        (&mut self.requirement_files.files, &mut requirements)
+                    };
+                    let put = put_below(files, id, below);
+                    if put != Put::Known {
+                        touched.insert(id.to_owned());
+                    }
+                    put
+                }
                 _ => Put::Known,
             };
             if put != Put::Known {
@@ -211,6 +277,19 @@ impl Board {
             ids.iter().for_each(|id| self.fold_item(id));
         } else {
             items.iter().for_each(|id| self.fold_item(id));
+        }
+        if others {
+            projects.extend(self.project_files.files.keys().cloned());
+            requirements.extend(self.requirement_files.files.keys().cloned());
+        }
+        let people = &self.people;
+        if !projects.is_empty() {
+            let make = |id: &str, changes: &[&Change]| Project::fold(id, changes, people);
+            self.project_files.fold(&projects, MAX_PROJECTS, make);
+        }
+        if !requirements.is_empty() {
+            let make = |id: &str, changes: &[&Change]| Requirement::fold(id, changes, people);
+            self.requirement_files.fold(&requirements, MAX_REQUIREMENTS, make);
         }
         if self.item_files.len() > MAX_ITEMS && (self.item_files.len() != entries || !items.is_empty()) {
             self.end_at_the_cap();
@@ -303,6 +382,8 @@ impl Board {
     pub(crate) fn has_change(&self, directory: &str, ending: &str, person: &str) -> bool {
         let entries = match directory.split_once('/') {
             Some(("items", id)) => self.item_files.get(id),
+            Some(("projects", id)) => self.project_files.files.get(id),
+            Some(("requirements", id)) => self.requirement_files.files.get(id),
             _ if directory == "lists" => Some(&self.lists_files),
             _ if directory == "roadmap" => Some(&self.roadmap_files),
             _ => None,
@@ -339,6 +420,11 @@ impl Board {
             + self.roadmap_files.skipped()
             + below(&self.people_files, self.people_end.as_deref())
             + below(&self.item_files, self.items_end.as_deref())
+            + below(&self.project_files.files, self.project_files.end.as_deref())
+            + below(
+                &self.requirement_files.files,
+                self.requirement_files.end.as_deref(),
+            )
     }
 
     /// Every item by number, then by creation: the order that decides which of two keeps a number.

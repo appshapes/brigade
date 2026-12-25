@@ -1,0 +1,370 @@
+{
+  "rule": "An item serves and breaks requirements by adding and dropping: of two who each add one at once both stay; a link to a requirement that is not here stays as it is; a work item that says no project is in its roadmap item's.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "projects/00000000000000d2/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d2\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Cavalry\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"Number 1\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"Number 2\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"A delivery\",\"list\":\"todo\",\"kind\":\"roadmap\",\"project\":\"00000000000000d1\",\"serves\":{\"add\":[\"00000000000000e1\",\"nope\",\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Under it\",\"list\":\"todo\",\"roadmap\":\"0000000000000001\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225607000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Under it, of another\",\"list\":\"todo\",\"roadmap\":\"0000000000000001\",\"project\":\"00000000000000d2\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1767225608000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"By itself\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1767225609000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":2,\"at\":\"2026-01-01T00:00:09Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1767225610000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":2,\"at\":\"2026-01-01T00:00:10Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e2\"]}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000003-1767225611000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":3,\"at\":\"2026-01-01T00:00:11Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000004-1767225612000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":4,\"at\":\"2026-01-01T00:00:12Z\",\"by\":\"dana@example.com\",\"set\":{\"breaks\":{\"add\":[\"00000000000000e3\"],\"drop\":[\"00000000000000e1\",\"00000000000000e3\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225613000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:13Z\",\"by\":\"dana@example.com\",\"set\":{\"serves\":{\"drop\":[\"00000000000000e1\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1767225614000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-01-01T00:00:14Z\",\"by\":\"dana@example.com\",\"set\":{\"project\":\"\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1767225615000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":4,\"at\":\"2026-01-01T00:00:15Z\",\"by\":\"dana@example.com\",\"set\":{\"project\":\"x\",\"serves\":{\"add\":[\"ffffffffffffffff\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1767225616000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":5,\"at\":\"2026-01-01T00:00:16Z\",\"by\":\"dana@example.com\",\"set\":{\"project\":\"00000000000000d2\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000005-1767225617000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":5,\"at\":\"2026-01-01T00:00:17Z\",\"by\":\"dana@example.com\",\"set\":{\"project\":\"abababababababab\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "change",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "item": "0000000000000004",
+      "set": {
+        "project": "00000000000000d1",
+        "serves": {
+          "add": [
+            "00000000000000e1"
+          ]
+        },
+        "breaks": {
+          "drop": [
+            "00000000000000e2"
+          ]
+        }
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000004/000000006-1769904000000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":6,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"set\":{\"project\":\"00000000000000d1\",\"serves\":{\"add\":[\"00000000000000e1\"]},\"breaks\":{\"drop\":[\"00000000000000e2\"]}}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "A delivery",
+        "title_version": "00000005",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "kind": "roadmap",
+        "project": "00000000000000d2",
+        "serves": [
+          "ffffffffffffffff"
+        ],
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:16Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "created in Todo as a roadmap item"
+          },
+          {
+            "at": "2026-01-01T00:00:13Z",
+            "by": "dana@example.com",
+            "what": "said that it serves nothing now"
+          },
+          {
+            "at": "2026-01-01T00:00:14Z",
+            "by": "dana@example.com",
+            "what": "taken out of its project"
+          },
+          {
+            "at": "2026-01-01T00:00:15Z",
+            "by": "dana@example.com",
+            "what": "said what it serves"
+          },
+          {
+            "at": "2026-01-01T00:00:16Z",
+            "by": "dana@example.com",
+            "what": "put in a project"
+          }
+        ],
+        "stands": "lists",
+        "in_project": "00000000000000d2"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Under it",
+        "title_version": "00000006",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "roadmap": "0000000000000001",
+        "created_at": "2026-01-01T00:00:06Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:06Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists",
+        "under": "0000000000000001",
+        "in_project": "00000000000000d2"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Under it, of another",
+        "title_version": "00000007",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "roadmap": "0000000000000001",
+        "project": "00000000000000d2",
+        "created_at": "2026-01-01T00:00:07Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:07Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists",
+        "under": "0000000000000001",
+        "in_project": "00000000000000d2"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "By itself",
+        "title_version": "00000008",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "project": "abababababababab",
+        "breaks": [
+          "00000000000000e2",
+          "00000000000000e3"
+        ],
+        "created_at": "2026-01-01T00:00:08Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:17Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "dana@example.com",
+            "what": "said what it breaks"
+          },
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "by": "dana@example.com",
+            "what": "said what it breaks"
+          },
+          {
+            "at": "2026-01-01T00:00:12Z",
+            "by": "dana@example.com",
+            "what": "said what it breaks"
+          },
+          {
+            "at": "2026-01-01T00:00:17Z",
+            "by": "dana@example.com",
+            "what": "put in a project"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "roadmap": [
+      "0000000000000001"
+    ],
+    "next_number": 5,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000d2",
+        "created_at": "2026-01-01T00:00:02Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Cavalry",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-01-01T00:00:03Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "Number 1",
+          "version": "00000003"
+        },
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T00:00:04Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:04Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "Number 2",
+          "version": "00000004"
+        },
+        "text": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R3",
+      "00000000000000d2": "R1"
+    }
+  }
+}

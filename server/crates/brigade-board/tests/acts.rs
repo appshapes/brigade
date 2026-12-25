@@ -1,5 +1,5 @@
 //! Holds the acts of the board's app to the commands that do the same: each case is an act, and the change that `brigade
-//! work-item` or `brigade roadmap` wrote for it, or the reason it was refused with (ADR 0066). `make board-cases` has the
+//! work-item`, `roadmap`, `project` or `requirement` wrote for it, or the reason it was refused with (ADR 0066). `make board-cases` has the
 //! commands answer them again (`internal/harness/commands/workitem_acts_test.go`).
 
 use brigade_board::Board;
@@ -47,8 +47,8 @@ fn told(made: Result<Made, Refusal>) -> Value {
     assert_eq!(change.get("session"), None);
     let mut directory = file.path.rsplit_once('/').unwrap().0;
     let members = change.as_object_mut().unwrap();
-    if directory == "items/0707070707070707" {
-        directory = "items";
+    if let Some(new) = directory.strip_suffix("/0707070707070707") {
+        directory = new;
         members.remove("item");
     }
     for name in ["v", "at", "by", "by_id"] {

@@ -188,6 +188,18 @@ impl Error {
         Self::new(Code::NotFound, "the board has no such work item").with("reason", "no_such_work_item")
     }
 
+    /// A project that the board has not.
+    #[must_use]
+    pub fn no_such_project() -> Self {
+        Self::new(Code::NotFound, "the board has no such project").with("reason", "no_such_project")
+    }
+
+    /// A requirement that the board has not.
+    #[must_use]
+    pub fn no_such_requirement() -> Self {
+        Self::new(Code::NotFound, "the board has no such requirement").with("reason", "no_such_requirement")
+    }
+
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1
     /// 4.6 and a wait that is always above zero.
     #[must_use]

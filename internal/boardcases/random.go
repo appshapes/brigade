@@ -35,6 +35,8 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 type generator struct {
 	r *rand.Rand
 	c Case
+	// projects and requirements are the ids of the board's.
+	projects, requirements []string
 	// versions is the names of the changes made so far, as a text's versions.
 	versions []string
 }
@@ -145,26 +147,137 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		}
 		set["waits_on"] = pick[any](g, waits, waits, waits, waits, nil)
 	}
-	if g.one(0.6) {
-		over := map[string]any{}
-		for _, text := range []string{"title", "description"} {
-			if g.one(0.8) {
-				over[text] = g.over()
-			}
-		}
-		set["over"] = pick[any](g, over, over, over, over, over, over, over, over, nil)
-	}
+	g.overs(set, "title", "description")
 	if g.one(0.12) {
 		set["kind"] = pick[any](g, "roadmap", "roadmap", "", "epic", nil)
 	}
 	if g.one(0.12) {
 		set["roadmap"] = pick[any](g, pick(g, ids...), pick(g, ids...), "", "nope", nil)
 	}
+	if g.one(0.15) {
+		set["project"] = pick[any](g, pick(g, g.projects...), pick(g, g.projects...), "", "nope", nil)
+	}
+	for _, links := range []string{"serves", "breaks"} {
+		if g.one(0.15) {
+			set[links] = g.links()
+		}
+	}
 	if g.one(0.35) {
 		p := map[string]any{"list": pick(g, keys...), "at": g.point()}
 		set["place"] = pick[any](g, p, p, p, p, p, p, p, p, p, p, p, p, nil, map[string]any{"list": "todo"})
 	}
 	return set
+}
+
+// overs gives a change what it says of the versions of its texts.
+func (g *generator) overs(set map[string]any, texts ...string) {
+	if !g.one(0.6) {
+		return
+	}
+	over := map[string]any{}
+	for _, text := range texts {
+		if g.one(0.8) {
+			over[text] = g.over()
+		}
+	}
+	set["over"] = pick[any](g, over, over, over, over, over, over, over, over, nil)
+}
+
+// links is what a change says of the requirements its item names.
+func (g *generator) links() any {
+	some := func() any {
+		ids := []any{}
+		for range g.r.IntN(4) {
+			ids = append(ids, pick[any](g, pick(g, g.requirements...), pick(g, g.requirements...), pick(g, g.requirements...), "nope", nil))
+		}
+		if g.one(0.05) {
+			for i := range workitem.MaxLinks + 2 {
+				ids = append(ids, fmt.Sprintf("%016x", i))
+			}
+		}
+		return pick[any](g, ids, ids, ids, ids, nil)
+	}
+	links := map[string]any{}
+	if g.one(0.8) {
+		links["add"] = some()
+	}
+	if g.one(0.4) {
+		links["drop"] = some()
+	}
+	if g.one(0.02) {
+		return pick[any](g, []any{}, "x")
+	}
+	return pick[any](g, links, links, links, links, links, links, nil)
+}
+
+// project is what a change of a project states.
+func (g *generator) project(first bool) any {
+	set := map[string]any{}
+	if first || g.one(0.2) {
+		set["name"] = pick[any](g, "Brigade", "brigade", "Cavalry", g.text(3), g.long(workitem.MaxProjectNameChars), " ", nil)
+	}
+	for _, text := range []string{"text", "out_of_scope"} {
+		if g.one(0.5) {
+			set[text] = pick[any](g, g.text(20), g.text(20), "the same", "", nil)
+		}
+	}
+	if g.one(0.003) {
+		set["text"] = g.long(workitem.MaxProjectTextChars)
+	}
+	if g.one(0.15) {
+		set["dropped"] = pick[any](g, true, true, false, nil)
+	}
+	g.overs(set, "text", "out_of_scope")
+	return pick[any](g, set, set, set, set, set, set, set, set, set, set, set, nil)
+}
+
+var labels = []string{"R1", "R1", "r1", "R2", "R3", "R17", "R017", "R1234567890", "AUTH-3", "R", "R 1"}
+
+// requirement is what a change of a requirement states.
+func (g *generator) requirement(first bool) any {
+	set := map[string]any{}
+	if first || g.one(0.05) {
+		set["project"] = pick[any](g, pick(g, g.projects...), pick(g, g.projects...), pick(g, g.projects...), pick(g, g.projects...), "", "nope", nil)
+	}
+	if first || g.one(0.2) {
+		set["label"] = pick[any](g, pick(g, labels...), pick(g, labels...), pick(g, labels...), g.text(2), g.long(workitem.MaxLabelChars), nil)
+	}
+	if first || g.one(0.3) {
+		set["title"] = pick[any](g, g.text(6), g.text(6), "the same", g.long(workitem.MaxTitleChars), " ", nil)
+	}
+	if g.one(0.4) {
+		set["text"] = pick[any](g, g.text(20), g.text(20), "the same", "", nil)
+	}
+	if g.one(0.003) {
+		set["text"] = g.long(workitem.MaxRequirementTextChars)
+	}
+	if g.one(0.3) {
+		set["heading"] = pick[any](g, "Messaging", g.text(4), g.long(workitem.MaxHeadingChars), "", nil)
+	}
+	if g.one(0.5) {
+		set["place"] = pick[any](g, g.point(), g.point(), g.point(), nil)
+	}
+	if g.one(0.15) {
+		set["replaces"] = pick[any](g, pick(g, g.requirements...), "", "nope", nil)
+	}
+	g.overs(set, "title", "text")
+	return pick[any](g, set, set, set, set, set, set, set, set, set, set, set, nil)
+}
+
+// records makes the changes of each project or requirement.
+func (g *generator) records(dir, member string, ids []string, state func(first bool) any) error {
+	for _, id := range ids {
+		for i := range g.r.IntN(5) {
+			c := map[string]any{"item": id, member: state(i == 0)}
+			if g.one(0.3) {
+				c["comment"] = g.text(10)
+			}
+			if err := g.change(dir+"/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // over is the versions a change says a text was written over: mostly some of
@@ -328,6 +441,20 @@ func (g *generator) board() error {
 	for range g.r.IntN(12) + 1 {
 		ids = append(ids, fmt.Sprintf("%016x", g.r.Uint64()))
 	}
+	for range g.r.IntN(3) + 1 {
+		g.projects = append(g.projects, fmt.Sprintf("%016x", g.r.Uint64()))
+	}
+	for range g.r.IntN(7) + 1 {
+		g.requirements = append(g.requirements, fmt.Sprintf("%016x", g.r.Uint64()))
+	}
+	if g.one(0.5) {
+		if err := g.records(workitem.ProjectsDir, "project", g.projects, g.project); err != nil {
+			return err
+		}
+		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, g.requirement); err != nil {
+			return err
+		}
+	}
 	for _, id := range ids {
 		for i := range g.r.IntN(14) + 1 {
 			c := map[string]any{"item": id}
@@ -451,6 +578,8 @@ func (g *generator) acts(b *workitem.Board) {
 		{Do: "rename-list", List: pick(g, b.Lists...).Key, Name: pick(g, g.text(3), "Shipped", pick(g, b.Lists...).Name, pick(g, keys...))},
 		{Do: "hide-list", List: pick(g, b.Lists...).Key, Hidden: g.one(0.5)},
 		{Do: "repair"},
+		{Do: "repair-labels"},
+		{Do: "add-project", SetProject: &workitem.ProjectFields{Name: ptr(g.text(3)), Text: ptr(g.text(10))}},
 		{Do: "clean-line", Text: g.text(8), Most: g.r.IntN(60) + 1},
 		{Do: "clean-block", Text: g.text(20), Most: g.r.IntN(120) + 1},
 	}
@@ -463,6 +592,20 @@ func (g *generator) acts(b *workitem.Board) {
 			acts = append(acts, Act{Do: "place", Item: pick(g, b.Items...).ID, List: pick(g, b.Items...).List, Spot: g.spot(b)})
 		}
 		acts = append(acts, change, Act{Do: "set-order", Names: []string{pick(g, b.Items...).ID, pick(g, b.Items...).ID}})
+	}
+	if len(b.Projects()) > 0 {
+		p := pick(g, b.Projects()...)
+		change := Act{Do: "change-project", Item: p.ID, SetProject: &workitem.ProjectFields{Text: ptr(g.text(8)), Dropped: ptr(g.one(0.5))}}
+		if g.one(0.3) {
+			change.Comment = g.text(5)
+		}
+		acts = append(acts, change, Act{Do: "add-requirement", SetRequirement: &workitem.RequirementFields{Project: &p.ID, Title: ptr(g.text(5))}})
+	}
+	if all := b.AllRequirements(); len(all) > 0 {
+		r := pick(g, all...)
+		some := func() string { return pick(g, all...).ID }
+		acts = append(acts, Act{Do: "change-requirement", Item: r.ID, Comment: g.text(5), SetRequirement: &workitem.RequirementFields{Title: ptr(g.text(5)), Text: ptr(g.text(5))}},
+			Act{Do: "place-requirement", Item: r.ID, Spot: pick(g, workitem.Spot{Top: true}, workitem.Spot{Bottom: true}, workitem.Spot{After: some()}, workitem.Spot{Before: some()})})
 	}
 	g.r.Shuffle(len(acts), func(i, j int) { acts[i], acts[j] = acts[j], acts[i] })
 	for _, a := range acts[:2] {

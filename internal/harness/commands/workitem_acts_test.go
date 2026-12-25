@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/appshapes/brigade/internal/boardcases"
@@ -39,6 +40,11 @@ type actCase struct {
 		Tag           string   `json:"tag,omitzero"`
 		Nobody        bool     `json:"nobody,omitzero"`
 		NoDescription bool     `json:"no-description,omitzero"`
+		Label         *string  `json:"label,omitzero"`
+		Heading       *string  `json:"heading,omitzero"`
+		None          bool     `json:"none,omitzero"`
+		Back          bool     `json:"back,omitzero"`
+		Not           bool     `json:"not,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -54,11 +60,17 @@ type actGives struct {
 
 func (c *actCase) run(f *fixture) error {
 	inv := f.inv(f.sessionEnv(), c.Stdin, c.Command[1:]...)
-	if c.Command[0] == "roadmap" {
+	switch c.Command[0] {
+	case "roadmap":
 		return Roadmap(inv, RoadmapOptions{List: c.Flags.List})
+	case "project":
+		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
+	case "requirement":
+		return Requirement(inv, ProjectOptions{None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading})
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
+		Projects: true, Not: c.Flags.Not,
 	})
 }
 
@@ -122,8 +134,8 @@ func (c *actCase) answer(t *testing.T, files []boardcases.File) actGives {
 		}
 		gives.In = filepath.ToSlash(in)
 		if c.Command[1] == "add" {
-			// The id of a new work item is random.
-			gives.In = "items"
+			// The id of something new is random.
+			gives.In, _, _ = strings.Cut(gives.In, "/")
 			delete(gives.Change, "item")
 		}
 		for _, of := range []string{"v", "at", "by", "by_id", "session"} {
@@ -133,7 +145,25 @@ func (c *actCase) answer(t *testing.T, files []boardcases.File) actGives {
 	return gives
 }
 
-func TestTheAppsActsAreTheCommands(t *testing.T) {
+// hold compares the committed answer with the command's, and keeps that one.
+func (c *actCase) hold(t *testing.T, files []boardcases.File, write bool) {
+	t.Helper()
+	gives := c.answer(t, files)
+	had, err := json.Marshal(c.Gives, json.Deterministic(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	has, err := json.Marshal(gives, json.Deterministic(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(had) != string(has) && !write {
+		t.Errorf("%v gives\n%s\nand the committed case has\n%s\nafter a change of the rules run `make board-cases`", c.Command, has, had)
+	}
+	c.Gives = gives
+}
+
+func TestTheAppsActsAreTheCommands(t *testing.T) { //nolint:tparallel // the group runs by itself, its cases side by side
 	t.Parallel()
 	data, err := os.ReadFile(actsPath)
 	if err != nil {
@@ -144,22 +174,16 @@ func TestTheAppsActsAreTheCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	write := os.Getenv("BRIGADE_BOARD_ACTS") == "write"
-	for _, c := range cases.Acts {
-		gives := c.answer(t, cases.Files)
-		had, err := json.Marshal(c.Gives, json.Deterministic(true))
-		if err != nil {
-			t.Fatal(err)
+	// The group ends when every case has.
+	t.Run("acts", func(t *testing.T) { //nolint:paralleltest // its cases are parallel, and what follows waits for them
+		for _, c := range cases.Acts {
+			t.Run(c.Rule, func(t *testing.T) {
+				t.Parallel()
+				c.hold(t, cases.Files, write)
+			})
 		}
-		has, err := json.Marshal(gives, json.Deterministic(true))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(had) != string(has) && !write {
-			t.Errorf("%s\n%v gives\n%s\nand the committed case has\n%s\nafter a change of the rules run `make board-cases`", c.Rule, c.Command, has, had)
-		}
-		c.Gives = gives
-	}
-	if !write {
+	})
+	if !write || t.Failed() {
 		return
 	}
 	data, err = json.Marshal(cases, jsontext.WithIndent("  "), json.Deterministic(true))

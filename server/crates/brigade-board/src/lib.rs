@@ -20,6 +20,7 @@ mod json;
 pub mod lists;
 pub mod people;
 pub mod place;
+pub mod projects;
 pub mod stands;
 mod tables;
 pub mod text;

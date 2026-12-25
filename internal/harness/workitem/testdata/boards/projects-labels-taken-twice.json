@@ -1,0 +1,296 @@
+{
+  "rule": "Two machines that take one label: the requirement made first keeps it, letter case aside, and a repair gives each other one the next label that the project never gave, which it says with the labels it had; two projects that carry one name are both there.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "projects/00000000000000d2/000000001-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d2\",\"seq\":1,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"BRIGADE\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"Number 1\",\"place\":\"5000000001\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"r1\",\"title\":\"Number 2\",\"place\":\"5000000002\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000001-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"Number 3\",\"place\":\"5000000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000001-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R4\",\"title\":\"Number 4\",\"place\":\"5000000004\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e5/000000001-1767225607000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d2\",\"label\":\"R1\",\"title\":\"Of the other\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000002-1767225608000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":2,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"requirement\":{\"label\":\"R2\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000003-1767225609000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":3,\"at\":\"2026-01-01T00:00:09Z\",\"by\":\"dana@example.com\",\"requirement\":{\"label\":\"R3\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000004-1767225610000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":4,\"at\":\"2026-01-01T00:00:10Z\",\"by\":\"dana@example.com\",\"requirement\":{\"label\":\"R2\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "repair-labels",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "gives": {
+        "files": [
+          {
+            "path": "requirements/00000000000000e2/000000002-1769904000000-00112233.json",
+            "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"requirement\":{\"label\":\"R5\"}}\n"
+          },
+          {
+            "path": "requirements/00000000000000e3/000000002-1769904000000-44556677.json",
+            "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"requirement\":{\"label\":\"R6\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "add-requirement",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "set_requirement": {
+        "project": "00000000000000d1",
+        "title": "The next"
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "requirements/0011223344556677/000000001-1769904000000-8899aabb.json",
+            "text": "{\"v\":1,\"item\":\"0011223344556677\",\"seq\":1,\"at\":\"2026-02-01T00:00:00Z\",\"by\":\"sam@example.com\",\"session\":\"web\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R5\",\"title\":\"The next\",\"place\":\"5000000005\"}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d2",
+        "created_at": "2026-01-01T00:00:02Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:02Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "BRIGADE",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:01Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-01-01T00:00:03Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:03Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "Number 1",
+          "version": "00000003"
+        },
+        "text": {
+          "text": ""
+        },
+        "place": "5000000001"
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T00:00:04Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:04Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "r1",
+        "title": {
+          "text": "Number 2",
+          "version": "00000004"
+        },
+        "text": {
+          "text": ""
+        },
+        "place": "5000000002"
+      },
+      {
+        "id": "00000000000000e3",
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "Number 3",
+          "version": "00000005"
+        },
+        "text": {
+          "text": ""
+        },
+        "place": "5000000003"
+      },
+      {
+        "id": "00000000000000e4",
+        "created_at": "2026-01-01T00:00:06Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:10Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "dana@example.com",
+            "what": "relabelled from R4 to R2"
+          },
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "dana@example.com",
+            "what": "relabelled from R2 to R3"
+          },
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "by": "dana@example.com",
+            "what": "relabelled from R3 to R2"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "former_labels": [
+          "R4",
+          "R3"
+        ],
+        "title": {
+          "text": "Number 4",
+          "version": "00000006"
+        },
+        "text": {
+          "text": ""
+        },
+        "place": "5000000004"
+      },
+      {
+        "id": "00000000000000e5",
+        "created_at": "2026-01-01T00:00:07Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:07Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d2",
+        "label": "R1",
+        "title": {
+          "text": "Of the other",
+          "version": "00000007"
+        },
+        "text": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R5",
+      "00000000000000d2": "R2"
+    },
+    "label_clashes": [
+      "00000000000000e2",
+      "00000000000000e3"
+    ]
+  }
+}

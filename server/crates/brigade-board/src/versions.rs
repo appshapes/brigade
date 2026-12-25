@@ -52,17 +52,22 @@ fn valid_version(name: &str) -> bool {
     name.len() == 8 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Keeps of what a change names what can be a version, once.
+pub(crate) fn clean_versions(named: Option<&mut Vec<String>>) {
+    let Some(named) = named else { return };
+    let mut clean: Vec<String> = Vec::new();
+    for name in named.drain(..) {
+        if valid_version(&name) && !clean.contains(&name) && clean.len() <= MAX_BESIDE {
+            clean.push(name);
+        }
+    }
+    *named = clean;
+}
+
 impl Over {
     pub(crate) fn sanitize(&mut self) {
-        for named in [&mut self.title, &mut self.description].into_iter().flatten() {
-            let mut clean: Vec<String> = Vec::new();
-            for name in named.drain(..) {
-                if valid_version(&name) && !clean.contains(&name) && clean.len() <= MAX_BESIDE {
-                    clean.push(name);
-                }
-            }
-            *named = clean;
-        }
+        clean_versions(self.title.as_mut());
+        clean_versions(self.description.as_mut());
     }
 
     /// What a change of these texts of an item is written over: the version of each that is shown.

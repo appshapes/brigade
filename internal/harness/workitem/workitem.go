@@ -170,6 +170,11 @@ type Change struct {
 	// Person, in a change of a person, is all of that person, whose id is
 	// the change's Item (people.go).
 	Person *Person `json:"person,omitzero"`
+	// Project, in a change of a project, and Requirement, in one of a
+	// requirement, are the fields it sets of the one whose id is the
+	// change's Item (projects.go).
+	Project     *ProjectFields     `json:"project,omitzero"`
+	Requirement *RequirementFields `json:"requirement,omitzero"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -207,6 +212,12 @@ type Fields struct {
 	// Over is which versions of the title and of the description this change
 	// was written over (texts.go).
 	Over *Over `json:"over,omitzero"`
+	// Project is the id of the project the item is in, empty for none;
+	// Serves and Breaks change which requirements it serves and which it
+	// breaks (projects.go).
+	Project *string `json:"project,omitzero"`
+	Serves  *Links  `json:"serves,omitzero"`
+	Breaks  *Links  `json:"breaks,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -256,6 +267,12 @@ type Item struct {
 	// last change wrote it: Board.RoadmapOf says whether the board has it.
 	Kind    string `json:"kind,omitzero"`
 	Roadmap string `json:"roadmap,omitzero"`
+	// Project is the id of the project it says it is in: Board.ProjectOf
+	// says which it is in. Serves and Breaks are ids of requirements, of any
+	// project, and one may not be on this machine yet.
+	Project string   `json:"project,omitzero"`
+	Serves  []string `json:"serves,omitzero"`
+	Breaks  []string `json:"breaks,omitzero"`
 	// Place is where the work item was last put by hand, which counts in
 	// the list it names alone (Standing); zero for one that never was, or
 	// that stands by its number again.
@@ -321,6 +338,10 @@ type Board struct {
 	order        []string
 	orderSeq     int
 	orderChanges int
+	// projects is every project by name, and requirements every requirement
+	// by project and place (projects.go).
+	projects     []*Project
+	requirements []*Requirement
 	// people is who the board's labels stand for; nil on a Board nobody
 	// read.
 	people *people
@@ -364,6 +385,9 @@ func readFrom(src source, folder string) (*Board, error) {
 		if len(c.Order) > 0 {
 			b.order = c.Order
 		}
+	}
+	if err := b.readProjects(src, folder); err != nil {
+		return nil, err
 	}
 	dir := filepath.Join(folder, ItemsDir)
 	entries, skipped, err := src.list(dir)
@@ -557,6 +581,12 @@ func (c *Change) sanitize() {
 	if c.Person != nil {
 		c.Person.sanitize()
 	}
+	if c.Project != nil {
+		c.Project.sanitize()
+	}
+	if c.Requirement != nil {
+		c.Requirement.sanitize()
+	}
 	if r := c.Rename; r != nil {
 		r.Name = protocol.TruncateRunes(Line(r.Name), MaxListChars)
 		if !ValidListKey(r.Key) || r.Name == "" {
@@ -619,6 +649,9 @@ func (c *Change) sanitize() {
 	if s.Roadmap != nil && *s.Roadmap != "" && !ValidID(*s.Roadmap) {
 		s.Roadmap = nil
 	}
+	s.Project = linked(s.Project, true)
+	s.Serves.sanitize()
+	s.Breaks.sanitize()
 	if p := s.Place; p != nil && (!ValidListKey(p.List) || p.At != "" && !validPoint(p.At)) {
 		s.Place = nil
 	}
@@ -902,7 +935,16 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 		}
 		it.Roadmap = *s.Roadmap
 	}
-	return what
+	if s.Project != nil && *s.Project != it.Project {
+		if *s.Project == "" {
+			what = append(what, "taken out of its project")
+		} else {
+			what = append(what, "put in a project")
+		}
+		it.Project = *s.Project
+	}
+	what = append(what, s.Serves.apply(&it.Serves, "serves")...)
+	return append(what, s.Breaks.apply(&it.Breaks, "breaks")...)
 }
 
 // ListShown is the list a reader is shown the item in: the list's name,

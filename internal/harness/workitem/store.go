@@ -78,14 +78,22 @@ func (s Store) AddNumbered(b *Board, number int, set Fields, who Author) (string
 	if number < 1 || number > MaxNumber || len(b.ByNumber(number)) > 0 {
 		return "", ErrNumberTaken
 	}
+	id, err := s.newID()
+	if err != nil {
+		return "", err
+	}
+	set.Number = &number
+	c := &Change{Item: id, Seq: 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: &set}
+	return id, s.write(c, ItemsDir, id)
+}
+
+// newID makes the id of a new directory.
+func (s Store) newID() (string, error) {
 	var raw [8]byte
 	if _, err := io.ReadFull(s.random(), raw[:]); err != nil {
 		return "", err
 	}
-	id := hex.EncodeToString(raw[:])
-	set.Number = &number
-	c := &Change{Item: id, Seq: 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: &set}
-	return id, s.write(c, ItemsDir, id)
+	return hex.EncodeToString(raw[:]), nil
 }
 
 // Change writes one change of an existing work item, after every change

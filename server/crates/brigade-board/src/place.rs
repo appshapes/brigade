@@ -7,7 +7,7 @@ use crate::board::Board;
 use crate::item::Item;
 
 /// The least characters a point has, and what the point of a number has.
-const HEAD: usize = 10;
+pub(crate) const HEAD: usize = 10;
 /// What a point has at the bottom, where nearly a million steps fit under the next number.
 const STEP: usize = 14;
 /// The most: over a thousand moves into one and the same gap.
@@ -53,7 +53,7 @@ pub(crate) fn valid_point(at: &str) -> bool {
 }
 
 /// Where a number puts a work item.
-fn point_of(number: i64) -> String {
+pub(crate) fn point_of(number: i64) -> String {
     format!("5{number:09}")
 }
 
@@ -68,7 +68,7 @@ fn digit(text: &str, index: usize) -> i64 {
 
 /// The first `length` digits of a text and `add` more, which may be less than nothing: `None` when that is no
 /// number of so many digits.
-fn moved(text: &str, length: usize, mut add: i64) -> Option<String> {
+pub(crate) fn moved(text: &str, length: usize, mut add: i64) -> Option<String> {
     let mut out = vec![b'0'; length];
     for index in (0..length).rev() {
         add += digit(text, index);
@@ -79,7 +79,7 @@ fn moved(text: &str, length: usize, mut add: i64) -> Option<String> {
 }
 
 /// The point halfway between two standings, at the shortest length that has one. An empty `hi` is above everything.
-fn between(lo: &str, hi: &str) -> Option<String> {
+pub(crate) fn between(lo: &str, hi: &str) -> Option<String> {
     // How far the one is from the other at the length so far: 0 or 1 where there is no room.
     let mut apart = i64::from(hi.is_empty());
     (1..=MAX_POINT).find_map(|length| {

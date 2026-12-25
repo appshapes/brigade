@@ -106,7 +106,10 @@ fn may_be_repeated(name: &str) -> bool {
 /// The requests about what a board says, and the one that changes it: an act that is sent again is done once. Nothing secret is in their answers, so these are compressed, and no other
 /// one: an answer with a link in it that is compressed tells of the link by its length.
 fn of_a_board(name: &str) -> bool {
-    matches!(name, "board" | "item" | "changes" | "search" | "act")
+    matches!(
+        name,
+        "board" | "item" | "project" | "requirement" | "changes" | "search" | "act"
+    )
 }
 
 /// Whether a text has a UUID's form.
@@ -575,6 +578,8 @@ impl App {
         }
         let question = match name {
             "item" => Question::Item(asked.must("id")?),
+            "project" => Question::Project(asked.must("id")?),
+            "requirement" => Question::Requirement(asked.must("id")?),
             "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
             "changes" => {
                 let after = asked.must("after")?;

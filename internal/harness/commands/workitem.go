@@ -69,6 +69,11 @@ type WorkItemOptions struct {
 	// nil Earlier is a flag not given: 0 is the description it has now.
 	Description bool
 	Earlier     *int
+	// Projects makes the verbs of work item 579 known and a `show` say what
+	// the item has to satisfy (project_links.go): no command sets it until
+	// the last part of that work has landed. Not makes serves and breaks
+	// take away.
+	Projects, Not bool
 }
 
 // workItemResult is the --json result of `brigade work-item`.
@@ -91,6 +96,8 @@ type workItemResult struct {
 	// ones that wait on it, of `show`.
 	WaitsOn    []workItemWait `json:"waits_on,omitzero"`
 	WaitedOnBy []workItemRow  `json:"waited_on_by,omitzero"`
+	// Satisfies is what the project asks of the item, of `show`.
+	Satisfies *workItemSatisfies `json:"satisfies,omitzero"`
 	// LaterItems is how many work items a listing left out because they are
 	// put off, of those its filters take.
 	LaterItems int `json:"later_items,omitzero"`
@@ -330,6 +337,7 @@ type workItemAsk struct {
 	versions     bool
 	alone        bool
 	earlier      int
+	projects     bool
 }
 
 // WorkItem implements `brigade work-item <verb> …` (card 263): the
@@ -346,10 +354,14 @@ type workItemAsk struct {
 // verb gives another number to a work item that carries one an older
 // work item carries too (workitem.Store.Repair) and says so.
 func WorkItem(inv Invocation, opts WorkItemOptions) error {
+	if opts.Projects && len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks}, inv.Args[0]) {
+		return inv.workItemLinks(opts)
+	}
 	ask, err := inv.workItemAsk(opts)
 	if err != nil {
 		return err
 	}
+	ask.projects = opts.Projects
 	if ask.verb == workItemPage {
 		// The one verb that runs in a terminal too, and the one that
 		// writes nothing to the board.
@@ -649,7 +661,13 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 				res.WaitedOnBy = append(res.WaitedOnBy, workItemRowOf(board, w, 0))
 			}
 		}
-		return showWorkItem(it, board), nil
+		lines := showWorkItem(it, board)
+		if ask.projects {
+			c := &boardCall{inv: inv, store: store, board: board, who: who}
+			res.Satisfies = c.satisfies(it)
+			lines = append(lines, c.satisfiesLines(it, res.Satisfies)...)
+		}
+		return lines, nil
 	case workItemEdit:
 		set = &workitem.Fields{}
 		if ask.title != it.Title {
@@ -1920,13 +1938,19 @@ func (inv Invocation) readWorkItemComment(secret string) (string, error) {
 // long, with its cap, is the part that is too long when the whole is
 // past the read limit.
 func (inv Invocation) readWorkItemStdin(field, long string, limit int) (string, error) {
+	return inv.readBoardStdin(field, long, limit, workItemReadLimit)
+}
+
+// readBoardStdin is readWorkItemStdin up to a number of bytes of the
+// caller's.
+func (inv Invocation) readBoardStdin(field, long string, limit int, most int64) (string, error) {
 	if inv.In == nil {
 		return "", textError(field, doing.ReasonEmpty, limit)
 	}
 	if inv.Deps.isTerminal(inv.In) {
 		return "", usage("the " + field + " is read from stdin: use a quoted heredoc (<<'EOF')")
 	}
-	data, err := io.ReadAll(io.LimitReader(inv.In, workItemReadLimit+1))
+	data, err := io.ReadAll(io.LimitReader(inv.In, most+1))
 	if err != nil {
 		return "", &protocol.Error{
 			Code:    protocol.CodeInvalidInput,
@@ -1934,7 +1958,7 @@ func (inv Invocation) readWorkItemStdin(field, long string, limit int) (string, 
 			Details: map[string]string{"field": field, "reason": "read_error"},
 		}
 	}
-	if len(data) > workItemReadLimit {
+	if int64(len(data)) > most {
 		return "", textError(long, doing.ReasonTooLong, limit)
 	}
 	return string(data), nil

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::json::{Malformed, Members};
 use crate::people::Person;
 use crate::place::{Place, valid_point};
+use crate::projects::{Links, ProjectFields, RequirementFields};
 use crate::stands::{Wait, clean_waits, settable};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
@@ -83,6 +84,14 @@ pub struct Fields {
     /// Which versions of the title and of the description this change was written over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub over: Option<Over>,
+    /// The id of the project the item is in, empty for none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// What it changes of the requirements it serves, and of those it breaks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub serves: Option<Links>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub breaks: Option<Links>,
 }
 
 /// One change.
@@ -115,6 +124,11 @@ pub struct Change {
     /// All of a person, in a change of that person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub person: Option<Person>,
+    /// What it sets of a project, or of a requirement, whose id is `item` ([`crate::projects`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectFields>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirement: Option<RequirementFields>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -227,6 +241,9 @@ impl Fields {
                     })
                 })
                 .transpose()?,
+            project: members.get("project")?,
+            serves: Links::read(members, "serves")?,
+            breaks: Links::read(members, "breaks")?,
         })
     }
 
@@ -252,6 +269,10 @@ impl Fields {
         self.waits_on = self.waits_on.take().map(clean_waits);
         self.kind = self.kind.take().filter(|kind| kind.is_empty() || kind == ROADMAP);
         self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
+        self.project = self.project.take().filter(|id| id.is_empty() || valid_id(id));
+        for links in [&mut self.serves, &mut self.breaks].into_iter().flatten() {
+            links.sanitize();
+        }
         self.place = self
             .place
             .take()
@@ -325,6 +346,10 @@ impl Change {
                 .transpose()?,
             order: members.texts("order")?.and_then(some),
             person: one("person")?.map(|person| Person::read(&person)).transpose()?,
+            project: one("project")?.map(|set| ProjectFields::read(&set)).transpose()?,
+            requirement: one("requirement")?
+                .map(|set| RequirementFields::read(&set))
+                .transpose()?,
             name: String::new(),
         })
     }
@@ -338,6 +363,12 @@ impl Change {
         }
         if let Some(person) = &mut self.person {
             person.sanitize();
+        }
+        if let Some(project) = &mut self.project {
+            project.sanitize();
+        }
+        if let Some(requirement) = &mut self.requirement {
+            requirement.sanitize();
         }
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         let mut lists: Vec<ListName> = Vec::new();

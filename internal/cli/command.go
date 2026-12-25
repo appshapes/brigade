@@ -520,6 +520,8 @@ func runWorkItem(cx *Context, args []string) error {
 		Beside:        cx.Bool("beside"),
 		Description:   cx.Bool("description"),
 		Earlier:       intFlagGiven(cx, "earlier"),
+		Projects:      offered,
+		Not:           cx.Bool("not"),
 	})
 }
 

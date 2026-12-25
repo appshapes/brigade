@@ -9,12 +9,16 @@ use serde::Deserialize;
 use crate::board::Board;
 use crate::change::{
     Fields, MAX_COMMENT, MAX_DESCRIPTION, MAX_LABEL, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG,
-    MAX_TAGS, MAX_TITLE, ROADMAP, clean_label,
+    MAX_TAGS, MAX_TITLE, ROADMAP, clean_label, valid_id,
 };
 use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
+use crate::projects::{
+    Links, MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME,
+    MAX_PROJECT_TEXT, MAX_REQUIREMENT_TEXT, Project, ProjectFields, Requirement, RequirementFields, Text,
+};
 use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
@@ -113,6 +117,72 @@ pub enum Act {
     },
     UnhideList {
         list: String,
+    },
+    AddProject {
+        name: String,
+    },
+    RenameProject {
+        id: String,
+        name: String,
+    },
+    EditProject {
+        id: String,
+        text: Option<NewText>,
+        out_of_scope: Option<NewText>,
+    },
+    /// Out of every list, or back.
+    DropProject {
+        id: String,
+        dropped: bool,
+    },
+    CommentProject {
+        id: String,
+        text: String,
+    },
+    AddRequirement {
+        project: String,
+        title: String,
+        #[serde(default)]
+        text: String,
+        label: Option<String>,
+        heading: Option<String>,
+    },
+    EditRequirement {
+        id: String,
+        title: Option<NewText>,
+        text: Option<NewText>,
+    },
+    /// Among its project's others, under a heading, or both.
+    PlaceRequirement {
+        id: String,
+        place: Option<PlaceAt>,
+        heading: Option<String>,
+    },
+    CommentRequirement {
+        id: String,
+        text: String,
+    },
+    /// Which project a work item is in, or none of its own.
+    InProject {
+        id: String,
+        #[serde(deserialize_with = "Option::deserialize")]
+        project: Option<String>,
+    },
+    /// The requirements a work item serves, by id.
+    Serves {
+        id: String,
+        #[serde(default)]
+        add: Vec<String>,
+        #[serde(default)]
+        remove: Vec<String>,
+    },
+    /// Those it breaks.
+    Breaks {
+        id: String,
+        #[serde(default)]
+        add: Vec<String>,
+        #[serde(default)]
+        remove: Vec<String>,
     },
 }
 
@@ -217,6 +287,14 @@ pub enum Reason {
     WordsNeeded,
     /// So many work items were put at that spot that nothing more goes there.
     NoRoom,
+    NoSuchProject,
+    NoSuchRequirement,
+    /// The project gave that label already, to a requirement that has it or had it.
+    LabelTaken,
+    LabelForm,
+    /// A project's name that would name something else: an id, or none.
+    NameForm,
+    TooManyLinks,
 }
 
 impl Reason {
@@ -243,6 +321,12 @@ impl Reason {
             Self::NoRoom => "no_room",
             Self::WaitsOnItself => "waits_on_itself",
             Self::WordsNeeded => "words_needed",
+            Self::NoSuchProject => "no_such_project",
+            Self::NoSuchRequirement => "no_such_requirement",
+            Self::LabelTaken => "label_taken",
+            Self::LabelForm => "label_form",
+            Self::NameForm => "name_form",
+            Self::TooManyLinks => "too_many_links",
         }
     }
 }
@@ -263,7 +347,7 @@ fn of(field: &'static str) -> impl Fn(Refused) -> Refusal {
     move |refused| Refusal {
         reason: match refused {
             Refused::Full | Refused::NumberTaken => Reason::BoardFull,
-            Refused::TooLarge | Refused::TooLong => Reason::TooLong,
+            Refused::TooLarge | Refused::TooLong | Refused::OneAtATime => Reason::TooLong,
             Refused::Empty => Reason::Empty,
             Refused::SecretShaped => Reason::SecretShaped,
             Refused::Misplaced(Misplaced::NoRoom) => Reason::NoRoom,
@@ -273,11 +357,61 @@ fn of(field: &'static str) -> impl Fn(Refused) -> Refusal {
     }
 }
 
-fn description(raw: &str) -> Result<String, Refusal> {
+/// A text that may be empty.
+fn long_text(raw: &str, most: usize, field: &'static str) -> Result<String, Refusal> {
     if raw.trim().is_empty() {
         return Ok(String::new());
     }
-    clean_block(raw, MAX_DESCRIPTION).map_err(of("description"))
+    clean_block(raw, most).map_err(of(field))
+}
+
+fn description(raw: &str) -> Result<String, Refusal> {
+    long_text(raw, MAX_DESCRIPTION, "description")
+}
+
+/// What a new text of a project or a requirement changes; none when it reads so already.
+fn over(
+    has: &Text,
+    new: Option<&NewText>,
+    is: Option<String>,
+    field: &'static str,
+) -> Result<Option<String>, Refusal> {
+    let (Some(new), Some(is)) = (new, is) else {
+        return Ok(None);
+    };
+    if has.text == is {
+        return Ok(None);
+    }
+    // The demand is one line, and a line is a block that reads the same.
+    if has.text != block(&new.was) && has.text != line(&new.was) {
+        return no(Reason::TextChanged, field);
+    }
+    Ok(Some(is))
+}
+
+/// One word that people can cite: letters and digits, with a hyphen or a dot between two parts.
+fn is_label(label: &str) -> bool {
+    label.len() <= MAX_LABEL_OF_REQUIREMENT
+        && label.starts_with(|first: char| first.is_ascii_alphabetic())
+        && label
+            .split(['-', '.'])
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
+fn project_name(raw: &str) -> Result<String, Refusal> {
+    const FIELD: &str = "project_name";
+    let name = clean_line(raw, MAX_PROJECT_NAME).map_err(of(FIELD))?;
+    if valid_id(&name) || same_without_case(&name, "none") {
+        return no(Reason::NameForm, FIELD);
+    }
+    Ok(name)
+}
+
+fn heading_of(raw: &str) -> Result<String, Refusal> {
+    if raw.trim().is_empty() {
+        return Ok(String::new());
+    }
+    clean_line(raw, MAX_HEADING).map_err(of("heading"))
 }
 
 /// Tags as they were typed: split at their commas, the empty ones and the repeats dropped. The first one too many ends
@@ -318,6 +452,49 @@ impl Board {
 
     fn list_of(&self, key: &str) -> Result<&List, Refusal> {
         by_key(&self.lists.current, key).map_or_else(|| no(Reason::NoSuchList, "list"), Ok)
+    }
+
+    fn project_named(&self, id: &str) -> Result<&Project, Refusal> {
+        self.project(id)
+            .map_or_else(|| no(Reason::NoSuchProject, "project"), Ok)
+    }
+
+    fn requirement_of(&self, id: &str) -> Result<&Requirement, Refusal> {
+        self.requirement(id)
+            .map_or_else(|| no(Reason::NoSuchRequirement, "requirement"), Ok)
+    }
+
+    /// Refuses a name that another project than `but` has.
+    fn free_name(&self, name: &str, but: &str) -> Result<(), Refusal> {
+        let named = self.projects_named(name);
+        if named.iter().any(|one| one.record.id != but) {
+            return no(Reason::NameTaken, "project_name");
+        }
+        Ok(())
+    }
+
+    /// The change of the requirements an item names in `had`; none when it changes nothing.
+    fn links_of(&self, had: &[String], add: &[String], remove: &[String]) -> Result<Option<Links>, Refusal> {
+        let mut links = Links::default();
+        for id in add {
+            let id = &self.requirement_of(id)?.record.id;
+            if !had.contains(id) && !links.add.contains(id) {
+                if had.len() + links.add.len() == MAX_LINKS {
+                    return no(Reason::TooManyLinks, "requirement");
+                }
+                links.add.push(id.clone());
+            }
+        }
+        for id in had {
+            // One that is not on this board can be taken away too.
+            if remove.contains(id) && !add.contains(id) {
+                if links.drop.len() == MAX_LINKS {
+                    return no(Reason::TooManyLinks, "requirement");
+                }
+                links.drop.push(id.clone());
+            }
+        }
+        Ok((links != Links::default()).then_some(links))
     }
 
     /// The open roadmap item with that id.
@@ -450,12 +627,16 @@ impl Key {
 }
 
 /// What an act comes to on a board.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Made {
     /// The change to put on the board; none when the board is so already.
     pub file: Option<File>,
-    /// The work item it is about, by id; none for an act on the lists or the roadmap.
+    /// The work item it is about, by id; none for an act on anything else.
     pub item: Option<String>,
+    /// The requirement it is about.
+    pub requirement: Option<String>,
+    /// The project it is about, and that of the requirement.
+    pub project: Option<String>,
 }
 
 impl Act {
@@ -463,8 +644,21 @@ impl Act {
     /// nothing left nothing to find, and is judged again.
     #[must_use]
     pub fn made(&self, board: &Board, person: &str, key: &Key) -> Option<Made> {
-        let item = match self {
-            Self::Add { .. } => Some(hexadecimal(&key.item)),
+        let new = || hexadecimal(&key.item);
+        let mut made = Made::default();
+        let directory = match self {
+            Self::AddProject { .. } => format!("projects/{}", made.project.insert(new())),
+            Self::RenameProject { id, .. }
+            | Self::EditProject { id, .. }
+            | Self::DropProject { id, .. }
+            | Self::CommentProject { id, .. } => format!("projects/{}", made.project.insert(id.clone())),
+            Self::AddRequirement { .. } => format!("requirements/{}", made.requirement.insert(new())),
+            Self::EditRequirement { id, .. }
+            | Self::PlaceRequirement { id, .. }
+            | Self::CommentRequirement { id, .. } => {
+                format!("requirements/{}", made.requirement.insert(id.clone()))
+            }
+            Self::Add { .. } => format!("items/{}", made.item.insert(new())),
             Self::Edit { id, .. }
             | Self::Move { id, .. }
             | Self::Assign { id, .. }
@@ -474,16 +668,22 @@ impl Act {
             | Self::Waits { id, .. }
             | Self::Close { id }
             | Self::Reopen { id }
-            | Self::Put { id, .. } => Some(id.clone()),
-            _ => None,
+            | Self::Put { id, .. }
+            | Self::InProject { id, .. }
+            | Self::Serves { id, .. }
+            | Self::Breaks { id, .. } => format!("items/{}", made.item.insert(id.clone())),
+            Self::Order { .. } => "roadmap".to_owned(),
+            Self::Lists { .. }
+            | Self::RenameList { .. }
+            | Self::HideList { .. }
+            | Self::UnhideList { .. } => "lists".to_owned(),
         };
-        let directory = match (&item, self) {
-            (Some(id), _) => format!("items/{id}"),
-            (None, Self::Order { .. }) => "roadmap".to_owned(),
-            (None, _) => "lists".to_owned(),
-        };
-        let made = board.has_change(&directory, &hexadecimal(&key.name), person);
-        made.then_some(Made { file: None, item })
+        if let Some(requirement) = made.requirement.as_ref().and_then(|id| board.requirement(id)) {
+            made.project = Some(requirement.project.clone());
+        }
+        board
+            .has_change(&directory, &hexadecimal(&key.name), person)
+            .then_some(made)
     }
 
     /// Judges the act against a board and makes its change.
@@ -502,16 +702,186 @@ impl Act {
             | Self::Waits { .. }
             | Self::Close { .. }
             | Self::Reopen { .. }
-            | Self::Put { .. } => self.change(board, who),
+            | Self::Put { .. }
+            | Self::InProject { .. }
+            | Self::Serves { .. }
+            | Self::Breaks { .. } => self.change(board, who),
             Self::Order { .. }
             | Self::Lists { .. }
             | Self::RenameList { .. }
             | Self::HideList { .. }
             | Self::UnhideList { .. } => Ok(Made {
                 file: self.arrange(board, who)?,
-                item: None,
+                ..Made::default()
             }),
+            Self::AddProject { .. }
+            | Self::RenameProject { .. }
+            | Self::EditProject { .. }
+            | Self::DropProject { .. }
+            | Self::CommentProject { .. } => self.project(board, who),
+            Self::AddRequirement { .. } => self.add_requirement(board, who),
+            Self::EditRequirement { .. }
+            | Self::PlaceRequirement { .. }
+            | Self::CommentRequirement { .. } => self.requirement(board, who),
         }
+    }
+
+    /// A new project, or one change of one.
+    fn project(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let mut set = ProjectFields::default();
+        let mut comment = String::new();
+        let project = match self {
+            Self::AddProject { name } => {
+                let name = project_name(name)?;
+                board.free_name(&name, "")?;
+                set.name = Some(name);
+                let file = who.add_project(board, set).map_err(of("project_name"))?;
+                let id = file.path.split('/').nth(1).map(str::to_owned);
+                if id.as_ref().is_some_and(|id| board.project(id).is_some()) {
+                    return no(Reason::Duplicate, "act_id");
+                }
+                return Ok(Made {
+                    file: Some(file),
+                    project: id,
+                    ..Made::default()
+                });
+            }
+            Self::RenameProject { id, name } => {
+                let name = project_name(name)?;
+                let project = board.project_named(id)?;
+                board.free_name(&name, &project.record.id)?;
+                set.name = (name != project.name).then_some(name);
+                project
+            }
+            Self::EditProject {
+                id,
+                text,
+                out_of_scope,
+            } => {
+                let clean = |new: &Option<NewText>, most, field| {
+                    new.as_ref()
+                        .map(|new| long_text(&new.is, most, field))
+                        .transpose()
+                };
+                let is = clean(text, MAX_PROJECT_TEXT, "project_text")?;
+                let scope = clean(out_of_scope, MAX_OUT_OF_SCOPE, "out_of_scope")?;
+                let project = board.project_named(id)?;
+                set.text = over(&project.text, text.as_ref(), is, "project_text")?;
+                let has = &project.out_of_scope;
+                set.out_of_scope = over(has, out_of_scope.as_ref(), scope, "out_of_scope")?;
+                project
+            }
+            Self::DropProject { id, dropped } => {
+                let project = board.project_named(id)?;
+                if project.dropped && !dropped {
+                    board.free_name(&project.name, &project.record.id)?;
+                }
+                set.dropped = (project.dropped != *dropped).then_some(*dropped);
+                project
+            }
+            Self::CommentProject { id, text } => {
+                comment = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
+                board.project_named(id)?
+            }
+            _ => return no(Reason::NoSuchProject, "do"),
+        };
+        let set = (set != ProjectFields::default()).then_some(set);
+        let changes = set.is_some() || !comment.is_empty();
+        let file = changes.then(|| who.change_project(project, set, &comment));
+        Ok(Made {
+            file: file.transpose().map_err(of("project"))?,
+            project: Some(project.record.id.clone()),
+            ..Made::default()
+        })
+    }
+
+    fn add_requirement(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let Self::AddRequirement {
+            project,
+            title,
+            text,
+            label,
+            heading,
+        } = self
+        else {
+            return no(Reason::NoSuchRequirement, "do");
+        };
+        if label.as_ref().is_some_and(|label| !is_label(label)) {
+            return no(Reason::LabelForm, "label");
+        }
+        let heading = heading.as_deref().map(heading_of).transpose()?;
+        let title = clean_line(title, MAX_TITLE).map_err(of("demand"))?;
+        let text = long_text(text, MAX_REQUIREMENT_TEXT, "requirement_text")?;
+        let project = &board.project_named(project)?.record.id;
+        if label
+            .as_ref()
+            .is_some_and(|label| board.has_label(project, label))
+        {
+            return no(Reason::LabelTaken, "label");
+        }
+        let set = RequirementFields {
+            project: Some(project.clone()),
+            label: label.clone(),
+            title: Some(title),
+            text: (!text.is_empty()).then_some(text),
+            heading: heading.filter(|heading| !heading.is_empty()),
+            ..RequirementFields::default()
+        };
+        let file = who.add_requirement(board, set).map_err(of("demand"))?;
+        let id = file.path.split('/').nth(1).map(str::to_owned);
+        if id.as_ref().is_some_and(|id| board.requirement(id).is_some()) {
+            return no(Reason::Duplicate, "act_id");
+        }
+        Ok(Made {
+            file: Some(file),
+            requirement: id,
+            project: Some(project.clone()),
+            item: None,
+        })
+    }
+
+    /// One change of one requirement.
+    fn requirement(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
+        let mut set = RequirementFields::default();
+        let mut comment = String::new();
+        let requirement = match self {
+            Self::EditRequirement { id, title, text } => {
+                let demand = title.as_ref().map(|title| clean_line(&title.is, MAX_TITLE));
+                let demand = demand.transpose().map_err(of("demand"))?;
+                let under = text
+                    .as_ref()
+                    .map(|text| long_text(&text.is, MAX_REQUIREMENT_TEXT, "requirement_text"))
+                    .transpose()?;
+                let one = board.requirement_of(id)?;
+                set.title = over(&one.title, title.as_ref(), demand, "demand")?;
+                set.text = over(&one.text, text.as_ref(), under, "requirement_text")?;
+                one
+            }
+            Self::PlaceRequirement { id, place, heading } => {
+                let heading = heading.as_deref().map(heading_of).transpose()?;
+                let one = board.requirement_of(id)?;
+                set.heading = heading.filter(|heading| *heading != one.heading);
+                if let Some(place) = place {
+                    let placed = board.place_of(Some(one), &one.project, place.spot());
+                    set.place = placed.map_err(Refused::Misplaced).map_err(of("requirement"))?;
+                }
+                one
+            }
+            Self::CommentRequirement { id, text } => {
+                comment = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
+                board.requirement_of(id)?
+            }
+            _ => return no(Reason::NoSuchRequirement, "do"),
+        };
+        let set = (set != RequirementFields::default()).then_some(set);
+        let changes = set.is_some() || !comment.is_empty();
+        let file = changes.then(|| who.change_requirement(requirement, set, &comment));
+        Ok(Made {
+            file: file.transpose().map_err(of("requirement"))?,
+            requirement: Some(requirement.record.id.clone()),
+            project: Some(requirement.project.clone()),
+            item: None,
+        })
     }
 
     fn add(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
@@ -568,6 +938,7 @@ impl Act {
         Ok(Made {
             file: Some(file),
             item,
+            ..Made::default()
         })
     }
 
@@ -679,6 +1050,23 @@ impl Act {
                 set.roadmap = (item.roadmap != under).then(|| under.to_owned());
                 item
             }
+            Self::InProject { id, project } => {
+                let item = board.item_of(id)?;
+                let project = project.as_ref().map(|id| board.project_named(id)).transpose()?;
+                let project = project.map_or("", |project| &project.record.id);
+                set.project = (item.project != project).then(|| project.to_owned());
+                item
+            }
+            Self::Serves { id, add, remove } => {
+                let item = board.item_of(id)?;
+                set.serves = board.links_of(&item.serves, add, remove)?;
+                item
+            }
+            Self::Breaks { id, add, remove } => {
+                let item = board.item_of(id)?;
+                set.breaks = board.links_of(&item.breaks, add, remove)?;
+                item
+            }
             _ => return no(Reason::NoSuchWorkItem, "do"),
         };
         let set = (set != Fields::default()).then_some(set);
@@ -687,6 +1075,7 @@ impl Act {
         Ok(Made {
             file: file.map_err(of("id"))?,
             item: Some(item.id.clone()),
+            ..Made::default()
         })
     }
 

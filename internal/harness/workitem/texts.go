@@ -33,18 +33,22 @@ type Over struct {
 }
 
 func (o *Over) sanitize() {
-	for _, named := range []*[]string{o.Title, o.Description} {
-		if named == nil {
-			continue
-		}
-		clean := []string{}
-		for _, v := range *named {
-			if ValidVersion(v) && !slices.Contains(clean, v) && len(clean) <= MaxBeside {
-				clean = append(clean, v)
-			}
-		}
-		*named = clean
+	cleanVersions(o.Title)
+	cleanVersions(o.Description)
+}
+
+// cleanVersions keeps of what a change names what can be a version, once.
+func cleanVersions(named *[]string) {
+	if named == nil {
+		return
 	}
+	clean := []string{}
+	for _, v := range *named {
+		if ValidVersion(v) && !slices.Contains(clean, v) && len(clean) <= MaxBeside {
+			clean = append(clean, v)
+		}
+	}
+	*named = clean
 }
 
 // A TextVersion is one version of a text: the text, and the change that wrote it.
@@ -115,17 +119,24 @@ func (vs versions) names() []string {
 // Shows reports whether the title, or the description, that is shown is the
 // version of that name; "" is that of a description nobody wrote.
 func (it *Item) Shows(description bool, version string) bool {
-	vs := it.versionsOf(description)
+	return it.versionsOf(description).shows(version)
+}
+
+func (vs versions) shows(version string) bool {
 	if len(vs) == 0 {
 		return version == ""
 	}
 	return vs[len(vs)-1].in([]string{version})
 }
 
+func (vs versions) unread(names []string) bool {
+	return slices.ContainsFunc(vs, func(v TextVersion) bool { return !v.in(names) })
+}
+
 // Unread reports whether a version of the title, or of the description,
 // stands there that the names leave out.
 func (it *Item) Unread(description bool, names []string) bool {
-	return slices.ContainsFunc(it.versionsOf(description), func(v TextVersion) bool { return !v.in(names) })
+	return it.versionsOf(description).unread(names)
 }
 
 func (it *Item) versionsOf(description bool) versions {

@@ -12,6 +12,10 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
+use crate::projects::{
+    MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
+    MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
+};
 use crate::stands::{MAX_WAIT, MAX_WAITS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
@@ -44,6 +48,33 @@ pub const LIMITS: Limits = Limits {
     wait: MAX_WAIT,
 };
 
+/// The most characters each text of a project and of a requirement may have, and the most requirements a work item
+/// serves or breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ProjectLimits {
+    pub name: usize,
+    pub text: usize,
+    pub out_of_scope: usize,
+    pub label: usize,
+    pub heading: usize,
+    pub title: usize,
+    pub requirement_text: usize,
+    pub comment: usize,
+    pub links: usize,
+}
+
+pub const PROJECT_LIMITS: ProjectLimits = ProjectLimits {
+    name: MAX_PROJECT_NAME,
+    text: MAX_PROJECT_TEXT,
+    out_of_scope: MAX_OUT_OF_SCOPE,
+    label: MAX_LABEL_OF_REQUIREMENT,
+    heading: MAX_HEADING,
+    title: MAX_TITLE,
+    requirement_text: MAX_REQUIREMENT_TEXT,
+    comment: MAX_COMMENT,
+    links: MAX_LINKS,
+};
+
 /// A work item without its texts, its comments counted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Row<'a> {
@@ -73,6 +104,15 @@ pub struct Row<'a> {
     pub kind: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub roadmap: &'a str,
+    /// The project it says it is in, and the one it is in: its own or its roadmap item's.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub project: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub in_project: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub serves: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub breaks: &'a [String],
     pub created_at: Instant,
     pub updated_at: Instant,
     pub comments: usize,
@@ -101,6 +141,67 @@ pub struct Frame<'a> {
     /// The ids of the open roadmap items, in order.
     pub roadmap: Vec<&'a str>,
     pub people: Vec<Somebody<'a>>,
+    /// Every project that is not dropped, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ProjectRow<'a>>,
+}
+
+/// A project as the board names it: how many requirements it has, and how many of them read in each way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ProjectRow<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub requirements: usize,
+    pub holds: usize,
+    pub in_part: usize,
+    pub does_not_hold: usize,
+    pub unsaid: usize,
+    pub in_doubt: usize,
+}
+
+/// A work item as a project's page names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Work<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    pub title: &'a str,
+    pub stands: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub assignee: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub waits_on: &'a [Wait],
+}
+
+/// A requirement on its project's page, its comments counted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RequirementRow<'a> {
+    pub id: &'a str,
+    pub project: &'a str,
+    pub label: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub former_labels: &'a [String],
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub heading: &'a str,
+    /// Where it stands on the page: a text to compare as it is with the others' there.
+    pub place: String,
+    pub title: &'a Text,
+    pub text: &'a Text,
+    /// How the page reads it. Nobody can say yet whether one holds.
+    pub reads: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub replaces: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub served_by: Vec<Work<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub broken_by: Vec<Work<'a>>,
+    pub comments: usize,
+}
+
+/// The work items that serve each requirement and that break it, by its id and then by their numbers.
+#[derive(Default)]
+struct Links<'a> {
+    serving: BTreeMap<&'a str, Vec<Work<'a>>>,
+    breaking: BTreeMap<&'a str, Vec<Work<'a>>>,
 }
 
 /// Where a search found a work item.
@@ -149,9 +250,28 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
     [format!("{cut}{}", flat(before)), word, flat(after)]
 }
 
+fn requirement_row<'a>(one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
+    let id = one.record.id.as_str();
+    RequirementRow {
+        id,
+        project: &one.project,
+        label: &one.label,
+        former_labels: &one.former_labels,
+        heading: &one.heading,
+        place: one.standing(),
+        title: &one.title,
+        text: &one.text,
+        reads: "unsaid",
+        replaces: &one.replaces,
+        served_by: links.serving.remove(id).unwrap_or_default(),
+        broken_by: links.breaking.remove(id).unwrap_or_default(),
+        comments: one.record.comments.len(),
+    }
+}
+
 impl Board {
     #[must_use]
-    pub fn row<'a>(&self, item: &'a Item) -> Row<'a> {
+    pub fn row<'a>(&'a self, item: &'a Item) -> Row<'a> {
         let mut commented = BTreeMap::new();
         for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
             *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
@@ -173,6 +293,10 @@ impl Board {
             closed: item.ended(),
             kind: &item.kind,
             roadmap: &item.roadmap,
+            project: &item.project,
+            in_project: self.project_of(item).map_or("", |project| &project.record.id),
+            serves: &item.serves,
+            breaks: &item.breaks,
             created_at: item.created_at,
             updated_at: item.updated_at,
             comments: item.comments.len(),
@@ -187,7 +311,95 @@ impl Board {
         whole["place"] = item.standing().into();
         whole["stands"] = self.stands(item).into();
         whole["closed"] = item.ended().into();
+        if let Some(project) = self.project_of(item) {
+            whole["in_project"] = project.record.id.as_str().into();
+        }
         whole
+    }
+
+    fn work<'a>(&'a self, item: &'a Item) -> Work<'a> {
+        Work {
+            id: &item.id,
+            number: item.number,
+            title: &item.title,
+            stands: self.stands(item),
+            assignee: &item.assignee,
+            waits_on: &item.waits_on,
+        }
+    }
+
+    fn links(&self) -> Links<'_> {
+        let mut links = Links::default();
+        for item in self.by_number() {
+            for id in &item.serves {
+                links.serving.entry(id).or_default().push(self.work(item));
+            }
+            for id in &item.breaks {
+                links.breaking.entry(id).or_default().push(self.work(item));
+            }
+        }
+        links
+    }
+
+    /// The projects whose pages have the work item: those of the requirements it serves and breaks.
+    #[must_use]
+    pub fn pages_of(&self, item: &Item) -> Vec<String> {
+        let linked = item.serves.iter().chain(&item.breaks);
+        let of = linked.filter_map(|id| Some(self.requirement(id)?.project.clone()));
+        of.collect()
+    }
+
+    /// A project's page: its texts, its requirements in their order, its comments and its history.
+    #[must_use]
+    pub fn whole_project(&self, project: &Project) -> Value {
+        let mut links = self.links();
+        let of = self.requirements().into_iter();
+        let rows: Vec<RequirementRow<'_>> = of
+            .filter(|one| one.project == project.record.id)
+            .map(|one| requirement_row(one, &mut links))
+            .collect();
+        let mut whole = json!(project);
+        whole["requirements"] = json!(rows);
+        whole["releases"] = json!([]);
+        whole
+    }
+
+    /// A requirement as its project's page has it, with its comments and its history in whole.
+    #[must_use]
+    pub fn whole_requirement(&self, requirement: &Requirement) -> Value {
+        let mut whole = json!(requirement_row(requirement, &mut self.links()));
+        let record = &requirement.record;
+        whole["comments"] = json!(record.comments);
+        whole["history"] = json!(record.history);
+        whole["created_at"] = json!(record.created_at);
+        whole["updated_at"] = json!(record.updated_at);
+        whole
+    }
+
+    fn project_rows(&self) -> Vec<ProjectRow<'_>> {
+        let mut rows: Vec<ProjectRow<'_>> = Vec::new();
+        let mut at = BTreeMap::new();
+        for project in self.projects().into_iter().filter(|project| !project.dropped) {
+            at.insert(project.record.id.as_str(), rows.len());
+            rows.push(ProjectRow {
+                id: &project.record.id,
+                name: &project.name,
+                ..ProjectRow::default()
+            });
+        }
+        if rows.is_empty() {
+            return rows;
+        }
+        for requirement in self.requirements() {
+            if let Some(row) = at
+                .get(requirement.project.as_str())
+                .and_then(|at| rows.get_mut(*at))
+            {
+                row.requirements += 1;
+                row.unsaid += 1;
+            }
+        }
+        rows
     }
 
     /// Everything but the work items.
@@ -216,6 +428,7 @@ impl Board {
                     former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
                 })
                 .collect(),
+            projects: self.project_rows(),
         }
     }
 

@@ -111,6 +111,46 @@
     {
       "path": "items/00000000000000bd/000000002-1767225647000-0000001c.json",
       "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:47Z\",\"item\":\"00000000000000bd\",\"by\":\"alice@example.com\",\"set\":{\"description\":\"Sam's.\",\"over\":{\"description\":[\"0000001a\"]}}}"
+    },
+    {
+      "path": "projects/00000000000000d1/000000001-1767225648000-0000001c.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:48Z\",\"item\":\"00000000000000d1\",\"by\":\"alice@example.com\",\"project\":{\"name\":\"Lantern\",\"text\":\"Keeps notes.\",\"out_of_scope\":\"Mail.\"}}"
+    },
+    {
+      "path": "projects/00000000000000d2/000000001-1767225649000-0000001d.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:49Z\",\"item\":\"00000000000000d2\",\"by\":\"alice@example.com\",\"project\":{\"name\":\"Lamp\"}}"
+    },
+    {
+      "path": "projects/00000000000000d3/000000001-1767225650000-0000001e.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:50Z\",\"item\":\"00000000000000d3\",\"by\":\"alice@example.com\",\"project\":{\"name\":\"Kite\"}}"
+    },
+    {
+      "path": "projects/00000000000000d3/000000002-1767225651000-0000001f.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:51Z\",\"item\":\"00000000000000d3\",\"by\":\"alice@example.com\",\"project\":{\"dropped\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767225652000-00000020.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:52Z\",\"item\":\"00000000000000e1\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A note is everywhere\",\"text\":\"Within a minute.\",\"heading\":\"Notes\",\"place\":\"5000000001\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767225653000-00000021.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:53Z\",\"item\":\"00000000000000e2\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R5\",\"title\":\"Only members read\",\"place\":\"5000000002\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000002-1767225654000-00000022.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:54Z\",\"item\":\"00000000000000e2\",\"by\":\"alice@example.com\",\"requirement\":{\"label\":\"R2\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000001-1767225655000-00000023.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:55Z\",\"item\":\"00000000000000e3\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"AUTH-3\",\"title\":\"Nobody else writes\",\"place\":\"5000000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000001-1767225656000-00000024.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:56Z\",\"item\":\"00000000000000e4\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000d2\",\"label\":\"R1\",\"title\":\"It gives light\",\"place\":\"5000000001\"}}"
+    },
+    {
+      "path": "items/00000000000000be/000000001-1767225657000-00000025.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:57Z\",\"item\":\"00000000000000be\",\"by\":\"alice@example.com\",\"set\":{\"number\":17,\"title\":\"Number 17\",\"list\":\"todo\",\"project\":\"00000000000000d1\",\"serves\":{\"add\":[\"00000000000000e1\"]},\"breaks\":{\"add\":[\"00000000000000e2\"]}}}"
     }
   ],
   "acts": [
@@ -131,7 +171,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 17,
+            "number": 18,
             "title": "A new one"
           }
         }
@@ -173,7 +213,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 17,
+            "number": 18,
             "tags": [
               "a",
               "b",
@@ -209,7 +249,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 17,
+            "number": 18,
             "title": "x"
           }
         }
@@ -240,7 +280,7 @@
             "description": "Why.",
             "kind": "roadmap",
             "list": "doing",
-            "number": 17,
+            "number": 18,
             "title": "A goal"
           }
         }
@@ -758,7 +798,7 @@
           "seq": 2,
           "set": {
             "place": {
-              "at": "50000000160001",
+              "at": "50000000170001",
               "list": "todo"
             }
           }
@@ -3628,6 +3668,1684 @@
       ],
       "stdin": "Number 16\n\nSam's.",
       "gives": {}
+    },
+    {
+      "rule": "A new project has its name, cleaned.",
+      "act": {
+        "do": "add-project",
+        "name": "  A  \tbeacon "
+      },
+      "command": [
+        "project",
+        "add",
+        "  A  \tbeacon "
+      ],
+      "gives": {
+        "in": "projects",
+        "change": {
+          "project": {
+            "name": "A beacon"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A project's name is no other's, letter case aside.",
+      "act": {
+        "do": "add-project",
+        "name": "LANTERN"
+      },
+      "command": [
+        "project",
+        "add",
+        "LANTERN"
+      ],
+      "gives": {
+        "refused": "name_taken"
+      }
+    },
+    {
+      "rule": "A dropped project's name is free.",
+      "act": {
+        "do": "add-project",
+        "name": "Kite"
+      },
+      "command": [
+        "project",
+        "add",
+        "Kite"
+      ],
+      "gives": {
+        "in": "projects",
+        "change": {
+          "project": {
+            "name": "Kite"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A project is not called as an id is.",
+      "act": {
+        "do": "add-project",
+        "name": "00000000000000d9"
+      },
+      "command": [
+        "project",
+        "add",
+        "00000000000000d9"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "A project is not called none.",
+      "act": {
+        "do": "add-project",
+        "name": "NONE"
+      },
+      "command": [
+        "project",
+        "add",
+        "NONE"
+      ],
+      "gives": {
+        "refused": "name_form"
+      }
+    },
+    {
+      "rule": "A project has a name.",
+      "act": {
+        "do": "add-project",
+        "name": " "
+      },
+      "command": [
+        "project",
+        "add",
+        " "
+      ],
+      "gives": {
+        "refused": "empty"
+      }
+    },
+    {
+      "rule": "A project's name of as much as fits.",
+      "act": {
+        "do": "add-project",
+        "name": "éééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      "command": [
+        "project",
+        "add",
+        "éééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "gives": {
+        "in": "projects",
+        "change": {
+          "project": {
+            "name": "éééééééééééééééééééééééééééééééééééééééééééééééé"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A project's name of more than fits.",
+      "act": {
+        "do": "add-project",
+        "name": "ééééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      "command": [
+        "project",
+        "add",
+        "ééééééééééééééééééééééééééééééééééééééééééééééééé"
+      ],
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "A project's name with a key in it.",
+      "act": {
+        "do": "add-project",
+        "name": "sbp_0123456789abcdef"
+      },
+      "command": [
+        "project",
+        "add",
+        "sbp_0123456789abcdef"
+      ],
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "rule": "A project is renamed.",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d1",
+        "name": "Lantern two"
+      },
+      "command": [
+        "project",
+        "rename",
+        "Lantern",
+        "Lantern two"
+      ],
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "name": "Lantern two"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A project is renamed in its letter case alone.",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d1",
+        "name": "LANTERN"
+      },
+      "command": [
+        "project",
+        "rename",
+        "Lantern",
+        "LANTERN"
+      ],
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "name": "LANTERN"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A project is renamed to the name it has.",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d1",
+        "name": " Lantern"
+      },
+      "command": [
+        "project",
+        "rename",
+        "Lantern",
+        " Lantern"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A project is renamed to another's name.",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d1",
+        "name": "lamp"
+      },
+      "command": [
+        "project",
+        "rename",
+        "Lantern",
+        "lamp"
+      ],
+      "gives": {
+        "refused": "name_taken"
+      }
+    },
+    {
+      "rule": "A project the board does not have is renamed.",
+      "act": {
+        "do": "rename-project",
+        "id": "00000000000000d9",
+        "name": "x"
+      },
+      "command": [
+        "project",
+        "rename",
+        "00000000000000d9",
+        "x"
+      ],
+      "gives": {
+        "refused": "no_such_project"
+      }
+    },
+    {
+      "rule": "A project's opening text is written over the version shown.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "text": {
+          "was": "Keeps notes.",
+          "is": "\n Keeps all notes.\r\nToday. \n"
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Lantern"
+      ],
+      "stdin": "\n Keeps all notes.\r\nToday. \n",
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "over": {
+              "text": [
+                "0000001c"
+              ]
+            },
+            "text": "Keeps all notes.\nToday."
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A project's first opening text is written over none.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d2",
+        "text": {
+          "was": "",
+          "is": "Gives light."
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Lamp"
+      ],
+      "stdin": "Gives light.",
+      "gives": {
+        "in": "projects/00000000000000d2",
+        "change": {
+          "item": "00000000000000d2",
+          "project": {
+            "over": {
+              "text": []
+            },
+            "text": "Gives light."
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A project's opening text, sent as it is, changes nothing.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "text": {
+          "was": "Keeps notes.",
+          "is": "Keeps notes."
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Lantern"
+      ],
+      "stdin": "Keeps notes.",
+      "gives": {}
+    },
+    {
+      "rule": "A project's opening text is removed.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "text": {
+          "was": "Keeps notes.",
+          "is": ""
+        }
+      },
+      "command": [
+        "project",
+        "edit",
+        "Lantern"
+      ],
+      "flags": {
+        "none": true
+      },
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "over": {
+              "text": [
+                "0000001c"
+              ]
+            },
+            "text": ""
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "What is out of a project's scope is written.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "out_of_scope": {
+          "was": "Mail.",
+          "is": "Mail and chat."
+        }
+      },
+      "command": [
+        "project",
+        "scope",
+        "Lantern"
+      ],
+      "stdin": "Mail and chat.",
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "out_of_scope": "Mail and chat.",
+            "over": {
+              "out_of_scope": [
+                "0000001c"
+              ]
+            }
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "What is out of scope with a key in it.",
+      "act": {
+        "do": "edit-project",
+        "id": "00000000000000d1",
+        "out_of_scope": {
+          "was": "Mail.",
+          "is": "sbp_0123456789abcdef"
+        }
+      },
+      "command": [
+        "project",
+        "scope",
+        "Lantern"
+      ],
+      "stdin": "sbp_0123456789abcdef",
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "rule": "A project is dropped.",
+      "act": {
+        "do": "drop-project",
+        "id": "00000000000000d1",
+        "dropped": true
+      },
+      "command": [
+        "project",
+        "drop",
+        "Lantern"
+      ],
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "item": "00000000000000d1",
+          "project": {
+            "dropped": true
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A dropped project is dropped.",
+      "act": {
+        "do": "drop-project",
+        "id": "00000000000000d3",
+        "dropped": true
+      },
+      "command": [
+        "project",
+        "drop",
+        "00000000000000d3"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A dropped project is taken back.",
+      "act": {
+        "do": "drop-project",
+        "id": "00000000000000d3",
+        "dropped": false
+      },
+      "command": [
+        "project",
+        "drop",
+        "00000000000000d3"
+      ],
+      "flags": {
+        "back": true
+      },
+      "gives": {
+        "in": "projects/00000000000000d3",
+        "change": {
+          "item": "00000000000000d3",
+          "project": {
+            "dropped": false
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A project that is not dropped is taken back.",
+      "act": {
+        "do": "drop-project",
+        "id": "00000000000000d1",
+        "dropped": false
+      },
+      "command": [
+        "project",
+        "drop",
+        "Lantern"
+      ],
+      "flags": {
+        "back": true
+      },
+      "gives": {}
+    },
+    {
+      "rule": "A project is commented on.",
+      "act": {
+        "do": "comment-project",
+        "id": "00000000000000d1",
+        "text": " Why.\n"
+      },
+      "command": [
+        "project",
+        "comment",
+        "Lantern"
+      ],
+      "stdin": "Why.",
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "comment": "Why.",
+          "item": "00000000000000d1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A project is commented on with nothing.",
+      "act": {
+        "do": "comment-project",
+        "id": "00000000000000d1",
+        "text": " "
+      },
+      "command": [
+        "project",
+        "comment",
+        "Lantern"
+      ],
+      "stdin": " ",
+      "gives": {
+        "refused": "empty"
+      }
+    },
+    {
+      "rule": "A new requirement has the project's next label and its last place.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": " It  is quick "
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": " It  is quick ",
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "label": "R6",
+            "place": "5000000004",
+            "project": "00000000000000d1",
+            "title": "It is quick"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "The first requirement of a project.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d3",
+        "title": "x"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "00000000000000d3"
+      ],
+      "stdin": "x",
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "label": "R1",
+            "place": "5000000001",
+            "project": "00000000000000d3",
+            "title": "x"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A new requirement has all it was given.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "text": "\n one\r\ntwo ",
+        "label": "AUTH-4",
+        "heading": " The  notes "
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x\n\n one\r\ntwo ",
+      "flags": {
+        "label": "AUTH-4",
+        "heading": " The  notes "
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "heading": "The notes",
+            "label": "AUTH-4",
+            "place": "5000000004",
+            "project": "00000000000000d1",
+            "text": "one\ntwo",
+            "title": "x"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A label that another requirement has.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "auth-3"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "auth-3"
+      },
+      "gives": {
+        "refused": "label_taken"
+      }
+    },
+    {
+      "rule": "A label that another requirement had.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "R5"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "R5"
+      },
+      "gives": {
+        "refused": "label_taken"
+      }
+    },
+    {
+      "rule": "A label that another project's requirement has.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d2",
+        "title": "x",
+        "label": "AUTH-3"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lamp"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "AUTH-3"
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "label": "AUTH-3",
+            "place": "5000000002",
+            "project": "00000000000000d2",
+            "title": "x"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A label that is empty.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": ""
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": ""
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label that has a space.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "R 1"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "R 1"
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label that begins with a digit.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "1R"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "1R"
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label that ends in a hyphen.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "R-"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "R-"
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label that has a letter that is not ASCII.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "Ré"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "Ré"
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label that is longer than fits.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR"
+      },
+      "gives": {
+        "refused": "label_form"
+      }
+    },
+    {
+      "rule": "A label of as much as fits.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "label": "R.R.R.R.R.R.R.R.R.R.R.R.R.R.R.RR"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "label": "R.R.R.R.R.R.R.R.R.R.R.R.R.R.R.RR"
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "label": "R.R.R.R.R.R.R.R.R.R.R.R.R.R.R.RR",
+            "place": "5000000004",
+            "project": "00000000000000d1",
+            "title": "x"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A new requirement under no heading.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "heading": " "
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "heading": " "
+      },
+      "gives": {
+        "in": "requirements",
+        "change": {
+          "requirement": {
+            "label": "R6",
+            "place": "5000000004",
+            "project": "00000000000000d1",
+            "title": "x"
+          },
+          "seq": 1
+        }
+      }
+    },
+    {
+      "rule": "A heading of more than fits.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "x",
+        "heading": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "x",
+      "flags": {
+        "heading": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+      },
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "A demand of nothing.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": " "
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": " ",
+      "gives": {
+        "refused": "empty"
+      }
+    },
+    {
+      "rule": "A demand of more than fits.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d1",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "Lantern"
+      ],
+      "stdin": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "rule": "A requirement of a project the board does not have.",
+      "act": {
+        "do": "add-requirement",
+        "project": "00000000000000d9",
+        "title": "x"
+      },
+      "command": [
+        "requirement",
+        "add",
+        "00000000000000d9"
+      ],
+      "stdin": "x",
+      "gives": {
+        "refused": "no_such_project"
+      }
+    },
+    {
+      "rule": "A demand is edited over the version shown, and its text stays.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e1",
+        "title": {
+          "was": "A note is everywhere",
+          "is": "A note is on every machine"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "A note is on every machine",
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "requirement": {
+            "over": {
+              "title": [
+                "00000020"
+              ]
+            },
+            "title": "A note is on every machine"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A demand and its text are edited.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e1",
+        "title": {
+          "was": "A note is everywhere",
+          "is": "x"
+        },
+        "text": {
+          "was": "Within a minute.",
+          "is": "At once."
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "x\n\nAt once.",
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "requirement": {
+            "over": {
+              "text": [
+                "00000020"
+              ],
+              "title": [
+                "00000020"
+              ]
+            },
+            "text": "At once.",
+            "title": "x"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "The text under a demand is removed.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e1",
+        "text": {
+          "was": "Within a minute.",
+          "is": ""
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "A note is everywhere",
+      "flags": {
+        "none": true
+      },
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "requirement": {
+            "over": {
+              "text": [
+                "00000020"
+              ]
+            },
+            "text": ""
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement, sent as it is, changes nothing.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e1",
+        "title": {
+          "was": "A note is everywhere",
+          "is": "A note is everywhere"
+        },
+        "text": {
+          "was": "Within a minute.",
+          "is": "Within a minute."
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "A note is everywhere\n\nWithin a minute.",
+      "gives": {}
+    },
+    {
+      "rule": "A requirement the board does not have is edited.",
+      "act": {
+        "do": "edit-requirement",
+        "id": "00000000000000e9",
+        "title": {
+          "was": "a",
+          "is": "b"
+        }
+      },
+      "command": [
+        "requirement",
+        "edit",
+        "Lantern",
+        "R9"
+      ],
+      "stdin": "b",
+      "gives": {
+        "refused": "no_such_requirement"
+      }
+    },
+    {
+      "rule": "A requirement goes to the top.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e3",
+        "place": "top"
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "AUTH-3",
+        "top"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e3",
+        "change": {
+          "item": "00000000000000e3",
+          "requirement": {
+            "place": "5000000000"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes to the bottom.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e1",
+        "place": "bottom"
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "R1",
+        "bottom"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "requirement": {
+            "place": "5000000004"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes after another.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e3",
+        "place": {
+          "after": "00000000000000e1"
+        }
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "AUTH-3",
+        "after",
+        "R1"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e3",
+        "change": {
+          "item": "00000000000000e3",
+          "requirement": {
+            "place": "5000000001i"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes before another.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e3",
+        "place": {
+          "before": "00000000000000e2"
+        }
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "AUTH-3",
+        "before",
+        "R2"
+      ],
+      "gives": {
+        "in": "requirements/00000000000000e3",
+        "change": {
+          "item": "00000000000000e3",
+          "requirement": {
+            "place": "5000000001i"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes to where it stands.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e2",
+        "place": {
+          "after": "00000000000000e1"
+        }
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "R2",
+        "after",
+        "R1"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A requirement goes under a heading.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e2",
+        "heading": "Notes"
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "R2"
+      ],
+      "flags": {
+        "heading": "Notes"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e2",
+        "change": {
+          "item": "00000000000000e2",
+          "requirement": {
+            "heading": "Notes"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes under a heading and to a place.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e3",
+        "place": {
+          "after": "00000000000000e1"
+        },
+        "heading": "Notes"
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "AUTH-3",
+        "after",
+        "R1"
+      ],
+      "flags": {
+        "heading": "Notes"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e3",
+        "change": {
+          "item": "00000000000000e3",
+          "requirement": {
+            "heading": "Notes",
+            "place": "5000000001i"
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes under no heading.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e1",
+        "heading": ""
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "R1"
+      ],
+      "flags": {
+        "heading": ""
+      },
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "item": "00000000000000e1",
+          "requirement": {
+            "heading": ""
+          },
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A requirement goes under the heading it is under.",
+      "act": {
+        "do": "place-requirement",
+        "id": "00000000000000e1",
+        "heading": "Notes"
+      },
+      "command": [
+        "requirement",
+        "place",
+        "Lantern",
+        "R1"
+      ],
+      "flags": {
+        "heading": "Notes"
+      },
+      "gives": {}
+    },
+    {
+      "rule": "A requirement is commented on.",
+      "act": {
+        "do": "comment-requirement",
+        "id": "00000000000000e1",
+        "text": "Seen."
+      },
+      "command": [
+        "requirement",
+        "comment",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "Seen.",
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "comment": "Seen.",
+          "item": "00000000000000e1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A work item is put in a project.",
+      "act": {
+        "do": "in-project",
+        "id": "00000000000000b4",
+        "project": "00000000000000d1"
+      },
+      "command": [
+        "work-item",
+        "project",
+        "7",
+        "Lantern"
+      ],
+      "gives": {
+        "in": "items/00000000000000b4",
+        "change": {
+          "item": "00000000000000b4",
+          "seq": 2,
+          "set": {
+            "project": "00000000000000d1"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item is put in the project it is in.",
+      "act": {
+        "do": "in-project",
+        "id": "00000000000000be",
+        "project": "00000000000000d1"
+      },
+      "command": [
+        "work-item",
+        "project",
+        "17",
+        "Lantern"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A work item is taken out of its project.",
+      "act": {
+        "do": "in-project",
+        "id": "00000000000000be",
+        "project": null
+      },
+      "command": [
+        "work-item",
+        "project",
+        "17",
+        "none"
+      ],
+      "gives": {
+        "in": "items/00000000000000be",
+        "change": {
+          "item": "00000000000000be",
+          "seq": 2,
+          "set": {
+            "project": ""
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item is put in a project the board does not have.",
+      "act": {
+        "do": "in-project",
+        "id": "00000000000000be",
+        "project": "00000000000000d9"
+      },
+      "command": [
+        "work-item",
+        "project",
+        "17",
+        "00000000000000d9"
+      ],
+      "gives": {
+        "refused": "no_such_project"
+      }
+    },
+    {
+      "rule": "A work item serves requirements, each named once.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000be",
+        "add": [
+          "00000000000000e3",
+          "00000000000000e1",
+          "00000000000000e3",
+          "00000000000000e2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "17",
+        "Lantern",
+        "AUTH-3",
+        "R1",
+        "AUTH-3",
+        "R2"
+      ],
+      "gives": {
+        "in": "items/00000000000000be",
+        "change": {
+          "item": "00000000000000be",
+          "seq": 2,
+          "set": {
+            "serves": {
+              "add": [
+                "00000000000000e3",
+                "00000000000000e2"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item serves what it serves.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000be",
+        "add": [
+          "00000000000000e1"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "17",
+        "Lantern",
+        "R1"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A work item no longer serves one.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000be",
+        "remove": [
+          "00000000000000e1",
+          "00000000000000e2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "17",
+        "Lantern",
+        "R1",
+        "R2"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "in": "items/00000000000000be",
+        "change": {
+          "item": "00000000000000be",
+          "seq": 2,
+          "set": {
+            "serves": {
+              "drop": [
+                "00000000000000e1"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item serves another project's requirement.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000be",
+        "add": [
+          "00000000000000e4"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "17",
+        "Lamp",
+        "R1"
+      ],
+      "gives": {
+        "in": "items/00000000000000be",
+        "change": {
+          "item": "00000000000000be",
+          "seq": 2,
+          "set": {
+            "serves": {
+              "add": [
+                "00000000000000e4"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item serves what the board does not have.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000be",
+        "add": [
+          "00000000000000e9"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "17",
+        "Lantern",
+        "R9"
+      ],
+      "gives": {
+        "refused": "no_such_requirement"
+      }
+    },
+    {
+      "rule": "A roadmap item serves a requirement.",
+      "act": {
+        "do": "serves",
+        "id": "00000000000000a1",
+        "add": [
+          "00000000000000e1"
+        ]
+      },
+      "command": [
+        "work-item",
+        "serves",
+        "1",
+        "Lantern",
+        "R1"
+      ],
+      "gives": {
+        "in": "items/00000000000000a1",
+        "change": {
+          "item": "00000000000000a1",
+          "seq": 2,
+          "set": {
+            "serves": {
+              "add": [
+                "00000000000000e1"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item breaks a requirement.",
+      "act": {
+        "do": "breaks",
+        "id": "00000000000000b4",
+        "add": [
+          "00000000000000e2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "breaks",
+        "7",
+        "Lantern",
+        "R2"
+      ],
+      "gives": {
+        "in": "items/00000000000000b4",
+        "change": {
+          "item": "00000000000000b4",
+          "seq": 2,
+          "set": {
+            "breaks": {
+              "add": [
+                "00000000000000e2"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "A work item no longer breaks one.",
+      "act": {
+        "do": "breaks",
+        "id": "00000000000000be",
+        "remove": [
+          "00000000000000e2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "breaks",
+        "17",
+        "Lantern",
+        "R2"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "in": "items/00000000000000be",
+        "change": {
+          "item": "00000000000000be",
+          "seq": 2,
+          "set": {
+            "breaks": {
+              "drop": [
+                "00000000000000e2"
+              ]
+            }
+          }
+        }
+      }
     }
   ]
 }

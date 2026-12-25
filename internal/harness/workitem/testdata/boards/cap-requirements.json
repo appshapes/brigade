@@ -1,0 +1,32 @@
+{
+  "rule": "A board has at most 5,000 requirements: the first by their ids.",
+  "files": [
+    {
+      "path": "requirements/<n16>/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"<n16>\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R<n>\",\"title\":\"One\"}}",
+      "copies": 5002
+    }
+  ],
+  "acts": [
+    {
+      "do": "add-requirement",
+      "by": "sam@example.com",
+      "session": "web",
+      "at": "2026-02-01T00:00:00Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "set_requirement": {
+        "project": "00000000000000d1",
+        "title": "One more"
+      },
+      "gives": {
+        "refused": "full"
+      }
+    }
+  ],
+  "counts": true,
+  "board": {
+    "held_requirements": 5000,
+    "skipped": 2,
+    "next_number": 1
+  }
+}

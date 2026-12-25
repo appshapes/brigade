@@ -59,6 +59,16 @@ func TestStateMovesWithEveryChange(t *testing.T) {
 	if names, err := os.ReadDir(filepath.Join(folder, RoadmapDir)); err != nil || len(names) != 1 {
 		t.Fatalf("the roadmap's order: %d files, %v; want one", len(names), err)
 	}
+	var project string
+	step("a project", func(b *Board) error {
+		var err error
+		project, err = s.AddProject(b, ProjectFields{Name: ptr("Brigade")}, Author{})
+		return err
+	})
+	step("a requirement", func(b *Board) error {
+		_, err := s.AddRequirement(b, RequirementFields{Project: &project, Title: ptr("One")}, Author{})
+		return err
+	})
 
 	// Every change is a file of its own: none was written over another.
 	files, err := os.ReadDir(filepath.Join(folder, ItemsDir, id))

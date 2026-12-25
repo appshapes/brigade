@@ -91,12 +91,17 @@ type Act struct {
 	At      time.Time `json:"at,omitzero"`
 	Random  string    `json:"random,omitzero"`
 
-	Number  int              `json:"number,omitzero"`
-	Item    string           `json:"item,omitzero"`
-	Set     *workitem.Fields `json:"set,omitzero"`
-	Comment string           `json:"comment,omitzero"`
-	List    string           `json:"list,omitzero"`
-	Hidden  bool             `json:"hidden,omitzero"`
+	Number int `json:"number,omitzero"`
+	// Item is what the act changes: a work item, a project or a
+	// requirement, by its id. A project's fields are in SetProject and a
+	// requirement's in SetRequirement.
+	Item           string                      `json:"item,omitzero"`
+	Set            *workitem.Fields            `json:"set,omitzero"`
+	SetProject     *workitem.ProjectFields     `json:"set_project,omitzero"`
+	SetRequirement *workitem.RequirementFields `json:"set_requirement,omitzero"`
+	Comment        string                      `json:"comment,omitzero"`
+	List           string                      `json:"list,omitzero"`
+	Hidden         bool                        `json:"hidden,omitzero"`
 	// Spot is where a place act puts Item in List, a list's key.
 	Spot workitem.Spot `json:"spot,omitzero"`
 	// Names are the lists' names, or the ids of an order.
@@ -128,8 +133,10 @@ type Board struct {
 	Lists []workitem.List `json:"lists,omitzero"`
 	Items []Item          `json:"items,omitzero"`
 	// Held is how many work items there are, for a case that asks for
-	// counts.
-	Held    int `json:"held,omitzero"`
+	// counts, and HeldRequirements how many requirements.
+	Held             int `json:"held,omitzero"`
+	HeldRequirements int `json:"held_requirements,omitzero"`
+
 	Skipped int `json:"skipped"`
 	// Order is the ids the latest order names, Roadmap the open roadmap
 	// items and Clashes the items a repair gives another number, by id.
@@ -141,6 +148,13 @@ type Board struct {
 	FinishedList string `json:"finished_list,omitzero"`
 	// People are those who are nobody else by now.
 	People []workitem.Person `json:"people,omitzero"`
+	// Projects and Requirements are all of them, each in the board's order,
+	// NextLabels the label each project's next requirement gets, and
+	// LabelClashes the requirements a repair gives another, by id.
+	Projects     []*workitem.Project     `json:"projects,omitzero"`
+	Requirements []*workitem.Requirement `json:"requirements,omitzero"`
+	NextLabels   map[string]string       `json:"next_labels,omitzero"`
+	LabelClashes []string                `json:"label_clashes,omitzero"`
 }
 
 // An Item is a work item, how it stands, whether its list is for work in
@@ -155,6 +169,9 @@ type Item struct {
 	Waits      []workitem.Wait `json:"waits,omitzero"`
 	Asks       []int           `json:"asks,omitzero"`
 	Under      string          `json:"under,omitzero"`
+	// InProject is the id of the project it is in, its own or its roadmap
+	// item's, when the board has that.
+	InProject string `json:"in_project,omitzero"`
 	// Standing is what orders the item within its list, on a board where
 	// any item was placed by hand.
 	Standing string `json:"standing,omitzero"`
@@ -263,7 +280,7 @@ func (c *Case) act(b *workitem.Board, dir string) error {
 func boardOf(b *workitem.Board, counts bool) Board {
 	out := Board{Skipped: b.Skipped, NextNumber: b.NextNumber()}
 	if counts {
-		out.Held = len(b.Items)
+		out.Held, out.HeldRequirements = len(b.Items), len(b.AllRequirements())
 		return out
 	}
 	out.Lists, out.Order = b.Lists, b.Order()
@@ -298,25 +315,61 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		if above := b.RoadmapOf(it); above != nil {
 			item.Under = above.ID
 		}
+		if p := b.ProjectOf(it); p != nil {
+			item.InProject = p.ID
+		}
 		// A time is an instant here: the offset a writer gave it says
 		// nothing about the board.
 		item.CreatedAt, item.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
-		for _, beside := range []*[]workitem.TextVersion{&item.TitleBeside, &item.DescriptionBeside} {
-			*beside = slices.Clone(*beside)
-			for i := range *beside {
-				(*beside)[i].At = (*beside)[i].At.UTC()
-			}
-		}
-		item.Comments, item.History = slices.Clone(it.Comments), slices.Clone(it.History)
-		for i := range item.Comments {
-			item.Comments[i].At = item.Comments[i].At.UTC()
-		}
-		for i := range item.History {
-			item.History[i].At = item.History[i].At.UTC()
-		}
+		item.TitleBeside, item.DescriptionBeside = utcTexts(it.TitleBeside), utcTexts(it.DescriptionBeside)
+		item.Comments, item.History = utcSaid(it.Comments, it.History)
 		out.Items = append(out.Items, item)
 	}
+	for _, p := range b.Projects() {
+		project := *p
+		project.Record = utcRecord(p.Record)
+		project.Text.Beside, project.OutOfScope.Beside = utcTexts(p.Text.Beside), utcTexts(p.OutOfScope.Beside)
+		out.Projects = append(out.Projects, &project)
+		if out.NextLabels == nil {
+			out.NextLabels = map[string]string{}
+		}
+		out.NextLabels[p.ID] = b.NextLabel(p.ID)
+	}
+	for _, r := range b.AllRequirements() {
+		requirement := *r
+		requirement.Record = utcRecord(r.Record)
+		requirement.Title.Beside, requirement.Text.Beside = utcTexts(r.Title.Beside), utcTexts(r.Text.Beside)
+		out.Requirements = append(out.Requirements, &requirement)
+	}
+	for _, r := range b.LabelClashes() {
+		out.LabelClashes = append(out.LabelClashes, r.ID)
+	}
 	return out
+}
+
+func utcRecord(r workitem.Record) workitem.Record {
+	r.CreatedAt, r.UpdatedAt = r.CreatedAt.UTC(), r.UpdatedAt.UTC()
+	r.Comments, r.History = utcSaid(r.Comments, r.History)
+	return r
+}
+
+func utcSaid(comments []workitem.Comment, history []workitem.Event) ([]workitem.Comment, []workitem.Event) {
+	comments, history = slices.Clone(comments), slices.Clone(history)
+	for i := range comments {
+		comments[i].At = comments[i].At.UTC()
+	}
+	for i := range history {
+		history[i].At = history[i].At.UTC()
+	}
+	return comments, history
+}
+
+func utcTexts(beside []workitem.TextVersion) []workitem.TextVersion {
+	beside = slices.Clone(beside)
+	for i := range beside {
+		beside[i].At = beside[i].At.UTC()
+	}
+	return beside
 }
 
 // round reads its bytes round and round.
@@ -344,6 +397,7 @@ const (
 	refusedNoRoom      = "no_room"
 	refusedGone        = "neighbours_gone"
 	refusedNotItsPlace = "not_its_place"
+	refusedOneAtATime  = "one_at_a_time"
 	refusedClash       = "clash: "
 )
 
@@ -367,9 +421,13 @@ func (a *Act) answer(b *workitem.Board, folder string) error {
 		refused = refusedNumberTaken
 	case errors.Is(err, workitem.ErrNoRoom):
 		refused = refusedNoRoom
-		if it := b.Crowded(b.ByID(a.Item), a.List, a.Spot); it != nil {
-			a.Gives.Crowded = it.ID
+		if of := b.ByID(a.Item); of != nil {
+			if it := b.Crowded(of, a.List, a.Spot); it != nil {
+				a.Gives.Crowded = it.ID
+			}
 		}
+	case errors.Is(err, workitem.ErrOneAtATime):
+		refused = refusedOneAtATime
 	case errors.Is(err, workitem.ErrNeighboursGone):
 		refused = refusedGone
 	case errors.Is(err, workitem.ErrNotItsPlace):
@@ -438,10 +496,47 @@ func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error
 		err = s.SetOrder(b, a.Names, who)
 	case "repair":
 		_, err = s.Repair(b, who)
+	case "repair-labels":
+		_, err = s.RepairLabels(b, who)
 	default:
-		return "", errors.New("no such act: " + a.Do)
+		return "", a.doProject(b, s, who)
 	}
 	return "", err
+}
+
+// doProject is do for the acts on projects and requirements.
+func (a *Act) doProject(b *workitem.Board, s workitem.Store, who workitem.Author) (err error) {
+	switch a.Do {
+	case "add-project":
+		_, err = s.AddProject(b, *a.SetProject, who)
+	case "change-project":
+		p := b.Project(a.Item)
+		if p == nil {
+			return errors.New("the board has no project " + a.Item)
+		}
+		err = s.ChangeProject(p, a.SetProject, a.Fill.in(a.Comment), who)
+	case "add-requirement":
+		_, err = s.AddRequirement(b, *a.SetRequirement, who)
+	case "change-requirement":
+		r := b.Requirement(a.Item)
+		if r == nil {
+			return errors.New("the board has no requirement " + a.Item)
+		}
+		err = s.ChangeRequirement(r, a.SetRequirement, a.Fill.in(a.Comment), who)
+	case "place-requirement":
+		r := b.Requirement(a.Item)
+		if r == nil {
+			return errors.New("the board has no requirement " + a.Item)
+		}
+		at, err := b.PlaceOf(r, r.Project, a.Spot)
+		if err != nil || at == "" {
+			return err
+		}
+		return s.ChangeRequirement(r, &workitem.RequirementFields{Place: &at}, "", who)
+	default:
+		return errors.New("no such act: " + a.Do)
+	}
+	return err
 }
 
 // written is every file below folder, by path; none when it was not made.
@@ -482,7 +577,7 @@ func Paths(root string) ([]string, error) {
 
 // Bytes is the case as its file holds it.
 func (c *Case) Bytes() ([]byte, error) {
-	data, err := json.Marshal(c, jsontext.WithIndent("  "))
+	data, err := json.Marshal(c, json.Deterministic(true), jsontext.WithIndent("  "))
 	return append(data, '\n'), err
 }
 

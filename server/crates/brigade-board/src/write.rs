@@ -1,6 +1,8 @@
 //! The board's writer: every act is one new change file. The caller has the clock and the randomness, and puts
 //! what it is handed in the board and on the disk.
 
+use std::collections::BTreeMap;
+
 use crate::board::{Board, Extent};
 use crate::change::{
     Change, Fields, Hide, ListName, MAX_CHANGE_BYTES, MAX_CHANGES, MAX_ITEMS, MAX_NUMBER, MAX_SEQ, VERSION,
@@ -8,6 +10,9 @@ use crate::change::{
 use crate::item::Item;
 use crate::lists::List;
 use crate::place::{Misplaced, Spot};
+use crate::projects::{
+    MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
+};
 use crate::text::{block, carries_credential, line};
 use crate::time::Instant;
 use crate::versions::Over;
@@ -24,6 +29,8 @@ pub enum Refused {
     Empty,
     TooLong,
     SecretShaped,
+    /// A project's fields and a comment in one change.
+    OneAtATime,
     /// The work item cannot be put where it was to go.
     Misplaced(Misplaced),
 }
@@ -234,6 +241,138 @@ impl Author<'_> {
             ..Change::default()
         };
         self.change_lists(board, change)
+    }
+
+    /// A project's or a requirement's first change, in a new directory below `place`.
+    fn first(&mut self, place: &str, change: Change) -> Result<File, Refused> {
+        let mut random = [0; 8];
+        (self.random)(&mut random);
+        let item = hexadecimal(&random);
+        self.write(
+            &format!("{place}/{item}"),
+            Extent::default(),
+            Change { item, ..change },
+        )
+    }
+
+    fn next(&mut self, place: &str, record: &Record, change: Change) -> Result<File, Refused> {
+        let item = record.id.clone();
+        self.write(
+            &format!("{place}/{item}"),
+            record.extent,
+            Change { item, ..change },
+        )
+    }
+
+    /// A new project. `set` names it.
+    ///
+    /// # Errors
+    /// When the board has as many as it takes, or the change is too large.
+    pub fn add_project(&mut self, board: &Board, set: ProjectFields) -> Result<File, Refused> {
+        if board.projects().len() >= MAX_PROJECTS {
+            return Err(Refused::Full);
+        }
+        let change = Change {
+            project: Some(set),
+            ..Change::default()
+        };
+        self.first("projects", change)
+    }
+
+    /// One change of a project: the fields it sets, or a comment, which has a change of its own because it might not
+    /// fit beside both texts.
+    ///
+    /// # Errors
+    /// When it has both, when the project is at a cap, or when the change is too large.
+    pub fn change_project(
+        &mut self,
+        project: &Project,
+        set: Option<ProjectFields>,
+        comment: &str,
+    ) -> Result<File, Refused> {
+        if set.is_some() && !comment.is_empty() {
+            return Err(Refused::OneAtATime);
+        }
+        let set = set.map(|set| ProjectFields {
+            over: set.over.clone().or_else(|| set.over(project)),
+            ..set
+        });
+        let change = Change {
+            project: set,
+            comment: comment.to_owned(),
+            ..Change::default()
+        };
+        self.next("projects", &project.record, change)
+    }
+
+    /// A new requirement of a project, under the label and at the place `set` gives it, or the project's next and its
+    /// last.
+    ///
+    /// # Errors
+    /// When the board has as many as it takes, when there is no room for it, or when the change is too large.
+    pub fn add_requirement(&mut self, board: &Board, set: RequirementFields) -> Result<File, Refused> {
+        if board.requirements().len() >= MAX_REQUIREMENTS {
+            return Err(Refused::Full);
+        }
+        let mut set = set;
+        if let Some(project) = &set.project {
+            set.label = set.label.or_else(|| Some(board.next_label(project)));
+            if set.place.is_none() {
+                set.place = board
+                    .place_of(None, project, Spot::Bottom)
+                    .map_err(Refused::Misplaced)?;
+            }
+        }
+        let change = Change {
+            requirement: Some(set),
+            ..Change::default()
+        };
+        self.first("requirements", change)
+    }
+
+    /// One change of a requirement: the fields it sets, a comment, or both.
+    ///
+    /// # Errors
+    /// When the requirement is at a cap, or the change is too large.
+    pub fn change_requirement(
+        &mut self,
+        requirement: &Requirement,
+        set: Option<RequirementFields>,
+        comment: &str,
+    ) -> Result<File, Refused> {
+        let set = set.map(|set| RequirementFields {
+            over: set.over.clone().or_else(|| set.over(requirement)),
+            ..set
+        });
+        let change = Change {
+            requirement: set,
+            comment: comment.to_owned(),
+            ..Change::default()
+        };
+        self.next("requirements", &requirement.record, change)
+    }
+
+    /// Another label for each requirement that carries one an older one of its project carries too: the changes made,
+    /// and why it stopped when it did not reach the last.
+    ///
+    /// # Errors
+    /// Beside the files made before it: when one of the requirements is at a cap.
+    pub fn repair_labels(&mut self, board: &Board) -> (Vec<File>, Result<(), Refused>) {
+        let (mut files, mut given) = (Vec::new(), BTreeMap::new());
+        for requirement in board.label_clashes() {
+            let labels = given
+                .entry(&requirement.project)
+                .or_insert_with(|| board.labels(&requirement.project));
+            let set = RequirementFields {
+                label: Some(labels.next()),
+                ..RequirementFields::default()
+            };
+            match self.change_requirement(requirement, Some(set), "") {
+                Ok(file) => files.push(file),
+                Err(refused) => return (files, Err(refused)),
+            }
+        }
+        (files, Ok(()))
     }
 
     /// The roadmap items' order, by id.

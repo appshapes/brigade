@@ -51,6 +51,13 @@ func board(t *testing.T) string {
 	if err := s.Change(read().ByNumber(274)[0], &workitem.Fields{Closed: ptr(true)}, "", alice); err != nil {
 		t.Fatal(err)
 	}
+	project, err := s.AddProject(read(), workitem.ProjectFields{Name: ptr("Brigade"), Text: ptr("What it is.")}, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddRequirement(read(), workitem.RequirementFields{Project: &project, Title: ptr("Messages reach a session")}, alice); err != nil {
+		t.Fatal(err)
+	}
 	// What a sync engine leaves in the folder is no change: its marker,
 	// and a conflict copy beside a work item's changes.
 	if err := os.MkdirAll(filepath.Join(folder, ".stfolder"), 0o700); err != nil {
@@ -69,8 +76,8 @@ func board(t *testing.T) string {
 
 // TestCopyCarriesABoardOverAsItsReadersSeeIt: every work item arrives
 // with its id, number, list, comments and history, and the lists with
-// their names and what is hidden; a sync engine's own files are left
-// behind; a second run writes nothing; and the second folder's files are
+// their names and what is hidden, and a project with its requirement; a
+// sync engine's own files are left behind; a second run writes nothing; and the second folder's files are
 // private.
 func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	t.Parallel()
@@ -84,8 +91,8 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copy: %v", err)
 	}
-	if done.Items != 3 || done.Changes != 7 || done.Written != 7 || done.Left != 2 {
-		t.Errorf("copied = %+v, want 3 work items in 7 changes, all written, and the two files that are no change left behind", done)
+	if done.Items != 3 || done.Changes != 9 || done.Written != 9 || done.Left != 2 {
+		t.Errorf("copied = %+v, want 3 work items, a project and a requirement in 9 changes, all written, and the two files that are no change left behind", done)
 	}
 	got, err := workitem.Read(to)
 	if err != nil {
@@ -108,6 +115,13 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	if len(got.Lists) != 4 || !got.Lists[0].Hidden || got.Lists[1].Name != "Wanting" {
 		t.Errorf("lists as carried = %+v", got.Lists)
 	}
+	projects, requirements := got.Projects(), got.AllRequirements()
+	if len(projects) != 1 || projects[0].Name != "Brigade" || projects[0].Text.Text != "What it is." {
+		t.Errorf("projects as carried = %+v", projects)
+	}
+	if len(requirements) != 1 || requirements[0].Project != src.Projects()[0].ID || requirements[0].Title.Text != "Messages reach a session" {
+		t.Errorf("requirements as carried = %+v", requirements)
+	}
 	if _, err := os.Stat(filepath.Join(to, ".stfolder")); !os.IsNotExist(err) {
 		t.Errorf("the sync engine's marker was carried over: %v", err)
 	}
@@ -120,7 +134,7 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 		}
 	}
 	again, err := Copy(from, to)
-	if err != nil || again.Written != 0 || again.Changes != 7 {
+	if err != nil || again.Written != 0 || again.Changes != 9 {
 		t.Errorf("a second run: %+v %v, want nothing written", again, err)
 	}
 }

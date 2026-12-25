@@ -200,20 +200,36 @@ state. The cut of 2026-12-13 on a copy of our board, held against QA's table.
 
 | Directory | Member | Fields |
 | --- | --- | --- |
-| `projects/<id>/` | `"project"` | `name` (48 characters, one word people cite), `text` (65,536), `out_of_scope` (16,384) |
+| `projects/<id>/` | `"project"` | `name` (48 characters, one word people cite), `text` (65,536), `out_of_scope` (16,384), `dropped` |
 | `requirements/<id>/` | `"requirement"` | `project`, `label` (32), `title` (200: the demand), `text` (16,384), `heading` (200), `place` (a point, as ADR 0064's), `replaces` (a requirement's id) |
 | `requirements/<id>/` | `"mark"` | `is`, `does`, `does_not`, `since`, `confirmed`, `considered`, `corrects` (below) |
 | `releases/<id>/` | `"release"` | `project`, `line` (48, may be empty), `name` (48), `published` (the day or time it came out, or empty), `carried` and `without` (below; 1,000 in one change), `dropped` |
-| `items/<id>/` | in `"set"` | `project` (an id, or empty), `serves` and `breaks` (requirements' ids, 24), `releases` (ids, 8) |
+| `items/<id>/` | in `"set"` | `project` (an id, or empty); `serves`, `breaks` and `releases`, each `{"add": [ids], "drop": [ids]}` (24 ids in one change, 8 of releases) |
 
-A change of a requirement or a project can carry a `comment`, as an item's can. A roadmap item has no `list` any more: it
+A board has at most 200 projects and 5,000 requirements, the first by their ids, as it has at most 20,000 items.
+
+A change of a requirement can carry a `comment`, as an item's can. A project's comment is a change of its own: with both texts at
+their caps and each character in the longest form JSON allows, the three come to 1.2 MB, a reader takes 1 MiB, and what is over
+that is no change on any machine, with nothing said. A test holds the caps against it, as `changeFits` does an item's. A roadmap item has no `list` any more: it
 leaves the lists.
 
-- **A project's name** is one of a kind, letter case aside. Two machines that take one name at once: a command that uses
-  it says which two there are and asks for a rename.
-- **A label** is given by the board, `R` and the next number of the project, or kept from a document. Two that took one
-  at once: the one made first keeps it, as with an item's number, and the other is given the next, in its history.
+- **A project's name** is one of a kind, letter case aside. Two machines that take one name at once: the project made first
+  answers to it, as with a label. A command that uses the name says that there is another, with that one's id, and an id is
+  taken wherever a name is, so either can be renamed. A name that has the form of an id is refused.
+- **A project added by mistake is dropped** (`project drop`, `--back`): it is in no list and its name is free. Its page can
+  still be read by its id.
+- **A label** is given by the board, `R` and the next number that the project never gave, or kept from a document. Two that
+  took one at once: the one made first keeps it, as with an item's number, and the other is given the next, in its history.
+  The label it had is kept (`former_labels`): `requirement show` says "was R17", and a label that was given to another says who
+  had it too, because a commit may mean the other one.
+- **A requirement always has a place**: the store gives a new one the point after its project's last, whatever its label is
+  (`AUTH-3`). Point and then id, as ADR 0064, so two that are made at once have one order.
 - **An item is in one project or in none.** A work item that says none itself is in its roadmap item's.
+- **An item may serve or break a requirement of another project**: work for one product can be what another needed. Where it
+  is named, the project's name stands before the label.
+- **Links are added and dropped, never written as a whole list**: of two people who each link one at the same moment both stay
+  (tags lose one of two today). A link to a requirement or a project that this machine has not yet is kept and shown as
+  that, with its id, and never passed over.
 - **A tag stays a tag.** The project takes over what the project tag was used for.
 
 ### Marks
@@ -312,10 +328,13 @@ that, and Dana's goes on standing beside Kim's.
 
 ### Now, Next, Later
 
-- **Later**: as step 1 has it. **Now**: an open roadmap item with a work item in progress, and one with work under it of which
-  nothing is left on the lists and something is done, or everything was dropped, with its question ("has it ended?"): never "not
-  begun". When nothing of it was done and what is left was put off, it stands under Later, with the same question. **Next**: every other open one, in the
+- **Later**: as step 1 has it. **Now**: an open roadmap item with a work item in progress. **Next**: every other open one, in the
   roadmap's order.
+- **To settle** (ruled by the advisor on 2026-12-24, from the app's first pictures): an open roadmap item that has work under it, of
+  which nothing is left on the lists, whether it was done, dropped or put off, is in none of the three. It has a place of
+  its own, before them, with its question ("Nothing of it is left on the lists. Has it ended?"), and the three are counted without
+  it. With nothing to settle that part is not there. The reading gives the place, so `brigade roadmap`, `project show` and the app
+  say the same: `part` in a roadmap item's row is `settle`, `now`, `next` or `later`.
 - The order stays one for the whole board (ADR 0027), so it says which product comes first; a project's page shows its part.
 
 ### Releases
@@ -347,9 +366,19 @@ that, and Dana's goes on standing beside Kim's.
   with its mark, and the project's "out of scope". The opening text is `project show`.
 - **`project show --since`** lists what changed: marks, new demands (never wording), roadmap items that ended, went to later
   or left a release, releases published, and from step 3 the decision behind each.
-- **`project import <name>`** takes Markdown on stdin: the text before the first heading is the opening text, each heading
-  after it a requirement that nobody has marked, a label such as `R17` at its front kept. `--dry-run` prints what it would
-  make. It imports once, into a project with no requirements. A document edited afterwards goes its own way.
+- `project edit`, `project scope` and `requirement edit` have `--over`, `--settle` and, at `show`, `--beside`, as `work-item edit` has.
+- **`project import <name>`** takes Markdown on stdin and a project that exists. `--dry-run` prints what it would make.
+  - **A heading is a requirement** that nobody has marked, with the text under it. One with a label at its front (`R17`, or
+    `AUTH-3:`) keeps that, and what lies deeper under it is its text. **A heading with other headings under it is none**:
+    it is their `heading`, and its own text goes to the opening text under its words. A document's title is one of those and is
+    no `heading`. The text before the first heading is the opening text. "Out of scope" and "Non-goals" are the project's
+    `out_of_scope`. A line with `#` in a block of code is text.
+  - **Everything is checked before the first file is written**: a demand that is too long, two with the same words, a label that
+    another demand of the project has. One that is refused names the document's line.
+  - **The same document again adds only what is missing.** A requirement that is imported has an id made of the project's id and its
+    words, so a second run, after one that stopped half way or on another machine at the same moment, meets the first in the same
+    directories and makes nothing twice. What is there already is not changed, and an opening text that somebody wrote stays. A
+    document edited afterwards goes its own way: a demand in other words is another one.
 - A requirement served by nothing is planned from itself: `roadmap add --serves '<project> <label>'`. Adding a roadmap item
   offers "what does it serve", and none is an answer.
 
@@ -363,10 +392,57 @@ that, and Dana's goes on standing beside Kim's.
   hand: the 25 that carry none, and 593, 302 and 552, which carry several and get none. Roadmap items in Done become `done`.
   513 to 524 lose "Cavalry 0.1.0, n of 12" from their titles. The requirements of Brigade and Cavalry are written with the
   owner, who approves the words; nothing is taken from the two drawings without that.
-- **`internal/boardcarry`** copies a board to another team and knows today's directories only: it learns the three new ones,
-  and its comparison of the two boards with them, or a PRD would stay behind.
+- **`internal/boardcarry`** copies a board to another team and knows today's directories only: it learns each new one, and its
+  comparison of the two boards with it, in the part that makes the directory, or a PRD would stay behind. So does
+  `workitem/state.go`, whose fingerprint says whether a page is written again.
 - **ADR 0070**: "Keep a project's PRD on the board, apart from its roadmap". It supersedes 0027 in part (a roadmap item's list) and
   0046 in part (who closes, and how).
+
+### The rows for the app
+
+For the pages of 612. The names are firm; a row can gain a member and loses none. A member that is empty or false is left out,
+except `requirements`, `releases` and what counts. `<text>` is `{"text", "version", "beside": [{"version", "at", "by", "by_id",
+"session", "text"}]}`, and `<work>` is `{"id", "number", "title", "stands", "assignee", "waits_on"}` of an item.
+
+| Row | Members |
+| --- | --- |
+| the board's frame gains `projects` | of each that is not dropped, by name: `id`, `name`, `requirements` (how many), `holds`, `in_part`, `does_not_hold`, `unsaid`, `in_doubt` (how many of them), `changed` (the position of the last change after which its page may read differently: a page that was read at a lower one is read again) |
+| an item's row gains | `project` (what it says itself), `in_project` (which it is in), `serves`, `breaks`, `releases` (ids), and a roadmap item's `part` |
+| a project's page | `id`, `name`, `dropped`, `text` and `out_of_scope` (each `<text>`), `requirements`, `releases`, `comments` and `history` as an item's |
+| a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
+| a mark | `version`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`), `does`, `does_not`, `since` (as in the file), `at`, `by`, `by_id`, `session` |
+| a doubt | `since`, and `after`: causes, the oldest first, each `cause`, `at`, `by`, and the `item` (a `<work>`) or `release` (an id) it is about |
+| a release | `id`, `line`, `name`, `published`, `dropped`, `carried`, `without`, `unsaid`, `planned` (each a list of `<work>`) |
+
+**What changed since a day** is a request of its own (the app lane's proposal, 2026-12-24), so that `project show --since` and the app
+are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `what` (`marked`, `demanded`, `ended`, `put_off`,
+`slipped`, `published` or `broken`), what it is about (`requirement`, an id; `item`, a `<work>`; or `release`, an id), and for a mark its
+`is`. It comes with part 5.
+
+`reads` is how the page reads it: `holds`, `in_part`, `not_yet`, `no_longer`, `dropped`, `replaced` or `unsaid`. `cause` is `demand`,
+`ended`, `put_off`, `dropped`, `opened_again`, `slipped`, `breaks`, `released` or `unlinked`. One requirement asked for by itself has its `comments`
+and `history` in whole. Until its part lands a row leaves out what that part gives: `reads` is `unsaid` until part 3.
+
+**The requests and the acts of part 2.** `project` and `requirement` each take `team_ref` and `id` and give `{"position", "project"}` (with
+`limits`, the most characters of each text) and `{"position", "requirement"}`. A board where nobody ever made a project has no `projects` in
+its frame. The acts, each held to the command that does the same (`testdata/acts.json`); an answer has the `project` by id and the
+`requirement` in whole:
+
+| `do` | Members |
+| --- | --- |
+| `add-project`, `rename-project` | `name`; `id`, `name` |
+| `edit-project` | `id`, and `text`, `out_of_scope` or both, each `{"was", "is"}` |
+| `drop-project` | `id`, `dropped` |
+| `comment-project`, `comment-requirement` | `id`, `text` |
+| `add-requirement` | `project`, `title`, and `text`, `label`, `heading` |
+| `edit-requirement` | `id`, and `title`, `text` or both, each `{"was", "is"}` |
+| `place-requirement` | `id`, and `place` (`top`, `bottom` or `{"after", "before"}`, ids), `heading` or both |
+| `in-project` | `id` of an item, `project` (an id or null) |
+| `serves`, `breaks` | `id` of an item, `add` and `remove` (ids) |
+
+New reasons: `no_such_project`, `no_such_requirement`, `label_taken`, `label_form`, `name_form`, `too_many_links`. The fields they and the
+others name: `project`, `requirement`, `project_name`, `project_text`, `out_of_scope`, `demand`, `requirement_text`, `label`, `heading`. The
+app has no import: a document comes in through the command.
 
 ### The order of the build
 
@@ -398,6 +474,8 @@ The advisor's rule of 2026-12-24: **`master` can be released at every commit**, 
   generated reference and no skill; an item's new fields are written by nobody; `work-item show`, `close` and the page print
   what they print without them. A reader passes over the new directories as today's does. The tests call the code directly.
 - The commit that lands part 5 offers them all, with the pages, the skills and the changelog.
+- **A board that holds the new fields already**, which only a later build writes: such a build prints what it always printed, but the
+  history of an item says "put in a project", and `--json` gives the members `project`, `serves` and `breaks`.
 - A build of part 3 passes over a mark whose `since` names a release: it shows none, and never reads it as "before".
 - **A team with no project is asked nothing**: no "what does it serve?", no question at `close`, no new line in any output.
 - No server that serves the app is updated between the two halves of 609.
