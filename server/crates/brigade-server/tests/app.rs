@@ -483,7 +483,7 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let (status, error) = Browser::default().ask(&world, "sign-in", what);
     assert_eq!(
         (status, error["details"]["reason"].as_str()),
-        (409, Some("link_ended")),
+        (409, Some("link_used")),
         "{error}"
     );
 

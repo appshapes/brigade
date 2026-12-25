@@ -741,7 +741,7 @@ impl State {
                     if !self.credentials.values().any(|of| *of == principal_ref) {
                         let maker = Maker::Installation(principal_ref);
                         for team in self.teams.values_mut() {
-                            team.access.links.retain(|_, link| link.maker != maker);
+                            team.access.end_links(at, |_, link| link.maker == maker);
                         }
                     }
                 }
@@ -831,7 +831,7 @@ impl State {
                     team.end_memberships(|member| member == principal_ref, at);
                     // Leaving is the member's own request.
                     self.end_retry_key_of(principal_ref);
-                    self.prune_access(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::MemberRevoked {
@@ -846,7 +846,7 @@ impl State {
                     }
                     // Only the team's owner revokes a member.
                     self.end_retry_key_of_team(team_ref);
-                    self.prune_access(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::MembersRevokedByVersion {
@@ -863,10 +863,10 @@ impl State {
                         .map(str::to_owned)
                         .collect();
                     team.end_memberships(|member| revoked.contains(member), at);
-                    team.sweep_access(*max_version, except);
+                    team.sweep_access(*max_version, except, at);
                     // The team's owner did this, or the operator who takes the team back.
                     self.end_retry_key_of_team(team_ref);
-                    self.prune_access(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::TeamSecretRotated {
@@ -898,7 +898,7 @@ impl State {
                     {
                         self.end_retry_key_of_team(team_ref);
                     }
-                    self.prune_access(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::TeamMoveOpened {
@@ -1047,7 +1047,7 @@ impl State {
                     team.people.numbers.remove(person_id);
                     team.people.persons.insert(person_id.clone(), person.clone());
                     if !person.into.is_empty() {
-                        self.prune_access(team_ref);
+                        self.prune_access(team_ref, at);
                     }
                 }
             }
@@ -1067,7 +1067,7 @@ impl State {
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     team.people.ties.insert(principal_ref.clone(), tie.clone());
-                    self.prune_access(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::LinkMade {
@@ -1083,9 +1083,14 @@ impl State {
                     self.end_retry_key_of(principal_ref);
                 }
             }
-            Event::LinkEnded { team_ref, link_hash } => {
+            Event::LinkEnded {
+                team_ref,
+                link_hash,
+                used,
+            } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     team.access.links.remove(link_hash);
+                    team.access.spend(link_hash, *used, at);
                 }
             }
             Event::AccountLetIn {
@@ -1094,7 +1099,7 @@ impl State {
                 access,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
-                    team.end_links_for(&access.person_id);
+                    team.end_links_for(&access.person_id, at);
                     let people = &team.people;
                     let person_id = people.now(&access.person_id);
                     team.access.removed.retain(|id| people.now(id) != person_id);
@@ -1104,8 +1109,8 @@ impl State {
             Event::PersonRemoved { team_ref, person_id } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     team.access.removed.insert(person_id.clone());
-                    team.end_links_for(person_id);
-                    self.prune_access(team_ref);
+                    team.end_links_for(person_id, at);
+                    self.prune_access(team_ref, at);
                 }
                 self.end_retry_key_of_team(team_ref);
             }
@@ -1236,7 +1241,8 @@ impl State {
         let rate_horizon = at.minus_seconds(LONGEST_RATE_WINDOW_SECONDS);
         self.browsers.retain(|_, browser| browser.ends_at > at);
         for team in self.teams.values_mut() {
-            team.access.links.retain(|_, link| link.ends_at > at);
+            team.access.end_links(at, |_, link| link.ends_at <= at);
+            team.access.spent.retain(|_, spent| spent.until > at);
             let session_teams = &mut self.session_teams;
             team.sessions.retain(|session_id, session| {
                 let keep = session.retained(at);
