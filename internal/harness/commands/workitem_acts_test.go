@@ -49,6 +49,9 @@ type actCase struct {
 		Correct       *string  `json:"correct,omitzero"`
 		Wording       bool     `json:"wording,omitzero"`
 		Demand        bool     `json:"demand,omitzero"`
+		Line          *string  `json:"line,omitzero"`
+		Published     *string  `json:"published,omitzero"`
+		Releases      []string `json:"release,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -69,6 +72,8 @@ func (c *actCase) run(f *fixture) error {
 		return Roadmap(inv, RoadmapOptions{List: c.Flags.List})
 	case "project":
 		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
+	case "release":
+		return Release(inv, ProjectOptions{Back: c.Flags.Back, Line: c.Flags.Line, Published: c.Flags.Published, Not: c.Flags.Not})
 	case "requirement":
 		return Requirement(inv, ProjectOptions{
 			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading,
@@ -77,7 +82,7 @@ func (c *actCase) run(f *fixture) error {
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
-		Projects: true, Not: c.Flags.Not,
+		Projects: true, Not: c.Flags.Not, Releases: c.Flags.Releases,
 	})
 }
 

@@ -132,6 +132,23 @@ impl<'a> Members<'a> {
             .collect())
     }
 
+    /// The texts of the whole object by their names. A `null` among them is an empty text.
+    pub fn all_words(&self) -> Result<BTreeMap<String, String>, Malformed> {
+        let names = self.0.keys();
+        names
+            .map(|name| Ok((name.to_string(), self.text(name)?)))
+            .collect()
+    }
+
+    /// The texts of an object by their names; none when it is absent or `null`. A `null` among them is an empty text.
+    pub fn words(&self, name: &str) -> Result<BTreeMap<String, String>, Malformed> {
+        let words: Option<BTreeMap<String, Option<String>>> = self.get(name)?;
+        let words = words.unwrap_or_default().into_iter();
+        Ok(words
+            .map(|(name, word)| (name, word.unwrap_or_default()))
+            .collect())
+    }
+
     /// The texts of a list; `None` when it is absent or `null`. A `null` among them is an empty text.
     pub fn texts(&self, name: &str) -> Result<Option<Vec<String>>, Malformed> {
         let values: Option<Vec<Option<String>>> = self.get(name)?;

@@ -137,7 +137,7 @@ impl Fold {
         let (first, before) = (self.position == 0, self.position);
         let mut touched: BTreeMap<&str, u64> = BTreeMap::new();
         // The last position of a change that other work items may read differently for: of the people, of the lists, of
-        // the projects, and of a roadmap item, with which those under it are put off or in a project.
+        // the projects, of the releases, and of a roadmap item, with which those under it are put off or in a project.
         let mut of_others = 0;
         let is_roadmap = |board: &Board, id: &str| board.item(id).is_some_and(Item::is_roadmap);
         let were: Vec<&str> = changes
@@ -149,7 +149,7 @@ impl Fold {
             let mut parts = change.path.split('/');
             match (parts.next(), parts.next()) {
                 (Some("items"), Some(id)) => drop(touched.insert(id, position)),
-                (Some("people" | "lists" | "projects"), _) => of_others = position,
+                (Some("people" | "lists" | "projects" | "releases"), _) => of_others = position,
                 _ => {}
             }
         }
@@ -395,11 +395,23 @@ impl Fold {
                 .whole_requirement(of.ok_or_else(Error::no_such_requirement)?);
             answer.push_str(&format!(",\"requirement\":{}", text(&whole)?));
         }
+        if let Some(release) = made.release.as_deref().and_then(|id| self.board.release(id)) {
+            answer.push_str(&format!(
+                ",\"release\":{}",
+                text(&self.board.release_row(release))?
+            ));
+        }
         // Whoever answers is told of what: a cause may have come since they read.
         let answered = before.zip(made.requirement.as_deref());
         let answered = answered.map(|(before, id)| self.board.happened(self.board.answered(before, id)));
         if let Some(answered) = answered.filter(|answered| !answered.is_empty()) {
             answer.push_str(&format!(",\"answered\":{}", text(&answered)?));
+        }
+        // A mark turns its own requirement, and says so by the requirement itself.
+        let of_a_release = before.filter(|_| made.release.is_some());
+        let turned = of_a_release.map(|before| self.board.reads_otherwise(before));
+        if let Some(turned) = turned.filter(|turned| !turned.is_empty()) {
+            answer.push_str(&format!(",\"turned\":{}", text(&turned)?));
         }
         let to_say = before.map(|before| self.board.asked(self.board.to_say(before)));
         if let Some(to_say) = to_say.filter(|to_say| !to_say.is_empty()) {
@@ -450,6 +462,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "out_of_scope" => "text of what is out of scope",
         "requirement_text" => "text under a demand",
         "mark" => "text of what holds, or of what does not,",
+        "release_name" => "name of a release",
+        "line" => "name of its line",
         "lists" | "name" => "name of a list",
         field => field,
     };
@@ -466,6 +480,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "demand" => PROJECT_LIMITS.title,
         "requirement_text" => PROJECT_LIMITS.requirement_text,
         "mark" => PROJECT_LIMITS.mark,
+        "release_name" | "line" => PROJECT_LIMITS.release,
         "heading" => PROJECT_LIMITS.heading,
         _ => MAX_LABEL,
     };
@@ -480,7 +495,26 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
             "A label is one word that begins with a letter, such as R17 or AUTH-3, of {} characters at most.",
             PROJECT_LIMITS.label
         ),
+        (Reason::NameForm, "release_name" | "line") => {
+            "A release, or its line, cannot be called that: it would read as a day, as several, or as none."
+        }
         (Reason::NameForm, _) => "A project cannot be called that. Give it a name in words.",
+        (Reason::TooManyLinks, "release") => &format!(
+            "A work item goes out in {} releases at most.",
+            PROJECT_LIMITS.releases
+        ),
+        (Reason::NoSuchRelease, _) => "The project has no such release.",
+        (Reason::Unfinished, _) => {
+            "Work that is to go out in it is not done. Put each such work item in another release, or in none, and then do it again."
+        }
+        (Reason::NotOut, _) => "It is not out, so it carried nothing yet.",
+        (Reason::NotDone, _) => "That work item is not done, so no release carried it.",
+        (Reason::NotInRelease, _) => "That work item does not name the release. Put it in the release first.",
+        (Reason::NotOnTheLists, _) => "Work that is put off or dropped goes out in no release.",
+        (Reason::DayForm, _) => "Say the day it came out.",
+        (Reason::DayAhead, _) => "That day has not come. A release is out when it is out.",
+        (Reason::TooMany, "since") => &format!("A mark names {} releases at most.", PROJECT_LIMITS.releases),
+        (Reason::TooMany, "items") => "Those are too many work items for one change of a release.",
         (Reason::TooManyLinks, _) => &format!(
             "A work item serves {0} requirements at most, and breaks {0} at most.",
             PROJECT_LIMITS.links
@@ -526,6 +560,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::Duplicate, "roadmap") => "A roadmap item is named twice.",
         (Reason::Duplicate, _) => "This could not be added. Add it once more.",
         (Reason::NameTaken, "project_name") => "Another project has that name already.",
+        (Reason::NameTaken, "release_name") => "Another release of that line has this name already.",
         (Reason::NameTaken, _) => "Another list has that name already.",
         (Reason::NeighboursGone, "requirement") => {
             "The requirement it was to go beside is not in this project any more. Look at the page as it is now, and do it again."
@@ -548,6 +583,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::BoardFull, "title") => "The board has as many work items as it can have.",
         (Reason::BoardFull, "project_name") => "The board has as many projects as it can have.",
         (Reason::BoardFull, "demand") => "The board has as many requirements as it can have.",
+        (Reason::BoardFull, "release_name") => "The board has as many releases as it can have.",
+        (Reason::BoardFull, "release") => "This release has as many changes as it can have.",
         (Reason::BoardFull, "project") => "This project has as many changes as it can have.",
         (Reason::BoardFull, "requirement") => "This requirement has as many changes as it can have.",
         (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
@@ -557,9 +594,11 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         Reason::TextChanged | Reason::ListsChanged | Reason::NeighboursGone | Reason::NoRoom => {
             Code::Conflict
         }
-        Reason::NoSuchWorkItem | Reason::NoSuchProject | Reason::NoSuchRequirement | Reason::NoSuchMark => {
-            Code::NotFound
-        }
+        Reason::NoSuchWorkItem
+        | Reason::NoSuchProject
+        | Reason::NoSuchRequirement
+        | Reason::NoSuchMark
+        | Reason::NoSuchRelease => Code::NotFound,
         _ => Code::InvalidInput,
     };
     Error::act_refused(code, sentence, reason.word(), field)
@@ -1332,6 +1371,65 @@ mod tests {
         assert_eq!(rows[0]["replaced_by"], json!([new]));
     }
 
+    /// What goes out in a release is off the lists once that is out, on its project's page and in the board's rows, and what
+    /// waited for it or was said ahead of it is told.
+    #[test]
+    fn a_release_comes_out_with_what_is_done() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let mut key = 0;
+        let mut act = |fold: &mut Fold, act: Value| {
+            key += 1;
+            does(fold, &format!("k{key}"), &act)
+        };
+        let project =
+            act(&mut fold, json!({"do": "add-project", "name": "Lantern"})).unwrap()["project"].clone();
+        let add = json!({"do": "add-release", "project": project, "name": "1.0"});
+        let added = act(&mut fold, add.clone()).unwrap();
+        let release = added["release"]["id"].clone();
+        assert_eq!(
+            added["projects"][0]["releases"],
+            json!([{"id": release, "name": "1.0"}])
+        );
+        assert_eq!(
+            act(&mut fold, add).unwrap_err().message,
+            "Another release of that line has this name already."
+        );
+        let work = act(&mut fold, json!({"do": "add", "title": "Sync"})).unwrap()["item"]["id"].clone();
+        let named = act(&mut fold, json!({"do": "releases", "id": work, "add": [release]})).unwrap();
+        assert_eq!(named["item"]["releases"], json!([release]));
+        let publish = json!({"do": "publish-release", "id": release});
+        assert_eq!(
+            act(&mut fold, publish.clone()).unwrap_err().message,
+            "Work that is to go out in it is not done. Put each such work item in another release, or in none, and then do it again."
+        );
+        act(&mut fold, json!({"do": "state", "id": work, "is": "done"})).unwrap();
+        let before = fold.position;
+        let out = act(&mut fold, publish).unwrap();
+        assert_eq!(out["release"]["carried"][0]["id"], work);
+        assert!(out["release"].get("planned").is_none());
+        // The item's own row reads differently, though nobody changed the item.
+        let row = &fold.rows[work.as_str().unwrap()];
+        assert!(
+            row.at > before && row.text.contains("\"shipped\":true"),
+            "{}",
+            row.text
+        );
+        let whole: Value = serde_json::from_str(&fold.item(work.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            whole["item"]["in_releases"],
+            json!({release.as_str().unwrap(): "carried"})
+        );
+        let page: Value = serde_json::from_str(&fold.project(project.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            page["project"]["releases"][0]["carried"][0]["number"],
+            whole["item"]["number"]
+        );
+        // Opened again, it is on the lists and no longer what that release carried.
+        act(&mut fold, json!({"do": "state", "id": work, "is": "open"})).unwrap();
+        let page: Value = serde_json::from_str(&fold.project(project.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(page["project"]["releases"][0]["again"][0]["id"], work);
+    }
+
     /// Every refusal of an act on a project has a sentence of its own words.
     #[test]
     fn what_a_project_refuses_is_said_in_its_words() {
@@ -1413,6 +1511,22 @@ mod tests {
             (
                 json!({"do": "serves", "id": "00000000000000b1", "add": ["x"]}),
                 "The project has no such requirement.",
+            ),
+            (
+                json!({"do": "add-release", "project": id, "name": "none"}),
+                "A release, or its line, cannot be called that: it would read as a day, as several, or as none.",
+            ),
+            (
+                json!({"do": "add-release", "project": id, "name": "1", "line": "x".repeat(49)}),
+                "The name of its line has more than 48 characters.",
+            ),
+            (
+                json!({"do": "releases", "id": "00000000000000b1", "add": ["x"]}),
+                "The project has no such release.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "since": {"releases": vec!["x"; 9]}}),
+                "A mark names 8 releases at most.",
             ),
         ] {
             assert_eq!(does(&mut fold, "x", &act).unwrap_err().message, wanted, "{act}");

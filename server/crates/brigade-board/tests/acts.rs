@@ -1,9 +1,10 @@
 //! Holds the acts of the board's app to the commands that do the same: each case is an act, and the change that `brigade
-//! work-item`, `roadmap`, `project` or `requirement` wrote for it, or the reason it was refused with (ADR 0066). `make board-cases` has the
+//! work-item`, `roadmap`, `project`, `requirement` or `release` wrote for it, or the reason it was refused with (ADR 0066). `make board-cases` has the
 //! commands answer them again (`internal/harness/commands/workitem_acts_test.go`).
 
 use brigade_board::Board;
 use brigade_board::act::{Act, Made, Reason, Refusal};
+use brigade_board::releases::ReleaseFields;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ fn made(board: &Board, act: &Value) -> Result<Made, Refusal> {
         member: "Kim Ortiz",
         person: "00000000000000c5",
         session: "",
-        at: Instant::parse("2026-09-07T10:00:00Z").unwrap(),
+        at: Instant::parse("2026-09-07T10:00:00.25Z").unwrap(),
         random: &mut |out| out.fill(7),
     };
     act.make(board, &mut who)
@@ -221,4 +222,91 @@ fn what_only_the_app_can_ask() {
     ] {
         assert!(serde_json::from_value::<Act>(act).is_err());
     }
+}
+
+/// A release with work that it does not name yet, and one that comes out now.
+#[test]
+fn a_release_is_said_in_acts_of_one_change() {
+    let board = board(&cases());
+    let release = "0000000000000021";
+    let carried =
+        json!({"do": "carried-release", "id": release, "items": ["0000000000000104", "0000000000000105"]});
+    let refused = made(&board, &carried).unwrap_err();
+    assert_eq!((refused.reason, refused.field), (Reason::NotInRelease, "items"));
+    // The command says both at once; here it is named first, and nobody has said yet whether it was carried.
+    let named = json!({"do": "releases", "id": "0000000000000105", "add": [release]});
+    let named = told(made(&board, &named));
+    assert_eq!(named["change"]["set"], json!({"releases": {"add": [release]}}));
+    let now = json!({"do": "publish-release", "id": "0000000000000023"});
+    let made = made(&board, &now).unwrap();
+    assert_eq!(
+        (made.release.as_deref(), made.project.as_deref()),
+        (Some("0000000000000023"), Some("00000000000000d1"))
+    );
+    assert_eq!(
+        told(Ok(made))["change"]["release"],
+        json!({"published": "2026-09-07T10:00:00Z"})
+    );
+    // One published by a machine whose clock runs ahead does not stand after it.
+    let id = "00000000000000ff";
+    let path = format!("releases/{id}/000000001-1788861600000-0000ffff.json");
+    let ahead = json!({"v": 1, "item": id, "seq": 1, "at": "2026-09-08T10:00:00Z", "release": {"project": "00000000000000d1", "name": "9.0", "published": "2026-09-08T10:00:00Z"}});
+    let mut later = board.clone();
+    later.put([(path.as_str(), ahead.to_string().as_bytes())]);
+    let after = told(self::made(&later, &now));
+    assert_eq!(
+        after["change"]["release"],
+        json!({"published": "2026-09-08T10:00:01Z"})
+    );
+}
+
+/// What a release says of more work than one change holds is said in changes of its own, and reads as one.
+#[test]
+fn a_release_of_much_work_takes_more_than_one_change() {
+    let board = board(&cases());
+    let release = board.release("0000000000000022").unwrap();
+    let ids = |from: usize, many: usize| (from..from + many).map(|n| format!("{n:016x}"));
+    let set = ReleaseFields {
+        published: Some("2026-09-01".to_owned()),
+        carried: ids(1, 2500).map(|id| (id, "0000000a".to_owned())).collect(),
+        without: ids(5000, 1001).collect(),
+        ..ReleaseFields::default()
+    };
+    let mut last = 0_u8;
+    let mut who = Author {
+        member: "Kim Ortiz",
+        person: "00000000000000c5",
+        session: "",
+        at: Instant::parse("2026-09-07T10:00:00Z").unwrap(),
+        random: &mut |out| {
+            last += 1;
+            out.fill(last);
+        },
+    };
+    let (files, done) = who.change_release(release, set);
+    assert!(done.is_ok());
+    let says: Vec<Value> = files
+        .iter()
+        .map(|file| serde_json::from_slice(&file.bytes).unwrap())
+        .collect();
+    let of = |name: &str| -> Vec<usize> {
+        let many = |one: &Value| match &one["release"][name] {
+            Value::Object(all) => all.len(),
+            Value::Array(all) => all.len(),
+            _ => 0,
+        };
+        says.iter().map(many).collect()
+    };
+    assert_eq!(
+        (of("carried"), of("without")),
+        (vec![1000, 1000, 500], vec![1000, 1, 0])
+    );
+    let seqs: Vec<&Value> = says.iter().map(|one| &one["seq"]).collect();
+    assert_eq!(seqs, [&json!(2), &json!(3), &json!(4)]);
+    // The last alone says that it is out, so one that stops half way is sent again.
+    let out: Vec<bool> = says
+        .iter()
+        .map(|one| one["release"].get("published").is_some())
+        .collect();
+    assert_eq!(out, [false, false, true]);
 }

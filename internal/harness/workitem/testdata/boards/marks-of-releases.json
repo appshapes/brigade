@@ -1,5 +1,5 @@
 {
-  "rule": "A mark said of releases is passed over by a reader that knows none, and is never read as \"since before\".",
+  "rule": "A mark that is said of releases is true from when the last of them came out. Said before that it is coming, and its release comes out without confirming it: somebody says it again.",
   "files": [
     {
       "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
@@ -10,16 +10,56 @@
       "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A note is everywhere\"}}"
     },
     {
-      "path": "requirements/00000000000000e1/000000002-1767236400000-00000003.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"since\":{\"before\":true}}}"
+      "path": "requirements/00000000000000e2/000000001-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"A note is everywhere\"}}"
     },
     {
-      "path": "requirements/00000000000000e1/000000003-1767240000000-00000004.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f1\"]}}}"
+      "path": "requirements/00000000000000e3/000000001-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":1,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R3\",\"title\":\"A note is everywhere\"}}"
     },
     {
-      "path": "requirements/00000000000000e1/000000004-1767243600000-00000005.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":4,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":false,\"since\":{\"releases\":[\"00000000000000f2\"]}}}"
+      "path": "releases/00000000000000f1/000000001-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\",\"published\":\"2025-06-01\"}}"
+    },
+    {
+      "path": "releases/00000000000000f2/000000001-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f2\",\"seq\":1,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.1\"}}"
+    },
+    {
+      "path": "releases/00000000000000f3/000000001-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f3\",\"seq\":1,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.2\",\"published\":\"2025-08-01\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000002-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"date\":\"2025-07-01\"}}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000003-1767258000000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f1\",\"00000000000000f3\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000004-1767261600000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":4,\"at\":\"2026-01-01T10:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000002-1767265200000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":false,\"since\":{\"releases\":[\"00000000000000f1\",\"00000000000000f2\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000003-1767268800000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":false,\"since\":{\"releases\":[\"00000000000000f2\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f2/000000002-1767272400000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f2\",\"seq\":2,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-01\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000002-1767276000000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-01-01T14:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":false,\"since\":{\"releases\":[\"00000000000000f2\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000003-1767279600000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":3,\"at\":\"2026-01-01T15:00:00Z\",\"by\":\"dana@example.com\",\"mark\":{\"is\":\"in_part\",\"confirmed\":true,\"since\":{\"releases\":[\"00000000000000f2\"]}}}"
     }
   ],
   "board": {
@@ -68,7 +108,7 @@
         "id": "00000000000000e1",
         "created_at": "2026-01-01T02:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-01T05:00:00Z",
+        "updated_at": "2026-01-01T10:00:00Z",
         "comments": [],
         "history": [
           {
@@ -77,19 +117,19 @@
             "what": "created"
           },
           {
-            "at": "2026-01-01T03:00:00Z",
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part"
+          },
+          {
+            "at": "2026-01-01T09:00:00Z",
             "by": "dana@example.com",
             "what": "said that it holds"
           },
           {
-            "at": "2026-01-01T04:00:00Z",
+            "at": "2026-01-01T10:00:00Z",
             "by": "dana@example.com",
             "what": "said that it does not hold"
-          },
-          {
-            "at": "2026-01-01T05:00:00Z",
-            "by": "dana@example.com",
-            "what": "said that it holds in part"
           }
         ],
         "project": "00000000000000d1",
@@ -103,17 +143,30 @@
         },
         "marks": [
           {
-            "version": "00000003",
-            "is": "holds",
+            "version": "00000008",
+            "is": "in_part",
             "since": {
-              "before": true
+              "date": "2025-07-01"
             },
             "confirmed": true,
-            "at": "2026-01-01T03:00:00Z",
+            "at": "2026-01-01T08:00:00Z",
             "by": "dana@example.com"
           },
           {
-            "version": "00000004",
+            "version": "00000009",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f1",
+                "00000000000000f3"
+              ]
+            },
+            "confirmed": true,
+            "at": "2026-01-01T09:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000000a",
             "is": "does_not_hold",
             "since": {
               "releases": [
@@ -121,53 +174,251 @@
               ]
             },
             "confirmed": true,
-            "at": "2026-01-01T04:00:00Z",
+            "at": "2026-01-01T10:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T12:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part"
+          },
+          {
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000003"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000b",
+            "is": "in_part",
+            "since": {
+              "releases": [
+                "00000000000000f1",
+                "00000000000000f2"
+              ]
+            },
+            "at": "2026-01-01T11:00:00Z",
             "by": "dana@example.com"
           },
           {
-            "version": "00000005",
+            "version": "0000000c",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f2"
+              ]
+            },
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000e3",
+        "created_at": "2026-01-01T04:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T15:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds"
+          },
+          {
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it holds in part"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R3",
+        "title": {
+          "text": "A note is everywhere",
+          "version": "00000004"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "0000000e",
+            "is": "holds",
+            "since": {
+              "releases": [
+                "00000000000000f2"
+              ]
+            },
+            "at": "2026-01-01T14:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000000f",
             "is": "in_part",
             "since": {
               "releases": [
                 "00000000000000f2"
               ]
             },
-            "at": "2026-01-01T05:00:00Z",
+            "confirmed": true,
+            "at": "2026-01-01T15:00:00Z",
             "by": "dana@example.com"
           }
         ]
       }
     ],
     "next_labels": {
-      "00000000000000d1": "R2"
+      "00000000000000d1": "R4"
     },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-01T05:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.0",
+        "published": "2025-06-01"
+      },
+      {
+        "id": "00000000000000f3",
+        "created_at": "2026-01-01T07:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.2",
+        "published": "2025-08-01"
+      },
+      {
+        "id": "00000000000000f2",
+        "created_at": "2026-01-01T06:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T13:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T13:00:00Z",
+            "by": "dana@example.com",
+            "what": "published"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.1",
+        "published": "2026-01-01"
+      }
+    ],
     "readings": [
       {
         "requirement": "00000000000000e1",
         "reads": "holds",
         "mark": {
-          "version": "00000003",
+          "version": "00000009",
           "is": "holds",
           "since": {
-            "before": true
+            "releases": [
+              "00000000000000f1",
+              "00000000000000f3"
+            ]
           },
           "confirmed": true,
-          "at": "2026-01-01T03:00:00Z",
+          "at": "2026-01-01T09:00:00Z",
           "by": "dana@example.com"
-        },
+        }
+      },
+      {
+        "requirement": "00000000000000e2",
+        "reads": "unsaid",
         "coming": [
           {
-            "version": "00000005",
+            "version": "0000000b",
             "is": "in_part",
+            "since": {
+              "releases": [
+                "00000000000000f1",
+                "00000000000000f2"
+              ]
+            },
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com"
+          },
+          {
+            "version": "0000000c",
+            "is": "holds",
             "since": {
               "releases": [
                 "00000000000000f2"
               ]
             },
-            "at": "2026-01-01T05:00:00Z",
+            "at": "2026-01-01T12:00:00Z",
             "by": "dana@example.com"
           }
         ]
+      },
+      {
+        "requirement": "00000000000000e3",
+        "reads": "in_part",
+        "mark": {
+          "version": "0000000f",
+          "is": "in_part",
+          "since": {
+            "releases": [
+              "00000000000000f2"
+            ]
+          },
+          "confirmed": true,
+          "at": "2026-01-01T15:00:00Z",
+          "by": "dana@example.com"
+        }
       }
     ]
   }

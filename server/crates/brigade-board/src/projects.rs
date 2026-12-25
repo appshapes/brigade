@@ -11,7 +11,7 @@ use crate::board::{Board, Extent};
 use crate::change::{Change, MAX_TITLE, valid_id};
 use crate::item::{Comment, Event, Item};
 use crate::json::{Malformed, Members};
-use crate::marks::{Edit, Mark, Said, correct, date};
+use crate::marks::{Edit, Mark, Said, correct};
 use crate::people::{People, Who};
 use crate::place::{HEAD, Misplaced, Spot, between, moved, point_of, valid_point};
 use crate::text::{block, cut, line, same_without_case};
@@ -30,7 +30,7 @@ pub const MAX_HEADING: usize = 200;
 pub const MAX_LINKS: usize = 24;
 /// The most an item is read to serve or to break: several people who each add some at once pass [`MAX_LINKS`], and
 /// are kept.
-const MAX_LINKS_READ: usize = 240;
+pub(crate) const MAX_LINKS_READ: usize = 240;
 
 /// The fields of a project a change sets; a member that is absent is left as it was.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,11 +172,11 @@ pub struct Requirement {
     pub(crate) edits: Vec<Edit>,
 }
 
-fn one_line(text: Option<String>, most: usize) -> Option<String> {
+pub(crate) fn one_line(text: Option<String>, most: usize) -> Option<String> {
     text.map(|text| cut(line(&text), most))
 }
 
-fn named(text: Option<String>, most: usize) -> Option<String> {
+pub(crate) fn named(text: Option<String>, most: usize) -> Option<String> {
     one_line(text, most).filter(|text| !text.is_empty())
 }
 
@@ -279,11 +279,11 @@ impl Links {
         }))
     }
 
-    pub(crate) fn sanitize(&mut self) {
+    pub(crate) fn sanitize(&mut self, most: usize) {
         for ids in [&mut self.add, &mut self.drop] {
             let mut clean: Vec<String> = Vec::new();
             for id in ids.drain(..) {
-                if valid_id(&id) && !clean.contains(&id) && clean.len() < MAX_LINKS {
+                if valid_id(&id) && !clean.contains(&id) && clean.len() < most {
                     clean.push(id);
                 }
             }
@@ -291,12 +291,12 @@ impl Links {
         }
     }
 
-    /// Changes the list and says what that was, with the item's verb.
-    pub(crate) fn apply(&self, had: &mut Vec<String>, verb: &str) -> Option<String> {
+    /// Changes the list, which holds `most`, and gives the words of that: `said`, or `none` when nothing is left.
+    pub(crate) fn apply(&self, had: &mut Vec<String>, most: usize, said: &str, none: &str) -> Option<String> {
         let mut now = had.clone();
         now.retain(|id| !self.drop.contains(id));
         for id in &self.add {
-            if now.len() < MAX_LINKS_READ && !now.contains(id) {
+            if now.len() < most && !now.contains(id) {
                 now.push(id.clone());
             }
         }
@@ -304,11 +304,7 @@ impl Links {
             return None;
         }
         *had = now;
-        Some(if had.is_empty() {
-            format!("said that it {verb} nothing now")
-        } else {
-            format!("said what it {verb}")
-        })
+        Some(if had.is_empty() { none } else { said }.to_owned())
     }
 }
 
@@ -361,7 +357,7 @@ impl Written {
 }
 
 /// Folds what every change says beside its fields; `apply` sets the fields of one and says what changed.
-fn record(
+pub(crate) fn record(
     id: &str,
     changes: &[&Change],
     people: &People,
@@ -528,7 +524,6 @@ impl Requirement {
             return None;
         }
         correct(&mut made.marks);
-        date(&mut made.marks);
         let mut former = Vec::new();
         for label in std::mem::take(&mut made.former_labels) {
             if label != made.label && !former.contains(&label) {
@@ -581,7 +576,7 @@ fn label_number(label: &str) -> i64 {
     }
 }
 
-fn first(a: &Record, b: &Record) -> std::cmp::Ordering {
+pub(crate) fn first(a: &Record, b: &Record) -> std::cmp::Ordering {
     (a.created_at, &a.id).cmp(&(b.created_at, &b.id))
 }
 

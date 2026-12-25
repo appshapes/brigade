@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -44,6 +43,13 @@ const (
 	CauseOpenedAgain = "opened_again"
 	CauseBreaks      = "breaks"
 	CauseUnlinked    = "unlinked"
+	// CauseSlipped is an item that is not to go out any more in a release it was
+	// to go out in, or that one came out without. CauseReleased is a release that came
+	// out with work for the requirement, and CauseReleaseDropped one of the
+	// mark's own that was dropped.
+	CauseSlipped        = "slipped"
+	CauseReleased       = "released"
+	CauseReleaseDropped = "release_dropped"
 )
 
 // standsGone is how an item that no longer counts for a requirement stands in
@@ -91,6 +97,10 @@ type Considered struct {
 	Serves map[string]string `json:"serves,omitempty"`
 	Breaks map[string]string `json:"breaks,omitempty"`
 	Edits  []string          `json:"edits,omitempty"`
+	// Releases is how each of the items was in the releases it named, and
+	// Dropped which of the mark's own releases were dropped.
+	Releases map[string]map[string]string `json:"releases,omitempty"`
+	Dropped  []string                     `json:"dropped,omitempty"`
 }
 
 // A Mark is one mark as it is read.
@@ -131,8 +141,12 @@ type edit struct {
 // asks of it.
 type footing struct {
 	Said
-	state, list, roadmap string
-	serves, breaks       []string
+	version string
+	// also is the changes after it that said how it stands though it stood so
+	// already: two people who finish one work item at once both did.
+	also                     []string
+	state, list, roadmap     string
+	serves, breaks, releases []string
 }
 
 // A Reading is what the page says of a requirement.
@@ -156,11 +170,14 @@ type Doubt struct {
 	After []Cause   `json:"after"`
 }
 
-// A Cause is one thing that happened, and the item it happened to; none for an
-// edit of the demand.
+// A Cause is one thing that happened, and the item or the release it happened
+// to; neither for an edit of the demand.
 type Cause struct {
 	Cause string `json:"cause"`
 	Item  string `json:"item,omitzero"`
+	// Release is the release of the last three; of an item that slipped, the one
+	// it was to go out in.
+	Release string `json:"release,omitzero"`
 	Said
 }
 
@@ -242,10 +259,34 @@ func (c *Considered) sanitize() {
 		}
 	}
 	c.Edits = edits
+	releases := map[string]map[string]string{}
+	for _, id := range slices.Sorted(maps.Keys(c.Releases)) {
+		in := map[string]string{}
+		for _, release := range slices.Sorted(maps.Keys(c.Releases[id])) {
+			if word := c.Releases[id][release]; ValidID(release) && validIn(word) && len(in) < MaxReleasesNamed {
+				in[release] = word
+			}
+		}
+		if ValidID(id) && len(in) > 0 && len(releases) < maxConsidered {
+			releases[id] = in
+		}
+	}
+	c.Releases = releases
+	var dropped []string
+	for _, id := range c.Dropped {
+		if ValidID(id) && !slices.Contains(dropped, id) && len(dropped) < MaxReleasesNamed {
+			dropped = append(dropped, id)
+		}
+	}
+	c.Dropped = dropped
 }
 
 func validStand(s string) bool {
 	return slices.Contains([]string{StandsOnLists, StateLater, StateDone, StateDropped, StateEnded, standsGone}, s)
+}
+
+func validIn(s string) bool {
+	return slices.Contains([]string{InPlanned, InCarried, InWithout, InUnsaid, InEarlier}, s)
 }
 
 // markWords says a mark in the history's words.
@@ -291,23 +332,20 @@ func (r *Requirement) correct() {
 	}
 }
 
-// forReleases reports whether a mark is said of releases, which this build
-// does not know: it is no mark of today then, and never one of "before".
-func (m *Mark) forReleases() bool { return m.Since != nil && len(m.Since.Releases) > 0 }
-
 // today reports whether a mark says something of today, or of a day before it.
 func (m *Mark) today() bool {
-	return m.Confirmed && !m.Corrected && m.Is != MarkSame && !m.forReleases()
+	return m.Confirmed && !m.Corrected && m.Is != MarkSame
 }
 
-// date says from when each mark is true. One that is said of the moment it was
-// written at comes after every mark before it in the order they were written
-// in, though the clock of another machine ran ahead: its writer had read them.
-func (r *Requirement) date() {
+// date says from when each of a requirement's marks is true. One that is said of
+// the moment it was written at comes after every mark before it in the order
+// they were written in, though the clock of another machine ran ahead: its
+// writer had read them.
+func (b *Board) date(r *Requirement) {
 	var last time.Time
 	for i := range r.Marks {
 		m := &r.Marks[i]
-		m.from = m.since()
+		m.from = b.since(m)
 		if m.from.Equal(m.At) && m.from.Before(last) {
 			m.from = last
 		}
@@ -317,32 +355,43 @@ func (r *Requirement) date() {
 	}
 }
 
-// since is the end of the mark's day, or when it was written if that was
-// earlier, or if it names none.
-func (m *Mark) since() time.Time {
+// since is the end of a mark's day, or when it was written if that was earlier,
+// or if it names none; when the last of its releases came out; and when it was
+// written if one of them is not out, or not on this machine yet.
+func (b *Board) since(m *Mark) time.Time {
 	switch {
 	case m.Since == nil:
 		return m.At
 	case m.Since.Before:
 		return time.Time{}
+	case m.Since.Date != "":
+		return moment(m.Since.Date, m.At)
 	}
-	day, _ := startOf(m.Since.Date)
-	if end := day.Add(24*time.Hour - time.Second); end.Before(m.At) {
-		return end
+	var last time.Time
+	for _, id := range m.Since.Releases {
+		r := b.Release(id)
+		if r == nil || !r.Out() {
+			return m.At
+		}
+		if r.at.After(last) {
+			last = r.at
+		}
 	}
-	return m.At
+	return last
 }
 
-func (s *Since) key() string {
+// moments is what a mark is said of: its releases, its day, "before" or, with
+// none of them, "" for when it was written.
+func (s *Since) moments() []string {
 	switch {
 	case s == nil:
-		return ""
+		return []string{""}
 	case s.Before:
-		return "before"
+		return []string{"before"}
 	case s.Date != "":
-		return s.Date
+		return []string{s.Date}
 	}
-	return "releases " + strings.Join(slices.Sorted(slices.Values(s.Releases)), " ")
+	return s.Releases
 }
 
 // everHeld reports whether a mark that stands said once that it holds.
@@ -412,8 +461,8 @@ func (r *Requirement) heldBefore(last *Mark) bool {
 	})
 }
 
-// coming is the marks that were said ahead: of each moment the last one said,
-// when nobody has confirmed it.
+// coming is the marks that were said ahead: of each release, or of each other
+// moment, the last one said, when nobody has confirmed it.
 func (r *Requirement) coming() []Mark {
 	var out []Mark
 	for i, m := range r.Marks {
@@ -421,8 +470,10 @@ func (r *Requirement) coming() []Mark {
 		if !counts(m) || m.Confirmed {
 			continue
 		}
-		later := func(next Mark) bool { return counts(next) && next.Since.key() == m.Since.key() }
-		if !slices.ContainsFunc(r.Marks[i+1:], later) {
+		last := func(of string) bool {
+			return !slices.ContainsFunc(r.Marks[i+1:], func(next Mark) bool { return counts(next) && slices.Contains(next.Since.moments(), of) })
+		}
+		if slices.ContainsFunc(m.Since.moments(), last) {
 			out = append(out, m)
 		}
 	}
@@ -433,12 +484,15 @@ func (r *Requirement) coming() []Mark {
 func (b *Board) stood(s *footing) string { return b.standsBySelf(s.state, s.list) }
 
 // follow adds a step when the change left the item otherwise than the last.
-func (it *Item) follow(said Said) {
-	now := footing{Said: said, state: it.State, list: it.List, roadmap: it.Roadmap, serves: it.Serves, breaks: it.Breaks}
+func (it *Item) follow(c *Change, said Said) {
+	now := footing{Said: said, version: c.version(), releases: it.Releases, state: it.State, list: it.List, roadmap: it.Roadmap, serves: it.Serves, breaks: it.Breaks}
 	if n := len(it.trail); n > 0 {
 		had := &it.trail[n-1]
 		if had.state == now.state && had.list == now.list && had.roadmap == now.roadmap &&
-			slices.Equal(had.serves, now.serves) && slices.Equal(had.breaks, now.breaks) {
+			slices.Equal(had.serves, now.serves) && slices.Equal(had.breaks, now.breaks) && slices.Equal(had.releases, now.releases) {
+			if c.Set != nil && (c.Set.State != nil || c.Set.List != nil || c.Set.Closed != nil) {
+				had.also = append(had.also, now.version)
+			}
 			return
 		}
 	}
@@ -517,6 +571,12 @@ func (b *Board) link() {
 	for i, it := range b.Items {
 		b.at[it.ID] = i
 	}
+	b.saidIn = map[string][]*Release{}
+	for _, r := range b.releases {
+		for id := range r.says {
+			b.saidIn[id] = append(b.saidIn[id], r)
+		}
+	}
 	if len(b.requirements) == 0 {
 		return
 	}
@@ -578,7 +638,7 @@ func (b *Board) servesFor(it *Item, r *Requirement) (word string, itself bool) {
 
 // Considers is what a mark of the requirement written now considers.
 func (b *Board) Considers(r *Requirement) *Considered {
-	c := &Considered{Serves: map[string]string{}, Breaks: map[string]string{}}
+	c := &Considered{Serves: map[string]string{}, Breaks: map[string]string{}, Releases: map[string]map[string]string{}}
 	for _, it := range b.counted(r) {
 		c.Serves[it.ID], _ = b.servesFor(it, r)
 	}
@@ -591,6 +651,11 @@ func (b *Board) Considers(r *Requirement) *Considered {
 	for _, e := range r.edits[max(0, len(r.edits)-maxEdits):] {
 		c.Edits = append(c.Edits, e.version)
 	}
+	for _, it := range b.carriable(r) {
+		if in := b.inReleases(it); in != nil {
+			c.Releases[it.ID] = in
+		}
+	}
 	return c
 }
 
@@ -599,13 +664,22 @@ func (b *Board) Considers(r *Requirement) *Considered {
 // belongs to the mark that it was given to, and counts for no other: whoever
 // said that nothing changed since one had not read the next.
 func (r *Requirement) answered(today *Mark) Considered {
-	all := Considered{Serves: map[string]string{}, Breaks: map[string]string{}}
+	all := Considered{Serves: map[string]string{}, Breaks: map[string]string{}, Releases: map[string]map[string]string{}}
 	add := func(had *Considered) {
-		if had != nil {
-			maps.Copy(all.Serves, had.Serves)
-			maps.Copy(all.Breaks, had.Breaks)
-			all.Edits = append(all.Edits, had.Edits...)
+		if had == nil {
+			return
 		}
+		for _, words := range []map[string]string{had.Serves, had.Breaks} {
+			for id := range words {
+				// An item that it had and that named no release then is in none.
+				delete(all.Releases, id)
+			}
+		}
+		maps.Copy(all.Serves, had.Serves)
+		maps.Copy(all.Breaks, had.Breaks)
+		maps.Copy(all.Releases, had.Releases)
+		all.Dropped = append(all.Dropped, had.Dropped...)
+		all.Edits = append(all.Edits, had.Edits...)
 	}
 	add(today.considered)
 	for i := range r.Marks {
@@ -627,12 +701,15 @@ func (b *Board) Seen(r *Requirement) bool {
 	had, now := r.answered(today), b.Considers(r)
 	for _, words := range [][2]map[string]string{{now.Serves, had.Serves}, {now.Breaks, had.Breaks}} {
 		for id, word := range words[0] {
-			if words[1][id] != word {
+			if words[1][id] != word || !maps.Equal(now.Releases[id], had.Releases[id]) {
 				return false
 			}
 		}
 	}
-	return !slices.ContainsFunc(now.Edits, func(v string) bool { return !slices.Contains(had.Edits, v) })
+	unseen := func(now, had []string) bool {
+		return slices.ContainsFunc(now, func(id string) bool { return !slices.Contains(had, id) })
+	}
+	return !unseen(now.Edits, had.Edits) && !unseen(b.dropped(today.Since), had.Dropped)
 }
 
 func isEnded(stands string) bool {
@@ -642,7 +719,7 @@ func isEnded(stands string) bool {
 // doubt is what stands otherwise than when somebody last said that today's
 // mark is so; nil when nothing does.
 func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
-	had := r.answered(today)
+	had, moved := r.answered(today), map[string]bool{}
 	var after []Cause
 	if today.Is != MarkNot {
 		for _, e := range r.edits[max(0, len(r.edits)-maxEdits):] {
@@ -654,6 +731,7 @@ func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
 	add := func(it *Item, cause string, said Said) {
 		if cause != "" {
 			after = append(after, Cause{Cause: cause, Item: it.ID, Said: said})
+			moved[it.ID] = true
 		}
 	}
 	for _, it := range b.counted(r) {
@@ -672,7 +750,7 @@ func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
 	for _, it := range byID(slices.Clone(b.behind.breaking[r.ID])) {
 		was, seen := had.Breaks[it.ID]
 		if slices.Contains(it.Breaks, r.ID) {
-			cause := breaksCause(was, b.Stands(it), today.Is)
+			cause := breaksCause(was, b.Stands(it), today.Is, b.inOut(it))
 			said := b.turned(it, true)
 			if cause == CauseBreaks {
 				said = it.crossed(true, breaks).Said
@@ -688,11 +766,12 @@ func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
 			add(it, CauseUnlinked, left.Said)
 		}
 	}
+	after = append(after, b.releaseCauses(r, today, &had, moved)...)
 	if len(after) == 0 {
 		return nil
 	}
 	slices.SortStableFunc(after, func(x, y Cause) int {
-		return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Cause, y.Cause), cmp.Compare(x.Item, y.Item))
+		return cmp.Or(x.At.Compare(y.At), cmp.Compare(x.Cause, y.Cause), cmp.Compare(x.Item, y.Item), cmp.Compare(x.Release, y.Release))
 	})
 	return &Doubt{Since: after[0].At, After: after}
 }
@@ -741,6 +820,145 @@ func (b *Board) stoodAt(it *Item, i int, when time.Time, itself bool) string {
 	return word
 }
 
+// dropped is those of the releases a mark is said of that were dropped.
+func (b *Board) dropped(since *Since) []string {
+	var out []string
+	if since == nil {
+		return nil
+	}
+	for _, id := range since.Releases {
+		if r := b.Release(id); r != nil && r.Dropped {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// carriable is every item whose releases matter to a requirement: those that
+// count for it and those that break it.
+func (b *Board) carriable(r *Requirement) []*Item {
+	return byID(append(b.counted(r), b.behind.breaking[r.ID]...))
+}
+
+// inOut reports whether every release that counts for the item is out with it.
+func (b *Board) inOut(it *Item) bool {
+	for _, word := range b.inReleases(it) {
+		if word != InCarried && word != InEarlier {
+			return false
+		}
+	}
+	return true
+}
+
+// began is the place of the step by which the item began to count for the
+// requirement, -1 for one that does not count now.
+func (b *Board) began(it *Item, r *Requirement) int {
+	serves := func(s *footing) bool { return slices.Contains(s.serves, r.ID) }
+	switch {
+	case slices.Contains(it.Serves, r.ID):
+		return it.crossedAt(true, serves)
+	case slices.Contains(it.Breaks, r.ID):
+		return it.crossedAt(true, func(s *footing) bool { return slices.Contains(s.breaks, r.ID) })
+	}
+	above := b.RoadmapOf(it)
+	if above == nil || !slices.Contains(above.Serves, r.ID) {
+		return -1
+	}
+	at := it.crossedAt(true, func(s *footing) bool { return s.roadmap == above.ID })
+	since := above.crossed(true, serves).At
+	for at+1 < len(it.trail) && !it.trail[at+1].At.After(since) {
+		at++
+	}
+	return at
+}
+
+// releaseCauses is what happened to the releases that the work is to go out
+// in: an item left one, or it came out without it; one came out with work for
+// the requirement; or one of the mark's own was dropped. moved is the items
+// that are a cause already, by how they stand.
+func (b *Board) releaseCauses(r *Requirement, today *Mark, had *Considered, moved map[string]bool) []Cause {
+	var out []Cause
+	released := map[string]Said{}
+	for _, it := range b.carriable(r) {
+		began := b.began(it, r)
+		if began < 0 {
+			continue
+		}
+		_, serves := had.Serves[it.ID]
+		_, breaks := had.Breaks[it.ID]
+		seen := serves && had.Serves[it.ID] != standsGone || breaks && had.Breaks[it.ID] != standsGone
+		was := had.Releases[it.ID]
+		if !seen {
+			// What it named since it began to count, it was to go out in.
+			was = map[string]string{}
+			for _, s := range it.trail[began:] {
+				for _, id := range s.releases {
+					was[id] = InPlanned
+				}
+			}
+		}
+		now := b.inReleases(it)
+		stands := b.Stands(it)
+		for _, id := range slices.Sorted(maps.Keys(now)) {
+			if now[id] != InCarried || was[id] == InCarried {
+				continue
+			}
+			said := b.Release(id).says[it.ID].Said
+			if !seen && said.At.Before(it.trail[began].At) {
+				continue
+			}
+			if last, ok := released[id]; !ok || said.At.After(last.At) {
+				released[id] = said
+			}
+		}
+		if moved[it.ID] || stands != StandsOnLists && stands != StateDone {
+			continue
+		}
+		for _, id := range slices.Sorted(maps.Keys(was)) {
+			if slipped := b.slipped(it, id, was[id], now[id]); slipped != nil && (seen || !slipped.At.Before(it.trail[began].At)) {
+				out = append(out, Cause{Cause: CauseSlipped, Item: it.ID, Release: id, Said: *slipped})
+			}
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(released)) {
+		out = append(out, Cause{Cause: CauseReleased, Release: id, Said: released[id]})
+	}
+	for _, id := range b.dropped(today.Since) {
+		if !slices.Contains(had.Dropped, id) {
+			out = append(out, Cause{Cause: CauseReleaseDropped, Release: id, Said: b.Release(id).dropped})
+		}
+	}
+	return out
+}
+
+// slipped is what took an item out of a release between how it was in it at
+// the last answer and how it is now; nil when nothing did.
+func (b *Board) slipped(it *Item, id, was, now string) *Said {
+	r := b.Release(id)
+	switch {
+	case now == InWithout && was != InWithout:
+		said := r.says[it.ID].Said
+		return &said
+	case now == "" && (was == InCarried || was == InEarlier) && r != nil:
+		// It was out, and that was taken back.
+		if r.Dropped {
+			return &r.dropped
+		}
+		if says, ok := r.says[it.ID]; ok && says.version == "" {
+			return &says.Said
+		}
+		return nil
+	case now != "" || was != InPlanned:
+		return nil
+	case r != nil && r.Dropped && slices.Contains(it.Releases, id):
+		return &r.dropped
+	}
+	if at := it.crossed(false, func(s *footing) bool { return slices.Contains(s.releases, id) }); at != nil {
+		return &at.Said
+	}
+	return nil
+}
+
 // servesCause is what happened to an item that counts for a requirement
 // between how it stood at the last answer, or when it began to count, and how
 // it stands now. What is done under a roadmap item that is not is no cause:
@@ -762,12 +980,12 @@ func servesCause(was, now string, itself bool) string {
 }
 
 // breaksCause is the same of an item that breaks it: in doubt while no answer
-// had it, and again when it was dropped, came back, or was mended while the
+// had it and it is not done and out, and again when it was dropped, came back, or was mended while the
 // mark still says that something is missing.
-func breaksCause(was, now, today string) string {
+func breaksCause(was, now, today string, out bool) string {
 	unseen := was == "" || was == standsGone
 	switch {
-	case was == now, unseen && now == StateDone:
+	case was == now, unseen && now == StateDone && out:
 		return ""
 	case unseen:
 		return CauseBreaks
@@ -824,6 +1042,17 @@ func (b *Board) left(it *Item, r *Requirement, was string, seen bool) *footing {
 	return nil
 }
 
+// IsSo reports whether what is said from that moment on is so already.
+func (b *Board) IsSo(since *Since, at time.Time) bool {
+	switch {
+	case since == nil, since.Before:
+		return true
+	case since.Date != "":
+		return HasCome(since.Date, at)
+	}
+	return !slices.ContainsFunc(since.Releases, func(id string) bool { r := b.Release(id); return r == nil || !r.Out() })
+}
+
 // servedAt reports whether the item served the requirement at that moment.
 func (it *Item) servedAt(when time.Time, id string) bool {
 	for i := len(it.trail) - 1; i >= 0; i-- {
@@ -840,10 +1069,12 @@ func (s Store) Mark(b *Board, r *Requirement, m MarkFields, comment string, who 
 	at := s.now()
 	s.Now = func() time.Time { return at }
 	m.Considered = b.Considers(r)
+	since := m.Since
 	if last := r.Mark(); m.Is == MarkSame && last != nil {
-		m.Of = last.Version
+		m.Of, since = last.Version, last.Since
 	}
-	m.Confirmed = m.Is != MarkSame && (m.Since == nil || m.Since.Before || m.Since.Date != "" && HasCome(m.Since.Date, at))
+	m.Considered.Dropped = b.dropped(since)
+	m.Confirmed = m.Is != MarkSame && b.IsSo(m.Since, at)
 	return s.next(RequirementsDir, &r.Record, &Change{Mark: &m, Comment: comment}, who)
 }
 
@@ -853,6 +1084,7 @@ func (s Store) Mark(b *Board, r *Requirement, m MarkFields, comment string, who 
 type Questions struct {
 	causes map[string][]Cause
 	done   map[string]bool
+	reads  map[string]string
 }
 
 // Questions is what is open on the board now.
@@ -860,10 +1092,11 @@ func (b *Board) Questions() Questions {
 	if len(b.requirements) == 0 {
 		return Questions{}
 	}
-	q := Questions{causes: map[string][]Cause{}, done: map[string]bool{}}
+	q := Questions{causes: map[string][]Cause{}, done: map[string]bool{}, reads: map[string]string{}}
 	for _, r := range b.requirements {
-		if doubt := b.Reading(r).Doubt; doubt != nil {
-			q.causes[r.ID] = doubt.After
+		reading := b.Reading(r)
+		if q.reads[r.ID] = reading.Reads; reading.Doubt != nil {
+			q.causes[r.ID] = reading.Doubt.After
 		}
 	}
 	for _, it := range b.Items {
@@ -882,9 +1115,10 @@ type Question struct {
 }
 
 // is reports whether two are one question: the same thing happened to the same
-// item, though it happened to it again; and of the demand, the same edit.
+// item or release, though it happened to it again; and of the demand, the same
+// edit.
 func (c Cause) is(o Cause) bool {
-	return c.Cause == o.Cause && c.Item == o.Item && (c.Item != "" || c.At.Equal(o.At))
+	return c.Cause == o.Cause && c.Item == o.Item && c.Release == o.Release && (c.Cause != CauseDemand || c.At.Equal(o.At))
 }
 
 // Answered is the causes that were open for a requirement and are not now:
@@ -927,6 +1161,29 @@ func (b *Board) ToSay(before Questions) []Question {
 		}
 		if len(ask.New)+len(ask.Done) > 0 {
 			out = append(out, ask)
+		}
+	}
+	return out
+}
+
+// A Turned is a requirement that reads otherwise after an act than before it.
+type Turned struct {
+	Requirement string `json:"requirement"`
+	Was         string `json:"was"`
+	Reads       string `json:"reads"`
+}
+
+// Turned is each requirement that reads otherwise than before, though nobody
+// marked it: a release that came out on another day, or was dropped, changes
+// the order of the marks that were said of it. In the page's order.
+func (b *Board) Turned(before Questions) []Turned {
+	var out []Turned
+	for _, r := range b.requirements {
+		if p := b.Project(r.Project); p == nil || p.Dropped {
+			continue
+		}
+		if was, reads := before.reads[r.ID], b.Reading(r).Reads; was != "" && was != reads {
+			out = append(out, Turned{Requirement: r.ID, Was: was, Reads: reads})
 		}
 	}
 	return out

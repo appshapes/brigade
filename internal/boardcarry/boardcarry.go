@@ -127,8 +127,8 @@ func Copy(from, to string) (*Copied, error) {
 }
 
 // folded is a board as its readers see it: the lists, every work item
-// with its comments and its history, the order of the roadmap, the projects
-// and their requirements.
+// with its comments and its history, the order of the roadmap, the projects,
+// their requirements and their releases.
 func folded(b *workitem.Board) []byte {
 	raw, err := json.Marshal(struct {
 		Lists        []workitem.List
@@ -136,7 +136,8 @@ func folded(b *workitem.Board) []byte {
 		Order        []string
 		Projects     []*workitem.Project
 		Requirements []*workitem.Requirement
-	}{b.Lists, b.Items, b.Order(), b.Projects(), b.AllRequirements()})
+		Releases     []*workitem.Release
+	}{b.Lists, b.Items, b.Order(), b.Projects(), b.AllRequirements(), b.AllReleases()})
 	if err != nil {
 		return []byte(err.Error())
 	}
@@ -145,8 +146,8 @@ func folded(b *workitem.Board) []byte {
 
 // changes is every change of the board in folder, by its path under the
 // folder: what a reader of the board takes (workitem.Read), in `lists`, in
-// `roadmap`, and in each directory under `people`, `items`, `projects` and
-// `requirements`. Whatever else is there — a sync engine's marker, a conflict copy, a file with a change's
+// `roadmap`, and in each directory under `people`, `items`, `projects`,
+// `requirements` and `releases`. Whatever else is there — a sync engine's marker, a conflict copy, a file with a change's
 // name that is none — is not read. A directory of the board that is
 // something else, a link above all, is an error: nothing is read through
 // it. A folder that does not exist yet holds none.
@@ -189,7 +190,7 @@ func changes(folder string) (map[string][]byte, error) {
 	if err := take("", workitem.RoadmapDir); err != nil {
 		return nil, err
 	}
-	for _, below := range []string{workitem.PeopleDir, workitem.ItemsDir, workitem.ProjectsDir, workitem.RequirementsDir} {
+	for _, below := range []string{workitem.PeopleDir, workitem.ItemsDir, workitem.ProjectsDir, workitem.RequirementsDir, workitem.ReleasesDir} {
 		entries, err := list(filepath.Join(folder, below))
 		if err != nil {
 			return nil, err

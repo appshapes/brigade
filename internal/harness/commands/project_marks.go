@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,8 +96,10 @@ func (inv Invocation) markAsked(word string, opts ProjectOptions) (workitem.Mark
 		switch {
 		case *s == "before":
 			m.Since = &workitem.Since{Before: true}
+		case !dayForm.MatchString(*s):
+			// Releases, which the board gives.
 		case !workitem.ValidDay(*s):
-			return m, markRefused("since", ReasonMarkForm, "--since takes a day, as 2026-12-24, or before, for what was so before this was kept")
+			return m, markRefused("since", ReasonMarkForm, "there is no such day: --since takes a day, as 2026-12-24, the names of releases with commas between them, or before, for what was so before this was kept")
 		case *s == inv.Deps.now().Format(time.DateOnly):
 			// Today, here: from now on, after everything that was said so far. A
 			// file says no time zone.
@@ -186,6 +190,9 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		}
 		m, done = workitem.MarkFields{Is: workitem.MarkSame}, "answered: "+name+" "+markSays[reading.Mark.Is]+" still"
 	} else {
+		if err := c.sinceReleases(ask, r, &m); err != nil {
+			return nil, err
+		}
 		if m.Corrects != "" {
 			if wrong := r.MarkNamed(m.Corrects); wrong == nil || wrong.Is == workitem.MarkSame || wrong.Corrected {
 				return nil, &protocol.Error{
@@ -200,7 +207,10 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		}
 		done = "marked: " + name + " " + markSays[m.Is]
 		if m.Since != nil {
-			done += ", since " + sinceWords(m.Since)
+			done += ", since " + sinceWords(c.board, m.Since)
+			if !c.board.IsSo(m.Since, c.inv.Deps.now()) {
+				done += ", which is not out: said ahead, and asked again when it is"
+			}
 		}
 	}
 	if err := c.store.Mark(c.board, r, m, "", c.who); err != nil {
@@ -216,15 +226,39 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		if len(of) > 0 {
 			done += ", after " + strings.Join(of, "; ")
 		}
-		// A mark of an older day leaves what a newer one says.
-		if after := c.board.Reading(now); m.Is != workitem.MarkSame && after.Mark != nil && after.Mark.Version != now.Marks[len(now.Marks)-1].Version {
-			done += "; today it " + markSays[after.Reads] + ", as was said of a later day"
-			if after.Doubt != nil {
-				done += ", and that is in doubt still"
-			}
+		if m.Is != workitem.MarkSame {
+			done += c.todayWords(now)
 		}
 		return done
 	})
+}
+
+// sinceReleases puts in the mark the releases that --since names.
+func (c *boardCall) sinceReleases(ask *projectAsk, r *workitem.Requirement, m *workitem.MarkFields) error {
+	if ask.opts.Since == nil || m.Since != nil || dayForm.MatchString(*ask.opts.Since) {
+		return nil
+	}
+	p, words := c.board.Project(r.Project), strings.Split(*ask.opts.Since, ",")
+	if len(words) > workitem.MaxReleasesNamed {
+		return markRefused("since", ReasonTooMany, "a mark names at most "+itoa(workitem.MaxReleasesNamed)+" releases")
+	}
+	m.Since = &workitem.Since{}
+	for _, word := range words {
+		of, err := c.release(p, word)
+		if refused, ok := errors.AsType[*protocol.Error](err); ok && refused.Code == protocol.CodeNotFound {
+			refused.Message = "--since takes a day, as 2026-12-24, the names of releases with commas between them, or before; " + refused.Message
+		}
+		if err != nil {
+			return err
+		}
+		if of.Dropped {
+			return c.droppedRelease(of)
+		}
+		if !slices.Contains(m.Since.Releases, of.ID) {
+			m.Since.Releases = append(m.Since.Releases, of.ID)
+		}
+	}
+	return nil
 }
 
 // demandAnew writes the edit of a demand that asks for something else: a
@@ -256,14 +290,18 @@ func (c *boardCall) demandAnew(ask *projectAsk, p *workitem.Project, r *workitem
 }
 
 // sinceWords is what follows "since".
-func sinceWords(s *workitem.Since) string {
+func sinceWords(board *workitem.Board, s *workitem.Since) string {
 	switch {
 	case s.Before:
 		return "before this was kept"
 	case s.Date != "":
 		return s.Date
 	}
-	return "a release that this Brigade does not know"
+	var names []string
+	for _, id := range s.Releases {
+		names = append(names, releaseCited(board, id))
+	}
+	return strings.Join(names, " and ")
 }
 
 func saidBy(s workitem.Said) string {
@@ -289,7 +327,7 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 	} else {
 		line := markSays[reading.Reads]
 		if reading.Mark.Since != nil {
-			line += ", since " + sinceWords(reading.Mark.Since)
+			line += ", since " + sinceWords(c.board, reading.Mark.Since)
 		}
 		out = append(out, line+" (said "+saidBy(reading.Mark.Said)+")")
 		out = append(out, inPartLines(reading.Mark)...)
@@ -313,7 +351,7 @@ func (c *boardCall) comingLines(reading workitem.Reading) []string {
 		m := &reading.Coming[i]
 		line := "said ahead: " + markSays[m.Is]
 		if m.Since != nil {
-			line += ", since " + sinceWords(m.Since)
+			line += ", since " + sinceWords(c.board, m.Since)
 		}
 		out = append(out, line+" (said "+saidBy(m.Said)+")")
 	}
@@ -342,8 +380,22 @@ func (c *boardCall) itemWords(id string) string {
 
 // causeWords is what happened.
 func (c *boardCall) causeWords(cause workitem.Cause) string {
-	if cause.Cause == workitem.CauseDemand {
+	release := ""
+	if cause.Release != "" {
+		release = releaseCited(c.board, cause.Release)
+	}
+	switch cause.Cause {
+	case workitem.CauseDemand:
 		return "its demand was changed"
+	case workitem.CauseReleased:
+		return release + " came out with work for it"
+	case workitem.CauseReleaseDropped:
+		return "the release " + release + ", which it was said of, was dropped"
+	case workitem.CauseSlipped:
+		if r := c.board.Release(cause.Release); r != nil && r.CameWithout(cause.Item) {
+			return c.itemWords(cause.Item) + " did not go out in " + release
+		}
+		return c.itemWords(cause.Item) + " is not to go out in " + release + " any more"
 	}
 	return c.itemWords(cause.Item) + " " + map[string]string{
 		workitem.CauseEnded: "ended", workitem.CausePutOff: "was put off", workitem.CauseDropped: "was dropped", workitem.CauseOpenedAgain: "was opened again",
@@ -353,7 +405,7 @@ func (c *boardCall) causeWords(cause workitem.Cause) string {
 
 // markLines is every mark of a requirement, each with the version that
 // --correct takes.
-func markLines(r *workitem.Requirement) []string {
+func (c *boardCall) markLines(r *workitem.Requirement) []string {
 	if len(r.Marks) == 0 {
 		return nil
 	}
@@ -367,7 +419,7 @@ func markLines(r *workitem.Requirement) []string {
 		}
 		line += markSays[m.Is]
 		if m.Since != nil {
-			line += ", since " + sinceWords(m.Since)
+			line += ", since " + sinceWords(c.board, m.Since)
 		}
 		switch {
 		case m.Corrected:
@@ -433,4 +485,30 @@ func (c *boardCall) askAgain(before workitem.Questions) ([]toAnswer, []string) {
 		lines = append(lines[:2*questionsShown], "and "+itoa(more)+" more with a question: brigade project show prints each on its page")
 	}
 	return asked, lines
+}
+
+// todayWords says what the requirement reads today when that is not the mark
+// written last: one of an older day leaves what a newer one says. One said
+// ahead of a release is of no older day, and has its own word.
+func (c *boardCall) todayWords(now *workitem.Requirement) string {
+	after, last := c.board.Reading(now), now.Marks[len(now.Marks)-1]
+	if after.Mark == nil || !last.Confirmed || after.Mark.Version == last.Version {
+		return ""
+	}
+	out := "; today it " + markSays[after.Reads] + ", as was said of a later day; without --since it counts from now on"
+	if after.Doubt != nil {
+		out += ", and that is in doubt still"
+	}
+	return out
+}
+
+// turnedLines names each requirement that reads otherwise after the act.
+func (c *boardCall) turnedLines() []string {
+	var out []string
+	for _, t := range c.res.Turned {
+		if r := c.board.Requirement(t.Requirement); r != nil {
+			out = append(out, "turned: "+c.cite(r)+" "+markSays[t.Reads]+" now, where it "+markSays[t.Was]+" before: the marks that were said of a release are in the order the releases came out in")
+		}
+	}
+	return out
 }

@@ -47,6 +47,26 @@ func TestStateMovesWithEveryChange(t *testing.T) {
 	for i := range 5 {
 		step("comment", func(b *Board) error { return s.Change(b.ByID(id), nil, "comment "+strconv.Itoa(i), Author{}) })
 	}
+	// What is said of a project, its requirements and its releases is under a
+	// directory each.
+	var project, release string
+	step("project", func(b *Board) error {
+		var err error
+		project, err = s.AddProject(b, ProjectFields{Name: ptr("Lantern")}, Author{})
+		return err
+	})
+	step("requirement", func(b *Board) error {
+		_, err := s.AddRequirement(b, RequirementFields{Project: ptr(project), Label: ptr("R1"), Title: ptr("A note is everywhere")}, Author{})
+		return err
+	})
+	step("release", func(b *Board) error {
+		var err error
+		release, err = s.AddRelease(b, ReleaseFields{Project: ptr(project), Name: ptr("1.0")}, Author{})
+		return err
+	})
+	step("publish", func(b *Board) error {
+		return s.ChangeRelease(b.Release(release), ReleaseFields{Published: ptr("2026-01-01")}, Author{})
+	})
 	step("lists", func(b *Board) error { return s.RenameList(b, List{Key: "wanting", Name: "Later"}, Author{}) })
 	// The roadmap's order is a change file of its own, under roadmap/.
 	var road string
@@ -59,17 +79,6 @@ func TestStateMovesWithEveryChange(t *testing.T) {
 	if names, err := os.ReadDir(filepath.Join(folder, RoadmapDir)); err != nil || len(names) != 1 {
 		t.Fatalf("the roadmap's order: %d files, %v; want one", len(names), err)
 	}
-	var project string
-	step("a project", func(b *Board) error {
-		var err error
-		project, err = s.AddProject(b, ProjectFields{Name: ptr("Brigade")}, Author{})
-		return err
-	})
-	step("a requirement", func(b *Board) error {
-		_, err := s.AddRequirement(b, RequirementFields{Project: &project, Title: ptr("One")}, Author{})
-		return err
-	})
-
 	// Every change is a file of its own: none was written over another.
 	files, err := os.ReadDir(filepath.Join(folder, ItemsDir, id))
 	if err != nil {

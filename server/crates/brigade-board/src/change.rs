@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::json::{Malformed, Members};
+use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
 use crate::people::Person;
 use crate::place::{Place, valid_point};
-use crate::projects::{Links, ProjectFields, RequirementFields};
+use crate::projects::{Links, MAX_LINKS, ProjectFields, RequirementFields};
+use crate::releases::ReleaseFields;
 use crate::stands::{Wait, clean_waits, settable};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
@@ -93,6 +95,9 @@ pub struct Fields {
     pub serves: Option<Links>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub breaks: Option<Links>,
+    /// What it changes of the releases it is to go out in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub releases: Option<Links>,
 }
 
 /// One change.
@@ -130,6 +135,9 @@ pub struct Change {
     pub project: Option<ProjectFields>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requirement: Option<RequirementFields>,
+    /// What it sets of a release, whose id is `item` ([`crate::releases`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release: Option<ReleaseFields>,
     /// What its writer says of the requirement ([`crate::marks`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<MarkFields>,
@@ -204,6 +212,7 @@ fn waits(members: &Members<'_>) -> Result<Option<Vec<Wait>>, Malformed> {
     let read = waits.iter().map(|wait| {
         Ok(Wait {
             item: wait.text("item")?,
+            release: wait.text("release")?,
             member: wait.text("member")?,
             member_id: wait.text("member_id")?,
             r#for: wait.text("for")?,
@@ -248,6 +257,7 @@ impl Fields {
             project: members.get("project")?,
             serves: Links::read(members, "serves")?,
             breaks: Links::read(members, "breaks")?,
+            releases: Links::read(members, "releases")?,
         })
     }
 
@@ -275,7 +285,10 @@ impl Fields {
         self.roadmap = self.roadmap.take().filter(|id| id.is_empty() || valid_id(id));
         self.project = self.project.take().filter(|id| id.is_empty() || valid_id(id));
         for links in [&mut self.serves, &mut self.breaks].into_iter().flatten() {
-            links.sanitize();
+            links.sanitize(MAX_LINKS);
+        }
+        if let Some(links) = &mut self.releases {
+            links.sanitize(MAX_RELEASES_NAMED);
         }
         self.place = self
             .place
@@ -354,6 +367,7 @@ impl Change {
             requirement: one("requirement")?
                 .map(|set| RequirementFields::read(&set))
                 .transpose()?,
+            release: one("release")?.map(|set| ReleaseFields::read(&set)).transpose()?,
             mark: one("mark")?.map(|mark| MarkFields::read(&mark)).transpose()?,
             name: String::new(),
         })
@@ -374,6 +388,9 @@ impl Change {
         }
         if let Some(requirement) = &mut self.requirement {
             requirement.sanitize();
+        }
+        if let Some(release) = &mut self.release {
+            release.sanitize();
         }
         self.mark = self.mark.take().and_then(MarkFields::sanitize);
         self.comment = cut(block(&self.comment), MAX_COMMENT);

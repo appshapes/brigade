@@ -48,10 +48,12 @@ const (
 	MaxWaitChars = 120
 )
 
-// A Wait is one thing an item waits on: another item, by its id, or a
-// member, by label and person, with what is waited for in a few words.
+// A Wait is one thing an item waits on: another item, by its id, a release, by
+// its id, until it is out, or a member, by label and person, with what is waited
+// for in a few words.
 type Wait struct {
 	Item     string `json:"item,omitzero"`
+	Release  string `json:"release,omitzero"`
 	Member   string `json:"member,omitzero"`
 	MemberID string `json:"member_id,omitzero"`
 	For      string `json:"for,omitzero"`
@@ -60,7 +62,7 @@ type Wait struct {
 // Same reports whether two say one thing: a person by whatever name, and
 // anybody else by the label.
 func (w Wait) Same(o Wait) bool {
-	return w.Item == o.Item && w.For == o.For && w.MemberID == o.MemberID && (w.MemberID != "" || w.Member == o.Member)
+	return w.Item == o.Item && w.Release == o.Release && w.For == o.For && w.MemberID == o.MemberID && (w.MemberID != "" || w.Member == o.Member)
 }
 
 // settable reports whether a change can set that state.
@@ -69,14 +71,17 @@ func settable(state string) bool {
 }
 
 // cleanWaits is what a change read from the folder says an item waits on:
-// each entry a work item's id or a member and nothing else, one that names
+// each entry a work item's id, a release's or a member and nothing else, one that names
 // neither and a repeat dropped, at most MaxWaits of them.
 func cleanWaits(waits []Wait) []Wait {
 	out := make([]Wait, 0, min(len(waits), MaxWaits))
 	for _, w := range waits {
-		if ValidID(w.Item) {
+		switch {
+		case ValidID(w.Item):
 			w = Wait{Item: w.Item}
-		} else {
+		case ValidID(w.Release):
+			w = Wait{Release: w.Release}
+		default:
 			w = Wait{
 				Member:   protocol.SanitizeLabel(Line(w.Member)),
 				MemberID: personID(w.MemberID),
@@ -199,6 +204,9 @@ func (b *Board) Waits(it *Item) []Wait {
 	}
 	var out []Wait
 	for _, w := range it.WaitsOn {
+		if r := b.Release(w.Release); r != nil && r.Out() && !r.Dropped {
+			continue
+		}
 		if on := b.ByID(w.Item); on == nil || b.Stands(on) != StateDone {
 			out = append(out, w)
 		}
@@ -207,8 +215,11 @@ func (b *Board) Waits(it *Item) []Wait {
 }
 
 // Asks reports whether a wait asks a person if it is still needed: the item
-// it is on was dropped, or ended and nobody said how.
+// it is on was dropped, or ended and nobody said how; or the release was dropped.
 func (b *Board) Asks(w Wait) bool {
+	if r := b.Release(w.Release); r != nil {
+		return r.Dropped
+	}
 	on := b.ByID(w.Item)
 	if on == nil {
 		return false

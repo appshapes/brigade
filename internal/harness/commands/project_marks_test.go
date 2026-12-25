@@ -73,7 +73,7 @@ func TestMarksAndDoubt(t *testing.T) {
 	version := regexp.MustCompile(`version ([0-9a-f]{8})\)`).FindStringSubmatch(f.say(t, Requirement, none, "", "show", "Lantern", "R3"))[1]
 	f.say(t, Requirement, ProjectOptions{Correct: &version}, "", "mark", "Lantern", "R3", "does-not-hold")
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R3"), "    does not hold yet (said ", "holds; it was wrong, and counts for nothing (version "+version)
-	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("before")}, "", "mark", "Lantern", "R3", "holds"), "; today it no longer holds, as was said of a later day")
+	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("before")}, "", "mark", "Lantern", "R3", "holds"), "; today it no longer holds, as was said of a later day; without --since it counts from now on")
 }
 
 // What is said again is written when something behind it stands otherwise than
@@ -103,7 +103,7 @@ func TestMarkSaidAgain(t *testing.T) {
 	today := fixtureNow.Format(time.DateOnly)
 	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: &today}, "", "mark", "Lantern", "R1", "holds"), "marked: Lantern R1 holds, after 2 \"Sync the notes\" was opened again\n")
 	f.workItem(t, with, "", "later", "2")
-	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("2025-11-01")}, "", "mark", "Lantern", "R1", "does-not-hold"), "; today it holds, as was said of a later day, and that is in doubt still\n")
+	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("2025-11-01")}, "", "mark", "Lantern", "R1", "does-not-hold"), "; today it holds, as was said of a later day; without --since it counts from now on, and that is in doubt still\n")
 }
 
 func TestMarkRefusals(t *testing.T) {
@@ -133,7 +133,8 @@ func TestMarkRefusals(t *testing.T) {
 		{none, "does not: a\ndoes: b", []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input mark_form"},
 		{none, "does: a\ndoes not: " + secret, []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input secret_shaped"},
 		{none, "does: a\ndoes not: " + strings.Repeat("x", workitem.MaxMarkTextChars+1), []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input too_long"},
-		{ProjectOptions{Since: ptrTo("yesterday")}, "", []string{"mark", "Lantern", "R1", "holds"}, "invalid_input mark_form"},
+		{ProjectOptions{Since: ptrTo("yesterday")}, "", []string{"mark", "Lantern", "R1", "holds"}, "not_found no_such_release: --since takes a day"},
+		{ProjectOptions{Since: ptrTo("2026-02-30")}, "", []string{"mark", "Lantern", "R1", "holds"}, "invalid_input mark_form"},
 		{ProjectOptions{Since: &ahead}, "", []string{"mark", "Lantern", "R1", "holds"}, "invalid_input since_ahead"},
 		{ProjectOptions{Correct: ptrTo("x")}, "", []string{"mark", "Lantern", "R1", "holds"}, "invalid_input version"},
 		{ProjectOptions{Correct: ptrTo("00000000")}, "", []string{"mark", "Lantern", "R1", "holds"}, "not_found no_such_mark"},

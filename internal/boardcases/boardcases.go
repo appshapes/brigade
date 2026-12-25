@@ -95,14 +95,15 @@ type Act struct {
 	Random  string    `json:"random,omitzero"`
 
 	Number int `json:"number,omitzero"`
-	// Item is what the act changes: a work item, a project or a
-	// requirement, by its id. A project's fields are in SetProject and a
-	// requirement's in SetRequirement.
+	// Item is what the act changes: a work item, a project, a requirement or a
+	// release, by its id. A project's fields are in SetProject, a requirement's
+	// in SetRequirement and a release's in SetRelease.
 	Item           string                      `json:"item,omitzero"`
 	Set            *workitem.Fields            `json:"set,omitzero"`
 	SetProject     *workitem.ProjectFields     `json:"set_project,omitzero"`
 	SetRequirement *workitem.RequirementFields `json:"set_requirement,omitzero"`
 	SetMark        *workitem.MarkFields        `json:"set_mark,omitzero"`
+	SetRelease     *workitem.ReleaseFields     `json:"set_release,omitzero"`
 	Comment        string                      `json:"comment,omitzero"`
 	List           string                      `json:"list,omitzero"`
 	Hidden         bool                        `json:"hidden,omitzero"`
@@ -159,6 +160,8 @@ type Board struct {
 	Requirements []*workitem.Requirement `json:"requirements,omitzero"`
 	NextLabels   map[string]string       `json:"next_labels,omitzero"`
 	LabelClashes []string                `json:"label_clashes,omitzero"`
+	// Releases are all of them, by project, line and when they came out.
+	Releases []Release `json:"releases,omitzero"`
 	// Readings is how each requirement reads of which anybody said
 	// something.
 	Readings []workitem.Reading  `json:"readings,omitzero"`
@@ -183,6 +186,23 @@ type Item struct {
 	// Standing is what orders the item within its list, on a board where
 	// any item was placed by hand.
 	Standing string `json:"standing,omitzero"`
+	// InReleases is how it is in each release it names, by the release's id, and
+	// Shipped that it is out in all of them. DoneBy is the change after which it
+	// stands as done, on a board with a release.
+	InReleases map[string]string `json:"in_releases,omitempty"`
+	CarriedBy  []string          `json:"carried_by,omitempty"`
+	Shipped    bool              `json:"shipped,omitzero"`
+	DoneBy     string            `json:"done_by,omitzero"`
+}
+
+// A Release is a release, with the items that plan it, those it carried and
+// those it came out without, by their ids.
+type Release struct {
+	workitem.Release `json:",inline"`
+
+	Planning []string `json:"planning,omitempty"`
+	Carried  []string `json:"carried,omitempty"`
+	Without  []string `json:"without,omitempty"`
 }
 
 // each hands put every file f stands for.
@@ -349,6 +369,16 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		if placed {
 			item.Standing = it.Standing()
 		}
+		if len(b.AllReleases()) > 0 {
+			item.DoneBy = b.DoneBy(it)
+		}
+		item.Shipped, item.CarriedBy = b.Shipped(it), b.CarriedBy(it)
+		for _, id := range it.Releases {
+			if item.InReleases == nil {
+				item.InReleases = map[string]string{}
+			}
+			item.InReleases[id] = b.InRelease(it, id)
+		}
 		if above := b.RoadmapOf(it); above != nil {
 			item.Under = above.ID
 		}
@@ -382,10 +412,25 @@ func boardOf(b *workitem.Board, counts bool) Board {
 			out.Readings = append(out.Readings, utcReading(reading))
 		}
 	}
+	for _, r := range b.AllReleases() {
+		one := Release{Release: *r, Planning: idsOf(b.Planning(r.ID))}
+		one.Record = utcRecord(r.Record)
+		carried, without := b.Carried(r)
+		one.Carried, one.Without = idsOf(carried), idsOf(without)
+		out.Releases = append(out.Releases, one)
+	}
 	for _, r := range b.LabelClashes() {
 		out.LabelClashes = append(out.LabelClashes, r.ID)
 	}
 	return out
+}
+
+func idsOf(items []*workitem.Item) []string {
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
 }
 
 func utcMarks(marks []workitem.Mark) []workitem.Mark {
@@ -607,6 +652,14 @@ func (a *Act) doProject(b *workitem.Board, s workitem.Store, who workitem.Author
 			return err
 		}
 		return s.ChangeRequirement(r, &workitem.RequirementFields{Place: &at}, "", who)
+	case "add-release":
+		_, err = s.AddRelease(b, *a.SetRelease, who)
+	case "change-release":
+		r := b.Release(a.Item)
+		if r == nil {
+			return errors.New("the board has no release " + a.Item)
+		}
+		err = s.ChangeRelease(r, *a.SetRelease, who)
 	default:
 		return errors.New("no such act: " + a.Do)
 	}

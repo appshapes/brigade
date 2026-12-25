@@ -37,6 +37,11 @@ type ProjectOptions struct {
 	Wording, Demand bool
 	// Label and Heading are a requirement's; an empty heading is none.
 	Label, Heading *string
+	// Line and Published are a release's: its line, and the day it came out.
+	// Unfinished is where publish puts what is not done, All is every mark
+	// for confirm, and Not is what a release did not carry.
+	Line, Published, Unfinished *string
+	All, Not                    bool
 }
 
 // The verbs of `brigade project` and `brigade requirement`. With no verb the
@@ -66,7 +71,7 @@ const (
 	// RequirementUsage is the same of `brigade requirement`.
 	RequirementUsage = "requirement takes one verb: add <project> [--label <label>] [--heading <heading>] (the demand on one line, a blank line and the text on stdin), show <project> <label> [--beside], " +
 		"edit <project> <label> [--over <version> | --settle <versions>] (the same on stdin; a demand alone keeps the text, and --none removes it; one that holds takes --wording, or --demand for a new requirement in its place), " +
-		"mark <project> <label> holds | in-part | does-not-hold | dropped [--since <day> | before] [--correct <version>] (in-part takes a line `does: …` and a line `does not: …` on stdin), " +
+		"mark <project> <label> holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] (in-part takes a line `does: …` and a line `does not: …` on stdin), " +
 		"same <project> <label> (what was said last is still so), " +
 		"place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>], or comment <project> <label> (on stdin)"
 	// ProjectNote is the note of every --json result.
@@ -142,10 +147,15 @@ type projectResult struct {
 	Projects      []projectRow      `json:"projects,omitzero"`
 	Project       *projectShown     `json:"project,omitzero"`
 	Requirement   *requirementShown `json:"requirement,omitzero"`
+	Releases      []*releaseShown   `json:"releases,omitzero"`
+	Release       *releaseShown     `json:"release,omitzero"`
 	// Import is what a document added, or with --dry-run would add.
 	Import *workitem.Import `json:"import,omitzero"`
 	// ToAnswer is the requirements this call left with a question.
 	ToAnswer []toAnswer `json:"to_answer,omitzero"`
+	// Turned is the requirements that read otherwise since a release came out,
+	// came out on another day or was dropped.
+	Turned []workitem.Turned `json:"turned,omitzero"`
 	// Answered is what had put the requirement in doubt until this call.
 	Answered []workitem.Cause `json:"answered,omitzero"`
 	// SameName is the other projects that carry the name that was given.
@@ -164,6 +174,10 @@ type projectAsk struct {
 	// project is the project as typed, name add's or rename's, and label
 	// the requirement's.
 	project, name, label string
+	// labels and numbers are the requirements and the work items that release
+	// names, whose label is the release.
+	labels  []string
+	numbers []int
 	// title and text are what stdin had; sent says that text is meant,
 	// where an empty one removes what is there.
 	title, text string
@@ -225,9 +239,12 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	c.res.Verb = ask.verb
 	var lines []string
 	c.before = c.board.Questions()
-	if ask.command == "requirement" {
+	switch ask.command {
+	case "requirement":
 		lines, err = c.requirement(ask)
-	} else {
+	case "release":
+		lines, err = c.releaseVerb(ask)
+	default:
 		lines, err = c.project(ask)
 	}
 	server.send()
@@ -235,6 +252,10 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 		return err
 	}
 	if c.res.Changed {
+		if ask.command == "release" && ask.verb != releaseConfirm {
+			c.res.Turned = c.board.Turned(c.before)
+			lines = append(lines, c.turnedLines()...)
+		}
 		asked, said := c.askAgain(c.before)
 		c.res.ToAnswer, lines = asked, append(lines, said...)
 	}
@@ -367,9 +388,12 @@ func (c *boardCall) word(p *workitem.Project) string {
 	return p.ID
 }
 
+// plainWord is a word that a shell takes as it stands.
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
 // shellName is a name as a command's argument.
 func shellName(name string) string {
-	if requirementLabel.MatchString(name) {
+	if plainWord.MatchString(name) {
 		return name
 	}
 	return "'" + strings.ReplaceAll(workItemText(name), "'", `'\''`) + "'"
@@ -880,7 +904,7 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 		if r.Heading != "" {
 			out = append(out, "heading: "+workItemText(r.Heading))
 		}
-		out = append(append(out, "version: "+requirementVersion(r)), markLines(r)...)
+		out = append(append(out, "version: "+requirementVersion(r)), c.markLines(r)...)
 		return append(out, saidLines(r.Comments, r.History)...), nil
 	case projectEdit:
 		done, same = "edited: "+name+" "+strconv.Quote(workItemText(ask.title)), "unchanged: "+name+" already reads so"
@@ -1045,8 +1069,8 @@ func projectWriteError(err error) *protocol.Error {
 	case errors.Is(err, workitem.ErrFull):
 		return &protocol.Error{
 			Code: protocol.CodeConflict,
-			Message: "it, or the board, is at its limit and takes no further change: a project or a requirement holds " + itoa(workitem.MaxChanges) + " changes, and a board " +
-				itoa(workitem.MaxProjects) + " projects and " + itoa(workitem.MaxRequirements) + " requirements",
+			Message: "it, or the board, is at its limit and takes no further change: a project, a requirement or a release holds " + itoa(workitem.MaxChanges) + " changes, and a board " +
+				itoa(workitem.MaxProjects) + " projects, " + itoa(workitem.MaxRequirements) + " requirements and " + itoa(workitem.MaxReleases) + " releases",
 			Details: map[string]string{"reason": ReasonBoardFull},
 		}
 	case errors.Is(err, workitem.ErrNoRoom):
@@ -1065,7 +1089,7 @@ func (o ProjectOptions) given() []struct {
 		on   bool
 	}{
 		{"over", o.Over != nil}, {"settle", o.Settle != nil}, {"beside", o.Beside}, {"none", o.None}, {"back", o.Back}, {"dry-run", o.DryRun}, {"label", o.Label != nil}, {"heading", o.Heading != nil},
-		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"wording", o.Wording}, {"demand", o.Demand},
+		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
 	}
 }
 

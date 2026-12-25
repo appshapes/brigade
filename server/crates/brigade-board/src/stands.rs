@@ -23,12 +23,14 @@ pub const ENDED: &str = "ended";
 /// It is work now. This is only how an item stands, and no state.
 pub const ON_THE_LISTS: &str = "lists";
 
-/// One thing an item waits on: another item, or a member and what for.
+/// One thing an item waits on: another item, a release until it is out, or a member and what for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Wait {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub item: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub release: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub member: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -41,6 +43,7 @@ impl Wait {
     /// Whether two say one thing: a person by whatever name, and anybody else by the label.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.item == other.item
+            && self.release == other.release
             && self.r#for == other.r#for
             && self.member_id == other.member_id
             && (!self.member_id.is_empty() || self.member == other.member)
@@ -61,15 +64,23 @@ pub(crate) fn clean_waits(waits: Vec<Wait>) -> Vec<Wait> {
                 item: wait.item,
                 ..Wait::default()
             }
+        } else if valid_id(&wait.release) {
+            Wait {
+                release: wait.release,
+                ..Wait::default()
+            }
         } else {
             Wait {
                 item: String::new(),
+                release: String::new(),
                 member: clean_label(&wait.member),
                 member_id: Some(wait.member_id).filter(|id| valid_id(id)).unwrap_or_default(),
                 r#for: cut(line(&wait.r#for), MAX_WAIT),
             }
         };
-        let names = !wait.item.is_empty() || !wait.member.is_empty();
+        let names = [&wait.item, &wait.release, &wait.member]
+            .iter()
+            .any(|name| !name.is_empty());
         if names && out.len() < MAX_WAITS && !out.contains(&wait) {
             out.push(wait);
         }
@@ -163,10 +174,12 @@ impl Board {
         }
     }
 
-    /// What an item waits on now: nothing once it ended, and nothing that stands as done.
+    /// What an item waits on now: nothing once it ended, nothing that stands as done, and no release that is out.
     #[must_use]
     pub fn waits<'a>(&self, item: &'a Item) -> Vec<&'a Wait> {
-        let over = |wait: &Wait| self.item(&wait.item).is_some_and(|on| self.stands(on) == DONE);
+        let is_out = |id: &str| self.release(id).is_some_and(|on| on.is_out() && !on.dropped);
+        let is_done = |id: &str| self.item(id).is_some_and(|on| self.stands(on) == DONE);
+        let over = |wait: &Wait| is_out(&wait.release) || is_done(&wait.item);
         let waits = item.waits_on.iter().filter(|wait| !over(wait));
         if item.ended() || self.stands(item) == DONE {
             Vec::new()
@@ -175,9 +188,13 @@ impl Board {
         }
     }
 
-    /// Whether a wait asks a person if it is still needed: the item it is on was dropped, or ended and nobody said how.
+    /// Whether a wait asks a person if it is still needed: the item it is on was dropped, or ended and nobody said how; or
+    /// the release was dropped.
     #[must_use]
     pub fn asks(&self, wait: &Wait) -> bool {
+        if let Some(release) = self.release(&wait.release) {
+            return release.dropped;
+        }
         self.item(&wait.item)
             .is_some_and(|on| [DROPPED, ENDED].contains(&self.stands(on)))
     }

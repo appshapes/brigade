@@ -9,11 +9,12 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
-use crate::marks::{MarkFields, SAME, has_come};
+use crate::marks::{Considered, MarkFields, SAME};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
     MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
 };
+use crate::releases::{MAX_RELEASES, MAX_SAID, Release, ReleaseFields};
 use crate::text::{block, carries_credential, line};
 use crate::time::Instant;
 use crate::versions::Over;
@@ -365,15 +366,16 @@ impl Author<'_> {
         mark: MarkFields,
         comment: &str,
     ) -> Result<File, Refused> {
-        let confirmed = mark.is != SAME
-            && mark
-                .since
-                .as_ref()
-                .is_none_or(|since| since.before || has_come(&since.date, self.at));
+        let confirmed = mark.is != SAME && board.is_so(mark.since.as_ref(), self.at);
         let last = requirement.mark().filter(|_| mark.is == SAME);
+        let since = last.map_or(mark.since.as_ref(), |last| last.since.as_ref());
+        let considered = Considered {
+            dropped: board.dropped(since).map(|one| one.record.id.clone()).collect(),
+            ..board.considers(requirement, &board.behind())
+        };
         let mark = MarkFields {
             of: last.map(|last| last.version.clone()).unwrap_or_default(),
-            considered: Some(board.considers(requirement, &board.behind())),
+            considered: Some(considered),
             confirmed,
             ..mark
         };
@@ -383,6 +385,64 @@ impl Author<'_> {
             ..Change::default()
         };
         self.next("requirements", &requirement.record, change)
+    }
+
+    /// A new release of a project. The caller checked that its name is free on its line.
+    ///
+    /// # Errors
+    /// When the board has as many as it takes, or the change is too large.
+    pub fn add_release(&mut self, board: &Board, set: ReleaseFields) -> Result<File, Refused> {
+        if board.releases().len() >= MAX_RELEASES {
+            return Err(Refused::Full);
+        }
+        let change = Change {
+            release: Some(set),
+            ..Change::default()
+        };
+        self.first("releases", change)
+    }
+
+    /// What `set` says of a release: the first items with the rest of it, and more than one change says in changes of
+    /// their own.
+    ///
+    /// # Errors
+    /// Beside the files made before it: when the release is at a cap, or a change is too large.
+    pub fn change_release(
+        &mut self,
+        release: &Release,
+        mut set: ReleaseFields,
+    ) -> (Vec<File>, Result<(), Refused>) {
+        let mut carried = std::mem::take(&mut set.carried).into_iter();
+        let mut without = std::mem::take(&mut set.without).into_iter();
+        let mut at = release.record.clone();
+        let mut files = Vec::new();
+        loop {
+            // The rest goes with the last of them: one that stops half way has not said that the release is out.
+            let last = carried.len().max(without.len()) <= MAX_SAID;
+            let rest = if last {
+                std::mem::take(&mut set)
+            } else {
+                ReleaseFields::default()
+            };
+            let one = ReleaseFields {
+                carried: carried.by_ref().take(MAX_SAID).collect(),
+                without: without.by_ref().take(MAX_SAID).collect(),
+                ..rest
+            };
+            let change = Change {
+                release: Some(one),
+                ..Change::default()
+            };
+            match self.next("releases", &at, change) {
+                Ok(file) => files.push(file),
+                Err(refused) => return (files, Err(refused)),
+            }
+            if last {
+                return (files, Ok(()));
+            }
+            at.extent.seq += 1;
+            at.extent.changes += 1;
+        }
     }
 
     /// Another label for each requirement that carries one an older one of its project carries too: the changes made,
