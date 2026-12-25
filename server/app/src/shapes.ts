@@ -271,6 +271,15 @@ export interface Work {
   waits_on?: Wait[];
 }
 
+/** An answer that a mark is still so. The server gives its `version`, which the page does not know of one it has just sent. */
+export interface Still {
+  version?: string;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+}
+
 /** From when a mark is true: some releases, a day, or since before the board kept it. */
 export type Since = { releases: ReleaseId[] } | { date: string } | { before: true };
 
@@ -318,7 +327,7 @@ export interface Requirement {
   reads: Reads;
   mark?: Mark;
   /** The last answer that this mark is still so. */
-  same?: { at: Time; by: string; by_id?: PersonId; session?: string };
+  same?: Still;
   /** What was said for a release that nobody has confirmed. */
   coming?: Mark[];
   doubt?: { since: Time; after: Cause[] };
@@ -396,8 +405,8 @@ export interface ProjectSinceAnswer {
 export interface Changed {
   what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt";
   requirement?: RequirementId;
-  /** What a mark says, or that it is still so; `new` where the requirement was made then; what put one in doubt that is so still. */
-  is?: Mark["is"] | "same" | "new" | Cause["cause"];
+  /** What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. */
+  is?: Mark["is"] | "same" | "taken_back" | "new" | Cause["cause"];
   item?: Work;
   release?: ReleaseId;
   at: Time;
@@ -656,6 +665,10 @@ export interface ActAnswer extends Partial<Frame> {
   to_say?: ToSay[];
   /** The causes of a doubt that this act answers: more than the page showed, when one came meanwhile. */
   answered?: Cause[];
+  /** The version of what the act said of a requirement, by which it can be taken back. */
+  said?: string;
+  /** The answers that go with a mark which the act took back, because they were said over it. */
+  gone_with?: Still[];
 }
 /** Is it still so, `after` these; or, of one that nobody has marked, does it hold now that these are `done`. */
 export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement: Requirement; done: Work[] };

@@ -80,6 +80,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0070. Keep a project's PRD on the board, apart from its roadmap](0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)
 - [0072. Keep what a person starred with the server, beside their sign-in](0072-keep-what-a-person-starred-with-the-server-beside-their-sign-in.md)
 - [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
+- [0074. Let an answer that was given in error be taken back, and nothing else](0074-let-an-answer-given-in-error-be-taken-back.md)
 
 ## Record a decision
 

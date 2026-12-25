@@ -64,6 +64,7 @@ does not: <what does not>
 EOF
 brigade requirement mark Lantern R17 holds --since 1.4      # from a release; also a day, or `before` this was kept
 brigade requirement mark Lantern R17 still-so     # your user said that nothing changed since the last mark
+brigade requirement mark Lantern R17 --take-back <version>  # that answer was given in error: it is asked again
 brigade requirement place Lantern R17 after R12   # where it stands on the page; --heading '<heading>' puts it under one
 brigade work-item serves 41 Lantern R17 R18       # work item 41 is for these; --not takes them away
 brigade work-item breaks 41 Lantern R17           # 41 is a fault: while it is open, R17 is in doubt
@@ -88,6 +89,11 @@ brigade release carried Lantern 1.4 41 --not      # said afterwards: 41 did not 
   saw and what you did not check, and mark what they then say.
 - **A mark that was wrong** is taken back by a right one: `--correct <version>`, the eight characters that `requirement show`
   prints beside the wrong one. It is no way to say that something has changed: a new mark says that.
+- **An answer you gave without your user's word** (a mark, a confirmation, a `still-so`) is taken back at once, with
+  `--take-back <version>`, and you tell your user that you did. So is one that your user says was given in error, when they have no other to
+  give. Take back only the answer that your user named, one version. Any other on that requirement you leave as it is, also one by
+  the same session or one that your user may not have given either: say that it is there, and ask. The version that `mark` prints is
+  there for this, and is no step to take next.
 - A mark can be said ahead of a release that is not out. It counts once somebody confirms it, after the release is out.
 
 ## When a command asks
@@ -150,6 +156,8 @@ Print a refusal once and stop; never retry with another form. Two of them ask yo
 | `invalid_input`, `which_release` | two lines have a release of that name: name it with its line before it, as the message does |
 | `invalid_input`, `label_taken` | the project gave that label once, and a label is given once: leave `--label` out, and the next free one is given |
 | `invalid_input`, `mark_form` | `in-part` says on stdin what it does and what it does not, and every other answer, `still-so` and `release confirm` too, takes no words |
+| `not_found`, `no_such_mark` | nothing was said of this requirement under that version: `brigade requirement show` prints what was |
+| `invalid_input`, `mark_gone` or `mark_taken_back` | that answer counts for nothing already, or is itself a taking back |
 | `invalid_input`, `since_ahead` or `day_ahead` | that day has not come: a mark, or a release, says what is so |
 | `invalid_input`, `not_done` or `not_out` | a release carries work that is done, once it is out |
 | `conflict`, `text_changed` | somebody changed the text since the version you read, and nothing was written: read it again, put your change into what stands there now, and send that |

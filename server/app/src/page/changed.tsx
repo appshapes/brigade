@@ -134,6 +134,6 @@ function Row({ project, one }: { project: Project; one: Changed }) {
 }
 
 function Of({ one: { what, is } }: { one: Changed }) {
-  if (what === "marked" && is !== "same") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
-  return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" ? "close" : what === "ended" ? "goal" : "waits"} />;
+  if (what === "marked" && is !== "same" && is !== "taken_back") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
+  return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" || is === "taken_back" ? "close" : what === "ended" ? "goal" : "waits"} />;
 }

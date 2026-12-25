@@ -22,6 +22,8 @@ const (
 	ReasonMarkForm        = "mark_form"
 	ReasonSinceAhead      = "since_ahead"
 	ReasonNoSuchMark      = "no_such_mark"
+	ReasonMarkGone        = "mark_gone"
+	ReasonMarkTakenBack   = "mark_taken_back"
 )
 
 // questionsShown is how many of the requirements an act left with a question
@@ -237,7 +239,7 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 			return nil, err
 		}
 		if m.Corrects != "" {
-			if wrong := r.MarkNamed(m.Corrects); wrong == nil || wrong.Is == workitem.MarkSame || wrong.Corrected {
+			if wrong := r.MarkNamed(m.Corrects); wrong == nil || !wrong.Says() {
 				return nil, &protocol.Error{
 					Code:    protocol.CodeNotFound,
 					Message: name + " has no mark of that version that still counts: requirement show " + c.argued(r) + " prints them",
@@ -256,9 +258,11 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 			}
 		}
 	}
-	if err := c.store.Mark(c.board, r, m, "", c.who); err != nil {
+	version, err := c.store.Mark(c.board, r, m, "", c.who)
+	if err != nil {
 		return nil, projectWriteError(err)
 	}
+	c.res.Said = version
 	return c.wroteRequirement(r.ID, func(now *workitem.Requirement) string {
 		// Whoever answers is told of what: a cause may have come since they read.
 		c.res.Answered = c.board.Answered(c.before, r.ID)
@@ -272,8 +276,72 @@ func (c *boardCall) mark(ask *projectAsk, r *workitem.Requirement) ([]string, er
 		if m.Is != workitem.MarkSame {
 			done += c.todayWords(now)
 		}
-		return done
+		return done + versionWords(version)
 	})
+}
+
+// versionWords names what a call wrote, as --correct and --take-back take it.
+func versionWords(version string) string { return " (version " + version + ")" }
+
+// takeBack is `mark --take-back`: an answer that was given in error counts for
+// nothing, and what it had answered is asked again.
+func (c *boardCall) takeBack(r *workitem.Requirement, version string) ([]string, error) {
+	name := c.cite(r)
+	i := slices.IndexFunc(r.Marks, func(m workitem.Mark) bool { return m.Version == version })
+	refuse := func(reason, why string) error {
+		code := protocol.CodeInvalidInput
+		if reason == ReasonNoSuchMark {
+			code = protocol.CodeNotFound
+		}
+		return &protocol.Error{Code: code, Message: why + "; nothing was changed", Details: map[string]string{"field": "take-back", "reason": reason}}
+	}
+	if i < 0 {
+		return nil, refuse(ReasonNoSuchMark, "nobody said anything of "+name+" under that version: requirement show "+c.argued(r)+" prints each answer with its version")
+	}
+	m := &r.Marks[i]
+	switch {
+	case m.Is == workitem.MarkTakenBack:
+		return nil, refuse(ReasonMarkTakenBack, "that version took an answer back, and cannot be taken back itself: requirement mark gives the answer again")
+	case m.TakenBack:
+		return nil, refuse(ReasonMarkGone, "that answer was taken back already, and counts for nothing")
+	case m.Corrected:
+		return nil, refuse(ReasonMarkGone, "that mark was corrected, and counts for nothing: take back each mark that corrected it, and it counts again")
+	case m.Gone():
+		return nil, refuse(ReasonMarkGone, "the mark that this was still so of was taken back, and it went with it: it counts for nothing")
+	}
+	with := r.GoesWith(version)
+	if err := c.store.TakeBack(r, version, c.who); err != nil {
+		return nil, projectWriteError(err)
+	}
+	c.res.GoneWith = with
+	out, err := c.wroteRequirement(r.ID, func(*workitem.Requirement) string {
+		return "taken back: that " + name + " " + answerSays(m) + ", said " + saidBy(m.Said) + "; it counts for nothing, and stays in the history"
+	})
+	if err != nil {
+		return nil, err
+	}
+	more := make([]string, 0, len(with))
+	for j := range with {
+		more = append(more, "with it goes that it "+answerSays(&with[j])+", said "+saidBy(with[j].Said)+" over it")
+	}
+	now := c.board.Requirement(r.ID)
+	reads := "nobody has said whether " + name + " holds"
+	if reading := c.board.Reading(now); reading.Reads != workitem.ReadsUnsaid {
+		reads = name + " " + markSays[reading.Reads]
+		if reading.Mark != nil && reading.Reads != workitem.ReadsReplaced {
+			reads += ", as said " + saidBy(reading.Mark.Said)
+		}
+	}
+	c.last = "what stands now: " + reads
+	return slices.Insert(out, 1, more...), nil
+}
+
+// answerSays is an answer in words that follow the requirement's name.
+func answerSays(m *workitem.Mark) string {
+	if m.Is == workitem.MarkSame {
+		return "is still so"
+	}
+	return markSays[m.Is]
 }
 
 // sinceReleases puts in the mark the releases that --since names.
@@ -375,7 +443,7 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 		out = append(out, line+" (said "+saidBy(reading.Mark.Said)+")")
 		out = append(out, inPartLines(reading.Mark)...)
 		if reading.Same != nil {
-			out = append(out, "still so (said "+saidBy(*reading.Same)+")")
+			out = append(out, "still so (said "+saidBy(reading.Same.Said)+")")
 		}
 		if len(cited) > 0 {
 			out = append(out, strings.Join(cited, " and ")+map[bool]string{true: " takes", false: " take"}[len(cited) == 1]+" its place once that holds")
@@ -449,8 +517,8 @@ func (c *boardCall) causeWords(cause workitem.Cause) string {
 	}[cause.Cause]
 }
 
-// markLines is every mark of a requirement, each with the version that
-// --correct takes.
+// markLines is everything that was said of a requirement, each with the version
+// that --correct and --take-back take.
 func (c *boardCall) markLines(r *workitem.Requirement) []string {
 	if len(r.Marks) == 0 {
 		return nil
@@ -459,8 +527,16 @@ func (c *boardCall) markLines(r *workitem.Requirement) []string {
 	for i := range r.Marks {
 		m := &r.Marks[i]
 		line := "  " + saidBy(m.Said) + ": "
-		if m.Is == workitem.MarkSame {
-			out = append(out, line+"nothing changed")
+		switch m.Is {
+		case workitem.MarkTakenBack:
+			out = append(out, line+"took back version "+m.Of)
+			continue
+		case workitem.MarkSame:
+			line += "still so"
+			if m.Gone() {
+				line += "; " + goneWords(m) + ", and counts for nothing"
+			}
+			out = append(out, line+versionWords(m.Version))
 			continue
 		}
 		line += markSays[m.Is]
@@ -468,12 +544,14 @@ func (c *boardCall) markLines(r *workitem.Requirement) []string {
 			line += ", since " + sinceWords(c.board, m.Since)
 		}
 		switch {
+		case m.TakenBack:
+			line += "; taken back, and counts for nothing"
 		case m.Corrected:
 			line += "; it was wrong, and counts for nothing"
 		case !m.Confirmed:
 			line += "; said ahead"
 		}
-		out = append(out, line+" (version "+m.Version+")")
+		out = append(out, line+versionWords(m.Version))
 		for _, l := range inPartLines(m) {
 			out = append(out, "  "+l)
 		}
@@ -560,4 +638,11 @@ func (c *boardCall) turnedLines() []string {
 		}
 	}
 	return out
+}
+
+func goneWords(m *workitem.Mark) string {
+	if m.TakenBack {
+		return "taken back"
+	}
+	return "it was said over a mark that was taken back"
 }
