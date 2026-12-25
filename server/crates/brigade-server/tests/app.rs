@@ -612,6 +612,25 @@ fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
     );
 }
 
+/// Whoever goes back to the page of a link after a sign-in without one, or whose mail cut the link off, is told to open it.
+#[test]
+fn a_sign_in_that_came_with_no_link_leaves_none_to_go_on_with() {
+    let world = World::new("app-no-link");
+    let mut kim = Browser::default();
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(page.said()["is"], "unknown_account", "{}", page.body);
+    for name in ["link", "refuse-link"] {
+        let (status, error) = kim.ask(&world, name, json!({"again": true}));
+        assert_eq!(
+            (status, &error["details"]["reason"]),
+            (409, &json!("begin_again")),
+            "{error}"
+        );
+    }
+    // It is tried again all the same as what it was.
+    kim.ok(&world, "sign-in", json!({"provider": "google", "again": true}));
+}
+
 #[test]
 fn a_link_that_ended_while_its_reader_was_at_the_provider_lets_nobody_in() {
     let world = World::new("app-ended");
