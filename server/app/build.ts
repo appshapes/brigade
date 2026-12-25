@@ -1,11 +1,12 @@
-// Builds the app: one script, one style sheet, the page that names them, and the licences of what the script has of
-// others. `node build.ts` writes them to `built/`, which the server has in its binary, and `node build.ts --check` says
+// Builds the app: one script, one style sheet and the page that names them; the same three for the pages before the board; the
+// marks and the type of the providers' buttons; and the licences of what is of others. `node build.ts` writes them to `built/`, which the server has in its binary, and `node build.ts --check` says
 // whether what is there is what the sources make.
 
-import { createHash } from "node:crypto";
+import { createHash, type Hash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as esbuild from "esbuild";
+import { PRODUCT } from "./src/product.ts";
 
 export interface Built {
   /** The name of this build, which the page has in its `<meta>` and the server in its answers. */
@@ -21,8 +22,10 @@ export async function build(): Promise<Built> {
     // The paths in the metafile and in what esbuild says are from here, wherever it is run.
     absWorkingDir: import.meta.dirname,
     metafile: true,
-    entryPoints: [join(src, "main.tsx"), join(src, "app.css")],
+    entryPoints: { app: join(src, "main.tsx"), "app-style": join(src, "app.css"), door: join(src, "door/main.ts"), "door-style": join(src, "door/door.css") },
     outdir: "/",
+    // What the server serves beside them is named by its address.
+    external: ["/app/*"],
     bundle: true,
     minify: true,
     write: false,
@@ -32,24 +35,40 @@ export async function build(): Promise<Built> {
     legalComments: "none",
     define: { "process.env.NODE_ENV": '"production"' },
   });
-  const bytes = (end: string) => outputFiles.find(({ path }) => path.endsWith(end))!.contents;
-  const [script, style] = [bytes(".js"), bytes(".css")];
-  const page = await readFile(join(src, "index.html"), "utf8");
-  const hash = createHash("sha256").update(script).update(style).update(page).digest("hex").slice(0, 8);
-  const app = `app-${hash}`;
+  const bytes = (name: string) => outputFiles.find(({ path }) => path.endsWith(`/${name}`))!.contents;
+  const text = async (path: string) => (await readFile(join(src, path), "utf8")).replaceAll("{{product}}", PRODUCT);
+  const named = (prefix: string, ...parts: (Uint8Array | string)[]) =>
+    `${prefix}-${parts.reduce<Hash>((hash, part) => hash.update(part), createHash("sha256")).digest("hex").slice(0, 8)}`;
+  const [script, style, page] = [bytes("app.js"), bytes("app-style.css"), await text("index.html")];
+  const [doorScript, doorStyle, doorPage] = [bytes("door.js"), bytes("door-style.css"), await text("door/door.html")];
+  const app = named("app", script, style, page);
+  const door = named("door", doorScript, doorStyle);
+  const marks = await Promise.all(MARKS.map(async (name): Promise<[string, Uint8Array]> => [name, await readFile(join(src, "door/files", name))]));
+  const utf8 = (text: string) => new TextEncoder().encode(text);
   const files = new Map([
-    ["index.html", new TextEncoder().encode(page.replaceAll("{{app}}", app))],
+    ["index.html", utf8(page.replaceAll("{{app}}", app))],
     [`${app}.js`, script],
     [`${app}.css`, style],
+    ["door.html", utf8(doorPage.replaceAll("{{door}}", door))],
+    [`${door}.js`, doorScript],
+    [`${door}.css`, doorStyle],
+    ...marks,
   ]);
   const committed = new Map([
-    ["index.html", new TextEncoder().encode(page)],
+    ["index.html", utf8(page)],
     ["app.js", script],
     ["app.css", style],
-    ["licences.txt", new TextEncoder().encode(await licences(Object.keys(metafile.inputs)))],
+    ["door.html", utf8(doorPage)],
+    ["door.js", doorScript],
+    ["door.css", doorStyle],
+    ...marks,
+    ["licences.txt", utf8(await licences(Object.keys(metafile.inputs)))],
   ]);
   return { app, files, committed };
 }
+
+/** The providers' marks and the letters of Google's button: `src/door/files/README.md` says where each is from. */
+const MARKS = ["google-light.png", "google-dark.png", "microsoft.svg", "google-sans.woff2"];
 
 /** The name, the version and the licence of every package that a file of the script is from. */
 async function licences(inputs: string[]): Promise<string> {
@@ -63,8 +82,10 @@ async function licences(inputs: string[]): Promise<string> {
     const text = (await readFile(join(directory, file), "utf8")).replaceAll("\r\n", "\n").trim();
     texts.push(`${name} ${version} (${license})\n\n${text}\n`);
   }
+  const font = (await readFile(join(import.meta.dirname, "src/door/files/google-sans-licence.txt"), "utf8")).replaceAll("\r\n", "\n").trim();
+  texts.push(`Google Sans, of which the page for signing in has the letters of the words on Google's button (OFL-1.1)\n\n${font}\n`);
   const rule = `\n${"-".repeat(80)}\n\n`;
-  return `The Brigade Board's app has these packages in its script, each under its own licence.\n${rule}${texts.join(rule)}`;
+  return `The ${PRODUCT}'s app has these packages in its script and this typeface on one button, each under its own licence.\n${rule}${texts.join(rule)}`;
 }
 
 if (import.meta.main) {

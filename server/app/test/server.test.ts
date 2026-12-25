@@ -41,10 +41,10 @@ for (const name of BROWSERS) {
       const link = await real.invitation(who);
       const of = await person();
       await of.page.goto(link);
-      await of.page.getByRole("heading", { name: "invited you to the board of harbour" }).waitFor();
+      await of.page.getByRole("heading", { name: "Join harbour on its board" }).waitFor();
       assert.ok(!of.page.url().includes("#"), "the link's secret has left the address");
       real.who = who;
-      await of.page.getByRole("button", { name: "Continue with Google" }).click();
+      await of.page.getByRole("button", { name: "Sign in with Google" }).click();
       await of.page.locator("#main [data-id]").first().waitFor();
       await of.page.getByRole("link", { name: "Board", exact: true }).first().click();
       await of.page.locator(".board [data-id]").first().waitFor();
@@ -128,9 +128,9 @@ for (const name of BROWSERS) {
       const enters = async (who: string) => {
         const page = await context.newPage();
         await page.goto(await real.invitation(who));
-        await page.getByRole("heading", { name: "invited you to the board of harbour" }).waitFor();
+        await page.getByRole("heading", { name: "Join harbour on its board" }).waitFor();
         real.who = who;
-        await page.getByRole("button", { name: "Continue with Google" }).click();
+        await page.getByRole("button", { name: "Sign in with Google" }).click();
         await page.locator("#main [data-id]").first().waitFor();
         return page;
       };
@@ -164,14 +164,14 @@ for (const name of BROWSERS) {
       assert.ok(!(await written()).some((content) => content.includes("Nia's own words")), "nobody has written it");
       // The server's own page that still says Nia: an account she adds there does not become Oto's.
       await stale.getByRole("button", { name: "Add another account" }).click();
-      await stale.getByRole("button", { name: "Continue with Google" }).click();
+      await stale.getByRole("button", { name: "Sign in with Google" }).click();
       await stale.getByText("Another account is signed in in this browser now.").waitFor();
       // Oto signs out there, and Nia comes back: her words are where she left them, and her tab goes on by itself.
       await oto.goto(`${real.address}/app/sign-in`);
       await oto.getByRole("button", { name: "Sign out", exact: true }).click();
-      await oto.getByRole("heading", { name: "Sign in to the Brigade Board" }).waitFor();
+      await oto.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
       real.who = "Nia";
-      await oto.getByRole("button", { name: "Continue with Google" }).click();
+      await oto.getByRole("button", { name: "Sign in with Google" }).click();
       await oto.locator("#main").waitFor();
       await panel(nia).waitFor();
       assert.equal(await box.inputValue(), "Nia's own words");
@@ -300,7 +300,7 @@ for (const name of BROWSERS) {
       const wes = await context.newPage();
       await wes.goto(await real.invitation("Wes"));
       real.who = "Wes";
-      await wes.getByRole("button", { name: "Continue with Google" }).click();
+      await wes.getByRole("button", { name: "Sign in with Google" }).click();
       await wes.locator("#main [data-id]").first().waitFor();
       go();
       const first = page.locator(".board [data-id]").first();
@@ -325,7 +325,7 @@ for (const name of BROWSERS) {
       const enters = async (who: string) => {
         await door.goto(`${real.address}/app/sign-in?back=/app/sign-in`);
         real.who = who;
-        await door.getByRole("button", { name: "Continue with Google" }).click();
+        await door.getByRole("button", { name: "Sign in with Google" }).click();
         await door.getByRole("heading", { name: `Hello, ${who}` }).waitFor();
       };
       // Somebody else signs in, and opens no board.
@@ -336,7 +336,7 @@ for (const name of BROWSERS) {
       await uma.getByText("Another account is signed in here now.").waitFor();
       assert.equal(await uma.getByText("Uma's own words").count(), 0);
       await door.getByRole("button", { name: "Sign out", exact: true }).click();
-      await door.getByRole("heading", { name: "Sign in to the Brigade Board" }).waitFor();
+      await door.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
       await enters("Uma");
       await panel(uma).waitFor();
       assert.equal(await box.inputValue(), "Uma's own words");
@@ -361,12 +361,12 @@ for (const name of BROWSERS) {
       await page.getByRole("button", { name: "Withdraw the invitation of Gus" }).waitFor({ state: "detached" });
       const gus = await person();
       await gus.page.goto(withdrawn);
-      await gus.page.getByText(/lets nobody in/).waitFor();
+      await gus.page.getByRole("heading", { name: "This invitation is over" }).waitFor();
       await gus.context.close();
       const finn = await person();
       await finn.page.goto(link);
       real.who = "Finn";
-      await finn.page.getByRole("button", { name: "Continue with Google" }).click();
+      await finn.page.getByRole("button", { name: "Sign in with Google" }).click();
       await finn.page.locator("#main [data-id]").first().waitFor();
       await finn.context.close();
       await context.close();
@@ -380,8 +380,8 @@ for (const name of BROWSERS) {
       await page.reload();
       real.who = "Lou";
       await page.getByRole("link", { name: "Sign in" }).click();
-      await page.getByRole("heading", { name: "Sign in to the Brigade Board" }).waitFor();
-      await page.getByRole("button", { name: "Continue with Google" }).click();
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
       await card(page, "00000000000000b2").waitFor();
       assert.equal(new URL(page.url()).search, "?tag=web");
       // Another account of theirs, from the account menu.
@@ -389,7 +389,7 @@ for (const name of BROWSERS) {
       await page.getByRole("link", { name: "Add another account" }).click();
       await page.getByRole("button", { name: "Add another account" }).click();
       real.who = "Lou-at-home";
-      await page.getByRole("button", { name: "Continue with Google" }).click();
+      await page.getByRole("button", { name: "Sign in with Google" }).click();
       await page.getByText("That account is yours here too now.").waitFor();
       await page.getByRole("button", { name: "To the board" }).click();
       await page.locator("#main [data-id]").first().waitFor();
@@ -405,7 +405,7 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("heading", { name: "Is this your Brigade?" }).waitFor();
       real.who = "Dana";
       await owner.page.getByRole("button", { name: "Yes, it is mine" }).click();
-      await owner.page.getByRole("button", { name: "Continue with Google" }).click();
+      await owner.page.getByRole("button", { name: "Sign in with Google" }).click();
       await owner.page.locator("#main [data-id]").first().waitFor();
       await (await waiting(owner.page, "2 questions about who is who wait for you")).click();
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();

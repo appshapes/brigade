@@ -85,7 +85,7 @@ let signedIn: Awaited<ReturnType<BrowserContext["storageState"]>>;
   const browser = await launch();
   const page = await (await browser.newContext(context)).newPage();
   await page.goto(await real.invitation("Kim"));
-  await page.getByRole("button", { name: "Continue with Google" }).click();
+  await page.getByRole("button", { name: "Sign in with Google" }).click();
   await page.locator("#main [data-id]").first().waitFor();
   signedIn = await page.context().storageState();
   await browser.close();

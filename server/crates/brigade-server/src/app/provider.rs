@@ -235,6 +235,12 @@ fn error_name(text: &str) -> &str {
 }
 
 impl Provider {
+    /// Whether it takes an account of somebody's work or school alone.
+    #[must_use]
+    pub fn is_for_work_only(&self) -> bool {
+        self.kind == Kind::Microsoft && !self.personal_accounts
+    }
+
     /// A provider with nothing read of it yet.
     #[must_use]
     pub fn new(

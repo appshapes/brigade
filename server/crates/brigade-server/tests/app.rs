@@ -159,6 +159,13 @@ impl Page {
             .map(|(_, value)| value)
     }
 
+    /// What the page before the board is told.
+    fn said(&self) -> Value {
+        let (_, after) = self.body.split_once("name=\"brigade-door\" content=\"").unwrap();
+        let said = after.split('"').next().unwrap();
+        serde_json::from_str(&said.replace("&quot;", "\"").replace("&amp;", "&")).unwrap()
+    }
+
     fn json(&self) -> Value {
         serde_json::from_str(&self.body).unwrap_or_else(|_| panic!("not JSON: {}", self.body))
     }
@@ -194,8 +201,10 @@ impl Browser {
         let mut stream = TcpStream::connect(authority).unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
         stream.write_all(request.as_bytes()).unwrap();
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
+        let mut answer = Vec::new();
+        stream.read_to_end(&mut answer).unwrap();
+        // A picture is no text, and nothing here reads one.
+        let answer = String::from_utf8_lossy(&answer);
         let (head, body) = answer.split_once("\r\n\r\n").unwrap();
         for line in head.lines() {
             let Some((name, set)) = line.split_once(": ") else {
@@ -463,6 +472,30 @@ fn an_invitation_and_an_account_let_one_person_in() {
     );
     assert_eq!(page.status, 409);
     assert!(page.body.contains("Google signed nobody in"), "{}", page.body);
+    // The way is open still, with no word of the link: the browser's cookie says which it was.
+    let said = page.said();
+    assert_eq!((&said["is"], &said["waits"]), (&json!("stopped"), &json!(true)));
+    let looked = kim.ok(&world, "link", json!({"again": true}));
+    assert_eq!(text(&looked, "name"), "Kim Lee");
+    let nobody = Browser::default().ask(&world, "link", json!({"again": true}));
+    assert_eq!(
+        (nobody.0, &nobody.1["details"]["reason"]),
+        (409, &json!("begin_again"))
+    );
+    // The emptied cookie is nobody's sign-in, though an answer with no state is what it holds.
+    let emptied = kim.get(&world, "/app/signed-in/google?state=&code=x");
+    assert_eq!(emptied.said()["is"], "begin_again", "{}", emptied.body);
+    let once_more = kim.ok(&world, "sign-in", json!({"provider": "google", "again": true}));
+    let url = text(&once_more, "url");
+    // The answer to another sign-in than the browser's own leaves that one as it is.
+    let forged = kim.get(&world, "/app/signed-in/google?state=&code=x");
+    assert_eq!(forged.said()["is"], "begin_again", "{}", forged.body);
+    let page = kim.at_the_provider(&world, &url, "lee", |_| {});
+    assert_eq!((page.status, page.header("location")), (303, Some("/app/")));
+    kim.ok(&world, "sign-out", json!({"everywhere": true}));
+    // A new link for the rest: that one let its person in.
+    let invited = world.member("invite", json!({"name": "Kim Lee"}));
+    let what = json!({"provider": "google", "link": secret_of(&text(&invited, "link"))});
 
     let page = kim.sign_in(&world, "kim", what.clone());
     assert_eq!(
@@ -483,7 +516,7 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let (status, error) = Browser::default().ask(&world, "sign-in", what);
     assert_eq!(
         (status, error["details"]["reason"].as_str()),
-        (409, Some("link_ended")),
+        (409, Some("link_used")),
         "{error}"
     );
 
@@ -508,7 +541,75 @@ fn an_invitation_and_an_account_let_one_person_in() {
         "{}",
         page.body
     );
+    // It says which account that was.
+    let said = page.said();
+    assert_eq!(
+        (&said["is"], &said["who"], &said["title"], &said["waits"]),
+        (
+            &json!("unknown_account"),
+            &json!("kim@new.example"),
+            &json!("Google"),
+            &json!(false)
+        )
+    );
     other.is_signed_out(&world);
+}
+
+/// The person who began it may have gone from that browser: neither is there for the next one to go on with.
+#[test]
+fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
+    let world = World::new("app-again");
+    let stops = |browser: &mut Browser, what: Value| {
+        let url = text(&browser.ok(&world, "sign-in", what), "url");
+        let state = members(url.split_once('?').unwrap().1)["state"].clone();
+        let target = format!("/app/signed-in/google?state={state}&error=access_denied");
+        browser.get(&world, &target).said()
+    };
+    let refused = |browser: &mut Browser, name: &str| {
+        let (status, error) = browser.ask(&world, name, json!({"provider": "google", "again": true}));
+        assert_eq!(
+            (status, &error["details"]["reason"]),
+            (409, &json!("begin_again")),
+            "{error}"
+        );
+    };
+
+    // Anna stops adding an account, and somebody else sits down there.
+    let link = text(&world.member("invite", json!({"name": "Anna"})), "link");
+    let mut anna = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    assert_eq!(anna.sign_in(&world, "anna", what).status, 303);
+    let said = stops(&mut anna, json!({"provider": "google", "add": true}));
+    assert_eq!(
+        (&said["is"], &said["was"], &said["waits"]),
+        (&json!("stopped"), &json!("add"), &json!(false))
+    );
+    refused(&mut anna, "sign-in");
+    let page = anna.sign_in(&world, "bert", json!({"provider": "google"}));
+    assert_eq!(
+        (page.status, page.said()["is"].as_str()),
+        (409, Some("unknown_account"))
+    );
+
+    // A member says that a link is theirs, and stops.
+    let own = text(&world.member("open", json!({})), "link");
+    let mut dana = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&own), "mine": true});
+    let said = stops(&mut dana, what);
+    assert_eq!((&said["was"], &said["waits"]), (&json!("own"), &json!(false)));
+    refused(&mut dana, "sign-in");
+    refused(&mut dana, "link");
+    // Whoever opens the link itself is asked again.
+    let (status, error) = dana.ask(
+        &world,
+        "sign-in",
+        json!({"provider": "google", "link": secret_of(&own)}),
+    );
+    assert_eq!(
+        (status, &error["details"]["field"]),
+        (400, &json!("mine")),
+        "{error}"
+    );
 }
 
 #[test]
@@ -522,7 +623,7 @@ fn a_link_that_ended_while_its_reader_was_at_the_provider_lets_nobody_in() {
     world.member("withdraw", json!({"invitation_id": invited["invitation_id"]}));
     let page = kim.at_the_provider(&world, &url, "kim", |_| {});
     assert_eq!(page.status, 409);
-    assert!(page.body.contains("lets nobody in"), "{}", page.body);
+    assert_eq!(page.said()["is"], "link_over", "{}", page.body);
     kim.is_signed_out(&world);
 
     // Two who opened one link: the first in has it.
@@ -915,10 +1016,10 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
         "/app/",
         "/app/join",
         "/app/sign-in",
-        "/app/sign-in.js",
-        "/app/join.js",
-        "/app/plain.js",
-        "/app/plain.css",
+        "/app/google-light.png",
+        "/app/google-dark.png",
+        "/app/microsoft.svg",
+        "/app/google-sans.woff2",
         "/app/licences.txt",
         "/app/7c1d1c1e/board",
     ] {

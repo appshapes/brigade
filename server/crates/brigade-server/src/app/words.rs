@@ -21,6 +21,12 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         (Code::Conflict, "no_board", _) => {
             "This team has no board on this server yet. It comes with the next session of a member."
         }
+        (Code::Conflict, "link_used", _) => {
+            "This link was used: it lets one person in, once. If that was you, sign in without it."
+        }
+        (Code::Conflict, "link_over", _) => {
+            "This link is over: it ran out, or was taken back. Ask for a new one."
+        }
         (Code::Conflict, "link_ended", _) => {
             "This link lets nobody in: it was used, it ended, or whoever made it took it back or is let in no more. Ask \
              for a new one."

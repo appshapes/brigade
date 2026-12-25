@@ -2,6 +2,7 @@
 
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
+import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
@@ -48,7 +49,7 @@ function Frame({ over }: { over: Open | undefined }) {
     const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? PAGES[page]?.name);
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
-    return () => void (document.title = "Brigade Board");
+    return () => void (document.title = PRODUCT);
   }, [item, page, project, shown, isGone]);
   if (isGone) return <SignedOut again={again} />;
   return (

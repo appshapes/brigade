@@ -106,7 +106,11 @@ impl Rig {
         match look(&self.state, link, self.now()) {
             Ok(_) => false,
             Err(error) => {
-                assert_eq!((error.code, reason(&error)), (Code::Conflict, "link_ended"));
+                assert_eq!(error.code, Code::Conflict);
+                // With a team that the operator removed goes what was known of its links.
+                let known = self.state.teams.contains_key(&self.team);
+                let is = ["link_used", "link_over"].contains(&reason(&error));
+                assert_eq!(is, known, "{error}");
                 true
             }
         }
@@ -159,7 +163,7 @@ fn an_invitation_lets_one_new_person_in_once() {
     for account in ["kim", "somebody"] {
         assert_eq!(
             reason(&rig.sign_in(account, Some(&link)).unwrap_err()),
-            "link_ended"
+            "link_used"
         );
     }
     // She signs in again with no link.
@@ -173,6 +177,53 @@ fn an_invitation_lets_one_new_person_in_once() {
     rig.done();
 }
 
+/// The server says of a link that it was used or that it is over, and not which of the ways it is over: for 30 days, on a
+/// server that was started again too, and then as of one that never was.
+#[test]
+fn a_link_that_let_somebody_in_and_one_that_is_over_are_told_apart_for_a_while() {
+    let (mut rig, _, sam) = with_a_board();
+    let used = rig.invite(&sam, "Kim");
+    rig.sign_in("kim", Some(&used)).unwrap();
+    let ran_out = rig.invite(&sam, "Lee");
+    rig.clock += 7 * 24 * 60 * 60;
+    let withdrawn = rig.invite(&sam, "Max");
+    let named = json!({"invitation_id": &withdrawn[..8]});
+    rig.of_member(&sam, "/v1/board/withdraw", named).unwrap();
+    let why = |rig: &Rig, link: &str| reason(&look(&rig.state, link, rig.now()).unwrap_err()).to_owned();
+    let of = [
+        (&used, "link_used"),
+        (&ran_out, "link_over"),
+        (&withdrawn, "link_over"),
+    ];
+    for (link, said) in of {
+        assert_eq!(why(&rig, link), said);
+    }
+    assert_eq!(why(&rig, &"0".repeat(64)), "link_ended");
+    // Nothing of whom a link was for is kept with it.
+    let kept = serde_json::to_value(&rig.state.teams[&rig.team].access.spent).unwrap();
+    let words: std::collections::BTreeSet<String> = kept
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|spent| spent.as_object().unwrap().keys().cloned())
+        .collect();
+    assert!(
+        words.iter().all(|word| word == "used" || word == "until"),
+        "{words:?}"
+    );
+    let again: State = serde_json::from_str(&serde_json::to_string(&rig.state).unwrap()).unwrap();
+    rig.state = again;
+    rig.clock += 30 * 24 * 60 * 60 - 1;
+    assert_eq!(why(&rig, &withdrawn), "link_over");
+    rig.clock += 1;
+    for link in [&used, &ran_out, &withdrawn] {
+        assert_eq!(why(&rig, link), "link_ended");
+    }
+    let own = rig.open(&sam).unwrap();
+    assert!(!rig.is_dead(&own));
+    rig.done();
+}
+
 #[test]
 fn a_link_ends_by_its_time_and_by_its_makers_or_the_owners_word() {
     let (mut rig, dana, sam) = with_a_board();
@@ -181,15 +232,12 @@ fn a_link_ends_by_its_time_and_by_its_makers_or_the_owners_word() {
     let link = rig.invite(&sam, "Lee");
     rig.clock += 5 * 60;
     assert!(rig.is_dead(&own));
-    assert_eq!(reason(&rig.sign_in("sam", Some(&own)).unwrap_err()), "link_ended");
+    assert_eq!(reason(&rig.sign_in("sam", Some(&own)).unwrap_err()), "link_over");
     rig.clock += 7 * 24 * 60 * 60 - 5 * 60 - 1;
     assert!(!rig.is_dead(&link));
     rig.clock += 1;
     assert!(rig.is_dead(&link));
-    assert_eq!(
-        reason(&rig.sign_in("lee", Some(&link)).unwrap_err()),
-        "link_ended"
-    );
+    assert_eq!(reason(&rig.sign_in("lee", Some(&link)).unwrap_err()), "link_over");
     // Withdrawn by whoever made it, by the owner, and by nobody else.
     let (first, second) = (rig.invite(&sam, "Lee"), rig.invite(&sam, "Max"));
     let named = |link: &str| json!({"invitation_id": &link[..8]});
@@ -225,7 +273,7 @@ fn a_members_own_link_names_the_installation_and_a_no_spends_it() {
     assert!(rig.is_dead(&link));
     assert_eq!(
         reason(&rig.sign_in("colleague", Some(&link)).unwrap_err()),
-        "link_ended"
+        "link_over"
     );
     assert!(!rig.state.teams[&rig.team].people.ties[&sam.principal].confirmed);
     // And she needs no other once hers was opened.
@@ -872,7 +920,7 @@ fn a_link_for_a_person_is_worth_nothing_once_they_have_an_account_or_are_removed
     rig.sign_in("sam", Some(&one)).unwrap();
     assert!(rig.is_dead(&two));
     let error = rig.sign_in("mallory", Some(&two)).unwrap_err();
-    assert_eq!(reason(&error), "link_ended");
+    assert_eq!(reason(&error), "link_over");
     assert_eq!(rig.people(&dana).get("invitations"), None);
     // One that was made and not opened does not outlive the removal either, nor a second one.
     let body = json!({"person_id": sams});

@@ -59,6 +59,12 @@ pub const MAX_STAR_BYTES: usize = 2048;
 /// How much of a link's hash is its name.
 const LINK_ID_CHARS: usize = 8;
 
+/// How long after its end the server still knows a link, to say of it that it was used or is over: 30 days.
+pub const SPENT_SECONDS: i64 = 30 * 24 * 60 * 60;
+
+/// How many of those a team has at most; the one that ended first goes first.
+const MAX_SPENT: usize = 1000;
+
 /// The most characters of a name or an address that are kept of what a provider says of an account.
 const MAX_SHOWN_CHARS: usize = 254;
 
@@ -136,12 +142,54 @@ pub struct Account {
     pub invited: Option<Invited>,
 }
 
+/// A link that lets nobody in any more: how that came, for whoever opens it again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spent {
+    /// Whether it let somebody in. One that did not ran out, or was taken back: the server does not say which.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub used: bool,
+    /// When the server forgets it.
+    pub until: Timestamp,
+}
+
+impl Access {
+    /// Ends the links that `ends` names.
+    pub(crate) fn end_links(&mut self, at: Timestamp, ends: impl Fn(&str, &Link) -> bool) {
+        let links = self.links.iter();
+        let over: Vec<String> = links
+            .filter(|(hash, link)| ends(hash, link))
+            .map(|(hash, _)| hash.clone())
+            .collect();
+        for hash in over {
+            self.links.remove(&hash);
+            self.spend(&hash, false, at);
+        }
+    }
+
+    /// Keeps of a link that it is over, and whether it was used.
+    pub(crate) fn spend(&mut self, hash: &str, used: bool, at: Timestamp) {
+        let until = at.plus_seconds(SPENT_SECONDS);
+        let spent = self.spent.entry(hash.to_owned()).or_insert(Spent { used, until });
+        spent.used |= used;
+        while self.spent.len() > MAX_SPENT {
+            let first = self.spent.iter().min_by_key(|(_, spent)| spent.until);
+            let Some(hash) = first.map(|(hash, _)| hash.clone()) else {
+                break;
+            };
+            self.spent.remove(&hash);
+        }
+    }
+}
+
 /// Who may open a team's board in a browser.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Access {
     /// The links, by the hash of their secrets.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub links: BTreeMap<String, Link>,
+    /// The links that let nobody in any more, by the hash of their secrets, and nothing else of them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spent: BTreeMap<String, Spent>,
     /// The accounts, by their hash.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub accounts: BTreeMap<String, Account>,
@@ -265,11 +313,11 @@ impl Team {
     }
 
     /// Ends every link that was made for a person.
-    pub(crate) fn end_links_for(&mut self, person_id: &str) {
+    pub(crate) fn end_links_for(&mut self, person_id: &str, at: Timestamp) {
         let people = &self.people;
         let person_id = people.now(person_id);
         let theirs = |link: &Link| !link.person_id.is_empty() && people.now(&link.person_id) == person_id;
-        self.access.links.retain(|_, link| !theirs(link));
+        self.access.end_links(at, |_, link| theirs(link));
     }
 
     /// The person a maker is; none for an installation that waits for the owner.
@@ -336,7 +384,7 @@ impl Team {
     }
 
     /// Lets go of what stands on nothing any more. It says whether an account went.
-    pub(crate) fn prune_access(&mut self) -> bool {
+    pub(crate) fn prune_access(&mut self, at: Timestamp) -> bool {
         if let Some(owner) = self.owner().and_then(|owner| self.people.person_of(owner)) {
             let people = &self.people;
             self.access.removed.retain(|id| people.now(id) != owner);
@@ -351,7 +399,7 @@ impl Team {
         let before = access.accounts.len();
         access.accounts.retain(|_, account| self.account_stands(account));
         self.access.accounts.clone_from(&access.accounts);
-        access.links.retain(|_, link| self.link_stands(link));
+        access.end_links(at, |_, link| !self.link_stands(link));
         let gone = access.accounts.len() < before;
         access.stars.retain(|person_id, _| self.has_account(person_id));
         self.access = access;
@@ -360,9 +408,9 @@ impl Team {
 
     /// Ends every invitation, opened or not, that a secret of that version or a lower one let in, other than those
     /// of the installation that is spared.
-    pub(crate) fn sweep_access(&mut self, max_version: u32, except: &str) {
+    pub(crate) fn sweep_access(&mut self, max_version: u32, except: &str, at: Timestamp) {
         let swept = |ground: &Ground| ground.is_swept(max_version, except);
-        self.access.links.retain(|_, link| !swept(&link.ground));
+        self.access.end_links(at, |_, link| swept(&link.ground));
         for account in self.access.accounts.values_mut() {
             if account
                 .invited
@@ -511,8 +559,12 @@ impl Team {
 
 impl State {
     /// Lets go of what stands on nothing any more in a team, and of the browsers whose account is in no team.
-    pub(crate) fn prune_access(&mut self, team_ref: &str) {
-        if self.teams.get_mut(team_ref).is_some_and(Team::prune_access) {
+    pub(crate) fn prune_access(&mut self, team_ref: &str, at: Timestamp) {
+        if self
+            .teams
+            .get_mut(team_ref)
+            .is_some_and(|team| team.prune_access(at))
+        {
             self.prune_browsers();
         }
     }
@@ -537,21 +589,35 @@ impl State {
             .values()
             .find_map(|team| team.access.links.get(hash).map(|link| (team, link)))
             .filter(|(team, link)| link.ends_at > now && team.link_stands(link))
-            .ok_or_else(link_ended)
+            .ok_or_else(|| self.link_ended(hash, now))
+    }
+
+    /// Why a link lets nobody in, as far as the server still knows it.
+    fn link_ended(&self, hash: &str, now: Timestamp) -> Error {
+        let mut teams = self.teams.values();
+        let spent = teams.find_map(|team| {
+            let ran_out = || team.access.links.contains_key(hash).then_some(false);
+            let known = team.access.spent.get(hash).filter(|spent| spent.until > now);
+            known.map(|spent| spent.used).or_else(ran_out)
+        });
+        match spent {
+            Some(true) => Error::conflict("this link was used: it lets one person in, once", "link_used"),
+            Some(false) => Error::conflict(
+                "this link is over: it ran out, or was taken back. Ask for a new one",
+                "link_over",
+            ),
+            None => Error::conflict(
+                "this link lets nobody in: it was used, it ended, or whoever made it withdrew it or is no longer let \
+                 in. Ask for a new one",
+                "link_ended",
+            ),
+        }
     }
 }
 
 /// The name of a link: what `withdraw` takes.
 fn link_id(hash: &str) -> &str {
     &hash[..LINK_ID_CHARS.min(hash.len())]
-}
-
-fn link_ended() -> Error {
-    Error::conflict(
-        "this link lets nobody in: it was used, it ended, or whoever made it withdrew it or is no longer let in. \
-         Ask for a new one",
-        "link_ended",
-    )
 }
 
 fn removed() -> Error {
@@ -719,6 +785,7 @@ fn ended(team_ref: &str, hash: &str) -> Event {
     Event::LinkEnded {
         team_ref: team_ref.to_owned(),
         link_hash: hash.to_owned(),
+        used: false,
     }
 }
 
@@ -1036,7 +1103,11 @@ pub fn sign_in(
                 made.insert(tie.unwrap_or(made.len()), let_in);
             }
             events.extend(made);
-            events.push(ended(&team.team_ref, hash));
+            events.push(Event::LinkEnded {
+                team_ref: team.team_ref.clone(),
+                link_hash: hash.clone(),
+                used: true,
+            });
             result = json!({"let_in": true, "team_name": team.team_name});
         }
     }

@@ -462,6 +462,9 @@ pub enum Event {
         team_ref: String,
         /// The SHA-256 of the link's secret.
         link_hash: String,
+        /// Whether it let somebody in. A build before this wrote nothing of it, and one reads past it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        used: bool,
     },
     /// An account is let in to a team's board as this from now on. A person the owner had removed is back with it.
     #[serde(rename = "account.let_in")]

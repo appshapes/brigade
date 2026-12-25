@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, Invitation, MeAnswer, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -23,7 +23,7 @@ export const TEAMS = {
 };
 
 const POLICY =
-  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; " +
+  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; " +
   "form-action 'none'; frame-ancestors 'none'";
 
 /** What the next requests meet, and what the tests ask after. */
@@ -47,6 +47,8 @@ interface Switches {
   account?: MeAnswer["account"] | undefined;
   /** What the server says its build of the app is, when it is not the one it serves. */
   app?: string | undefined;
+  /** What the pages before the board are answered: whom somebody signs in with, what a link is, and what a provider sent back. */
+  door: { providers: DoorRequests["providers"]["answers"]["providers"]; links: Map<string, LinkAnswer | Refusal>; said?: object | undefined };
   sessions: number;
   /** The teams are moving in, and so many computers of their members have arrived and wait for the owner. */
   moving?: number;
@@ -60,6 +62,8 @@ export interface StandIn {
   asked: Map<string, number>;
   /** What came and is not answered yet, by the end of its address. */
   open(): string[];
+  /** Knows no more by which link a browser came: ten minutes are over. */
+  forgets(): void;
   close(): Promise<void>;
 }
 
@@ -84,7 +88,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, sessions: options.sessions ?? 0 };
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, sessions: options.sessions ?? 0,
+    door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
+  };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
   // Two are somebody's teams in which the reader is not the owner, the others are their own.
@@ -240,6 +246,31 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     };
   };
 
+  /** What nobody has to be signed in for. The one link that a browser came with is known to its next page, as by the server's cookie. */
+  let came: string | undefined;
+  const linked = ({ link, again }: { link?: string; again?: boolean }): LinkAnswer => {
+    const secret = link ?? (again ? came : undefined);
+    if (again && secret === undefined) return refuse("conflict", "begin_again", "This page has waited too long.");
+    const of = secret === undefined ? undefined : switches.door.links.get(secret);
+    if (!of) return refuse("conflict", "link_ended", "This link lets nobody in.");
+    if ("code" in of) throw new Refused(of);
+    return of;
+  };
+  const doors: { [Name in keyof DoorRequests]: (asks: DoorRequests[Name]["asks"]) => DoorRequests[Name]["answers"] } = {
+    providers: () => ({ providers: switches.door.providers }),
+    link: linked,
+    "refuse-link": (what) => {
+      linked(what);
+      switches.door.links.delete(what.link!);
+      return { refused: true };
+    },
+    "sign-in": ({ provider, link, again }) => {
+      if (again) linked({ again });
+      came = link ?? came;
+      return { url: `${address}/provider/${provider}` };
+    },
+  };
+
   async function asks(name: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { held } = switches;
     asked.set(name, (asked.get(name) ?? 0) + 1);
@@ -253,6 +284,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         throw new Refused({ code: "invalid_input", message: "That is no request of the app's.", retryable: false });
       }
       const body = JSON.parse(await text(request));
+      const failed = switches.failing.get(name);
+      if (name in doors) {
+        if (failed) throw new Refused(failed);
+        const result = doors[name as keyof DoorRequests](body as never);
+        return void response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ ok: true, protocol_version: "1", result }));
+      }
       const board = boards.get(body.team_ref) ?? (name === "me" || name === "sign-out" ? undefined : null);
       const signedIn = () => {
         // A page that is another account's is refused as one that is signed out.
@@ -289,15 +326,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   function page(path: string, response: ServerResponse): void {
     const name = path.slice("/app/".length);
-    const file = built.files.get(name);
+    const door = name.startsWith("signed-in/") ? (switches.door.said ?? {}) : ["join", "sign-in"].includes(name) ? {} : undefined;
+    const said = (page: Uint8Array) => new TextDecoder().decode(page).replaceAll("{{said}}", JSON.stringify(door).replaceAll("&", "&amp;").replaceAll('"', "&quot;")).replaceAll("{{why}}", "");
+    const file = door ? new TextEncoder().encode(said(built.files.get("door.html")!)) : built.files.get(name);
     if (!file && /\.\w+$/.test(name)) return void response.writeHead(404).end();
-    const kind = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : "text/html";
+    const kind = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css" : name.endsWith(".png") ? "image/png" : name.endsWith(".svg") ? "image/svg+xml" : name.endsWith(".woff2") ? "font/woff2" : "text/html";
     response.writeHead(200, {
-      "content-type": `${kind}; charset=utf-8`,
+      "content-type": /^text/.test(kind) ? `${kind}; charset=utf-8` : kind,
       "content-security-policy": POLICY,
       "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",
-      "cache-control": file && name !== "index.html" ? "max-age=31536000, immutable" : "no-store",
+      "cache-control": file && !door && name !== "index.html" ? "max-age=31536000, immutable" : "no-store",
     });
     response.end(file ?? built.files.get("index.html"));
   }
@@ -311,6 +350,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     response.on("close", () => open.delete(called));
     if (pathname.startsWith("/app/api/")) void asks(pathname.slice("/app/api/".length), request, response);
     else if (pathname.startsWith("/app/")) page(pathname, response);
+    // A provider's page, which says nothing: whoever is there is not here.
+    else if (pathname.startsWith("/provider/")) response.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>The provider</title><h1>The provider</h1>");
     else response.writeHead(302, { location: "/app/" }).end();
   });
   server.keepAliveTimeout = 60_000;
@@ -326,6 +367,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   timer = setTimeout(work, switches.sessions || 500);
   return {
     address, boards, switches, asked, open: () => [...open],
+    forgets: () => void (came = undefined),
     close: () => {
       clearTimeout(timer);
       server.closeAllConnections();

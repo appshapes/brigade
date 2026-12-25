@@ -99,7 +99,7 @@ Details: [Open the gateways](gateways.md).
    `https://<server>/app/signed-in/google` and `https://<server>/app/signed-in/microsoft`.
 3. Put each client secret in a file of its own, name them in one JSON file with the server's address, and start the
    server with `--app-config <file>`.
-4. Check it: sign in at `https://<server>/app/` once with each provider. "This account is in no team here" is the right
+4. Check it: sign in at `https://<server>/app/` once with each provider. "No team here knows this account yet" is the right
    answer. Then a member of a team whose board is on runs `brigade board open`.
 
 Details: [Let people sign in to the board](sign-in.md).

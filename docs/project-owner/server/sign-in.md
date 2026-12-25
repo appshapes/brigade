@@ -157,9 +157,12 @@ every port, so serve nothing over plain HTTP under the same name.
 | --- | --- |
 | the provider's own page, `redirect_uri_mismatch` or `AADSTS50011` | the redirect address at the provider is not the one above, letter for letter; Google can take minutes to some hours to know a new one |
 | the provider's own page, that the app is being tested, or is for an organization's people only | Google: the app is not published, or it is internal; Microsoft: a single tenant, and the person is of another |
-| "this account is in no team here" | they have no link, or it was for another account; somebody in the team makes them one |
-| "this link lets nobody in" | it was used, it ended, or whoever made it is no longer let in |
-| "begin again", or a sign-in "not begun in this browser" | more than ten minutes passed at the provider, or the server started again meanwhile |
+| "No team here knows this account yet" | they have no link, or it was for another account; somebody in the team makes them one |
+| "This invitation has been used" | a link lets one person in, once: when that was them, they sign in without it |
+| "This invitation is over" | it ran out or was withdrawn, or whoever made it is no longer let in; anybody in the team makes a new one |
+| "This link lets nobody in any more" | it ended more than 30 days ago, or a part of it was lost on the way |
+| "You are not signed in yet" | they stopped it at the provider, or their organization does not allow the app |
+| "Let us begin again" | more than ten minutes passed at the provider, or the server started again meanwhile |
 | "Google does not take this server's own secret any more" | the secret in the file is not the provider's: put a new one there |
 | "Google did not confirm who you are" | the log has a line that says why, at most once a minute: the provider could not be reached, or the secret's file could not be read |
 | "this page was opened under another address than the server's own" | the app was opened under another name than `address`, or a proxy takes the `Origin` header away |
