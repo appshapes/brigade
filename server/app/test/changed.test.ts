@@ -72,6 +72,13 @@ test("a demand that put a mark in doubt is told once, and one that did not is to
   assert.deepEqual([told(demanded, doubt), told(demanded), told(demanded, { ...doubt, is: "put_off" })], [["in_doubt"], ["demanded"], ["demanded", "in_doubt"]]);
 });
 
+test("a decision on the project, which has no text of its own, says itself", () => {
+  const at = new Date(2026, 11, 19, 9).toISOString();
+  const comments = [{ at, ...by, text: "", decision: { version: "0000000a", kind: "decision" as const, question: "Which colour?", answer: "Blue.", given_by: "Kim", reads: "stands" } }];
+  const told = byDay({ ...project, comments, history: [] }, [], "2026-12-01").flatMap(({ changed }) => changed.map((one) => changedWords(project, one)!.says));
+  assert.deepEqual(told, ["**Decided by Kim:** Which colour?\n\nBlue."]);
+});
+
 test("a comment and a changed text of the project stand among what changed, and nothing else of its history", () => {
   const at = (hour: number) => new Date(2026, 11, 19, hour).toISOString();
   const own = {

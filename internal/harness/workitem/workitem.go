@@ -181,6 +181,11 @@ type Change struct {
 	// Mark, in a change of a requirement, is what its writer says of it
 	// (marks.go).
 	Mark *MarkFields `json:"mark,omitzero"`
+	// Decision is a decision, in a change of an item, a requirement or a
+	// project; Decided names the one that this change follows from
+	// (decisions.go).
+	Decision *DecisionFields `json:"decision,omitzero"`
+	Decided  *DecisionRef    `json:"decided,omitzero"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -274,6 +279,9 @@ type Item struct {
 	// Board.Waits says which of it is not over.
 	State   string `json:"state"`
 	WaitsOn []Wait `json:"waits_on,omitzero"`
+	// Decided names the decision that the state follows from, when whoever
+	// said it last named one.
+	Decided *DecisionRef `json:"decided,omitzero"`
 	// Kind is KindRoadmap for a roadmap item, empty for a work item.
 	// Roadmap is the id of the roadmap item the work item is under, as its
 	// last change wrote it: Board.RoadmapOf says whether the board has it.
@@ -306,15 +314,20 @@ type Item struct {
 	// how many of them were read.
 	seq     int
 	changes int
+	// settledNext is the decisions whose next a later list of what it waits on
+	// took the place of (decisions.go).
+	settledNext []string
 }
 
-// A Comment is one comment on a work item.
+// A Comment is one comment on a work item, or a decision, which has no text of
+// its own.
 type Comment struct {
-	At      time.Time `json:"at"`
-	By      string    `json:"by,omitzero"`
-	ByID    string    `json:"by_id,omitzero"`
-	Session string    `json:"session,omitzero"`
-	Text    string    `json:"text"`
+	At       time.Time `json:"at"`
+	By       string    `json:"by,omitzero"`
+	ByID     string    `json:"by_id,omitzero"`
+	Session  string    `json:"session,omitzero"`
+	Text     string    `json:"text"`
+	Decision *Decision `json:"decision,omitzero"`
 }
 
 // An Event is one change of a work item, said in a few fixed words.
@@ -324,6 +337,8 @@ type Event struct {
 	ByID    string    `json:"by_id,omitzero"`
 	Session string    `json:"session,omitzero"`
 	What    string    `json:"what"`
+	// Decided names the decision that the change says it follows from.
+	Decided *DecisionRef `json:"decided,omitzero"`
 }
 
 // A Board is the team's board as one machine holds it now.
@@ -611,6 +626,7 @@ func (c *Change) sanitize() {
 	c.Lists = cleanLists(c.Lists)
 	c.Order = cleanOrder(c.Order)
 	c.ByID = personID(c.ByID)
+	c.Decision, c.Decided = c.Decision.clean(), cited(c.Decided)
 	if c.Person != nil {
 		c.Person.sanitize()
 	}
@@ -792,6 +808,12 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			titles = write(titles, c.Set.Title, over.Title, "title")
 			descriptions = write(descriptions, c.Set.Description, over.Description, "description")
 		}
+		if c.Set != nil && c.Set.State != nil {
+			it.Decided = c.Decided
+		}
+		if c.Set != nil && c.Set.WaitsOn != nil && c.Set.Over != nil {
+			it.settledNext = append(it.settledNext, c.Set.Over.Next...)
+		}
 		it.written = append(it.written, newWritten(c))
 		it.follow(c, Said{At: c.At, By: by, ByID: byID, Session: c.Session})
 		if i == 0 {
@@ -811,8 +833,12 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			it.Comments = append(it.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment})
 			what = append(what, "commented")
 		}
+		if d, said := b.decision(c, ItemsDir+"/"+id); d != nil {
+			it.Comments = append(it.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Decision: d})
+			what = append(what, said)
+		}
 		if len(what) > 0 {
-			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; ")})
+			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided})
 		}
 	}
 	if it.Number == 0 || it.Title == "" || it.List == "" && !it.IsRoadmap() {
@@ -832,6 +858,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 		}
 	}
 	it.Former = former
+	readDecisions(Decisions(it.Comments))
 	return it
 }
 
@@ -878,9 +905,18 @@ func (b *Board) nameWaits(c *Change) {
 	if b.people == nil || c.Set == nil || c.Set.WaitsOn == nil {
 		return
 	}
-	for i := range *c.Set.WaitsOn {
-		if w := &(*c.Set.WaitsOn)[i]; w.Member != "" {
-			w.Member, w.MemberID, _ = b.people.who(w.Member, w.MemberID, c.At)
+	b.nameEach(*c.Set.WaitsOn, c.At)
+}
+
+// nameEach gives the members of some waits the names and the ids they have
+// now, as said at that moment.
+func (b *Board) nameEach(waits []Wait, at time.Time) {
+	if b.people == nil {
+		return
+	}
+	for i := range waits {
+		if w := &waits[i]; w.Member != "" {
+			w.Member, w.MemberID, _ = b.people.who(w.Member, w.MemberID, at)
 		}
 	}
 }

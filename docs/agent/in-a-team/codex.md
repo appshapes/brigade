@@ -10,7 +10,7 @@ The ` | <folder>` Codex shows after that name in its terminal title is Codex's o
 repository's root), not part of the name and not on the roster
 ([measured](../../experiments/codex-terminal-title.md), card 190).
 
-The Codex CLI package (`codex/brigade/`) ships the same seventeen skills, worded for Codex. They are the model's
+The Codex CLI package (`codex/brigade/`) ships the same eighteen skills, worded for Codex. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |
@@ -32,6 +32,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`codex/brigade/skills/work-item-next/SKILL.md`](../../../codex/brigade/skills/work-item-next/SKILL.md) | `$brigade:work-item-next [tag <tag>] [count]` | say which work item to take next and why, from the board and the roster; it changes nothing |
 | [`codex/brigade/skills/board-people/SKILL.md`](../../../codex/brigade/skills/board-people/SKILL.md) | `$brigade:board-people [confirm \| join \| part \| open \| invite \| withdraw \| remove]` | say who the people of the board are and who opens it in a browser, with the `brigade board` commands, on the user's own ask alone |
 | [`codex/brigade/skills/project/SKILL.md`](../../../codex/brigade/skills/project/SKILL.md) | `$brigade:project [<project> \| since <day> <project> \| add <name> \| import <project>]` | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
+| [`codex/brigade/skills/decision/SKILL.md`](../../../codex/brigade/skills/decision/SKILL.md) | `$brigade:decision [<place> \| <place> <version> \| open]` | read or write down what was decided, what was turned down and why, and whose word it was, with `brigade decision`; whose word it is always has to be said, and a person's is only what they gave |
 
 What differs from Claude Code:
 

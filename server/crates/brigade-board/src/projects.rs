@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{Board, Extent};
 use crate::change::{Change, MAX_TITLE, valid_id};
+use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::item::{Comment, Event, Item};
 use crate::json::{Malformed, Members};
 use crate::marks::{Edit, Mark, Said, correct};
@@ -106,6 +107,9 @@ pub struct Text {
     pub version: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<TextVersion>,
+    /// The decision that the version shown follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
 }
 
 /// What a project and a requirement both have.
@@ -325,6 +329,7 @@ impl Text {
 #[derive(Default)]
 struct Written {
     text: String,
+    decided: Option<DecisionRef>,
     versions: Versions,
 }
 
@@ -340,6 +345,7 @@ impl Written {
         what: &mut Vec<String>,
     ) {
         let Some(is) = text else { return };
+        self.decided.clone_from(&change.decided);
         if *is != self.text {
             what.push(format!("{word} changed"));
             self.text.clone_from(is);
@@ -355,12 +361,14 @@ impl Written {
             text: self.text,
             version,
             beside,
+            decided: self.decided,
         }
     }
 }
 
 /// Folds what every change says beside its fields; `apply` sets the fields of one and says what changed.
 pub(crate) fn record(
+    dir: &str,
     id: &str,
     changes: &[&Change],
     people: &People,
@@ -392,8 +400,14 @@ pub(crate) fn record(
                 by_id: by.id.clone(),
                 session: change.session.clone(),
                 text: change.comment.clone(),
+                decision: None,
             });
             what.push("commented".to_owned());
+        }
+        let decision = (dir != "releases").then(|| Decision::of(change, &format!("{dir}/{id}"), people));
+        if let Some((comment, said)) = decision.flatten() {
+            record.comments.push(comment);
+            what.push(said.to_owned());
         }
         if !what.is_empty() {
             record.history.push(Event {
@@ -402,9 +416,11 @@ pub(crate) fn record(
                 by_id: by.id,
                 session: change.session.clone(),
                 what: what.join("; "),
+                decided: change.decided.clone(),
             });
         }
     }
+    read_alone(&mut record.comments);
     Some(record)
 }
 
@@ -413,7 +429,7 @@ impl Project {
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
         let (mut name, mut dropped) = (String::new(), false);
         let (mut text, mut out_of_scope) = (Written::default(), Written::default());
-        let record = record(id, changes, people, |change, by| {
+        let record = record("projects", id, changes, people, |change, by| {
             let mut what = Vec::new();
             let Some(set) = &change.project else { return what };
             if let Some(is) = set.name.as_ref().filter(|is| **is != name) {
@@ -459,7 +475,7 @@ impl Requirement {
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
         let mut made = Self::default();
         let (mut title, mut text) = (Written::default(), Written::default());
-        let record = record(id, changes, people, |change, by| {
+        let record = record("requirements", id, changes, people, |change, by| {
             let mut what = Vec::new();
             if let Some((mark, words)) = Mark::of(change, by, &made.marks) {
                 made.marks.push(mark);
@@ -501,6 +517,7 @@ impl Requirement {
             if !had.0.is_empty() && asks_otherwise {
                 made.edits.push(Edit {
                     version: change.version().to_owned(),
+                    decided: change.decided.clone(),
                     said: Said::new(change, by),
                 });
             }

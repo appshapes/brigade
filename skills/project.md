@@ -126,6 +126,13 @@ leave it: the page keeps the question. Never answer it yourself to make it go aw
   texts that were written at once, as for a work item's description: neither is yours to throw away.
 - **Text travels on stdin**, in a quoted heredoc whose delimiter is absent from the text.
 
+## What was decided
+
+A requirement's page and the project's name the decisions behind them, each with whose word it is. When your user decides what the
+product is to do, or not to do, write it down in their words, with what you had put to them, and never one that they did not give:
+{{if in "grok"}}the `decision` skill{{else}}`brigade:decision`{{end}}. `requirement mark`, `requirement edit --demand` and `project edit` take
+`--decided '<place> <version>'`, the decision that the change follows from.
+
 ## A release
 
 `publish` writes on the board that a release came out. **It releases nothing**: no tag, no build, no package. Run it when your

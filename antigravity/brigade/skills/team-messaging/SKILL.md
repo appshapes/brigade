@@ -270,6 +270,10 @@ brigade report show                   # the digest your user would get now, the 
   team's Slack or mail gateway when they subscribed, else to their best session as a team message. They answer
   however they wish (Slack, mail, in person, a team message); when your user has acted on it, close it with the
   outcome. Never put to someone else a decision your user can make, and never invent one to look busy.
+- **With `--card <n>` the question is written on that work item too**, and so is on the machine of every teammate; without it, it goes to
+  the person alone. The answer can then come from the board, as a team message to this session. Such an ask is closed with whose word the
+  outcome is: `--given-by <label>`, or `--default-taken` when nobody answered, or `--not-needed`. `brigade:decision` has the
+  rest, and how a decision that nobody asked for this way is written down.
 - **Your own user is asked in the conversation first.** When the person a decision waits on is your own user, ask
   them here the way you would without Brigade — your host's own question dialog, or the question as your reply —
   and record it with `brigade decision --to <their label>` as well. Brigade holds that one instead of sending it:

@@ -335,6 +335,46 @@
     {
       "path": "requirements/00000000000000ea/000000007-1767225727000-000001a7.json",
       "text": "{\"v\":1,\"seq\":7,\"at\":\"2026-01-01T00:02:07Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"taken_back\",\"considered\":{\"answers\":[\"000001a6\"]},\"of\":\"000001a5\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000002-1767225800000-00000301.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:03:20Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Which colour?\",\"options\":[{\"text\":\"Blue\"},{\"text\":\"Green\",\"recommended\":true}],\"of\":\"Bob Berg\",\"of_id\":\"00000000000000c2\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000003-1767225801000-00000302.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:21Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Which size?\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000004-1767225802000-00000303.json",
+      "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-01-01T00:03:22Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"answers\":[\"00000302\"],\"answer\":\"Small.\",\"given_by\":\"alice@example.com\",\"given_by_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000005-1767225803000-00000304.json",
+      "text": "{\"v\":1,\"seq\":5,\"at\":\"2026-01-01T00:03:23Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Where do notes live?\",\"answer\":\"Here.\",\"next\":[{\"item\":\"00000000000000b4\"}],\"given_by\":\"alice@example.com\",\"given_by_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000006-1767225804000-00000305.json",
+      "text": "{\"v\":1,\"seq\":6,\"at\":\"2026-01-01T00:03:24Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Which day?\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000007-1767225805000-00000306.json",
+      "text": "{\"v\":1,\"seq\":7,\"at\":\"2026-01-01T00:03:25Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"withdrawn\":\"00000305\",\"why\":\"Any day will do.\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000008-1767225806000-00000307.json",
+      "text": "{\"v\":1,\"seq\":8,\"at\":\"2026-01-01T00:03:26Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Which name?\",\"answer\":\"Lamp.\",\"given_by\":\"alice@example.com\",\"given_by_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000009-1767225807000-00000308.json",
+      "text": "{\"v\":1,\"seq\":9,\"at\":\"2026-01-01T00:03:27Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"Which name, then?\",\"answer\":\"Lantern.\",\"replaces\":[{\"in\":\"items/00000000000000b5\",\"version\":\"00000307\"}],\"given_by\":\"alice@example.com\",\"given_by_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000010-1767225808000-00000309.json",
+      "text": "{\"v\":1,\"seq\":10,\"at\":\"2026-01-01T00:03:28Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"question\":\"By mistake?\",\"answer\":\"Yes.\",\"given_by\":\"alice@example.com\",\"given_by_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b5/000000011-1767225809000-0000030a.json",
+      "text": "{\"v\":1,\"seq\":11,\"at\":\"2026-01-01T00:03:29Z\",\"item\":\"00000000000000b5\",\"by\":\"alice@example.com\",\"decision\":{\"taken_back\":\"00000309\"}}"
     }
   ],
   "acts": [
@@ -892,7 +932,7 @@
         "in": "items/00000000000000b5",
         "change": {
           "item": "00000000000000b5",
-          "seq": 2,
+          "seq": 12,
           "set": {
             "list": "todo"
           }
@@ -8192,6 +8232,873 @@
           "seq": 2,
           "set": {
             "roadmap": "0000000000000109"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A decision with all it can say.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "How is it built?",
+        "options": [
+          {
+            "text": "One file",
+            "chosen": true,
+            "why": "nothing else runs"
+          },
+          {
+            "text": "A server",
+            "why": "a second thing",
+            "recommended": true
+          }
+        ],
+        "answer": "Keep it to one.",
+        "given": "2026-02-01",
+        "links": [
+          "docs/a.md"
+        ],
+        "next": [
+          {
+            "member_id": "00000000000000c2",
+            "for": "the build"
+          },
+          {
+            "item": "00000000000000b4"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: How is it built?\nchosen: One file | nothing else runs\nturned down: A server | a second thing\nrecommended: A server\nanswer: Keep it to one.\nlink: docs/a.md\nnext: bob@example.com | the build\nnext: 7\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "given": "2026-02-01"
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answer": "Keep it to one.",
+            "given": "2026-02-01",
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "links": [
+              "docs/a.md"
+            ],
+            "next": [
+              {
+                "for": "the build",
+                "member": "bob@example.com",
+                "member_id": "00000000000000c2"
+              },
+              {
+                "item": "00000000000000b4"
+              }
+            ],
+            "options": [
+              {
+                "chosen": true,
+                "text": "One file",
+                "why": "nothing else runs"
+              },
+              {
+                "recommended": true,
+                "text": "A server",
+                "why": "a second thing"
+              }
+            ],
+            "question": "How is it built?"
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "A decision after which nothing is waited on, on a requirement.",
+      "act": {
+        "do": "add-decision",
+        "in": "requirements/00000000000000e1",
+        "question": "How soon?",
+        "answer": "A minute.",
+        "next": []
+      },
+      "command": [
+        "decision",
+        "record",
+        "Lantern",
+        "R1"
+      ],
+      "stdin": "question: How soon?\nanswer: A minute.\nnext: nothing\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e1",
+        "change": {
+          "decision": {
+            "answer": "A minute.",
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "next": [],
+            "question": "How soon?"
+          },
+          "item": "00000000000000e1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A decision on a project.",
+      "act": {
+        "do": "add-decision",
+        "in": "projects/00000000000000d1",
+        "question": "For whom?",
+        "answer": "Teams."
+      },
+      "command": [
+        "decision",
+        "record",
+        "Lantern"
+      ],
+      "stdin": "question: For whom?\nanswer: Teams.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "in": "projects/00000000000000d1",
+        "change": {
+          "decision": {
+            "answer": "Teams.",
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "question": "For whom?"
+          },
+          "item": "00000000000000d1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A decision that takes the place of another.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "Where now?",
+        "answer": "There.",
+        "replaces": [
+          {
+            "in": "items/00000000000000b5",
+            "version": "00000304"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: Where now?\nanswer: There.\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "replaces": [
+          "8 00000304"
+        ]
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answer": "There.",
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "question": "Where now?",
+            "replaces": [
+              {
+                "in": "items/00000000000000b5",
+                "version": "00000304"
+              }
+            ]
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "A decision in place of what has been replaced.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "Where now?",
+        "answer": "There.",
+        "replaces": [
+          {
+            "in": "items/00000000000000b5",
+            "version": "00000307"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: Where now?\nanswer: There.\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "replaces": [
+          "8 00000307"
+        ]
+      },
+      "gives": {
+        "refused": "decision_gone"
+      }
+    },
+    {
+      "rule": "A decision in place of a withdrawal.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "Where now?",
+        "answer": "There.",
+        "replaces": [
+          {
+            "in": "items/00000000000000b5",
+            "version": "00000306"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: Where now?\nanswer: There.\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "replaces": [
+          "8 00000306"
+        ]
+      },
+      "gives": {
+        "refused": "no_such_decision"
+      }
+    },
+    {
+      "rule": "A decision whose question is open there.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "WHICH colour?",
+        "answer": "Blue."
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: WHICH colour?\nanswer: Blue.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "asked_already"
+      }
+    },
+    {
+      "rule": "A decision on what is not there.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000ff",
+        "question": "a",
+        "answer": "b"
+      },
+      "command": [
+        "decision",
+        "record",
+        "99"
+      ],
+      "stdin": "question: a\nanswer: b\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "no_such_work_item"
+      }
+    },
+    {
+      "rule": "A decision on a day that has not come.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "a",
+        "answer": "b",
+        "given": "2999-01-01"
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: a\nanswer: b\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "given": "2999-01-01"
+      },
+      "gives": {
+        "refused": "day_ahead"
+      }
+    },
+    {
+      "rule": "A decision after which it would wait on itself.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "a",
+        "answer": "b",
+        "next": [
+          {
+            "item": "00000000000000b5"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: a\nanswer: b\nnext: 8\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "waits_on_itself"
+      }
+    },
+    {
+      "rule": "A decision that waits on somebody with no words for what.",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b5",
+        "question": "a",
+        "answer": "b",
+        "next": [
+          {
+            "member_id": "00000000000000c2"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "record",
+        "8"
+      ],
+      "stdin": "question: a\nanswer: b\nnext: bob@example.com\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "words_needed"
+      }
+    },
+    {
+      "rule": "An answer that chooses, the others being turned down.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "options": [
+          {
+            "text": "blue",
+            "chosen": true,
+            "why": "it reads well"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000301"
+      ],
+      "stdin": "chosen: blue | it reads well\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answers": [
+              "00000301"
+            ],
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "options": [
+              {
+                "chosen": true,
+                "text": "Blue",
+                "why": "it reads well"
+              },
+              {
+                "recommended": true,
+                "text": "Green"
+              }
+            ]
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "An answer in words, that says nothing of the options.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "answer": "Neither."
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000301"
+      ],
+      "stdin": "answer: Neither.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answer": "Neither.",
+            "answers": [
+              "00000301"
+            ],
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1"
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "An answer with an option that was not put.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "options": [
+          {
+            "text": "Red",
+            "chosen": true
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000301"
+      ],
+      "stdin": "chosen: Red\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answers": [
+              "00000301"
+            ],
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1",
+            "options": [
+              {
+                "text": "Blue"
+              },
+              {
+                "recommended": true,
+                "text": "Green"
+              },
+              {
+                "chosen": true,
+                "text": "Red"
+              }
+            ]
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "An answer to what is answered.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000302",
+        "answer": "Big."
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000302"
+      ],
+      "stdin": "answer: Big.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "answered_already"
+      }
+    },
+    {
+      "rule": "An answer in place of the one that is there.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000302",
+        "answer": "Big.",
+        "over": [
+          "00000303"
+        ]
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000302"
+      ],
+      "stdin": "answer: Big.\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "over": "00000303"
+      },
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "answer": "Big.",
+            "answers": [
+              "00000302",
+              "00000303"
+            ],
+            "given_by": "alice@example.com",
+            "given_by_id": "00000000000000c1"
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "An answer over what is no answer to it.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "answer": "Big.",
+        "over": [
+          "00000303"
+        ]
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000301"
+      ],
+      "stdin": "answer: Big.\n",
+      "flags": {
+        "given-by": "alice@example.com",
+        "over": "00000303"
+      },
+      "gives": {
+        "refused": "version"
+      }
+    },
+    {
+      "rule": "An answer to a decision.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000304",
+        "answer": "Big."
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000304"
+      ],
+      "stdin": "answer: Big.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "not_a_question"
+      }
+    },
+    {
+      "rule": "An answer that says nothing.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "options": [
+          {
+            "text": "Blue",
+            "why": "dull"
+          }
+        ]
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000301"
+      ],
+      "stdin": "turned down: Blue | dull\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "answer_needed"
+      }
+    },
+    {
+      "rule": "An answer to nothing that is there.",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000fff",
+        "answer": "Big."
+      },
+      "command": [
+        "decision",
+        "answer",
+        "8",
+        "00000fff"
+      ],
+      "stdin": "answer: Big.\n",
+      "flags": {
+        "given-by": "alice@example.com"
+      },
+      "gives": {
+        "refused": "no_such_decision"
+      }
+    },
+    {
+      "rule": "A question is withdrawn.",
+      "act": {
+        "do": "withdraw-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301",
+        "why": "Needed no longer."
+      },
+      "command": [
+        "decision",
+        "withdraw",
+        "8",
+        "00000301"
+      ],
+      "stdin": "Needed no longer.\n",
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "why": "Needed no longer.",
+            "withdrawn": "00000301"
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "A question that is withdrawn already.",
+      "act": {
+        "do": "withdraw-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000305",
+        "why": "Needed no longer."
+      },
+      "command": [
+        "decision",
+        "withdraw",
+        "8",
+        "00000305"
+      ],
+      "stdin": "Needed no longer.\n",
+      "gives": {}
+    },
+    {
+      "rule": "A question that is answered is not withdrawn.",
+      "act": {
+        "do": "withdraw-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000302",
+        "why": "Needed no longer."
+      },
+      "command": [
+        "decision",
+        "withdraw",
+        "8",
+        "00000302"
+      ],
+      "stdin": "Needed no longer.\n",
+      "gives": {
+        "refused": "answered_already"
+      }
+    },
+    {
+      "rule": "A decision is not withdrawn.",
+      "act": {
+        "do": "withdraw-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000304",
+        "why": "Needed no longer."
+      },
+      "command": [
+        "decision",
+        "withdraw",
+        "8",
+        "00000304"
+      ],
+      "stdin": "Needed no longer.\n",
+      "gives": {
+        "refused": "not_a_question"
+      }
+    },
+    {
+      "rule": "An answer is taken back.",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000303"
+      },
+      "command": [
+        "decision",
+        "take-back",
+        "8",
+        "00000303"
+      ],
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "decision": {
+            "taken_back": "00000303"
+          },
+          "item": "00000000000000b5",
+          "seq": 12
+        }
+      }
+    },
+    {
+      "rule": "A decision that is taken back already.",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000309"
+      },
+      "command": [
+        "decision",
+        "take-back",
+        "8",
+        "00000309"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A question is not taken back.",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b5",
+        "version": "00000301"
+      },
+      "command": [
+        "decision",
+        "take-back",
+        "8",
+        "00000301"
+      ],
+      "gives": {
+        "refused": "is_a_question"
+      }
+    },
+    {
+      "rule": "A taking back is not taken back.",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b5",
+        "version": "0000030a"
+      },
+      "command": [
+        "decision",
+        "take-back",
+        "8",
+        "0000030a"
+      ],
+      "gives": {
+        "refused": "no_such_decision"
+      }
+    },
+    {
+      "rule": "What a decision left waiting, said anew as it is.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b5",
+        "on": [
+          {
+            "item": "00000000000000b4"
+          }
+        ]
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "8",
+        "7"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "What a decision left waiting, and now nothing.",
+      "act": {
+        "do": "waits",
+        "id": "00000000000000b5",
+        "on": []
+      },
+      "command": [
+        "work-item",
+        "waits",
+        "8",
+        "none"
+      ],
+      "gives": {
+        "in": "items/00000000000000b5",
+        "change": {
+          "item": "00000000000000b5",
+          "seq": 12,
+          "set": {
+            "over": {
+              "next": [
+                "00000304"
+              ]
+            },
+            "waits_on": []
           }
         }
       }

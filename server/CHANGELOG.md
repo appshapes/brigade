@@ -27,6 +27,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **The board's app is given the decisions on a board** (work item 610, ADR 0071): each stands among the comments of what it is on, the
+  board has the questions that wait for an answer in `asked`, and a work item waits on whom one asks. The acts `add-decision`,
+  `answer-decision`, `withdraw-decision` and `take-back-decision` write them, always as the word of who is signed in. The page
+  shows a decision in words among the comments and has no control for one yet. A search finds their words too.
 - **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
   `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
   the releases it goes out in. An answer that was given in error is taken back with the act `take-back-mark`. Work that its releases

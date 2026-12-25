@@ -1,6 +1,7 @@
 // What was said of something and what happened to it, in the order of time, and the box for the next word.
 
 import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { textOf } from "../core/decided.ts";
 import type { Comment, Event } from "../shapes.ts";
 import { isSend } from "./dialog.tsx";
 import { useDraft } from "./drafts.ts";
@@ -50,7 +51,7 @@ export function Story({ comments, history }: { comments: readonly Comment[]; his
         {seen.map(({ comment, events }, at) => comment ? (
           <li key={parts.length - seen.length + at} className="comment">
             <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
-            <Marks text={comment.text} level={3} />
+            <Marks text={textOf(comment, comments)} level={3} />
           </li>
         ) : <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />)}
       </ol>

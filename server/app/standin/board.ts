@@ -11,7 +11,7 @@ import { PROJECT_LIMITS, Projects } from "./projects.ts";
 
 export const LIMITS: Limits = {
   title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500, waits: 12,
-  wait: 120,
+  wait: 120, decision: 4096, options: 8, option: 1024, links: 8, link: 512,
 };
 
 /** A request that is not done. */

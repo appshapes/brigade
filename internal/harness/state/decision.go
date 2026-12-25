@@ -90,7 +90,29 @@ type Decision struct {
 	Outcome   string    `json:"outcome,omitzero"`
 	ClosedBy  *Closer   `json:"closed_by,omitzero"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// BoardTold is the versions of what the board has to the question that the
+	// asking session knows of already (work item 610).
+	BoardTold []string `json:"board_told,omitempty"`
+	// ClosedOn is the version of what the board had to the question when the
+	// ask was closed: the ask is open again once that stands no more.
+	ClosedOn string `json:"closed_on,omitzero"`
 }
+
+// maxBoardTold bounds BoardTold: the last ones are kept.
+const maxBoardTold = 64
+
+// Tell marks a version of the board as known to the asking session, and
+// reports whether it was not before.
+func (d *Decision) Tell(version string) bool {
+	if containsString(d.BoardTold, version) {
+		return false
+	}
+	d.BoardTold = append(d.BoardTold, version)
+	return true
+}
+
+// Told reports whether the asking session knows of that version.
+func (d *Decision) Told(version string) bool { return containsString(d.BoardTold, version) }
 
 // A Closer is who closed a decision.
 type Closer struct {
@@ -193,6 +215,16 @@ func (d *Decision) Sanitize() {
 	}
 	if CheckID(d.SessionID) != nil {
 		d.SessionID = ""
+	}
+	if len(d.ClosedOn) > 16 || CheckID(d.ClosedOn) != nil {
+		d.ClosedOn = ""
+	}
+	told := d.BoardTold[max(0, len(d.BoardTold)-maxBoardTold):]
+	d.BoardTold = nil
+	for _, v := range told {
+		if len(v) <= 16 && CheckID(v) == nil {
+			d.BoardTold = append(d.BoardTold, v)
+		}
 	}
 }
 

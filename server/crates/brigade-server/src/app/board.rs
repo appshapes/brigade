@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use brigade_board::Board;
 use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
+use brigade_board::decisions::place;
 use brigade_board::item::Item;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
@@ -61,13 +62,14 @@ struct Written {
 }
 
 /// The parts of a board that are no work item's, by their names in an answer.
-const PARTS: [&str; 6] = [
+const PARTS: [&str; 7] = [
     "lists",
     "past_lists",
     "finished_list",
     "roadmap",
     "people",
     "projects",
+    "asked",
 ];
 
 /// A team's board, folded.
@@ -79,7 +81,7 @@ pub struct Fold {
     position: u64,
     cursor: String,
     rows: BTreeMap<String, Written>,
-    parts: [Option<Written>; 6],
+    parts: [Option<Written>; 7],
     /// The position after which each project's page may read differently, by its id.
     pages: BTreeMap<String, u64>,
     /// Before this position the fold does not know what else a change made read differently.
@@ -167,6 +169,38 @@ impl Fold {
         self.board.put(files);
         for change in changes.iter().filter(|_| !first) {
             pages.extend(pages_with(&self.board, change));
+        }
+        // A decision can take the place of one that stands elsewhere, which reads differently from then on.
+        let mut elsewhere: Vec<(String, u64)> = Vec::new();
+        for (change, position) in changes.iter().zip(before + 1..) {
+            let mut parts = change.path.split('/');
+            if let (Some(dir), Some(id)) = (parts.next(), parts.next()) {
+                // That one can have taken the place of one on a third, and so on.
+                let mut met = vec![format!("{dir}/{id}")];
+                let mut next = 0;
+                while let Some(at) = met.get(next).cloned() {
+                    next += 1;
+                    for other in self.board.replaces_at(&at) {
+                        if !met.iter().any(|had| had == other) {
+                            met.push(other.to_owned());
+                        }
+                    }
+                }
+                elsewhere.extend(met.into_iter().skip(1).map(|other| (other, position)));
+            }
+        }
+        for (other, at) in &elsewhere {
+            match place(other) {
+                Some(("items", id)) => {
+                    let had = touched.entry(id).or_insert(*at);
+                    *had = (*at).max(*had);
+                }
+                Some(("requirements", id)) => {
+                    pages.extend(self.board.requirement(id).map(|one| one.project.clone()));
+                }
+                Some((_, id)) => pages.push(id.to_owned()),
+                None => {}
+            }
         }
         self.position = stand.position;
         self.cursor.clone_from(&stand.cursor);
@@ -272,11 +306,17 @@ impl Fold {
             text(&frame.roadmap)?,
             text(&frame.people)?,
             projects,
+            text(&frame.asked)?,
         ];
-        for (had, text) in self.parts.iter_mut().zip(parts) {
+        for ((had, text), name) in self.parts.iter_mut().zip(parts).zip(PARTS) {
             if had.as_ref().is_none_or(|had| had.text != text) {
-                // A board that never had a project says nothing of them.
-                let at = if had.is_none() && text == "[]" && !self.board.has_projects() {
+                // A board that never had a project, or a question, says nothing of them.
+                let ever = match name {
+                    "projects" => self.board.has_projects(),
+                    "asked" => self.board.has_decisions(),
+                    _ => true,
+                };
+                let at = if had.is_none() && text == "[]" && !ever {
                     0
                 } else {
                     stand.position
@@ -467,6 +507,9 @@ impl Fold {
         if let Some(said) = &made.said {
             answer.push_str(&format!(",\"said\":{}", text(said)?));
         }
+        if let Some(decision) = &made.decision {
+            answer.push_str(&format!(",\"decision\":{}", text(decision)?));
+        }
         // Nobody's answer is gone without a word of it.
         let one = made
             .requirement
@@ -542,6 +585,9 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "mark" => "text of what holds, or of what does not,",
         "release_name" => "name of a release",
         "line" => "name of its line",
+        "why" => "text of why",
+        "option" => "text of an option",
+        "links" => "link",
         "lists" | "name" => "name of a list",
         field => field,
     };
@@ -560,6 +606,9 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         "mark" => PROJECT_LIMITS.mark,
         "release_name" | "line" => PROJECT_LIMITS.release,
         "heading" => PROJECT_LIMITS.heading,
+        "question" | "answer" => LIMITS.decision,
+        "option" | "why" => LIMITS.option,
+        "links" => LIMITS.link,
         _ => MAX_LABEL,
     };
     let sentence = match (reason, field) {
@@ -589,7 +638,26 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::NotDone, _) => "That work item is not done, so no release carried it.",
         (Reason::NotInRelease, _) => "That work item does not name the release. Put it in the release first.",
         (Reason::NotOnTheLists, _) => "Work that is put off or dropped goes out in no release.",
+        (Reason::DayForm, "by") => "Say the day an answer is needed by.",
+        (Reason::DayForm, "given") => "Say the day it was decided.",
         (Reason::DayForm, _) => "Say the day it came out.",
+        (Reason::DayAhead, "given") => "That day has not come. A decision is written down once it is made.",
+        (Reason::NoSuchDecision, "replaces") => {
+            "The board has no such decision that another could take the place of."
+        }
+        (Reason::NoSuchDecision, _) => "The board has no such decision. Look at it as it is now.",
+        (Reason::NotAQuestion, _) => "That is a decision, and no question. Write another in its place.",
+        (Reason::AnsweredAlready, _) => {
+            "Somebody answered this while you wrote. Read their answer, and then say whether yours takes its place."
+        }
+        (Reason::AskedAlready, _) => "That question is open here already. Answer it there.",
+        (Reason::DecisionGone, _) => "Something took the place of that decision. Look at what stands now.",
+        (Reason::IsAQuestion, _) => "A question is withdrawn, with a word of why.",
+        (Reason::AnswerNeeded, _) => "Say what was decided: choose an option, write it, or both.",
+        (Reason::TooManyOptions, _) => &format!("A question has {} options at most.", LIMITS.options),
+        (Reason::Version, _) => "Those answers are not the ones that stand. Look at them as they are now.",
+        (Reason::TooMany, "links") => &format!("A decision has {} links at most.", LIMITS.links),
+        (Reason::Duplicate, "options") => "One option is there twice.",
         (Reason::DayAhead, _) => "That day has not come. A release is out when it is out.",
         (Reason::TooMany, "since") => &format!("A mark names {} releases at most.", PROJECT_LIMITS.releases),
         (Reason::TooMany, "items") => "Those are too many work items for one change of a release.",
@@ -637,7 +705,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
             "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
         }
         (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
-        (Reason::TooMany, "waits_on") => &format!("It can wait on {} things at most.", LIMITS.waits),
+        (Reason::TooMany, "waits_on" | "next") => &format!("It can wait on {} things at most.", LIMITS.waits),
         (Reason::TooMany, "lists") => &format!("A board has {} lists at most.", LIMITS.lists),
         (Reason::TooMany, _) => &format!(
             "The roadmap has {} open items, and takes no more.",
@@ -678,13 +746,17 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
     };
     let code = match reason {
-        Reason::TextChanged | Reason::ListsChanged | Reason::NeighboursGone | Reason::NoRoom => {
-            Code::Conflict
-        }
+        Reason::TextChanged
+        | Reason::ListsChanged
+        | Reason::NeighboursGone
+        | Reason::NoRoom
+        | Reason::AnsweredAlready
+        | Reason::AskedAlready => Code::Conflict,
         Reason::NoSuchWorkItem
         | Reason::NoSuchProject
         | Reason::NoSuchRequirement
         | Reason::NoSuchMark
+        | Reason::NoSuchDecision
         | Reason::NoSuchRelease => Code::NotFound,
         _ => Code::InvalidInput,
     };
@@ -1387,18 +1459,18 @@ mod tests {
                 .map(|said| serde_json::from_str::<Value>(&said).unwrap())
         };
         let since = changed("2026-01-01").unwrap();
-        let what: Vec<(&Value, &Value)> = since["changed"]
+        let what: Vec<(Value, Value)> = since["changed"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|one| (&one["what"], &one["requirement"]))
+            .map(|one| (one["what"].clone(), one["requirement"].clone()))
             .collect();
         assert_eq!(
             what,
-            [(&json!("broken"), &json!(of)), (&json!("demanded"), &json!(of))]
+            ["commented", "broken", "demanded"].map(|what| (json!(what), json!(of)))
         );
         assert_eq!(
-            (&since["changed"][0]["item"]["id"], &since["more"]),
+            (&since["changed"][1]["item"]["id"], &since["more"]),
             (&json!(under), &Value::Null)
         );
         assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
@@ -1624,6 +1696,159 @@ mod tests {
     }
 
     /// Every refusal of an act on a project has a sentence of its own words.
+    /// The page has a question from the answer to the act that asked it on, and a decision that takes the place of one
+    /// elsewhere brings that one's work item along.
+    #[test]
+    fn a_question_is_asked_and_answered_and_a_decision_replaced_from_elsewhere() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        assert!(!whole(&fold).contains_key("asked"));
+        let act = |fold: &mut Fold, act: Value| does(fold, &act.to_string(), &act).unwrap();
+        let (one, other) = ("items/00000000000000b1", "items/00000000000000b4");
+        let me = json!({"person_id": "00000000000000c1"});
+        let asked = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": one, "question": "Which colour?", "of": me}),
+        );
+        let version = asked["decision"].as_str().unwrap().to_owned();
+        assert_eq!(asked["asked"][0]["version"], version);
+        assert_eq!(asked["item"]["waits_on"][0]["question"], version);
+        let answered = act(
+            &mut fold,
+            json!({"do": "answer-decision", "in": one, "version": version, "answer": "Teal."}),
+        );
+        assert_eq!(
+            (&answered["asked"], answered["item"].get("waits_on")),
+            (&json!([]), None)
+        );
+        let made = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": one, "question": "How soon?", "answer": "Now."}),
+        );
+        let from = fold.position;
+        let named = json!([{"in": one, "version": made["decision"]}]);
+        act(
+            &mut fold,
+            json!({"do": "add-decision", "in": other, "question": "How soon?", "answer": "Later.", "replaces": named}),
+        );
+        let since: Value =
+            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+        let ids: Vec<&str> = since["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["00000000000000b1", "00000000000000b4"]);
+        let item: Value = serde_json::from_str(&fold.item("00000000000000b1").unwrap()).unwrap();
+        let comments = item["item"]["comments"].as_array().unwrap();
+        assert_eq!(comments.last().unwrap()["decision"]["reads"], "replaced");
+    }
+
+    /// A question that a decision elsewhere settles goes along when a third place has what takes that one's place.
+    #[test]
+    fn a_question_goes_along_with_what_settles_it_over_three_places() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let places = ["b1", "b4", "b2"].map(|id| format!("items/00000000000000{id}"));
+        let ask = json!({"do": "add-decision", "in": places[0], "question": "Which colour?"});
+        let mut last = does(&mut fold, "ask", &ask).unwrap()["decision"].clone();
+        let mut from = fold.position;
+        for (at, on) in places.iter().enumerate().skip(1) {
+            from = fold.position;
+            let named = json!([{"in": places[at - 1], "version": last}]);
+            let act = json!({"do": "add-decision", "in": on, "question": "Which colour?", "answer": on, "replaces": named});
+            last = does(&mut fold, on, &act).unwrap()["decision"].clone();
+        }
+        let since: Value =
+            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+        let items = since["items"].as_array().unwrap();
+        assert!(
+            items.iter().any(|item| item["id"] == "00000000000000b1"),
+            "{since}"
+        );
+        let item: Value = serde_json::from_str(&fold.item("00000000000000b1").unwrap()).unwrap();
+        let comments = item["item"]["comments"].as_array().unwrap();
+        assert_eq!(
+            comments.last().unwrap()["decision"]["settled"][0]["version"],
+            last
+        );
+    }
+
+    /// Each refusal of an act on a decision has a sentence that a person can act on.
+    #[test]
+    fn what_a_decision_refuses_is_said_in_its_words() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let on = "items/00000000000000b1";
+        let ask = json!({"do": "add-decision", "in": on, "question": "Which colour?"});
+        let asked = does(&mut fold, "q", &ask).unwrap()["decision"].clone();
+        let made = json!({"do": "add-decision", "in": on, "question": "How soon?", "answer": "Now."});
+        let made = does(&mut fold, "d", &made).unwrap()["decision"].clone();
+        let add = |more: Value| {
+            let mut act = json!({"do": "add-decision", "in": on, "question": "And then?"});
+            act.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            act
+        };
+        for (act, wanted) in [
+            (
+                ask.clone(),
+                "That question is open here already. Answer it there.",
+            ),
+            (add(json!({"by": "soon"})), "Say the day an answer is needed by."),
+            (
+                add(json!({"answer": "a", "given": "soon"})),
+                "Say the day it was decided.",
+            ),
+            (
+                add(json!({"answer": "a", "given": "2999-01-01"})),
+                "That day has not come. A decision is written down once it is made.",
+            ),
+            (
+                add(json!({"next": []})),
+                "Say what was decided: choose an option, write it, or both.",
+            ),
+            (add(json!({"question": ""})), "The question is empty."),
+            (
+                add(json!({"answer": "a".repeat(4097)})),
+                "The answer has more than 4096 characters.",
+            ),
+            (
+                add(json!({"options": [{"text": "a".repeat(1025)}]})),
+                "The text of an option has more than 1024 characters.",
+            ),
+            (
+                add(json!({"options": [{"text": "a", "why": "a".repeat(1025)}]})),
+                "The text of why has more than 1024 characters.",
+            ),
+            (
+                add(json!({"options": vec![json!({"text": "a"}); 9]})),
+                "A question has 8 options at most.",
+            ),
+            (
+                add(json!({"answer": "a", "links": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]})),
+                "A decision has 8 links at most.",
+            ),
+            (
+                json!({"do": "answer-decision", "in": on, "version": made, "answer": "a"}),
+                "That is a decision, and no question. Write another in its place.",
+            ),
+            (
+                json!({"do": "answer-decision", "in": on, "version": asked, "answer": "a", "over": ["0000ffff"]}),
+                "Those answers are not the ones that stand. Look at them as they are now.",
+            ),
+            (
+                json!({"do": "take-back-decision", "in": on, "version": asked}),
+                "A question is withdrawn, with a word of why.",
+            ),
+            (
+                json!({"do": "take-back-decision", "in": on, "version": "0000ffff"}),
+                "The board has no such decision. Look at it as it is now.",
+            ),
+        ] {
+            assert_eq!(does(&mut fold, "x", &act).unwrap_err().message, wanted, "{act}");
+        }
+    }
+
     #[test]
     fn what_a_project_refuses_is_said_in_its_words() {
         let mut fold = folded(&changes(), &[changes().len()]);

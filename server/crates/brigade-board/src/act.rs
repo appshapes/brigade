@@ -4,6 +4,8 @@
 //! An act is judged against one board and comes to one change file, or to none when the board is so already.
 //! `tests/acts.rs` holds each to the command that does the same, by the file it writes or the reason it is refused with.
 
+mod deciding;
+
 use serde::Deserialize;
 
 use crate::board::Board;
@@ -28,6 +30,8 @@ use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, OPE
 use crate::text::{block, carries_credential, line, same_without_case};
 use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
 
+pub use deciding::{AddDecision, AnswerDecision, Decides};
+
 /// Whom a work item is assigned to.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -42,6 +46,35 @@ pub enum To {
 pub struct NewText {
     pub was: String,
     pub is: String,
+}
+
+/// Waits as an answer of the server has them. A change file has no `decision`, `question` or `apart` in one, and one
+/// that does is not read; an app sends back what it was shown.
+fn waits_as_shown<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<Wait>, D::Error> {
+    #[derive(Default, Deserialize)]
+    #[serde(default, deny_unknown_fields)]
+    struct Shown {
+        item: String,
+        release: String,
+        member: String,
+        member_id: String,
+        r#for: String,
+        decision: String,
+        question: String,
+        apart: bool,
+    }
+    let shown = Vec::<Shown>::deserialize(from)?;
+    let wait = |one: Shown| Wait {
+        item: one.item,
+        release: one.release,
+        member: one.member,
+        member_id: one.member_id,
+        r#for: one.r#for,
+        decision: one.decision,
+        question: one.question,
+        apart: one.apart,
+    };
+    Ok(shown.into_iter().map(wait).collect())
 }
 
 /// One change, named as the commands name it (`Act` in `server/app/src/shapes.ts`). A member that may be `null` has to be
@@ -92,9 +125,11 @@ pub enum Act {
         id: String,
         is: State,
     },
-    /// Everything it waits on, each as the board has it.
+    /// Everything it waits on, each as the board has it. Whom an open question asks may be among them and is passed over:
+    /// the question waits for them, and no list of the item's.
     Waits {
         id: String,
+        #[serde(deserialize_with = "waits_as_shown")]
         on: Vec<Wait>,
     },
     /// What the app sends for an end until it says how: nobody said it.
@@ -259,6 +294,19 @@ pub enum Act {
         items: Vec<String>,
         #[serde(default)]
         not: bool,
+    },
+    AddDecision(AddDecision),
+    AnswerDecision(AnswerDecision),
+    /// A question that is needed no longer, and why.
+    WithdrawDecision {
+        r#in: String,
+        version: String,
+        why: String,
+    },
+    /// The answer or the decision of that version was written down in error and counts for nothing.
+    TakeBackDecision {
+        r#in: String,
+        version: String,
     },
 }
 
@@ -427,6 +475,21 @@ pub enum Reason {
     /// A day it came out on is a day, and has come.
     DayForm,
     DayAhead,
+    NoSuchDecision,
+    NotAQuestion,
+    /// The question is settled by something that the person had not read.
+    AnsweredAlready,
+    /// The place has that question, and it is open.
+    AskedAlready,
+    /// Another took its place.
+    DecisionGone,
+    /// A question is withdrawn, and not taken back.
+    IsAQuestion,
+    /// Nothing is chosen and nothing is answered.
+    AnswerNeeded,
+    TooManyOptions,
+    /// It names an answer that is none of what stands.
+    Version,
 }
 
 impl Reason {
@@ -473,6 +536,15 @@ impl Reason {
             Self::NotOnTheLists => "not_on_the_lists",
             Self::DayForm => "day_form",
             Self::DayAhead => "day_ahead",
+            Self::NoSuchDecision => "no_such_decision",
+            Self::NotAQuestion => "not_a_question",
+            Self::AnsweredAlready => "answered_already",
+            Self::AskedAlready => "asked_already",
+            Self::DecisionGone => "decision_gone",
+            Self::IsAQuestion => "is_a_question",
+            Self::AnswerNeeded => "answer_needed",
+            Self::TooManyOptions => "too_many_options",
+            Self::Version => "version",
         }
     }
 }
@@ -768,18 +840,24 @@ impl Board {
     }
 
     /// What an item is to wait on, each held against the board; what it waits on already stays as it is.
-    fn waits_of(&self, item: &Item, on: &[Wait]) -> Result<Vec<Wait>, Refusal> {
-        const FIELD: &str = "waits_on";
+    fn waits_of(
+        &self,
+        item: Option<&Item>,
+        had: &[Wait],
+        on: &[Wait],
+        field: &'static str,
+    ) -> Result<Vec<Wait>, Refusal> {
+        let on: Vec<&Wait> = on.iter().filter(|wait| wait.question.is_empty()).collect();
         if on.len() > MAX_WAITS {
-            return no(Reason::TooMany, FIELD);
+            return no(Reason::TooMany, field);
         }
         let mut waits: Vec<Wait> = Vec::with_capacity(on.len());
         for wait in on {
-            let wait = if item.waits_on.contains(wait) && wait.item.is_empty() {
+            let wait = if had.iter().any(|had| had.same(wait)) && wait.item.is_empty() {
                 wait.clone()
             } else if !wait.release.is_empty() {
                 let Ok(release) = self.kept_release(&wait.release) else {
-                    return no(Reason::NoSuchRelease, FIELD);
+                    return no(Reason::NoSuchRelease, field);
                 };
                 Wait {
                     release: release.record.id.clone(),
@@ -787,10 +865,10 @@ impl Board {
                 }
             } else if !wait.item.is_empty() {
                 let Some(other) = self.item(&wait.item) else {
-                    return no(Reason::NoSuchWorkItem, FIELD);
+                    return no(Reason::NoSuchWorkItem, field);
                 };
-                if self.waits_on_itself(item, other) {
-                    return no(Reason::WaitsOnItself, FIELD);
+                if item.is_some_and(|item| self.waits_on_itself(item, other)) {
+                    return no(Reason::WaitsOnItself, field);
                 }
                 Wait {
                     item: other.id.clone(),
@@ -814,8 +892,11 @@ impl Board {
                 }
             };
             // What it waits on already stays as the board shows it.
-            let had = item.waits_on.iter().find(|had| had.same(&wait)).cloned();
-            let wait = had.unwrap_or(wait);
+            let had = had.iter().find(|had| had.same(&wait)).cloned();
+            let wait = Wait {
+                decision: String::new(),
+                ..had.unwrap_or(wait)
+            };
             if !waits.contains(&wait) {
                 waits.push(wait);
             }
@@ -911,6 +992,8 @@ pub struct Made {
     pub said: Option<String>,
     /// The version of the answer that was taken back.
     pub took_back: Option<String>,
+    /// The version of what was written of a decision.
+    pub decision: Option<String>,
 }
 
 fn new_requirement(board: &Board, set: RequirementFields, who: &mut Author<'_>) -> Result<Made, Refusal> {
@@ -1018,6 +1101,14 @@ impl Act {
             | Self::Serves { id, .. }
             | Self::Breaks { id, .. }
             | Self::Releases { id, .. } => format!("items/{}", made.item.insert(id.clone())),
+            Self::AddDecision(AddDecision { r#in, .. })
+            | Self::AnswerDecision(AnswerDecision { r#in, .. })
+            | Self::WithdrawDecision { r#in, .. }
+            | Self::TakeBackDecision { r#in, .. } => {
+                made = deciding::about(board, r#in);
+                made.decision = Some(hexadecimal(&key.name));
+                r#in.clone()
+            }
             Self::Order { .. } => "roadmap".to_owned(),
             Self::Lists { .. }
             | Self::RenameList { .. }
@@ -1084,6 +1175,12 @@ impl Act {
             | Self::CarriedRelease { .. } => self.release(board, who),
             Self::MarkRequirement { .. } | Self::SameRequirement { .. } => self.mark(board, who),
             Self::TakeBackMark { id, version } => take_back(board, id, version, who),
+            Self::AddDecision(act) => deciding::add(act, board, who),
+            Self::AnswerDecision(act) => deciding::answer(act, board, who),
+            Self::WithdrawDecision { r#in, version, why } => {
+                deciding::withdraw(board, r#in, version, why, who)
+            }
+            Self::TakeBackDecision { r#in, version } => deciding::take_back(board, r#in, version, who),
             Self::EditRequirement { .. }
             | Self::PlaceRequirement { .. }
             | Self::CommentRequirement { .. } => self.requirement(board, who),
@@ -1647,8 +1744,12 @@ impl Act {
             }
             Self::Waits { id, on } => {
                 let item = board.item_of(id)?;
-                let waits = board.waits_of(item, on)?;
-                set.waits_on = (waits != item.waits_on).then_some(waits);
+                // What the decisions on it left waiting is part of it: the new list takes the place of both.
+                let had = item.waits_said();
+                let waits = board.waits_of(Some(item), &had, on, "waits_on")?;
+                let alike =
+                    waits.len() == had.len() && waits.iter().zip(&had).all(|(one, had)| one.same(had));
+                set.waits_on = (!alike).then_some(waits);
                 item
             }
             Self::Close { id } | Self::Reopen { id } => {

@@ -188,6 +188,9 @@ what to do with it. Never guess a number.
   text, each requirement it serves with what is true of it, and what the project leaves out of scope. After a change, a line that
   begins `to say:` or `in doubt:` asks whether a requirement holds, or still does: bring it to your user, and never answer it
   yourself. The projects, their requirements and their releases are `brigade:project`'s.
+- **What was decided** stands among the comments with the question, what was turned down and whose word it is. When your user decides
+  something that the work turns on, write it down as a decision and not as a comment, in their words, and never one that they did not
+  give: `brigade:decision`, which has `brigade decision record`.
 - **Print the line the command printed** after a change: it says what changed, or `unchanged:` when the work
   item was already so. When your user asked to see a work item, print what `show` printed verbatim, inside a
   fenced block, and nothing else.

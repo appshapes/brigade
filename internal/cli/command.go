@@ -126,15 +126,24 @@ func init() {
 		},
 		{
 			Name:    "decision",
-			Args:    "--to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id>",
-			Summary: "ask a person for a decision (the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome",
+			Args:    "record <place> --given-by <member> | --by-this-session [--given <day>] [--replaces '<place> <version>']… | list [<place>] [--open] [--since <day>] [--by <member>] | show <place> <version> | answer <place> <version> --given-by <member> | --by-this-session [--given <day>] [--over <versions>] | withdraw <place> <version> | take-back <place> <version> | --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id> [--given-by <member> | --default-taken | --not-needed] [--over <versions>]",
+			Summary: "read and write down decisions on the board, on a work item, a project or a requirement: list them, show one with what was chosen, what was turned down and why, record one that was made or answer a question that waits, in the words of whoever decided (writing it down decides nothing, and it says whose word it is), withdraw a question, or take back what was written in error; and ask a person for a decision (--to, the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome (--close). An ask that names a work item (--card) is written on it too, where every teammate's machine has it",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("to", "", "the person the decision is for, by their label as the roster shows it (required)")
 				fs.String("options", "", "the answers offered, separated by |")
 				fs.String("default", "", "the option taken when the person says nothing (one of --options)")
-				fs.String("by", "", "the date an answer is needed by, YYYY-MM-DD")
-				fs.Int("card", 0, "the card the question belongs to")
+				fs.String("by", "", "with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided")
+				fs.Int("card", 0, "the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer")
 				fs.String("close", "", "close the decision with this id; the outcome travels on stdin")
+				fs.String("given-by", "", "record, answer and --close: the `member` who said it (me is this session's own)")
+				fs.Bool("by-this-session", false, "record and answer: this session decided it, and no person said it")
+				fs.String("given", "", "record, answer and --close: the `day` it was decided, as 2026-12-24, when that is not today")
+				fs.String("over", "", "answer and --close: the `versions` of the answers that are there and that you read, which this one takes the place of")
+				fs.Var(&eachValue{}, "replaces", "record: a `decision` that this one takes the place of, as '580 5c1f09ab', once for each of several")
+				fs.Bool("open", false, "list: only the questions that wait for an answer")
+				fs.String("since", "", "list: only what was asked or decided from this `day` on")
+				fs.Bool("default-taken", false, "--close: nobody answered, and what was to be done then was done")
+				fs.Bool("not-needed", false, "--close: nobody answered, and it is needed no longer")
 			},
 			Run: runDecision,
 		},
@@ -155,7 +164,7 @@ func init() {
 		},
 		{
 			Name:    "work-item",
-			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] | later <number> [--comment] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
+			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] [--decided '<place> <version>'] | later <number> [--comment] [--decided '<place> <version>'] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
 			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
@@ -169,6 +178,7 @@ func init() {
 				fs.Bool("closed", false, "list: the work items that ended instead of the open ones, each with how it ended")
 				fs.Bool("later", false, "list: the work items that are put off, which a listing leaves out and counts")
 				fs.Bool("waiting", false, "list: the open work items that wait, each with what it waits on")
+				fs.String("decided", "", "close and later: the `decision` it follows from, by where it stands and its version in one word, as '580 5c1f09ab'")
 				fs.Bool("comment", false, "close and later: take a comment on stdin and write it in the same change")
 				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list and those put off too (a listing of open work items leaves both out and says so in its line of counts)")
 				fs.String("out", "", "page: the file to write, in place of the one under Brigade's state directory; the command does not open a page it writes there")
@@ -487,6 +497,16 @@ func runDecision(cx *Context, args []string) error {
 		By:      stringFlag(cx, "by"),
 		Card:    cx.Int("card"),
 		Close:   stringFlag(cx, "close"),
+
+		GivenBy:      stringFlag(cx, "given-by"),
+		BySession:    cx.Bool("by-this-session"),
+		Given:        stringFlag(cx, "given"),
+		Over:         stringFlag(cx, "over"),
+		Replaces:     eachFlag(cx, "replaces"),
+		Open:         cx.Bool("open"),
+		Since:        stringFlag(cx, "since"),
+		DefaultTaken: cx.Bool("default-taken"),
+		NotNeeded:    cx.Bool("not-needed"),
 	})
 }
 
@@ -519,6 +539,7 @@ func runWorkItem(cx *Context, args []string) error {
 		Later:    cx.Bool("later"),
 		Waiting:  cx.Bool("waiting"),
 		Comment:  cx.Bool("comment"),
+		Decided:  stringFlag(cx, "decided"),
 		All:      cx.Bool("all"),
 		Out:      stringFlag(cx, "out"),
 		NoOpen:   cx.Bool("no-open"),

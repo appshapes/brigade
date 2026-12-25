@@ -122,3 +122,10 @@ test("no text and no person is kept, and what this app did not write is passed o
     assert.equal(waits(one), "Which address?");
   }
 });
+
+test("two decisions of one moment, which have no text of their own, are two", () => {
+  const made = (version: string): Comment => ({ ...said(sam, "", 10, "worker"), decision: { version, kind: "decision", question: "Which colour?" } });
+  see(whose, [whole([made("0000000a")])], you, isAsRead);
+  assert.equal(waitsIn([made("0000000a")], seenOf(whose)["b0a2000000000001"], you), undefined);
+  assert.equal(waitsIn([made("0000000a"), made("0000000b")], seenOf(whose)["b0a2000000000001"], you)?.decision?.version, "0000000b");
+});

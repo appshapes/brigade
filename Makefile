@@ -532,11 +532,11 @@ docs-check: ## The documentation gate (cards 110, 112; work item 309): README an
 	go run ./cmd/brigade-docs check
 
 .PHONY: grok-plugin-check
-grok-plugin-check: ## Validate Grok native package, four hooks, seventeen skills and canonical release assets (CI)
+grok-plugin-check: ## Validate Grok native package, four hooks, eighteen skills and canonical release assets (CI)
 	go run ./cmd/brigade-packages check grok
 
 .PHONY: antigravity-plugin-check
-antigravity-plugin-check: ## Validate the Antigravity CLI package, its three hooks, seventeen skills and canonical release assets (CI)
+antigravity-plugin-check: ## Validate the Antigravity CLI package, its three hooks, eighteen skills and canonical release assets (CI)
 	go run ./cmd/brigade-packages check antigravity
 
 .PHONY: skills-generate

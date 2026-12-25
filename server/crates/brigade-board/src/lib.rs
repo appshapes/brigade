@@ -16,6 +16,7 @@ pub mod act;
 pub mod board;
 pub mod change;
 pub mod changed;
+pub mod decisions;
 pub mod item;
 mod json;
 pub mod lists;

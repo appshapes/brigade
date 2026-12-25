@@ -93,12 +93,17 @@ type workItemWait struct {
 	Member   string `json:"member,omitzero"`
 	MemberID string `json:"member_id,omitzero"`
 	For      string `json:"for,omitzero"`
+	// Decision is the decision that left this waiting, Question the open one
+	// that the member is asked, and Apart whether it was answered apart.
+	Decision string `json:"decision,omitzero"`
+	Question string `json:"question,omitzero"`
+	Apart    bool   `json:"apart,omitzero"`
 }
 
 func workItemWaitsOf(board *workitem.Board, it *workitem.Item) []workItemWait {
 	var out []workItemWait
 	for _, w := range board.Waits(it) {
-		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: w.Member, MemberID: w.MemberID, For: w.For}
+		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: w.Member, MemberID: w.MemberID, For: w.For, Decision: w.Decision, Question: w.Question, Apart: w.Apart}
 		if on := board.ByID(w.Item); on != nil {
 			wait.Number, wait.Title, wait.Stands = on.Number, on.Title, board.Stands(on)
 		}
@@ -130,6 +135,12 @@ func workItemWaitWords(waits []workItemWait) string {
 			asks = append(asks, "waited on "+name+", which "+how+": is it still needed?")
 		case w.Member != "":
 			what := labelLine(w.Member)
+			if w.Question != "" {
+				what += " to answer " + w.Question
+			}
+			if w.Apart {
+				what += ", which was answered apart and not alike"
+			}
 			if w.For != "" {
 				what += " for: " + workItemText(w.For)
 			}
@@ -245,7 +256,7 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 		if err != nil {
 			return nil, err
 		}
-		if r.Dropped && !slices.Contains(it.WaitsOn, workitem.Wait{Release: r.ID}) {
+		if r.Dropped && !slices.ContainsFunc(it.WaitsSaid(), workitem.Wait{Release: r.ID}.Same) {
 			return nil, c.droppedRelease(r)
 		}
 		if w := (workitem.Wait{Release: r.ID}); !slices.Contains(waits, w) {
@@ -257,8 +268,10 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 		to := workItemMember(&one, board)
 		w := workitem.Wait{Member: to.Label, MemberID: to.ID, For: asked.For}
 		// What it waits on already stays as the board shows it.
-		if i := slices.IndexFunc(it.WaitsOn, w.Same); i >= 0 {
-			w = it.WaitsOn[i]
+		said := it.WaitsSaid()
+		if i := slices.IndexFunc(said, w.Same); i >= 0 {
+			w = said[i]
+			w.Decision = ""
 		}
 		if !slices.ContainsFunc(waits, w.Same) {
 			waits = append(waits, w)
@@ -336,6 +349,17 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[str
 	}
 	if stands == stood {
 		return out
+	}
+	if it.Ended() || stands == workitem.StateLater {
+		for _, d := range workitem.Decisions(it.Comments) {
+			if d.Kind == workitem.DecisionQuestion && (d.Reads == workitem.ReadsOpen || d.Reads == workitem.ReadsApart) {
+				line := "left open, and waited for no longer: " + d.Version + " " + strconv.Quote(cutLine(d.Question))
+				if d.Of != "" {
+					line += ", asked of " + labelLine(d.Of)
+				}
+				out = append(out, line)
+			}
+		}
 	}
 	if above != nil && stands != workitem.StandsOnLists && workItemNothingLeft(board, above) {
 		out = append(out, workItemEndedLine(above))
@@ -426,7 +450,7 @@ func workItemOnTheListsUnder(board *workitem.Board, r *workitem.Item, stands str
 func workItemWaitedLines(board *workitem.Board, it *workitem.Item, stands, stood string) []string {
 	var out []string
 	for _, w := range board.Items {
-		if !slices.Contains(w.WaitsOn, workitem.Wait{Item: it.ID}) || w.Ended() || board.Stands(w) == workitem.StateDone {
+		if !slices.ContainsFunc(w.WaitsSaid(), workitem.Wait{Item: it.ID}.Same) || w.Ended() || board.Stands(w) == workitem.StateDone {
 			continue
 		}
 		name, on := itoa(w.Number), itoa(it.Number)

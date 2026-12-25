@@ -47,7 +47,7 @@ func (c *checker) antigravity() {
 	c.say("antigravity-plugin-check: package source and release assets checked; what a live agy session shows is measured apart from this check")
 }
 
-// AntigravitySkills are the seventeen skills Antigravity CLI's package
+// AntigravitySkills are the eighteen skills Antigravity CLI's package
 // carries, by directory: the same as every package's.
 var AntigravitySkills = GrokSkills
 
@@ -93,7 +93,7 @@ func AntigravitySource(root string) error {
 		names = append(names, entry.Name())
 	}
 	if !slices.Equal(names, AntigravitySkills) {
-		return fmt.Errorf("expected exactly seventeen skills, got %v", names)
+		return fmt.Errorf("expected exactly eighteen skills, got %v", names)
 	}
 	for _, name := range AntigravitySkills {
 		data, err := read(pkg + "/skills/" + name + "/SKILL.md")

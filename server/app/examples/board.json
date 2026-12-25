@@ -25,7 +25,12 @@
           "tag": 48,
           "roadmap": 500,
           "waits": 12,
-          "wait": 120
+          "wait": 120,
+          "decision": 4096,
+          "options": 8,
+          "option": 1024,
+          "links": 8,
+          "link": 512
         },
         "lists": [
           {

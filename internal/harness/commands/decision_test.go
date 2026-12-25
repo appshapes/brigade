@@ -95,7 +95,7 @@ func TestDecisionAsksThroughTheSlackGateway(t *testing.T) {
 		t.Fatalf("verbs %v", got)
 	}
 	lines := strings.Split(strings.TrimSpace(f.out.String()), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "recorded: decision d-20260902-") || !strings.HasPrefix(lines[1], "sent: to BOB@example.com at @bob through the slack gateway, message msg-1") {
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "recorded: decision d-20260902-") || !strings.HasPrefix(lines[1], "sent: to BOB@example.com at @bob through the slack gateway, message msg-1") || lines[2] != "not on the board: this team has no board" {
 		t.Fatalf("stdout %q", f.out.String())
 	}
 	id := strings.TrimPrefix(lines[0], "recorded: decision ")

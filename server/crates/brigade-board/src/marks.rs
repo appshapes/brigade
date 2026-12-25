@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
 use crate::change::{Change, MAX_CHANGES, MAX_ROADMAP, valid_id};
+use crate::decisions::DecisionRef;
 use crate::item::Item;
 use crate::json::{Malformed, Members};
 use crate::people::{People, Who};
@@ -152,6 +153,9 @@ pub struct Mark {
     pub corrects: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub of: String,
+    /// The decision that it follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
     /// That a later mark took its place, because it was wrong.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub corrected: bool,
@@ -178,6 +182,7 @@ pub struct Mark {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Edit {
     pub version: String,
+    pub decided: Option<DecisionRef>,
     pub said: Said,
 }
 
@@ -587,6 +592,7 @@ impl Mark {
             confirmed: mark.confirmed,
             corrects: mark.corrects.clone(),
             of: mark.of.clone(),
+            decided: change.decided.clone(),
             corrected: false,
             taken_back: false,
             said: Said::new(change, by),

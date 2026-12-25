@@ -7,6 +7,7 @@ use crate::board::{Board, Extent};
 use crate::change::{
     Change, Fields, Hide, ListName, MAX_CHANGE_BYTES, MAX_CHANGES, MAX_ITEMS, MAX_NUMBER, MAX_SEQ, VERSION,
 };
+use crate::decisions::{DecisionFields, place};
 use crate::item::Item;
 use crate::lists::List;
 use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
@@ -398,6 +399,29 @@ impl Author<'_> {
             ..Change::default()
         };
         self.next("requirements", &requirement.record, change)
+    }
+
+    /// One change of a decision on what `in` names, as `items/<id>`. The caller has seen to it that the board has that and
+    /// that the decision says something.
+    ///
+    /// # Errors
+    /// When what it stands on can take no more changes, or the change is too large.
+    pub fn decide(&mut self, board: &Board, r#in: &str, decision: DecisionFields) -> Result<File, Refused> {
+        let extent = match place(r#in) {
+            Some(("items", id)) => board.item(id).map(|item| item.extent),
+            Some(("requirements", id)) => board.requirement(id).map(|one| one.record.extent),
+            Some((_, id)) => board.project(id).map(|project| project.record.extent),
+            None => None,
+        };
+        let (Some(extent), Some((_, id))) = (extent, place(r#in)) else {
+            return Err(Refused::Empty);
+        };
+        let change = Change {
+            item: id.to_owned(),
+            decision: Some(decision),
+            ..Change::default()
+        };
+        self.write(r#in, extent, change)
     }
 
     /// The change that says that the answer with that version counts for nothing. It is no answer, so it considers nothing

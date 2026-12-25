@@ -133,8 +133,66 @@ export type State = "open" | "later" | "done" | "dropped" | "ended";
  */
 export type Stands = "lists" | "later" | "done" | "dropped" | "ended";
 
-/** One thing an item waits on: another item, a release, or a member and what for in a few words. */
-export type Wait = { item: ItemId } | { release: ReleaseId } | { member: string; member_id?: PersonId; for?: string };
+/**
+ * One thing an item waits on: another item, a release, or a member and what for in a few words. `decision` is the version of
+ * the one that left it waiting. With `question` nobody wrote the wait: the member is asked that open question, and has
+ * answered it twice, apart, where it says `apart`. It goes with the answer, and an act that sends it changes nothing of it.
+ */
+export type Wait =
+  | { item: ItemId; decision?: string }
+  | { release: ReleaseId; decision?: string }
+  | { member: string; member_id?: PersonId; for?: string; decision?: string; question?: string; apart?: true };
+
+/** Where a decision stands, as `items/<id>`, `requirements/<id>` or `projects/<id>`, and the version that names it there. */
+export interface DecisionRef {
+  in: string;
+  version: string;
+}
+/** A question, what became of it, or a decision that nobody had asked for on the board. */
+export interface Decision {
+  version: string;
+  kind: "question" | "answer" | "decision" | "withdrawn" | "ended" | "taken_back";
+  question?: string;
+  options?: { text: string; why?: string; chosen?: true; recommended?: true }[];
+  /** Whom the question asks, the day an answer is needed by, and the id of the ask that went to them. */
+  of?: string;
+  of_id?: PersonId;
+  by?: string;
+  ask?: string;
+  /** The version that an answer, a withdrawal, an end or a taking back is of. */
+  to?: string;
+  answer?: string;
+  /** Who said it, or that a session decided it. */
+  given_by?: string;
+  given_by_id?: PersonId;
+  by_session?: true;
+  given?: string;
+  links?: string[];
+  /** What was waited on once it was decided. Absent when nobody said. */
+  next?: Wait[];
+  replaces?: DecisionRef[];
+  how?: "default" | "not_needed" | Unknown;
+  why?: string;
+  /** What it reads as now, `settled` what settles a question, and `replaced_by` what took the place of a decision. */
+  reads?: "open" | "answered" | "apart" | "stands" | "settled" | "replaced" | "withdrawn" | "ended" | "taken_back" | Unknown;
+  settled?: DecisionRef[];
+  replaced_by?: DecisionRef[];
+  /** What this one was decided apart from, and is not alike. */
+  apart?: DecisionRef[];
+}
+/** A question that waits for its answer. */
+export interface OpenQuestion extends DecisionRef {
+  question: string;
+  of?: string;
+  of_id?: PersonId;
+  /** The day an answer is needed by. */
+  needed_by?: string;
+  apart?: true;
+  at: Time;
+  by?: string;
+  by_id?: PersonId;
+  session?: string;
+}
 
 /** A work item or a roadmap item without its texts: an `Item`, but for what `ItemWhole` adds, and `comments` counted. */
 export interface Item {
@@ -194,7 +252,9 @@ export interface Comment {
   by_id?: PersonId;
   /** The name of the session it was written in; a change made in the app has none. */
   session?: string;
+  /** Empty for a decision, which says itself in `decision`. */
   text: string;
+  decision?: Decision;
 }
 
 /** One change, said in the fold's own words. */
@@ -204,6 +264,8 @@ export interface Event {
   by_id?: PersonId;
   session?: string;
   what: string;
+  /** The decision that the change says it follows from. */
+  decided?: DecisionRef;
 }
 
 /** One version of a title or a description, and who wrote it. An empty text is one that was removed. */
@@ -409,10 +471,13 @@ export interface ProjectSinceAnswer {
 }
 /** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
 export interface Changed {
-  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt";
+  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt" | "decided" | "commented" | Unknown;
   requirement?: RequirementId;
-  /** What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. */
-  is?: Mark["is"] | "same" | "taken_back" | "new" | Cause["cause"];
+  /** The kind of what was `decided`, whose version is in `decision`. What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. */
+  is?: Mark["is"] | "same" | "taken_back" | "new" | Cause["cause"] | Decision["kind"];
+  decision?: string;
+  /** The decision that a mark or a demand says it follows from. */
+  decided?: DecisionRef;
   item?: Work;
   release?: ReleaseId;
   at: Time;
@@ -450,6 +515,8 @@ export interface Frame {
   people: Person[];
   /** Those that are not dropped, by name. Absent on a board on which nobody ever made one. */
   projects?: ProjectRow[];
+  /** The questions that wait for an answer, the oldest first. Absent on a board that never had one. */
+  asked?: OpenQuestion[];
 }
 
 /**
@@ -478,6 +545,12 @@ export interface Limits {
   /** What an item waits on, and the characters of what it waits for from a member. */
   waits: number;
   wait: number;
+  /** A question and an answer; the options of one, and of each its text and why; its links. */
+  decision: number;
+  options: number;
+  option: number;
+  links: number;
+  link: number;
 }
 
 /** `board`: all of a team's board but the texts. */
@@ -675,6 +748,8 @@ export interface ActAnswer extends Partial<Frame> {
   said?: string;
   /** The answers that go with a mark which the act took back, because they were said over it. */
   gone_with?: Still[];
+  /** The version of what the act wrote of a decision. */
+  decision?: string;
 }
 /** Is it still so, `after` these; or, of one that nobody has marked, does it hold now that these are `done`. */
 export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement: Requirement; done: Work[] };

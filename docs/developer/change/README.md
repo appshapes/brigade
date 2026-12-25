@@ -61,7 +61,7 @@ Details: [Change a skill](skills.md).
 
 ## Add a harness
 
-1. A package directory with its manifest, wrappers, the seventeen skills and `bin/` copies of the pins.
+1. A package directory with its manifest, wrappers, the eighteen skills and `bin/` copies of the pins.
 2. An entry in `docs/harnesses.json`, six pages, a CI check, a release-prep step.
 
 Details: [Add a harness](harness-packages.md).

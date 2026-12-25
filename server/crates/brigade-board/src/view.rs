@@ -11,7 +11,11 @@ use crate::change::{
     MAX_COMMENT, MAX_DESCRIPTION, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG, MAX_TAGS, MAX_TITLE,
 };
 use crate::changed::MAX_HAPPENED;
-use crate::item::Item;
+use crate::decisions::{
+    APART, Decision, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN,
+    QUESTION, decisions,
+};
+use crate::item::{Comment, Item};
 use crate::lists::List;
 use crate::marks::{
     Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
@@ -21,7 +25,7 @@ use crate::projects::{
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
 };
 use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
-use crate::stands::{MAX_WAIT, MAX_WAITS, Wait};
+use crate::stands::{DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
 
@@ -38,6 +42,12 @@ pub struct Limits {
     pub roadmap: usize,
     pub waits: usize,
     pub wait: usize,
+    /// Of a question and of an answer; of an option, and of why it was chosen or not.
+    pub decision: usize,
+    pub options: usize,
+    pub option: usize,
+    pub links: usize,
+    pub link: usize,
 }
 
 pub const LIMITS: Limits = Limits {
@@ -51,6 +61,11 @@ pub const LIMITS: Limits = Limits {
     roadmap: MAX_ROADMAP,
     waits: MAX_WAITS,
     wait: MAX_WAIT,
+    decision: MAX_DECISION,
+    options: MAX_OPTIONS,
+    option: MAX_OPTION,
+    links: MAX_DECISION_LINKS,
+    link: MAX_DECISION_LINK,
 };
 
 /// The most characters each text of a project and of a requirement may have, and the most requirements a work item
@@ -109,8 +124,8 @@ pub struct Row<'a> {
     /// What was said of it last, and how it stands.
     pub state: &'a str,
     pub stands: &'a str,
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub waits_on: &'a [Wait],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
     /// Whether it ended: for the app, until it reads the two above.
     pub closed: bool,
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -169,6 +184,42 @@ pub struct Frame<'a> {
     /// Every project that is not dropped, by name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub projects: Vec<ProjectRow<'a>>,
+    /// The questions that wait for an answer, the oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<OpenQuestion<'a>>,
+}
+
+/// The texts of a comment, or of a decision, which has them in its parts.
+fn said_in(comment: &Comment) -> Vec<&str> {
+    let Some(decision) = &comment.decision else {
+        return vec![&comment.text];
+    };
+    let options = decision.options.iter().flat_map(|one| [&one.text, &one.why]);
+    [&decision.question, &decision.answer, &decision.why]
+        .into_iter()
+        .chain(options)
+        .map(String::as_str)
+        .collect()
+}
+
+/// A question that waits for its answer: where it stands, as `items/<id>`, and whom it asks, if anybody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OpenQuestion<'a> {
+    pub r#in: &'a str,
+    pub version: &'a str,
+    pub question: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of_id: &'a str,
+    /// The day an answer is needed by.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub needed_by: &'a str,
+    /// It has answers that were given apart and are not alike.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    #[serde(flatten)]
+    pub said: &'a Said,
 }
 
 /// A project as the board names it: how many requirements it has, and how many of them read in each way. One that was
@@ -231,8 +282,8 @@ pub struct Work<'a> {
     pub stands: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub assignee: &'a str,
-    #[serde(skip_serializing_if = "<[_]>::is_empty")]
-    pub waits_on: &'a [Wait],
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
 }
 
 /// A requirement on its project's page, its comments counted.
@@ -404,7 +455,7 @@ impl Board {
             tags: &item.tags,
             state: &item.state,
             stands: self.stands(item),
-            waits_on: &item.waits_on,
+            waits_on: self.waits_shown(item),
             closed: item.ended(),
             kind: &item.kind,
             roadmap: &item.roadmap,
@@ -433,6 +484,10 @@ impl Board {
         let mut whole = json!(item);
         whole["place"] = item.standing().into();
         whole["stands"] = self.stands(item).into();
+        let waits = self.waits_shown(item);
+        if !waits.is_empty() {
+            whole["waits_on"] = json!(waits);
+        }
         whole["closed"] = item.ended().into();
         if let Some(project) = self.project_of(item) {
             whole["in_project"] = project.record.id.as_str().into();
@@ -460,7 +515,7 @@ impl Board {
             title: &item.title,
             stands: self.stands(item),
             assignee: &item.assignee,
-            waits_on: &item.waits_on,
+            waits_on: self.waits_shown(item),
         }
     }
 
@@ -720,7 +775,66 @@ impl Board {
                 })
                 .collect(),
             projects: self.project_rows(),
+            asked: self.open_questions(),
         }
+    }
+
+    /// Whether anybody ever wrote a decision or a question on it.
+    #[must_use]
+    pub fn has_decisions(&self) -> bool {
+        self.items()
+            .any(|item| decisions(&item.comments).next().is_some())
+            || self
+                .projects()
+                .iter()
+                .any(|one| decisions(&one.record.comments).next().is_some())
+            || self
+                .requirements()
+                .iter()
+                .any(|one| decisions(&one.record.comments).next().is_some())
+    }
+
+    /// The open questions on work that is on the lists, on requirements that ask for something still, and on projects.
+    fn open_questions(&self) -> Vec<OpenQuestion<'_>> {
+        let is_open = |one: &Decision| one.kind == QUESTION && [OPEN, APART].contains(&one.reading.reads);
+        let items = self.items().filter(|item| self.stands(item) == ON_THE_LISTS);
+        let mut projects = self.projects();
+        projects.retain(|project| !project.dropped);
+        let mut requirements = self.requirements();
+        requirements.retain(|one| {
+            decisions(&one.record.comments).any(is_open)
+                && projects.iter().any(|project| project.record.id == one.project)
+        });
+        if !requirements.is_empty() {
+            let behind = self.behind();
+            requirements.retain(|one| ![DROPPED, "replaced"].contains(&self.reading(one, &behind).reads));
+        }
+        let mut asked: Vec<OpenQuestion<'_>> = items
+            .flat_map(|item| decisions(&item.comments))
+            .chain(
+                projects
+                    .iter()
+                    .flat_map(|project| decisions(&project.record.comments)),
+            )
+            .chain(
+                requirements
+                    .iter()
+                    .flat_map(|one| decisions(&one.record.comments)),
+            )
+            .filter(|one| is_open(one))
+            .map(|one| OpenQuestion {
+                r#in: &one.r#in,
+                version: &one.version,
+                question: &one.question,
+                of: &one.of,
+                of_id: &one.of_id,
+                needed_by: &one.by,
+                apart: one.reading.reads == APART,
+                said: &one.said,
+            })
+            .collect();
+        asked.sort_by(|one, other| (one.said.at, one.version).cmp(&(other.said.at, other.version)));
+        asked
     }
 
     /// The work items that have every word of `query`, letter case aside, in the title, the description or the
@@ -744,7 +858,8 @@ impl Board {
             .chain(
                 item.comments
                     .iter()
-                    .map(|said| (Place::Comment, said.text.as_str())),
+                    .flat_map(said_in)
+                    .map(|text| (Place::Comment, text)),
             )
             .collect();
             // A character is one character without case too, so a place in the one text is that place in the other.
