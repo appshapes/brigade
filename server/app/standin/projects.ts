@@ -197,7 +197,7 @@ export class Projects {
         for (const field of ["text", "out_of_scope"] as const) if (act[field] && block(act[field].was) !== has(field)) changed(field === "text" ? "project_text" : field);
         for (const field of ["text", "out_of_scope"] as const) if (act[field]) project[field] = text(act[field].is && checked(act[field].is, PROJECT_LIMITS[field], field, block));
       }
-      event(project, { "rename-project": "renamed", "edit-project": "text changed", "drop-project": act.do === "drop-project" && !act.dropped ? "taken up again" : "dropped", "comment-project": "commented" }[act.do]);
+      event(project, { "rename-project": "renamed", "edit-project": act.do === "edit-project" ? [act.text && "text changed", act.out_of_scope && "what is out of scope changed"].filter(Boolean).join("; ") : "", "drop-project": act.do === "drop-project" && !act.dropped ? "taken back" : "dropped", "comment-project": "commented" }[act.do]);
       return { project: act.id };
     }
     const { one, project } = this.find(act.id);

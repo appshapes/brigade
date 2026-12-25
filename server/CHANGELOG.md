@@ -47,7 +47,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   is still so, a new one, its texts, its place, what serves it. A work item's page has its project and what it serves, and the roadmap can be
   one project's. A work item that waits on a release says so until that is out, and one that a release carried is off the board, among
   what ended. Once a release is out, the page asks whether what was said for it is so, of each requirement and of all of them in one
-  answer. It says what changed since a day, the last seven until another is asked for: what was said, what came into doubt and why,
+  answer. It says what changed since a day, the last seven until another is asked for: what was said, what somebody commented on the project or changed in its texts, what came into doubt and why,
   what came out, and what ended or was put off. A team with no project sees nothing of it but "Add a project" in the
   command menu, which begins its first.
 - **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title

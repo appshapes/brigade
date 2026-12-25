@@ -164,8 +164,8 @@ function Whole({ project }: { project: Project }) {
             )))}
         </ul>
         <button type="button" className="plain add-need" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}><Icon is="add" />Add a requirement</button>
-        <section aria-labelledby="said" data-texts tabIndex={-1}>
-          <h2 id="said">Comments and history <span className="quiet">{project.comments.length}</span></h2>
+        <section id="comments" aria-label="Comments and history of the project" data-texts tabIndex={-1}>
+          <h2>Comments and history <span className="quiet">{project.comments.length}</span></h2>
           <Story comments={project.comments} history={project.history} />
           <Write label="Comment on the project" draft={`${store.team_ref} ${id} comment`} most={limits?.comment} send={(text) => act({ do: "comment-project", id, text })} />
         </section>

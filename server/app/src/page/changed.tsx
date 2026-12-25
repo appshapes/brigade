@@ -3,13 +3,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { Changed, Mark, Project } from "../shapes.ts";
-import { askedFor, byDay, changedWords, daysAgo, isDay } from "../core/changed.ts";
+import type { Mark, Project } from "../shapes.ts";
+import { askedFor, byDay, changedWords, daysAgo, isDay, type Told } from "../core/changed.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called } from "./looks.tsx";
+import { called, inShort } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -31,7 +31,8 @@ function useChanged(project: Project) {
   const from = askedFor(day);
   useEffect(() => store.openedSince(project.id, from), [store, project.id, from]);
   const answer = useSyncExternalStore(store.subscribe, () => store.changedSince(project.id, from));
-  const days = useMemo(() => byDay(project, answer?.changed ?? [], day), [project, answer, day]);
+  // Until the answer is there nothing is told: what the page has itself is a part of it alone.
+  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more) : []), [project, answer, day]);
   return { answer, asked, day, days, count: days.reduce((sum, { changed }) => sum + changed.length, 0) };
 }
 
@@ -70,7 +71,7 @@ export function WhatChanged({ project }: { project: Project }): ReactNode {
       end={<button type="button" className="plain quiet small" aria-haspopup="dialog" onClick={(event) => setAt(atOf(event))}>{asked ? `Since ${dayOf(asked)}` : `The last ${DAYS} days`}<Icon is="open" /></button>}
     >
       {!answer && (store.isMissing(ofProject(project.id)) ? null : <p className="nothing quiet" role="status">Reading what changed…</p>)}
-      {answer && count === 0 && <p className="nothing quiet">Nothing changed since {dayOf(day)}.</p>}
+      {answer && count === 0 && <p className="nothing quiet">Nothing to tell of the project, its requirements, its releases and its roadmap since {dayOf(day)}.</p>}
       {days.map(({ day, changed }) => {
         const some = changed.slice(0, Math.max(0, left));
         left -= some.length;
@@ -78,7 +79,7 @@ export function WhatChanged({ project }: { project: Project }): ReactNode {
           <section key={day} className="day" aria-label={dayWords(day)}>
             <h3>{dayWords(day)}</h3>
             <ul className="lines">
-              {some.map((one) => <li key={[one.what, one.at, one.requirement, one.item?.id, one.release, one.is].join()}><Row project={project} one={one} /></li>)}
+              {some.map((one) => <li key={"says" in one ? [one.what, one.at, one.says].join() : [one.what, one.at, one.requirement, one.item?.id, one.release, one.is].join()}><Row project={project} one={one} /></li>)}
             </ul>
           </section>
         );
@@ -114,26 +115,31 @@ function daysOf({ releases }: Project): Option[] {
   return [{ key: EVERY, name: `The last ${DAYS} days` }, ...fixed, ...days.map(([day, names]) => ({ key: day, name: `Since ${listed(names)} came out`, hint: dayOf(day) }))];
 }
 
-function Row({ project, one }: { project: Project; one: Changed }) {
+function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
   const { says, title } = changedWords(project, one)!;
-  const { item, requirement } = one;
+  const who = called(shown, one.by) || "Somebody";
   const words = (
     <>
       <Of one={one} />
       <span className="change">
-        <span className="title">{says}</span>
-        <span className="quiet small cut">{[called(shown, one.by) || "Somebody", title].filter(Boolean).join(" · ")}</span>
+        <span className="title">{one.what === "commented" ? `“${inShort(says)}”` : says}</span>
+        <span className="quiet small">{one.what === "commented" ? `${who} commented on the project` : [who, title].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );
+  // What was written on the project is at the foot of its page, whole.
+  if ("says" in one) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
+  const { item, requirement } = one;
   // One in doubt asks for its answer where it stands.
   if (item && one.what !== "in_doubt") return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{words}</a>;
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;
 }
 
-function Of({ one: { what, is } }: { one: Changed }) {
+function Of({ one }: { one: Told }) {
+  if ("says" in one) return <Icon is={one.what === "commented" ? "comment" : "edit"} />;
+  const { what, is } = one;
   if (what === "marked" && is !== "same" && is !== "taken_back") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
   return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" || is === "taken_back" ? "close" : what === "ended" ? "goal" : "waits"} />;
 }

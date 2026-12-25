@@ -126,7 +126,8 @@ kbd {
 
 /* The sheet, and what stands over every page */
 
-main { display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; border-radius: var(--round-sheet); background: var(--sheet); box-shadow: var(--lies); overflow: hidden; }
+/* Clipped and not hidden: what is hidden can still be scrolled, and a link within a page would take the bar out of the window. */
+main { display: flex; flex-direction: column; position: relative; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; border-radius: var(--round-sheet); background: var(--sheet); box-shadow: var(--lies); overflow: clip; }
 .top { display: flex; flex: none; align-items: center; gap: 4px; height: var(--bar); padding: 0 10px 0 16px; border-bottom: 1px solid var(--line); }
 .top .first { margin-left: 6px; }
 .crumbs { min-width: 0; }
@@ -335,7 +336,8 @@ li[data-goes] { z-index: 1; }
 /* What is written */
 
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.composer { display: grid; gap: 4px; }
+.composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.composer footer button { height: auto; max-width: 100%; white-space: normal; text-align: start; }
 .composer header, .composer footer { display: flex; align-items: center; gap: 8px; }
 .composer textarea { padding: 6px; margin-inline: -6px; width: calc(100% + 12px); border: 0; background: none; font-size: var(--read); }
 .composer .title { margin-top: 10px; font-size: var(--title); font-weight: var(--strong); line-height: 1.3; letter-spacing: -0.01em; }
@@ -551,7 +553,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .tally h2 { flex: 1 0 auto; }
 .project .tally button { padding: 0 7px; }
 .tally [aria-pressed="true"] { background: var(--chosen); }
-.tally .to-answer { color: var(--warn); font-weight: var(--strong); }
+.tally .to-answer { position: relative; margin-left: 12px; color: var(--warn); font-weight: var(--strong); }
+.tally .to-answer::before { content: ""; position: absolute; left: -7px; height: 16px; border-left: 1px solid var(--line); }
 .page.project .needs h2 { margin-top: 30px; color: var(--quiet); font-size: var(--body); }
 .need { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: 4px 12px; padding: 14px 0 16px; }
 .needs > li + li > .need:first-child { border-top: 1px solid var(--line); }
@@ -564,10 +567,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .need p { margin-top: 5px; }
 .need .lost { margin-top: 11px; }
 .need .lost p { margin-top: 0; }
-.under-it { display: grid; gap: 5px; justify-items: start; margin-top: 10px; }
+.under-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; justify-items: start; margin-top: 10px; }
 .of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }
 .of-goal .icon { width: 14px; height: 14px; color: var(--quiet); }
 .of-goal .quiet { flex: none; margin-left: 4px; }
+.of-goal :is(.number, b) { flex: none; }
 .sign { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--quiet); }
 .sign .ring, .sign .drawn { stroke: currentcolor; }
 .sign .full { fill: currentcolor; }
@@ -619,7 +623,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .mark-it .either label:has(:checked) { background: var(--raised); }
 .mark-it button { justify-self: end; }
 .under-heading { display: flex; align-items: center; gap: 8px; }
-.under-heading input { flex: 1; }
+.under-heading input { flex: 1; min-width: 0; }
 .headings { display: flex; flex-wrap: wrap; gap: 4px; }
 .headings button { min-height: 26px; padding: 0 8px; color: var(--quiet); font-size: var(--small); }
 .headings button[aria-pressed="true"] { background: var(--chosen); color: var(--text); }

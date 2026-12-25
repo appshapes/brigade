@@ -122,6 +122,84 @@ for (const browser of BROWSERS) {
     await isSeen(two!.id);
   });
 
+  each("a press on a link within the page leaves the frame where it is", async (session, page) => {
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await session.open(AT);
+      const frame = () => page.evaluate(() => {
+        const page = document.querySelector<HTMLElement>(".page.project")!;
+        const all: string[] = [];
+        for (let one = page.parentElement; one; one = one.parentElement) if (one.scrollTop > 0) all.push(`${one.tagName} by ${one.scrollTop}`);
+        return { scrolled: all, isDown: page.scrollTop > 0 };
+      });
+      await page.locator("header").getByRole("link", { name: /in the last 7 days/ }).click();
+      await until(async () => (await frame()).isDown, "what changed in the window");
+      assert.deepEqual((await frame()).scrolled, []);
+      await page.getByRole("region", { name: "What changed", exact: true }).getByRole("link", { name: /R4 was said not to hold/ }).click();
+      await until(() => page.evaluate(() => !!document.activeElement?.closest("[data-requirement]")), "the focus on the requirement");
+      assert.deepEqual((await frame()).scrolled, []);
+    }
+  });
+
+  each("what is written of a requirement fits the narrowest window, and beside a work item each part has its own name", async (session, page) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await session.open(AT);
+    /** What of the dialog goes past the end of its box. */
+    const past = () => page.evaluate(() => {
+      const box = document.querySelector("dialog[open]")!;
+      const end = box.getBoundingClientRect().right;
+      return [...box.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > end + 0.5).map(({ tagName }) => tagName);
+    });
+    const held = project(session).requirements.find(({ reads }) => reads === "holds")!;
+    await page.locator(`[id="${held.id}"]`).getByRole("button", { name: /^Edit/ }).click();
+    await page.getByRole("dialog", { name: `Edit ${held.label}` }).waitFor();
+    assert.deepEqual(await past(), []);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Add a requirement" }).first().click();
+    await page.getByRole("dialog").waitFor();
+    assert.deepEqual(await past(), []);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.locator("#main .of-goal[data-id]").first().click();
+    await panel(page).waitFor();
+    for (const name of ["Comments and history", "Comments and history of the project"]) {
+      assert.equal(await page.getByRole("region", { name: new RegExp(`^${name}( \\d+)?$`) }).count(), 1, name);
+    }
+  });
+
+  each("the number of a work item stands in one line wherever it is shown, and its line in its row, however long the title is", async (session, page) => {
+    await session.open(AT);
+    const { held } = session.board();
+    const broken = [...held.values()].find(({ whole }) => whole.serves?.length && whole.kind)!.whole;
+    theirs(session, { do: "breaks", id: [...held.values()].find(({ whole }) => !whole.kind && whole.in_project === LANTERN)!.whole.id, add: [broken.serves![0]!], remove: [] });
+    let nth = 1000;
+    for (const { whole } of held.values()) {
+      whole.number = nth++;
+      whole.title = `${whole.title}, and whatever else somebody has to say about it in a title that is longer than any line of a page has room for`;
+    }
+    const asked: string[] = [];
+    for (const width of [1440, 1100, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const path of [AT, `${AT}/${broken.id}`, "home", "board", "roadmap", `roadmap/${broken.id}`]) {
+        await session.open(path);
+        await page.locator(".number:visible").first().waitFor();
+        const split = await page.locator(".number:visible, .of-goal b:visible").evaluateAll((all) => all.flatMap((one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          const lines = new Set([...range.getClientRects()].map(({ top }) => Math.round(top)));
+          return lines.size > 1 ? [`${one.closest("[class]:not(.number)")?.className}: ${one.textContent}`] : [];
+        }));
+        const out = await page.locator(".need a:visible, .need button:visible, .page.project aside a:visible").evaluateAll((all) => all.flatMap((one) => {
+          const over = one.getBoundingClientRect().right - one.closest(".need, aside")!.getBoundingClientRect().right;
+          return over > 1 ? [`${one.className || one.tagName} is ${Math.round(over)} px out of its row`] : [];
+        }));
+        asked.push(...[...split, ...out].map((one) => `${path} at ${width}: ${one}`));
+      }
+    }
+    assert.deepEqual([...new Set(asked)].slice(0, 12), []);
+  });
+
   each("a refusal about a long title is all in the window, with what closes it", async (session, page) => {
     const need = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements[2]!;
     need.title = { ...need.title, text: "A title with as many words as somebody can think of when nobody has told them to stop writing one more ".repeat(3).trim() };
@@ -992,13 +1070,28 @@ for (const browser of BROWSERS) {
     for (const need of one.requirements) delete need.doubt;
     await session.open(AT);
     const part = page.getByRole("region", { name: "What changed", exact: true });
-    await part.getByText(/^Nothing changed since /).waitFor();
+    await part.getByText(/^Nothing to tell of the project, its requirements, its releases and its roadmap since /).waitFor();
     assert.equal(await page.getByRole("link", { name: /change/ }).count(), 0);
     // Somebody else's word comes in by itself, and so does the end of a roadmap item.
     theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });
     await part.getByRole("link", { name: /R4 was said not to hold/ }).waitFor();
+    // What somebody writes on the project is told with who wrote it, and leads to all of it.
+    theirs(session, { do: "comment-project", id: LANTERN, text: "**Ruled** by Ada: no more than two boats.\n\nThe rest is as it was." });
+    const comment = part.getByRole("link", { name: /“Ruled by Ada: no more than two boats\. The rest is as it was\.”.*commented on the project/s });
+    await comment.click();
+    await until(() => page.evaluate(() => document.activeElement?.id === "comments"), "the focus on the comments");
+    theirs(session, { do: "edit-project", id: LANTERN, out_of_scope: { was: project(session).out_of_scope?.text ?? "", is: "Boats on land." } });
+    await part.getByRole("link", { name: /^What it is not to do was changed/ }).waitFor();
+    // Before the server has said what changed, what the page has itself is not told as if it were all.
+    session.server.switches.failing.set("project-since", { code: "unavailable", message: "Not now.", retryable: true });
+    await session.open(AT);
+    await part.getByText("Reading what changed").waitFor();
+    assert.deepEqual([await part.locator("li").count(), await page.getByRole("link", { name: /change/ }).count()], [0, 0]);
+    session.server.switches.failing.delete("project-since");
+    await session.open(AT);
+    await part.getByRole("link", { name: /R4 was said not to hold/ }).waitFor();
     // The first lines say how much it is, and a press goes to it.
-    await page.locator("header").getByRole("link", { name: "1 change in the last 7 days" }).click();
+    await page.locator("header").getByRole("link", { name: "3 changes in the last 7 days" }).click();
     await until(() => page.evaluate(() => document.activeElement?.id === "what-changed"), "the focus on what changed");
     const goal = there(session, 2).served_by![0]!;
     theirs(session, { do: "state", id: goal.id, is: "later" });
