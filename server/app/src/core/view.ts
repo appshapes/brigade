@@ -1,6 +1,6 @@
 // Which work items a page shows: all of it is in the address, so an address that is sent shows the same.
 
-import type { Item, List } from "../shapes.ts";
+import type { Item, List, Stands, Wait } from "../shapes.ts";
 import type { Shown } from "./store.ts";
 
 export const NOBODY = "nobody";
@@ -15,8 +15,8 @@ export interface View {
   assignee?: string[];
   tag?: string[];
   roadmap?: string[];
-  /** Without it, the open ones. */
-  state?: "closed" | "all";
+  /** Without it, what is on the board: neither put off nor ended. */
+  state?: (typeof STATES)[number];
   /** Words in the title, or a number. */
   words?: string;
   /** Without it, columns. */
@@ -27,6 +27,7 @@ export interface View {
   hidden?: true;
 }
 
+const STATES = ["later", "ended", "all"] as const;
 const MANY = ["list", "assignee", "tag", "roadmap"] as const;
 export type Many = (typeof MANY)[number];
 
@@ -37,7 +38,9 @@ export function viewOf(asked: Record<string, unknown>): View {
     const values = [asked[name]].flat().filter((value): value is string => typeof value === "string" && value !== "");
     if (values.length > 0) view[name] = [...new Set(values)];
   }
-  if (asked.state === "closed" || asked.state === "all") view.state = asked.state;
+  // An address from before the board said how something ended.
+  const state = asked.state === "closed" ? "ended" : STATES.find((state) => state === asked.state);
+  if (state) view.state = state;
   if (typeof asked.words === "string") view.words = asked.words;
   if (asked.as === "list") view.as = "list";
   const sort = SORTS.find((sort) => sort === asked.sort);
@@ -91,14 +94,84 @@ export function personNow({ people }: Pick<Shown, "people">, id: string): string
 }
 
 /** The roadmap item a work item is under, when the board has it as one. */
-export function above(shown: Shown, item: Item): Item | undefined {
+export function above(shown: Pick<Shown, "byId">, item: Item): Item | undefined {
   if (item.kind || !item.roadmap) return undefined;
   const found = shown.byId.get(item.roadmap);
   return found?.kind ? found : undefined;
 }
 
-export function isFinished({ finished_list }: Pick<Shown, "finished_list">, item: Item): boolean {
-  return item.closed || item.list === finished_list;
+/** Whether somebody said that it ended, whatever they said of how: it is off the board. */
+export const hasEnded = ({ state }: Pick<Item, "state">): boolean => state === "done" || state === "dropped" || state === "ended";
+
+/** Whether it is work now, wherever it is. */
+export const isWork = ({ stands }: Pick<Item, "stands">): boolean => stands === "lists";
+
+/**
+ * The roadmap with an item before another of those that are not put off, or after the last of them. What is put off keeps its
+ * place among the others.
+ */
+export function reordered({ roadmap, byId }: Pick<Shown, "roadmap" | "byId">, id: string, before: string | undefined): string[] {
+  const rest = roadmap.filter((other) => other !== id);
+  const at = before === undefined ? rest.findLastIndex((other) => byId.get(other)?.stands !== "later") + 1 : rest.indexOf(before);
+  return rest.toSpliced(at, 0, id);
+}
+
+/** How many items stand in each way. */
+export type Counts = Record<Stands, number>;
+
+export function countsOf(items: Iterable<Pick<Item, "stands">>): Counts {
+  const counts: Counts = { done: 0, dropped: 0, later: 0, ended: 0, lists: 0 };
+  for (const { stands } of items) counts[stands] += 1;
+  return counts;
+}
+
+/** Counts in the words of every listing: done and on the lists always, the others when there are any. */
+export function inWords({ done, dropped, later, ended, lists }: Counts): string {
+  const some = [[dropped, "dropped"], [later, "later"], [ended, "ended, not said how"]].flatMap(([count, word]) => (count ? [`${count} ${word}`] : []));
+  return [`${done} done`, ...some, `${lists} on the lists`].join(", ");
+}
+
+/** What says how an item stands: the lists, and the roadmap item it is under. */
+type Around = Pick<Shown, "lists" | "finished_list" | "byId">;
+
+/** Whether work in a list is under way: in Doing, and from there to the list for finished work. */
+function isUnderWay({ lists, finished_list }: Around, list: string): boolean {
+  const shown = lists.filter(({ hidden }) => !hidden).map(({ key }) => key);
+  const [here, doing, end] = [list, "doing", finished_list].map((key) => shown.indexOf(key ?? ""));
+  return here! >= 0 && (here === doing || (here! > Math.max(doing!, 0) && here! < (end! < 0 ? shown.length : end!)));
+}
+
+/** How an item stands, as the server counts it (ADR 0068): for what this tab did, until the server's answer is there. */
+export function standsOf(around: Around, { state, list, kind, roadmap }: Pick<Item, "state" | "list" | "kind" | "roadmap">): Stands {
+  if (state === "done" || state === "dropped" || state === "later") return state;
+  if (list === around.finished_list) return "done";
+  if (state === "ended") return state;
+  if (around.lists.some(({ key, hidden }) => hidden && key === list)) return "later";
+  const goal = !kind && roadmap ? around.byId.get(roadmap) : undefined;
+  return goal?.kind && !isUnderWay(around, list) && standsOf(around, goal) === "later" ? "later" : "lists";
+}
+
+/** What an item waits on now: nothing once it is over, and nothing that is done. */
+export function waitsOf({ byId }: Pick<Shown, "byId">, { state, stands, waits_on = [] }: Item): Wait[] {
+  if (stands === "done" || hasEnded({ state })) return [];
+  return waits_on.filter((wait) => !("item" in wait) || byId.get(wait.item)?.stands !== "done");
+}
+
+/**
+ * All that is written of what an item waits on, with one wait more. What is over for now stays written, because it is back once
+ * that is opened again, and goes only where there is no room.
+ */
+export function withWait(shown: Pick<Shown, "byId" | "limits">, item: Item, wait: Wait): Wait[] {
+  const all = item.waits_on ?? [];
+  const holds = waitsOf(shown, item);
+  const isFull = all.length >= shown.limits.waits;
+  return [...(isFull ? all.filter((one) => holds.includes(one)) : all), wait];
+}
+
+/** Whether what a wait is on will not come, so that a person says whether it is still needed. */
+export function isLost({ byId }: Pick<Shown, "byId">, wait: Wait): boolean {
+  const on = "item" in wait ? byId.get(wait.item) : undefined;
+  return on?.stands === "dropped" || on?.stands === "ended";
 }
 
 /** Whether every word is in the title, or the words are the item's number or one it had. */
@@ -140,9 +213,15 @@ export const isOf = (item: Item, id: string): boolean => item.assignee_id === id
 /** The work items of a view, in its order. */
 export function seenIn(shown: Shown, view: View): Item[] {
   const people = view.assignee?.map((id) => (id === NOBODY ? id : personNow(shown, id)));
+  // What a hidden list holds stands as put off, and is left out with the list alone.
+  const hidden = new Set(shown.lists.filter((list) => list.hidden).map(({ key }) => key));
+  const inState = (item: Item): boolean => {
+    if (view.state === "all") return true;
+    if (view.state === "ended" || hasEnded(item)) return view.state === "ended" && hasEnded(item);
+    return (view.state === "later") === (item.stands === "later" && (view.state === "later" || item.state === "later" || !hidden.has(item.list)));
+  };
   const fits = (item: Item): boolean => {
-    if (item.kind) return false;
-    if (view.state !== "all" && item.closed !== (view.state === "closed")) return false;
+    if (item.kind || !inState(item)) return false;
     if (view.list && !view.list.includes(item.list)) return false;
     if (view.tag && !view.tag.some((tag) => item.tags.includes(tag))) return false;
     if (view.roadmap && !view.roadmap.includes(above(shown, item)?.id ?? NONE)) return false;
@@ -173,7 +252,7 @@ export function columns(shown: Shown, view: View): Column[] {
     else byList.set(item.list, [item]);
   }
   if (!view.sort && shown.finished_list) byList.get(shown.finished_list)?.sort(lastChanged);
-  const asked = ({ key, hidden }: List) => (view.list ? view.list.includes(key) : !hidden || view.hidden);
+  const asked = ({ key, hidden }: List) => (view.list ? view.list.includes(key) : !hidden || view.hidden || view.state === "later");
   const now = shown.lists.filter(asked).map((list) => ({ list, items: byList.get(list.key) ?? [], past: false }));
   const gone = [...byList].filter(([key]) => !shown.lists.some((list) => list.key === key));
   const past = gone.map(([key, items]) => ({

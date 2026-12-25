@@ -27,9 +27,12 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **The board's app is told how each work item stands and what it waits on** (work item 609, ADR 0068). Each work item has
-  `state`, `stands` and `waits_on` beside `closed`, a change of a list or of a roadmap item tells of every work item that
-  stands another way after it, and the server takes two acts more, `state` and `waits`. The app shows none of it yet.
+- **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
+  work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work
+  item says what it waits on, another work item or a person for something, and whoever is waited for finds it on Home. A
+  roadmap item's work is counted in words, `2 done, 10 later, 0 on the lists`. The app gets `state`, `stands` and
+  `waits_on` with each work item, and sends two acts more, `state` and `waits`
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
   or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
   edit in the app takes the place of the one it shows alone. The app does not show the other yet.

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
-import { hasWords } from "../core/view.ts";
+import { hasEnded, hasWords } from "../core/view.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { Face, ListMark, listName, numbered } from "./looks.tsx";
+import { Face, ListMark, listName, numbered, standWord } from "./looks.tsx";
 import { Excerpt, useSearch } from "./over.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useWhere, useWords } from "./ui.tsx";
@@ -49,7 +49,7 @@ export function SearchPage(): ReactNode {
       </p>
       {!words.trim() && (
         <Empty icon="search" title="Search everything anybody wrote">
-          <p className="quiet">Titles, descriptions and comments, open and closed. Every word has to be somewhere in the work item.</p>
+          <p className="quiet">Titles, descriptions and comments, whatever became of the work item. Every word has to be somewhere in the work item.</p>
         </Empty>
       )}
       {words.trim() && state !== "asks" && typeof state !== "object" && hits.length === 0 && (
@@ -61,7 +61,7 @@ export function SearchPage(): ReactNode {
             <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
               <span className="number">{numbered(item)}</span>
               <span className="title">{item.title}</span>
-              <span className="in"><ListMark shown={shown} list={item.list} /><span className="cut">{item.closed ? "Closed" : listName(shown, item.list)}</span></span>
+              <span className="in"><ListMark shown={shown} list={item.list} /><span className="cut">{standWord(item) ?? listName(shown, item.list)}</span></span>
               {excerpt && <Excerpt of={excerpt} />}
             </a>
           </li>
@@ -85,7 +85,7 @@ export function ListsPage(): ReactNode {
     next.splice(to, 0, ...next.splice(from, 1));
     act({ do: "lists", was: keys, lists: next });
   };
-  const count = (key: string) => shown.items.filter((item) => item.list === key && !item.closed && !item.kind).length;
+  const count = (key: string) => shown.items.filter((item) => item.list === key && !hasEnded(item) && !item.kind).length;
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!oneLine(name)) return;

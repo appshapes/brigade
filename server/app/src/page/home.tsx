@@ -5,11 +5,11 @@ import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { hadAsks, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
-import { above, isFinished, isOf, written } from "../core/view.ts";
+import { above, countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { Icon, type IconName } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered } from "./looks.tsx";
+import { called, Face, ListMark, listName, numbered, waitWords } from "./looks.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
@@ -64,21 +64,25 @@ export function HomePage(): ReactNode {
       document.removeEventListener("visibilitychange", now);
     };
   }, [whose]);
-  const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && !isFinished(shown, item)), [shown]);
+  const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
   const changed = useMemo(() => [...shown.items].sort(lastFirst).slice(0, CHANGED), [shown]);
   const waiting = useWaiting();
+  const asked = useAskedOfYou();
+  const late = waiting.late + asked.late;
+  const take = () => (waiting.take(), asked.take());
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
   return (
     <div className="page home">
       <h1 className="said">Home</h1>
       <div className="late" role="status">
-        {waiting.late > 0 && (
-          <button type="button" onClick={waiting.take}><Icon is="up" />{waiting.late === 1 ? "Something new waits for you" : `${waiting.late} new things wait for you`}</button>
+        {late > 0 && (
+          <button type="button" onClick={take}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
         )}
       </div>
       <div className="home-parts">
         <div>
+          <AskedOfYou all={asked.all} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed items={changed} since={since} />
@@ -88,6 +92,68 @@ export function HomePage(): ReactNode {
         </div>
       </div>
     </div>
+  );
+}
+
+/** The board: one that is read anew has nothing for a moment, or an item that an act answered, and until it is there the last one is. */
+function useLastShown(): Shown {
+  const { store } = useTeam();
+  const now = useShown();
+  const last = useRef(now);
+  if (store.position >= 0) last.current = now;
+  return last.current;
+}
+
+/** What a work item waits for from this person, by the words that somebody wrote. */
+interface AskedLine {
+  id: string;
+  item: Item;
+  words: string;
+}
+
+/** The work items that wait on this person. One that comes while the page is open is announced, as a comment is. */
+function useAskedOfYou(): { all: AskedLine[]; late: number; take: () => void } {
+  const { store } = useTeam();
+  const shown = useLastShown();
+  const all = useMemo(
+    () => shown.items.filter(isWork).flatMap((item) =>
+      waitsOf(shown, item).flatMap((wait): AskedLine[] =>
+        "item" in wait || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: `${item.id} ${wait.for}`, item, words: wait.for ?? "" }],
+      ),
+    ),
+    [shown],
+  );
+  const [taken, setTaken] = useState(() => all.map(({ id }) => id));
+  const news = all.filter(({ id }) => !taken.includes(id));
+  // What the person said themself is no news to them, and nothing moves under a pointer that is elsewhere.
+  const joining = news.filter(({ item }) => document.visibilityState !== "visible" || store.isSending(item.id, "waits"));
+  if (joining.length > 0) setTaken([...taken, ...joining.map(({ id }) => id)]);
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  return { all: all.filter(({ id }) => taken.includes(id)), late: news.length - joining.length, take: () => setTaken(all.map(({ id }) => id)) };
+}
+
+function AskedOfYou({ all }: { all: AskedLine[] }) {
+  const shown = useShown();
+  if (all.length === 0) return null;
+  return (
+    <Part name="Work that waits on you" icon="waits" count={all.length}>
+      <ul className="lines">
+        {all.map(({ id, item, words }) => (
+          <Row key={id} item={item}>
+            <Face name={item.assignee} />
+            <span className="change">
+              <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+              <span className="small cut">{words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
+            </span>
+            <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
+          </Row>
+        ))}
+      </ul>
+    </Part>
   );
 }
 
@@ -109,11 +175,7 @@ interface Waiting {
  */
 function useWaiting(): Waiting & { reads: string[]; late: number; take: () => void } {
   const { store } = useTeam();
-  // A board that is read anew has nothing for a moment, or an item that an act answered: until it is there, the last one is.
-  const now = useShown();
-  const last = useRef(now);
-  if (store.position >= 0) last.current = now;
-  const shown = last.current;
+  const shown = useLastShown();
   const { you } = shown;
   const whose = useWhose();
   const seen = useSeen();
@@ -127,10 +189,10 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   const isTaken = (id: string) => taken.includes(id);
   const [most, setMost] = useState(WAITING);
 
-  // The person's own work items in which a comment may wait. A closed one asks nothing of who has never seen it. The one that is
+  // The person's own work items in which a comment may wait. One that ended asks nothing of who has never seen it. The one that is
   // open keeps its line for as long as it is.
   const own = useMemo(() => {
-    const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!item.closed || !!seen[item.id]) && !item.id.startsWith("new-");
+    const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!hasEnded(item) || !!seen[item.id]) && !item.id.startsWith("new-");
     return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastFirst);
   }, [shown, you, seen, beside]);
   // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
@@ -148,7 +210,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
     if (!whole) return [];
     const last = waitsIn(whole.comments, seen[item.id], you);
     // A comment in the work item that is open is before the person's eyes already, unless its line was there first: that stays
-    // under the pointer, though it was seen the moment it was opened, until the work item is closed or answered.
+    // under the pointer, though it was seen the moment it was opened, until that work item is left or answered.
     if (item.id === beside) {
       const had = isTaken(item.id) ? (last ?? before.current.get(item.id)) : undefined;
       const at = whole.comments.findIndex((one) => one.at === had?.at && one.text === had.text);
@@ -316,19 +378,28 @@ function Ask({ asks }: { asks: number }) {
 
 const MINE = 8;
 
+/** The list it is in, or what it waits on: that says more of what can be done with it now. */
+function Where({ shown, item }: { shown: Shown; item: Item }) {
+  const waits = waitWords(shown, item);
+  if (!waits) return <span className="quiet small end">{listName(shown, item.list)}</span>;
+  const isAsked = waitsOf(shown, item).some((wait) => isLost(shown, wait));
+  return <span className={isAsked ? "warn small end cut waits" : "quiet small end cut waits"} title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on </span>{waits}</span>;
+}
+
 /** The person's own work, what is furthest along first: that is what they are at. */
 function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   const lists = shown.lists.filter(({ key }) => items.some(({ list }) => list === key)).reverse();
   const past = items.filter(({ list }) => !shown.lists.some(({ key }) => key === list));
   const inLists = [...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past];
+  const isAllOff = items.length === 0 && shown.items.some((item) => isOf(item, shown.you) && !item.kind && item.stands === "later");
   return (
     <Part name="Your work" icon="mine" count={items.length} to={`board${written({ assignee: shown.you })}`} all="On the board">
-      {items.length === 0 ? <Empty icon="check" title="Nothing is assigned to you"><p className="quiet">What somebody assigns to you stands here.</p></Empty> : (
+      {items.length === 0 ? <Empty icon="check" title={isAllOff ? "All your work is put off" : "Nothing is assigned to you"}><p className="quiet">{isAllOff ? "What you take up again stands here." : "What somebody assigns to you stands here."}</p></Empty> : (
         <ul className="lines">
           {inLists.slice(0, MINE).map((item) => (
             <Row key={item.id} item={item}>
               <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><span className="title">{item.title}</span>
-              <span className="quiet small end">{listName(shown, item.list)}</span>
+              <Where shown={shown} item={item} />
             </Row>
           ))}
           {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board</li>}
@@ -398,30 +469,28 @@ const GOALS = 8;
 
 function Goals({ shown }: { shown: Shown }) {
   const under = useMemo(() => {
-    const all = new Map<string, { all: number; finished: number }>();
+    const all = new Map<string, Item[]>();
     for (const item of shown.items) {
       const id = above(shown, item)?.id;
-      if (id === undefined) continue;
-      const count = all.get(id) ?? { all: 0, finished: 0 };
-      count.all += 1;
-      if (isFinished(shown, item)) count.finished += 1;
-      all.set(id, count);
+      if (id !== undefined) all.set(id, [...(all.get(id) ?? []), item]);
     }
     return all;
   }, [shown]);
-  const goals = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []);
+  const goals = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).filter(({ stands }) => stands !== "later");
   return (
     <Part name="Roadmap" icon="goal" count={goals.length} to="roadmap" all="All of it">
-      {goals.length === 0 ? <Empty icon="goal" title="The roadmap is empty"><p className="quiet">A roadmap item is a goal with work items under it.</p></Empty> : (
+      {goals.length === 0 ? <Empty icon="goal" title={shown.roadmap.length > 0 ? "All of the roadmap is put off" : "The roadmap is empty"}><p className="quiet">A roadmap item is a goal with work items under it.</p></Empty> : (
         <ul className="lines goals">
           {goals.slice(0, GOALS).map((item) => {
-            const { all, finished } = under.get(item.id) ?? { all: 0, finished: 0 };
+            const counts = countsOf(under.get(item.id) ?? []);
+            const all = (under.get(item.id)?.length ?? 0) - counts.dropped;
+            const words = under.has(item.id) ? inWords(counts) : "Nothing under it";
             return (
               <Row key={item.id} item={item}>
                 <span className="title">{item.title}</span>
                 <span className="far">
-                  <progress max={Math.max(1, all)} value={finished} aria-label={`${finished} of ${all} finished`} />
-                  <span className="quiet small" aria-hidden="true">{finished}/{all}</span>
+                  <progress max={Math.max(1, all)} value={counts.done} aria-label={words} />
+                  <span className="quiet small" aria-hidden="true">{words}</span>
                 </span>
               </Row>
             );

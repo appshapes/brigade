@@ -1,21 +1,21 @@
 // What opens over the page: the command menu, what picks a value, a new work item, two texts that disagree, the keys.
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import type { Act, Found, Item, ItemWhole } from "../shapes.ts";
+import type { Act, Found, Item, ItemWhole, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, type ActOn } from "../core/acts.ts";
-import { hasWords, NOBODY, NONE, personNow, seenIn, tally, type Many } from "../core/view.ts";
+import { hasEnded, hasWords, isWork, NOBODY, NONE, personNow, seenIn, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ListMark, numbered, Tag } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { Account, Teams } from "./side.tsx";
 import type { Choice } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere } from "./ui.tsx";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf } from "./ui.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
   const { over, setOver } = useUi();
@@ -36,8 +36,10 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <Teams at={over.at} close={close} />;
     case "account":
       return <Account at={over.at} close={close} />;
+    case "waits-for":
+      return <WaitsFor {...over} close={close} />;
     default:
-      return <Change what={over.is} id={over.id} at={over.at} close={close} />;
+      return <Change key={over.is} what={over.is} id={over.id} at={over.at} close={close} />;
   }
 }
 
@@ -62,7 +64,7 @@ function useOptions() {
   }, [shown]);
 }
 
-function Change({ what, id: asked, at, close }: { what: "move" | "assign" | "tag" | "put"; id: string; at?: At | undefined; close: () => void }) {
+function Change({ what, id: asked, at, close }: { what: ChangeOf; id: string; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const options = useOptions();
@@ -91,6 +93,29 @@ function Change({ what, id: asked, at, close }: { what: "move" | "assign" | "tag
           pick={(key) => key !== (item.roadmap ?? NONE) && act({ do: "put", id, roadmap: key === NONE ? null : key })}
         />
       );
+    case "end":
+      return (
+        <Pick
+          {...common} label={`How ${name} ended`} hint="How did it end?" keys={<Keys keys="x" />} digits options={ENDS} chosen={item.state}
+          pick={(is) => is !== item.state && act({ do: "state", id, is: is as "done" })}
+        />
+      );
+    case "state": {
+      const open: Option = { key: "open", name: item.kind ? "On the roadmap" : "On the lists", also: "open reopen take up", mark: <Icon is="board" />, hint: "it is work now" };
+      const later: Option = { key: "later", name: "Put off", also: "later", mark: <Icon is="waits" />, hint: "not for now, and not ended" };
+      return (
+        <Pick
+          {...common} label={`How ${name} stands`} hint="How does it stand?" digits options={[open, later, ...ENDS]} chosen={item.state}
+          pick={(is) => {
+            if (is !== item.state) act({ do: "state", id, is: is as "done" });
+            // Nothing was said of it that could be taken back: it is its list, or what it is under.
+            else if (is === "open" && !isWork(item)) store.say(`${standing(shown, item)}. ${takenUpBy(shown, item)}`, false);
+          }}
+        />
+      );
+    }
+    case "waits":
+      return <Waits {...common} item={item} />;
     case "tag":
       return (
         <PickSome
@@ -103,6 +128,74 @@ function Change({ what, id: asked, at, close }: { what: "move" | "assign" | "tag
         />
       );
   }
+}
+
+const ENDS: Option[] = [
+  { key: "done", name: "Done", mark: <Icon is="check" />, hint: "the work was done" },
+  { key: "dropped", name: "Dropped", mark: <Icon is="close" />, hint: "it is not going to be done" },
+];
+
+/** One thing more that it waits on, or one less: each is an act of its own, so that each can be undone. */
+function Waits({ item, ...common }: { item: Item; about: string; at?: At | undefined; close: () => void }) {
+  const { act } = useTeam();
+  const ui = useUi();
+  const shown = useShown();
+  const people = useOptions().assignee;
+  const [words, setWords] = useState("");
+  const had = waitsOf(shown, item);
+  const options = useMemo(() => {
+    const typed = words.trim();
+    const on = new Set(had.flatMap((wait) => ("item" in wait ? [wait.item] : [])));
+    // What is under the same roadmap item is meant most often, and is there before anything is typed.
+    const near = (one: Item) => (typed ? hasWords(one, typed) : !!item.roadmap && one.roadmap === item.roadmap);
+    const items = shown.items.filter((one) => one.id !== item.id && !on.has(one.id) && one.stands !== "done" && !hasEnded(one) && near(one)).reverse().slice(0, 20);
+    return [
+      ...had.map((wait, at): Option => ({ key: `off ${at}`, name: waitName(shown, wait), group: "It waits on", mark: <Icon is="waits" />, hint: "take it off" })),
+      ...items.map((one): Option => ({ key: `item ${one.id}`, name: `${numbered(one)} ${one.title}`, also: typed, group: "Wait on a work item", mark: <ListMark shown={shown} list={one.list} /> })),
+      ...people.map((one): Option => ({ ...one, key: `person ${one.key}`, group: "Wait on somebody" })),
+    ];
+  }, [had.length, words, shown, people, item]);
+  const wait = (on: Wait[]) => act({ do: "waits", id: item.id, on });
+  return (
+    <Pick
+      {...common} label={`What ${numbered(item)} waits on`} hint="Wait on a work item or a person…" keys={<Keys keys="w" />} words={setWords} options={options}
+      pick={(key) => {
+        const [what, of = ""] = key.split(" ");
+        if (what === "off") wait((item.waits_on ?? []).filter((one) => one !== had[Number(of)]));
+        else if (what === "item") wait(withWait(shown, item, { item: of }));
+        else ui.setOver({ is: "waits-for", id: item.id, person: of, at: common.at });
+      }}
+    />
+  );
+}
+
+/** What it waits for from somebody: without that they would not know what to do. */
+function WaitsFor({ id: asked, person, at, close }: { id: string; person: string; at?: At | undefined; close: () => void }) {
+  const { act, store } = useTeam();
+  const shown = useShown();
+  const [words, setWords] = useState("");
+  const id = store.now(asked);
+  const item = shown.byId.get(id);
+  const who = shown.people.find((one) => one.id === person);
+  if (!item || !who) return null;
+  const label = person === shown.you ? `What ${numbered(item)} waits for from you` : `What ${numbered(item)} waits for from ${called(shown, who.name)}`;
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    const text = oneLine(words);
+    if (!text) return;
+    close();
+    act({ do: "waits", id, on: withWait(shown, item, { member: who.name, member_id: person, for: text }) });
+  };
+  return (
+    <Dialog label={label} close={close} as="picker" at={at}>
+      <p className="about-it">{numbered(item)}  {item.title}</p>
+      <form className="what-for" onSubmit={send}>
+        <label htmlFor="what-for">{label}</label>
+        <input id="what-for" type="text" autoFocus required autoComplete="off" placeholder="a yes to the wording" maxLength={shown.limits.wait} value={words} onChange={({ target }) => setWords(target.value)} />
+        <button type="submit" className="first" disabled={!words.trim()}>Wait for it</button>
+      </form>
+    </Dialog>
+  );
 }
 
 /** Everything that can be filtered by: a kind, or at once a value of any kind, found by its words. */
@@ -198,7 +291,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     if (!asked) return run;
     const hits = shown.items.filter((item) => hasWords(item, asked)).reverse();
     // A number means that work item before any other that has it in its title.
-    hits.sort((a, b) => Number(b.number === Number(asked)) - Number(a.number === Number(asked)) || Number(a.closed) - Number(b.closed));
+    hits.sort((a, b) => Number(b.number === Number(asked)) - Number(a.number === Number(asked)) || Number(hasEnded(a)) - Number(hasEnded(b)));
     // The words are held against the title here, and may be a number: they always fit what they found.
     return [...run, ...hits.slice(0, 20).map((item) => optionOf(item, "Work items", asked))];
   }, [items, all, words, shown]);
@@ -219,7 +312,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
 }
 
 const optionOf = (item: Item, group: string, also = ""): Option => ({
-  key: item.id, name: item.title, also, group, mark: <span className="number">{numbered(item)}</span>, ...(item.closed ? { hint: "closed" } : {}),
+  key: item.id, name: item.title, also, group, mark: <span className="number">{numbered(item)}</span>, ...(standWord(item) ? { hint: standWord(item) } : {}),
 });
 
 export function Excerpt({ of: { excerpt: [before, word, after] } }: { of: Found }) {

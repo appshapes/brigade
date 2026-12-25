@@ -1,18 +1,18 @@
 // One work item, beside the page it was opened from.
 
-import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { Comment, Event, Item, ItemWhole } from "../shapes.ts";
-import { above, isFinished } from "../core/view.ts";
+import { above, countsOf, hasEnded, inWords, isLost, isWork, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
 import { atOf, isSend } from "./dialog.tsx";
 import { useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, Tag } from "./looks.tsx";
+import { called, Face, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords } from "./looks.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, useTeam, useWhole, When } from "./team.tsx";
-import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+import { useOpenItem, useUi, useWhere, type ChangeOf } from "./ui.tsx";
 
 export function Beside() {
   const { item: asked } = useWhere();
@@ -72,7 +72,9 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     ui.write(undefined);
   }, [writing, ui]);
   const roadmap = above(shown, item);
-  const change = (is: "move" | "assign" | "tag" | "put") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
+  const ended = hasEnded(item);
+  const waits = waitWords(shown, item);
+  const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   return (
     <>
       <header>
@@ -80,8 +82,12 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {item.kind ? "Roadmap item " : ""}{numbered(item)}
           {item.former_numbers && <span className="quiet"> was {item.former_numbers.join(", ")}</span>}
         </span>
-        {item.closed && <span className="state">Closed</span>}
-        <button type="button" className="plain" onClick={() => act({ do: item.closed ? "reopen" : "close", id: item.id })}><Icon is={item.closed ? "back" : "check"} />{item.closed ? "Reopen" : "Close work item"}</button>
+        {standWord(item) && <span className="state">{standWord(item)}</span>}
+        {ended ? (
+          <button type="button" className="plain" onClick={() => act({ do: "state", id: item.id, is: "open" })}><Icon is="back" />Reopen</button>
+        ) : (
+          <button type="button" className="plain" aria-haspopup="dialog" onClick={change("end")}><Icon is="check" />{item.kind ? "Close it" : "Close work item"}</button>
+        )}
         {/* After the button, which so never moves when the words change. */}
         <IsKept id={item.id} />
         <span className="space" />
@@ -91,11 +97,14 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
       <div className="body">
         <Text id={item.id} field="title" text={item.title} at={at} setAt={setAt}>{(title) => <h1>{title}</h1>}</Text>
         <dl>
+          <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>
           <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
+          {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
         </dl>
+        <Waiting item={item} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} />
@@ -119,9 +128,13 @@ function Beyond() {
   );
 }
 
+/** The focus goes to what a button changed, when the button goes with the question it answered. */
+const toFact = (event: MouseEvent, name: string): void =>
+  event.currentTarget.closest(".body")?.querySelector<HTMLElement>(`[data-fact="${name}"] button`)?.focus();
+
 function Fact({ name, none, change, children }: { name: string; none?: boolean; change: (event: MouseEvent) => void; children: ReactNode }) {
   return (
-    <div className={none ? "none" : undefined}>
+    <div className={none ? "none" : undefined} data-fact={name}>
       <dt>{name}</dt>
       <dd><button type="button" className="plain" aria-haspopup="dialog" onClick={change}><span className="said">{name}: </span>{children}</button></dd>
     </div>
@@ -140,28 +153,59 @@ function Description({ id, whole, at, setAt }: { id: string; whole: ItemWhole | 
   );
 }
 
-/** The work items under a roadmap item, those that are not finished first. */
-function Carried({ item }: { item: Item }) {
+/** What it waits on and what waits on it, each a step away; and the question that is left where what it waits on will not come. */
+function Waiting({ item }: { item: Item }) {
+  const shown = useShown();
+  const { act } = useTeam();
+  const ui = useUi();
+  const waits = waitsOf(shown, item);
+  const lost = waits.filter((wait) => isLost(shown, wait));
+  const on = waits.flatMap((wait) => ("item" in wait && !lost.includes(wait) ? shown.byId.get(wait.item) ?? [] : []));
+  const by = useMemo(() => shown.items.filter((one) => waitsOf(shown, one).some((wait) => "item" in wait && wait.item === item.id)), [shown, item.id]);
+  return (
+    <>
+      {lost.map((wait) => (
+        <div key={waitName(shown, wait)} className="lost" role="note">
+          <p><b>{waitName(shown, wait)}</b> {"item" in wait && shown.byId.get(wait.item)?.stands === "dropped" ? "was dropped" : "ended, and nobody said how"}. Is it still needed here?</p>
+          <button type="button" onClick={(event) => (toFact(event, "Waits on"), act({ do: "waits", id: item.id, on: (item.waits_on ?? []).filter((one) => one !== wait) }))}>No, take it off</button>
+          <button type="button" className="plain" onClick={(event) => ui.setOver({ is: "waits", id: item.id, at: atOf(event) })}>Yes, wait on something else</button>
+        </div>
+      ))}
+      {on.length > 0 && <Short name="Waits on" items={on} />}
+      {by.length > 0 && <Short name="What waits on this" items={by} />}
+    </>
+  );
+}
+
+function Short({ name, count, items }: { name: string; count?: string; items: Item[] }) {
   const shown = useShown();
   const open = useOpenItem();
-  const under = useMemo(() => shown.items.filter((one) => above(shown, one)?.id === item.id).reverse(), [shown, item.id]);
-  const finished = under.filter((one) => isFinished(shown, one));
-  const rest = under.filter((one) => !isFinished(shown, one));
+  const id = useId();
   return (
-    <section aria-labelledby="under">
-      <h2 id="under">Under it <span className="quiet">{finished.length} of {under.length} finished</span></h2>
+    <section aria-labelledby={id}>
+      <h2 id={id}>{name} {count && <span className="quiet">{count}</span>}</h2>
       <ul className="short">
-        {[...rest, ...finished].map((one) => (
+        {items.map((one) => (
           <li key={one.id}>
-            <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
-              <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> {one.title}
-              <span className="said">, {one.closed ? "closed" : listName(shown, one.list)}</span>
+            <a href={open.address(one.id)} data-id={one.id} className={hasEnded(one) ? "ended" : undefined} onClick={(event) => open.click(event, one.id)}>
+              <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+              {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
             </a>
           </li>
         ))}
       </ul>
     </section>
   );
+}
+
+/** The work items under a roadmap item: those on the lists, then what is put off, then what is over. */
+function Carried({ item }: { item: Item }) {
+  const shown = useShown();
+  const under = useMemo(() => {
+    const all = shown.items.filter((one) => above(shown, one)?.id === item.id).reverse();
+    return (["lists", "later", "ended", "done", "dropped"] as const).flatMap((stands) => all.filter((one) => one.stands === stands));
+  }, [shown, item.id]);
+  return <Short name="Under it" count={under.length > 0 ? inWords(countsOf(under)) : "nothing yet"} items={under} />;
 }
 
 type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };

@@ -1,7 +1,9 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
-import type { Item, List } from "../shapes.ts";
+import type { Item, List, Wait } from "../shapes.ts";
+import { nameOf } from "../core/acts.ts";
 import type { Shown } from "../core/store.ts";
+import { above, hasEnded, isLost, waitsOf } from "../core/view.ts";
 
 /** A colour that is always the same for one text. */
 export function hue(text: string): number {
@@ -63,3 +65,44 @@ export const listName = ({ lists, past_lists }: Pick<Shown, "lists" | "past_list
 
 /** A number, or that there is none yet. */
 export const numbered = ({ number }: Pick<Item, "number">): string => (number > 0 ? String(number) : "new");
+
+/** What is said of an item that is no work now: that it is put off, or how it ended. */
+export function standWord({ state, stands }: Pick<Item, "state" | "stands">): string | undefined {
+  if (hasEnded({ state })) return { done: "Done", dropped: "Dropped", later: "Put off", lists: "Ended", ended: "Ended, not said how" }[stands];
+  return stands === "later" ? "Put off" : undefined;
+}
+
+/** How an item stands, and by what when nobody said it of the item itself. */
+export function standing(shown: Shown, item: Item): string {
+  if (hasEnded(item) || item.state === "later") return standWord(item)!;
+  const list = listName(shown, item.list);
+  if (item.stands === "done") return `Done, since ${list} is for finished work`;
+  if (item.stands !== "later") return item.kind ? "On the roadmap" : "On the lists";
+  if (shown.lists.some(({ key, hidden }) => hidden && key === item.list)) return `Put off, since ${list} is hidden`;
+  const over = above(shown, item);
+  return over ? `Put off with ${numbered(over)} ${over.title}` : "Put off";
+}
+
+/** What takes an item up that nobody put off itself. */
+export const takenUpBy = (shown: Shown, item: Item): string => {
+  const goal = above(shown, item);
+  return item.stands === "later" && goal?.stands === "later" && !shown.lists.some(({ key, hidden }) => hidden && key === item.list)
+    ? `Take ${numbered(goal)} up again, or move this to a list for work under way.` : "Move it to another list.";
+};
+
+/** One thing that an item waits on, as a line of its own. */
+export function waitName(shown: Shown, wait: Wait): string {
+  if (!("item" in wait)) return `${called(shown, nameOf(wait, shown))}${wait.for ? ` for: ${wait.for}` : ""}`;
+  const on = shown.byId.get(wait.item);
+  return on ? `${numbered(on)} ${on.title}` : "Something the board does not have";
+}
+
+/** What an item waits on, in a few words. */
+export function waitWords(shown: Shown, item: Item): string | undefined {
+  const all = waitsOf(shown, item).map((wait) => {
+    if (!("item" in wait)) return called(shown, nameOf(wait, shown));
+    const on = shown.byId.get(wait.item);
+    return on ? `${numbered(on)}${isLost(shown, wait) ? `, which ${on.stands === "dropped" ? "was dropped" : "ended"}` : ""}` : "something the board does not have";
+  });
+  return all.length > 0 ? all.join("; ") : undefined;
+}

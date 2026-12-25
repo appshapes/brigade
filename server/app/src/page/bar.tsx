@@ -9,6 +9,7 @@ import {
 import type { Shown } from "../core/store.ts";
 import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import type { LeftOut } from "./board.tsx";
 import { called, listName, numbered } from "./looks.tsx";
 import { useShown } from "./team.tsx";
 import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
@@ -131,26 +132,28 @@ function namesOf(shown: Shown, view: View, by: Many): string[] {
 export function saying(shown: Shown, view: View): string {
   const parts = EACH.flatMap((by) => (view[by] ? [namesOf(shown, view, by).join(" or ")] : []));
   if (view.words) parts.unshift(`“${view.words}”`);
-  if (view.state) parts.push(view.state === "closed" ? "closed" : "open and closed");
+  if (view.state) parts.push({ later: "put off", ended: "ended", all: "whatever became of it" }[view.state]);
   return parts.join(", ") || "Board";
 }
 
-const STATES: [View["state"] | "open", string][] = [["open", "Open"], ["closed", "Closed"], ["all", "All"]];
+const STATES: [View["state"] | "open", string][] = [["open", "Open"], ["later", "Later"], ["ended", "Ended"], ["all", "All"]];
 
 /** Says so, so that nobody looks for a work item that is there. */
-function HiddenOnes({ count }: { count: number }) {
+/** What fits and is not here, each a step away. */
+function HiddenOnes({ out: { off, hidden } }: { out: LeftOut }) {
   const shown = useShown();
   const view = useView();
   const set = useSetView();
-  if (count === 0) return null;
+  const names = shown.lists.filter((list) => list.hidden && (view.state || list.key === shown.finished_list)).map(({ name }) => name);
   return (
-    <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, hidden: true })}>
-      <span className="cut">{count} more in {shown.lists.filter(({ hidden }) => hidden).map(({ name }) => name).join(", ")}</span>
-    </button>
+    <>
+      {off > 0 && <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, state: "later" })}><span className="cut">{off} put off</span></button>}
+      {hidden > 0 && <button type="button" className="plain hidden-ones" onClick={() => set({ ...view, hidden: true })}><span className="cut">{hidden} more in {names.join(", ")}</span></button>}
+    </>
   );
 }
 
-export function BoardBar({ found, hidden }: { found: number; hidden: number }) {
+export function BoardBar({ found, out }: { found: number; out: LeftOut }) {
   const ui = useUi();
   const view = useView();
   const set = useSetView();
@@ -158,13 +161,13 @@ export function BoardBar({ found, hidden }: { found: number; hidden: number }) {
   const changed = view.sort || view.as || view.hidden;
   return (
     <div className="board-bar" role="toolbar" aria-label="Filters and order">
-      <span className="either" role="group" aria-label="Open or closed">
+      <span className="either" role="group" aria-label="Open, put off or ended">
         {STATES.map(([key, name]) => (
-          <button key={key} type="button" aria-pressed={(state ?? "open") === key} onClick={() => set(key === "open" ? rest : { ...rest, state: key as "closed" })}>{name}</button>
+          <button key={key} type="button" aria-pressed={(state ?? "open") === key} onClick={() => set(key === "open" ? rest : { ...rest, state: key as "later" })}>{name}</button>
         ))}
       </span>
       <span className="quiet count" role="status">{found} {found === 1 ? "work item" : "work items"}</span>
-      <HiddenOnes count={hidden} />
+      <HiddenOnes out={out} />
       <span className="space" />
       <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", at: atOf(event) })}><Icon is="filter" />Filter</button>
       <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "display", at: atOf(event) })}>

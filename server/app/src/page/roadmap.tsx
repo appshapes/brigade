@@ -1,11 +1,12 @@
-// The roadmap: its open items in order, each with how much of what is under it is finished.
+// The roadmap: its items in order, each with how what is under it stands, and apart from them what is put off and what ended.
 
 import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Item } from "../shapes.ts";
-import { above, isFinished } from "../core/view.ts";
+import { above, countsOf, hasEnded, inWords, isWork, reordered } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
+import { atOf } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered } from "./looks.tsx";
+import { called, Face, ListMark, listName, numbered, standWord } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
@@ -13,7 +14,6 @@ export function RoadmapPage(): ReactNode {
   const shown = useShown();
   const { act } = useTeam();
   const ui = useUi();
-  const [closed, setClosed] = useState(false);
   const under = useMemo(() => {
     const all = new Map<string, Item[]>();
     for (const item of shown.items) {
@@ -25,8 +25,10 @@ export function RoadmapPage(): ReactNode {
     }
     return all;
   }, [shown]);
-  const open = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []);
-  const past = useMemo(() => shown.items.filter(({ kind, closed }) => kind && closed).reverse(), [shown]);
+  const all = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []);
+  const open = all.filter(({ stands }) => stands !== "later");
+  const later = all.filter(({ stands }) => stands === "later");
+  const past = useMemo(() => shown.items.filter((item) => item.kind && hasEnded(item)).reverse(), [shown]);
   const list = useRef<HTMLOListElement>(null);
 
   /** Drags a roadmap item to another place by its handle. */
@@ -34,7 +36,8 @@ export function RoadmapPage(): ReactNode {
     if (event.button !== 0) return;
     event.preventDefault();
     const row = (event.currentTarget as HTMLElement).closest("li")!;
-    const from = shown.roadmap.indexOf(id);
+    const ids = open.map((item) => item.id);
+    const from = ids.indexOf(id);
     let to = from;
     const y = event.clientY;
     row.classList.add("dragged");
@@ -58,9 +61,7 @@ export function RoadmapPage(): ReactNode {
       row.style.transform = "";
       for (const other of rows()) other.removeAttribute("data-before");
       if (event.type !== "pointerup" || to === from) return;
-      const roadmap = shown.roadmap.filter((other) => other !== id);
-      roadmap.splice(to, 0, id);
-      act({ do: "order", roadmap });
+      act({ do: "order", roadmap: reordered(shown, id, ids.filter((other) => other !== id)[to]) });
     };
     const escape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -77,7 +78,7 @@ export function RoadmapPage(): ReactNode {
   return (
     <div className="page">
       <h1 className="said">Roadmap</h1>
-      {open.length === 0 && (
+      {all.length === 0 && (
         <Empty icon="goal" title="The roadmap is empty">
           <p className="quiet">A roadmap item is a goal with work items under it.</p>
           <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
@@ -86,13 +87,21 @@ export function RoadmapPage(): ReactNode {
       <ol className="roadmap" ref={list}>
         {open.map((item, at) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} place={at + 1} start={start} />)}
       </ol>
-      {past.length > 0 && (
-        <section>
-          <button type="button" aria-expanded={closed} onClick={() => setClosed(!closed)}>{closed ? "Hide" : "Show"} the {past.length} closed</button>
-          {closed && <ul className="roadmap">{past.map((item) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} />)}</ul>}
-        </section>
-      )}
+      <Apart name="put off" items={later} under={under} />
+      <Apart name="that ended" items={past} under={under} />
     </div>
+  );
+}
+
+/** Roadmap items that are no work now, folded away under how many there are. */
+function Apart({ name, items, under }: { name: string; items: Item[]; under: Map<string, Item[]> }) {
+  const [isOpen, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{isOpen ? "Hide" : "Show"} the {items.length} {name}</button>
+      {isOpen && <ul className="roadmap">{items.map((item) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} />)}</ul>}
+    </section>
   );
 }
 
@@ -101,9 +110,12 @@ function Goal({ item, under, place, start }: { item: Item; under: Item[]; place?
   const open = useOpenItem();
   const { item: beside } = useWhere();
   const [wide, setWide] = useState(false);
-  const rest = under.filter((one) => !isFinished(shown, one)).reverse();
-  const finished = under.length - rest.length;
-  const words = under.length === 0 ? "Nothing under it" : `${finished} of ${under.length} finished`;
+  const ui = useUi();
+  const counts = countsOf(under);
+  // What is over is looked for by who wants it, on the item itself.
+  const rest = [...under.filter(isWork), ...under.filter(({ stands }) => stands === "later")];
+  const words = under.length === 0 ? "Nothing under it" : inWords(counts);
+  const all = under.length - counts.dropped;
   return (
     <li>
       <div className="goal">
@@ -114,25 +126,27 @@ function Goal({ item, under, place, start }: { item: Item; under: Item[]; place?
         >
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
         </a>
-        <span className="in"><ListMark shown={shown} list={item.list} />{item.closed ? "Closed" : listName(shown, item.list)}</span>
+        <span className="in"><ListMark shown={shown} list={item.list} />{standWord(item) ?? listName(shown, item.list)}</span>
         <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(shown, item.assignee)}` : "Assigned to nobody"}</span>
         <span className="far">
-          <progress max={Math.max(1, under.length)} value={finished} aria-label={words} />
-          <span className="quiet" aria-hidden="true" title={words}>{under.length === 0 ? "–" : `${finished}/${under.length}`}</span>
+          <progress max={Math.max(1, all)} value={counts.done} aria-label={words} />
+          {rest.length > 0 ? (
+            <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}>
+              <span className="said">{wide ? "Hide" : "Show"} what is left under {item.title}: </span>{words}<Icon is="next" />
+            </button>
+          ) : <span className="quiet" aria-hidden="true">{words}</span>}
         </span>
-        {rest.length > 0 && (
-          <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}>
-            <span className="said">{wide ? "Hide" : "Show"} the </span>{rest.length} open<span className="said"> under {item.title}</span><Icon is="next" />
-          </button>
-        )}
       </div>
+      {isWork(item) && under.length > 0 && counts.lists === 0 && (
+        <p className="over-yet">Nothing of it is left on the lists. <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "state", id: item.id, at: atOf(event) })}>Has it ended?</button></p>
+      )}
       {wide && (
         <ul className="short">
           {rest.map((one) => (
             <li key={one.id}>
               <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
                 <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> {one.title}
-                <span className="said">, {listName(shown, one.list)}</span>
+                {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
               </a>
             </li>
           ))}

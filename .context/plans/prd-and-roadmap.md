@@ -486,9 +486,12 @@ list Hibernating goes is asked of him with the pass.
   PRD as a level above the roadmap) is not used: with directories of their own no third kind of item is needed.
 - 2026-12-24: step 1 (609) is built in Go, in Rust and in the skills, ADR 0068. What a member is waited for has 120 characters
   and not 200, because twelve waits of 200 do not fit beside a full description in one change. The pass, run on a copy of our
-  board through the built commands, gives the counts above. Open: the app's part, with the lane of 597; the pass over our own
+  board through the built commands, gives the counts above. Open: the pass over our own
   board, on the owner's word and after every member has updated. Next: 579.
 - 2026-12-24: 609's half in the commands, the skills and the server is on `master` (43d7ab4c). QA counted the pass its own way and got
   the same table; it found two faults in what the commands print, mended after it. It read step 2 again and turned down
   parts 3 and 4 as they were written: what a release carries when that is said afterwards, work that is done twice, and two ways a
   doubt went away with nobody's answer. All are written in above. Parts 1 and 2 can begin.
+- 2026-12-24: the app's part of step 1 is built, by the lane of 597: closing asks how it ended, what is put off has a view of its own,
+  counts are words, and what waits on a person is on their Home. The app sends no `close` and no `reopen` any more and reads no
+  `closed`, so the server can drop the three.
