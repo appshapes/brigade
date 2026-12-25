@@ -56,10 +56,7 @@ export function useAim(beside: string | undefined): void {
     };
     // Who held one that somebody else took away meanwhile lets go over another, and has not pointed at that.
     let pressed: string | undefined;
-    const down = ({ clientX, clientY }: PointerEvent) => {
-      pressed = under(clientX, clientY);
-      if (!isOver()) held = undefined;
-    };
+    const down = ({ clientX, clientY }: PointerEvent) => (pressed = under(clientX, clientY));
     const up = (event: PointerEvent) => {
       to(event);
       if (pressed !== undefined && !isThere(pressed)) pointer = undefined;
@@ -128,7 +125,7 @@ export function aimed(beside: string | undefined): string | undefined {
   if (focused !== undefined) return (by?.leads && pointed(by)) || focused;
   if (at?.closest(".beside")) return beside;
   if (isLost()) return held!.id === beside ? beside : undefined;
-  return by && !(held && isOver()) ? pointed(by) : beside;
+  return by ? pointed(by) : beside;
 }
 
 /** A key acted on this one. */

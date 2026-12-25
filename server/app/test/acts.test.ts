@@ -1127,6 +1127,7 @@ describe("every act with the keyboard alone", () => {
       const page = await on.open(where);
       const row = (id: string) => (where === "roadmap" ? page.locator(`.goal [data-id="${id}"]`) : card(page, id));
       const [a, b, c, d] = (where === "roadmap" ? on.board().order : inList("todo")) as [string, string, string, string];
+      elsewhere(on.board(), { do: "assign", id: b, to: null });
       await row(d).focus();
       await page.keyboard.press("ArrowUp");
       await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the third");
@@ -1170,6 +1171,61 @@ describe("every act with the keyboard alone", () => {
         await until(() => on.there(a).assignee !== undefined, "the one that is open");
         assert.equal(on.there(b).assignee, undefined);
       });
+
+  /** Nothing is in the middle of the bar over the page. */
+  const middle = async (page: Page): Promise<[number, number]> => {
+    const { x, y, width, height } = (await page.locator(".top").boundingBox())!;
+    return [x + width / 2, y + height / 2];
+  };
+  /** What a person does on their own after a card had the focus: from then on a key is for the one that is open again. */
+  const goneOn: [string, "before" | "after", (page: Page) => Promise<unknown>][] = [
+    ["by Tab", "after", (page) => tabTo(page, page.locator(".top button").last(), "Shift+Tab")],
+    ["with the pointer", "after", async (page) => page.mouse.move(...(await middle(page)))],
+    ["to the next one beside", "after", async (page) => {
+      const was = page.url();
+      await page.keyboard.press("j");
+      await until(() => page.url() !== was, "the next one");
+      await page.locator("#main").focus();
+    }],
+    ["with a click on nothing", "before", async (page) => page.mouse.click(...(await middle(page)))],
+    ["to another filter", "after", (page) => page.evaluate(() => (history.pushState(history.state, "", "?words=e"), dispatchEvent(new PopStateEvent("popstate"))))],
+  ];
+  for (const [how, when, goOn] of goneOn)
+    test(`whoever goes on ${how} has the keys again for the one that is open`, async () => {
+      const [a, b, c] = inList("todo") as [string, string, string];
+      for (const id of inList("todo")) elsewhere(on.board(), { do: "assign", id, to: null });
+      const page = await on.open(`board/${a}`);
+      await panel(page).getByPlaceholder("Comment").waitFor();
+      await card(page, b).focus();
+      await page.keyboard.press("ArrowDown");
+      await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the next");
+      if (when === "before") await goOn(page);
+      elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+      await card(page, c).waitFor({ state: "detached" });
+      if (when === "after") await goOn(page);
+      const open = new URL(page.url()).pathname.split("/").at(-1)!;
+      await page.keyboard.press("i");
+      await until(() => on.there(open).assignee !== undefined, "the one that is open");
+    });
+
+  test("what had the focus is taken away while a dialog is open over it, and a key is not for the one beside", async () => {
+    const [a, b, c] = inList("todo") as [string, string, string];
+    elsewhere(on.board(), { do: "assign", id: a, to: null });
+    const page = await on.open(`board/${a}`);
+    await panel(page).getByPlaceholder("Comment").waitFor();
+    await card(page, b).focus();
+    await page.keyboard.press("ArrowDown");
+    await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, c), "the focus on the next");
+    await page.keyboard.press("?");
+    await dialog(page).waitFor();
+    elsewhere(on.board(), { do: "state", id: c, is: "dropped" });
+    await card(page, c).waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.keyboard.press("i");
+    await page.waitForTimeout(100);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
 
   test("what has the focus and is open beside is taken away, and a key is for it all the same", async () => {
     const [, b, c] = inList("todo") as [string, string, string];
