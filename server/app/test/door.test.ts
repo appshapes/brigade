@@ -281,7 +281,7 @@ for (const name of BROWSERS) {
           return { light, colour };
         }, (await page.screenshot({ clip })).toString("base64"));
       const under = async () => {
-        const up = (await page.locator(".drawn [filter]").first().boundingBox())!;
+        const up = (await page.locator(".drawn [filter='url(#lifts)']").first().boundingBox())!;
         return { x: up.x + 30, y: up.y + up.height + 4, width: up.width - 60, height: 16 };
       };
       const faces = async () => (await page.locator(".drawn .d-face[cy='40']").first().boundingBox())!;
@@ -291,7 +291,7 @@ for (const name of BROWSERS) {
         const [shaded, { colour }] = [await drew(below), await drew(face)];
         // A pale colour is one as well: a face that is only faded has 25.
         assert.equal(colour < 18, isStill, `${path}: a face has a colour of ${colour}`);
-        await page.locator(".drawn [filter]").evaluateAll((all) => all.forEach((one) => one.removeAttribute("filter")));
+        await page.locator(".drawn [filter='url(#lifts)']").evaluateAll((all) => all.forEach((one) => one.removeAttribute("filter")));
         const plain = await drew(below);
         assert.ok(plain.light - shaded.light > 5, `${path}: under the card it is ${shaded.light}, and ${plain.light} with no shadow`);
       }
