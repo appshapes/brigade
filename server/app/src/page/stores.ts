@@ -4,9 +4,9 @@
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { TEXTS, type ActOn } from "../core/acts.ts";
-import { standing, wordsOf } from "../core/kept.ts";
+import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
-import { onProject } from "../core/named.ts";
+import { bareId, ofRequirement, onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay } from "../shapes.ts";
 import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
@@ -124,10 +124,20 @@ onKept.add((store, id, field) => {
 export function goesOn(store: Store): void {
   if (!store.shown) return;
   const acts = takeActs(store.team_ref);
-  const isNew = (at: number) => Date.now() - at < RESUMED_FOR;
-  store.resume(acts.filter(({ at }) => isNew(at)));
-  const old = standing(acts).filter(({ at }) => !isNew(at)).flatMap(({ act }) => wordsOf(act));
-  if (old.length > 0) shows("You sent this, and the page was closed before the server answered. Look whether it is on the board before you write it again.", old);
+  // What puts a text back goes with it, or neither does.
+  const isNew = ({ at, undoes }: KeptAct): boolean => Date.now() - (acts.find(({ act_id }) => act_id === undoes) ?? { at }).at < RESUMED_FOR;
+  store.resume(acts.filter(isNew));
+  const stands = new Set(standing(acts));
+  const textsOf = (some: KeptAct[]) => some.flatMap(({ act, act_id }) => {
+    // What was being written on something new goes with it.
+    const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : undefined;
+    return [...wordsOf(act), ...(id === undefined ? [] : takeDrafts(`${store.team_ref} ${id} `))];
+  });
+  const old = acts.filter((one) => !isNew(one) && one.undoes === undefined);
+  const sent = textsOf(old.filter((one) => stands.has(one)));
+  const back = textsOf(old.filter((one) => !stands.has(one)));
+  if (sent.length > 0) shows("You sent this, and the page was closed before the server answered. Look whether it is on the board before you write it again.", sent);
+  if (back.length > 0) shows("You sent this and took it back, and the page was closed before the server answered. Look whether it is on the board all the same.", back);
   goOn(store);
 }
 const shows = (text: string, written: string[]): void => tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });

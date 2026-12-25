@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
+import { wordsOf } from "../src/core/kept.ts";
 import { ofProject, ofRequirement, onProject } from "../src/core/named.ts";
 import { dayOf, goingOf } from "../src/core/project.ts";
 import { Store, type Notice } from "../src/core/store.ts";
@@ -135,6 +136,22 @@ test("an edit of one that is marked is put back, and one that asks for something
   await answered();
   store.undo();
   assert.equal(notices.at(-1)!.kind, "not undone");
+});
+
+test("what was written of a requirement is kept for the next page, with what stands on it", async () => {
+  server.switches.slow = 60;
+  const kept = () => store.waiting().map(({ act }) => act.do);
+  // The dialog has let go of its drafts, so the act alone has the text.
+  store.act({ do: "edit", id: on(1), title: { was: shown(1).title.text, is: "In other words" }, wording: true });
+  assert.deepEqual([kept(), store.waiting().flatMap(({ act }) => wordsOf(act))], [["edit"], ["In other words"]]);
+  // An answer with no words is not, unless one with words says that it was wrong.
+  store.act({ do: "mark-requirement", id: on(3), is: "does_not_hold" });
+  assert.deepEqual(kept(), ["edit"]);
+  const first = shown(3).mark!.version;
+  store.act({ do: "mark-requirement", id: on(3), is: "in_part", does: "One.", does_not: "The other.", corrects: first });
+  assert.deepEqual(kept(), ["edit", "mark-requirement", "mark-requirement"]);
+  await answered();
+  assert.deepEqual(kept(), []);
 });
 
 test("one is moved to a place and to a heading, and an undo takes it back to both", async () => {

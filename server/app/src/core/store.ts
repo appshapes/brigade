@@ -51,8 +51,9 @@ export interface Notice {
 
 /** How an act is done that is more than said and done. */
 export interface How {
-  /** The act that it puts back. */
+  /** The act that it puts back, and whether that was a text, which is kept for the next page. */
   undoes?: string;
+  isOfText?: boolean;
   /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
   edit?: string;
   /** The page it was done on. */
@@ -548,15 +549,24 @@ export class Store {
     return id;
   }
 
-  /** What somebody wrote and the server has not answered, with what puts such a text back again. */
+  /**
+   * What somebody wrote and the server has not answered, with what stands on such a text: what puts it back, which is kept until it
+   * is answered itself, and an answer that such a one says was wrong.
+   */
   private kept(): Sent[] {
-    const kept = new Set<string>();
-    return this.sent.filter((one) => {
+    const kept = new Set(this.sent.filter((one) => one.done === undefined && !one.how.edit && putsBack(one) === undefined && isOfWords(one.act)));
+    const byId = new Map(this.sent.map((one) => [one.act_id, one]));
+    for (const { act } of [...kept]) {
+      const wrong = act.do === "mark-requirement" && act.corrects ? byId.get(actOf(act.corrects) ?? "") : undefined;
+      if (wrong && wrong.done === undefined) kept.add(wrong);
+    }
+    for (const one of this.sent) {
       const back = putsBack(one);
-      const is = one.done === undefined && (back === undefined ? !one.how.edit && isOfWords(one.act) : kept.has(back));
-      if (is) kept.add(one.act_id);
-      return is;
-    });
+      if (back === undefined || one.done !== undefined) continue;
+      const of = byId.get(back);
+      if (one.how.isOfText || (of && (kept.has(of) || (of.done !== undefined && isOfWords(of.act))))) kept.add(one);
+    }
+    return this.sent.filter((one) => kept.has(one));
   }
 
   /** The same, for the page after this one, which sends it again. */
@@ -573,7 +583,7 @@ export class Store {
       if (this.sent.some((one) => one.act_id === act_id)) continue;
       const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
       const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: undoes === undefined ? {} : { undoes }, page: pageOf(act) });
+      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: undoes === undefined ? {} : { undoes, isOfText: true }, page: pageOf(act) });
     }
     this.changed();
     void this.send();
@@ -631,7 +641,7 @@ export class Store {
     const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id), this.now(saidOf(last.sent.act_id)));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     const { edit, moved, project } = last.sent.how;
-    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, ...(moved && { moved, project }) });
+    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, isOfText: !last.sent.how.edit && isOfWords(last.sent.act), ...(moved && { moved, project }) });
     if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
@@ -845,7 +855,7 @@ export class Store {
 
 /** Whether somebody typed what is in it, and would have to again. A title and a description that keep themselves are drafts until they are answered. */
 const isOfWords = (act: Act): boolean =>
-  ["add", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not));
+  ["add", "edit", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not));
 
 /** The act that this one puts back: by an undo, or by taking back an answer that has no version yet. */
 const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.do === "take-back-mark" ? actOf(act.version) : undefined);

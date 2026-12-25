@@ -293,6 +293,60 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await second.getByRole("button", { name: "Undo" }).count(), 0, "nobody did it on this page");
   });
 
+  test("what was put back is put back by the next page too when only the undo went unheard", async () => {
+    const first = await on.open("board");
+    // The new work item is answered, and what puts it back meets a server that is moving.
+    await on.context.route("**/app/api/act", async (route) => {
+      const { act } = JSON.parse(route.request().postData()!);
+      if (act.do === "add") return void (await route.continue());
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ protocol_version: "1", error: { code: "unavailable", message: "The server is moving.", retryable: true } }) });
+    });
+    await first.keyboard.press("c");
+    await first.getByRole("dialog").getByRole("textbox").first().fill("Heard, and taken back");
+    await first.keyboard.press(send);
+    const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Heard, and taken back").map(({ whole }) => whole.state);
+    await until(() => added().length === 1, "it on the board");
+    await first.getByRole("dialog").waitFor({ state: "detached" });
+    await first.keyboard.press("z");
+    await first.getByText("Put back").waitFor();
+    await until(() => first.evaluate(() => Object.entries(localStorage).some(([name, value]) => name.startsWith("brigade-drafts ") && value.includes('"undoes"'))), "the undo kept");
+    await first.close();
+    await on.context.unroute("**/app/api/act");
+    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    await nothingStored(second);
+    assert.deepEqual(added(), ["dropped"]);
+  });
+
+  for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
+    const first = await on.open("board");
+    on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
+    await first.keyboard.press("c");
+    await first.getByRole("dialog").getByRole("textbox").first().fill(`Long ago, ${what}`);
+    await first.keyboard.press(send);
+    await first.getByRole("dialog").waitFor({ state: "detached" });
+    if (what === "put back") await first.keyboard.press("z");
+    await first.getByText(what === "sent" ? "Added" : "Put back").first().waitFor();
+    // The last of it is written as the page goes, so what it left is made older after that.
+    const other = await on.context.newPage();
+    await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
+    await first.close();
+    await other.evaluate((team) => {
+      for (const name of Object.keys(localStorage).filter((name) => name.startsWith("brigade-drafts "))) {
+        const entry = JSON.parse(localStorage[name]);
+        if (entry.acts.length === 0) continue;
+        for (const act of entry.acts) act.at -= 21 * 60 * 60 * 1000;
+        entry.drafts.push([`${team} new-${entry.acts[0].act_id} comment`, { text: "Said on it", of: "" }, Date.now()]);
+        localStorage[name] = JSON.stringify(entry);
+      }
+    }, TEAMS.ours);
+    on.server.switches.failing.delete("act");
+    const second = await on.open("board", TEAMS.ours, other);
+    const card = second.locator(".refused", { hasText: says });
+    await card.waitFor();
+    assert.deepEqual(await card.locator("pre").allInnerTexts(), [`Long ago, ${what}`, "Said on it"]);
+    assert.ok(![...on.board().held.values()].some(({ whole }) => whole.title.startsWith("Long ago")), "nothing of it sent");
+  });
+
   test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
     const id = on.some(() => true).id;
     const [page, second] = [await on.open(`board/${id}`), await on.open(`board/${id}`, TEAMS.ours, await on.context.newPage())];
