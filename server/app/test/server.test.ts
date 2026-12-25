@@ -165,7 +165,7 @@ for (const name of BROWSERS) {
       // The server's own page that still says Nia: an account she adds there does not become Oto's.
       await stale.getByRole("button", { name: "Add another account" }).click();
       await stale.getByRole("button", { name: "Continue with Google" }).click();
-      await stale.getByText("Another account is signed in in this browser now.").waitFor();
+      await stale.getByText("You were signed out here when it was sent.").waitFor();
       // Oto signs out there, and Nia comes back: her words are where she left them, and her tab goes on by itself.
       await oto.goto(`${real.address}/app/sign-in`);
       await oto.getByRole("button", { name: "Sign out", exact: true }).click();

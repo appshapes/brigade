@@ -470,7 +470,9 @@ export class Store {
       } catch (error) {
         const failed = error instanceof Failed ? error : undefined;
         next.handed = false;
-        if (!failed?.retryable) this.refused(next, sentence(error), failed);
+        // It is read once its person is back, and who is signed in is no longer what it was.
+        if (failed?.code === "unauthenticated") this.refused(next, "You were signed out here when it was sent.", failed);
+        else if (!failed?.retryable) this.refused(next, sentence(error), failed);
         else if (Date.now() - next.since > SENT_AGAIN_FOR) {
           const text = "The server did not answer for an hour, so this change is taken back. Look whether it was made before you make it again.";
           this.refused(next, text);

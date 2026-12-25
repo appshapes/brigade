@@ -729,6 +729,25 @@ describe("a title and a description keep themselves", () => {
     await until(async () => (await page.getByText("This was not done.").count()) === 0, "that it was refused said no longer");
   });
 
+  test("a title that was refused is told of until it is on the board, whatever else is written meanwhile", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
+    await edit(page, "A title that is refused", "Title");
+    on.server.switches.signedOut = true;
+    await page.getByRole("link", { name: "Home" }).first().click();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await told().getByText("This was not done.").waitFor();
+    await told().getByRole("button", { name: "Open it" }).click();
+    await edit(page, "Another description");
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "Another description", "the description on the board");
+    await page.waitForTimeout(300);
+    assert.notEqual(on.there(item.id).title, "A title that is refused");
+    assert.equal(await told().getByText("This was not done.").count(), 1);
+  });
+
   test("a page is not left without a question while the server does not answer", async () => {
     const page = await on.open(`board/${long().id}`);
     const asked: string[] = [];

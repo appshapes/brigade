@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
-import { ask, Failed, isOf, sentence } from "../core/ask.ts";
+import { ask, Failed, inTurn, isOf, sentence } from "../core/ask.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
@@ -93,14 +93,14 @@ export function me(): Promise<MeAnswer> {
   return who;
 }
 
-let looked = 0;
+const look = inTurn();
 /** Whether the person who was here is signed in again, and not somebody else, who does not get what they wrote. */
 async function isBack(): Promise<boolean> {
-  const look = ++looked;
+  const isNews = look();
   const before = await who?.catch(() => undefined);
   const now = await withStars(() => ask("me", {}), isSame);
-  // Somebody may have signed in since this was asked, and a later look has the answer to that.
-  if (look !== looked) return false;
+  // Somebody may have signed in since this was asked, and a later look have the answer to that. One that never came says nothing.
+  if (!isNews()) return false;
   if (before && before.account.id !== now.account.id) {
     isAnother(true);
     return false;

@@ -438,6 +438,40 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
+  test("an answer that somebody else is signed in counts when a later look came to nothing, and is not the reason given once its person is back", async () => {
+    const { id } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Private");
+    // No tab is told who signs in. The first look has its answer late, and the second one none.
+    let nth = 0;
+    let go = () => {};
+    const held = new Promise<void>((over) => (go = over));
+    let isAnswered = false;
+    await page.route("**/app/api/me", async (route) => {
+      nth++;
+      if (nth === 2) return route.abort();
+      const response = await route.fetch();
+      if (nth > 1) return route.fulfill({ response });
+      isAnswered = true;
+      await held;
+      await route.fulfill({ response });
+    });
+    on.server.switches.account = ROBIN;
+    await page.keyboard.press(send);
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await until(() => isAnswered, "the first look on its way back");
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await until(() => nth === 2, "the second one lost");
+    go();
+    await page.getByText("Another account is signed in here now.").waitFor();
+    assert.equal(await page.getByText("Private").count(), 0);
+    on.server.switches.account = undefined;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await told().getByText("You were signed out here when it was sent.").waitFor();
+    assert.equal(await page.getByText("Another account").count(), 0);
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private");
+  });
+
   test("a tab whose person is back while nothing reaches the server is there again with the connection", async () => {
     const { id } = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${id}`);
