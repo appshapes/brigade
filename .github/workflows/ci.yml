@@ -188,8 +188,8 @@ jobs:
   # inside it (card 245; 60 s to 84 s as a step of `fast` on runs 42871717045, 42864136414 and 42854679565).
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10                   # first runs: measure, then pin at 2x the p90 like the others. Loose until
-                                          # then: no run has timed this job alone, or on a cold Go build cache
+    timeout-minutes: 15                   # above the sum of the steps' own limits, below. The job took 4.5 to 5.1
+                                          # minutes on the last green runs of 2026-12-24
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -205,7 +205,8 @@ jobs:
       # change the ruleset. So a red `lint` is also a type error in the app, `server/app/built` that is not what its
       # sources make on this machine, or a test of the app that failed. It is no `go test`, so nothing of the
       # header's rule about hung ones is in the sum: this job took 2.1 minutes before, and the steps below end by
-      # themselves after 2 + 2 + 3, so the job's 10 minutes stay above both. The tests took one minute on 18 cores.
+      # themselves after 2 + 2 + 7, so the job's 15 minutes stay above both. The tests took 2.5 minutes here until work
+      # item 607 and 3.2 after work item 609. Their limit is there for a run that hangs: a test ends its own waits.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -219,7 +220,7 @@ jobs:
         working-directory: server/app
         timeout-minutes: 2                # six jobs of the house's hung in this step for hours in August 2026
       - run: make server-app-test BROWSERS=chromium
-        timeout-minutes: 3
+        timeout-minutes: 7
 
   # Native Windows (card 133, .context/plans/native-windows.md): the binary builds, vets and tests on a GitHub-hosted
   # Windows runner, as every job in this file is a GitHub-hosted one (ADR 0043: a public repository's minutes are free).
