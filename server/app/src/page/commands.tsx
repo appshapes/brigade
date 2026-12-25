@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
-import { columns, hasEnded, inOrder, isFiltered, reordered, unfiltered } from "../core/view.ts";
+import { besideOf, columns, hasEnded, inOrder, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
 import { standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
 import { spotAt, whyNot } from "./placing.ts";
@@ -90,11 +90,11 @@ export function useCommands(): () => Command[] {
       else if (!hasEnded(item)) on("Put off", "l", state("later"));
       if (!hasEnded(item) && item.stands !== "done") on("Say what it waits on", "w", over("waits"));
       if (item.kind && !hasEnded(item) && item.stands !== "later") {
-        const others = shown.roadmap.filter((id) => shown.byId.get(id)?.stands !== "later");
-        const place = others.indexOf(item.id);
-        const before = (id: string | undefined) => () => act({ do: "order", roadmap: reordered(shown, item.id, id) });
-        if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", before(others[place - 1]));
-        if (place < others.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", before(others[place + 2]));
+        const beside = besideOf(shown, item.id);
+        const place = beside.indexOf(item.id);
+        const to = (place: number) => () => act({ do: "order", roadmap: reordered(shown.roadmap, item.id, beside.filter((id) => id !== item.id), place) });
+        if (place > 0) on("Move up on the roadmap", "Alt+ArrowUp", to(place - 1));
+        if (place >= 0 && place < beside.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", to(place + 1));
         on("Add a work item under it", "Shift+C", () => ui.setOver({ is: "add", under: item.id }));
       }
       const address = `${location.origin}/app/${team}/${item.kind ? "roadmap" : "board"}/${item.id}`;
@@ -156,8 +156,8 @@ export function useCommands(): () => Command[] {
     if (beside) {
       about("Close the work item beside the page", "Escape", () => open.go(undefined));
       const order = {
-        // What is put off stands under the others, and is gone through by itself.
-        roadmap: () => [false, true].map((isOff) => shown.roadmap.filter((id) => (shown.byId.get(id)?.stands === "later") === isOff)),
+        // From the top of the page to its end, whichever part each stands in.
+        roadmap: () => [Object.values(roadmapOf(shown).parts).flat().map(({ id }) => id)],
         // What was found is the server's answer, and stands on the page alone.
         search: () => [onPage(".hits [data-id]")],
         home: () => [onPage(".home [data-id]")],

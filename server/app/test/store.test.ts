@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { Store, type Notice } from "../src/core/store.ts";
-import type { Act, Changes, Item } from "../src/shapes.ts";
-import { columns, countsOf, hasEnded, inWords, isLost, onBoard, reordered, seenIn, tally, waitsOf, withWait, type Many, type View } from "../src/core/view.ts";
+import type { Act, Changes, Item, List } from "../src/shapes.ts";
+import { columns, countsOf, hasEnded, inWords, isLost, onBoard, reordered, roadmapOf, seenIn, tally, waitsOf, withWait, type Many, type View } from "../src/core/view.ts";
 import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
@@ -212,12 +212,39 @@ test("a wait on a work item that the server has not named yet is kept with the n
   assert.deepEqual(refused(), []);
 });
 
-test("a roadmap item goes to the end of those that are not put off, and no further", () => {
-  const byId = new Map(["a", "b", "c", "off"].map((id) => [id, { id, stands: id === "off" ? "later" : "lists" } as Item]));
-  const order = (roadmap: string[], id: string, before?: string) => reordered({ roadmap, byId }, id, before).join();
-  assert.equal(order(["a", "b", "c", "off"], "a"), "b,c,a,off");
-  assert.equal(order(["a", "off", "b", "c"], "a"), "off,b,c,a");
-  assert.equal(order(["a", "b", "off", "c"], "c", "a"), "c,a,b,off");
+test("a roadmap item goes to a place among those it is seen with, and what is not among them keeps its own", () => {
+  const order = (id: string, others: string[], place: number) => reordered(["a", "b", "x", "c", "y"], id, others, place).join();
+  assert.equal(order("a", ["b", "c"], 1), "b,x,a,c,y");
+  assert.equal(order("a", ["b", "c"], 2), "b,x,c,a,y");
+  assert.equal(order("c", ["a", "b"], 0), "c,a,b,x,y");
+});
+
+test("where a roadmap item stands follows from the work under it", () => {
+  const lists: List[] = [{ key: "someday", name: "Someday", hidden: true }, { key: "todo", name: "Todo" }, { key: "doing", name: "Doing" }, { key: "review", name: "Review" }, { key: "done", name: "Done" }];
+  const work: Record<string, [stands: Item["stands"], list: string][]> = {
+    "nothing under it": [],
+    "all still to do": [["lists", "todo"], ["done", "done"]],
+    "in Doing": [["lists", "todo"], ["lists", "doing"]],
+    "in review": [["lists", "review"], ["later", "someday"]],
+    "in Doing, but put off": [["later", "doing"], ["lists", "todo"]],
+    "all done": [["done", "done"], ["done", "doing"]],
+    "all dropped": [["dropped", "todo"]],
+    "nothing done, the rest put off": [["dropped", "todo"], ["later", "todo"]],
+    "put off": [["later", "todo"], ["lists", "doing"]],
+    "over": [["done", "done"]],
+  };
+  const items = Object.entries(work).flatMap(([goal, under]) => [
+    { id: goal, kind: "roadmap", list: "todo", stands: goal === "put off" ? "later" : goal === "over" ? "done" : "lists" } as Item,
+    ...under.map(([stands, list], nth) => ({ id: `${goal} ${nth}`, roadmap: goal, stands, list }) as Item),
+  ]);
+  const { parts, under } = roadmapOf({ items, byId: new Map(items.map((item) => [item.id, item])), roadmap: Object.keys(work), lists, finished_list: "done" });
+  assert.deepEqual(Object.fromEntries(Object.entries(parts).map(([part, some]) => [part, some.map(({ id }) => id)])), {
+    settle: ["all done", "all dropped", "nothing done, the rest put off"],
+    now: ["in Doing", "in review"],
+    next: ["nothing under it", "all still to do", "in Doing, but put off"],
+    later: ["put off"],
+  });
+  assert.equal(under.get("in Doing")!.length, 2);
 });
 
 test("the number beside each value of a filter is what the board has once it is chosen, or has more", () => {

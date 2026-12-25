@@ -40,8 +40,11 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments.
-- **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of it. The
-  roadmap items that are put off, and those that ended, are under the others. When nothing of one is left on the lists, the page asks whether it has ended.
+- **The roadmap as Now, Next and Later.** A roadmap item is under Now while work under it is in progress, with that work beneath
+  it; under Next, in the roadmap's order, until then; and under Later when it is put off. Nobody has to say which: it follows from
+  the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
+- **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of what is left. Those that ended are
+  at the end of the page.
 - **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Your stars are in this
   browser alone.
 - **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.

@@ -5,7 +5,7 @@ import type {
 } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
-import { hasEnded } from "./view.ts";
+import { hasEnded, standsOf } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -249,6 +249,14 @@ export class Store {
           frame = { ...frame, roadmap: hasEnded(next) ? others : [...others, item.id] };
         }
       } else frame = frameAfter(frame, withIds(act, this.now));
+    }
+    // How a roadmap item stands is how the work under it does. The answer to an act has its own item alone, and the others come
+    // with what changed.
+    const goals = new Set(this.sent.filter(({ act }) => act.do === "state" || act.do === "move").map(({ id }) => this.now(id!)));
+    for (const item of goals.size > 0 ? byId.values() : []) {
+      if (item.kind || !item.roadmap || !goals.has(item.roadmap)) continue;
+      const stands = standsOf({ ...frame, byId }, item);
+      if (stands !== item.stands) byId.set(item.id, { ...item, stands });
     }
     const items = [...byId.values()].sort((a, b) => (a.number || Infinity) - (b.number || Infinity));
     const unsent = this.sent.filter(({ done }) => done === undefined).length;

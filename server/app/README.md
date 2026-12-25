@@ -103,8 +103,8 @@ no name. It stays there when they sign out, so a star is an address alone: a wor
 The app shows a work item by `stands`, which the server counts (ADR 0068), and never by `state`, which is what somebody said of
 it. `src/core/view.ts` has the few questions that a page asks: `hasEnded`, `isWork` (it is on the lists), `countsOf` with
 `inWords`, `waitsOf` (what still holds) and `isLost` (what it waited on was dropped). An act of this tab is on the page before the
-server has answered, so `standsOf` counts that one item by the server's rule. The others whose standing
-it changes, those under a roadmap item that is put off, come with the server's next answer. The word "finished" is for the
+server has answered, so `standsOf` counts that one item by the server's rule, and what is under it when it is a roadmap item. The others whose
+standing an act on a list changes come with the server's next answer. `roadmapOf` says in which part of the roadmap an item stands. The word "finished" is for the
 list of that kind alone, never for a count.
 
 ## What the server places

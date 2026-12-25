@@ -107,13 +107,50 @@ export const hasEnded = ({ state }: Pick<Item, "state">): boolean => state === "
 export const isWork = ({ stands }: Pick<Item, "stands">): boolean => stands === "lists";
 
 /**
- * The roadmap with an item before another of those that are not put off, or after the last of them. What is put off keeps its
- * place among the others.
+ * The roadmap with an item at a place among some others of it: right before the one that is there, or right after the last. The
+ * roadmap has one order, so what is not among them keeps its place.
  */
-export function reordered({ roadmap, byId }: Pick<Shown, "roadmap" | "byId">, id: string, before: string | undefined): string[] {
+export function reordered(roadmap: string[], id: string, others: string[], place: number): string[] {
   const rest = roadmap.filter((other) => other !== id);
-  const at = before === undefined ? rest.findLastIndex((other) => byId.get(other)?.stands !== "later") + 1 : rest.indexOf(before);
+  const at = place < others.length ? rest.indexOf(others[place]!) : rest.indexOf(others.at(-1)!) + 1;
   return rest.toSpliced(at, 0, id);
+}
+
+/** Where an open roadmap item stands on the roadmap. */
+export type Part = "settle" | "now" | "next" | "later";
+
+export interface Roadmap {
+  /** The work items under each roadmap item. */
+  under: Map<string, Item[]>;
+  parts: Record<Part, Item[]>;
+}
+
+const roadmaps = new WeakMap<object, Roadmap>();
+
+/** The open roadmap items by where each stands, which only its work says and nobody writes, in the roadmap's order. */
+export function roadmapOf(shown: Pick<Shown, "items" | "byId" | "roadmap" | "lists" | "finished_list">): Roadmap {
+  const had = roadmaps.get(shown);
+  if (had) return had;
+  const under = new Map<string, Item[]>();
+  for (const item of shown.items) {
+    const id = above(shown, item)?.id;
+    if (id === undefined) continue;
+    const items = under.get(id);
+    if (items) items.push(item);
+    else under.set(id, [item]);
+  }
+  const parts: Roadmap["parts"] = { settle: [], now: [], next: [], later: [] };
+  for (const id of shown.roadmap) {
+    const goal = shown.byId.get(id);
+    if (goal?.stands === "later") parts.later.push(goal);
+    if (!goal || !isWork(goal)) continue;
+    const all = under.get(id) ?? [];
+    const work = all.filter(isWork);
+    const part = all.length > 0 && work.length === 0 ? "settle" : work.some((item) => isInProgress(shown, item)) ? "now" : "next";
+    parts[part].push(goal);
+  }
+  roadmaps.set(shown, { under, parts });
+  return { under, parts };
 }
 
 /** How many items stand in each way. */
@@ -140,6 +177,12 @@ function isUnderWay({ lists, finished_list }: Around, list: string): boolean {
   const [here, doing, end] = [list, "doing", finished_list].map((key) => shown.indexOf(key ?? ""));
   return here! >= 0 && (here === doing || (here! > Math.max(doing!, 0) && here! < (end! < 0 ? shown.length : end!)));
 }
+
+/** The roadmap items that one stands with, itself among them, in their order. */
+export const besideOf = (shown: Parameters<typeof roadmapOf>[0], id: string): string[] =>
+  Object.values(roadmapOf(shown).parts).map((part) => part.map((item) => item.id)).find((ids) => ids.includes(id)) ?? [];
+
+export const isInProgress = (around: Around, item: Pick<Item, "stands" | "list">): boolean => isWork(item) && isUnderWay(around, item.list);
 
 /** How an item stands, as the server counts it (ADR 0068): for what this tab did, until the server's answer is there. */
 export function standsOf(around: Around, { state, list, kind, roadmap }: Pick<Item, "state" | "list" | "kind" | "roadmap">): Stands {

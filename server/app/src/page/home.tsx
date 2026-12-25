@@ -6,7 +6,7 @@ import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
-import { above, countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, waitsOf, written } from "../core/view.ts";
+import { countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { Icon, type IconName } from "./icons.tsx";
@@ -460,18 +460,11 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
 const GOALS = 8;
 
 function Goals({ shown }: { shown: Shown }) {
-  const under = useMemo(() => {
-    const all = new Map<string, Item[]>();
-    for (const item of shown.items) {
-      const id = above(shown, item)?.id;
-      if (id !== undefined) all.set(id, [...(all.get(id) ?? []), item]);
-    }
-    return all;
-  }, [shown]);
-  const goals = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).filter(({ stands }) => stands !== "later");
+  const { under, parts } = roadmapOf(shown);
+  const goals = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).filter(isWork);
   return (
     <Part name="Roadmap" icon="goal" count={goals.length} to="roadmap" all="All of it">
-      {goals.length === 0 ? <Empty icon="goal" title={shown.roadmap.length > 0 ? "All of the roadmap is put off" : "The roadmap is empty"}><p className="quiet">A roadmap item is a goal with work items under it.</p></Empty> : (
+      {goals.length === 0 ? <Empty icon="goal" title={parts.later.length > 0 ? "All of the roadmap is put off" : "The roadmap is empty"}><p className="quiet">A roadmap item is a goal with work items under it.</p></Empty> : (
         <ul className="lines goals">
           {goals.slice(0, GOALS).map((item) => {
             const counts = countsOf(under.get(item.id) ?? []);

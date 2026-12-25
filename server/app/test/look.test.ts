@@ -105,7 +105,6 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await see("roadmap", "roadmap", async (page) => {
       await page.locator(".goal button[aria-expanded]").first().click();
-      await page.getByRole("button", { name: /^Show the \d+ put off/ }).click();
       await page.getByRole("button", { name: /^Show the \d+ that ended/ }).click();
     });
     await see("put off", "board?state=later");

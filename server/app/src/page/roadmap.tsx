@@ -1,157 +1,162 @@
-// The roadmap: its items in order, each with how what is under it stands, and apart from them what is put off and what ended.
+// The roadmap as Now, Next and Later: where each item stands follows from the work under it, and nobody has to say it.
 
-import { useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Item } from "../shapes.ts";
-import { above, countsOf, hasEnded, inWords, isWork, reordered } from "../core/view.ts";
+import { besideOf, countsOf, inWords, isInProgress, isWork, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
+import { dragRow } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, listName, numbered, standWord } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
+const PARTS: { part: Part; name: string; says: string; none?: string }[] = [
+  { part: "settle", name: "To settle", says: "nothing of it is left on the lists" },
+  { part: "now", name: "Now", says: "work on it is in progress", none: "Nothing is in progress." },
+  { part: "next", name: "Next", says: "in this order", none: "Nothing is planned." },
+  { part: "later", name: "Later", says: "put off, and not dropped" },
+];
+
 export function RoadmapPage(): ReactNode {
   const shown = useShown();
-  const { act } = useTeam();
   const ui = useUi();
-  const under = useMemo(() => {
-    const all = new Map<string, Item[]>();
-    for (const item of shown.items) {
-      const id = above(shown, item)?.id;
-      if (id === undefined) continue;
-      const items = all.get(id);
-      if (items) items.push(item);
-      else all.set(id, [item]);
-    }
-    return all;
-  }, [shown]);
-  const all = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []);
-  const open = all.filter(({ stands }) => stands !== "later");
-  const later = all.filter(({ stands }) => stands === "later");
-  const past = useMemo(() => shown.items.filter((item) => item.kind && hasEnded(item)).reverse(), [shown]);
-  const list = useRef<HTMLOListElement>(null);
-
-  /** Drags a roadmap item to another place by its handle. */
-  const start = (event: PointerEvent, id: string) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    const row = (event.currentTarget as HTMLElement).closest("li")!;
-    const ids = open.map((item) => item.id);
-    const from = ids.indexOf(id);
-    let to = from;
-    const y = event.clientY;
-    row.classList.add("dragged");
-    const rows = () => [...list.current!.children] as HTMLElement[];
-    const move = (event: globalThis.PointerEvent) => {
-      row.style.transform = `translateY(${event.clientY - y}px)`;
-      const others = rows().filter((other) => other !== row);
-      const before = others.findIndex((other) => {
-        const { top, height } = other.getBoundingClientRect();
-        return event.clientY < top + height / 2;
-      });
-      to = before < 0 ? others.length : before;
-      others.forEach((other, at) => other.toggleAttribute("data-before", at === before));
-    };
-    const end = (event: Event) => {
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", end);
-      removeEventListener("pointercancel", end);
-      removeEventListener("keydown", escape, true);
-      row.classList.remove("dragged");
-      row.style.transform = "";
-      for (const other of rows()) other.removeAttribute("data-before");
-      if (event.type !== "pointerup" || to === from) return;
-      act({ do: "order", roadmap: reordered(shown, id, ids.filter((other) => other !== id)[to]) });
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      end(event);
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", end);
-    addEventListener("pointercancel", end);
-    addEventListener("keydown", escape, true);
+  const { under, parts } = roadmapOf(shown);
+  const past = useMemo(() => shown.items.filter((item) => item.kind && !isWork(item) && item.stands !== "later").reverse(), [shown]);
+  // Those that are opened stay so in whichever part they are next.
+  const [wide, setWide] = useState<readonly string[]>([]);
+  const shared: Shared = {
+    under,
+    isWide: (id) => wide.includes(id),
+    widen: (id) => setWide(wide.includes(id) ? wide.filter((other) => other !== id) : [...wide, id]),
   };
-
+  const page = useRef<HTMLDivElement>(null);
+  const focused = useRef<string>(undefined);
+  // A row that goes to another part is another one there, and the focus would fall off the page with the old one.
+  useLayoutEffect(() => {
+    if (focused.current === undefined || document.activeElement !== document.body) return;
+    const there = [`[data-id="${focused.current}"]`, ".over-yet button", ".goal [data-id]"].map((which) => page.current!.querySelector<HTMLElement>(which));
+    there.find((one) => one !== null)?.focus({ preventScroll: true });
+  });
+  const isEmpty = Object.values(parts).every((items) => items.length === 0);
   return (
-    <div className="page">
+    <div
+      className="page now-next" ref={page}
+      onFocus={({ target }) => (focused.current = (target.closest("[data-id]") ?? target.closest("li")?.querySelector("[data-id]"))?.getAttribute("data-id") ?? undefined)}
+      // It went elsewhere, or somebody clicked on nothing. When a row goes, nothing else has it; a dialog gives it back.
+      onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
+      onPointerDown={() => (focused.current = undefined)}
+    >
       <h1 className="said">Roadmap</h1>
-      {all.length === 0 && (
+      {isEmpty ? (
         <Empty icon="goal" title="The roadmap is empty">
           <p className="quiet">A roadmap item is a goal with work items under it.</p>
           <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
         </Empty>
-      )}
-      <ol className="roadmap" ref={list}>
-        {open.map((item, at) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} place={at + 1} start={start} />)}
-      </ol>
-      <Apart name="put off" items={later} under={under} />
-      <Apart name="that ended" items={past} under={under} />
+      ) : PARTS.map(({ part, name, says, none }) => (parts[part].length > 0 || none) && (
+        <section key={part} data-part={part} aria-labelledby={`part-${part}`}>
+          <h2 id={`part-${part}`}>{name} <span className="quiet">{parts[part].length > 0 && `${parts[part].length}, ${says}`}</span></h2>
+          {parts[part].length > 0 ? <Goals items={parts[part]} {...shared} isOrdered={part !== "later"} /> : <p className="nothing quiet">{none}</p>}
+        </section>
+      ))}
+      <Ended items={past} {...shared} />
     </div>
   );
 }
 
-/** Roadmap items that are no work now, folded away under how many there are. */
-function Apart({ name, items, under }: { name: string; items: Item[]; under: Map<string, Item[]> }) {
+type Shared = Pick<Roadmap, "under"> & { isWide(id: string): boolean; widen(id: string): void };
+
+function Goals({ items, isOrdered, ...shared }: Shared & { items: Item[]; isOrdered: boolean }) {
+  const { act, store } = useTeam();
+  /** Drags a roadmap item to another place by its handle: among those it stands with once it is let go. */
+  const start = (event: PointerEvent, id: string) =>
+    dragRow(event, (row) => {
+      const { roadmap } = store.shown!;
+      const others = besideOf(store.shown!, id).filter((other) => other !== id);
+      const before = row?.querySelector<HTMLElement>(".goal [data-id]")?.dataset.id;
+      const place = before === undefined ? others.length : others.indexOf(before);
+      const order = place < 0 ? roadmap : reordered(roadmap, id, others, place);
+      if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order });
+    });
+  return <ol className="roadmap">{items.map((item) => <Goal key={item.id} item={item} start={isOrdered ? start : undefined} {...shared} />)}</ol>;
+}
+
+/** The roadmap items that ended, folded away under how many there are. */
+function Ended({ items, ...shared }: Shared & { items: Item[] }) {
   const [isOpen, setOpen] = useState(false);
   if (items.length === 0) return null;
   return (
     <section>
-      <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{isOpen ? "Hide" : "Show"} the {items.length} {name}</button>
-      {isOpen && <ul className="roadmap">{items.map((item) => <Goal key={item.id} item={item} under={under.get(item.id) ?? []} />)}</ul>}
+      <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{isOpen ? "Hide" : "Show"} the {items.length} that ended</button>
+      {isOpen && <ul className="roadmap">{items.map((item) => <Goal key={item.id} item={item} {...shared} />)}</ul>}
     </section>
   );
 }
 
-function Goal({ item, under, place, start }: { item: Item; under: Item[]; place?: number; start?: (event: PointerEvent, id: string) => void }) {
+function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event: PointerEvent, id: string) => void) | undefined }) {
   const shown = useShown();
   const open = useOpenItem();
   const { item: beside } = useWhere();
-  const [wide, setWide] = useState(false);
+  const wide = shared.isWide(item.id);
+  const under = shared.under.get(item.id) ?? [];
   const ui = useUi();
   const counts = countsOf(under);
+  const doing = under.filter((one) => isInProgress(shown, one));
   // What is over is looked for by who wants it, on the item itself.
-  const rest = [...under.filter(isWork), ...under.filter(({ stands }) => stands === "later")];
+  const rest = [...under.filter((one) => isWork(one) && !doing.includes(one)), ...under.filter(({ stands }) => stands === "later")];
   const words = under.length === 0 ? "Nothing under it" : inWords(counts);
   const all = under.length - counts.dropped;
   return (
     <li>
       <div className="goal">
-        {place !== undefined && <span className="handle" title="Drag it to another place" aria-hidden="true" onPointerDown={(event) => start?.(event, item.id)}>⠿</span>}
+        {start ? <span className="handle" title="Drag it to another place" aria-hidden="true" onPointerDown={(event) => start(event, item.id)}>⠿</span> : <span className="handle" />}
         <a
           href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined}
           onClick={(event) => open.click(event, item.id)}
         >
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
+          {!start && item.stands !== "later" && <span className="quiet small how">{standWord(item) ?? listName(shown, item.list)}</span>}
         </a>
-        <span className="in"><ListMark shown={shown} list={item.list} />{standWord(item) ?? listName(shown, item.list)}</span>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${called(shown, item.assignee)}` : "Assigned to nobody"}</span>
+        <Face name={item.assignee} /><Whose item={item} />
         <span className="far">
           <progress max={Math.max(1, all)} value={counts.done} aria-label={words} />
           {rest.length > 0 ? (
-            <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}>
+            <button type="button" className="plain" aria-expanded={wide} onClick={() => shared.widen(item.id)}>
               <span className="said">{wide ? "Hide" : "Show"} what is left under {item.title}: </span>{words}<Icon is="next" />
             </button>
           ) : <span className="quiet" aria-hidden="true">{words}</span>}
         </span>
       </div>
       {isWork(item) && under.length > 0 && counts.lists === 0 && (
-        <p className="over-yet">Nothing of it is left on the lists. <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "state", id: item.id, at: atOf(event) })}>Has it ended?</button></p>
+        <p className="over-yet"><button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "state", id: item.id, at: atOf(event) })}>Has it ended?</button></p>
       )}
-      {wide && (
-        <ul className="short">
-          {rest.map((one) => (
-            <li key={one.id}>
-              <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
-                <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> {one.title}
-                {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      {doing.length > 0 && <Short name={`In progress under ${item.title}`} items={doing} />}
+      {wide && <Short name={`What else is left under ${item.title}`} items={rest} />}
     </li>
+  );
+}
+
+/** Who has it, for whoever does not see the face. */
+function Whose({ item: { assignee } }: { item: Item }) {
+  const shown = useShown();
+  return <span className="said">, assigned to {assignee ? called(shown, assignee) : "nobody"}</span>;
+}
+
+/** Work items under a roadmap item, a line each. */
+function Short({ name, items }: { name: string; items: Item[] }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  return (
+    <ul className="short" aria-label={name}>
+      {items.map((one) => (
+        <li key={one.id}>
+          <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
+            <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+            {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
+            <span className="space" /><Face name={one.assignee} /><Whose item={one} />
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }

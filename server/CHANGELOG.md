@@ -33,6 +33,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   roadmap item's work is counted in words, `2 done, 10 later, 0 on the lists`. The app gets `state`, `stands` and
   `waits_on` with each work item, and sends two acts more, `state` and `waits`
   ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **The roadmap in the browser is Now, Next and Later** (work item 612). Where a roadmap item stands follows from the work under
+  it: Now while some of it is in progress, with that work beneath it, Next until then, Later when it is put off, and "To settle"
+  when nothing of it is left on the lists, with the question whether it has ended.
+  `brigade roadmap` prints the roadmap as before, in one list.
 - **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
   or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
   edit in the app takes the place of the one it shows alone. The app does not show the other yet.
