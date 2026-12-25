@@ -10,7 +10,7 @@ description: >-
   `.brigade.json` does not turn the board on has none.
 user-invocable: true
 argument-hint: "[tag <tag>] [count]"
-allowed-tools: Bash(brigade work-item list:*), Bash(brigade work-item lists:*), Bash(brigade work-item show:*), Bash(brigade roadmap), Bash(brigade sessions:*), Bash(brigade whoami:*)
+allowed-tools: Bash(brigade work-item list:*), Bash(brigade work-item lists), Bash(brigade work-item show:*), Bash(brigade roadmap), Bash(brigade sessions:*), Bash(brigade whoami:*)
 ---
 
 # Say which work item is next

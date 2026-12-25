@@ -81,7 +81,7 @@ brigade work-item waits 41 43 --to '<member>' <<'EOF'   # and on a member, stdin
 <what it waits for from them>
 EOF
 brigade work-item lists                     # the board's lists, in order: each one's key and its name
-brigade work-item lists Backlog Doing Done  # names the board's lists anew: all of them, in order
+brigade work-item set-lists Backlog Doing Done   # CHANGES the board for the whole team: its lists are these, in this order, and no others
 brigade work-item rename-list doing 'In progress'   # another name for a list; its key and its work items stay
 brigade work-item hide-list hibernating     # leaves a list out of the listing; its work items stay in it
 brigade work-item unhide-list hibernating   # shows it in the listing again
@@ -168,6 +168,10 @@ what to do with it. Never guess a number.
   other command reaches them as before. When you read the board to answer a question (is there a work item for
   this, what is assigned to whom), read every list with `brigade work-item list --all`: a listing that left a
   list out is part of the board, never grounds to say a work item does not exist.
+- **The lists are the whole team's.** `lists` alone shows them. `set-lists` replaces them all, so run it only when your
+  user asked to change the board's lists, with every list that is to stay. A list that still holds open work items is
+  refused until `--drop <list>` names it: that word is your user's to give, once they know how many it holds. The
+  output ends with what the lists were: print it too.
 - **A roadmap item is a work item of another kind.** It is a goal larger than one work item, with a number of
   the board's one sequence, a title, a description, a list, comments and a history: `show`, `edit`, `comment`,
   `move` and `close` it with `brigade work-item`, by its number. Its list says how far the goal is. A work item
@@ -234,6 +238,8 @@ Print a refusal once and stop; never retry with another form, nor at all but whe
 | `not_found`, `no_such_work_item` | no work item carries that number: `brigade work-item list` shows the open ones, `--closed` the closed |
 | `not_found`, `no_earlier_description` | the work item has not had that many descriptions before the one it has; the message says how many it has had |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
+| `invalid_input`, `lists_takes_no_name` | `lists` only shows the board's lists: the message has the command for each thing that can have been meant. Nothing was changed |
+| `invalid_input`, `list_not_empty` | `set-lists` would drop a list that holds open work items; the message names each, with how many. Ask your user before you add `--drop` |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to, as its name or its key |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_a_roadmap_item` | the number named as a roadmap item is a work item's: `brigade roadmap` shows the roadmap items |

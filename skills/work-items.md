@@ -12,7 +12,7 @@ description: >-
   on has none. Its people and its app are `brigade:board-people`.
 user-invocable: true
 argument-hint: "[mine | nobody | closed | later | waiting | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
-allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap)
+allowed-tools: Bash(brigade work-item list:*), Bash(brigade work-item lists), Bash(brigade work-item page), Bash(brigade roadmap)
 ---
 
 # Show the Brigade Board

@@ -46,6 +46,35 @@ func TestSourcesRender(t *testing.T) {
 	}
 }
 
+// TestSkillsThatOnlyLookAllowNoWrite holds ADR 0076: what such a skill
+// lets the model run unasked reads the board, and no word after it makes
+// it a write.
+func TestSkillsThatOnlyLookAllowNoWrite(t *testing.T) {
+	t.Parallel()
+	reads := []string{
+		"brigade work-item list:*", "brigade work-item lists", "brigade work-item show:*", "brigade work-item page",
+		"brigade roadmap", "brigade sessions:*", "brigade whoami:*",
+	}
+	root := testutil.RepoRoot(t)
+	for _, skill := range []string{"work-items", "work-item-next", "sessions", "whoami"} {
+		out, err := os.ReadFile(filepath.Join(root, "plugin", "skills", skill, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, line, _ := strings.Cut(string(out), "\nallowed-tools: ")
+		line, _, _ = strings.Cut(line, "\n")
+		if line == "" {
+			t.Errorf("%s allows nothing beforehand", skill)
+		}
+		for rule := range strings.SplitSeq(line, ", ") {
+			command := strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ")")
+			if !slices.Contains(reads, command) {
+				t.Errorf("%s allows %q beforehand, which is not known to read only", skill, rule)
+			}
+		}
+	}
+}
+
 // TestCopiesAreCurrent is the gate inside `make test`: every package's
 // copy of every skill is what its source renders, byte for byte. A copy
 // that was edited by hand, or a source changed without `make
