@@ -20,8 +20,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   session that was running before the update exchanges the board with the server only from the next session on; until
   then its board travels as it did, and its changes carry its member's label alone. See "The board of a team on a
   Brigade server comes through the server" and "A person of a team has an id" below.
-  On a team with a board: update on the day your administrator names, and start every session again. `brigade work-item
-  close` needs a word from now on, `done` or `dropped`, and a roadmap item is in no list any more, so `brigade roadmap add` takes no
+  On a team with a board: everybody on a team updates on one day, the one your administrator names, and starts every
+  session again. `brigade work-item close` needs a word from now on, `done` or `dropped`, and a roadmap item is in no list any more, so `brigade roadmap add` takes no
   `--list` and a move of one is refused, in a script of yours too
   ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)). See "A work item says how it ended" below.
   `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
@@ -43,7 +43,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
   one label, the first to sign in is that person
   ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
-  Of any team with a board: have all members update on one day. An older Brigade shows as open what a newer one ended or put
+  Of any team with a board: everybody on a team updates on one day; name it to them. The board's lists are named with
+  `brigade work-item set-lists <name>…` from now on, and no longer with `brigade work-item lists <name>…`, which a member who
+  has not updated can still use to replace them all with one word. An older Brigade shows as open what a newer one ended or put
   off, and may offer it as the next work item; and what was closed before and is opened again by a newer one it goes on
   showing as closed, so that its member does not see the work. A roadmap item that a newer one adds it does not see at all, and it can give its
   number to a new work item; the next command of a newer Brigade gives one of the two another. `brigade sessions --all` shows each session's version; once none is older,
