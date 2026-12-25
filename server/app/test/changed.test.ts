@@ -26,6 +26,7 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(says({ what: "published", release: out!.id }), "desktop 1.4 came out");
   assert.equal(says({ what: "broken", item, requirement }), `77 breaks ${first!.label}`);
   assert.equal(says({ what: "marked", is: "same", requirement }), `${first!.label} was said to be still so`);
+  assert.equal(says({ what: "marked", is: "taken_back", requirement }), `${first!.label} had an answer taken back`);
   assert.deepEqual(changedWords(project, { what: "in_doubt", is: "put_off", item, requirement, at: "2026-12-24T09:00:00Z", ...by }), { says: `${first!.label} is in doubt`, title: `after 77 “${item.title}” was put off` });
   assert.equal(says({ what: "of tomorrow" as "broken" }), undefined);
   for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);

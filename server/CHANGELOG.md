@@ -29,7 +29,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
   `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
-  the releases it goes out in. Work that its releases carried is off the lists.
+  the releases it goes out in. An answer that was given in error is taken back with the act `take-back-mark`. Work that its releases
+  carried is off the lists.
 - **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
   work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work
   item says what it waits on, another work item or a person for something, and whoever is waited for finds it on Home. A

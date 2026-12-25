@@ -9,7 +9,7 @@ use crate::change::{
 };
 use crate::item::Item;
 use crate::lists::List;
-use crate::marks::{Considered, MarkFields, SAME};
+use crate::marks::{Cause, Considered, MAX_ASKED, MarkFields, SAME, TAKEN_BACK};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
     MAX_PROJECTS, MAX_REQUIREMENTS, Project, ProjectFields, Record, Requirement, RequirementFields,
@@ -54,6 +54,15 @@ pub struct Author<'a> {
 pub struct File {
     pub path: String,
     pub bytes: Vec<u8>,
+}
+
+impl File {
+    /// The version of what it says: the last eight characters of its name.
+    #[must_use]
+    pub fn version(&self) -> &str {
+        let name = self.path.strip_suffix(".json").unwrap_or(&self.path);
+        &name[name.len().saturating_sub(8)..]
+    }
 }
 
 /// What a caller typed for a one-line field, as a change may carry it. Nothing is cut.
@@ -369,9 +378,13 @@ impl Author<'_> {
         let confirmed = mark.is != SAME && board.is_so(mark.since.as_ref(), self.at);
         let last = requirement.mark().filter(|_| mark.is == SAME);
         let since = last.map_or(mark.since.as_ref(), |last| last.since.as_ref());
+        let behind = board.behind();
+        let doubt = last.and_then(|_| board.reading(requirement, &behind).doubt);
+        let asked = doubt.iter().flat_map(|doubt| &doubt.after).take(MAX_ASKED);
         let considered = Considered {
             dropped: board.dropped(since).map(|one| one.record.id.clone()).collect(),
-            ..board.considers(requirement, &board.behind())
+            asked: asked.map(Cause::asked).collect(),
+            ..board.considers(requirement, &behind)
         };
         let mark = MarkFields {
             of: last.map(|last| last.version.clone()).unwrap_or_default(),
@@ -382,6 +395,29 @@ impl Author<'_> {
         let change = Change {
             mark: Some(mark),
             comment: comment.to_owned(),
+            ..Change::default()
+        };
+        self.next("requirements", &requirement.record, change)
+    }
+
+    /// The change that says that the answer with that version counts for nothing. It is no answer, so it considers nothing
+    /// but the answers its writer had: whoever answers after it knows of it.
+    ///
+    /// # Errors
+    /// When the requirement can take no more changes.
+    pub fn take_back(&mut self, requirement: &Requirement, version: &str) -> Result<File, Refused> {
+        let considered = Considered {
+            answers: requirement.last_answers(),
+            ..Considered::default()
+        };
+        let mark = MarkFields {
+            is: TAKEN_BACK.to_owned(),
+            of: version.to_owned(),
+            considered: Some(considered),
+            ..MarkFields::default()
+        };
+        let change = Change {
+            mark: Some(mark),
             ..Change::default()
         };
         self.next("requirements", &requirement.record, change)

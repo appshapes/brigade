@@ -251,6 +251,7 @@ leaves the lists.
   the same release. Read as "said for 0.62.0", and once that is out "said for 0.62.0, not confirmed".
 - **A mark that was wrong is taken back** by one that `corrects` it, by its eight characters: the wrong one counts for nothing
   from then on, neither for today nor for "no longer", and stays in the history as corrected. `requirement mark --correct`.
+- **An answer that was given in error is taken back**, with none in its place: "Taking an answer back", below.
 - `does not hold` reads "not yet" when no confirmed mark before it said that it holds, whole or in part, and "no longer, since
   …" when one did: that a part of it is gone is news too. A requirement nobody marked reads "nobody has said".
 
@@ -311,6 +312,34 @@ settled. An answer from a build that wrote neither knew nothing, so it asks more
 writer and the mark's did not know each other, or for an item of which the mark's writer had not read all.
 So a "nothing changed" that was said of the old mark while somebody marked anew does not settle the new one, and a mark of an
 older day answers nothing about today.
+
+**Taking an answer back** (ruled by the advisor, 2026-12-25, after QA had found that a "still so" given in error silences a question
+for everybody and cannot be undone; ADR 0074). `requirement mark <project> <label> --take-back <version>` writes a change
+`"mark": {"is": "taken_back", "of": "<version>", "considered": {"answers": […]}}`: that mark, confirmation or "still so" counts for
+nothing from then on, as if it had never been given, and stays in the history. What it had answered is asked again.
+
+- A "still so" that was said over a mark goes with it when the mark is taken back, and the command, the app and the history name each
+  one that goes, with whose it was: nobody's answer is gone without a word.
+- Taking back a mark that corrected another puts back the one it corrected.
+- Of the answers given after it, a mark counts whole, because it says how it is, whatever was asked. A "still so" whose writer had the
+  take-back settles all it had seen, and whoever has the taking back of a mark has that of every "still so" over it too.
+- One whose writer took for good an answer that counts for nothing, and had not heard so, settles what its writer was asked, all of
+  that and nothing more; what the answers before it had not settled is asked beside it. So a "still so" writes the questions it was
+  asked in `considered`: `"asked": ["<cause> [<item>] [<release>] <time of the cause>"]`, an edit of the demand as
+  `"demand <version>"`, at most 200, the oldest. A release that came out is one question, whichever of its items somebody had not seen.
+  An answer from a build that did not write the line was asked nothing, which asks more and never less.
+- A take-back is no answer and cannot be taken back: the way on is to say again whether it holds. Two people who take back the same
+  one at once do no harm: both changes stand and mean one thing.
+- **A gate holds it to "as if it had never been given"**, in both halves: a board is held against the same one without the files of what
+  was taken back, of what went with it and of the take-backs, whoever had named one of them naming what that one named; in Go on
+  histories of three machines and on the shared boards, in Rust on the shared boards. The two boards rightly differ in one thing, what
+  such a "still so" was asked.
+- One change is for one version. A build that does not know the word passes over it, so the first release of the plugin and of
+  the server that offer marks must both carry it.
+
+Refused: `no_such_mark` (nobody said anything of this requirement under that version), `mark_gone` (it was taken back or corrected
+already, or went with its mark) and `mark_taken_back` (it is a take-back). `mark`, `release confirm` and `requirement show` print
+the versions.
 
 **A mark that is said again is written when anything behind it stands otherwise than at the last answer**, though that
 puts nothing in doubt: work under a roadmap item that became done is no cause, and is one when it is opened again only if the last
@@ -520,7 +549,7 @@ except `requirements`, `releases` and what counts. `<text>` is `{"text", "versio
 | the board's frame gains `projects` | of each that is not dropped, by name: `id`, `name`, `releases` (each `id`, `line`, `name`, `published`, `dropped`: the dropped ones too, because an item and a wait name them by id), `requirements` (how many), `holds`, `in_part`, `does_not_hold`, `unsaid`, `in_doubt` (how many of them), `changed` (the position of the last change after which its page may read differently: a page that was read at a lower one is read again) |
 | an item's row gains | `project` (what it says itself), `in_project` (which it is in), `serves`, `breaks`, `releases` (ids), `shipped` (true for one that is done and out, which the lists leave out as they do what ended), and a roadmap item's `part`. The item in whole has `in_releases` too: by the id of each release it names, `planned`, `carried`, `without`, `unsaid`, `earlier`, or an empty text for one that was dropped |
 | a project's page | `id`, `name`, `dropped`, `text` and `out_of_scope` (each `<text>`), `requirements`, `releases`, `comments` and `history` as an item's |
-| a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `same` (`at`, `by`, `by_id`, `session`: the last that somebody said that `mark` is still so; left out when nobody did, and with a new mark), `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
+| a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `same` (`version`, `at`, `by`, `by_id`, `session`: the last that somebody said that `mark` is still so; left out when nobody did, and with a new mark), `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
 | a mark | `version`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`), `does`, `does_not`, `since` (as in the file), `at`, `by`, `by_id`, `session` |
 | a doubt | `since`, and `after`: causes, the oldest first, each `cause`, `at`, `by`, and the `item` (a `<work>`) or `release` (an id) it is about |
 | a release | `id`, `line`, `name`, `published`, `dropped`, `carried`, `without`, `unsaid`, `again` (it carried them, and they were opened again since), `planned` (each a list of `<work>`) |
@@ -531,7 +560,7 @@ are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `w
 word, or `new` for a `demanded` whose requirement was made then, or the cause of an `in_doubt`, which there is for each cause that nobody
 has answered yet (QA, 2026-12-25: who asks what changed is to hear that a mark may not be so any more). Work whose break is such a cause has
 no `broken` beside it. A `marked` whose `is` is `same` is an answer that
-a mark is still so. What had put it in doubt is not said with it: that is kept nowhere, and to work it out takes the board as it stood then. It is the request `project-since`, with `id` and `since` (a day or a moment), and answers `position`, `changed` (at most 500) and
+a mark is still so, and `taken_back` that an answer was taken back; an answer that counts for nothing any more is not listed. What had put it in doubt is not said with it: that is kept nowhere, and to work it out takes the board as it stood then. It is the request `project-since`, with `id` and `since` (a day or a moment), and answers `position`, `changed` (at most 500) and
 `more`, how many it left out. A mark that is said ahead is none of it: its confirmation is.
 
 `reads` is how the page reads it: `holds`, `in_part`, `not_yet`, `no_longer`, `dropped`, `replaced` or `unsaid`. `cause` is `demand`,
@@ -542,15 +571,18 @@ and `history` in whole. Until its part lands a row leaves out what that part giv
 dropped or replaced is in `requirements` and in none of the others. An act's answer gains `to_say` when it left a question: a list, each with the
 `requirement` as its page has it, and `after` (causes that are new, as in a doubt) or `done` (each a `<work>`). The answer to a mark, and to
 `same-requirement`, gains `answered`: the causes that were open and are not now, as in a doubt. `limits` gains `mark`, for
-each of the two texts. The acts:
+each of the two texts. The answer to either has `said` too, the version of what was just written, by which it can be taken back. The answer
+to `take-back-mark` has the `requirement`, `to_say` with what is asked again, and `gone_with` when anything went with it: a list of the
+`version`, `at`, `by`, `by_id` and `session` of each "still so". The acts:
 
 | `do` | Members |
 | --- | --- |
 | `mark-requirement` | `id`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`); with `in_part`, and only then, `does` and `does_not`; and `since` (`{"date": "<day>"}` or `{"before": true}`; none is from now on), `corrects` (the `version` of a mark) |
 | `same-requirement` | `id` |
+| `take-back-mark` | `id`, `version` (of a mark, or of a `same`) |
 | `edit-requirement` | gains `wording` and `demand`, each a boolean. One of them is needed when it reads `holds` or `in_part`. With `demand` the answer's `requirement` is the new one |
 
-New reasons: `wording_or_demand`, `mark_form`, `since_ahead`, `no_such_mark`; the fields `mark`, `since`, `corrects`.
+New reasons: `wording_or_demand`, `mark_form`, `since_ahead`, `no_such_mark`, `mark_gone`, `mark_taken_back`; the fields `mark`, `since`, `corrects`, `version`.
 
 **What part 4 adds.** The rows above that name a release, and the acts below; an act on a release answers with the `project` by id and
 the `release` as its page has it, and with `turned`, a row `{"requirement", "was", "reads"}` for each requirement that reads otherwise

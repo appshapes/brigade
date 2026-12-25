@@ -271,6 +271,7 @@
           "by": "dana@example.com"
         },
         "same": {
+          "version": "00000008",
           "at": "2026-01-01T08:00:00Z",
           "by": "dana@example.com"
         },

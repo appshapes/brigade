@@ -26,7 +26,7 @@ function startOf(day: string): Date {
  */
 export const askedFor = (day: string): string => new Date(startOf(day).getTime() - 86_400_000).toISOString().slice(0, 10);
 
-const MARKED: Record<Mark["is"] | "same", string> = { same: "was said to be still so", holds: "was said to hold", in_part: "was said to hold in part", does_not_hold: "was said not to hold", dropped: "was dropped" };
+const MARKED: Record<Mark["is"] | "same" | "taken_back", string> = { same: "was said to be still so", holds: "was said to hold", in_part: "was said to hold in part", does_not_hold: "was said not to hold", dropped: "was dropped", taken_back: "had an answer taken back" };
 const ENDED: Record<string, string> = { done: "is done", dropped: "was dropped" };
 
 /** One thing that changed, in words, with the title of what it is about. Nothing for one that this app does not know. */

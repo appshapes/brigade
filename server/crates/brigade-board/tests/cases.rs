@@ -397,6 +397,10 @@ impl Act {
                 self.set_requirement.clone(),
                 &filled(&self.comment, self.fill.as_ref()),
             ),
+            "mark" if self.set_mark.as_ref().is_some_and(|mark| mark.is == "taken_back") => who.take_back(
+                board.requirement(&self.item).expect("a requirement of the board"),
+                &self.set_mark.as_ref().expect("a mark").of,
+            ),
             "mark" => who.mark(
                 board,
                 board.requirement(&self.item).expect("a requirement of the board"),

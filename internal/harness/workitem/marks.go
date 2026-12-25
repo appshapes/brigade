@@ -24,6 +24,9 @@ const (
 	MarkDropped = "dropped"
 	// MarkSame answers a doubt: what was said last is still so.
 	MarkSame = "same"
+	// MarkTakenBack takes an answer back: the one it names counts for nothing,
+	// as if nobody had given it, and nothing is said in its place.
+	MarkTakenBack = "taken_back"
 )
 
 // How a requirement reads.
@@ -70,6 +73,10 @@ const (
 	// latest are named; one that is left out counts on, and the next answer
 	// names it.
 	maxAnswers = 200
+	// maxAsked is how many questions an answer that a mark is still so says its
+	// writer was asked: the oldest. One it leaves out it was not asked, which
+	// matters only once an answer before it is taken back.
+	maxAsked = 200
 )
 
 // MarkFields is a mark as a change carries it.
@@ -84,7 +91,8 @@ type MarkFields struct {
 	Considered *Considered `json:"considered,omitzero"`
 	// Corrects names, by its version, the mark that was wrong.
 	Corrects string `json:"corrects,omitzero"`
-	// Of is the version of the mark that a same is still so of.
+	// Of is the version of the mark that a same is still so of, or of the
+	// answer that is taken back.
 	Of string `json:"of,omitzero"`
 }
 
@@ -117,6 +125,11 @@ type Considered struct {
 	// Dropped which of the mark's own releases were dropped.
 	Releases map[string]map[string]string `json:"releases,omitempty"`
 	Dropped  []string                     `json:"dropped,omitempty"`
+	// Asked is, of an answer that a mark is still so, the questions that its
+	// writer was asked, each as Cause.asked writes it. When an answer that they
+	// took for good turns out to be none, theirs answers these and no other (see
+	// partly).
+	Asked []string `json:"asked,omitempty"`
 }
 
 // A Mark is one mark as it is read.
@@ -132,7 +145,14 @@ type Mark struct {
 	Of        string `json:"of,omitzero"`
 	// Corrected is that a later mark took its place, because it was wrong.
 	Corrected bool `json:"corrected,omitzero"`
+	// TakenBack is that somebody took it back.
+	TakenBack bool `json:"taken_back,omitzero"`
 	Said
+
+	// lapsed is that it counts for nothing: it was taken back, or the mark that
+	// it was said over was. Whatever reads an answer asks this (or Gone), and
+	// never TakenBack, which is only how that came.
+	lapsed bool
 
 	considered *Considered
 	// knew is the places of the answers that its writer had before them.
@@ -175,12 +195,19 @@ type Reading struct {
 	// not so yet.
 	Mark *Mark `json:"mark,omitzero"`
 	// Same is the last that somebody said that Mark is still so.
-	Same   *Said  `json:"same,omitzero"`
+	Same   *Still `json:"same,omitzero"`
 	Coming []Mark `json:"coming,omitzero"`
 	// ReplacedBy is the ids of the requirements that take its place, or will
 	// once they hold.
 	ReplacedBy []string `json:"replaced_by,omitzero"`
 	Doubt      *Doubt   `json:"doubt,omitzero"`
+}
+
+// Still is one answer that a mark is still so, and the version that takes it
+// back.
+type Still struct {
+	Version string `json:"version"`
+	Said
 }
 
 // A Doubt is why what was said last may not be so any more, the oldest cause
@@ -199,10 +226,52 @@ type Cause struct {
 	// it was to go out in.
 	Release string `json:"release,omitzero"`
 	Said
+	// edit is the version of the edit of the demand.
+	edit string
+}
+
+// asked is the question in one line, its words with a space between them: an
+// edit of the demand by its version, and else what happened to which item or
+// release, and when.
+func (c Cause) asked() string {
+	if c.Cause == CauseDemand {
+		return c.Cause + " " + c.edit
+	}
+	words := []string{c.Cause}
+	for _, id := range []string{c.Item, c.Release} {
+		if id != "" {
+			words = append(words, id)
+		}
+	}
+	return strings.Join(append(words, c.At.UTC().Format(time.RFC3339Nano)), " ")
+}
+
+// answers reports whether an answer to that question, as asked wrote it,
+// answers this cause. A release that came out with work for the requirement is
+// one question, whichever of its items somebody had not seen.
+func (c Cause) answers(asked string) bool {
+	if c.asked() == asked {
+		return true
+	}
+	what, when, ok := strings.Cut(asked, " "+c.Release+" ")
+	at, err := time.Parse(time.RFC3339Nano, when)
+	return ok && err == nil && c.Cause == CauseReleased && what == CauseReleased && !c.At.After(at)
+}
+
+// validAsked reports whether a line reads as asked writes one.
+func validAsked(line string) bool {
+	words := strings.Split(line, " ")
+	last := words[len(words)-1]
+	if words[0] == CauseDemand {
+		return len(words) == 2 && ValidVersion(last)
+	}
+	at, err := time.Parse(time.RFC3339Nano, last)
+	return len(words) >= 3 && len(words) <= 4 && err == nil && at.UTC().Format(time.RFC3339Nano) == last &&
+		!slices.ContainsFunc(words[1:len(words)-1], func(id string) bool { return !ValidID(id) })
 }
 
 func validMark(is string) bool {
-	return slices.Contains([]string{MarkHolds, MarkInPart, MarkNot, MarkDropped, MarkSame}, is)
+	return slices.Contains([]string{MarkHolds, MarkInPart, MarkNot, MarkDropped, MarkSame, MarkTakenBack}, is)
 }
 
 // startOf is the first moment of a day, in UTC.
@@ -230,10 +299,11 @@ func HasCome(day string, at time.Time) bool {
 
 func (m *MarkFields) sanitize() {
 	m.Does, m.DoesNot = *cutBlock(&m.Does, MaxMarkTextChars), *cutBlock(&m.DoesNot, MaxMarkTextChars)
-	if m.Is != MarkSame || !ValidVersion(m.Of) {
+	taken := m.Is == MarkTakenBack
+	if m.Is != MarkSame && !taken || !ValidVersion(m.Of) {
 		m.Of = ""
 	}
-	if !ValidVersion(m.Corrects) {
+	if taken || !ValidVersion(m.Corrects) {
 		m.Corrects = ""
 	}
 	if s := m.Since; s != nil {
@@ -254,7 +324,7 @@ func (m *MarkFields) sanitize() {
 			m.Since = nil
 		}
 	}
-	if m.Is == MarkSame {
+	if m.Is == MarkSame || taken {
 		m.Does, m.DoesNot, m.Since, m.Confirmed = "", "", nil, false
 	}
 	if m.Considered != nil {
@@ -333,6 +403,13 @@ func (c *Considered) sanitize() {
 		}
 	}
 	c.Dropped = dropped
+	var asked []string
+	for _, line := range c.Asked {
+		if validAsked(line) && !slices.Contains(asked, line) && len(asked) < maxAsked {
+			asked = append(asked, line)
+		}
+	}
+	c.Asked = asked
 }
 
 // named is the first most of those that are versions, each once.
@@ -354,8 +431,11 @@ func validIn(s string) bool {
 	return slices.Contains([]string{InPlanned, InCarried, InWithout, InUnsaid, InEarlier}, s)
 }
 
-// markWords says a mark in the history's words.
-func markWords(m *MarkFields) string {
+// markWords says a mark in the history's words, with those before it.
+func markWords(m *MarkFields, before []Mark) []string {
+	if m.Is == MarkTakenBack {
+		return takenBackWords(m.Of, before)
+	}
 	said := map[string]string{
 		MarkHolds: "said that it holds", MarkInPart: "said that it holds in part", MarkNot: "said that it does not hold",
 		MarkDropped: "said that it was dropped", MarkSame: "said that nothing changed",
@@ -363,8 +443,61 @@ func markWords(m *MarkFields) string {
 	if m.Corrects != "" {
 		said += ", in the place of a mark that was wrong"
 	}
-	return said
+	if m.Is == MarkSame && slices.ContainsFunc(before, func(had Mark) bool { return had.Is == MarkTakenBack && had.Of == m.Of }) {
+		said += ", over a mark that was taken back"
+	}
+	return []string{said}
 }
+
+// takenBackWords says what was taken back and whose it was, and each answer
+// that goes with it: nobody's answer is gone without a line that says so.
+func takenBackWords(version string, before []Mark) []string {
+	i := markAt(before, version)
+	if i < 0 {
+		return []string{"took back an answer that is not here"}
+	}
+	whose := func(m *Mark) string {
+		words := map[string]string{
+			MarkHolds: "that it holds", MarkInPart: "that it holds in part", MarkNot: "that it does not hold",
+			MarkDropped: "that it was dropped", MarkSame: "that nothing changed",
+		}[m.Is]
+		if m.By != "" {
+			words += ", which " + m.By + " had said"
+		}
+		return words
+	}
+	out := []string{"took back " + whose(&before[i])}
+	for _, with := range goesWith(before, version) {
+		out = append(out, "with it goes "+whose(&with)+" over it")
+	}
+	return out
+}
+
+// markAt is the place of the answer with that version, -1 when none has it: a
+// take-back is no answer.
+func markAt(marks []Mark, version string) int {
+	for i := len(marks) - 1; i >= 0; i-- {
+		if marks[i].Version == version && marks[i].Is != MarkTakenBack {
+			return i
+		}
+	}
+	return -1
+}
+
+// goesWith is every answer that the mark with that version is still so, which
+// nobody has taken back: when that mark is taken back they count for nothing.
+func goesWith(marks []Mark, version string) []Mark {
+	var out []Mark
+	for _, m := range marks {
+		if m.Is == MarkSame && m.Of == version && !slices.ContainsFunc(marks, func(by Mark) bool { return by.Is == MarkTakenBack && by.Of == m.Version }) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// GoesWith is goesWith of the requirement.
+func (r *Requirement) GoesWith(version string) []Mark { return goesWith(r.Marks, version) }
 
 // said is when a change was written and by whom.
 func (b *Board) said(c *Change) Said {
@@ -378,15 +511,17 @@ func (r *Requirement) mark(c *Change, said Said) []string {
 	if m == nil {
 		return nil
 	}
+	what := markWords(m, r.Marks)
 	r.Marks = append(r.Marks, Mark{
 		Version: c.version(), Is: m.Is, Does: m.Does, DoesNot: m.DoesNot, Since: m.Since, Confirmed: m.Confirmed,
 		Corrects: m.Corrects, Of: m.Of, Said: said, considered: m.Considered,
 	})
-	return []string{markWords(m)}
+	return what
 }
 
-// correct says of each mark whether a later one corrected it, and which of
-// those before it its writer had.
+// correct says of each mark whether a later one corrected it or took it back,
+// and which of those before it its writer had. A correction that was taken back
+// corrects nothing.
 func (r *Requirement) correct() {
 	at := make(map[string]int, len(r.Marks))
 	for i := range r.Marks {
@@ -399,18 +534,40 @@ func (r *Requirement) correct() {
 			}
 		}
 		at[m.Version] = i
-		for j := i - 1; j >= 0 && r.Marks[i].Corrects != ""; j-- {
-			if wrong := &r.Marks[j]; wrong.Version == r.Marks[i].Corrects {
-				wrong.Corrected = true
-				break
+		if m.Is == MarkTakenBack {
+			if j := markAt(r.Marks[:i], m.Of); j >= 0 {
+				r.Marks[j].TakenBack = true
+			}
+		}
+	}
+	for i := range r.Marks {
+		m := &r.Marks[i]
+		over := -1
+		if m.Is == MarkSame {
+			over = markAt(r.Marks, m.Of)
+		}
+		m.lapsed = m.TakenBack || over >= 0 && r.Marks[over].TakenBack
+		if m.Corrects != "" && !m.lapsed {
+			if j := markAt(r.Marks[:i], m.Corrects); j >= 0 {
+				r.Marks[j].Corrected = true
 			}
 		}
 	}
 }
 
+// Says reports whether a mark counts: nobody corrected it or took it back, and
+// it is one and no answer about another.
+func (m *Mark) Says() bool {
+	return !m.Gone() && m.Is != MarkSame && m.Is != MarkTakenBack
+}
+
+// Gone reports whether the answer counts for nothing: corrected, taken back, or
+// said over a mark that was taken back.
+func (m *Mark) Gone() bool { return m.Corrected || m.lapsed }
+
 // today reports whether a mark says something of today, or of a day before it.
 func (m *Mark) today() bool {
-	return m.Confirmed && !m.Corrected && m.Is != MarkSame
+	return m.Confirmed && m.Says()
 }
 
 // date says from when each of a requirement's marks is true. One that is said of
@@ -503,8 +660,8 @@ func (b *Board) Reading(r *Requirement) Reading {
 	out := Reading{Requirement: r.ID, Reads: ReadsUnsaid, Mark: r.Mark(), Coming: r.coming()}
 	if out.Mark != nil {
 		for _, m := range slices.Backward(r.Marks) {
-			if m.Is == MarkSame && m.Of == out.Mark.Version {
-				out.Same = &m.Said
+			if m.Is == MarkSame && m.Of == out.Mark.Version && !m.Gone() {
+				out.Same = &Still{m.Version, m.Said}
 				break
 			}
 		}
@@ -550,12 +707,11 @@ func (r *Requirement) heldBefore(last *Mark) bool {
 func (r *Requirement) coming() []Mark {
 	var out []Mark
 	for i, m := range r.Marks {
-		counts := func(m Mark) bool { return !m.Corrected && m.Is != MarkSame }
-		if !counts(m) || m.Confirmed {
+		if !m.Says() || m.Confirmed {
 			continue
 		}
 		last := func(of string) bool {
-			return !slices.ContainsFunc(r.Marks[i+1:], func(next Mark) bool { return counts(next) && slices.Contains(next.Since.moments(), of) })
+			return !slices.ContainsFunc(r.Marks[i+1:], func(next Mark) bool { return next.Says() && slices.Contains(next.Since.moments(), of) })
 		}
 		if slices.ContainsFunc(m.Since.moments(), last) {
 			out = append(out, m)
@@ -731,14 +887,22 @@ func (b *Board) Considers(r *Requirement) *Considered {
 			c.Read[above.ID] = above.read(len(above.written)).String()
 		}
 	}
+	c.Answers = r.lastAnswers()
+	return c
+}
+
+// lastAnswers is the versions of the answers that no other knew, the last
+// first.
+func (r *Requirement) lastAnswers() []string {
+	var out []string
 	known := make([]bool, len(r.Marks))
-	for i := len(r.Marks) - 1; i >= 0 && len(c.Answers) < maxAnswers; i-- {
+	for i := len(r.Marks) - 1; i >= 0 && len(out) < maxAnswers; i-- {
 		if !known[i] {
-			c.Answers = append(c.Answers, r.Marks[i].Version)
+			out = append(out, r.Marks[i].Version)
 			r.knownBy(i, known)
 		}
 	}
-	return c
+	return out
 }
 
 // standing is how everything behind the requirement stands now.
@@ -784,7 +948,7 @@ func (r *Requirement) knownBy(i int, known []bool) {
 // answer that it is still so, and what its writer did not know. An answer that
 // its writer had read counts only for work of which they had not read all, and
 // one that somebody gave to another mark after this one was said counts for
-// nothing.
+// nothing. So does one that was taken back, or whose mark was.
 func (r *Requirement) counting(today *Mark) (count []int, over []bool) {
 	now := slices.IndexFunc(r.Marks, func(m Mark) bool { return m.Version == today.Version })
 	before, after := make([]bool, len(r.Marks)), make([]bool, len(r.Marks))
@@ -793,12 +957,38 @@ func (r *Requirement) counting(today *Mark) (count []int, over []bool) {
 	for i := range r.Marks {
 		m := &r.Marks[i]
 		after[i] = slices.ContainsFunc(m.knew, func(j int) bool { return j == now || after[j] })
+		if m.Is == MarkTakenBack || m.lapsed {
+			continue
+		}
 		of := i == now || m.Is == MarkSame && m.Of == today.Version
 		if of || !after[i] && (m.Is == MarkSame || m.Confirmed) {
 			count, over[i] = append(count, i), of || !before[i]
 		}
 	}
 	return count, over
+}
+
+// partly reports whether the answer at that place, that a mark is still so,
+// answers no more than what its writer was asked: they took an answer for good
+// that counts for nothing, and had not heard so. Whatever that one had silenced
+// was never put to them. known is the answers they had. A mark says how it is,
+// whatever was asked.
+func (r *Requirement) partly(i int, known []bool) bool {
+	if r.Marks[i].Is != MarkSame {
+		return false
+	}
+	told := map[string]bool{}
+	for j, by := range r.Marks {
+		if by.Is == MarkTakenBack && known[j] {
+			told[by.Of] = true
+		}
+	}
+	for j := range r.Marks {
+		if had := &r.Marks[j]; known[j] && had.lapsed && !told[had.Version] && (had.Is != MarkSame || !told[had.Of]) {
+			return true
+		}
+	}
+	return false
 }
 
 // written is one change of an item.
@@ -865,7 +1055,12 @@ func (b *Board) settles(had *Considered, id string, now *Considered) bool {
 // too. And of two answers that did not know each other both count, until
 // somebody answers who had them. An edit of the demand and a release that was
 // dropped are no standing: whoever saw one has answered it.
-func (b *Board) views(r *Requirement, today *Mark, now *Considered) []Considered {
+//
+// One that answers only what its writer was asked (see partly) counts too, and
+// takes the place of none before it: these count beside it, and where there is
+// none, that nobody had answered does. What it was asked it has answered for all
+// of them, which each view says of itself.
+func (b *Board) views(r *Requirement, today *Mark, now *Considered) []view {
 	count, over := r.counting(today)
 	known := map[int][]bool{}
 	knew := func(i, j int) bool {
@@ -875,13 +1070,20 @@ func (b *Board) views(r *Requirement, today *Mark, now *Considered) []Considered
 		}
 		return known[i][j]
 	}
-	views := []Considered{{}}
+	views := []view{{}}
 	ids := map[string]bool{}
+	var partly []int
 	for _, i := range count {
 		if had := r.Marks[i].considered; had != nil {
+			knew(i, i)
+			edits, dropped := had.Edits, had.Dropped
+			if r.partly(i, known[i]) {
+				partly = append(partly, i)
+				edits, dropped = had.askedOf(CauseDemand), had.askedOf(CauseReleaseDropped)
+			}
 			if over[i] {
-				views[0].Dropped = append(views[0].Dropped, had.Dropped...)
-				views[0].Edits = append(views[0].Edits, had.Edits...)
+				views[0].Dropped = append(views[0].Dropped, dropped...)
+				views[0].Edits = append(views[0].Edits, edits...)
 			}
 			for _, words := range []map[string]string{had.Serves, had.Breaks} {
 				for id := range words {
@@ -891,28 +1093,66 @@ func (b *Board) views(r *Requirement, today *Mark, now *Considered) []Considered
 		}
 	}
 	views[0].Serves, views[0].Breaks, views[0].Releases = map[string]string{}, map[string]string{}, map[string]map[string]string{}
+	from := map[string][]int{}
 	for id := range ids {
-		var counts []*Considered
-		var settle []int
+		var counts, settle []int
 		for _, i := range slices.Backward(count) {
-			had := r.Marks[i].considered
-			if !had.has(id) || slices.ContainsFunc(settle, func(by int) bool { return knew(by, i) }) {
+			if had := r.Marks[i].considered; !had.has(id) || slices.ContainsFunc(settle, func(by int) bool { return knew(by, i) }) {
 				continue
 			}
-			counts = append(counts, had)
-			if b.settles(had, id, now) {
+			counts = append(counts, i)
+			if !slices.Contains(partly, i) && b.settles(r.Marks[i].considered, id, now) {
 				settle = append(settle, i)
 			}
 		}
+		if len(counts) > 0 && !slices.ContainsFunc(counts, func(i int) bool { return !slices.Contains(partly, i) }) {
+			counts = append(counts, nobody)
+		}
+		from[id] = counts
 		for len(views) < len(counts) {
 			// The last that counts for an item stands in every view after it.
-			views = append(views, views[len(views)-1].clone())
+			views = append(views, view{Considered: views[len(views)-1].clone()})
 		}
 		for i := range views {
-			views[i].take(counts[min(i, len(counts)-1)], id)
+			if at := counts[min(i, len(counts)-1)]; at != nobody {
+				views[i].take(r.Marks[at].considered, id)
+			}
+		}
+	}
+	for i := range views {
+		views[i].answered = func(item string, c Cause) bool {
+			had := nobody
+			if counts := from[item]; len(counts) > 0 {
+				had = counts[min(i, len(counts)-1)]
+			}
+			return slices.ContainsFunc(partly, func(by int) bool {
+				return (had == nobody || knew(by, had)) && slices.ContainsFunc(r.Marks[by].considered.Asked, c.answers)
+			})
 		}
 	}
 	return views
+}
+
+// nobody is the place of no answer.
+const nobody = -1
+
+// view is how everything stood in the eyes of one answer, and which causes
+// that somebody finds in them were answered since.
+type view struct {
+	Considered
+	answered func(item string, c Cause) bool
+}
+
+// askedOf is the edits, or the releases, of the questions of that kind which
+// its writer was asked.
+func (c *Considered) askedOf(cause string) []string {
+	var out []string
+	for _, line := range c.Asked {
+		if words := strings.Split(line, " "); words[0] == cause {
+			out = append(out, words[1])
+		}
+	}
+	return out
 }
 
 // has reports whether the answer had the item.
@@ -957,7 +1197,7 @@ func (b *Board) Seen(r *Requirement) bool {
 		return false
 	}
 	now := b.standing(r)
-	return !slices.ContainsFunc(b.views(r, today, now), func(had Considered) bool { return !b.asIn(now, &had, today) })
+	return !slices.ContainsFunc(b.views(r, today, now), func(had view) bool { return !b.asIn(now, &had.Considered, today) })
 }
 
 // asIn reports whether everything stands now as in what was considered.
@@ -988,7 +1228,7 @@ func (b *Board) doubt(r *Requirement, today *Mark) *Doubt {
 	if today.Is != MarkNot {
 		for _, e := range r.edits[max(0, len(r.edits)-maxEdits):] {
 			if !slices.Contains(views[0].Edits, e.version) {
-				after = append(after, Cause{Cause: CauseDemand, Said: e.Said})
+				after = append(after, Cause{Cause: CauseDemand, Said: e.Said, edit: e.version})
 			}
 		}
 	}
@@ -1020,13 +1260,16 @@ func (c Cause) happened(o Cause) bool {
 }
 
 // causes is what stands otherwise than one view had it.
-func (b *Board) causes(r *Requirement, today *Mark, had *Considered) []Cause {
+func (b *Board) causes(r *Requirement, today *Mark, had *view) []Cause {
 	var after []Cause
 	moved := map[string]bool{}
 	add := func(it *Item, cause string, said Said) {
-		if cause != "" {
-			after = append(after, Cause{Cause: cause, Item: it.ID, Said: said})
-			moved[it.ID] = true
+		if cause == "" {
+			return
+		}
+		moved[it.ID] = true
+		if c := (Cause{Cause: cause, Item: it.ID, Said: said}); !had.answered(it.ID, c) {
+			after = append(after, c)
 		}
 	}
 	for _, it := range b.counted(r) {
@@ -1164,7 +1407,7 @@ func (b *Board) began(it *Item, r *Requirement) int {
 // in: an item left one, or it came out without it; one came out with work for
 // the requirement; or one of the mark's own was dropped. moved is the items
 // that are a cause already, by how they stand.
-func (b *Board) releaseCauses(r *Requirement, today *Mark, had *Considered, moved map[string]bool) []Cause {
+func (b *Board) releaseCauses(r *Requirement, today *Mark, had *view, moved map[string]bool) []Cause {
 	var out []Cause
 	released := map[string]Said{}
 	for _, it := range b.carriable(r) {
@@ -1192,7 +1435,7 @@ func (b *Board) releaseCauses(r *Requirement, today *Mark, had *Considered, move
 				continue
 			}
 			said := b.Release(id).says[it.ID].Said
-			if !seen && said.At.Before(it.trail[began].At) {
+			if !seen && said.At.Before(it.trail[began].At) || had.answered(it.ID, Cause{Cause: CauseReleased, Release: id, Said: said}) {
 				continue
 			}
 			if last, ok := released[id]; !ok || said.At.After(last.At) {
@@ -1204,7 +1447,9 @@ func (b *Board) releaseCauses(r *Requirement, today *Mark, had *Considered, move
 		}
 		for _, id := range slices.Sorted(maps.Keys(was)) {
 			if slipped := b.slipped(it, id, was[id], now[id]); slipped != nil && (seen || !slipped.At.Before(it.trail[began].At)) {
-				out = append(out, Cause{Cause: CauseSlipped, Item: it.ID, Release: id, Said: *slipped})
+				if c := (Cause{Cause: CauseSlipped, Item: it.ID, Release: id, Said: *slipped}); !had.answered(it.ID, c) {
+					out = append(out, c)
+				}
 			}
 		}
 	}
@@ -1351,19 +1596,35 @@ func (it *Item) servedAt(when time.Time, id string) bool {
 	return false
 }
 
-// Mark writes what who says of the requirement, with what stood behind it. A
-// day that has not come is no mark of today: the caller refuses it.
-func (s Store) Mark(b *Board, r *Requirement, m MarkFields, comment string, who Author) error {
+// Mark writes what who says of the requirement, with what stood behind it, and
+// gives its version. A day that has not come is no mark of today: the caller
+// refuses it.
+func (s Store) Mark(b *Board, r *Requirement, m MarkFields, comment string, who Author) (string, error) {
 	at := s.now()
 	s.Now = func() time.Time { return at }
 	m.Considered = b.Considers(r)
 	since := m.Since
 	if last := r.Mark(); m.Is == MarkSame && last != nil {
 		m.Of, since = last.Version, last.Since
+		if doubt := b.Reading(r).Doubt; doubt != nil {
+			for _, c := range doubt.After[:min(len(doubt.After), maxAsked)] {
+				m.Considered.Asked = append(m.Considered.Asked, c.asked())
+			}
+		}
 	}
 	m.Considered.Dropped = b.dropped(since)
 	m.Confirmed = m.Is != MarkSame && b.IsSo(m.Since, at)
-	return s.next(RequirementsDir, &r.Record, &Change{Mark: &m, Comment: comment}, who)
+	c := &Change{Mark: &m, Comment: comment}
+	err := s.next(RequirementsDir, &r.Record, c, who)
+	return c.version(), err
+}
+
+// TakeBack writes that the answer with that version counts for nothing. It is
+// no answer, so it considers nothing but the answers its writer had: whoever
+// answers after it knows of it.
+func (s Store) TakeBack(r *Requirement, version string, who Author) error {
+	m := &MarkFields{Is: MarkTakenBack, Of: version, Considered: &Considered{Answers: r.lastAnswers()}}
+	return s.next(RequirementsDir, &r.Record, &Change{Mark: m}, who)
 }
 
 // Questions is what was open on a board before an act: the causes that no
@@ -1441,8 +1702,11 @@ func (b *Board) ToSay(before Questions) []Question {
 				}
 			}
 		} else if reading.Reads == ReadsUnsaid {
+			// Whoever took the only mark back is asked of all that is done.
+			was := before.reads[r.ID]
+			again := was != "" && was != ReadsUnsaid && was != ReadsReplaced
 			for _, it := range b.Serving(r.ID) {
-				if b.Stands(it) == StateDone && !before.done[it.ID] {
+				if b.Stands(it) == StateDone && (again || !before.done[it.ID]) {
 					ask.Done = append(ask.Done, it.ID)
 				}
 			}

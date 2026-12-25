@@ -264,6 +264,7 @@ func (s Store) write(c *Change, parts ...string) error {
 	if err := adapterkit.WriteAtomic(filepath.Join(dir, name), data); err != nil {
 		return err
 	}
+	c.name = name
 	if s.Wrote != nil {
 		s.Wrote(strings.Join(append(slices.Clone(parts), name), "/"))
 	}

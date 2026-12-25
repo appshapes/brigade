@@ -27,12 +27,17 @@ pub const DOES_NOT_HOLD: &str = "does_not_hold";
 const IS_DROPPED: &str = DROPPED;
 /// Answers a doubt: what was said last is still so.
 pub const SAME: &str = "same";
+/// Takes an answer back: the one it names counts for nothing, as if nobody had given it.
+pub const TAKEN_BACK: &str = "taken_back";
 
 /// How an item that no longer counts for a requirement stands in what a mark considered.
 const GONE: &str = "gone";
 
 /// The cause of an edit of the demand.
 const DEMAND: &str = "demand";
+/// The cause of a release that came out with work for the requirement, and of one that a mark names and that was dropped.
+const RELEASED: &str = "released";
+const RELEASE_DROPPED: &str = "release_dropped";
 
 /// The most characters of what holds, and of what does not.
 pub const MAX_MARK_TEXT: usize = 2000;
@@ -45,6 +50,9 @@ const MAX_EDITS: usize = 200;
 /// The most answers that one names that did not know each other. The latest are named; one that is left out counts on, and
 /// the next answer names it.
 const MAX_ANSWERS: usize = 200;
+/// The most questions that an answer that a mark is still so says its writer was asked: the oldest. One it leaves out it was
+/// not asked, which matters only once an answer before it is taken back.
+pub(crate) const MAX_ASKED: usize = 200;
 
 /// A mark as a change carries it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,7 +74,7 @@ pub struct MarkFields {
     /// The version of the mark that was wrong.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub corrects: String,
-    /// The version of the mark that a "nothing changed" is said of.
+    /// The version of the mark that a "nothing changed" is said of, or of the answer that is taken back.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub of: String,
 }
@@ -107,6 +115,11 @@ pub struct Considered {
     pub releases: BTreeMap<String, BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub dropped: Vec<String>,
+    /// Of an answer that a mark is still so, the questions that its writer was asked, each as [`Cause::asked`] writes it.
+    /// When an answer that they took for good turns out to be none, theirs answers these and no other
+    /// ([`Requirement::partly`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<String>,
 }
 
 /// When something was said or done, and by whom.
@@ -142,8 +155,15 @@ pub struct Mark {
     /// That a later mark took its place, because it was wrong.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub corrected: bool,
+    /// That somebody took it back.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub taken_back: bool,
     #[serde(flatten)]
     pub said: Said,
+    /// That it counts for nothing: it was taken back, or the mark that it was said over was. Whatever reads an answer asks
+    /// this (or [`Mark::gone`]), and never `taken_back`, which is only how that came.
+    #[serde(skip)]
+    lapsed: bool,
     #[serde(skip)]
     considered: Option<Considered>,
     /// The places of the answers that its writer had before them.
@@ -186,7 +206,7 @@ pub struct Reading<'a> {
     pub mark: Option<&'a Mark>,
     /// The last that somebody said that `mark` is still so.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub same: Option<&'a Said>,
+    pub same: Option<Still<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coming: Vec<&'a Mark>,
     /// The requirements that take its place, or will once they hold.
@@ -194,6 +214,24 @@ pub struct Reading<'a> {
     pub replaced_by: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub doubt: Option<Doubt<'a>>,
+}
+
+/// One answer that a mark is still so, and the version that takes it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Still<'a> {
+    pub version: &'a str,
+    #[serde(flatten)]
+    pub said: &'a Said,
+}
+
+impl<'a> Still<'a> {
+    #[must_use]
+    pub fn of(mark: &'a Mark) -> Self {
+        Self {
+            version: &mark.version,
+            said: &mark.said,
+        }
+    }
 }
 
 /// Why what was said last may not be so any more, the oldest cause first.
@@ -214,6 +252,53 @@ pub struct Cause<'a> {
     pub release: &'a str,
     #[serde(flatten)]
     pub said: Said,
+    /// The version of the edit of the demand.
+    #[serde(skip)]
+    edit: &'a str,
+}
+
+impl Cause<'_> {
+    /// The question in one line, its words with a space between them: an edit of the demand by its version, and else what
+    /// happened to which item or release, and when.
+    #[must_use]
+    pub fn asked(&self) -> String {
+        if self.cause == DEMAND {
+            return format!("{DEMAND} {}", self.edit);
+        }
+        let at = self.said.at.rfc3339();
+        let words = [self.cause, self.item, self.release, &at];
+        words
+            .into_iter()
+            .filter(|word| !word.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// Whether an answer to that question, as [`Self::asked`] wrote it, answers this cause. A release that came out with work
+    /// for the requirement is one question, whichever of its items somebody had not seen.
+    #[must_use]
+    pub fn answered_by(&self, asked: &str) -> bool {
+        let words: Vec<&str> = asked.split(' ').collect();
+        self.asked() == asked
+            || self.cause == RELEASED
+                && matches!(words[..], [RELEASED, release, when]
+                    if release == self.release && Instant::read(when).is_some_and(|when| self.said.at <= when))
+    }
+}
+
+/// Whether a line reads as [`Cause::asked`] writes one.
+fn valid_asked(line: &str) -> bool {
+    let words: Vec<&str> = line.split(' ').collect();
+    match words[..] {
+        [DEMAND, version] => valid_version(version),
+        [DEMAND, ..] => false,
+        [_, ref ids @ .., when] => {
+            (1..=2).contains(&ids.len())
+                && ids.iter().all(|id| valid_id(id))
+                && Instant::read(when).is_some_and(|at| at.rfc3339() == when)
+        }
+        _ => false,
+    }
 }
 
 /// What stands behind the requirements: every item that ever served one, that ever broke one and that was ever under a
@@ -300,6 +385,7 @@ impl MarkFields {
                         edits: had.texts("edits")?.unwrap_or_default(),
                         releases: releases.collect::<Result<_, Malformed>>()?,
                         dropped: had.texts("dropped")?.unwrap_or_default(),
+                        asked: had.texts("asked")?.unwrap_or_default(),
                     })
                 })
                 .transpose()?,
@@ -310,15 +396,19 @@ impl MarkFields {
 
     /// What a reader makes of it; `None` when it says nothing this build knows.
     pub(crate) fn sanitize(mut self) -> Option<Self> {
-        if ![HOLDS, IN_PART, DOES_NOT_HOLD, IS_DROPPED, SAME].contains(&self.is.as_str()) {
+        let taken = self.is == TAKEN_BACK;
+        if !taken && ![HOLDS, IN_PART, DOES_NOT_HOLD, IS_DROPPED, SAME].contains(&self.is.as_str()) {
             return None;
         }
         self.does = cut(block(&self.does), MAX_MARK_TEXT);
         self.does_not = cut(block(&self.does_not), MAX_MARK_TEXT);
-        if self.is != SAME || !valid_version(&self.of) {
+        if self.is != SAME && !taken || !valid_version(&self.of) {
             self.of.clear();
         }
-        if !valid_version(&self.corrects) {
+        if taken && self.of.is_empty() {
+            return None;
+        }
+        if taken || !valid_version(&self.corrects) {
             self.corrects.clear();
         }
         self.since = self.since.and_then(|since| {
@@ -340,7 +430,7 @@ impl MarkFields {
             }
             Some(clean)
         });
-        if self.is == SAME {
+        if self.is == SAME || taken {
             self.does.clear();
             self.does_not.clear();
             (self.since, self.confirmed) = (None, false);
@@ -366,6 +456,9 @@ impl MarkFields {
                     valid_version(version) && seen.len() < most && seen.insert(version.clone())
                 });
             }
+            let mut seen = BTreeSet::new();
+            had.asked
+                .retain(|line| valid_asked(line) && seen.len() < MAX_ASKED && seen.insert(line.clone()));
             for words in had.releases.values_mut() {
                 let mut kept = 0;
                 words.retain(|release, word| {
@@ -388,8 +481,11 @@ impl MarkFields {
         Some(self)
     }
 
-    /// The mark in the history's words.
-    fn words(&self) -> String {
+    /// The mark in the history's words, with those before it.
+    fn words(&self, before: &[Mark]) -> Vec<String> {
+        if self.is == TAKEN_BACK {
+            return taken_back_words(&self.of, before);
+        }
         let said = match self.is.as_str() {
             HOLDS => "said that it holds",
             IN_PART => "said that it holds in part",
@@ -402,8 +498,55 @@ impl MarkFields {
         } else {
             ", in the place of a mark that was wrong"
         };
-        format!("{said}{wrong}")
+        let took = |had: &Mark| had.is == TAKEN_BACK && had.of == self.of;
+        let over = if self.is == SAME && before.iter().any(took) {
+            ", over a mark that was taken back"
+        } else {
+            ""
+        };
+        vec![format!("{said}{wrong}{over}")]
     }
+}
+
+/// What was taken back and whose it was, and each answer that goes with it: nobody's answer is gone without a line that
+/// says so.
+fn taken_back_words(version: &str, before: &[Mark]) -> Vec<String> {
+    let whose = |mark: &Mark| {
+        let words = match mark.is.as_str() {
+            HOLDS => "that it holds",
+            IN_PART => "that it holds in part",
+            DOES_NOT_HOLD => "that it does not hold",
+            IS_DROPPED => "that it was dropped",
+            _ => "that nothing changed",
+        };
+        if mark.said.by.is_empty() {
+            words.to_owned()
+        } else {
+            format!("{words}, which {} had said", mark.said.by)
+        }
+    };
+    let Some(at) = place_of(before, version) else {
+        return vec!["took back an answer that is not here".to_owned()];
+    };
+    let with = goes_with(before, version).into_iter();
+    std::iter::once(format!("took back {}", whose(&before[at])))
+        .chain(with.map(|with| format!("with it goes {} over it", whose(with))))
+        .collect()
+}
+
+/// The place of the answer with that version: a take-back is no answer.
+fn place_of(marks: &[Mark], version: &str) -> Option<usize> {
+    marks
+        .iter()
+        .rposition(|mark| mark.version == version && mark.is != TAKEN_BACK)
+}
+
+/// Every answer that the mark with that version is still so, which nobody has taken back: when that mark is taken back
+/// they count for nothing.
+fn goes_with<'a>(marks: &'a [Mark], version: &str) -> Vec<&'a Mark> {
+    let took = |of: &Mark| marks.iter().any(|by| by.is == TAKEN_BACK && by.of == of.version);
+    let with = marks.iter().filter(|mark| mark.is == SAME && mark.of == version);
+    with.filter(|mark| !took(mark)).collect()
 }
 
 impl Said {
@@ -433,7 +576,7 @@ fn moments(since: Option<&Since>) -> Vec<&str> {
 
 impl Mark {
     /// The mark a change carries, and what it is in the history's words.
-    pub(crate) fn of(change: &Change, by: &Who) -> Option<(Self, String)> {
+    pub(crate) fn of(change: &Change, by: &Who, before: &[Self]) -> Option<(Self, Vec<String>)> {
         let mark = change.mark.as_ref()?;
         let read = Self {
             version: change.version().to_owned(),
@@ -445,21 +588,35 @@ impl Mark {
             corrects: mark.corrects.clone(),
             of: mark.of.clone(),
             corrected: false,
+            taken_back: false,
             said: Said::new(change, by),
+            lapsed: false,
             considered: mark.considered.clone(),
             knew: Vec::new(),
             from: Instant::default(),
         };
-        Some((read, mark.words()))
+        Some((read, mark.words(before)))
+    }
+
+    /// Whether it counts: nobody corrected it or took it back, and it is a mark and no answer about another.
+    pub(crate) fn says(&self) -> bool {
+        !self.gone() && self.is != SAME && self.is != TAKEN_BACK
+    }
+
+    /// Whether the answer counts for nothing: corrected, taken back, or said over a mark that was taken back.
+    #[must_use]
+    pub fn gone(&self) -> bool {
+        self.corrected || self.lapsed
     }
 
     /// Whether it says something of today, or of a day before it.
     fn today(&self) -> bool {
-        self.confirmed && !self.corrected && self.is != SAME
+        self.confirmed && self.says()
     }
 }
 
-/// Says of each mark whether a later one corrected it, and which of those before it its writer had.
+/// Says of each mark whether a later one corrected it or took it back, and which of those before it its writer had. A
+/// correction that was taken back corrects nothing.
 pub(crate) fn correct(marks: &mut [Mark]) {
     let mut places: BTreeMap<String, usize> = BTreeMap::new();
     for (at, mark) in marks.iter_mut().enumerate() {
@@ -469,12 +626,24 @@ pub(crate) fn correct(marks: &mut [Mark]) {
     }
     for at in 0..marks.len() {
         let (before, rest) = marks.split_at_mut(at);
+        if rest[0].is == TAKEN_BACK
+            && let Some(back) = place_of(before, &rest[0].of)
+        {
+            before[back].taken_back = true;
+        }
+    }
+    for at in 0..marks.len() {
+        let over = (marks[at].is == SAME)
+            .then(|| place_of(marks, &marks[at].of))
+            .flatten();
+        marks[at].lapsed = marks[at].taken_back || over.is_some_and(|over| marks[over].taken_back);
+        let (before, rest) = marks.split_at_mut(at);
         let mark = &rest[0];
-        if mark.corrects.is_empty() {
+        if mark.corrects.is_empty() || mark.lapsed {
             continue;
         }
-        if let Some(wrong) = before.iter_mut().rfind(|had| had.version == mark.corrects) {
-            wrong.corrected = true;
+        if let Some(wrong) = place_of(before, &mark.corrects) {
+            before[wrong].corrected = true;
         }
     }
 }
@@ -567,7 +736,7 @@ impl Item {
         self.read(all).standing != had.standing || after.iter().any(|change| change.stands)
     }
 
-    /// Adds a footing when    /// Adds a footing when the change left the item otherwise than the last.
+    /// Adds a footing when the change left the item otherwise than the last.
     pub(crate) fn follow(&mut self, change: &Change, said: Said) {
         if self.trail.last().is_some_and(|had| had.is_that_of(self)) {
             let set = change.set.as_ref();
@@ -608,7 +777,18 @@ impl Requirement {
     /// The last answer that this mark is still so.
     fn still_so(&self, mark: &Mark) -> Option<&Mark> {
         let mut last = self.marks.iter().rev();
-        last.find(|one| one.is == SAME && one.of == mark.version)
+        last.find(|one| one.is == SAME && one.of == mark.version && !one.gone())
+    }
+
+    /// Every answer that the mark with that version is still so, which counts for nothing once that one is taken back.
+    #[must_use]
+    pub fn goes_with(&self, version: &str) -> Vec<&Mark> {
+        goes_with(&self.marks, version)
+    }
+
+    /// Whether it takes back an answer that is here.
+    pub(crate) fn takes_back(&self, mark: &Mark) -> bool {
+        mark.is == TAKEN_BACK && place_of(&self.marks, &mark.of).is_some()
     }
 
     fn ever_held(&self) -> bool {
@@ -625,7 +805,7 @@ impl Requirement {
     /// The marks that were said ahead: of each release, or of each other moment, the last one said, when nobody has
     /// confirmed it.
     fn coming(&self) -> Vec<&Mark> {
-        let counts = |mark: &&Mark| !mark.corrected && mark.is != SAME;
+        let counts = |mark: &&Mark| mark.says();
         let mut coming = Vec::new();
         for (at, mark) in self.marks.iter().enumerate() {
             let later = self.marks[at + 1..].iter().filter(counts);
@@ -657,7 +837,7 @@ impl Requirement {
     }
 
     /// The versions of the answers that no other answer knew, the last first.
-    fn last_answers(&self) -> Vec<String> {
+    pub(crate) fn last_answers(&self) -> Vec<String> {
         let mut known = vec![false; self.marks.len()];
         let mut last = Vec::new();
         for (at, mark) in self.marks.iter().enumerate().rev() {
@@ -672,7 +852,7 @@ impl Requirement {
     /// The places of the answers that count over the mark of today, by what they say of the work, and whether each was said
     /// over it: that mark, every answer that it is still so, and what its writer did not know. An answer that its writer had
     /// read counts only for work of which they had not read all, and one that somebody gave to another mark after this one
-    /// was said counts for nothing.
+    /// was said counts for nothing. So does one that was taken back, or whose mark was.
     fn counting(&self, today: &Mark) -> Vec<(usize, bool)> {
         let now = self.marks.iter().position(|mark| mark.version == today.version);
         let now = now.unwrap_or_default();
@@ -682,6 +862,9 @@ impl Requirement {
         let mut count = Vec::new();
         for (at, mark) in self.marks.iter().enumerate() {
             after[at] = mark.knew.iter().any(|&had| had == now || after[had]);
+            if mark.lapsed || mark.is == TAKEN_BACK {
+                continue;
+            }
             let still = mark.is == SAME;
             let of_today = at == now || still && mark.of == today.version;
             if of_today || !after[at] && (still || mark.confirmed) {
@@ -689,6 +872,46 @@ impl Requirement {
             }
         }
         count
+    }
+
+    /// Whether the answer at that place, that a mark is still so, answers no more than what its writer was asked: they took
+    /// an answer for good that counts for nothing, and had not heard so. Whatever that one had silenced was never put to
+    /// them. `known` is the answers they had. A mark says how it is, whatever was asked.
+    fn partly(&self, place: usize, known: &[bool]) -> bool {
+        if self.marks[place].is != SAME {
+            return false;
+        }
+        let knew = || self.marks.iter().zip(known).filter(|(_, known)| **known);
+        let told: BTreeSet<&str> = knew()
+            .filter(|(by, _)| by.is == TAKEN_BACK)
+            .map(|(by, _)| by.of.as_str())
+            .collect();
+        knew().any(|(had, _)| {
+            let heard =
+                told.contains(had.version.as_str()) || had.is == SAME && told.contains(had.of.as_str());
+            had.lapsed && !heard
+        })
+    }
+}
+
+/// How everything stood in the eyes of each answer that counts ([`Board::views`]).
+struct Views<'a> {
+    all: Vec<Considered>,
+    /// The place of the answer that each view has an item from, by the item; `None` for none, in the eyes of nobody.
+    from: BTreeMap<&'a str, Vec<Option<usize>>>,
+    /// The answers that settle only what their writers were asked: the answers they knew, and those questions.
+    partly: Vec<(Vec<bool>, &'a [String])>,
+}
+
+impl Views<'_> {
+    /// Whether a cause that is found in that view was answered since, by somebody who was asked it.
+    fn answered(&self, view: usize, item: &str, cause: &Cause<'_>) -> bool {
+        let from = self.from.get(item);
+        let had = from.and_then(|from| from[view.min(from.len() - 1)]);
+        let mut partly = self.partly.iter();
+        partly.any(|(knew, asked)| {
+            had.is_none_or(|had| knew[had]) && asked.iter().any(|asked| cause.answered_by(asked))
+        })
     }
 }
 
@@ -703,6 +926,16 @@ impl Considered {
         self.serves.get(id) == other.serves.get(id)
             && self.breaks.get(id) == other.breaks.get(id)
             && self.releases.get(id) == other.releases.get(id)
+    }
+
+    /// The edits, or the releases, of the questions of that kind which its writer was asked.
+    fn asked_of(&self, cause: &str) -> Vec<String> {
+        let of = |line: &String| {
+            let (kind, rest) = line.split_once(' ')?;
+            let first = rest.split(' ').next().filter(|_| kind == cause);
+            first.map(str::to_owned)
+        };
+        self.asked.iter().filter_map(of).collect()
     }
 
     /// Takes how the item stood from an answer.
@@ -981,47 +1214,71 @@ impl Board {
     /// somebody changed the item beside what they had read and it does not stand as they had it: then those count too. And
     /// of two answers that did not know each other both count, until somebody answers who had them. An edit of the demand
     /// and a release that was dropped are no standing: whoever saw one has answered it.
-    fn views(&self, requirement: &Requirement, today: &Mark, now: &Considered) -> Vec<Considered> {
+    ///
+    /// One that answers only what its writer was asked ([`Requirement::partly`]) counts too, and takes the place of none
+    /// before it: these count beside it, and where there is none, that nobody had answered does. What it was asked it has
+    /// answered for all of them ([`Views::answered`]).
+    fn views<'a>(&self, requirement: &'a Requirement, today: &Mark, now: &Considered) -> Views<'a> {
         let marks = &requirement.marks;
         let count = requirement.counting(today);
-        let mut answers = Vec::new();
+        let (mut answers, mut partly) = (Vec::new(), Vec::new());
         let mut view = Considered::default();
         let mut ids: BTreeSet<&str> = BTreeSet::new();
         for (at, over) in count {
             let Some(had) = &marks[at].considered else {
                 continue;
             };
-            if over {
+            let mut known = vec![false; marks.len()];
+            requirement.known_by(at, &mut known);
+            let some = requirement.partly(at, &known);
+            if some {
+                partly.push((known.clone(), had.asked.as_slice()));
+            }
+            if over && some {
+                view.dropped.extend(had.asked_of(RELEASE_DROPPED));
+                view.edits.extend(had.asked_of(DEMAND));
+            } else if over {
                 view.dropped.extend(had.dropped.iter().cloned());
                 view.edits.extend(had.edits.iter().cloned());
             }
             ids.extend(had.serves.keys().chain(had.breaks.keys()).map(String::as_str));
-            let mut known = vec![false; marks.len()];
-            requirement.known_by(at, &mut known);
-            answers.push((at, had, known));
+            answers.push((at, had, known, some));
         }
         let mut views = vec![view];
+        let mut from = BTreeMap::new();
         for id in ids {
-            let mut counts: Vec<&Considered> = Vec::new();
+            let mut counts: Vec<Option<(usize, &Considered)>> = Vec::new();
             let mut settle: Vec<&[bool]> = Vec::new();
-            for (at, had, known) in answers.iter().rev() {
+            let mut whole = false;
+            for (at, had, known, some) in answers.iter().rev() {
                 if !had.has(id) || settle.iter().any(|knew| knew[*at]) {
                     continue;
                 }
-                counts.push(had);
-                if self.settles(had, id, now) {
+                counts.push(Some((*at, had)));
+                whole |= !some;
+                if !some && self.settles(had, id, now) {
                     settle.push(known);
                 }
+            }
+            if !whole {
+                counts.push(None);
             }
             while views.len() < counts.len() {
                 // The last that counts for an item stands in every view after it.
                 views.extend(views.last().cloned());
             }
             for (at, view) in views.iter_mut().enumerate() {
-                view.take(counts[at.min(counts.len() - 1)], id);
+                if let Some((_, had)) = counts[at.min(counts.len() - 1)] {
+                    view.take(had, id);
+                }
             }
+            from.insert(id, counts.iter().map(|had| had.map(|(at, _)| at)).collect());
         }
-        views
+        Views {
+            all: views,
+            from,
+            partly,
+        }
     }
 
     /// Whether everything behind the requirement stands as it did at the last answer over its mark of today, and at each of
@@ -1033,7 +1290,7 @@ impl Board {
         };
         let now = self.standing(requirement, behind);
         let views = self.views(requirement, today, &now);
-        views.iter().all(|had| self.as_in(&now, had, today))
+        views.all.iter().all(|had| self.as_in(&now, had, today))
     }
 
     /// Whether everything stands now as in what was considered.
@@ -1078,9 +1335,7 @@ impl Board {
         Reading {
             reads,
             mark,
-            same: mark
-                .and_then(|mark| requirement.still_so(mark))
-                .map(|same| &same.said),
+            same: mark.and_then(|mark| requirement.still_so(mark)).map(Still::of),
             coming: requirement.coming(),
             replaced_by,
             doubt: doubted.and_then(|mark| self.doubt(requirement, mark, behind)),
@@ -1099,17 +1354,18 @@ impl Board {
         let mut after: Vec<Cause<'a>> = Vec::new();
         if today.is != DOES_NOT_HOLD {
             let edits = requirement.last_edits().iter();
-            let answered = |edit: &&Edit| views.iter().any(|had| had.edits.contains(&edit.version));
+            let answered = |edit: &&Edit| views.all.iter().any(|had| had.edits.contains(&edit.version));
             after.extend(edits.filter(|edit| !answered(edit)).map(|edit| Cause {
                 cause: DEMAND,
                 item: "",
                 release: "",
                 said: edit.said.clone(),
+                edit: &edit.version,
             }));
         }
-        for had in &views {
+        for view in 0..views.all.len() {
             let before = after.len();
-            for cause in self.causes(requirement, today, had, behind) {
+            for cause in self.causes(requirement, today, (&views, view), behind) {
                 match after[..before].iter_mut().find(|had| had.happened(&cause)) {
                     None => after.push(cause),
                     Some(had) if cause.said.at > had.said.at => *had = cause,
@@ -1129,9 +1385,10 @@ impl Board {
         &'a self,
         requirement: &'a Requirement,
         today: &'a Mark,
-        had: &Considered,
+        (views, view): (&Views<'_>, usize),
         behind: &Behind<'a>,
     ) -> Vec<Cause<'a>> {
+        let had = &views.all[view];
         let id = requirement.record.id.as_str();
         let mut after: Vec<Cause<'a>> = Vec::new();
         let of = |found: Option<(&'static str, Said)>, item: &'a Item| {
@@ -1140,6 +1397,7 @@ impl Board {
                 item: &item.id,
                 release: "",
                 said,
+                edit: "",
             })
         };
         for item in behind.counted(id) {
@@ -1179,7 +1437,9 @@ impl Board {
             after.extend(of(found, item));
         }
         let moved: BTreeSet<&str> = after.iter().map(|cause| cause.item).collect();
-        after.extend(self.release_causes(requirement, today, had, behind, &moved));
+        let releases = self.release_causes(requirement, today, (views, view), behind, &moved);
+        after.retain(|cause| !views.answered(view, cause.item, cause));
+        after.extend(releases);
         after
     }
 
@@ -1267,10 +1527,18 @@ impl Board {
         &'a self,
         requirement: &Requirement,
         today: &'a Mark,
-        had: &Considered,
+        (views, view): (&Views<'_>, usize),
         behind: &Behind<'a>,
         moved: &BTreeSet<&str>,
     ) -> Vec<Cause<'a>> {
+        let had = &views.all[view];
+        let came_out = |release: &'a str, said: &Said| Cause {
+            cause: RELEASED,
+            item: "",
+            release,
+            said: said.clone(),
+            edit: "",
+        };
         let id = requirement.record.id.as_str();
         let mut out = Vec::new();
         let mut released: BTreeMap<&str, &Said> = BTreeMap::new();
@@ -1297,7 +1565,7 @@ impl Board {
                 let Some(said) = self.release(release).and_then(|one| one.said_of(&item.id)) else {
                     continue;
                 };
-                if !seen && said.at < since {
+                if !seen && said.at < since || views.answered(view, &item.id, &came_out(release, said)) {
                     continue;
                 }
                 let last = released.entry(*release).or_insert(said);
@@ -1312,27 +1580,29 @@ impl Board {
                 let now = now.get(release).copied().unwrap_or_default();
                 let slipped = self.slipped(item, release, was, now);
                 let slipped = slipped.filter(|(_, said)| seen || said.at >= since);
-                out.extend(slipped.map(|(release, said)| Cause {
+                let slipped = slipped.map(|(release, said)| Cause {
                     cause: "slipped",
                     item: &item.id,
                     release,
                     said: said.clone(),
-                }));
+                    edit: "",
+                });
+                out.extend(slipped.filter(|cause| !views.answered(view, &item.id, cause)));
             }
         }
-        out.extend(released.into_iter().map(|(release, said)| Cause {
-            cause: "released",
-            item: "",
-            release,
-            said: said.clone(),
-        }));
+        out.extend(
+            released
+                .into_iter()
+                .map(|(release, said)| came_out(release, said)),
+        );
         let dropped = self.dropped(today.since.as_ref());
         let dropped = dropped.filter(|one| !had.dropped.contains(&one.record.id));
         out.extend(dropped.map(|one| Cause {
-            cause: "release_dropped",
+            cause: RELEASE_DROPPED,
             item: "",
             release: &one.record.id,
             said: one.dropped_by.clone(),
+            edit: "",
         }));
         out
     }
@@ -1533,11 +1803,14 @@ impl Board {
                 new = doubt.after;
                 new.retain(|cause| !had.iter().any(|had| had.is(cause)));
             } else if reading.reads == UNSAID {
+                // Whoever took the only mark back is asked of all that is done.
+                let was = before.reads.get(id);
+                let again = was.is_some_and(|was| ![UNSAID, "replaced"].contains(was));
                 let serving = behind.serving.get(id).into_iter().flatten();
                 let mut serving: Vec<&Item> = serving
                     .copied()
                     .filter(|item| item.serves.iter().any(|served| served == id))
-                    .filter(|item| self.stands(item) == DONE && !before.done.contains(&item.id))
+                    .filter(|item| self.stands(item) == DONE && (again || !before.done.contains(&item.id)))
                     .collect();
                 serving.sort_by_key(|item| (item.number, item.created_at, &item.id));
                 done = serving.into_iter().map(|item| item.id.as_str()).collect();
@@ -1562,6 +1835,7 @@ impl Questions {
             item,
             release,
             said: said.clone(),
+            edit: "",
         });
         causes.collect()
     }
@@ -1571,7 +1845,7 @@ impl Cause<'_> {
     /// Whether two views found one thing. A release that came out is one, whichever of its items a view had not.
     fn happened(&self, other: &Cause<'_>) -> bool {
         (self.cause, self.item, self.release) == (other.cause, other.item, other.release)
-            && (self.cause == "released" || self.said.at == other.said.at)
+            && (self.cause == RELEASED || self.said.at == other.said.at)
     }
 
     /// Whether two are one question: the same thing happened to the same item or release, though it happened to it again;

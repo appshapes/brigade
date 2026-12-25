@@ -14,8 +14,8 @@ use crate::change::{
 use crate::item::Item;
 use crate::lists::{List, by_key};
 use crate::marks::{
-    DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, MarkFields, SAME, Since, has_come,
-    valid_day,
+    DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, MarkFields, SAME, Since, TAKEN_BACK,
+    has_come, valid_day,
 };
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
@@ -183,6 +183,11 @@ pub enum Act {
     /// What was said last is still so.
     SameRequirement {
         id: String,
+    },
+    /// The mark of that version, or the answer that one is still so, was given in error and counts for nothing.
+    TakeBackMark {
+        id: String,
+        version: String,
     },
     /// Among its project's others, under a heading, or both.
     PlaceRequirement {
@@ -404,6 +409,10 @@ pub enum Reason {
     SinceAhead,
     /// Nobody said anything that could be the same still, or the mark to correct is none that counts.
     NoSuchMark,
+    /// The answer to take back counts for nothing already.
+    MarkGone,
+    /// That is a take-back, and no answer.
+    MarkTakenBack,
     /// The project has none, or it was dropped.
     NoSuchRelease,
     /// Something that is to go out in it is not done.
@@ -454,6 +463,8 @@ impl Reason {
             Self::MarkForm => "mark_form",
             Self::SinceAhead => "since_ahead",
             Self::NoSuchMark => "no_such_mark",
+            Self::MarkGone => "mark_gone",
+            Self::MarkTakenBack => "mark_taken_back",
             Self::NoSuchRelease => "no_such_release",
             Self::Unfinished => "unfinished",
             Self::NotOut => "not_out",
@@ -896,6 +907,10 @@ pub struct Made {
     pub release: Option<String>,
     /// The project it is about, and that of the requirement or the release.
     pub project: Option<String>,
+    /// The version of what was said of the requirement.
+    pub said: Option<String>,
+    /// The version of the answer that was taken back.
+    pub took_back: Option<String>,
 }
 
 fn new_requirement(board: &Board, set: RequirementFields, who: &mut Author<'_>) -> Result<Made, Refusal> {
@@ -909,6 +924,27 @@ fn new_requirement(board: &Board, set: RequirementFields, who: &mut Author<'_>) 
         file: Some(file),
         requirement: id,
         project,
+        ..Made::default()
+    })
+}
+
+/// An answer that was given in error counts for nothing.
+fn take_back(board: &Board, id: &str, version: &str, who: &mut Author<'_>) -> Result<Made, Refusal> {
+    let one = board.requirement_of(id)?;
+    let Some(mark) = one.marks.iter().find(|mark| mark.version == version) else {
+        return no(Reason::NoSuchMark, "version");
+    };
+    if mark.is == TAKEN_BACK {
+        return no(Reason::MarkTakenBack, "version");
+    }
+    if mark.gone() {
+        return no(Reason::MarkGone, "version");
+    }
+    Ok(Made {
+        file: Some(who.take_back(one, version).map_err(of("requirement"))?),
+        requirement: Some(one.record.id.clone()),
+        project: Some(one.project.clone()),
+        took_back: Some(version.to_owned()),
         ..Made::default()
     })
 }
@@ -955,6 +991,7 @@ impl Act {
             Self::EditRequirement { id, .. }
             | Self::MarkRequirement { id, .. }
             | Self::SameRequirement { id }
+            | Self::TakeBackMark { id, .. }
             | Self::PlaceRequirement { id, .. }
             | Self::CommentRequirement { id, .. } => {
                 format!("requirements/{}", made.requirement.insert(id.clone()))
@@ -992,6 +1029,13 @@ impl Act {
         }
         if let Some(release) = made.release.as_ref().and_then(|id| board.release(id)) {
             made.project = Some(release.project.clone());
+        }
+        match self {
+            Self::MarkRequirement { .. } | Self::SameRequirement { .. } => {
+                made.said = Some(hexadecimal(&key.name));
+            }
+            Self::TakeBackMark { version, .. } => made.took_back = Some(version.clone()),
+            _ => {}
         }
         board
             .has_change(&directory, &hexadecimal(&key.name), person)
@@ -1039,6 +1083,7 @@ impl Act {
             | Self::PublishRelease { .. }
             | Self::CarriedRelease { .. } => self.release(board, who),
             Self::MarkRequirement { .. } | Self::SameRequirement { .. } => self.mark(board, who),
+            Self::TakeBackMark { id, version } => take_back(board, id, version, who),
             Self::EditRequirement { .. }
             | Self::PlaceRequirement { .. }
             | Self::CommentRequirement { .. } => self.requirement(board, who),
@@ -1340,8 +1385,9 @@ impl Act {
             }
             Some(says) => {
                 let wrong = |had: &&crate::marks::Mark| had.version == says.corrects;
-                let counts = |had: &crate::marks::Mark| had.is != SAME && !had.corrected;
-                if !says.corrects.is_empty() && !one.marks.iter().find(wrong).is_some_and(counts) {
+                if !says.corrects.is_empty()
+                    && !one.marks.iter().find(wrong).is_some_and(crate::marks::Mark::says)
+                {
                     return no(Reason::NoSuchMark, "corrects");
                 }
                 let so = |had: &crate::marks::Mark| {
@@ -1355,8 +1401,10 @@ impl Act {
         // Said already, and nothing behind it stands otherwise.
         let file = (!already || reading.doubt.is_some() || !board.seen(one, &behind))
             .then(|| who.mark(board, one, mark, ""));
+        let file = file.transpose().map_err(of("requirement"))?;
         Ok(Made {
-            file: file.transpose().map_err(of("requirement"))?,
+            said: file.as_ref().map(|file| file.version().to_owned()),
+            file,
             requirement: Some(one.record.id.clone()),
             project: Some(one.project.clone()),
             ..Made::default()

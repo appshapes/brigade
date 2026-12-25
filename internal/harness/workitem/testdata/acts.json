@@ -303,6 +303,38 @@
     {
       "path": "items/000000000000010a/000000001-1767225738000-0000021c.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:18Z\",\"item\":\"000000000000010a\",\"by\":\"alice@example.com\",\"set\":{\"number\":27,\"title\":\"Number 27\",\"list\":\"later\",\"kind\":\"roadmap\"}}"
+    },
+    {
+      "path": "projects/00000000000000da/000000001-1767225720000-000001a0.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:00Z\",\"item\":\"00000000000000da\",\"by\":\"alice@example.com\",\"project\":{\"name\":\"Torch\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000001-1767225721000-000001a1.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:02:01Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"requirement\":{\"project\":\"00000000000000da\",\"label\":\"R1\",\"title\":\"It can be put out\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000002-1767225722000-000001a2.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:02:02Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"holds\",\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000003-1767225723000-000001a3.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:02:03Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"answers\":[\"000001a2\"]},\"of\":\"000001a2\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000004-1767225724000-000001a4.json",
+      "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-01-01T00:02:04Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"taken_back\",\"considered\":{\"answers\":[\"000001a3\"]},\"of\":\"000001a3\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000005-1767225725000-000001a5.json",
+      "text": "{\"v\":1,\"seq\":5,\"at\":\"2026-01-01T00:02:05Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"does_not_hold\",\"considered\":{\"answers\":[\"000001a4\"]},\"confirmed\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000006-1767225726000-000001a6.json",
+      "text": "{\"v\":1,\"seq\":6,\"at\":\"2026-01-01T00:02:06Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"same\",\"considered\":{\"answers\":[\"000001a5\"]},\"of\":\"000001a5\"}}"
+    },
+    {
+      "path": "requirements/00000000000000ea/000000007-1767225727000-000001a7.json",
+      "text": "{\"v\":1,\"seq\":7,\"at\":\"2026-01-01T00:02:07Z\",\"item\":\"00000000000000ea\",\"by\":\"alice@example.com\",\"mark\":{\"is\":\"taken_back\",\"considered\":{\"answers\":[\"000001a6\"]},\"of\":\"000001a5\"}}"
     }
   ],
   "acts": [
@@ -6016,6 +6048,50 @@
       }
     },
     {
+      "rule": "A mark that was taken back is there no more to be corrected.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000ea",
+        "is": "holds",
+        "corrects": "000001a5"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "correct": "000001a5"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "What took a mark back is no mark.",
+      "act": {
+        "do": "mark-requirement",
+        "id": "00000000000000ea",
+        "is": "holds",
+        "corrects": "000001a7"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1",
+        "holds"
+      ],
+      "flags": {
+        "correct": "000001a7"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
       "rule": "A requirement the board does not have is marked.",
       "act": {
         "do": "mark-requirement",
@@ -6054,6 +6130,9 @@
             "considered": {
               "answers": [
                 "00000041"
+              ],
+              "asked": [
+                "demand 00000042"
               ],
               "edits": [
                 "00000042"
@@ -6096,6 +6175,265 @@
       ],
       "gives": {
         "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "A mark is taken back.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e5",
+        "version": "00000044"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R2"
+      ],
+      "flags": {
+        "take-back": "00000044"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e5",
+        "change": {
+          "item": "00000000000000e5",
+          "mark": {
+            "considered": {
+              "answers": [
+                "00000044"
+              ]
+            },
+            "is": "taken_back",
+            "of": "00000044"
+          },
+          "seq": 3
+        }
+      }
+    },
+    {
+      "rule": "A correction is taken back.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e6",
+        "version": "00000047"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3"
+      ],
+      "flags": {
+        "take-back": "00000047"
+      },
+      "gives": {
+        "in": "requirements/00000000000000e6",
+        "change": {
+          "item": "00000000000000e6",
+          "mark": {
+            "considered": {
+              "answers": [
+                "00000047"
+              ]
+            },
+            "is": "taken_back",
+            "of": "00000047"
+          },
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "A mark that stands under one that was taken back is taken back.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000ea",
+        "version": "000001a2"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1"
+      ],
+      "flags": {
+        "take-back": "000001a2"
+      },
+      "gives": {
+        "in": "requirements/00000000000000ea",
+        "change": {
+          "item": "00000000000000ea",
+          "mark": {
+            "considered": {
+              "answers": [
+                "000001a7"
+              ]
+            },
+            "is": "taken_back",
+            "of": "000001a2"
+          },
+          "seq": 8
+        }
+      }
+    },
+    {
+      "rule": "A mark that was corrected counts for nothing already.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e6",
+        "version": "00000046"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3"
+      ],
+      "flags": {
+        "take-back": "00000046"
+      },
+      "gives": {
+        "refused": "mark_gone"
+      }
+    },
+    {
+      "rule": "That it is so still was taken back already.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000ea",
+        "version": "000001a3"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1"
+      ],
+      "flags": {
+        "take-back": "000001a3"
+      },
+      "gives": {
+        "refused": "mark_gone"
+      }
+    },
+    {
+      "rule": "A mark was taken back already.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000ea",
+        "version": "000001a5"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1"
+      ],
+      "flags": {
+        "take-back": "000001a5"
+      },
+      "gives": {
+        "refused": "mark_gone"
+      }
+    },
+    {
+      "rule": "What was still so of a mark went with it.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000ea",
+        "version": "000001a6"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1"
+      ],
+      "flags": {
+        "take-back": "000001a6"
+      },
+      "gives": {
+        "refused": "mark_gone"
+      }
+    },
+    {
+      "rule": "A take-back is no answer.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000ea",
+        "version": "000001a7"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Torch",
+        "R1"
+      ],
+      "flags": {
+        "take-back": "000001a7"
+      },
+      "gives": {
+        "refused": "mark_taken_back"
+      }
+    },
+    {
+      "rule": "Nobody said that.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e6",
+        "version": "0000abcd"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3"
+      ],
+      "flags": {
+        "take-back": "0000abcd"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "A version of another requirement.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e6",
+        "version": "00000044"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R3"
+      ],
+      "flags": {
+        "take-back": "00000044"
+      },
+      "gives": {
+        "refused": "no_such_mark"
+      }
+    },
+    {
+      "rule": "An answer of a requirement that the board does not have.",
+      "act": {
+        "do": "take-back-mark",
+        "id": "00000000000000e9",
+        "version": "00000044"
+      },
+      "command": [
+        "requirement",
+        "mark",
+        "Lamp",
+        "R9"
+      ],
+      "flags": {
+        "take-back": "00000044"
+      },
+      "gives": {
+        "refused": "no_such_requirement"
       }
     },
     {
