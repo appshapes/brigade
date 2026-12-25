@@ -462,6 +462,8 @@ describe("every act with the mouse", () => {
     const after = [before[1]!, before[2]!, before[0]!, ...before.slice(3)];
     await until(async () => (await ids()).join() === after.join(), "the new order");
     await until(() => on.board().order.join() === after.join(), "the order at the server");
+    const { number, title } = on.there(before[0]!);
+    await page.locator(".told").getByText(`${number} "${title}" is 3 of ${before.length} under Next on the roadmap`).waitFor();
     assert.equal(await panel(page).count(), 0);
     // Escape puts it back, and the button that is let go after it opens nothing, on its own title neither.
     const orders = on.server.asked.get("act");
@@ -478,6 +480,26 @@ describe("every act with the mouse", () => {
     }
     await rows.nth(1).locator(".title").click();
     await panel(page).waitFor();
+  });
+
+  test("a finger on a roadmap row scrolls the page, and drags by the handle alone", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const row = page.locator('[data-part="next"] .roadmap > li').first();
+    await row.waitFor();
+    for (const [part, holds] of [[".title", 0], ["progress", 0], [".handle", 1]] as const) {
+      const at = row.locator(".goal").locator(part).first();
+      const { x, y } = (await at.boundingBox())!;
+      const touch = (type: string, down: number) =>
+        at.dispatchEvent(type, { bubbles: true, cancelable: true, pointerType: "touch", pointerId: 7, button: 0, buttons: 1, clientX: x + 4, clientY: y + 4 + down });
+      await touch("pointerdown", 0);
+      await touch("pointermove", 40);
+      await touch("pointermove", 90);
+      assert.equal(await page.locator(".dragged").count(), holds, part);
+      await touch("pointercancel", 90);
+      await page.locator(".dragged").waitFor({ state: "detached" });
+    }
+    assert.equal(on.server.asked.get("act"), undefined);
   });
 
   test("a held row goes before the row that is marked, whatever others do to the roadmap and wherever the page scrolls", async () => {
@@ -1084,6 +1106,18 @@ describe("every act with the keyboard alone", () => {
     await page.keyboard.press("]");
     await page.waitForTimeout(100);
     assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
+
+  test("a card that somebody went to by key comes before the one they point at afterwards", async () => {
+    const page = await on.open();
+    const todo = page.getByRole("region", { name: /^Todo/ }).locator("[data-id]");
+    const [a, b] = await todo.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!)) as [string, string];
+    await card(page, a).focus();
+    await page.keyboard.press("ArrowDown");
+    await card(page, a).hover();
+    await page.keyboard.press("]");
+    await until(() => on.there(b).list === "doing", "the one with the focus");
+    assert.equal(on.there(a).list, "todo");
   });
 
   test("a focus that a click left and nobody sees comes after the pointer", async () => {
