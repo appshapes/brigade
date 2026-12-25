@@ -13,10 +13,12 @@ import { Keys, useCommands, useKeys } from "./commands.tsx";
 import { Conflict, Over } from "./over.tsx";
 import { conflictKey } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
+import { Hints } from "./hints.tsx";
+import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
 import { listName, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
-import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { BUILD, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -41,7 +43,9 @@ function Frame({ over }: { over: Open | undefined }) {
   const isGone = wasGone || state === "out" || isAnother;
   if (isGone && !wasGone) setWasGone(true);
   // Nothing is done on a board that is not shown.
-  useKeys(isGone ? none : commands, item);
+  const [, putMenu] = useOnce("menu");
+  const [, putKeys] = useOnce("keys");
+  useKeys(isGone ? none : commands, item, (what) => (what === "menu" ? putMenu : putKeys)());
   useNewBuild(over !== undefined);
   useEffect(() => {
     if (isGone) return;
@@ -92,8 +96,9 @@ function Asked() {
   const { team, page } = useWhere();
   const navigate = useNavigate();
   const asks = useAsks();
-  // Home has it among what waits, and the page of the people has the questions themselves.
-  if (page === "people" || page === "home" || !asks) return null;
+  const isEmpty = useLastShown().items.length === 0;
+  // Home has it among what waits, once there is work on the board; the page of the people has the questions themselves.
+  if (page === "people" || (page === "home" && !isEmpty) || !asks) return null;
   return (
     <p className="state-bar" role="status">
       <span>{asked(asks)}</span>
@@ -238,6 +243,7 @@ function Told() {
           </div>
         )}
       </div>
+      <Hints />
     </div>
   );
 }

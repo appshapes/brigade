@@ -275,9 +275,11 @@ const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
 
 /** Runs the command of each key, unless somebody is writing or something is open over the page. */
-export function useKeys(commands: () => Command[], beside: string | undefined): void {
+export function useKeys(commands: () => Command[], beside: string | undefined, used: (what: "menu" | "keys") => void): void {
   const now = useRef(commands);
   now.current = commands;
+  const heard = useRef(used);
+  heard.current = used;
   useAim(beside);
   useEffect(() => {
     let first: { key: string; at: number } | undefined;
@@ -293,6 +295,9 @@ export function useKeys(commands: () => Command[], beside: string | undefined): 
         // Enter on a card is its link's, and on a button the button's.
         if (command.keys === "Enter" && (event.target as Element).closest("a, button")) return;
         event.preventDefault();
+        // Whoever goes the short way need not be told of it.
+        if (command.keys === "mod+k") heard.current("menu");
+        else if (command.group === "This work item" && command.keys !== "Enter") heard.current("keys");
         command.run();
       } else if (before === undefined && all.some(({ keys }) => keys?.startsWith(`${key} `))) first = { key, at: Date.now() };
     };

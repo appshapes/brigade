@@ -375,7 +375,7 @@ function Edit({ id, one, close }: { id: string; one: Requirement; close: () => v
       <div className="composer">
         <h2>Edit {labelOf(one)}</h2>
         <Grows autoFocus className="title" aria-label="Title" maxLength={store.projectLimits?.title} value={title ?? one.title.text} set={(text) => setTitle(text.replace(/\n/g, " "))} />
-        <Grows rows={4} aria-label="Text" placeholder="Markdown is read" maxLength={store.projectLimits?.requirement_text} value={text ?? one.text.text} set={setText} />
+        <Grows rows={4} aria-label="Text" placeholder="**Bold**, - lists and links work" maxLength={store.projectLimits?.requirement_text} value={text ?? one.text.text} set={setText} />
         <p>{labelOf(one)} is said to be true{one.reads === "in_part" && " in part"}. Does it still ask for the same?</p>
         <footer>
           <button type="button" className="first" disabled={isSame || !is.title} onClick={done("wording")}>The same, in other words</button>

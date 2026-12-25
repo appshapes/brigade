@@ -88,7 +88,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). It starts at a page with the
   comments that wait for the person, their own work, what changed and the roadmap, and a person can star a work item or a filtered board (work item 597). The server keeps the stars, at most 50 for each person
   and team, in the order the person gives them: they are in each browser the person signs in to, are shown to nobody else, and go when the person is
-  let in no more (work item 600, ADR 0072). The app is
+  let in no more (work item 600, ADR 0072). Somebody who opens a team's board for the first time is told in a few words what it
+  is and offered one place to begin; on an empty board that is the first thing that has to be done. The command menu, the keys
+  and the stars are each told of once, when the person has gone the long way a few times. What they put away stays away in each of
+  their browsers (work item 619, ADR 0078). The app is
   part of the server's binary and loads nothing from anywhere else. A board that somebody has open takes memory, about
   five times the size of its changes, until an hour after the last request
   ([Memory and ports](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/run-the-server.md#memory-and-ports)).

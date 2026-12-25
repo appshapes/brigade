@@ -1425,6 +1425,54 @@ fn what_a_person_starred_is_theirs_alone_in_their_own_order_and_goes_with_them()
 }
 
 #[test]
+fn what_a_person_put_away_stays_away_for_them_alone_and_ends_with_them() {
+    let (mut rig, dana, sam) = with_a_board();
+    let ids = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let put = |what: &str| Act::PutAway(team.clone(), what.to_owned());
+    let mine =
+        |rig: &mut Rig, account: &str| rig.act(account, &Act::Me).unwrap()["teams"][0]["put_away"].clone();
+    assert_eq!(mine(&mut rig, "kim"), json!([]));
+    rig.act("kim", &put("welcome")).unwrap();
+    let answer = rig.act("kim", &put("menu")).unwrap();
+    assert_eq!(answer["put_away"], json!(["menu", "welcome"]));
+    // What is away already writes nothing, and only what the app says once can be put away.
+    let entries = rig.log.len();
+    rig.act("kim", &put("menu")).unwrap();
+    assert_eq!(rig.log.len(), entries);
+    for what in ["", "Menu", "everything"] {
+        assert_eq!(reason(&rig.act("kim", &put(what)).unwrap_err()), "invalid_value");
+    }
+    for other in ["lou", "dana"] {
+        assert_eq!(mine(&mut rig, other), json!([]));
+        let people = rig.act(other, &Act::People(team.clone())).unwrap();
+        assert!(!people.to_string().contains("put_away"));
+    }
+    assert!(rig.files().iter().all(|file| !file.content.contains("put_away")));
+    // Two who turn out to be one have away what either put away, whichever of them stays.
+    rig.act("lou", &put("stars")).unwrap();
+    rig.act("dana", &Act::Join(team.clone(), ids[1].clone(), ids[0].clone()))
+        .unwrap();
+    rig.act("lou", &put("keys")).unwrap();
+    for account in ["kim", "lou"] {
+        assert_eq!(
+            mine(&mut rig, account),
+            json!(["keys", "menu", "stars", "welcome"])
+        );
+    }
+    // Whoever is let in no more leaves nothing, and is somebody new when they come back.
+    rig.act("dana", &Act::Remove(team.clone(), ids[1].clone()))
+        .unwrap();
+    assert!(rig.state.teams[&team].access.put_away.is_empty());
+    let back = invites_as(&mut rig, &dana, &ids[1]);
+    rig.sign_in("lou", Some(&back)).unwrap();
+    assert_eq!(mine(&mut rig, "lou"), json!([]));
+    rig.done();
+}
+
+#[test]
 fn two_people_who_are_one_have_the_stars_of_both() {
     // Whose stay in front is the word of the one who stays, whichever of the two ids sorts first.
     for stays in [0, 1] {

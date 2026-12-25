@@ -771,8 +771,20 @@ export interface MeAnswer {
     /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
     id: string;
   };
-  /** `stars` is what the person starred there, in their own order. Nobody else is told. */
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[] }[];
+  /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. Nobody else is told. */
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[] }[];
+}
+
+/** What the app says once: the welcome to a team, and the command menu, the keys and the stars. */
+export type Once = "welcome" | "menu" | "keys" | "stars";
+/** `put-away`: one of them is not said to the person again. There is nothing that says it again. */
+export interface PutAwayAsk {
+  team_ref: string;
+  what: Once;
+}
+export interface PutAwayAnswer {
+  team_ref: string;
+  put_away: Once[];
 }
 
 /** `star`: puts one at a place among the person's others, or takes it away. A conflict `too_many_stars` when there are 50. */
@@ -935,6 +947,7 @@ export interface Requests {
   requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
+  "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };
   people: { asks: PeopleAsk; answers: PeopleAnswer };
   invite: { asks: InviteAsk; answers: InviteAnswer };

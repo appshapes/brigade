@@ -166,7 +166,12 @@ function Whole({ project }: { project: Project }) {
           })}
           {answers > 0 && pick("answer", null, `${answers} to answer`)}
         </div>
-        {requirements.length === 0 && <p className="quiet nothing">Nothing is asked of it yet. A requirement is one thing that is to be true of it.</p>}
+        {requirements.length === 0 && (
+          <Empty icon="check" title="What will be true when it is done?">
+            <p className="quiet">Write down one thing that this project is to do. Each stands here with whether it is so already, and with the work that gets it there. “A ticket can be bought on the phone” would be one.</p>
+            <button type="button" className="first" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}>Add the first requirement</button>
+          </Empty>
+        )}
         <Together project={project} show={only === "answer" ? undefined : () => setOnly("answer")} />
         {/* One list, and not one under each heading: a row that goes under another one would be another there, and what is being written in it lost. */}
         <ul className="needs">
@@ -175,7 +180,7 @@ function Whole({ project }: { project: Project }) {
               <RequirementRow key={store.keyOf(ofRequirement(project.id, one.id))} project={project} one={one} heading={nth === 0 && (heading || group > 0) ? heading || "Under no heading" : undefined} />
             )))}
         </ul>
-        <button type="button" className="plain add-need" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}><Icon is="add" />Add a requirement</button>
+        {requirements.length > 0 && <button type="button" className="plain add-need" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}><Icon is="add" />Add a requirement</button>}
         <section id="comments" aria-label="Comments and history of the project" data-texts tabIndex={-1}>
           <h2>Comments and history <span className="quiet">{project.comments.length}</span></h2>
           <Story comments={project.comments} history={project.history} />

@@ -120,6 +120,10 @@ It stays there when they sign out. Their stars are with the server, beside their
 with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags
 and the words that were typed.
 
+What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
+things that make the app quick. When one of the three is due is counted in the browser, at the third time of the long way and one a day.
+The stand-in takes whoever reads for somebody who was here before; `isFirst` of its switches makes it their first time.
+
 ## How work stands
 
 The app shows a work item by `stands`, which the server counts (ADR 0068), and never by `state`, which is what somebody said of

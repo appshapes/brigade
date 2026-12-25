@@ -1725,6 +1725,36 @@ fn a_board_is_for_whoever_is_let_in_to_its_team() {
     kim.is_signed_out(&world);
 }
 
+/// What the app says once stays away where a person put it away: in each of their browsers, and over a restart.
+#[test]
+fn what_is_put_away_stays_away_in_another_browser() {
+    let mut world = World::new("app-put-away");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let put = |what: &str| json!({"team_ref": world.team, "what": what});
+    kim.ok(&world, "put-away", put("welcome"));
+    let two = kim.ok(&world, "put-away", put("keys"));
+    assert_eq!(two["put_away"], json!(["keys", "welcome"]));
+    assert_eq!(kim.ask(&world, "put-away", put("the board")).0, 400);
+    let mut elsewhere = Browser::default();
+    elsewhere.sign_in(&world, "kim", json!({"provider": "google"}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let away = |browser: &mut Browser| browser.me(&world)["teams"][0]["put_away"].clone();
+    assert_eq!(away(&mut elsewhere), json!(["keys", "welcome"]));
+    assert_eq!(away(&mut dana), json!([]));
+    let mut nobody = Browser::default();
+    assert_eq!(
+        nobody
+            .ask(
+                &world,
+                "put-away",
+                json!({"team_ref": world.team, "what": "menu"})
+            )
+            .0,
+        401
+    );
+}
+
 /// What a person stars is with the server: in each of their browsers, over a restart, and nobody else's.
 #[test]
 fn stars_follow_the_person_to_another_browser() {
@@ -1821,13 +1851,14 @@ fn everybody_reads_who_is_in_the_team() {
 fn a_connection_is_kept_and_a_board_is_compressed() {
     let world = World::new("app-line");
     let dana = world.owner_in();
-    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim", "star": "board/1"});
+    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim", "star": "board/1", "what": "menu"});
     let mut line = Line::to(&world, &dana);
     for name in [
         "me",
         "providers",
         "people",
         "star",
+        "put-away",
         "board",
         "changes",
         "search",

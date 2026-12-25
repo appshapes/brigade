@@ -532,9 +532,9 @@ describe("every act with the mouse", () => {
   test("a roadmap on which nothing is to come offers to add something", async () => {
     for (const id of [...on.board().order]) elsewhere(on.board(), { do: "state", id, is: "dropped" });
     const page = await on.open("roadmap");
-    await page.getByText("The roadmap is empty").waitFor();
+    await page.getByText("Where is the team going?").waitFor();
     assert.equal(await page.locator("[data-part]").count(), 0);
-    await page.getByRole("button", { name: "Add the first one" }).click();
+    await page.getByRole("button", { name: "Add the first goal" }).click();
     await dialog(page).waitFor();
   });
 

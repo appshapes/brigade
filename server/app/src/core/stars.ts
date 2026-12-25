@@ -2,8 +2,9 @@
 // browsers. A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is
 // called is the board's to say.
 
-import type { StarAnswer, StarAsk } from "../shapes.ts";
+import type { Once, StarAnswer, StarAsk } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "./ask.ts";
+import { away } from "./once.ts";
 
 /** One star at a place, or taken away. */
 interface Put {
@@ -121,16 +122,17 @@ export function leaveStars(): void {
 const next = inTurn();
 
 /**
- * Asks who is signed in, and takes each team's stars from the answer: not from one that is older than another that was taken, not
+ * Asks who is signed in, and takes from the answer what the person put away, and each team's stars: not from one that is older than another that was taken, not
  * those that were changed here meanwhile, and none of somebody who is not the one that this page is of.
  */
-export async function withStars<Answer extends { teams: { team_ref: string; stars: string[] }[] }>(
+export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[] }[] }>(
   asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
 ): Promise<Answer> {
   const before = new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
   const isNews = next();
   const answer = await asking();
   if (!(await isTheirs(answer)) || !isNews()) return answer;
+  away.read(answer.teams);
   for (const { team_ref, stars } of answer.teams) {
     const here = starsOf(team_ref);
     if (here.moves === (before.get(team_ref) ?? 0)) here.read(stars);

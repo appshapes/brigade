@@ -1,6 +1,6 @@
 // The team whose board is open, and what every part of the page shares.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
 import { ask, Failed, inTurn, isOf, sentence } from "../core/ask.ts";
@@ -276,4 +276,13 @@ function when(at: string): { short: string; whole: string } {
   if (minutes < 24 * 60) return { short: `${Math.round(minutes / 60)} h ago`, whole };
   const year = date.getFullYear() === new Date().getFullYear() ? {} : ({ year: "numeric" } as const);
   return { short: date.toLocaleDateString(undefined, { day: "numeric", month: "short", ...year }), whole };
+}
+
+/** The board: one that is read anew has nothing for a moment, or an item that an act answered, and until it is there the last one is. */
+export function useLastShown(): Shown {
+  const { store } = useTeam();
+  const now = useShown();
+  const last = useRef(now);
+  if (store.position >= 0) last.current = now;
+  return last.current;
 }

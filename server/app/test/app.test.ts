@@ -90,7 +90,9 @@ describe("what is shown", () => {
     await panel(page).getByRole("heading", { name: item.title }).waitFor();
     const comment = panel(page).locator(".comment").last();
     assert.equal(await comment.locator("strong").innerText(), "now");
-    assert.match(await comment.innerText(), /sam\s+in worker/);
+    assert.match(await comment.innerText(), /sam\s+in (the coding session )?worker/);
+    // The first that a session did says what that is, and the others are short.
+    assert.equal((await panel(page).locator(".story").innerText()).split("in the coding session ").length, 2);
     await comment.getByRole("link", { name: `work item ${other.number}` }).click();
     await panel(page).getByRole("heading", { name: other.title }).waitFor();
   });

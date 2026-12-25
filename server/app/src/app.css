@@ -166,6 +166,47 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .empty { display: grid; gap: 6px; justify-items: center; margin: auto; padding: 32px 16px; text-align: center; }
 .empty > .icon { width: 28px; height: 28px; margin-bottom: 4px; color: var(--faint); stroke-width: 1; }
 .empty button { margin-top: 6px; }
+.empty p { max-width: 26rem; text-wrap: balance; }
+.empty b { font-size: var(--in-a-box); }
+
+/* The first time in */
+.hints > .hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 12px; padding: 12px 12px 12px 16px; border-radius: var(--round-sheet); background: var(--raised); box-shadow: var(--floats); font-size: var(--read); }
+.hints p { flex: 1 1 14rem; line-height: 1.5; }
+.hints .icon { color: var(--amber); }
+.hints kbd { margin-inline: 1px; font-size: var(--small); }
+.quick { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.quick li { display: flex; gap: 10px; }
+.quick .icon { flex: none; margin-top: 2px; color: var(--amber); }
+.no-stars { padding: 0 8px; color: var(--quiet); font-size: var(--small); line-height: 1.5; }
+.no-stars .icon { width: 13px; height: 13px; vertical-align: -2px; }
+.no-cards { margin: 4px 8px 0; color: var(--quiet); }
+/* A finger drags no card. */
+.by-touch { display: none; }
+@media (hover: none), (max-width: 760px) {
+  .by-pointer { display: none; }
+  .by-touch { display: inline; }
+}
+.no-cards button { display: inline; min-height: 0; padding: 0; color: var(--act); font-weight: var(--strong); }
+.app:has(.first-time) .top .first { display: none; }
+.first-card { display: grid; gap: 10px; justify-items: start; margin: 0 2px; padding: 14px; border: 1.5px dashed var(--amber); border-radius: var(--round-card); font-size: var(--read); }
+.page.first-time { display: grid; align-content: center; padding-bottom: 14vh; font-size: var(--in-a-box); }
+.page.first-time > section { width: min(100%, 34rem); }
+.first-time h1 { font-size: var(--first); line-height: 1.2; letter-spacing: -0.02em; }
+.first-time section > p { color: var(--quiet); line-height: 1.55; }
+.first-time form { display: grid; gap: 8px; }
+.page.first-time section > form { margin-top: 30px; }
+.first-time label { font-size: var(--read); font-weight: var(--strong); }
+.first-time form span { display: flex; flex-wrap: wrap; gap: 8px; }
+.first-time input { flex: 1 1 16rem; min-width: 0; }
+.first-time :is(input, form button) { min-height: 40px; padding-inline: 14px; font-size: var(--read); }
+.welcome { position: relative; padding: 20px 24px 22px; border-radius: var(--round-sheet); background: var(--raised); box-shadow: var(--rests); font-size: var(--read); }
+.page.home > .welcome { max-width: 76rem; margin: 0 auto 26px; }
+.page .welcome h2 { font-size: var(--title); letter-spacing: -0.01em; }
+.welcome > .quiet-act { position: absolute; top: 10px; right: 10px; }
+.page .welcome > .button { margin-top: 16px; min-height: 34px; padding-inline: 14px; }
+.way-of-it, .way-of-it span { display: flex; align-items: center; gap: 8px; }
+.way-of-it { flex-wrap: wrap; color: var(--quiet); }
+.way-of-it > span > .icon:first-child { color: var(--faint); }
 
 /* The board's bar and the filters */
 

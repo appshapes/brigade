@@ -117,9 +117,9 @@ export function RoadmapPage(): ReactNode {
       <h1 className="said">Roadmap</h1>
       {!!shown.projects?.length && <ByProject of={only?.id} />}
       {isEmpty && only ? <p className="nothing quiet">Nothing of {only.name} is to come.</p> : isEmpty ? (
-        <Empty icon="goal" title="The roadmap is empty">
-          <p className="quiet">A roadmap item is a goal with work items under it.</p>
-          <button type="button" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first one</button>
+        <Empty icon="goal" title="Where is the team going?">
+          <p className="quiet">Goals stand here, each with the work that gets it done under it, so that anybody can see how far it is. “The winter timetable is out” would be one.</p>
+          <button type="button" className="first" onClick={() => ui.setOver({ is: "add", roadmap: true })}>Add the first goal</button>
         </Empty>
       ) : PARTS.map(({ part, says, none }) => (parts[part].length > 0 || none) && (
         <section key={part} data-part={part} aria-labelledby={`part-${part}`}>

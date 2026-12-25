@@ -432,6 +432,12 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
           </section>
         ))}
       </div>
+      <h3 id="quick">What makes it quick</h3>
+      <ul className="quick" aria-labelledby="quick">
+        <li><Icon is="menu" /><span><Keys keys="mod+k" /> finds any work item, and does whatever you can do here.</span></li>
+        <li><Icon is="keys" /><span>Point at a card and press a key, and it is done to that card.</span></li>
+        <li><Icon is="star" /><span>Star a work item or a filter that you come back to, and it stands in the side bar.</span></li>
+      </ul>
       <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first.{!!projects?.length && " On a project’s page J and K go from requirement to requirement."} A key acts on the card with the focus, else on the one under the pointer. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
       <div className="acts"><button type="button" autoFocus onClick={close}>Back</button></div>
     </Dialog>

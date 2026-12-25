@@ -1,6 +1,6 @@
 // What stands over every page: where the person is and what can be done there; and over the board, what it leaves out.
 
-import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { onOwn, seenOf } from "../core/own.ts";
 import { starsOf } from "../core/stars.ts";
@@ -12,6 +12,7 @@ import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import type { LeftOut } from "./board.tsx";
 import { called, listName, numbered } from "./looks.tsx";
+import { useLongWay, useOnce } from "./once.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
 
@@ -62,22 +63,56 @@ export function calledNow(shown: Shown, to: string): { name: string; icon: IconN
   return PAGES[page as Page] ?? PAGES.board;
 }
 
+/** So long, in milliseconds, a filter stands before it counts as one that was opened. */
+const STANDS = 1500;
+
 function Starred() {
+  const { filter, one } = useStarred();
+  const longWay = useLongWay();
+  // One that stands is one that somebody came for, and not a word that is being written.
+  useEffect(() => {
+    if (!filter) return;
+    const timer = setTimeout(() => longWay("stars", filter), STANDS);
+    return () => clearTimeout(timer);
+  }, [filter, longWay]);
+  if (!one) return null;
+  const { name, on, toggle } = one;
+  return (
+    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={toggle}>
+      <Icon is="star" filled={on} />
+    </button>
+  );
+}
+
+interface Star {
+  to: string;
+  name: string;
+  on: boolean;
+  toggle: () => void;
+}
+
+/** What is here to be starred, and the filter among that which is no star yet and is worth one: one's own work stands in the side bar. */
+function useStarred(): { filter: string | undefined; one: Star | undefined } {
   const shown = useShown();
   const { page, item: id } = useWhere();
   const view = useView();
   const { stars, put, take } = useStars();
+  const [, putAway] = useOnce("stars");
+  const filter = page === "board" && isFiltered(viewOf(parsed(asStar(view)))) ? `board${asStar(view)}` : undefined;
   const item = id === undefined ? undefined : shown.byId.get(id);
   // The pages stand in the side bar in any case, and one that the server has not named yet has no address that stays.
-  if (item ? item.id.startsWith("new-") : !(page === "board" && isFiltered(viewOf(parsed(asStar(view)))))) return null;
+  if (item ? item.id.startsWith("new-") : !filter) return { filter: undefined, one: undefined };
   const to = item ? `${item.kind ? "roadmap" : "board"}/${item.id}` : `board${asStar(view)}`;
-  const name = item ? item.title : saying(shown, view);
   const on = stars.includes(to);
-  return (
-    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => (on ? take(to) : put(to))}>
-      <Icon is="star" filled={on} />
-    </button>
-  );
+  const toggle = () => (on ? take(to) : (putAway(), put(to)));
+  const isWorthIt = filter !== undefined && !stars.includes(filter) && filter !== `board${asStar({ assignee: [shown.you] })}`;
+  return { filter: isWorthIt ? filter : undefined, one: { to, name: item ? item.title : saying(shown, view), on, toggle } };
+}
+
+/** The filter that is on the page, to be starred. */
+export function useStarOf(): Star | undefined {
+  const { filter, one } = useStarred();
+  return one && one.to === filter ? one : undefined;
 }
 
 // The top bar

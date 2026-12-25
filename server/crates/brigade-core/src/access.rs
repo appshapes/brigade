@@ -56,6 +56,9 @@ pub const MAX_STARS: usize = 50;
 /// The longest star, in bytes: the address of a filtered board in letters that an address writes in more bytes.
 pub const MAX_STAR_BYTES: usize = 2048;
 
+/// What the app says once to somebody new, and a person puts away: the welcome, and what makes the app quick.
+pub const SAID_ONCE: [&str; 4] = ["welcome", "menu", "keys", "stars"];
+
 /// How much of a link's hash is its name.
 const LINK_ID_CHARS: usize = 8;
 
@@ -196,6 +199,9 @@ pub struct Access {
     /// What each person starred, in their own order, by the id the person had then. Only they are shown it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stars: BTreeMap<String, Vec<String>>,
+    /// What each person put away of what is said once, by the id the person had then. Only they are shown it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub put_away: BTreeMap<String, BTreeSet<String>>,
     /// The persons the owner removed.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub removed: BTreeSet<String>,
@@ -305,6 +311,23 @@ impl Team {
         }
     }
 
+    /// What a person put away. Of two who turned out to be one, what either did.
+    fn put_away(&self, person_id: &str) -> BTreeSet<&str> {
+        let person_id = self.people.now(person_id);
+        let theirs = self.access.put_away.iter();
+        let theirs = theirs.filter(|(id, _)| self.people.now(id) == person_id);
+        theirs
+            .flat_map(|(_, all)| all.iter().map(String::as_str))
+            .collect()
+    }
+
+    /// Puts away one of what is said once.
+    pub(crate) fn put_one_away(&mut self, person_id: &str, what: &str) {
+        let person_id = self.people.now(person_id).to_owned();
+        let all = self.access.put_away.entry(person_id).or_default();
+        all.insert(what.to_owned());
+    }
+
     /// Whether a link for that person waits to be opened.
     fn has_link(&self, person_id: &str) -> bool {
         let person_id = self.people.now(person_id);
@@ -389,7 +412,7 @@ impl Team {
             let people = &self.people;
             self.access.removed.retain(|id| people.now(id) != owner);
         }
-        // Stars are somebody's who has an account, so with none there are none.
+        // Stars, and what was put away, are somebody's who has an account, so with none there are none.
         if self.access.accounts.is_empty() && self.access.links.is_empty() {
             return false;
         }
@@ -402,6 +425,7 @@ impl Team {
         access.end_links(at, |_, link| !self.link_stands(link));
         let gone = access.accounts.len() < before;
         access.stars.retain(|person_id, _| self.has_account(person_id));
+        access.put_away.retain(|person_id, _| self.has_account(person_id));
         self.access = access;
         gone
     }
@@ -1230,6 +1254,8 @@ pub enum Act {
     Remove(String, String),
     /// Put a star at a place among the person's others, or take it away: the team, the star and the place.
     Star(String, String, Option<usize>),
+    /// Put away one of what the app says once: the team, and which.
+    PutAway(String, String),
     /// Who is in the team.
     People(String),
     /// Confirm who is who.
@@ -1315,6 +1341,21 @@ pub fn act(
                 place: *place,
             });
             let result = json!({"team_ref": team_ref, "stars": stars});
+            Ok(outcome(state, changed.into_iter().collect(), result, now))
+        }
+        Act::PutAway(team_ref, what) => {
+            if !SAID_ONCE.contains(&what.as_str()) {
+                return Err(Error::invalid_value("what", "one of what the app says once"));
+            }
+            let team = team(state, team_ref)?;
+            let person_id = team.person_of_account(&account).ok_or_else(Error::not_member)?;
+            let mut all = team.put_away(person_id);
+            let changed = all.insert(what).then(|| Event::PersonPutAway {
+                team_ref: team_ref.clone(),
+                person_id: person_id.to_owned(),
+                what: what.clone(),
+            });
+            let result = json!({"team_ref": team_ref, "put_away": all});
             Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
         Act::People(team_ref) => {
@@ -1439,6 +1480,7 @@ fn me(state: &State, account: &str) -> Value {
             "name": team.person_name(&of_team.person_id),
             "owner": team.is_owner(&maker),
             "stars": team.stars(&of_team.person_id),
+            "put_away": team.put_away(&of_team.person_id),
         }));
     }
     json!({"account": shown, "teams": teams})

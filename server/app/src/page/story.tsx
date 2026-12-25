@@ -43,7 +43,9 @@ export function Story({ comments, history }: { comments: readonly Comment[]; his
   const short = !everything && parts.length > 40;
   const seen = short ? parts.slice(-30) : parts;
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
-  const byOf = ({ by, session }: Comment | Event) => <><b>{called(shown, by) ?? "Somebody"}</b>{session && <span className="quiet"> in {session}</span>}</>;
+  // The first that a session wrote says what a session is.
+  const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
+  const byOf = (one: Comment | Event) => <><b>{called(shown, one.by) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
   return (
     <>
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}

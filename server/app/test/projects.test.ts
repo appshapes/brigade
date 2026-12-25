@@ -57,7 +57,7 @@ for (const browser of BROWSERS) {
     // On a phone the side bar is folded away: what says that it was added goes to it.
     await page.locator(".told").getByRole("button", { name: "Open it" }).click();
     await page.getByRole("heading", { level: 1, name: "Breakwater" }).waitFor();
-    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.getByRole("button", { name: "Add the first requirement" }).click();
     await page.keyboard.type("The first");
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("link", { name: "R1", exact: true }).waitFor();
@@ -498,7 +498,7 @@ for (const browser of BROWSERS) {
 
   each("an empty project, one that is gone, and an address of a requirement", async (session, page) => {
     await session.open(`projects/${HARBOUR}`);
-    await page.getByText("Nothing is asked of it yet").waitFor();
+    await page.getByText("What will be true when it is done?").waitFor();
     await session.open("projects/00000000000000ff");
     await page.getByText("The board has no such project").waitFor();
     await session.open(`${AT}#${requirement(11)}`);

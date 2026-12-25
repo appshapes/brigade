@@ -1,6 +1,6 @@
 // Home: what waits for the person, their own work, what changed, and where the roadmap stands.
 
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
@@ -10,10 +10,12 @@ import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waits
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
+import { useDraft } from "./drafts.ts";
+import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { called, Face, inShort, ListMark, listName, numbered, waitWords } from "./looks.tsx";
-import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useWhere } from "./ui.tsx";
+import { useLastShown, useShown, useTeam, When } from "./team.tsx";
+import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
 const READS = 10;
@@ -63,15 +65,18 @@ export function HomePage(): ReactNode {
   }, [whose]);
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
   const changed = useMemo(() => [...shown.items].sort(lastChanged).slice(0, CHANGED), [shown]);
+  const last = useLastShown();
   const waiting = useWaiting();
   const asked = useAskedOfYou();
   const late = waiting.late + asked.late;
   const take = () => (waiting.take(), asked.take());
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
+  if (last.items.length === 0) return <First shown={last} />;
   return (
     <div className="page home">
       <h1 className="said">Home</h1>
+      <Welcome shown={shown} />
       <div className="late" role="status">
         {late > 0 && (
           <button type="button" onClick={take}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
@@ -90,15 +95,6 @@ export function HomePage(): ReactNode {
       </div>
     </div>
   );
-}
-
-/** The board: one that is read anew has nothing for a moment, or an item that an act answered, and until it is there the last one is. */
-function useLastShown(): Shown {
-  const { store } = useTeam();
-  const now = useShown();
-  const last = useRef(now);
-  if (store.position >= 0) last.current = now;
-  return last.current;
 }
 
 /** The work items that wait on this person. One that comes while the page is open is announced, as a comment is. */
@@ -480,5 +476,74 @@ function Goals({ shown }: { shown: Shown }) {
         </ul>
       )}
     </Part>
+  );
+}
+
+const firstName = (shown: Shown): string => shown.people.find(({ id }) => id === shown.you)?.name.split(" ")[0] ?? "";
+
+/** The first time in, on a board with nothing on it: one thing to do, and nothing else on the page. */
+function First({ shown }: { shown: Shown }) {
+  const { store } = useTeam();
+  const ui = useUi();
+  const { team } = useWhere();
+  // What is written here is the title of the new one, which goes on where it is added.
+  const [title, setTitle] = useDraft(`${team} new title`);
+  // Whoever has read this has been welcomed, whoever puts the first one there.
+  const [isAway, putAway] = useOnce("welcome");
+  useEffect(() => void (isAway || store.position < 0 || putAway()));
+  const isAlone = shown.people.length === 1;
+  return (
+    <div className="page first-time">
+      <section>
+        <h1>Welcome, {firstName(shown)}.<br />{isAlone ? "This is your team’s board." : `This is ${shown.team_name}’s board.`}</h1>
+        <p>{isAlone ? "You are the first one here. Begin with one thing that has to be done, and invite the others when there is something for them to see." : "Nothing is on it yet. Begin with one thing that has to be done: everybody in the team sees it at once."}</p>
+        <form onSubmit={(event) => { event.preventDefault(); ui.setOver({ is: "add" }); }}>
+          <label htmlFor="first-title">What has to be done?</label>
+          <span><input id="first-title" type="text" autoComplete="off" placeholder="Send the ferry times by mail" value={title ?? ""} onChange={({ target }) => setTitle(target.value)} /><button type="submit" className="first">Put it on the board</button></span>
+        </form>
+        <p className="quiet small">A few words are enough. Everything else can come later.</p>
+      </section>
+    </div>
+  );
+}
+
+const MOST_LISTS = 5;
+
+/** The first time in, on a board with work: what this is, and one place to begin. Put away, it stays away. */
+function Welcome({ shown }: { shown: Shown }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const [isAway, putAway] = useOnce("welcome");
+  if (isAway) return null;
+  const work = shown.items.filter((item) => !item.kind && isWork(item));
+  const lists = shown.lists.filter(({ hidden }) => !hidden);
+  const doing = lists.find(({ key }) => key === "doing");
+  const under = doing ? work.filter(({ list }) => list === doing.key).length : 0;
+  const mine = work.filter((item) => isOf(item, shown.you)).length;
+  // The way of a card is over the team's own lists. Of many, the first and the last say it.
+  const way = lists.length > MOST_LISTS ? [lists[0]!, undefined, lists.at(-1)!] : lists;
+  const [says, to] = mine > 0 ? [mine === 1 ? "See the one that is yours" : `See the ${mine} that are yours`, `board${written({ assignee: shown.you })}`]
+    : under > 0 ? [under === 1 ? "See the one under way now" : `See the ${under} under way now`, `board${written({ list: "doing" })}`]
+    : ["See the board", "board"];
+  const go = (event: MouseEvent) => {
+    putAway();
+    if (!isPlain(event)) return;
+    event.preventDefault();
+    void navigate({ href: `/app/${team}/${to}` });
+  };
+  const close = () => {
+    putAway();
+    document.getElementById("main")?.focus({ preventScroll: true });
+  };
+  return (
+    <section className="welcome" aria-labelledby="welcome">
+      <button type="button" className="quiet-act" aria-label="Put this away" title="Put this away" onClick={close}><Icon is="close" /></button>
+      <h2 id="welcome">Welcome to {shown.team_name}, {firstName(shown)}</h2>
+      <p>This is what the team works on. Each card is a work item, one thing to do, and it moves to the right as it gets done.</p>
+      <p className="way-of-it">
+        {way.map((list, at) => <span key={list?.key ?? "more"}>{at > 0 && <Icon is="next" />}{list ? <><ListMark shown={shown} list={list.key} />{list.name}</> : <><span aria-hidden="true">…</span><span className="said">{lists.length - 2} more</span></>}</span>)}
+      </p>
+      <a className="button first" href={`/app/${team}/${to}`} onClick={go}>{says}</a>
+    </section>
   );
 }
