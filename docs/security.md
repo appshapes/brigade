@@ -1828,7 +1828,7 @@ page, no request and no command that lets anyone in.
   chance, which the page shows. For a fault of the server it says what was asked for, by the request's name, and what broke. For a page of the app
   that stopped the browser reports three things: the kind of the error, its place in the script and the build of the app. It sends no message
   of the error, which can hold what somebody wrote, and no address with what was searched for. The server takes each of the three only in the
-  form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one line in a minute. Neither line says who it was, which team, or anything of its board.
+  form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one such line in a minute. Neither line says who it was, which team, or anything of its board.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

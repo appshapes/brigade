@@ -5,7 +5,7 @@
 // person had, above all of what they wrote; then one thing to do, and at most a second. Nobody who reads is to blame, and nothing
 // jokes. No code and no word of the machine is the message: what whoever runs the server needs is small print, at the end.
 
-import { ask, Failed, sentence } from "../core/ask.ts";
+import { ask, Failed, LOADS, sentence } from "../core/ask.ts";
 import { copies, day, deeds as deedsOf, keptCard, made, tries, type Deed, type Mine, type Page } from "./parts.ts";
 
 const NOTHING: Mine = { texts: [], isOnlyHere: false };
@@ -99,9 +99,10 @@ export function forWhoeverRuns(when: string, reference: string | undefined | Pro
   return [[`${when}, tell whoever looks after your server, with this: ${day(new Date().toISOString())}`, by, "."]];
 }
 
-/** Whether the server answers again, whatever it says. One that takes a request and says nothing does not. */
+/** Whether the server answers again, whatever it says. One that takes a request and says nothing does not, but a whole board takes
+ * its time on a slow line: as long as when the page opens it. */
 export const answers = <Name extends "me" | "board" | "providers" | "link">(request: Name, body: Parameters<typeof ask<Name>>[1]): Promise<unknown> =>
-  ask(request, body, AbortSignal.timeout(20_000)).catch((error: unknown) => {
+  ask(request, body, AbortSignal.timeout(request === "board" ? LOADS : 20_000)).catch((error: unknown) => {
     if (error instanceof Failed && error.retryable) throw error;
   });
 

@@ -25,6 +25,9 @@ export class Failed extends Error {
   }
 }
 
+/** How long a board has to come, on a slow line too. Nobody looks at an empty page for longer. */
+export const LOADS = 60_000;
+
 const unreached: Refusal = { code: "unavailable", message: "The server could not be reached.", retryable: true };
 
 /**

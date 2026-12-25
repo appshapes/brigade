@@ -5,7 +5,7 @@
 // gives the lock to the next one.
 
 import type { ChangesAnswer } from "../shapes.ts";
-import { ask, Failed, isNotLetIn, isOut, onSignedOut } from "./ask.ts";
+import { ask, Failed, isNotLetIn, isOut, LOADS, onSignedOut } from "./ask.ts";
 import type { Store } from "./store.ts";
 
 /** `live`: what is on the page is what the server has. `lost`: the server does not answer, and is asked again. */
@@ -18,8 +18,6 @@ type Word =
   | { state: State };
 
 const WAIT_SECONDS = 25;
-/** How long a board has to come, on a slow line too. Nobody looks at an empty page for longer. */
-export const LOADS = 60_000;
 /** How long a tab that is looked at hears nothing before it asks for itself, and takes the lock. */
 const SILENCE = (WAIT_SECONDS + 15) * 1000;
 

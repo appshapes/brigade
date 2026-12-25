@@ -3,9 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
-import { ask, Failed, inTurn, isNotLetIn, isOf } from "../core/ask.ts";
+import { ask, Failed, inTurn, isNotLetIn, isOf, LOADS } from "../core/ask.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
-import { Line, LOADS, type State } from "../core/line.ts";
+import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
 import { writes } from "./drafts.ts";
