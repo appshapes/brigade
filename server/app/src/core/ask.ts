@@ -9,6 +9,8 @@ export class Failed extends Error {
   field: string | undefined;
   /** Whether the same request can succeed later. */
   retryable: boolean;
+  /** By which the server's log says what broke. */
+  reference: string | undefined;
   /** How long to wait before that, when the server said so. */
   wait: number | undefined;
 
@@ -17,6 +19,7 @@ export class Failed extends Error {
     this.code = code;
     this.reason = details?.reason;
     this.field = details?.field;
+    this.reference = details?.reference;
     this.retryable = retryable;
     this.wait = retry_after_ms;
   }
@@ -106,6 +109,8 @@ export const isOut = (error: unknown): boolean => {
   const code = error instanceof Failed ? error.code : error;
   return code === "unauthenticated" || code === "unauthorized";
 };
+/** They are signed in, and are not let in to this team. */
+export const isNotLetIn = (error: unknown): error is Failed => error instanceof Failed && error.code === "unauthorized";
 
 /** What went wrong as a sentence for a person. */
 export function sentence(error: unknown): string {

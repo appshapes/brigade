@@ -524,7 +524,7 @@ fn an_invitation_and_an_account_let_one_person_in() {
     let page = kim.sign_in(&world, "kim", what.clone());
     assert_eq!(
         (page.status, page.header("location")),
-        (303, Some("/app/")),
+        (303, Some(world.home().as_str())),
         "{}",
         page.body
     );

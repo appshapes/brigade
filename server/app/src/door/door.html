@@ -11,6 +11,11 @@
 <script type="module" src="/app/{{door}}.js"></script>
 </head>
 <body>
-<div id="app"><noscript><main class="door"><div class="side-of"><div class="sheet"><p>{{why}}</p><p>This page needs JavaScript.</p></div></div></main></noscript></div>
+<div class="old" hidden>
+<h1>This browser is too old for the board</h1>
+<p>Your account and your work are fine. Bring the browser up to date, or open the same address in another one.</p>
+<p>It needs {{oldest}}, or a newer one.</p>
+</div>
+<div id="app"><div class="late"><h1>This page has not opened yet</h1><p>It is slow to come, or a part of it did not. Nothing of yours is gone.</p><p><a href="">Load the page again</a></p></div><noscript><main class="door"><div class="side-of"><div class="sheet"><p>{{why}}</p><p>This page needs JavaScript.</p></div></div></main></noscript></div>
 </body>
 </html>

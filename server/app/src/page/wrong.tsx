@@ -1,0 +1,55 @@
+// What stands in the place of the board when there is none to show: the pages of `door/wrong.ts`, with what this person wrote and has
+// not sent.
+
+import { Component, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { ask, Failed } from "../core/ask.ts";
+import { show, type Mine, type Page } from "../door/parts.ts";
+import { answers, failed, stopped, told } from "../door/wrong.ts";
+import { isOnlyHere, useWritten } from "./drafts.ts";
+import { leaveNothing, useTelling } from "./stores.ts";
+
+/** What is shown is another one with another `is`, or when what is written changes. */
+export function Wrong({ is, page, isAnothers = false }: { is: string; page: (mine: Mine) => Page; isAnothers?: boolean }) {
+  const at = useRef<HTMLDivElement>(null);
+  const drafts = useWritten();
+  const { refused } = useTelling();
+  const texts = isAnothers ? [] : [...drafts, ...refused.flatMap(({ written }) => written)];
+  const mine: Mine = { texts, isOnlyHere: isOnlyHere() };
+  useLayoutEffect(() => show(page(mine), at.current!), [is, JSON.stringify(mine)]);
+  return <div ref={at} className="instead" />;
+}
+
+const follows = (tell: () => void): (() => void) => {
+  for (const name of ["online", "offline"]) addEventListener(name, tell);
+  return () => ["online", "offline"].forEach((name) => removeEventListener(name, tell));
+};
+
+/** What was asked for did not come. An error that is no answer of the server's is this page's own. */
+export function DidNotCome({ error, again }: { error: unknown; again: () => void }) {
+  const isOnline = useSyncExternalStore(follows, () => navigator.onLine);
+  if (!(error instanceof Failed)) return <Stopped error={error} />;
+  return <Wrong is={`failed ${isOnline} ${error.code} ${error.message}`} page={(mine) => failed(error, { asks: () => answers("me"), again, mine })} />;
+}
+
+export async function signOut(): Promise<void> {
+  await ask("sign-out", { everywhere: false });
+  leaveNothing();
+  location.assign("/app/sign-in");
+}
+
+function Stopped({ error }: { error: unknown }) {
+  return <Wrong is="stopped" page={(mine) => stopped(told(error), mine)} />;
+}
+
+/** Nothing that breaks on a page leaves it empty. */
+export class Unbroken extends Component<{ children: ReactNode }, { broke?: { error: unknown } }> {
+  override state: { broke?: { error: unknown } } = {};
+  static getDerivedStateFromError = (error: unknown) => ({ broke: { error } });
+  override render() {
+    return this.state.broke ? <Stopped error={this.state.broke.error} /> : this.props.children;
+  }
+}
+/** What breaks on a part of the page is the whole page's to tell. */
+export function Broke({ error }: { error: unknown }): ReactNode {
+  throw error;
+}

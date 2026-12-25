@@ -7,7 +7,8 @@ import { describe, test } from "node:test";
 const src = new URL("../src/", import.meta.url);
 const bare = async (name: string) => (await readFile(new URL(name, src), "utf8")).replace(/\/\*[^]*?\*\//g, (comment) => comment.replace(/[^\n]/g, " "));
 const named = await bare("tokens.css");
-const styles = await Promise.all(["app.css", "mark.css", "door/door.css"].map(async (name) => ({ name, text: await bare(name) })));
+// `first.css` is not among them: a browser that knows no named value reads it too, and it says so itself.
+const styles = await Promise.all(["app.css", "mark.css", "door/door.css", "door/page.css"].map(async (name) => ({ name, text: await bare(name) })));
 const rest = styles.map(({ text }) => text).join("\n");
 const css = `${named}\n${rest}`;
 const pages = await Promise.all(
@@ -68,4 +69,9 @@ test("no page has a control of the browser's own look, or says how something loo
     const styles = [...text.matchAll(/style=\{\{([^}]*\}?)/g)].map(([, style]) => style!.trim());
     assert.deepEqual(styles.filter((style) => !/^(?:height: |transform: |"--hue": |"--lists": )/.test(style)), [], name);
   }
+});
+
+test("what an old browser reads has nothing in it that it would not know", async () => {
+  const [before] = (await bare("first.css")).split("@supports");
+  assert.doesNotMatch(before!, /var\(|light-dark|oklch|color-mix|&|@layer/);
 });

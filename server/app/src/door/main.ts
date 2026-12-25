@@ -2,13 +2,15 @@
 // answers one page for all of them, and says in its head what became of a sign-in that a provider sent back.
 //
 // The tone, here and wherever something went wrong (work item 620): what happened first, in plain words; then what became of what
-// was the person's; then one thing to do. Nothing blames whoever reads, and nothing jokes.
+// was the person's; then one thing to do. Nothing blames whoever reads, and nothing jokes. What can go wrong on every page is in
+// `wrong.ts`.
 
 import { ask, Failed, isOf } from "../core/ask.ts";
 import { dropOld, letGoOf } from "../core/kept.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
-import { bold, day, deeds, does, made, show, type Deed, type Page } from "./parts.ts";
+import { bold, copies, day, deeds, does, made, show, type Page } from "./parts.ts";
+import { answers, failed, forWhoeverRuns, notThere, removed, stopped, told } from "./wrong.ts";
 
 const theme = localStorage.getItem("brigade-theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
@@ -27,6 +29,10 @@ interface Said {
   waits?: boolean;
   /** It was to add an account to somebody signed in, or by a member's own link. Neither can be tried again from here. */
   was?: "add" | "own";
+  /** The team that let the account go. */
+  team?: string;
+  /** By which the server's log says what broke. */
+  reference?: string;
 }
 const said = JSON.parse(document.querySelector<HTMLMetaElement>('meta[name="brigade-door"]')?.content || "{}") as Said;
 
@@ -156,8 +162,6 @@ async function home(): Promise<void> {
   await signedIn(me);
 }
 
-const copied = (text: string): Deed => ["Copy a line to send them", async () => void (await navigator.clipboard.writeText(text))];
-
 /** A link that lets nobody in: that it was used, or that it is over. The server knows either for thirty days. */
 function ended(is: string): void {
   if (is === "link_used") {
@@ -171,7 +175,7 @@ function ended(is: string): void {
   show({
     title: is === "link_over" ? "This invitation is over" : "This link lets nobody in any more",
     lead: is === "link_over" ? "It ran out, or was taken back. A new one is made in a moment by anybody in the team." : "It was used, it is over, or its end was lost on the way. If you came in with it, just sign in. If not, a new one is made in a moment by anybody in the team.",
-    draws: "outside", body: [deeds(copied(line), ["Sign in", () => location.assign("/app/sign-in")])], small: [`“${line}”`, MADE_IT],
+    draws: "outside", body: [deeds(copies("Copy a line to send them", line), ["Sign in", () => location.assign("/app/sign-in")])], small: [`“${line}”`, MADE_IT],
   });
 }
 const isEnded = (is: string): boolean => ["link_used", "link_over", "link_ended"].includes(is);
@@ -223,8 +227,9 @@ async function sentBack(): Promise<void> {
   const { is = "", why = "", title: provider = "The other side", who, waits, was } = said;
   if (isEnded(is)) return ended(is);
   if (is === "not_there") {
-    return show({ title: "There is nothing at this address", lead: "The link may have lost its end on the way. Nothing of yours is gone.", draws: "gone", body: [deeds(["To the board", () => location.assign("/app/")])] });
+    return show(notThere());
   }
+  if (is === "left_team") return show(removed(said.team, who, ["Sign in with another account", () => location.assign("/app/sign-in")]));
   if (was) return notTried(was, is, is === "stopped" ? `${provider} sent you back without signing you in.` : why);
   // Whose invitation it is stands here as on its own page: another person may be at this browser by now.
   let invited: LinkAnswer | undefined;
@@ -249,6 +254,7 @@ async function sentBack(): Promise<void> {
       small: [[bold("No invitation yet? "), "Ask somebody in your team for a link. It works once, and lets this account in."]],
     },
     account_not_taken: { title: "This account cannot be used here", lead: why, draws: "outside" },
+    internal: { title: "Something broke on our side", lead: `It was nothing you did.${calm}`, draws: "gone", small: forWhoeverRuns("If it goes on", said.reference) },
     unavailable: { title: "You could not be signed in just now", lead: `${why}${calm}`, draws: "gone" },
   };
   const { title, lead, draws = "place", small } = pages[is] ?? { title: "You are not signed in yet", lead: why };
@@ -274,11 +280,9 @@ async function start(shows: () => unknown = () => (said.is ? sentBack() : isJoin
   try {
     await shows();
   } catch (error) {
-    show({
-      title: "This page could not be opened", lead: error instanceof Error ? error.message : String(error), draws: "gone",
-      // A link is in this page and nowhere else, so it is not loaded anew for one more try.
-      body: [deeds(["Try again", () => start(shows)])],
-    });
+    // A link is in this page and nowhere else, so it is not loaded anew for one more try.
+    const again = () => start(shows);
+    show(error instanceof Failed ? failed(error, { asks: () => answers("providers"), again }) : stopped(told(error), undefined, again));
   }
 }
 void start();

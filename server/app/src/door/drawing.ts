@@ -1,8 +1,9 @@
 // The board beside the words: the app's own shapes, with nothing on them that could be read. What is drawn says what happens:
 // a card is handed on, somebody's own face joins the others, or the board stands still.
 
-/** `handed`: a card goes on to the next. `place`: so does one, and there is a place for whoever reads. `outside`: they stand before it. */
-export type Draws = "handed" | "place" | "outside" | "gone";
+/** `handed`: a card goes on to the next. `place`: so does one, and there is a place for whoever reads. `outside`: they stand before it.
+ * `kept`: the board stands still, and a card lies on it that is safe. `gone`: it stands still, with a gap. */
+export type Draws = "handed" | "place" | "outside" | "kept" | "gone";
 
 const WIDE = 236;
 const CARD = 212;
@@ -31,7 +32,7 @@ const card = (x: number, y: number, lane: number, [lines, tag, wide, face]: Draw
 };
 
 function drawn(draws: Draws): string {
-  const isStill = draws === "outside" || draws === "gone";
+  const isStill = draws === "outside" || draws === "kept" || draws === "gone";
   const out: string[] = [`<g${isStill ? ' class="still"' : ""}>`];
   let [gapX, gapY] = [0, 0];
   LANES.forEach((lane, at) => {
@@ -53,11 +54,15 @@ function drawn(draws: Draws): string {
   [2, 1, 3, 4].forEach((face, nth) => out.push(`<circle class="d-face h${face}" cx="${610 + nth * 25}" cy="40" r="11"/>`));
   out.push("</g>");
   const gap = `<rect class="d-gap" x="${gapX + 1}" y="${gapY + 1}" width="${CARD - 2}" height="88" rx="9"/>`;
-  if (draws !== "outside") out.push(gap);
+  if (draws !== "outside" && draws !== "kept") out.push(gap);
   if (draws === "place") out.push('<circle class="d-gap" cx="726" cy="40" r="17"/><circle class="d-face h5" cx="726" cy="40" r="12"/><text class="d-you" x="726" y="44.5"></text>');
   if (!isStill) {
     out.push(`<g class="d-up" transform="rotate(-4 ${gapX - 60} ${gapY + 60})">${card(gapX - 150, gapY + 34, 2, [[170, 96], 3, 60, draws === "place" ? 5 : 2])}</g>`);
     out.push(`<path class="d-hand" d="M${gapX + 76} ${gapY + 62}c26 0 44-4 60-14m-13-3 13 3-4 13"/>`);
+  }
+  if (draws === "kept") {
+    out.push(`<g class="d-up" transform="rotate(-3 420 330)">${card(312, 262, 2, [[176, 160, 84], 1, 60, 2])}</g>`);
+    out.push('<g class="d-up"><rect class="d-card" x="452" y="232" width="78" height="30" rx="15"/><circle class="d-kept" cx="470" cy="247" r="8"/><path class="d-tick" d="m466.500 247.300 2.500 2.500 4.600-5.200"/><text class="d-kept-word" x="484" y="251.500">Kept</text></g>');
   }
   if (draws === "outside") out.push('<rect class="d-card d-up" x="318" y="236" width="172" height="118" rx="14"/><circle class="d-gap" cx="404" cy="282" r="26"/><circle class="d-face h5" cx="404" cy="282" r="19"/><text class="d-you" x="404" y="287"></text><rect class="d-word" x="352" y="324" width="104" height="8" rx="4"/>');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 900" preserveAspectRatio="xMinYMin slice" aria-hidden="true">${out.join("")}</svg>`;

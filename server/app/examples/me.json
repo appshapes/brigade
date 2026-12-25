@@ -89,5 +89,21 @@
         "signed_out": true
       }
     }
+  },
+  {
+    "shows": "A page that stopped, and the reference that the server's log has it by.",
+    "request": "fault",
+    "asks": {
+      "kind": "TypeError",
+      "place": "1:58231",
+      "app": "app-0a1b2c3d"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "reference": "7F3K-Q2M4"
+      }
+    }
   }
 ]

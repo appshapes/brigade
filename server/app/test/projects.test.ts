@@ -78,7 +78,7 @@ for (const browser of BROWSERS) {
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
     session.server.switches.account = { id: "b2", provider: "google", name: "Robin", address: "robin@example.com" };
     await session.open("board", undefined, await session.context.newPage());
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     assert.equal(await page.getByText("The one.").count(), 0);
     session.server.switches.account = undefined;
     // The page that was there comes back first, and is then opened anew.
@@ -608,7 +608,7 @@ for (const browser of BROWSERS) {
     await page.locator(".to-say").filter({ hasText: "R4" }).waitFor();
     await other.locator(".side .account").click();
     await other.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     assert.equal(await page.locator(".to-say").count(), 0);
   });
 

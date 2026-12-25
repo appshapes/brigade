@@ -3,14 +3,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { ItemWhole, MeAnswer } from "../shapes.ts";
 import type { Act } from "../core/acts.ts";
-import { ask, Failed, inTurn, isOf, sentence } from "../core/ask.ts";
+import { ask, Failed, inTurn, isNotLetIn, isOf } from "../core/ask.ts";
 import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
-import { useWritten, writes } from "./drafts.ts";
-import { Mark } from "./icons.tsx";
+import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
+import { writes } from "./drafts.ts";
 
 import { goesOn, pageNow, storeOf, useTelling } from "./stores.ts";
+import { DidNotCome, signOut, Wrong } from "./wrong.tsx";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
 
@@ -60,7 +61,7 @@ let who: Promise<MeAnswer> | undefined;
 /** Whether another tab has found somebody else signed in: nothing of this person's is shown to them, though the page is in sight. */
 let another = false;
 const anothers = new Set<() => void>();
-const isAnother = (is: boolean): void => {
+const isAnotherNow = (is: boolean): void => {
   another = is;
   for (const heard of anothers) heard();
 };
@@ -74,13 +75,13 @@ signedIn.onmessage = ({ data }: MessageEvent<string>) =>
   void who?.then(({ account }) => {
     // This is newer than what was asked before it.
     nextLook()();
-    isAnother(account.id !== data);
+    isAnotherNow(account.id !== data);
     if (!another) for (const look of looks) look();
   }, () => {});
 /** This page is of that account from here on, and every request says so. */
 const isNow = ({ account }: MeAnswer): void => {
   isOf(account.id);
-  isAnother(false);
+  isAnotherNow(false);
   writes(account.id);
 };
 
@@ -105,7 +106,7 @@ async function isBack(): Promise<boolean> {
   // Somebody may have signed in since this was asked, and a later look have the answer to that. One that never came says nothing.
   if (!isNews()) return false;
   if (before && before.account.id !== now.account.id) {
-    isAnother(true);
+    isAnotherNow(true);
     return false;
   }
   who = Promise.resolve(now);
@@ -163,7 +164,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       off();
     };
   }, []);
-  if (failed) return <Trouble error={failed} again={again} />;
+  if (failed) return <Trouble error={failed} again={again} team_ref={team_ref} />;
   if (!team) return <Opening />;
   return <TeamContext value={team}>{children}</TeamContext>;
 }
@@ -183,33 +184,52 @@ export function Opening() {
 }
 
 /** Why there is nothing to see, and what to do about it. */
-export function Trouble({ error, again }: { error: unknown; again: () => void }) {
+export function Trouble({ error, again, team_ref }: { error: unknown; again: () => void; team_ref?: string }) {
   if (error instanceof Failed && error.code === "unauthenticated") return <SignedOut again={again} />;
-  return (
-    <main className="alone">
-      <Mark />
-      <h1>The board could not be opened</h1>
-      <p>{sentence(error)}</p>
-      <button type="button" className="first" onClick={again}>Try again</button>
-      <Kept />
-    </main>
-  );
+  if (isNotLetIn(error) && team_ref) return <NotLetIn refused={error} team_ref={team_ref} again={again} />;
+  return <DidNotCome error={error} again={again} />;
 }
 
-/** What somebody wrote and has not sent, when there is no board to show it on. */
-function Kept() {
-  const drafts = useWritten();
-  const { refused } = useTelling();
-  const texts = [...drafts, ...refused.flatMap(({ written }) => written)];
-  // It stays when that one signs out: only the person who wrote here sees it again.
-  if (useAnother()) return <p role="alert">Another account is signed in here now. What was written here is shown to the person who wrote it alone.</p>;
-  if (texts.length === 0) return null;
-  return (
-    <section className="kept">
-      <h2>You wrote this, and it is not on the board</h2>
-      {texts.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
-    </section>
-  );
+/**
+ * Whoever is signed in and is not let in to this team. They were in it, and are told so by its name, or the address is nothing to them:
+ * the server says no more. `refused`: the board was asked for just now, and this was the answer.
+ */
+export function NotLetIn({ refused, team_ref, again }: { refused?: Failed; team_ref: string; again: () => void }) {
+  const [now, setNow] = useState<{ me: MeAnswer; address: MeAnswer["account"]; isIn: boolean }>();
+  const [error, setError] = useState<unknown>();
+  const isAnother = useAnother();
+  useEffect(() => {
+    let left = false;
+    const look = async (isFirst = false) => {
+      const before = await who?.catch(() => undefined);
+      const me = await ask("me", {});
+      if (left) return;
+      if (before && before.account.id !== me.account.id) return isAnotherNow(true);
+      const isIn = me.teams.some((team) => team.team_ref === team_ref);
+      // Refused and let in at once is no reason to ask on and on.
+      if (isIn && !(refused && isFirst)) return again();
+      // The server keeps nothing of somebody whom every team let go, and this page may know them still.
+      setNow({ me, address: before?.account ?? me.account, isIn });
+    };
+    look(true).catch((error) => !left && setError(error));
+    // Somebody may let them in again meanwhile.
+    const back = () => void (document.visibilityState === "visible" && look().catch(() => {}));
+    addEventListener("focus", back);
+    return () => {
+      left = true;
+      removeEventListener("focus", back);
+    };
+  }, [refused, team_ref, again]);
+  if (isAnother) return <SignedOut again={again} />;
+  if (now?.isIn) return <DidNotCome error={refused} again={again} />;
+  if (now) {
+    const team = now.me.left?.find((team) => team.team_ref === team_ref);
+    if (!team) return <Wrong is="not there" page={notThere} />;
+    const [first] = now.me.teams;
+    return <Wrong is={`removed ${team.team_name}`} page={(mine) => removed(team.team_name, now.address.address || now.address.name, first ? [`To ${first.team_name}`, () => location.assign(`/app/${first.team_ref}/home`)] : ["Sign out", signOut], mine)} />;
+  }
+  if (error) return <Trouble error={error} again={again} />;
+  return <main className="instead" aria-busy="true" />;
 }
 
 export function SignedOut({ again }: { again: () => void }) {
@@ -248,17 +268,9 @@ export function SignedOut({ again }: { again: () => void }) {
       document.removeEventListener("visibilitychange", look);
     };
   }, [again]);
-  return (
-    <main className="alone">
-      <Mark />
-      <h1>You are signed out here</h1>
-      <p>Sign in again to see the board. If somebody removed you from the team, ask its owner for a new link.</p>
-      {holds && !other && <p>What you wrote is still here. Sign in in the new tab, come back to this one, and it is where you left it.</p>}
-      {other && <Kept />}
-      <a className="button first" href={`/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`} {...(holds ? { target: "_blank", rel: "noopener" } : {})}>Sign in{holds && " in a new tab"}</a>
-      {!other && <Kept />}
-    </main>
-  );
+  if (other) return <Wrong is="another" page={anotherIsHere} isAnothers />;
+  const href = `/app/sign-in?back=${encodeURIComponent(location.pathname + location.search)}`;
+  return <Wrong is={`signed out ${holds}`} page={(mine) => signedOut({ href, isNewTab: holds }, mine)} />;
 }
 
 /** Counts down to nothing: the time, said shortly, that is right when it is drawn. */

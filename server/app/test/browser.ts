@@ -94,7 +94,11 @@ export class Session {
 
   async end(): Promise<void> {
     // The server waits for every request that is still open.
-    for (const context of [this.context, ...this.others]) await context.close();
+    for (const context of [this.context, ...this.others]) {
+      // A request that a test holds in its hands may be under way still.
+      for (const page of context.pages()) await page.unrouteAll({ behavior: "ignoreErrors" });
+      await context.close();
+    }
     await this.server.close();
     assert.deepEqual(this.faults, []);
   }

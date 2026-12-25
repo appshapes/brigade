@@ -16,6 +16,13 @@ export interface Built {
   committed: Map<string, Uint8Array>;
 }
 
+/**
+ * The oldest browsers that the app is made for. `src/first.css` shows a page of its own to an older one, by two things that these can
+ * do and the ones before them cannot: with another version here, look there.
+ */
+export const OLDEST: [name: string, version: string, called: string][] = [["chrome", "123", "Chrome or Edge"], ["firefox", "121", "Firefox"], ["safari", "17.5", "Safari"]];
+const oldest = OLDEST.map(([, version, called]) => `${called} ${version}`).join(", ").replace(/, (?=[^,]*$)/, " or ");
+
 export async function build(): Promise<Built> {
   const src = join(import.meta.dirname, "src");
   const { outputFiles, metafile } = await esbuild.build({
@@ -30,13 +37,13 @@ export async function build(): Promise<Built> {
     minify: true,
     write: false,
     format: "esm",
-    target: ["chrome123", "firefox121", "safari17.5"],
+    target: OLDEST.map(([name, version]) => name + version),
     jsx: "automatic",
     legalComments: "none",
     define: { "process.env.NODE_ENV": '"production"' },
   });
   const bytes = (name: string) => outputFiles.find(({ path }) => path.endsWith(`/${name}`))!.contents;
-  const text = async (path: string) => (await readFile(join(src, path), "utf8")).replaceAll("{{product}}", PRODUCT);
+  const text = async (path: string) => (await readFile(join(src, path), "utf8")).replaceAll("{{product}}", PRODUCT).replaceAll("{{oldest}}", oldest);
   const named = (prefix: string, ...parts: (Uint8Array | string)[]) =>
     `${prefix}-${parts.reduce<Hash>((hash, part) => hash.update(part), createHash("sha256")).digest("hex").slice(0, 8)}`;
   const [script, style, page] = [bytes("app.js"), bytes("app-style.css"), await text("index.html")];

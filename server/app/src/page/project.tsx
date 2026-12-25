@@ -31,7 +31,7 @@ export function useProject(id: string | undefined): Project | null | undefined {
 export function ProjectPage(): ReactNode {
   const { project: id } = useWhere();
   const project = useProject(id);
-  if (project === null) return <div className="page"><h1 className="said">No such project</h1><Empty icon="page" title="The board has no such project"><p className="quiet">The address may be another team's, or cut short.</p></Empty></div>;
+  if (project === null) return <div className="page"><h1 className="said">No such project</h1><Empty icon="page" title="The board has no such project"><p className="quiet">The link may have lost its end on the way, or it leads to another team. Nothing is gone from this board.</p></Empty></div>;
   if (!project) return <div className="page"><h1 className="said">Project</h1><p className="quiet" role="status">Reading the project…</p></div>;
   return <Whole key={project.id} project={project} />;
 }

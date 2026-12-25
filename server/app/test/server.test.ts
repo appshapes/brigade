@@ -150,7 +150,7 @@ for (const name of BROWSERS) {
         return changes.map(({ content }) => content);
       };
       await until(async () => (await written()).some((content) => content.includes("Of Oto")), "Oto's own at the server");
-      await nia.getByText("Another account is signed in here now.").waitFor();
+      await nia.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
       assert.equal(await nia.getByText("Nia's own words").count(), 0);
       // The page as it was, brought back by hand: the server does not take its word for who it is.
       const answer = await nia.evaluate(async () => {
@@ -311,7 +311,7 @@ for (const name of BROWSERS) {
       await elsewhere.close();
       await context.clearCookies();
       await enters("Vic");
-      await uma.getByText("Another account is signed in here now.").waitFor();
+      await uma.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
       assert.equal(await uma.getByText("Uma's own words").count(), 0);
       await door.getByRole("button", { name: "Sign out", exact: true }).click();
       await door.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
@@ -320,7 +320,7 @@ for (const name of BROWSERS) {
       assert.equal(await box.inputValue(), "Uma's own words");
       // Her own sign-out lets go of what she wrote, for whoever sits there next.
       await door.getByRole("button", { name: "Sign out", exact: true }).click();
-      await uma.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await uma.getByRole("heading", { name: "You are signed out" }).waitFor();
       await until(async () => (await uma.getByText("Uma's own words").count()) === 0, "her words gone");
       await context.close();
     });
@@ -399,7 +399,7 @@ for (const name of BROWSERS) {
       await page.locator("#main").getByText("dana@example.com").first().waitFor();
       assert.equal(await page.getByText("who is who").count(), 0);
       assert.equal(await page.getByText("lou@example.com").count(), 0, "addresses are the owner's to see");
-      const gone = page.getByRole("heading", { name: "You are signed out here" }).waitFor().then(() => Date.now());
+      const gone = page.getByRole("heading", { name: "You are signed out" }).waitFor().then(() => Date.now());
       const people = (await owner.page.evaluate(async (team_ref) => {
         const asked = (name: string, body: object) =>
           fetch(`/app/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json", "Brigade-App": "1" }, body: JSON.stringify(body) }).then((answer) => answer.json());

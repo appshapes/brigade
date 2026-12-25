@@ -36,32 +36,45 @@ const disc = (name: string): HTMLElement => {
   return face;
 };
 
-/** Shows a page in the place of the one before, says its title to whoever hears the page, and leaves the keyboard at its start. */
-export function show({ title, lead, who, draws, place, body = [], small = [] }: Page): void {
-  document.title = `${title} · ${PRODUCT}`;
+/** A page: its words, and the board beside them. */
+export function pageOf({ title, lead, who, draws, place, body = [], small = [] }: Page): HTMLElement {
   const heading = made("h1", title, { tabIndex: -1 });
+  // Whoever hears the page hears what it says with its title.
+  if (lead !== undefined) heading.setAttribute("aria-describedby", "lead");
   const words = made("div", [
     ...(who ? [made("p", [disc(who.name), who.says], { className: "who" })] : []),
     heading,
-    ...(lead === undefined ? [] : [made("p", lead, { className: "lead" })]),
+    ...(lead === undefined ? [] : [made("p", lead, { className: "lead", id: "lead" })]),
   ], { className: "words" });
   const sheet = made("div", [words, ...body, ...(small.length > 0 ? [made("div", small.map((text) => made("p", text, { className: "fine" })), { className: "small-print" })] : [])], { className: "sheet" });
-  const main = made("main", [made("div", [made("p", [ourMark(), PRODUCT], { className: "name" }), sheet], { className: "side-of" }), drawing(draws, place)], { className: "door" });
-  const app = document.getElementById("app")!;
-  app.replaceChildren(main);
-  // The page was empty until now, or was another one: whoever hears it hears its title, and the keyboard goes on from there.
-  heading.focus();
+  return made("main", [made("div", [made("p", [ourMark(), PRODUCT], { className: "name" }), sheet], { className: "side-of" }), drawing(draws, place)], { className: "door" });
 }
 
+/** Shows a page in the place of the one before, says its title to whoever hears the page, and leaves the keyboard at its start. */
+export function show(page: Page, at: Element = document.getElementById("app")!): void {
+  document.title = `${page.title} · ${PRODUCT}`;
+  const made = pageOf(page);
+  at.replaceChildren(made);
+  // The page was empty until now, or was another one: whoever hears it hears its title, and the keyboard goes on from there.
+  made.querySelector("h1")!.focus();
+}
+
+/** What one gives as text is said, as what went wrong is. */
 export type Deed = [text: string, act: () => unknown];
 
 /** One thing to do, and at most a second. What one throws is said under them. */
-export function deeds(first: Deed, ...others: Deed[]): HTMLElement {
-  const said = made("p", "", { className: "went-wrong" });
+export function deeds(first: Deed | HTMLElement, ...others: (Deed | HTMLElement)[]): HTMLElement {
+  const said = made("p", "", { className: "fine" });
   said.setAttribute("role", "alert");
-  const buttons = [first, ...others].map(([text, act], at) =>
-    made("button", text, { type: "button", className: at === 0 ? "first" : "second", onclick: () => void does(act, buttons, said) }));
-  return made("div", [made("div", buttons, { className: "deeds" }), said]);
+  const buttons: HTMLButtonElement[] = [];
+  const all = [first, ...others].map((one, at) => {
+    const className = at === 0 ? "first" : "second";
+    if (one instanceof HTMLElement) return Object.assign(one, { className });
+    const button = made("button", one[0], { type: "button", className, onclick: () => void does(one[1], buttons, said) });
+    buttons.push(button);
+    return button;
+  });
+  return made("div", [made("div", all, { className: "deeds" }), said]);
 }
 
 /** Does what a button is for: none can be pressed again meanwhile, and why it was not done is said. */
@@ -70,8 +83,11 @@ export async function does(act: () => unknown, buttons: HTMLButtonElement[], sai
   for (const button of buttons) button.disabled = true;
   said.textContent = "";
   try {
-    await act();
+    const done = await act();
+    said.classList.remove("went-wrong");
+    if (typeof done === "string") said.textContent = done;
   } catch (error) {
+    said.classList.add("went-wrong");
     said.textContent = error instanceof Error ? error.message : String(error);
   }
   for (const button of buttons) button.disabled = false;
@@ -80,4 +96,72 @@ export async function does(act: () => unknown, buttons: HTMLButtonElement[], sai
 }
 
 export const bold = (text: string): HTMLElement => made("b", text);
+/** What copies a text, and says that it did. */
+export const copies = (label: string, text: string): Deed => [label, async () => {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    throw new Error("The browser did not copy it. Mark it and copy it yourself.");
+  }
+  return "It is copied.";
+}];
+
 export const day = (time: string): string => new Date(time).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+
+/** What somebody wrote and has not sent: the page says of each text that it is safe, or that it is nowhere but here. */
+export interface Mine {
+  texts: string[];
+  isOnlyHere: boolean;
+}
+const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.25 8.4 3.1 3.1 6.4-7"/></svg>';
+export function keptCard({ texts, isOnlyHere }: Mine): HTMLElement[] {
+  if (texts.length === 0) return [];
+  const title = made("h2", isOnlyHere ? "On this page only" : [fromOurs(CHECK), "Kept in this browser"]);
+  // One that is longer than its box is read on with the keyboard.
+  return [made("section", [title, ...texts.map((text) => made("pre", text, { tabIndex: 0 }))], { className: `kept-card${isOnlyHere ? " only-here" : ""}` })];
+}
+
+let wait = 5000;
+/**
+ * Asks again by itself, a little later each time, and as soon as the browser is back in the network: `asks` until it is answered, and
+ * then `opens` what was not there. It ends with the page it stands on.
+ */
+export function tries(asks: () => Promise<unknown>, opens: () => unknown, says: (seconds: number) => string): { line: HTMLElement; now: () => Promise<void> } {
+  const text = made("span");
+  const line = made("p", [made("i"), text], { className: "fine trying" });
+  let at = Date.now() + wait;
+  let isAsking = false;
+  const write = () => (text.textContent = says(Math.max(1, Math.ceil((at - Date.now()) / 1000))));
+  const now = async () => {
+    if (isAsking) return;
+    isAsking = true;
+    try {
+      await asks();
+    } catch {
+      wait = Math.min(wait * 2, 60_000);
+      at = Date.now() + wait;
+      write();
+      throw new Error("There is no answer yet.");
+    } finally {
+      isAsking = false;
+    }
+    wait = 5000;
+    end();
+    opens();
+  };
+  const byItself = () => {
+    if (!line.isConnected) return end();
+    if (isAsking) return;
+    if (Date.now() >= at) return void now().catch(() => {});
+    write();
+  };
+  const back = () => line.isConnected && void now().catch(() => {});
+  const timer = setInterval(byItself, 1000);
+  addEventListener("online", back);
+  const end = () => {
+    clearInterval(timer);
+    removeEventListener("online", back);
+  };
+  write();
+  return { line, now };
+}

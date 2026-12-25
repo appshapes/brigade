@@ -1,0 +1,96 @@
+/*
+ * A page of words with the board beside them: the pages before the board, and wherever there is no board to show (work items 618 and
+ * 620). The app has these rules as well, so each stands below `.door` and says all that the page's look needs.
+ */
+
+.door {
+  display: grid; grid-template-columns: minmax(420px, 5fr) 8fr; min-height: 100%; margin: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--read); line-height: 1.55; overflow: visible;
+
+  .side-of { display: grid; grid-template-rows: auto 1fr; padding: 32px 40px 40px; }
+  .name { display: flex; align-items: center; gap: 10px; font-size: var(--lead); font-weight: var(--strong); }
+  .name .our-mark { width: 28px; height: 28px; }
+  .sheet { display: grid; align-self: center; gap: 26px; width: min(100%, 392px); margin: 0 auto; padding: 24px 0 48px; }
+  .words { display: grid; gap: 12px; }
+  h1, b { font-weight: var(--strong); }
+  h1, p, ul { margin: 0; }
+  p { text-wrap: pretty; overflow-wrap: anywhere; }
+  a { color: var(--act); text-underline-offset: 2px; }
+  h1 { font-size: var(--display); line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
+  .lead { color: var(--quiet); font-size: var(--lead); }
+  .lead b { color: var(--text); }
+  .fine { color: var(--quiet); font-size: var(--body); }
+  .small-print { display: grid; gap: 6px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .went-wrong { color: var(--bad); }
+  .went-wrong:empty { display: none; }
+
+  .who { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 5px 12px 5px 6px; border-radius: var(--pill); background: var(--over); font-size: var(--body); }
+  .disc { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--small); font-weight: var(--strong); --hue: 250; }
+  .teams { padding: 0; border-top: 1px solid var(--line); list-style: none; }
+  .teams li { display: grid; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+
+  /* What can be done */
+
+  .deeds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .deeds :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-large); padding: 0 18px; border: 0; box-shadow: none; border-radius: var(--round); background: none; color: var(--act); font-size: var(--lead); font-weight: var(--strong); text-decoration: none; cursor: pointer; transition: background var(--hovers); }
+  .deeds .second { padding: 0 10px; }
+  .deeds .second:hover:not(:disabled) { background: var(--over); }
+  .deeds .first { background: var(--act); color: var(--on-act); }
+  .deeds .first:hover:not(:disabled) { background: var(--act-more); }
+  .deeds button:disabled { color: var(--faint); }
+  .deeds .first:disabled { background: var(--chosen); color: var(--quiet); }
+  .in-line { display: inline; min-height: 0; padding: 0; box-shadow: none; font-weight: inherit; border: 0; background: none; color: var(--act); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .trying { display: flex; align-items: center; gap: 8px; }
+  .trying i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+
+  /* What somebody wrote and has not sent, as a card of the board */
+
+  .kept-card { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); }
+  .kept-card h2 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--good); font-size: var(--body); font-weight: var(--strong); }
+  .kept-card.only-here h2 { color: var(--text); }
+  .kept-card svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentcolor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  .kept-card pre { max-height: 30vh; margin: 0; padding-left: 12px; border-left: 2px solid var(--line); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
+  .ref { color: var(--text); font-family: var(--mono); }
+
+  /* The board beside the words */
+
+  .drawn { position: relative; margin: 10px 10px 10px 0; border-radius: var(--round-sheet); background: var(--sheet); box-shadow: var(--lies); overflow: hidden; }
+  .drawn svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .d-line { fill: var(--chosen); }
+  .d-word { fill: var(--faint); opacity: 0.55; }
+  .d-head { fill: var(--quiet); opacity: 0.8; }
+  .d-card { fill: var(--raised); stroke: var(--line); }
+  .d-lane { fill: var(--sunk); }
+  .d-gap { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 5 5; }
+  .d-hand { fill: none; stroke: var(--amber); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .d-todo { fill: none; stroke: var(--edge); stroke-width: 1.5; }
+  .d-doing { fill: none; stroke: var(--amber); stroke-width: 1.5; }
+  .d-half { fill: var(--amber); }
+  .d-done { fill: var(--good); }
+  .d-tick { fill: none; stroke: var(--sheet); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .d-pill { fill: none; stroke: var(--line); }
+  .d-tag { fill: oklch(0.65 0.16 var(--hue)); }
+  .d-face { fill: oklch(0.5 0.1 var(--hue)); }
+  .h1 { --hue: 250; } .h2 { --hue: 150; } .h3 { --hue: 25; } .h4 { --hue: 310; } .h5 { --hue: 250; }
+  .d-you { fill: var(--on-face); font-size: var(--body); font-weight: var(--strong); text-anchor: middle; }
+  .d-kept { fill: var(--good); }
+  .d-kept-word { fill: var(--good); font-size: var(--body); font-weight: var(--strong); }
+  .d-up { filter: var(--lifts); }
+  .still { opacity: 0.38; filter: var(--stills); }
+
+  @media (max-width: 900px) {
+    h1 { font-size: var(--display-small); }
+    grid-template-columns: 1fr; grid-template-rows: 200px auto; align-content: start;
+    .drawn { order: -1; margin: 8px 8px 0; }
+    /* The part of the drawing where something happens, large enough to be made out. */
+    .drawn svg { inset: auto; top: -122px; left: -112px; width: 690px; height: 634px; }
+    .drawn.kept svg { top: -200px; left: -262px; }
+    .drawn.gone svg { top: -96px; left: -238px; }
+    .side-of { gap: 22px; padding: 22px 24px 28px; }
+    .sheet { gap: 22px; align-self: start; padding: 0; }
+    .deeds :is(button, a) { flex: 1 1 100%; }
+  }
+  @media (forced-colors: active) {
+    .deeds :is(button, a) { border: 1px solid; }
+    .drawn { display: none; }
+  }
+}

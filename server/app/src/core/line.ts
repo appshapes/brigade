@@ -5,7 +5,7 @@
 // gives the lock to the next one.
 
 import type { ChangesAnswer } from "../shapes.ts";
-import { ask, Failed, isOut, onSignedOut } from "./ask.ts";
+import { ask, Failed, isNotLetIn, isOut, onSignedOut } from "./ask.ts";
 import type { Store } from "./store.ts";
 
 /** `live`: what is on the page is what the server has. `lost`: the server does not answer, and is asked again. */
@@ -18,11 +18,15 @@ type Word =
   | { state: State };
 
 const WAIT_SECONDS = 25;
+/** How long a board has to come, on a slow line too. Nobody looks at an empty page for longer. */
+const LOADS = 60_000;
 /** How long a tab that is looked at hears nothing before it asks for itself, and takes the lock. */
 const SILENCE = (WAIT_SECONDS + 15) * 1000;
 
 export class Line {
   state: State = "live";
+  /** Once it is `out`: whether they are signed in still, and the team lets them in no more. */
+  isLetGo = false;
   /** The build of the app that the server has, once it is another than this page's. */
   newer = false;
   private store: Store;
@@ -114,10 +118,16 @@ export class Line {
   };
 
   private async load(): Promise<void> {
-    const board = await ask("board", { team_ref: this.store.team_ref });
+    const board = await ask("board", { team_ref: this.store.team_ref }, AbortSignal.timeout(LOADS));
     this.newer ||= board.app !== this.build;
     this.store.load(board);
     this.is("live");
+  }
+
+  /** Nothing came: the person is let in no more, or the server does not answer. */
+  private out(error: unknown): void {
+    this.isLetGo = isNotLetIn(error);
+    this.is(isOut(error) ? "out" : "lost");
   }
 
   private is(state: State): void {
@@ -171,7 +181,7 @@ export class Line {
         if (this.ended || this.turn !== turn) break;
         if (isOut(error)) {
           this.say({ state: "out" });
-          this.is("out");
+          this.out(error);
           break;
         }
         if (this.hurried) {
@@ -198,7 +208,7 @@ export class Line {
     if ("state" in word && word.state === "out") return void (this.state !== "out" && this.catchUp());
     if ("state" in word) return this.is(word.state);
     // What fails here is asked for again with the next word.
-    this.hearAnswer(word.from, word.answer).catch((error) => this.is(isOut(error) ? "out" : "lost"));
+    this.hearAnswer(word.from, word.answer).catch((error) => this.out(error));
   }
 
   private async hearAnswer(from: number, answer: ChangesAnswer): Promise<void> {
@@ -222,7 +232,7 @@ export class Line {
         const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds: 0 };
         await this.hearAnswer(from, await ask("changes", asks, AbortSignal.timeout(10_000)));
       } catch (error) {
-        this.is(isOut(error) ? "out" : "lost");
+        this.out(error);
       } finally {
         this.catching = undefined;
       }

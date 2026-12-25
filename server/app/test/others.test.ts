@@ -34,7 +34,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await edit(page, "Mine");
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description ?? "", is: "Theirs" } });
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -155,13 +155,13 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await edit(page, "Half a thought");
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    assert.deepEqual((await page.locator(".kept pre").allInnerTexts()).toSorted(), ["A new one", "Half a thought", "Not sent"]);
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    assert.deepEqual((await page.locator(".kept-card pre").allInnerTexts()).toSorted(), ["A new one", "Half a thought", "Not sent"]);
     assert.equal(await page.getByRole("link", { name: "Sign in in a new tab" }).getAttribute("target"), "_blank");
     // Still signed out: nothing changes.
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await page.waitForTimeout(100);
-    assert.equal(await page.locator(".kept pre").count(), 3);
+    assert.equal(await page.locator(".kept-card pre").count(), 3);
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await panel(page).waitFor();
@@ -186,8 +186,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     on.server.switches.signedOut = true;
     await page.keyboard.press(send);
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    await page.locator(".kept pre").getByText("On its way").waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await page.locator(".kept-card pre").getByText("On its way").waitFor();
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await panel(page).waitFor();
@@ -280,12 +280,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     for (const one of [page, second]) await panel(one).getByPlaceholder("Comment").fill("Private");
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.locator(".kept pre").getByText("Private").waitFor();
+    await page.locator(".kept-card pre").getByText("Private").waitFor();
     on.server.switches.signedOut = false;
     on.server.switches.account = ROBIN;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
-    await page.getByText("Another account is signed in here now.").waitFor();
-    assert.equal(await page.locator(".kept").count(), 0);
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
+    assert.equal(await page.locator(".kept-card").count(), 0);
     on.server.switches.account = undefined;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await panel(page).waitFor();
@@ -293,9 +293,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.locator(".side .account").click();
     await page.getByText("What you have written and not sent goes when you sign out.").waitFor();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     for (const one of [page, second]) await nothingStored(one);
-    assert.equal(await page.locator(".kept").count(), 0);
+    assert.equal(await page.locator(".kept-card").count(), 0);
   });
 
   test("a tab that is signed out stays so for whoever signs in in another one, and is there again for the person who wrote in it", async () => {
@@ -305,7 +305,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await box.fill("Private");
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.locator(".kept pre").getByText("Private").waitFor();
+    await page.locator(".kept-card pre").getByText("Private").waitFor();
     on.server.switches.signedOut = false;
     const first = on.some(({ list }) => list === "todo");
     // Their tab hears of a change after it, and tells every other tab of the board.
@@ -319,16 +319,16 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     on.server.switches.account = ROBIN;
     await others("While Robin is here");
     // Beside Robin's window it is in sight, and nobody has clicked into it.
-    await page.getByText("Another account is signed in here now.").waitFor();
-    assert.equal(await page.title(), "Brigade Board");
-    assert.equal(await page.locator(".kept").count(), 0);
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
+    assert.equal(await page.title(), "Another account is signed in here now · Brigade Board");
+    assert.equal(await page.locator(".kept-card").count(), 0);
     on.server.switches.account = undefined;
     const back = await on.open("board", TEAMS.ours, await on.context.newPage());
     // Their own tab goes on by itself: nobody has to click into it.
     await card(page, first.id).getByText("While Robin is here").waitFor();
     assert.equal(await box.inputValue(), "Private");
     await until(async () => (await page.title()).includes(on.there(id).title), "its title again");
-    assert.equal(await back.getByRole("heading", { name: "You are signed out here" }).count(), 0);
+    assert.equal(await back.getByRole("heading", { name: "You are signed out" }).count(), 0);
   });
 
   test("another tab's word that nobody is signed in comes late, and does not put out a tab whose person is back", async () => {
@@ -352,15 +352,15 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     });
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(() => refused > 0, "that the second one is refused");
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await panel(page).waitFor();
     go();
-    await second.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await second.getByRole("heading", { name: "You are signed out" }).waitFor();
     await page.waitForTimeout(300);
-    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out" }).count(), 0);
     assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private");
   });
 
@@ -384,7 +384,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       });
       on.server.switches.signedOut = true;
       for (const board of on.server.boards.values()) board.wake();
-      await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await page.getByRole("heading", { name: "You are signed out" }).waitFor();
       await until(() => looks >= 1, "the look that comes to nothing");
       on.server.switches.signedOut = false;
       const other = await on.open("board", TEAMS.ours, await on.context.newPage());
@@ -410,7 +410,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
         });
         on.server.switches.signedOut = true;
         for (const board of on.server.boards.values()) board.wake();
-        await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+        await page.getByRole("heading", { name: "You are signed out" }).waitFor();
         await until(() => foundNobody, "a look that found nobody");
         on.server.switches.signedOut = false;
         isIn = true;
@@ -446,7 +446,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       elsewhere(on.board(), { do: "edit", id, title: { was: on.there(id).title, is: title } });
       await card(theirs, id).getByText(title, { exact: true }).waitFor();
     }
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     assert.equal(await theirs.locator("[data-was-out]").count(), 0);
   });
 
@@ -456,10 +456,10 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await box.fill("Private");
     on.server.switches.account = ROBIN;
     const other = await on.open("board", TEAMS.ours, await on.context.newPage());
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     await other.locator(".side .account").click();
     await other.getByRole("button", { name: "Sign out", exact: true }).click();
-    await other.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await other.getByRole("heading", { name: "You are signed out" }).waitFor();
     // What they wrote stays hidden from whoever sits there now.
     assert.equal(await page.getByText("Private").count(), 0);
     on.server.switches.signedOut = false;
@@ -491,12 +491,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(page).getByPlaceholder("Comment").fill("Private");
     on.server.switches.failing.set("board", { code: "unauthorized", message: "You are not in this team.", retryable: false });
     await page.reload();
-    await page.getByRole("heading", { name: "The board could not be opened" }).waitFor();
-    await page.locator(".kept pre").getByText("Private").waitFor();
+    await page.getByRole("heading", { name: "This page could not be opened" }).waitFor();
+    await page.locator(".kept-card pre").getByText("Private").waitFor();
     on.server.switches.failing.clear();
     on.server.switches.account = ROBIN;
     await on.open("board", TEAMS.ours, await on.context.newPage());
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     assert.equal(await page.getByText("Private").count(), 0);
   });
 
@@ -526,12 +526,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       const looks = on.server.asked.get("changes") ?? 0;
       next = account ? { account } : { signedOut: true };
       await page.keyboard.press(send);
-      await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-      if (account) await page.getByText("Another account is signed in here now.").waitFor();
+      const says = account ? "Another account is signed in here now" : "You are signed out";
+      await page.getByRole("heading", { name: says }).waitFor();
       assert.equal((on.server.asked.get("changes") ?? 0) - looks, 1, "a page that was left before does not look as well");
       assert.ok(Date.now() - since < 10_000, "at once, and not with the end of the wait");
       assert.equal(await page.getByText("Private").count(), account ? 0 : 1);
-      assert.equal(await page.title(), "Brigade Board");
+      assert.equal(await page.title(), `${says} · Brigade Board`);
       Object.assign(on.server.switches, { signedOut: false, account: undefined });
       await page.evaluate(() => dispatchEvent(new Event("focus")));
       await panel(page).waitFor();
@@ -551,7 +551,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const before = acts();
     on.server.switches.account = ROBIN;
     const theirs = await on.open("board", TEAMS.ours, await on.context.newPage());
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     const address = page.url();
     for (const key of ["z", "g", "r"]) await page.keyboard.press(key);
     assert.equal(page.url(), address);
@@ -583,7 +583,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     });
     on.server.switches.account = ROBIN;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(() => isAnswered, "a second look after one that failed");
     on.server.switches.account = undefined;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -593,7 +593,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await late;
     // It would be gone, and not come back.
     await page.waitForTimeout(500);
-    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out" }).count(), 0);
   });
 
   test("an answer that somebody else is signed in counts when a later look came to nothing, and is not the reason given once its person is back", async () => {
@@ -616,12 +616,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     });
     on.server.switches.account = ROBIN;
     await page.keyboard.press(send);
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(() => isAnswered, "the first look on its way back");
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await until(() => nth === 2, "the second one lost");
     go();
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     assert.equal(await page.getByText("Private").count(), 0);
     on.server.switches.account = undefined;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -640,13 +640,13 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     let failed = 0;
     await page.route("**/app/api/**", (route) => (failed++, route.abort()));
     await on.open("board", TEAMS.ours, theirs);
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     on.server.switches.account = undefined;
     await theirs.reload();
     await theirs.locator("#main [data-id]").first().waitFor();
     const before = failed;
     await until(() => failed > before, "one more look that fails");
-    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "You are signed out" }).count(), 1);
     await page.unroute("**/app/api/**");
     // No focus and no click here: they bring it back too.
     await panel(page).waitFor();
@@ -658,7 +658,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.locator("#main [data-id]").first().waitFor();
     on.server.switches.account = ROBIN;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     await until(() => (on.server.asked.get("me") ?? 0) >= 2, "the answer that it is somebody else");
     let failed = 0;
     await page.route("**/app/api/**", (route) => (failed++, route.abort()));
@@ -672,7 +672,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     // Signed out once more, and back with both words that a tab is told with.
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     on.server.switches.signedOut = false;
     let boards = 0;
     page.on("request", (request) => request.url().endsWith("/board") && boards++);
@@ -709,18 +709,18 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     });
     on.server.switches.signedOut = true;
     await page.keyboard.press(send);
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(() => isAnswered, "the answer that it is them, on its way");
     on.server.switches.account = ROBIN;
     await on.open("board", TEAMS.ours, await on.context.newPage());
-    await page.getByText("Another account is signed in here now.").waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await until(() => nth > 1, "a later look that comes to nothing");
     const late = page.waitForResponse("**/app/api/me");
     go();
     await (await late).finished();
     await page.waitForTimeout(300);
-    assert.equal(await page.getByText("Another account is signed in here now.").count(), 1);
+    assert.equal(await page.getByRole("heading", { name: "Another account is signed in here now" }).count(), 1);
     assert.equal(await page.getByText("Private").count(), 0);
   });
 
@@ -731,7 +731,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await card(page, id).hover();
     on.server.switches.signedOut = true;
     await page.keyboard.press("]");
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await page.goBack();
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -748,7 +748,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await told().getByText(refusal.message).waitFor();
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await card(page, id).waitFor();
@@ -790,18 +790,41 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await dialog(page).getByRole("alert").getByText("This was not done in harbour.").waitFor();
   });
 
-  test("whoever was removed from the team is told so, and the page does not ask on and on", async () => {
+  test("whoever was removed from the team is told so by its name, never that they are signed out, and the page does not ask on and on", async () => {
     const page = await on.open();
     await page.locator("#main [data-id]").first().waitFor();
-    for (const name of ["board", "changes", "item"]) on.server.switches.failing.set(name, { code: "unauthorized", message: "You are not in this team.", retryable: false });
+    await page.evaluate(() => {
+      const looks = new MutationObserver(() => document.body.innerText.includes("signed out") && document.body.setAttribute("data-was-out", ""));
+      looks.observe(document.body, { childList: true, subtree: true });
+    });
+    on.server.switches.letGo.add(TEAMS.ours);
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    const heading = page.getByRole("heading", { name: `You are not in ${on.board().name} any more` });
+    await heading.waitFor();
+    assert.equal(await page.locator("[data-was-out]").count(), 0);
     await page.waitForTimeout(500);
     const all = () => [...on.server.asked.values()].reduce((sum, times) => sum + times, 0);
     const before = all();
     await page.waitForTimeout(1500);
     assert.ok(all() - before <= 2, `${all() - before} requests`);
-    assert.equal(await page.getByRole("heading", { name: "You are signed out here" }).count(), 1);
+    // The other team is there still, and somebody lets them in to this one again.
+    await page.getByRole("button", { name: /^To / }).waitFor();
+    on.server.switches.letGo.clear();
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.locator("#main [data-id]").first().waitFor();
+  });
+
+  test("a board that is refused to somebody who is in its team is not asked for on and on", async () => {
+    on.server.switches.failing.set("board", { code: "unauthorized", message: "You are not in this team.", retryable: false });
+    const page = await on.context.newPage();
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/board`);
+    await page.getByRole("heading", { name: "This page could not be opened" }).waitFor();
+    const before = on.server.asked.get("board") ?? 0;
+    await page.waitForTimeout(1000);
+    assert.equal(on.server.asked.get("board") ?? 0, before);
+    on.server.switches.failing.clear();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.locator("#main [data-id]").first().waitFor();
   });
 
   test("nothing goes to the board as somebody else who signed in while the page was open", async () => {
@@ -814,7 +837,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await box.press("ControlOrMeta+Enter");
     await until(() => (on.server.asked.get("act") ?? 0) > 0, "the comment at the server");
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "Another account is signed in here now" }).waitFor();
     assert.ok(![...on.board().held.values()].some((of) => JSON.stringify(of).includes("Private")), "nobody has written it");
     on.server.switches.account = undefined;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -832,7 +855,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(third).getByPlaceholder("Comment").fill("Third");
     on.server.switches.signedOut = true;
     await third.reload();
-    await third.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await third.getByRole("heading", { name: "You are signed out" }).waitFor();
     on.server.switches.signedOut = false;
     // The second has two texts open, and a comment that nobody has answered.
     const title = await edit(second, "Mine", "Title");
@@ -842,9 +865,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.locator(".side .account").click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     for (const tab of [page, second, third]) {
-      await tab.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await tab.getByRole("heading", { name: "You are signed out" }).waitFor();
       await nothingStored(tab);
-      assert.equal(await tab.locator(".kept").count(), 0);
+      assert.equal(await tab.locator(".kept-card").count(), 0);
     }
     on.server.switches.signedOut = false;
     await second.evaluate(() => dispatchEvent(new Event("focus")));
@@ -862,9 +885,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.keyboard.press(send);
     await second.locator(".side .account").click();
     await second.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await page.waitForTimeout(800);
-    assert.equal(await page.locator(".kept").count(), 0);
+    assert.equal(await page.locator(".kept-card").count(), 0);
     await nothingStored(page);
   });
 

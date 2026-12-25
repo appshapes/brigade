@@ -239,10 +239,10 @@ describe("a title and a description keep themselves", () => {
     on.server.switches.slow = 400;
     await page.locator(".side .account").click();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     assert.deepEqual(order, ["the act is answered", "the sign-out is asked for"]);
     assert.equal(on.there(item.id).description, "Typed last");
-    assert.equal(await page.locator(".kept").count(), 0);
+    assert.equal(await page.locator(".kept-card").count(), 0);
   });
 
   test("what was on its way when a page went is kept by the next one, whatever that shows", async () => {
@@ -350,7 +350,7 @@ describe("a title and a description keep themselves", () => {
     await page.getByRole("alert").getByText("What you wrote last is not on the board.").or(page.getByText("What you wrote last is not on the board.")).first().waitFor();
     assert.equal(on.server.asked.get("sign-out") ?? 0, 0);
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     await nothingStored(page);
   });
 
@@ -695,8 +695,8 @@ describe("a title and a description keep themselves", () => {
     on.server.switches.signedOut = true;
     await away();
     await until(() => acts() === 1, "the write that is not let in");
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    await page.locator(".kept pre").getByText("Written before").waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await page.locator(".kept-card pre").getByText("Written before").waitFor();
     on.server.switches.signedOut = false;
     if (back === "comes back to it") await page.evaluate(() => dispatchEvent(new Event("focus")));
     else await page.reload();
@@ -715,7 +715,7 @@ describe("a title and a description keep themselves", () => {
     await edit(page, "Written before");
     on.server.switches.signedOut = true;
     await page.getByRole("link", { name: "Home" }).first().click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await told().getByText("This was not done.").waitFor();
@@ -734,7 +734,7 @@ describe("a title and a description keep themselves", () => {
     await edit(page, "A title that is refused", "Title");
     on.server.switches.signedOut = true;
     await page.getByRole("link", { name: "Home" }).first().click();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     on.server.switches.signedOut = false;
     await page.evaluate(() => dispatchEvent(new Event("focus")));
     await told().getByText("This was not done.").waitFor();

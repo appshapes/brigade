@@ -651,6 +651,8 @@ export interface MeAnswer {
   };
   /** `stars` is what the person starred there, in their own order. Nobody else is told. */
   teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[] }[];
+  /** The teams that let this account go. */
+  left?: { team_ref: string; team_name: string }[];
 }
 
 /** `star`: puts one at a place among the person's others, or takes it away. A conflict `too_many_stars` when there are 50. */
@@ -813,6 +815,8 @@ export interface Requests {
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };
+  /** A page that stopped: the kind of the error and its place in the script. The server's log has it, by the reference. */
+  fault: { asks: { kind: string; place: string; app: string }; answers: { reference?: string } };
   people: { asks: PeopleAsk; answers: PeopleAnswer };
   invite: { asks: InviteAsk; answers: InviteAnswer };
   withdraw: { asks: WithdrawAsk; answers: WithdrawAnswer };

@@ -48,8 +48,8 @@ export function Beside() {
       {item ? <Whole key={key} draft={`${store.team_ref} ${id}`} item={item} /> : (
         <div className="body">
           <h1>The board has no such work item</h1>
-          <p>The address may be another team's, or cut short.</p>
-          <button type="button" onClick={() => open.go(undefined)}>Back</button>
+          <p>The link may have lost its end on the way, or it leads to another team. Nothing is gone from this board.</p>
+          <button type="button" onClick={() => open.go(undefined)}>To the board</button>
         </div>
       )}
     </aside>

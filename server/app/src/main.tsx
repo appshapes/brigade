@@ -5,6 +5,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { MeAnswer } from "./shapes.ts";
 import { parsed, viewOf, written } from "./core/view.ts";
+import { inNoTeam, notThere, removed } from "./door/wrong.ts";
 import { BoardPage } from "./page/board.tsx";
 import { HomePage } from "./page/home.tsx";
 import { Beside } from "./page/item.tsx";
@@ -13,6 +14,7 @@ import { ProjectPage } from "./page/project.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
 import { me, Open, Opening, Trouble } from "./page/team.tsx";
+import { Broke, signOut, Unbroken, Wrong } from "./page/wrong.tsx";
 
 const root = createRootRoute({ component: Outlet, notFoundComponent: NoPage });
 
@@ -57,6 +59,7 @@ const router = createRouter({
     ]),
   ]),
   parseSearch: parsed,
+  defaultErrorComponent: Broke,
   stringifySearch: written,
 });
 declare module "@tanstack/react-router" {
@@ -92,24 +95,19 @@ function Start() {
   const last = localStorage.getItem("brigade-team");
   const to = who.teams.find(({ team_ref }) => team_ref === last) ?? who.teams[0];
   if (to) return <Navigate to={LANDS} params={{ team: to.team_ref }} replace />;
-  return (
-    <main className="alone">
-      <h1>You are in no team here</h1>
-      <p>Ask somebody in the team for a link. It lets you in once, with the account you are signed in with now.</p>
-    </main>
-  );
+  // Whoever was let go of by the only team they were in is told so, and by which.
+  if (who.left) {
+    const names = who.left.map(({ team_name }) => team_name).join(" and ");
+    return <Wrong is={`removed ${names}`} page={(mine) => removed(names, who.account.address || who.account.name, ["Sign out", signOut], mine)} />;
+  }
+  return <Wrong is="in no team" page={() => inNoTeam(signOut)} />;
 }
 
 function NoPage() {
-  return (
-    <main className="alone">
-      <h1>There is no such page</h1>
-      <a className="button first" href="/app/">To the board</a>
-    </main>
-  );
+  return <Wrong is="not there" page={notThere} />;
 }
 
-const draw = () => createRoot(document.getElementById("app")!).render(<StrictMode><RouterProvider router={router} /></StrictMode>);
+const draw = () => createRoot(document.getElementById("app")!).render(<StrictMode><Unbroken><RouterProvider router={router} /></Unbroken></StrictMode>);
 // Safari runs this before the page has its style, when that comes later, and the board would be drawn without it first. The page
 // is loaded once the style is there or has failed, and nobody waits for ever for one that does neither: without it the board can
 // still be read.

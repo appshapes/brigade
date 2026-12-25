@@ -63,9 +63,9 @@ for (const name of BROWSERS) {
       // The same page with another link after its "#" would be the same document.
       await page.goto("about:blank");
       await page.goto(`${on.server.address}/app/${path}`);
-      await page.locator("h1").waitFor();
+      await page.locator("main h1").waitFor();
     };
-    const title = (page: Page) => page.locator("h1").innerText();
+    const title = (page: Page) => page.locator("main h1").innerText();
     const providers = (page: Page) => page.locator(".way").allInnerTexts();
 
     for (const colorScheme of ["light", "dark"] as const) {
@@ -186,7 +186,7 @@ for (const name of BROWSERS) {
       // Nor is it gone on with while nobody can say whose it is.
       on.server.switches.failing.set("link", { code: "unavailable", message: "The server is moving.", retryable: true });
       await go(page, "signed-in/google");
-      assert.equal(await title(page), "This page could not be opened");
+      assert.equal(await title(page), "The board does not answer just now");
       on.server.switches.failing.delete("link");
     });
 
@@ -198,8 +198,10 @@ for (const name of BROWSERS) {
       await page.getByText("You made it yourself, with brigade board open?").waitFor();
       on.server.switches.failing.set("link", { code: "unavailable", message: "The server is moving.", retryable: true });
       await go(page, "join");
-      await page.getByText("The server is moving.").waitFor();
+      assert.equal(await title(page), "The board does not answer just now");
       on.server.switches.failing.delete("link");
+      // It tries again by itself, and nobody opens the link a second time.
+      await page.getByRole("heading", { name: "Open your link once more" }).waitFor();
     });
 
     test("by the keyboard alone somebody says that a link is not theirs, and it is worth nothing then", async () => {
@@ -220,10 +222,11 @@ for (const name of BROWSERS) {
       const page = await on.another();
       on.server.switches.failing.set("providers", { code: "unavailable", message: "The server is moving.", retryable: true });
       await go(page, "sign-in");
-      assert.equal(await title(page), "This page could not be opened");
-      await page.getByText("The server is moving.").waitFor();
+      assert.equal(await title(page), "The board does not answer just now");
+      await page.getByRole("button", { name: "Try now" }).click();
+      await page.getByText("There is no answer yet.").waitFor();
       on.server.switches.failing.delete("providers");
-      await page.getByRole("button", { name: "Try again" }).click();
+      await page.getByRole("button", { name: "Try now" }).click();
       await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
       on.server.switches.failing.set("sign-in", { code: "unavailable", message: "Google could not be reached.", retryable: true });
       await page.getByRole("button", { name: "Sign in with Google" }).press("Enter");

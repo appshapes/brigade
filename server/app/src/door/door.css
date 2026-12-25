@@ -5,53 +5,19 @@
 
 @import "../tokens.css";
 @import "../mark.css";
+@import "../first.css";
+@import "page.css";
 
 /* Google's own type for the words of its button, and nothing else: a cut that has their letters alone (`files/README.md`). */
 @font-face { font-family: "Google Sans"; src: url("/app/google-sans.woff2") format("woff2"); font-weight: 500; }
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
-h1, p, ul { margin: 0; }
-h1, b { font-weight: var(--strong); }
-p { text-wrap: pretty; overflow-wrap: anywhere; }
-a { color: var(--act); text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
 [tabindex="-1"]:focus-visible { outline: none; }
 
-.door { display: grid; grid-template-columns: minmax(420px, 5fr) 8fr; min-height: 100%; font-size: var(--read); line-height: 1.55; }
-.side-of { display: grid; grid-template-rows: auto 1fr; padding: 32px 40px 40px; }
-.name { display: flex; align-items: center; gap: 10px; font-size: var(--lead); font-weight: var(--strong); }
-.name .our-mark { width: 28px; height: 28px; }
-.sheet { display: grid; align-self: center; gap: 26px; width: min(100%, 392px); margin: 0 auto; padding: 24px 0 48px; }
-.words { display: grid; gap: 12px; }
-h1 { font-size: var(--display); line-height: 1.2; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
-.lead { color: var(--quiet); font-size: var(--lead); }
-.lead b { color: var(--text); }
-.fine { color: var(--quiet); font-size: var(--body); }
-.small-print { display: grid; gap: 6px; padding-top: 20px; border-top: 1px solid var(--line); }
-.went-wrong { color: var(--bad); }
-.went-wrong:empty { display: none; }
-
-.who { display: inline-flex; align-items: center; gap: 8px; justify-self: start; max-width: 100%; padding: 5px 12px 5px 6px; border-radius: var(--pill); background: var(--over); font-size: var(--body); }
-.disc { display: inline-grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--small); font-weight: var(--strong); --hue: 250; }
-.teams { padding: 0; border-top: 1px solid var(--line); list-style: none; }
-.teams li { display: grid; padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-
-/* What can be done */
-
 button { font: inherit; letter-spacing: inherit; }
-.deeds { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.deeds button { min-height: var(--control-large); padding: 0 18px; border: 0; border-radius: var(--round); background: none; color: var(--act); font-size: var(--lead); font-weight: var(--strong); cursor: pointer; transition: background var(--hovers); }
-.deeds .second { padding: 0 10px; }
-.deeds .second:hover:not(:disabled) { background: var(--over); }
-.deeds .first { background: var(--act); color: var(--on-act); }
-.deeds .first:hover:not(:disabled) { background: var(--act-more); }
 button:disabled { cursor: default; }
-.deeds button:disabled { color: var(--faint); }
-.deeds .first:disabled { background: var(--chosen); color: var(--quiet); }
-.in-line { padding: 0; border: 0; background: none; color: var(--act); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.trying { display: flex; align-items: center; gap: 8px; }
-.trying i { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
 
 /* Whom somebody signs in with. The colours, the mark, the type and the words are the provider's, by its published rules (ADR 0077): the
    button is 44 high and as wide as the words above it, with the mark and the type in proportion. */
@@ -69,43 +35,6 @@ button:disabled { cursor: default; }
 }
 [data-theme="dark"] .way .light { display: none; }
 [data-theme="dark"] .way .dark { display: block; }
-
-/* The board beside the words */
-
-.drawn { position: relative; margin: 10px 10px 10px 0; border-radius: var(--round-sheet); background: var(--sheet); box-shadow: var(--lies); overflow: hidden; }
-.drawn svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.d-line { fill: var(--chosen); }
-.d-word { fill: var(--faint); opacity: 0.55; }
-.d-head { fill: var(--quiet); opacity: 0.8; }
-.d-card { fill: var(--raised); stroke: var(--line); }
-.d-lane { fill: var(--sunk); }
-.d-gap { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 5 5; }
-.d-hand { fill: none; stroke: var(--amber); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.d-todo { fill: none; stroke: var(--edge); stroke-width: 1.5; }
-.d-doing { fill: none; stroke: var(--amber); stroke-width: 1.5; }
-.d-half { fill: var(--amber); }
-.d-done { fill: var(--good); }
-.d-tick { fill: none; stroke: var(--sheet); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.d-pill { fill: none; stroke: var(--line); }
-.d-tag { fill: oklch(0.65 0.16 var(--hue)); }
-.d-face { fill: oklch(0.5 0.1 var(--hue)); }
-.h1 { --hue: 250; } .h2 { --hue: 150; } .h3 { --hue: 25; } .h4 { --hue: 310; } .h5 { --hue: 250; }
-.d-you { fill: var(--on-face); font-size: var(--body); font-weight: var(--strong); text-anchor: middle; }
-.d-up { filter: var(--lifts); }
-.still { opacity: 0.38; filter: var(--stills); }
-
-@media (max-width: 900px) {
-  h1 { font-size: var(--display-small); }
-  .door { grid-template-columns: 1fr; grid-template-rows: 200px auto; min-height: 0; }
-  .drawn { order: -1; margin: 8px 8px 0; }
-  /* The part of the drawing where something happens, large enough to be made out. */
-  .drawn svg { inset: auto; top: -122px; left: -112px; width: 690px; height: 634px; }
-  .drawn.gone svg { top: -96px; left: -238px; }
-  .side-of { gap: 22px; padding: 22px 24px 28px; }
-  .sheet { gap: 22px; align-self: start; padding: 0; }
-  .deeds button { flex: 1 1 100%; }
-}
 @media (forced-colors: active) {
-  .deeds button, .way { border: 1px solid; }
-  .drawn { display: none; }
+  .way { border: 1px solid; }
 }

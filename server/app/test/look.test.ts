@@ -198,8 +198,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await panel(page).getByPlaceholder("Comment").fill("It is the second address in the mail that is wrong, and nobody has looked at the first.");
       on.server.switches.signedOut = true;
       for (const board of on.server.boards.values()) board.wake();
-      await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-      await page.locator(".kept pre").getByText("the second address").waitFor();
+      await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+      await page.locator(".kept-card pre").getByText("the second address").waitFor();
     });
   });
 }

@@ -49,6 +49,8 @@ interface Switches {
   app?: string | undefined;
   /** What the pages before the board are answered: whom somebody signs in with, what a link is, and what a provider sent back. */
   door: { providers: DoorRequests["providers"]["answers"]["providers"]; links: Map<string, LinkAnswer | Refusal>; said?: object | undefined };
+  /** The teams that let the person go. */
+  letGo: Set<string>;
   sessions: number;
   /** The teams are moving in, and so many computers of their members have arrived and wait for the owner. */
   moving?: number;
@@ -88,7 +90,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -107,8 +109,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     ) => Requests[Name]["answers"] | Promise<Requests[Name]["answers"]>;
   } = {
     me: () => ({
-      account: account(),
-      teams: [...boards.values()].map((board) => ({
+      // The server keeps nothing of somebody whom every team let go but that they were there.
+      account: [...boards.keys()].every((ref) => switches.letGo.has(ref)) ? ({ id: account().id } as MeAnswer["account"]) : account(),
+      ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
+      teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
         owner: owner(board) === you(board), stars: starsOf(board),
       })),
@@ -186,6 +190,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       return { ...people(board), confirmed };
     },
+    fault: () => ({ reference: "7F3K-Q2M4" }),
     "sign-out": () => {
       switches.signedOut = true;
       for (const board of boards.values()) board.wake();
@@ -289,13 +294,16 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const result = doors[name as keyof DoorRequests](body as never);
         return void response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ ok: true, protocol_version: "1", result }));
       }
-      const board = boards.get(body.team_ref) ?? (name === "me" || name === "sign-out" ? undefined : null);
+      const board = boards.get(body.team_ref);
+      const isOfTeam = !["me", "sign-out", "fault"].includes(name);
       const signedIn = () => {
         // A page that is another account's is refused as one that is signed out.
         const of = request.headers["brigade-account"];
-        if (switches.signedOut || board === null || (name !== "me" && of !== undefined && of !== account().id)) {
+        if (switches.signedOut || (name !== "me" && of !== undefined && of !== account().id)) {
           throw new Refused({ code: "unauthenticated", message: "Sign in to go on.", retryable: false });
         }
+        // The server does not say whether there is such a team.
+        if (isOfTeam && (!board || switches.letGo.has(board.ref))) throw new Refused({ code: "unauthorized", message: "You are not in this team.", retryable: false });
       };
       signedIn();
       const failing = switches.failing.get(name);

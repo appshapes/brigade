@@ -2104,10 +2104,10 @@ describe("when an act does not go well", () => {
     const page = await on.open();
     on.server.switches.signedOut = true;
     for (const board of on.server.boards.values()) board.wake();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
     assert.equal(await page.getByRole("link", { name: "Sign in" }).getAttribute("href"), `/app/sign-in?back=${encodeURIComponent(new URL(page.url()).pathname)}`);
     await page.reload();
-    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
   });
 });
 

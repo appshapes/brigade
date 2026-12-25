@@ -6,6 +6,8 @@
 
 @import "./tokens.css";
 @import "./mark.css";
+@import "./first.css";
+@import "./door/page.css";
 
 *, ::before, ::after { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; }
@@ -151,8 +153,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .has-beside > .board > .empty { width: 100%; }
 .has-beside .board-bar { min-width: 240px; }
 .has-beside .hidden-ones { max-width: 212px; }
-.alone { display: grid; max-width: 32rem; height: auto; margin: 15vh auto 0; padding: 28px; gap: 14px; justify-items: start; font-size: var(--read); overflow: visible; }
-.alone > .our-mark { width: 36px; height: 36px; }
+.instead { height: 100%; overflow: auto; }
 .opening i { height: 12px; border-radius: var(--pill); background: var(--over); }
 .opening .side { gap: 18px; padding: 18px 20px; }
 .opening .side i { width: 60%; }
@@ -160,8 +161,6 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .opening .top i { width: 140px; }
 .opening .stage { gap: 8px; padding: 10px; }
 .opening .stage i { flex: 1; height: auto; max-width: 348px; border-radius: var(--round-card); background: var(--sunk); }
-.alone pre { max-height: 40vh; margin-top: 8px; padding: 8px 10px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
-.kept { justify-self: stretch; }
 .empty { display: grid; gap: 6px; justify-items: center; margin: auto; padding: 32px 16px; text-align: center; }
 .empty > .icon { width: 28px; height: 28px; margin-bottom: 4px; color: var(--faint); stroke-width: 1; }
 .empty button { margin-top: 6px; }

@@ -1,7 +1,7 @@
 // The frame around every page: where to go, what is being told, and what is open over it.
 
 import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
@@ -16,7 +16,7 @@ import { Icon } from "./icons.tsx";
 import { SideBar } from "./side.tsx";
 import { listName, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
-import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -29,7 +29,7 @@ export function Shell() {
 const none = () => [];
 
 function Frame({ over }: { over: Open | undefined }) {
-  const { again } = useTeam();
+  const { again, line } = useTeam();
   const shown = useShown();
   const { state } = useLine();
   const isAnother = useAnother();
@@ -43,7 +43,8 @@ function Frame({ over }: { over: Open | undefined }) {
   // Nothing is done on a board that is not shown.
   useKeys(isGone ? none : commands, item);
   useNewBuild(over !== undefined);
-  useEffect(() => {
+  // As the page is drawn: what stands in its place has a title of its own, and it comes after this one is taken away.
+  useLayoutEffect(() => {
     if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
     const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? PAGES[page]?.name);
@@ -51,7 +52,7 @@ function Frame({ over }: { over: Open | undefined }) {
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);
   }, [item, page, project, shown, isGone]);
-  if (isGone) return <SignedOut again={again} />;
+  if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
   return (
     <div className="app">
       <a className="skip" href="#main">To the page</a>
