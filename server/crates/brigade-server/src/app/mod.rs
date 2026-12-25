@@ -1236,6 +1236,43 @@ mod tests {
         assert_eq!(stopped_at("KimError", ":", "../app-1"), bare);
     }
 
+    /// A browser may keep its cookie for longer than it was told, so the server holds to the ten minutes itself.
+    #[test]
+    fn a_sign_in_is_tried_again_in_its_ten_minutes_alone() {
+        let config = Config {
+            address: "https://b.example".into(),
+            providers: Vec::new(),
+        };
+        let app = App::new(config).unwrap();
+        let tried = |ends_at: Timestamp| {
+            let pending = Pending {
+                provider: "google".into(),
+                state: "s".into(),
+                nonce: "n".into(),
+                verifier: "v".into(),
+                link: Some("l".into()),
+                added_to: None,
+                back: None,
+                is_said: false,
+                ends_at,
+            };
+            let cookie = format!(
+                "{PENDING_COOKIE}={}",
+                app.sealed(&pending.for_another_try()).unwrap()
+            );
+            let mut headers = HeaderMap::new();
+            headers.insert(COOKIE, HeaderValue::from_str(&cookie).unwrap());
+            let asked = Asked(Document::parse(br#"{"again":true}"#).unwrap());
+            app.tried(&asked, &headers)
+        };
+        assert_eq!(
+            tried(now().plus_seconds(60)).unwrap().unwrap().link.as_deref(),
+            Some("l")
+        );
+        let refused = tried(now().minus_seconds(1)).map(|_| ()).unwrap_err();
+        assert_eq!(refused.details["reason"], "begin_again");
+    }
+
     /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.
     #[test]
     fn the_way_back_is_an_address_of_the_app() {
