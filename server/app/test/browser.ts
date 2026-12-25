@@ -1,7 +1,7 @@
 // The app in a browser with no window, on the stand-in: what every test of the page needs.
 
 import assert from "node:assert/strict";
-import { chromium, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "playwright-core";
+import { chromium, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request } from "playwright-core";
 import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
 import { standIn, TEAMS, type Options, type StandIn } from "../standin/server.ts";
@@ -12,6 +12,28 @@ export const BROWSERS = Object.keys(KINDS).filter((name) => !process.env.BROWSER
 let built: Promise<Built> | undefined;
 
 /** One server and one browser session, with nothing left of any other test's. */
+/** Runs in the page: says when it asks for a lock, has it and lets it go. */
+function tellsOfLocks(): void {
+  // An empty page has none.
+  if (!("locks" in navigator)) return;
+  const { locks } = navigator;
+  const asks = locks.request.bind(locks) as (name: string, ...rest: unknown[]) => Promise<unknown>;
+  locks.request = ((name: string, ...rest: unknown[]) => {
+    const run = rest.pop() as (lock: Lock | null) => unknown;
+    console.debug("asks for its lock");
+    const over = asks(name, ...rest, async (lock: Lock | null) => {
+      console.debug(lock ? "has its lock" : "has no lock");
+      try {
+        return await run(lock);
+      } finally {
+        console.debug("lets its lock go");
+      }
+    });
+    over.catch(() => console.debug("is turned away from its lock"));
+    return over;
+  }) as typeof locks.request;
+}
+
 export class Session {
   server!: StandIn;
   browser!: Browser;
@@ -28,6 +50,7 @@ export class Session {
     session.browser = options.browser ?? (await chromium.launch());
     session.context = await session.browser.newContext({ viewport: { width: 1440, height: 900 }, ...options.context });
     session.context.on("page", (page) => session.watch(page));
+    await session.context.addInitScript(tellsOfLocks);
     session.page = await session.context.newPage();
     return session;
   }
@@ -40,14 +63,28 @@ export class Session {
     return other.newPage();
   }
 
+  /** What each page asked and had answered, and what it said of its lock: kept here, because a page that hangs answers nothing. */
+  private record: [at: number, what: string][] = [];
+
   private watch(page: Page): void {
+    const nth = this.context.pages().length;
+    const note = (what: string) => void this.record.push([Date.now(), `page ${nth} ${what}`]);
+    const calledBy = (request: Request) => `${request.method()} ${new URL(request.url()).pathname.split("/").slice(-2).join("/")}`;
+    page.on("request", (request) => note(`asks ${calledBy(request)}`));
+    page.on("requestfinished", (request) => note(`has ${calledBy(request)}`));
+    page.on("requestfailed", (request) => note(`has not ${calledBy(request)}: ${request.failure()?.errorText}`));
+    page.on("framenavigated", () => note("is the new document"));
+    page.on("domcontentloaded", () => note("DOMContentLoaded"));
+    page.on("load", () => note("load"));
+    page.on("console", (message) => message.type() === "debug" && note(message.text()));
     page.setDefaultTimeout(HANG);
     page.setDefaultNavigationTimeout(LOADS);
     page.on("pageerror", (error) => this.faults.push(`${error.stack}`));
     page.on("console", (message) => {
       // A request that the test had refused or lost is told by the browser as well.
       // Firefox says of every long list that is drawn in parts that its places follow the scrolling.
-      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning/.test(message.text())) this.faults.push(message.text());
+      // What Playwright does in Firefox is told of as well, from an address of its own.
+      if (["error", "warning"].includes(message.type()) && !/Failed to load resource|scroll-linked positioning|chrome:\/\/juggler/.test(message.text())) this.faults.push(message.text());
     });
     page.on("request", (request) => {
       if (!request.url().startsWith(this.server.address) && !request.url().startsWith("data:")) this.faults.push(`asked elsewhere: ${request.url()}`);
@@ -77,7 +114,14 @@ export class Session {
   }
 
   async open(path = "board", team: string = TEAMS.ours, page = this.page): Promise<Page> {
-    await page.goto(`${this.server.address}/app/${team}/${path}`);
+    const from = Date.now();
+    this.record.push([from, `goes to ${path}`]);
+    // Now and then a page in WebKit never ends loading, and nobody knows yet what it waits for (work item 616).
+    await page.goto(`${this.server.address}/app/${team}/${path}`).catch((error: Error) => {
+      const said = this.record.slice(-120).map(([at, what]) => `  ${at - from} ms: ${what}`);
+      error.message += [`\nIn all the pages of the test, before it and since:`, ...said, `At the server and not answered: ${this.server.open().join(", ") || "nothing"}`].join("\n");
+      throw error;
+    });
     await page.locator("#main").waitFor({ timeout: LOADS });
     return page;
   }
@@ -167,6 +211,13 @@ export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = 
 /** Where the page was told of the pointer last. */
 type Told = { told?: [x: number, y: number] | undefined };
 
+/** Waits until no card is on its way any more. What is in a list already begins to move with the next frame. */
+export const atRest = (page: Page): Promise<void> =>
+  until(() => page.evaluate(async () => {
+    for (let frames = 0; frames < 2; frames++) await new Promise(requestAnimationFrame);
+    return document.getAnimations().every(({ playState, effect }) => playState !== "running" || !(effect as KeyframeEffect).target?.closest("#main li"));
+  }), "every card at rest");
+
 /**
  * Presses `from`, moves to `to` and lets go there, or not. No step is made again because the app did not do what it should:
  * that fails at once. But a WebKit with no window, on a Mac, has told the page of a pointer hundreds of points from where the
@@ -174,12 +225,8 @@ type Told = { told?: [x: number, y: number] | undefined };
  * was told, and one that arrived elsewhere is made again, at most three times, and said.
  */
 export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
-  // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well. What
-  // is in the list already begins to move with the next frame.
-  await until(() => page.evaluate(async () => {
-    for (let frames = 0; frames < 2; frames++) await new Promise(requestAnimationFrame);
-    return document.getAnimations().every(({ playState, effect }) => playState !== "running" || !(effect as KeyframeEffect).target?.closest("#main li"));
-  }), "every card at rest");
+  // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well.
+  await atRest(page);
   await page.evaluate(() => {
     const here = window as Told;
     if ("told" in here) return;

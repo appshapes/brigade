@@ -197,7 +197,7 @@ kbd {
 .stars .dragged { position: relative; z-index: 2; border-radius: var(--round); background: var(--raised); box-shadow: var(--floats); }
 .stars .quiet-act { color: var(--amber); opacity: 0; }
 .stars li:is(:hover, :focus-within) .quiet-act { opacity: 1; }
-.stars .gone a { color: var(--faint); text-decoration: line-through; }
+.stars .gone a { color: var(--quiet); text-decoration: line-through; }
 .side .account { justify-content: flex-start; min-width: 0; padding: 0 6px; gap: 8px; }
 .side .account .cut { flex: 0 1 auto; }
 
@@ -214,7 +214,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .crumbs a { color: var(--quiet); }
 .crumbs a:hover { background: var(--over); color: var(--text); }
 .crumbs [aria-current] { color: var(--text); font-weight: var(--strong); }
-.crumbs .of-item { flex: 0 1 auto; }
+.crumbs li:not(.of-team) { flex: 0 1 auto; }
+.crumbs li > a { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumbs .of-item > span { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .on-phone { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
@@ -490,6 +491,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 /* What is told */
 
 .told { position: fixed; z-index: 4; right: 24px; bottom: 24px; display: grid; gap: 8px; width: max-content; max-width: min(460px, calc(100vw - 24px)); }
+.told [role="status"] { display: grid; gap: 8px; }
 .told [role="alert"] { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
 .told [role="alert"]:not(:empty) { margin: -4px; padding: 4px; }
 .told p { flex: 1; min-width: 0; }
@@ -604,6 +606,94 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .row { display: flex; gap: 8px; }
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
 .link input { width: 100%; }
+
+/* A project: its PRD reads as a page, and beside it stands the order in which the rest is made. */
+.page.project { display: grid; grid-template-columns: minmax(0, 44rem) minmax(16rem, 21rem); justify-content: center; gap: 48px; padding-top: 28px; }
+.page.project > * { width: 100%; margin: 0; }
+.of-project { margin-bottom: 14px; }
+.of-project h1 { margin-bottom: 6px; }
+.of-project > p { margin-bottom: 10px; }
+.page.project { overflow-wrap: anywhere; }
+.project .marks { font-size: var(--read); line-height: 1.6; }
+.scope { margin-top: 16px; }
+.scope > button { margin-left: -8px; font-weight: var(--strong); }
+.scope ul { margin: 6px 0 0 18px; list-style: disc; }
+.tally { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.project .tally { position: sticky; top: -28px; z-index: 1; margin: 22px -8px 0; padding: 8px; border-bottom: 1px solid var(--line); background: var(--sheet); }
+.tally h2 { flex: 1 0 auto; }
+.project .tally button { padding: 0 7px; }
+.tally [aria-pressed="true"] { background: var(--chosen); }
+.tally .to-answer { color: var(--warn); font-weight: var(--strong); }
+.page.project .needs h2 { margin-top: 30px; color: var(--quiet); font-size: var(--body); }
+.need { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: 4px 12px; padding: 14px 0 16px; }
+.needs > li + li > .need:first-child { border-top: 1px solid var(--line); }
+.need button.how-true { justify-content: flex-start; justify-self: start; min-height: 24px; margin-left: -8px; color: var(--text); font-weight: var(--strong); }
+.page .need h3 { margin: 1px 0 0; font-size: var(--read); line-height: 1.45; }
+.need .label { color: var(--quiet); font-size: var(--small); font-weight: var(--plain); text-decoration: none; white-space: nowrap; }
+.need dl { display: grid; gap: 3px; margin-top: 7px; }
+.need dl > div { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); gap: 6px; }
+.need dt { color: var(--quiet); }
+.need p { margin-top: 5px; }
+.need .lost { margin-top: 11px; }
+.need .lost p { margin-top: 0; }
+.under-it { display: grid; gap: 5px; justify-items: start; margin-top: 10px; }
+.of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }
+.of-goal .icon { width: 14px; height: 14px; color: var(--quiet); }
+.of-goal .quiet { flex: none; margin-left: 4px; }
+.sign { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--quiet); }
+.sign .ring, .sign .drawn { stroke: currentcolor; }
+.sign .full { fill: currentcolor; }
+.sign.holds { color: var(--good); }
+.sign.holds .ring { fill: currentcolor; }
+.sign.holds .drawn { stroke: var(--sheet); }
+.sign.in_part { color: var(--amber); }
+.sign.no_longer { color: var(--bad); }
+.sign.unsaid .ring { stroke-dasharray: 2.4 2.5; }
+.front { align-self: start; }
+.front .label { display: block; margin-left: 22px; }
+.on-narrow { display: none; }
+.page.project .on-wide { margin-bottom: 22px; }
+.add-need { margin: 14px 0 0 -8px; color: var(--quiet); }
+.project aside { align-self: start; }
+.project aside .lines .title { white-space: normal; }
+.page.project .part + .part { margin-top: 22px; }
+.project aside .part > header { padding: 0 2px; }
+.project .nothing { padding: 2px; }
+.sign:is(.dropped, .replaced) { opacity: .8; }
+.need:focus-visible, .need:target { border-radius: var(--round-card); outline: 2px solid var(--act); outline-offset: 6px; }
+.need .text.title textarea { font-size: var(--read); line-height: 1.45; letter-spacing: 0; }
+.need .text.title { display: block; }
+.need .text:empty { display: none; }
+.need .marks { font-size: var(--body); }
+.of-project .text + button { margin-top: 6px; }
+.need .acts { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px; margin: 6px 0 0 -8px; }
+.need .acts button { min-height: 26px; padding: 0 8px; color: var(--quiet); font-size: var(--small); }
+.its-comments { display: grid; gap: 8px; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
+.of-goal.breaks, .of-goal.breaks .icon { color: var(--bad); }
+.mark-it { display: grid; gap: 10px; padding: 10px; }
+.mark-it fieldset { display: grid; border: 0; padding: 0; margin: 0; }
+.mark-it fieldset label { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: var(--round); }
+.mark-it fieldset label:hover { background: var(--over); }
+.mark-it fieldset .quiet { margin-left: auto; }
+.mark-it > label:not(.tick) { display: grid; gap: 4px; }
+.mark-it :is([type="radio"], [type="checkbox"]) { position: absolute; opacity: 0; pointer-events: none; }
+.mark-it fieldset:not(.either) label:has(:checked) { background: var(--chosen); font-weight: var(--strong); }
+.mark-it label:has(:focus-visible) { outline: 2px solid var(--act); outline-offset: 1px; }
+.mark-it label { position: relative; }
+.mark-it .tick, .mark-it .since { display: flex; align-items: center; gap: 8px; }
+.mark-it .either { display: inline-flex; padding: 2px; gap: 2px; }
+.mark-it .either label { min-height: 26px; padding: 0 8px; }
+.mark-it .either label:hover { background: none; }
+.mark-it .either label:has(:checked) { background: var(--raised); }
+.mark-it button { justify-self: end; }
+.under-heading { display: flex; align-items: center; gap: 8px; }
+.under-heading input { flex: 1; }
+.headings { display: flex; flex-wrap: wrap; gap: 4px; }
+.headings button { min-height: 26px; padding: 0 8px; color: var(--quiet); font-size: var(--small); }
+.headings button[aria-pressed="true"] { background: var(--chosen); color: var(--text); }
+.goal .whose { margin-left: 8px; font-weight: var(--plain); }
+.now-next .either { flex-wrap: wrap; max-width: 100%; }
+.now-next .either button { min-width: 0; max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 
 /* Less than a whole screen: the words of the board's bar fold to their signs. Beside a work item in half of one it has two lines. */
 
@@ -720,3 +810,22 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .text .warn { margin-top: 12px; cursor: auto; }
 /* What takes room is the words: with none, not even the space beside them. */
 .is-kept:empty { margin-left: -4px; }
+.need .is-kept:empty { position: absolute; }
+
+@media (max-width: 1100px) {
+  .page.project { grid-template-columns: minmax(0, 44rem); }
+  .on-narrow { display: block; margin-bottom: 20px; }
+  .page.project .on-wide { display: none; }
+}
+.has-beside > .page.project { grid-template-columns: minmax(0, 44rem); }
+.has-beside .on-narrow { display: block; }
+.has-beside .page.project .on-wide { display: none; }
+@media (max-width: 760px) {
+  .page.project { padding-top: 18px; gap: 30px; }
+  .need { grid-template-columns: minmax(0, 1fr); }
+  .front { display: flex; align-items: center; justify-content: space-between; }
+  .of-goal { flex-wrap: wrap; row-gap: 0; }
+  .of-goal .cut { flex: 1; white-space: normal; }
+  .of-goal .quiet { flex: 1 0 calc(100% - 20px); margin-left: 20px; }
+  .tally h2 { flex: 1 0 100%; }
+}

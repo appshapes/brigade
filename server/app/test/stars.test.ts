@@ -136,4 +136,11 @@ test("what still waits goes at once when the page does", async () => {
   kept.put("a", undefined, () => {});
   kept.leave();
   assert.deepEqual(asked.map(({ ask }) => [ask.star, ask.gone ?? ask.place]), [["a", 0], ["b", 0], ["a", true]]);
+  // They go side by side and can come in another order, so of one that was moved again and again the last place goes alone.
+  const next = server(["a", "b", "c"]);
+  const moved = new Stars("t", next.send);
+  moved.read(["a", "b", "c"]);
+  for (const place of [1, 2, 1, 0]) moved.put("c", place, () => {});
+  moved.leave();
+  assert.deepEqual(next.asked.map(({ ask }) => [ask.star, ask.place]), [["c", 1], ["c", 0]]);
 });

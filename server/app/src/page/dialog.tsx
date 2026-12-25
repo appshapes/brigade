@@ -22,10 +22,13 @@ export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
   return { left, top, right, bottom };
 };
 
+/** What is left free between a box and the edge of the page. */
+const EDGE = 8;
+
 /** Puts a box under what it belongs to, or over it where there is more room, and always whole on the page. */
 function stand(element: HTMLElement, at: At): void {
   const { offsetWidth: width, offsetHeight: height } = element;
-  const [edge, gap] = [8, 4];
+  const [edge, gap] = [EDGE, 4];
   // By its left side, or by its right one where it would leave the page.
   const left = at.left + width > innerWidth - edge ? Math.max(edge, at.right - width) : at.left;
   const under = at.bottom + gap;
@@ -57,8 +60,19 @@ export function Dialog({ label, close, send, wide, tells, as, at, children }: Fr
     // The browser gives the focus to the first control in it, which is not always the one that is meant.
     element.querySelector<HTMLElement>("[data-first]")?.focus();
     // On a phone there is no room beside anything.
-    if (at && innerWidth > 760) stand(element, at);
-    return () => element.close();
+    if (!at || innerWidth <= 760) return () => element.close();
+    stand(element, at);
+    // One that grows goes up as far as it has to: what it is sent with is at its end.
+    const grows = new ResizeObserver(() => {
+      const top = parseFloat(element.style.top);
+      const over = top + element.offsetHeight - (innerHeight - EDGE);
+      if (over > 0) element.style.top = `${Math.max(EDGE, top - over)}px`;
+    });
+    grows.observe(element);
+    return () => {
+      grows.disconnect();
+      element.close();
+    };
   }, []);
   return (
     <dialog
@@ -102,7 +116,7 @@ function Refusals({ but }: { but: Frame["tells"] }) {
     <div role="alert" className="said">
       {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, store, notice: { act, kind, text }, kept }) => {
         const where = store && store !== team?.store ? ` in ${store.shown?.team_name}` : "";
-        const what = act?.do === "add" ? `“${act.title}” was not added${where}.` : kind === "refused" && `This was not done${where}.`;
+        const what = act?.do === "add" || act?.do === "add-requirement" ? `“${act.title}” was not added${where}.` : kind === "refused" && `This was not done${where}.`;
         return <p key={key}>{[what, text, kept].filter(Boolean).join(" ")}</p>;
       })}
     </div>

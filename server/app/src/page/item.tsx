@@ -1,17 +1,18 @@
 // One work item, beside the page it was opened from.
 
-import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
-import type { Comment, Event, Item, ItemWhole } from "../shapes.ts";
-import { above, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, waitsOf } from "../core/view.ts";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
+import type { Item, ItemWhole } from "../shapes.ts";
+import { labelOf } from "../core/project.ts";
+import { above, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
-import { atOf, isSend } from "./dialog.tsx";
-import { useDraft } from "./drafts.ts";
-import { Grows } from "./grows.tsx";
+import { atOf } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords, whereWord } from "./looks.tsx";
-import { IsKept, Text, type At } from "./text.tsx";
 import { Marks } from "./marks.tsx";
-import { useShown, useTeam, useWhole, When } from "./team.tsx";
+import { useProject } from "./project.tsx";
+import { Story, Write } from "./story.tsx";
+import { useShown, useTeam, useWhole } from "./team.tsx";
+import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, useWhere, type ChangeOf } from "./ui.tsx";
 
 export function Beside() {
@@ -65,7 +66,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const [at, setAt] = useState<At>();
   const comment = useRef<HTMLTextAreaElement>(null);
   const writing = ui.writing?.id === item.id ? ui.writing.what : undefined;
-  useEffect(() => {
+  // At once, and not after the page is drawn: the next key may be there already.
+  useLayoutEffect(() => {
     if (!writing) return;
     if (writing === "edit") setAt({ field: "title" });
     else comment.current?.focus();
@@ -102,14 +104,36 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
+          {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
         </dl>
         <Waiting item={item} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} />
-        <Write id={item.id} draft={draft} box={comment} />
+        <Write draft={`${draft} comment`} most={shown.limits.comment} box={comment} send={(text) => act({ do: "comment", id: item.id, text })} />
       </div>
+    </>
+  );
+}
+
+/** What a team with projects says of it as well: the project it is in, and what of that it serves or breaks. */
+function OfProject({ item }: { item: Item }) {
+  const shown = useShown();
+  const ui = useUi();
+  const project = useProject(item.in_project);
+  const name = shown.projects!.find(({ id }) => id === item.in_project)?.name;
+  const over = (is: "project" | "serves" | "breaks") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
+  const labels = (ids: string[]) => {
+    if (!project) return ids.length === 1 ? "1 requirement" : `${ids.length} requirements`;
+    const all = ids.map((id) => project.requirements.find((one) => one.id === id));
+    return all.map((one) => (one ? labelOf(one) : "one of another project")).join(", ");
+  };
+  return (
+    <>
+      <Fact name="Project" none={!name} change={over("project")}>{name ? `${name}${item.project ? "" : ", as its roadmap item"}` : "None"}</Fact>
+      {item.in_project && (item.kind || !!item.serves?.length) && <Fact name="Serves" none={!item.serves?.length} change={over("serves")}>{item.serves?.length ? labels(item.serves) : "No requirement"}</Fact>}
+      {!!item.breaks?.length && <Fact name="Breaks" change={over("breaks")}>{labels(item.breaks)}</Fact>}
     </>
   );
 }
@@ -166,7 +190,7 @@ function Waiting({ item }: { item: Item }) {
     <>
       {lost.map((wait) => (
         <div key={waitName(shown, wait)} className="lost" role="note">
-          <p><b>{waitName(shown, wait)}</b> {"item" in wait && shown.byId.get(wait.item)?.stands === "dropped" ? "was dropped" : "ended, and nobody said how"}. Is it still needed here?</p>
+          <p><b>{waitName(shown, wait)}</b> {"release" in wait || ("item" in wait && shown.byId.get(wait.item)?.stands === "dropped") ? "was dropped" : "ended, and nobody said how"}. Is it still needed here?</p>
           <button type="button" onClick={(event) => (toFact(event, "Waits on"), act({ do: "waits", id: item.id, on: (item.waits_on ?? []).filter((one) => one !== wait) }))}>No, take it off</button>
           <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => { const at = atOf(event); toFact(event, "Waits on"); ui.setOver({ is: "waits", id: item.id, instead: wait, at }); }}>Yes, wait on something else</button>
         </div>
@@ -207,107 +231,27 @@ function Carried({ item }: { item: Item }) {
     return (["lists", "later", "ended", "done", "dropped"] as const).flatMap((stands) => all.filter((one) => one.stands === stands));
   }, [shown, item.id]);
   return (
-    <Short name="Under it" count={under.length > 0 ? inWords(countsOf(under)) : "nothing yet"} items={under}>
-      {!hasEnded(item) && <button type="button" className="quiet-act" aria-label="Add a work item under it" title="Add a work item under it (Shift+C)" onClick={() => ui.setOver({ is: "add", under: item.id })}><Icon is="add" /></button>}
-    </Short>
-  );
-}
-
-type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
-/** A comment, or what happened between two of them. */
-type Part = { comment: Comment; events?: undefined } | { events: Event[]; comment?: undefined };
-/** This many changes in a row are all shown. Of more, the last one is, so that what people wrote stands near what they write. */
-const IN_A_ROW = 2;
-
-/** The comments, with what else happened between them. */
-function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
-  const shown = useShown();
-  const [everything, setEverything] = useState(false);
-  const all = useMemo(() => {
-    if (!whole) return [];
-    const comments = whole.comments.map((comment): Said_ => ({ comment }));
-    // A comment is there itself, so the history need not say that there was one.
-    const events = whole.history.flatMap((event): Said_[] => {
-      const what = event.what.split("; ").filter((what) => what !== "commented").join("; ");
-      return what ? [{ event: { ...event, what } }] : [];
-    });
-    const at = ({ comment, event }: Said_) => (comment ?? event)!.at;
-    return [...events, ...comments].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
-  }, [whole]);
-  const parts = useMemo(() => {
-    const parts: Part[] = [];
-    for (const { comment, event } of all) {
-      const last = parts.at(-1);
-      if (comment) parts.push({ comment });
-      else if (last?.events) last.events.push(event);
-      else parts.push({ events: [event] });
-    }
-    return parts;
-  }, [all]);
-  const short = !everything && parts.length > 40;
-  const seen = short ? parts.slice(-30) : parts;
-  const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
-  const byOf = ({ by, session }: Comment | Event) => <><b>{called(shown, by) ?? "Somebody"}</b>{session && <span className="quiet"> in {session}</span>}</>;
-  return (
-    <section aria-labelledby="said">
-      <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
-      <ol className="story">
-        {seen.map(({ comment, events }, at) => comment ? (
-          <li key={parts.length - seen.length + at} className="comment">
-            <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
-            <Marks text={comment.text} level={3} />
-          </li>
-        ) : <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />)}
-      </ol>
-    </section>
-  );
-}
-
-/** What happened between two comments: all of it, or the last with a word of how many came before. */
-function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => ReactNode }) {
-  const [wide, setWide] = useState(false);
-  const folds = events.length > IN_A_ROW;
-  const more = events.length - 1;
-  return (
     <>
-      {folds && (
-        <li className="event">
-          <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}><Icon is="next" />{wide ? "Fold these changes" : `${more} changes before this one`}</button>
-          {!wide && <span className="quiet"> the first <When at={events[0]!.at} /></span>}
-        </li>
+      {partOf(shown, item.id) === "settle" && (
+        <div className="lost" role="note">
+          <p>Nothing of it is left on the lists. Has it ended?</p>
+          <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "state", id: item.id, at: atOf(event) })}>Say how it stands</button>
+        </div>
       )}
-      {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event">{byOf(event)}: {event.what} <span className="quiet"><When at={event.at} /></span></li>
-      ))}
+      <Short name="Under it" count={under.length > 0 ? inWords(countsOf(under)) : "nothing yet"} items={under}>
+        {!hasEnded(item) && <button type="button" className="quiet-act" aria-label="Add a work item under it" title="Add a work item under it (Shift+C)" onClick={() => ui.setOver({ is: "add", under: item.id })}><Icon is="add" /></button>}
+      </Short>
     </>
   );
 }
 
-function Write({ id, draft, box }: { id: string; draft: string; box: React.RefObject<HTMLTextAreaElement | null> }) {
-  const { act } = useTeam();
-  const { limits } = useShown();
-  const [text, setText] = useDraft(`${draft} comment`);
-  const send = (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!text?.trim()) return;
-    act({ do: "comment", id, text: text.trim() });
-    setText(undefined);
-  };
+/** What was said of it and what happened to it. */
+function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
   return (
-    <form
-      className="write"
-      onSubmit={send}
-      onKeyDown={(event) => {
-        if (isSend(event)) send(event);
-        else if (event.key === "Escape") {
-          event.preventDefault();
-          (event.target as HTMLElement).closest<HTMLElement>(".beside")?.focus();
-        }
-      }}
-    >
-      <label><span className="said">Comment</span><Grows box={box} rows={2} placeholder="Comment" maxLength={limits.comment} value={text ?? ""} set={setText} /></label>
-      <button type="submit" disabled={!text?.trim()}>Comment</button>
-    </form>
+    <section aria-labelledby="said">
+      <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
+      <Story comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} />
+    </section>
   );
 }
+const NOTHING: never[] = [];

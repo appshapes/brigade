@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, column, drag, KINDS, Session, until } from "./browser.ts";
+import { atRest, BROWSERS, card, column, drag, KINDS, Session, until } from "./browser.ts";
 
 interface Box {
   x: number;
@@ -119,10 +119,14 @@ for (const kind of BROWSERS) {
 
     test("it goes from the pointer into its place, and nothing of it waits for that", async () => {
       const page = await start();
-      const [a] = there("todo") as [string];
+      const [a, b] = there("todo") as [string, string];
       const [, second] = there("doing") as [string, string];
+      const [mine, next, other] = [await boxOf(page, a), await boxOf(page, b), await boxOf(page, second)];
       await drag(page, card(page, a), card(page, second), false);
-      await page.waitForTimeout(200);
+      // Every card that makes room is where it goes, to the pixel: one that is not would be drawn going there.
+      await isAt(page, b, mine, "its own list closed");
+      await isAt(page, second, { ...other, y: other.y + next.y - mine.y }, "the room for it");
+      await atRest(page);
       const [held, room] = [(await page.locator(".ghost").boundingBox())!, await boxOf(page, second)];
       await page.mouse.up();
       await column(page, "doing").locator(`[data-id="${a}"]`).waitFor({ state: "attached" });

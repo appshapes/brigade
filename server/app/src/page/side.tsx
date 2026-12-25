@@ -26,7 +26,7 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
   const { me } = useTeam();
   const shown = useShown();
   const ui = useUi();
-  const { team, page } = useWhere();
+  const { team, page, project } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
   const bar = useRef<HTMLElement>(null);
@@ -64,6 +64,13 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
         {of("roadmap")}
         {of("search")}
       </ul>
+      {/* A team that never made a project sees nothing of projects. */}
+      {shown.projects && shown.projects.length > 0 && (
+        <>
+          <h2 id="projects">Projects</h2>
+          <ul aria-labelledby="projects">{shown.projects.map(({ id, name }) => link(`projects/${id}`, name, "page", project === id))}</ul>
+        </>
+      )}
       <Stars go={go} />
       <h2>The team</h2>
       <ul>{of("lists")}{of("people")}</ul>
@@ -91,20 +98,29 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
       if (now.includes(star) && place >= 0 && now.indexOf(star) !== place) put(star, place);
     },
   });
+  const list = useRef<HTMLUListElement>(null);
+  /** Whoever takes one away by a key goes on at the next one. */
+  const takeAway = (event: MouseEvent, one: string, at: number) => {
+    if (event.detail === 0) {
+      const next = list.current?.children[at + 1] ?? list.current?.children[at - 1] ?? list.current?.parentElement;
+      next?.querySelector("a")?.focus();
+    }
+    take(one);
+  };
   if (stars.length === 0) return null;
   const here = item ? `${page}/${item}` : `${page}${asStar(view)}`;
   return (
     <>
       <h2 id="starred">Starred</h2>
-      <ul aria-labelledby="starred" className="stars" onClickCapture={onClickCapture}>
+      <ul ref={list} aria-labelledby="starred" className="stars" onClickCapture={onClickCapture}>
         {stars.map((one, at) => {
           const { name, icon, list: of, gone } = calledNow(shown, one);
           return (
             <li key={one} className={gone ? "gone" : undefined} data-star={one} onPointerDown={start}>
               <a href={`/app/${team}/${one}`} title={at < 9 ? `${name} (G ${at + 1})` : name} draggable={false} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
-                {of === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={of} />}<span className="cut">{name}{gone && <span className="said">, which the board has no more</span>}</span>
+                {of === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={of} />}<span className="cut">{name}</span>
               </a>
-              <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={() => take(one)}><Icon is="star" filled /></button>
+              <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={(event) => takeAway(event, one, at)}><Icon is="star" filled /></button>
             </li>
           );
         })}

@@ -4,8 +4,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, Reason, Refusal, SearchAnswer, Spot, Stands, Wait,
+  Person, ProjectAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
+import { sameWaits } from "../src/core/acts.ts";
+import { PROJECT_LIMITS, Projects } from "./projects.ts";
 
 export const LIMITS: Limits = {
   title: 200, description: 65_536, comment: 16_384, lists: 24, list_name: 64, tags: 12, tag: 48, roadmap: 500, waits: 12,
@@ -41,7 +43,7 @@ interface Held {
   put?: { list: string; at: string };
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people"] as const;
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const;
 
 export class Board {
   ref: string;
@@ -51,6 +53,7 @@ export class Board {
   past: List[] = [];
   order: string[] = [];
   held = new Map<string, Held>();
+  projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole));
   position = 0;
   /** Whether a roadmap item leaves its old list once somebody says how it stands. A server from before part 5 of 579 leaves it there. */
   leavesList = true;
@@ -78,6 +81,14 @@ export class Board {
 
   item(id: string): ItemAnswer {
     return { position: this.position, item: structuredClone(this.of(id).whole) };
+  }
+
+  project(id: string): ProjectAnswer {
+    return { position: this.position, limits: PROJECT_LIMITS, project: this.projects.page(id) };
+  }
+
+  requirement(id: string): RequirementAnswer {
+    return { position: this.position, requirement: this.projects.requirement(id) };
   }
 
   /** What changed after a cursor, once something has or the time is up. */
@@ -146,16 +157,50 @@ export class Board {
   act(id: string, act: Act, by: Author): ActAnswer {
     const before = this.done.get(id);
     if (before) return before;
-    const had = Object.fromEntries(FRAME.map((name) => [name, JSON.stringify(this.framed()[name])]));
+    const had: Record<string, string | undefined> = Object.fromEntries(Object.entries(this.framed()).map(([name, part]) => [name, JSON.stringify(part)]));
+    const stood = "id" in act ? this.held.get(act.id)?.whole.stands : undefined;
     const position = this.position;
-    const touched = this.apply(act, by);
+    const on = this.onProjects(act, by);
+    const touched = on ? undefined : this.apply(act, by);
+    const to_say = touched && this.toSay(act, touched, stood, by);
     const changed = this.position !== position;
-    const answer: ActAnswer = { position: this.position, changed };
+    const answer: ActAnswer = { position: this.position, changed, ...on, ...(to_say && to_say.length > 0 && { to_say }) };
     if (touched) answer.item = itemOf(touched.whole);
     const frame = this.framed();
     for (const name of FRAME) if (JSON.stringify(frame[name]) !== had[name]) Object.assign(answer, { [name]: frame[name] });
     this.done.set(id, answer);
     return answer;
+  }
+
+  private onProjects(act: Act, by: Author): Pick<ActAnswer, "project" | "requirement"> | undefined {
+    switch (act.do) {
+      case "add-project":
+      case "rename-project":
+      case "edit-project":
+      case "drop-project":
+      case "comment-project":
+      case "add-requirement":
+      case "edit-requirement":
+      case "place-requirement":
+      case "comment-requirement":
+      case "mark-requirement":
+      case "same-requirement": {
+        const answer = this.projects.act(act, by);
+        this.moved();
+        return answer;
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  /** What stands otherwise after an act may have made a requirement true, or untrue. */
+  private toSay(act: Act, { whole }: Held, stood: Stands | undefined, by: Author): ActAnswer["to_say"] {
+    this.framed();
+    if (act.do === "breaks" && act.add.length > 0) return this.projects.toSay(whole, "breaks", act.add, by);
+    if (stood === whole.stands || stood === undefined) return undefined;
+    const cause = { done: "ended", ended: "ended", dropped: "dropped", later: "put_off", lists: "opened_again" } as const;
+    return this.projects.toSay(whole, cause[whole.stands], whole.serves ?? [], by);
   }
 
   private apply(act: Act, by: Author): Held | undefined {
@@ -226,6 +271,7 @@ export class Board {
         const taken = held.whole.state === "later" && (held.whole.list !== list.key || !act.place);
         if (taken) said.push(this.state(held.whole, "open"));
         if (said.length === 0) return held;
+        if (held.whole.list !== list.key) delete held.whole.shipped;
         Object.assign(held.whole, { list: list.key, list_name: list.name, place: standing(held, list.key) });
         return this.write(held, by, said.join("; "));
       }
@@ -275,6 +321,22 @@ export class Board {
         else held.whole.roadmap = this.roadmapItem(act.roadmap).id;
         return this.write(held, by, act.roadmap === null ? "taken off its roadmap item" : "put under a roadmap item");
       }
+      case "in-project": {
+        const held = this.of(act.id);
+        if (act.project === null) delete held.whole.project;
+        else held.whole.project = this.projects.page(act.project).id;
+        return this.write(held, by, act.project === null ? "of no project of its own" : "put in a project");
+      }
+      case "serves":
+      case "breaks": {
+        const held = this.of(act.id);
+        for (const id of act.add) this.projects.requirement(id);
+        const links = [...new Set([...(held.whole[act.do] ?? []).filter((id) => !act.remove.includes(id)), ...act.add])];
+        if (links.length > PROJECT_LIMITS.links) refuse("invalid_input", "too_many_links", `It ${act.do} ${PROJECT_LIMITS.links} requirements at most.`, "requirement");
+        if (links.length > 0) held.whole[act.do] = links;
+        else delete held.whole[act.do];
+        return this.write(held, by, act.do === "serves" ? "serves other requirements" : "said to break others");
+      }
       case "order": {
         if (new Set(act.roadmap).size !== act.roadmap.length) {
           refuse("invalid_input", "duplicate", "A roadmap item is named twice.", "roadmap");
@@ -319,6 +381,8 @@ export class Board {
         this.moved();
         return undefined;
       }
+      default:
+        return undefined;
     }
   }
 
@@ -374,8 +438,18 @@ export class Board {
       held.whole.stands = stands;
       held.at = this.position;
     }
+    for (const held of this.held.values()) {
+      const project = this.projects.in(held.whole, held.whole.roadmap ? this.held.get(held.whole.roadmap)?.whole : undefined);
+      if (held.whole.in_project === project) continue;
+      if (project === undefined) delete held.whole.in_project;
+      else held.whole.in_project = project;
+      held.at = this.position;
+    }
+    const projects = this.projects.rows(this.position);
+    if (projects) frame.projects = projects;
     for (const name of FRAME) {
       const said = JSON.stringify(frame[name]);
+      if (said === undefined) continue;
       if (this.frame[name]?.said !== said) this.frame[name] = { said, at: this.position };
     }
     return frame;
@@ -477,6 +551,7 @@ export class Board {
   private state(whole: Whole, is: Item["state"]): string {
     const was = whole.state;
     Object.assign(whole, { state: is, closed: is !== "open" && is !== "later" });
+    delete whole.shipped;
     if (is === "open") return was === "later" ? "taken up again" : "reopened";
     return is === "later" ? "put off" : `ended: ${is}`;
   }
@@ -487,9 +562,9 @@ export class Board {
     const had = whole.waits_on ?? [];
     const waits: Wait[] = [];
     for (const wait of on) {
-      const same = had.find((one) => ("item" in one ? "item" in wait && one.item === wait.item : !("item" in wait) && one.for === wait.for && (one.member_id ?? one.member) === (wait.member_id ?? wait.member)));
+      const same = had.find((one) => sameWaits([one], [wait]));
       // One on a work item is looked at again each time, as the crate does, since two machines can have made a circle.
-      const made = "item" in wait ? this.onItem(whole, wait.item) : (same ?? this.onMember(wait));
+      const made = "item" in wait ? this.onItem(whole, wait.item) : "release" in wait ? (same ?? this.projects.onRelease(wait)) : (same ?? this.onMember(wait));
       if (!waits.some((one) => JSON.stringify(one) === JSON.stringify(made))) waits.push(made);
     }
     return waits;
@@ -507,7 +582,7 @@ export class Board {
     return { item: id };
   }
 
-  private onMember({ member, member_id, for: words = "" }: Exclude<Wait, { item: string }>): Wait {
+  private onMember({ member, member_id, for: words = "" }: Extract<Wait, { member: string }>): Wait {
     const { assignee, assignee_id } = this.who(member_id ? { person_id: member_id } : { label: member });
     if (!oneLine(words)) refuse("invalid_input", "words_needed", "Say in a few words what it waits for.", "for");
     return { member: assignee ?? member, ...(assignee_id && { member_id: assignee_id }), for: checked(words, LIMITS.wait, "for", oneLine)! };
@@ -559,21 +634,21 @@ function itemOf(whole: Whole): Item {
   return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }) };
 }
 
-function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {
+export function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {
   return { ...(person ? { by: person.name, by_id: person.id } : {}), ...(session ? { session } : {}) };
 }
 
-const now = () => new Date().toISOString();
+export const now = () => new Date().toISOString();
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 /** As the board cleans a text, but for its rarer cases: the app gets another text than it sent. */
 const clean = (text: string) =>
   text.replace(/\r\n?/g, "\n").normalize("NFC").replace(/[^\P{Cc}\n\t]|\p{Cf}/gu, "").replace(/<(?=\s*\/?\s*brigade-)/gi, "&lt;");
-const oneLine = (text: string) => clean(text).split(/\s+/).filter(Boolean).join(" ");
-const block = (text: string) => clean(text).trim();
+export const oneLine = (text: string) => clean(text).split(/\s+/).filter(Boolean).join(" ");
+export const block = (text: string) => clean(text).trim();
 
-function checked(raw: string, most: number, field: string, clean: (text: string) => string): string {
+export function checked(raw: string, most: number, field: string, clean: (text: string) => string): string {
   const text = clean(raw);
-  const name = field === "text" ? "comment" : field;
+  const name = field === "text" ? "comment" : ({ project_name: "name", project_text: "text", demand: "title", requirement_text: "text", out_of_scope: "text" }[field] ?? field);
   if (text === "") refuse("invalid_input", "empty", `The ${name} is empty.`, field);
   if ([...text].length > most) refuse("invalid_input", "too_long", `The ${name} has more than ${most} characters.`, field);
   // The stand-in's own mark of a credential, so that no test has to hold the shape of a real one.

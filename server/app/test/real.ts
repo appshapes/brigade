@@ -22,6 +22,8 @@ export interface File {
 interface Example {
   board: number;
   files: File[];
+  /** Two projects, for the board as it is after the first `board`. */
+  projects: File[];
 }
 
 export async function example(): Promise<Example> {
@@ -29,7 +31,7 @@ export async function example(): Promise<Example> {
   // Who is who is the server's to say, so a member pushes no such change.
   const others = (files: File[]) => files.filter(({ path }) => !path.startsWith("people/"));
   const before = others(example.files.slice(0, example.board));
-  return { board: before.length, files: others(example.files) };
+  return { board: before.length, files: others(example.files), projects: example.projects };
 }
 
 const free = (): Promise<number> =>

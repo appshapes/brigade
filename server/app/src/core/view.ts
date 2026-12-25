@@ -1,6 +1,6 @@
 // Which work items a page shows: all of it is in the address, so an address that is sent shows the same.
 
-import type { Item, List, Stands, Wait } from "../shapes.ts";
+import type { Item, List, ReleaseName, Stands, Wait } from "../shapes.ts";
 import type { Shown } from "./store.ts";
 
 export const NOBODY = "nobody";
@@ -103,6 +103,9 @@ export function above(shown: Pick<Shown, "byId">, item: Item): Item | undefined 
 /** Whether somebody said that it ended, whatever they said of how: it is off the board. */
 export const hasEnded = ({ state }: Pick<Item, "state">): boolean => state === "done" || state === "dropped" || state === "ended";
 
+/** Whether the board leaves it out: it ended, or it is done and a release carried it. */
+export const isOff = (item: Pick<Item, "state" | "shipped">): boolean => hasEnded(item) || !!item.shipped;
+
 /** Whether it is work now, wherever it is. */
 export const isWork = ({ stands }: Pick<Item, "stands">): boolean => stands === "lists";
 
@@ -183,9 +186,9 @@ function isUnderWay({ lists, finished_list }: Around, list: string): boolean {
   return here! >= 0 && (here === doing || (here! > Math.max(doing!, 0) && here! < (end! < 0 ? shown.length : end!)));
 }
 
-/** The roadmap items that one stands with, itself among them, in their order. */
-export const besideOf = (shown: Parameters<typeof roadmapOf>[0], id: string): string[] =>
-  Object.values(roadmapOf(shown).parts).map((part) => part.map((item) => item.id)).find((ids) => ids.includes(id)) ?? [];
+/** The roadmap items that one stands with, itself among them, in their order: of one project alone, where the page shows no other. */
+export const besideOf = (shown: Parameters<typeof roadmapOf>[0], id: string, project?: string): string[] =>
+  Object.values(roadmapOf(shown).parts).map((part) => part.filter((item) => !project || item.in_project === project).map((item) => item.id)).find((ids) => ids.includes(id)) ?? [];
 
 /**
  * A roadmap item that nobody said is over or put off, and is, because of a list it was in when a roadmap item had one. To say
@@ -206,16 +209,31 @@ export function standsOf(around: Around, { state, list, kind, roadmap }: Pick<It
 }
 
 /** What an item waits on now: nothing once it is over, and nothing that is done. */
-export function waitsOf({ byId }: Pick<Shown, "byId">, { state, stands, waits_on = [] }: Item): Wait[] {
+export function waitsOf(shown: Pick<Shown, "byId" | "projects">, { state, stands, waits_on = [] }: Item): Wait[] {
   if (stands === "done" || hasEnded({ state })) return [];
-  return waits_on.filter((wait) => !("item" in wait) || byId.get(wait.item)?.stands !== "done");
+  return waits_on.filter((wait) => {
+    if ("item" in wait) return shown.byId.get(wait.item)?.stands !== "done";
+    if (!("release" in wait)) return true;
+    // One that the board has no more is of a project that was dropped, and so is everything that hung on it.
+    const on = releaseOf(shown, wait.release);
+    return !!on && (!on.published || !!on.dropped);
+  });
+}
+
+/** A release by its id, and the name of its project. */
+export function releaseOf({ projects = [] }: Pick<Shown, "projects">, id: string): (ReleaseName & { project: string }) | undefined {
+  for (const { name: project, releases = [] } of projects) {
+    const found = releases.find((one) => one.id === id);
+    if (found) return { ...found, project };
+  }
+  return undefined;
 }
 
 /**
  * All that is written of what an item waits on, with one wait more. What is over for now stays written, because it is back once
  * that is opened again, and goes only where there is no room.
  */
-export function withWait(shown: Pick<Shown, "byId" | "limits">, item: Item, wait: Wait): Wait[] {
+export function withWait(shown: Pick<Shown, "byId" | "projects" | "limits">, item: Item, wait: Wait): Wait[] {
   const all = item.waits_on ?? [];
   const holds = waitsOf(shown, item);
   const isFull = all.length >= shown.limits.waits;
@@ -223,8 +241,9 @@ export function withWait(shown: Pick<Shown, "byId" | "limits">, item: Item, wait
 }
 
 /** Whether what a wait is on will not come, so that a person says whether it is still needed. */
-export function isLost({ byId }: Pick<Shown, "byId">, wait: Wait): boolean {
-  const on = "item" in wait ? byId.get(wait.item) : undefined;
+export function isLost(shown: Pick<Shown, "byId" | "projects">, wait: Wait): boolean {
+  if ("release" in wait) return !!releaseOf(shown, wait.release)?.dropped;
+  const on = "item" in wait ? shown.byId.get(wait.item) : undefined;
   return on?.stands === "dropped" || on?.stands === "ended";
 }
 
@@ -257,8 +276,10 @@ export function marked(text: string, words: string): [part: string, is: boolean]
 }
 
 /** What each order compares. The board's own is of the texts as they are: another language's rules would change it. */
-const lastChanged = (a: Item, b: Item): number => (a.updated_at < b.updated_at ? 1 : -1);
-const byPlace = (a: Item, b: Item): number => (a.place < b.place ? -1 : 1);
+const upwards = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Of two that changed in one moment the one with the lower id is first, as in the server's search. */
+export const lastChanged = (a: Item, b: Item): number => upwards(b.updated_at, a.updated_at) || upwards(a.id, b.id);
+const byPlace = (a: Item, b: Item): number => upwards(a.place, b.place) || upwards(a.id, b.id);
 
 /** Why the work items of a list are not in the board's own order, where one can be put before another. */
 export function notByPlace({ finished_list }: Pick<Shown, "finished_list">, view: View, list: string): Sort | "finished" | undefined {
@@ -307,7 +328,7 @@ export function seenIn(shown: Shown, view: View): Item[] {
   const hidden = new Set(shown.lists.filter((list) => list.hidden).map(({ key }) => key));
   const inState = (item: Item): boolean => {
     if (view.state === "all") return true;
-    if (view.state === "ended" || hasEnded(item)) return view.state === "ended" && hasEnded(item);
+    if (view.state === "ended" || isOff(item)) return view.state === "ended" && isOff(item);
     return (view.state === "later") === (item.stands === "later" && (view.state === "later" || item.state === "later" || !hidden.has(item.list)));
   };
   const fits = (item: Item): boolean => {

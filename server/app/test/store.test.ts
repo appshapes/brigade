@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { Store, type Notice } from "../src/core/store.ts";
-import type { Act, Changes, Item, List } from "../src/shapes.ts";
+import type { Act } from "../src/core/acts.ts";
+import type { Changes, Item, List } from "../src/shapes.ts";
 import { columns, countsOf, hasEnded, inWords, isLost, onBoard, reordered, roadmapOf, seenIn, tally, waitsOf, withWait, type Many, type View } from "../src/core/view.ts";
 import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
@@ -685,9 +686,9 @@ test("a work item that the server did not have for a while is read once its boar
     store.load(await ask("board", { team_ref: TEAMS.ours }));
   };
   const close = store.opened(id);
-  await until(() => store.missing.has(id), "it missing");
+  await until(() => store.isMissing(id), "it missing");
   await anew();
-  await until(() => store.missing.has(id), "it missing still, and asked for again while it is open");
+  await until(() => store.isMissing(id), "it missing still, and asked for again while it is open");
   board().held.set(id, had);
   await anew();
   await until(() => !!store.whole(id), "the work item whole");
@@ -695,10 +696,10 @@ test("a work item that the server did not have for a while is read once its boar
   board().held.delete(id);
   await anew();
   store.opened(id)();
-  await until(() => store.missing.has(id), "it missing again");
+  await until(() => store.isMissing(id), "it missing again");
   board().held.set(id, had);
   await anew();
-  assert.equal(store.missing.has(id), false, "nor is one that is not open");
+  assert.equal(store.isMissing(id), false, "nor is one that is not open");
 });
 
 test("a comment is there once when the positions begin anew before its work item is read again", async () => {

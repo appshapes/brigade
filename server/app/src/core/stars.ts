@@ -58,9 +58,13 @@ export class Stars {
     void this.go(say);
   }
 
-  /** The page is going: what waits for an answer before it goes at once, or it would not go at all. */
+  /**
+   * The page is going: what waits for an answer before it goes at once, or it would not go at all. Sent side by side they can come
+   * in another order, so of one star that was moved again and again the last place goes alone.
+   */
   leave(): void {
-    for (const put of this.waiting.slice(1)) void this.send(this.asks(put)).catch(() => {});
+    const left = this.waiting.slice(1);
+    for (const put of left.filter(({ star }, at) => star !== left[at + 1]?.star)) void this.send(this.asks(put)).catch(() => {});
   }
 
   private asks({ star, place }: Put): StarAsk {

@@ -69,6 +69,19 @@ export type Reason =
   | "duplicate"
   | "name_taken"
   | "board_full"
+  | "no_such_project"
+  | "no_such_requirement"
+  | "no_such_release"
+  /** Another requirement of the project has the label, or had it. */
+  | "label_taken"
+  | "label_form"
+  | "name_form"
+  | "too_many_links"
+  /** It holds, and nobody said whether only its wording is another. */
+  | "wording_or_demand"
+  | "mark_form"
+  | "since_ahead"
+  | "no_such_mark"
   /** The person has starred as much as the side bar holds. */
   | "too_many_stars"
   /** The team has no board on this server yet. */
@@ -113,8 +126,8 @@ export type State = "open" | "later" | "done" | "dropped" | "ended";
  */
 export type Stands = "lists" | "later" | "done" | "dropped" | "ended";
 
-/** One thing an item waits on: another item, or a member and what for in a few words. */
-export type Wait = { item: ItemId } | { member: string; member_id?: PersonId; for?: string };
+/** One thing an item waits on: another item, a release, or a member and what for in a few words. */
+export type Wait = { item: ItemId } | { release: ReleaseId } | { member: string; member_id?: PersonId; for?: string };
 
 /** A work item or a roadmap item without its texts: an `Item`, but for what `ItemWhole` adds, and `comments` counted. */
 export interface Item {
@@ -150,6 +163,14 @@ export interface Item {
   comments: number;
   /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
   commented?: Record<PersonId, number>;
+  /** The project it is said to be of, and the one it is in: that, or its roadmap item's. */
+  project?: ProjectId;
+  in_project?: ProjectId;
+  serves?: RequirementId[];
+  breaks?: RequirementId[];
+  releases?: ReleaseId[];
+  /** It is done, and out in every release it was to go out in: the lists leave it out, as they do what ended. */
+  shipped?: true;
   /** Who wrote the last of them with their own hand. Absent when a session wrote it. */
   answered_by?: PersonId;
 }
@@ -197,6 +218,173 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answer
   created_by_id?: PersonId;
   comments: Comment[];
   history: Event[];
+  /** How it is in each release that it names. The text is empty for one that was dropped. */
+  in_releases?: Record<ReleaseId, "planned" | "carried" | "without" | "unsaid" | "earlier" | "">;
+  /** The releases that carried it and that it names no more. */
+  carried_by?: ReleaseId[];
+}
+
+// A project and its PRD
+
+export type ProjectId = string;
+export type RequirementId = string;
+export type ReleaseId = string;
+
+/** A project in the frame of the board, with how many of its requirements read as what. */
+export interface ProjectRow {
+  id: ProjectId;
+  name: string;
+  /** What each is called, those that were dropped too: an item and a wait name them by id. */
+  releases?: ReleaseName[];
+  requirements: number;
+  holds: number;
+  in_part: number;
+  does_not_hold: number;
+  unsaid: number;
+  in_doubt: number;
+  /** The position of the last change after which its page may read differently: a page that was read before that is read again. */
+  changed: number;
+}
+
+/** A text with who else's version still stands beside the one that is shown. */
+export interface ProjectText {
+  text: string;
+  /** Absent for a text that nobody ever wrote. */
+  version?: string;
+  beside?: TextVersion[];
+}
+
+/** A work item or a roadmap item, as much of it as a requirement or a release says. */
+export interface Work {
+  id: ItemId;
+  number: number;
+  title: string;
+  stands: Stands | ListKey;
+  assignee?: string;
+  waits_on?: Wait[];
+}
+
+/** From when a mark is true: some releases, a day, or since before the board kept it. */
+export type Since = { releases: ReleaseId[] } | { date: string } | { before: true };
+
+export interface Mark {
+  version: string;
+  is: "holds" | "in_part" | "does_not_hold" | "dropped";
+  does?: string;
+  does_not?: string;
+  /** Absent when it is true from the moment it was said. */
+  since?: Since;
+  /** It was so when it was said, and not said of a release or a day to come. */
+  confirmed?: boolean;
+  /** The version of the mark that this one says was wrong, and whether another says so of this one. */
+  corrects?: string;
+  corrected?: boolean;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+}
+
+/** How the board reads a requirement today, whatever was said of it for later. */
+export type Reads = "holds" | "in_part" | "not_yet" | "no_longer" | "dropped" | "replaced" | "unsaid";
+
+export interface Cause {
+  cause: "demand" | "ended" | "put_off" | "dropped" | "opened_again" | "slipped" | "breaks" | "released" | "release_dropped" | "unlinked" | Unknown;
+  at: Time;
+  by: string;
+  by_id?: PersonId;
+  session?: string;
+  item?: Work;
+  release?: ReleaseId;
+}
+
+export interface Requirement {
+  id: RequirementId;
+  project: ProjectId;
+  label: string;
+  former_labels?: string[];
+  heading?: string;
+  /** Compared as a text: what comes first has the smaller one. */
+  place: string;
+  title: ProjectText;
+  text: ProjectText;
+  reads: Reads;
+  mark?: Mark;
+  /** The last answer that this mark is still so. */
+  same?: { at: Time; by: string; by_id?: PersonId; session?: string };
+  /** What was said for a release that nobody has confirmed. */
+  coming?: Mark[];
+  doubt?: { since: Time; after: Cause[] };
+  replaces?: RequirementId;
+  /** Those too that will replace it once they hold: `reads` is `replaced` when one does. */
+  replaced_by?: RequirementId[];
+  served_by?: Work[];
+  broken_by?: Work[];
+  comments: number;
+}
+
+export interface ReleaseName {
+  id: ReleaseId;
+  /** What of the project it is a release of, where that has several. */
+  line?: string;
+  name: string;
+  /** A day or a time. One without is not out. */
+  published?: string;
+  dropped?: boolean;
+}
+
+export interface Release extends ReleaseName {
+  carried?: Work[];
+  without?: Work[];
+  unsaid?: Work[];
+  /** It carried these, and they were opened again since. */
+  again?: Work[];
+  planned?: Work[];
+}
+
+export interface Project {
+  id: ProjectId;
+  name: string;
+  dropped?: boolean;
+  text?: ProjectText;
+  out_of_scope?: ProjectText;
+  requirements: Requirement[];
+  releases: Release[];
+  comments: Comment[];
+  history: Event[];
+  created_at?: Time;
+  created_by?: string;
+  created_by_id?: PersonId;
+  updated_at?: Time;
+}
+
+/** `project`: a project whole, which is its PRD. `not_found`, `no_such_project`, for one the board does not have. */
+export interface ProjectAsk {
+  team_ref: string;
+  id: ProjectId;
+}
+export interface ProjectAnswer {
+  position: number;
+  limits: ProjectLimits;
+  project: Project;
+}
+/** The most characters of each text, and the most requirements that one work item serves or breaks. */
+export type ProjectLimits = Record<"name" | "text" | "out_of_scope" | "label" | "heading" | "title" | "requirement_text" | "comment" | "links" | "mark" | "release" | "releases", number>;
+
+/** `requirement`: one of them with its comments and its history. */
+export interface RequirementAsk {
+  team_ref: string;
+  id: RequirementId;
+}
+export interface RequirementAnswer {
+  position: number;
+  requirement: RequirementWhole;
+}
+export interface RequirementWhole extends Omit<Requirement, "comments"> {
+  comments: Comment[];
+  history: Event[];
+  created_at: Time;
+  updated_at: Time;
 }
 
 /** What of a board is no work item's. */
@@ -210,6 +398,8 @@ export interface Frame {
   /** The roadmap items that have not ended, in order, those that are put off among them. */
   roadmap: ItemId[];
   people: Person[];
+  /** Those that are not dropped, by name. Absent on a board on which nobody ever made one. */
+  projects?: ProjectRow[];
 }
 
 /**
@@ -379,7 +569,37 @@ export type Act =
   | { do: "lists"; was: ListKey[]; lists: string[] }
   | { do: "rename-list"; list: ListKey; name: string }
   | { do: "hide-list"; list: ListKey }
-  | { do: "unhide-list"; list: ListKey };
+  | { do: "unhide-list"; list: ListKey }
+  | ProjectAct;
+
+/** Where a requirement goes among those of its project. */
+export type RequirementSpot = "top" | "bottom" | { after?: RequirementId; before?: RequirementId };
+
+/** What is done to a project and its requirements. */
+export type ProjectAct =
+  | { do: "add-project"; name: string }
+  | { do: "rename-project"; id: ProjectId; name: string }
+  | { do: "edit-project"; id: ProjectId; text?: NewText; out_of_scope?: NewText }
+  | { do: "drop-project"; id: ProjectId; dropped: boolean }
+  | { do: "comment-project"; id: ProjectId; text: string }
+  /** Without `label`, the next one of the project's own. */
+  | { do: "add-requirement"; project: ProjectId; title: string; text?: string; label?: string; heading?: string }
+  /**
+   * Of one that holds, or holds in part, it says whether only its `wording` is another or what it asks for, its `demand`: then
+   * the one that is answered is a new one, which replaces it.
+   */
+  | { do: "edit-requirement"; id: RequirementId; title?: NewText; text?: NewText; wording?: true; demand?: true }
+  /** How true it is. `does` and `does_not` go with `in_part`. Without `since`, from now on; `corrects` names a mark that was wrong. */
+  | { do: "mark-requirement"; id: RequirementId; is: Mark["is"]; does?: string; does_not?: string; since?: Since; corrects?: string }
+  /** What was said last of it is still so. */
+  | { do: "same-requirement"; id: RequirementId }
+  | { do: "place-requirement"; id: RequirementId; place?: RequirementSpot; heading?: string }
+  | { do: "comment-requirement"; id: RequirementId; text: string }
+  /** Which project a work item is of, whatever it is under. */
+  | { do: "in-project"; id: ItemId; project: ProjectId | null }
+  /** The requirements that a work item serves, or that it breaks. */
+  | { do: "serves"; id: ItemId; add: RequirementId[]; remove: RequirementId[] }
+  | { do: "breaks"; id: ItemId; add: RequirementId[]; remove: RequirementId[] };
 
 /** `act`. */
 export interface ActAsk {
@@ -395,7 +615,15 @@ export interface ActAnswer extends Partial<Frame> {
   /** False when the board was so already, and nothing was written. */
   changed: boolean;
   item?: Item;
+  project?: ProjectId;
+  requirement?: RequirementWhole;
+  /** What the act leaves for somebody to say, when nobody was asked it before. */
+  to_say?: ToSay[];
+  /** The causes of a doubt that this act answers: more than the page showed, when one came meanwhile. */
+  answered?: Cause[];
 }
+/** Is it still so, `after` these; or, of one that nobody has marked, does it hold now that these are `done`. */
+export type ToSay = { requirement: Requirement; after: Cause[] } | { requirement: Requirement; done: Work[] };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The person and the team's people. `me`, `invite`, `withdraw`, `remove` and `sign-out` are on master (work item 586).
@@ -566,6 +794,8 @@ export interface Requests {
   changes: { asks: ChangesAsk; answers: ChangesAnswer };
   search: { asks: SearchAsk; answers: SearchAnswer };
   act: { asks: ActAsk; answers: ActAnswer };
+  project: { asks: ProjectAsk; answers: ProjectAnswer };
+  requirement: { asks: RequirementAsk; answers: RequirementAnswer };
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };

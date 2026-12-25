@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, dialog, panel, Session, until } from "./browser.ts";
 
@@ -130,6 +131,52 @@ test("5,000 work items open, change and follow at the plan's speeds", async (t) 
     assert.ok(middle(measured.open) < 1000, "the board is there within a second");
     assert.ok(middle(measured.own) < 50, "an act of one's own within 50 ms");
     assert.ok(middle(measured.others) < 500, "anybody else's within half a second");
+  } finally {
+    await on.end();
+    await on.browser.close();
+  }
+});
+
+test("a project of 40 requirements opens, changes and follows at the same speeds", async (t) => {
+  const on = await Session.start();
+  try {
+    const { page } = on;
+    const board = withProjects(on.board(TEAMS.large), 40);
+    await page.addInitScript(`window.seen = ${seen}; window.opened = seen("#main .need")`);
+    const open: number[] = [];
+    for (let nth = 0; nth < 7; nth++) {
+      await on.open(`projects/${LANTERN}`, TEAMS.large);
+      open.push(await page.evaluate(() => (window as never as { opened: Promise<number> }).opened.then((at) => at - performance.timeOrigin)));
+    }
+    const watch = (selector: string) => page.evaluate((selector) => (window as never as { seen: typeof seen }).seen(selector), selector);
+    const [own, others]: [number[], number[]] = [[], []];
+    for (let nth = 0; nth < 11; nth++) {
+      // One's own, from the press to the page: which are shown.
+      const which = page.getByRole("group", { name: "Show only" }).getByRole("button", { name: /not yet$/ });
+      const pressed = nth % 2 === 0;
+      const at = page.evaluate((pressed) => new Promise<number>((done) => addEventListener("click", ({ timeStamp }) => {
+        const look = () => (document.querySelectorAll(".need").length === (pressed ? 10 : 40) ? setTimeout(() => done(performance.now() - timeStamp)) : requestAnimationFrame(look));
+        requestAnimationFrame(look);
+      }, { once: true, capture: true })), pressed);
+      await page.evaluate(() => 0);
+      await which.click();
+      own.push(await at);
+    }
+    await page.reload();
+    for (let nth = 0; nth < 11; nth++) {
+      const id = requirement(4 * (nth % 10) + 4);
+      const is = nth === 10 ? "in_part" : "holds";
+      const waits = watch(`[id="${id}"] .sign.${is}`);
+      await page.evaluate(() => 0);
+      const from = Date.now();
+      elsewhere(board, { do: "mark-requirement", id, is, ...(is === "in_part" && { does: "One.", does_not: "Two." }) });
+      others.push((await waits) - from);
+    }
+    t.diagnostic(Object.entries({ open, own, others }).map(([name, all]) => `${name} ${middle(all).toFixed(0)} ms (at most ${Math.max(...all).toFixed(0)})`).join(", "));
+    if (process.env.CI) return;
+    assert.ok(middle(open) < 1000, "the project is there within a second");
+    assert.ok(middle(own) < 50, "an act of one's own within 50 ms");
+    assert.ok(middle(others) < 500, "anybody else's within half a second");
   } finally {
     await on.end();
     await on.browser.close();

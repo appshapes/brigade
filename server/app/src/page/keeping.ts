@@ -5,12 +5,12 @@
 // Until the server has answered, a text stays a draft: whatever happens to the page, to the network or to a sign-in, it is
 // there again. One write of a text is on its way at a time, and the next one goes on from what that one put on the board.
 
-import { oneLine, type ActOn } from "../core/acts.ts";
+import { oneLine, TEXTS, type ActOn } from "../core/acts.ts";
 import { isOut } from "../core/ask.ts";
 import type { Notice, Store } from "../core/store.ts";
 import { draftOf, putDraft, triedOn, type Draft } from "./drafts.ts";
 
-export type Field = "title" | "description";
+export type Field = (typeof TEXTS)[number];
 
 /** How long somebody stops before what they wrote so far goes to the board. */
 export const PAUSE = 30_000;
@@ -38,11 +38,7 @@ export const isOthers = (field: Field, draft: Draft, board: string): boolean =>
 export const textIn = (field: Field, draft: Draft | undefined, board: string): string =>
   draft && (isUnkept(field, draft) || !isOthers(field, draft, board)) ? draft.text : board;
 
-function onBoard(store: Store, id: string, field: Field): string | undefined {
-  if (field === "title") return store.shown?.byId.get(store.now(id))?.title;
-  const whole = store.whole(store.now(id));
-  return whole && (whole.description ?? "");
-}
+const onBoard = (store: Store, id: string, field: Field): string | undefined => store.textOf(id, field);
 
 /** The work items of which a text was kept while they are open here. */
 const kept = new Set<string>();
@@ -95,7 +91,7 @@ export function goOn(store: Store): void {
     const [, id, field] = key.split(" ") as [string, string, Field];
     const over = store.opened(id);
     const read = () => {
-      if (!store.missing.has(id) && onBoard(store, id, field) === undefined) return;
+      if (!store.isMissing(id) && onBoard(store, id, field) === undefined) return;
       off();
       over();
       if (draftOf(key)?.tried !== undefined) keep(store, id, field, true);
@@ -131,6 +127,8 @@ export function keep(store: Store, id: string, field: Field, left: boolean): voi
     over(store, key, draft);
     return store.say("A title cannot be empty, so it is as it was.", false);
   }
+  // It has to be said first what is another, and the page asks for that where the text was.
+  if (store.isHeld(id)) return putDraft(key, { ...draft, left: false });
   // The same text would be refused for the same reason.
   if (draft.refused?.text === is) return;
   const board = onBoard(store, id, field);
@@ -182,7 +180,7 @@ function heard(store: Store, id: string, field: Field, by: string, refusal: Noti
     return !draft.left;
   }
   // With no work item there is no box: what was written is shown with the refusal.
-  if (!again && !store.shown?.byId.has(store.now(id))) {
+  if (!again && !store.isThere(id)) {
     putDraft(key, undefined);
     return false;
   }
@@ -199,7 +197,7 @@ function heard(store: Store, id: string, field: Field, by: string, refusal: Noti
 
 /** An edit was put back. What is left of it does not come any more, and what was typed after it goes on from what is there now. */
 export function undone(store: Store, act: ActOn<"edit">, edit: string): void {
-  for (const field of ["title", "description"] as const) {
+  for (const field of TEXTS) {
     const [text, key] = [act[field], keyOf(store, act.id, field)];
     const draft = draftOf(key);
     if (!text || !draft) continue;

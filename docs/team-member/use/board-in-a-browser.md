@@ -46,6 +46,14 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
 - **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of what is left. Those that ended are
   at the end of the page.
+- **A project's page**, under `Projects` in the side bar of a team that has one: what the project is for, what it is not to do,
+  and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer` or `Not said`,
+  since when and who said it, and which work serves it. A number over the requirements shows those of one kind alone. Beside them stand
+  the project's own roadmap items.
+- **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
+  changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is
+  out. When several were said for one release, one answer above the requirements confirms them all.
+- **The roadmap of one project** is one press on the roadmap page, and has an address you can send.
 - **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Drag a star to another place, or
   press Alt+Up or Alt+Down on it. `g 1` to `g 9` open the first nine. Your stars are in each browser you sign in to, and
   nobody else in the team sees them; whoever runs the server can.
@@ -75,6 +83,12 @@ there is dragged by all of it, and on a phone by its handle.
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
   then on that person's Home.
+- **Say how true a requirement is** with `s`: it holds, it holds in part, with what it does and what it does not, it does not hold, or
+  it is dropped; since today, since another day, or since before anybody kept this. `Shift+Y` answers a doubt with "still so". When work
+  you close serves a requirement of which nobody has said anything, the page asks at once whether it holds.
+- **Add a requirement** with `Shift+R`, and a project from Cmd+K or Ctrl+K. Edit a requirement with `e`, comment with `m`, say which
+  roadmap item serves it with `p`, and put it under a heading with `t`; Alt+Up and Alt+Down move it. When you edit one that holds, the
+  page asks what you changed: its words alone, and what was said of it stays, or what it asks for, and a new requirement takes its place.
 - **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment. The page says which work item that was and where it
   is, with a button that opens it.
 - **Click a title or a description to edit it**, or press `e`: the cursor is where you clicked, and Markdown is read. Nothing

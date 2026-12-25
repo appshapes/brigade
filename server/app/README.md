@@ -28,8 +28,9 @@ after the other, to try them there.
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.
 
-The stand-in has made-up boards alone: `harbour`, about the size of our own, where the reader is a member; and `lantern`, with
-5,000 work items, which the reader owns. `--cap` adds `breakwater`, with 20,000. It takes any text but one with
+The stand-in has made-up boards alone: `lighthouse`, the first, written by hand to read as a real team's, with two projects
+(`standin/berths.ts`); `harbour`, about the size of our own, where the reader is a member; and `lantern`, with
+5,000 work items, which the reader owns. Take pictures of the first. `--cap` adds `breakwater`, with 20,000. It takes any text but one with
 `SECRET-SHAPED` in it, which it refuses as the server refuses a credential.
 
 ## What is where
@@ -40,8 +41,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
 | `examples/` | An example of each as JSON. `files.json` holds the change files that the board in them is folded from, so a test of `crates/brigade-board` can fold them and compare. |
 | `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
-| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `server.ts` the answers, and what a test can have go wrong. |
-| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `server.ts` the answers, and what a test can have go wrong. |
+| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules
@@ -121,6 +122,15 @@ it. `src/core/view.ts` has the few questions that a page asks: `hasEnded`, `isWo
 server has answered, so `standsOf` counts that one item by the server's rule, and what is under it when it is a roadmap item. The others whose
 standing an act on a list changes come with the server's next answer. `roadmapOf` says in which part of the roadmap an item stands. The word "finished" is for the
 list of that kind alone, never for a count.
+
+## Projects
+
+A project's page is read whole, as an open work item is: `src/core/reader.ts` reads both, and again when the board says that one
+changed. `src/core/project.ts` lays the acts that are not answered yet over it, and `src/core/named.ts` says which project a requirement
+belongs to, because an act names the requirement alone. How a requirement `reads` is the server's to say, and so is what an act leaves to be answered
+(`to_say`). What was said
+for a release that is out is answered with a mark that names the same release: any other leaves the question. A team that never made a project has no `projects` in its answer, and the app shows it no trace of any of this: `test/projects.test.ts` holds
+that.
 
 ## What the server places
 

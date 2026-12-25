@@ -12,12 +12,14 @@ import { gzipSync } from "node:zlib";
 import type { Act, ActAnswer, Invitation, MeAnswer, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
+import { berths } from "./berths.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
   ours: "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
   large: "0d9e2f70-55a1-4a7c-8f0e-6f2c1b9d3a44",
   cap: "a4b8c3d2-9e1f-4b6a-8c7d-5e2f1a0b9c88",
+  looks: "3e6f1b20-4c7d-4a5e-9b18-2d0c7f6a8e31",
 };
 
 const POLICY =
@@ -56,6 +58,8 @@ export interface StandIn {
   switches: Switches;
   /** How many requests came by name, since the start. */
   asked: Map<string, number>;
+  /** What came and is not answered yet, by the end of its address. */
+  open(): string[];
   close(): Promise<void>;
 }
 
@@ -63,6 +67,8 @@ export interface Options {
   port?: number;
   sessions?: number;
   cap?: boolean;
+  /** Has the board that is written by hand too, and first. */
+  looks?: boolean;
   built?: Built;
 }
 
@@ -70,6 +76,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const built = options.built ?? (await build());
   const boards = new Map(
     [
+      ...(options.looks ? [berths(TEAMS.looks)] : []),
       made(TEAMS.ours, "harbour", OURS, 7),
       made(TEAMS.large, "lantern", LARGE, 11),
       ...(options.cap ? [made(TEAMS.cap, "breakwater", CAP, 13)] : []),
@@ -80,8 +87,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, sessions: options.sessions ?? 0 };
   const asked = new Map<string, number>();
   const you = (board: Board): Person => board.people[0]!;
-  // One is somebody's team in which the reader is not the owner, the others are their own.
-  const owner = (board: Board): Person => (board.ref === TEAMS.ours ? board.people[1]! : you(board));
+  // Two are somebody's teams in which the reader is not the owner, the others are their own.
+  const owner = (board: Board): Person => ([TEAMS.ours, TEAMS.looks].includes(board.ref) ? board.people[1]! : you(board));
 
   /** Who is signed in. */
   const account = (): MeAnswer["account"] => switches.account ?? { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@example.com" };
@@ -108,6 +115,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return changes;
     },
     search: ({ query }, board) => board.search(query),
+    project: ({ id }, board) => board.project(id),
+    requirement: ({ id }, board) => board.requirement(id),
     act: ({ act_id, act }, board) => {
       const refusal = switches.refuse;
       if (refusal) {
@@ -292,8 +301,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     response.end(file ?? built.files.get("index.html"));
   }
 
+  const open = new Set<string>();
+  let nth = 0;
   const server: Server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? "/", "http://localhost");
+    const called = `${pathname.split("/").slice(-2).join("/")} (${++nth})`;
+    open.add(called);
+    response.on("close", () => open.delete(called));
     if (pathname.startsWith("/app/api/")) void asks(pathname.slice("/app/api/".length), request, response);
     else if (pathname.startsWith("/app/")) page(pathname, response);
     else response.writeHead(302, { location: "/app/" }).end();
@@ -305,12 +319,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const roll = dice(3);
   let timer: NodeJS.Timeout;
   const work = () => {
-    if (switches.sessions > 0) for (const board of boards.values()) session(board, roll);
+    if (switches.sessions > 0) for (const board of boards.values()) if (board.ref !== TEAMS.looks) session(board, roll);
     timer = setTimeout(work, switches.sessions || 500);
   };
   timer = setTimeout(work, switches.sessions || 500);
   return {
-    address, boards, switches, asked,
+    address, boards, switches, asked, open: () => [...open],
     close: () => {
       clearTimeout(timer);
       server.closeAllConnections();
@@ -334,7 +348,7 @@ async function text(request: IncomingMessage): Promise<string> {
 if (import.meta.main) {
   const { values } = parseArgs({ options: { port: { type: "string" }, sessions: { type: "string" }, cap: { type: "boolean" } } });
   const { address } = await standIn({
-    port: Number(values.port ?? 8790), sessions: Number(values.sessions ?? 4000), cap: values.cap ?? false,
+    port: Number(values.port ?? 8790), sessions: Number(values.sessions ?? 4000), cap: values.cap ?? false, looks: true,
   });
   console.log(`${address}/app/`);
 }

@@ -3,6 +3,8 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { see } from "../core/own.ts";
+import { ofProject, onProject } from "../core/named.ts";
+import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
@@ -30,7 +32,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const shown = useShown();
   const { state } = useLine();
   const isAnother = useAnother();
-  const { page, item } = useWhere();
+  const { page, item, project } = useWhere();
   const [out, setOut] = useState(false);
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
@@ -43,11 +45,11 @@ function Frame({ over }: { over: Open | undefined }) {
   useEffect(() => {
     if (isGone) return;
     const open = item ? shown.byId.get(item) : undefined;
-    const name = open ? `${open.number || "New"} ${open.title}` : PAGES[page]?.name;
+    const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? PAGES[page]?.name);
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = "Brigade Board");
-  }, [item, page, shown, isGone]);
+  }, [item, page, project, shown, isGone]);
   if (isGone) return <SignedOut again={again} />;
   return (
     <div className="app">
@@ -136,11 +138,49 @@ function Opened({ id }: { id: string }) {
   return null;
 }
 
+/** What this person's act may have made true, or untrue: asked where they are, and on the project's page until it is answered. */
+function ToSay() {
+  const { store, act } = useTeam();
+  const shown = useShown();
+  const ui = useUi();
+  const { project } = useWhere();
+  const { toSay } = useTelling();
+  // Its project is read for as long as it is asked: somebody may have answered, or have opened the work again.
+  const projects = [...new Set(toSay.flatMap((one) => (one.store === store ? [onProject(one.id)!.project] : [])))].join();
+  useEffect(() => {
+    const ends = projects.split(",").filter(Boolean).map((id) => store.opened(ofProject(id)));
+    return () => ends.forEach((end) => end());
+  }, [store, projects]);
+  const asked = toSay.filter((one) => {
+    const now = requirementOf(shown.pages, one.id)?.one;
+    // Its own page asks it already.
+    return one.store === store && onProject(one.id)!.project !== project && !!now && ("done" in one.asks ? isDone(now) : !!now.doubt);
+  });
+  return (
+    <>
+      {asked.map(({ id, asks }) => {
+        const { label, title } = asks.requirement;
+        const done = "done" in asks;
+        return (
+          <div key={id} className="to-say">
+            <p>{label && <b>{label}</b>} {title.text}<br />{done ? "Work that serves it is done. Does it hold now?" : "This may have changed it. Is it still so?"}</p>
+            <button type="button" className="plain" onClick={() => (read.toSay(id), act(done ? { do: "mark-requirement", id, is: "holds" } : { do: "same-requirement", id }))}>{done ? "It holds" : "Still so"}</button>
+            <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.toSay(id), ui.setOver({ is: "mark", id }))}>Say how it is</button>
+            <button type="button" className="plain" aria-label={`Leave ${labelOf(asks.requirement)} for later`} onClick={() => read.toSay(id)}><Icon is="close" /></button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 /** What was done, with its undo, and what was refused, which stays until somebody has read it. */
 function Told() {
   const { store } = useTeam();
   const open = useOpenItem();
-  const { team, page, item } = useWhere();
+  const { team, page: kind, item, project } = useWhere();
+  // Each project's page is one of its own.
+  const page = project ? `${kind}/${store.now(project)}` : kind;
   useEffect(() => goneTo(`${team}/${page}`), [team, page]);
   useEffect(() => goneFrom, []);
   const view = useView();
@@ -182,6 +222,7 @@ function Told() {
         ))}
       </div>
       <div role="status" onPointerEnter={() => setStill(true)} onPointerLeave={() => setStill(false)}>
+        <ToSay />
         {done?.store === store && (
           <div>
             <p>
@@ -204,6 +245,8 @@ function Which({ id }: { id: string | undefined }) {
   const { store } = useTeam();
   const shown = useShown();
   const item = id && shown.byId.get(store.now(id));
+  const one = id && !item && requirementOf(shown.pages, store.now(id))?.one;
+  if (one) return <span className="which"><span className="cut">{one.title.text}</span> <span className="quiet">{one.label}</span></span>;
   if (!item) return null;
   const where = standWord(item)?.toLowerCase() ?? (item.kind ? "on the roadmap" : `in ${listName(shown, item.list)}`);
   return <span className="which"><span className="cut">{item.title}</span> <span className="quiet">{where}</span></span>;

@@ -1,0 +1,286 @@
+// The projects of a board that lives in memory: enough of the crate's rules for the page to be built against, and no more.
+
+import { randomBytes } from "node:crypto";
+import type {
+  ActAnswer, Cause, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, ToSay, Wait, Work,
+} from "../src/shapes.ts";
+import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
+
+export const PROJECT_LIMITS: ProjectLimits = {
+  name: 48, text: 65_536, out_of_scope: 16_384, label: 32, heading: 200, title: 200, requirement_text: 16_384, comment: 16_384, links: 24, mark: 2000, release: 48, releases: 8,
+};
+
+type Kept = Omit<Requirement, "comments" | "reads" | "served_by" | "broken_by"> & { comments: Comment[]; history: Event[]; held?: boolean; /** It held before what is said of it now. */ hadHeld?: boolean };
+interface One {
+  project: Omit<Project, "requirements">;
+  requirements: Kept[];
+  /** What its page last read as, and the position from which on it did. */
+  said: string;
+  at: number;
+}
+
+type Links = Record<"serves" | "breaks", Map<string, Work[]>>;
+
+export class Projects {
+  private all = new Map<string, One>();
+  private readonly items: () => Iterable<Whole>;
+  constructor(items: () => Iterable<Whole>) {
+    this.items = items;
+  }
+
+  /** Puts one there that was made up, as the server would hand it out. */
+  put({ requirements, ...project }: Project): void {
+    const kept = requirements.map(({ comments, reads, served_by: _, broken_by: __, ...one }): Kept => ({
+      ...one, comments: Array.from({ length: comments }, (_, nth) => ({ at: project.history[0]!.at, by: "sam@example.com", text: `Comment ${nth + 1}` })),
+      history: [], held: reads === "holds" || reads === "in_part" || reads === "no_longer", hadHeld: reads === "no_longer",
+    }));
+    this.all.set(project.id, { project, requirements: kept, said: "", at: 0 });
+  }
+
+  /** The rows of the frame, or nothing where nobody ever made one. */
+  rows(position: number): ProjectRow[] | undefined {
+    if (this.all.size === 0) return undefined;
+    const links = this.links();
+    for (const one of this.all.values()) {
+      const said = JSON.stringify(this.pageOf(one, links));
+      if (said !== one.said) Object.assign(one, { said, at: position });
+    }
+    return [...this.all.values()].filter(({ project }) => !project.dropped).map((one) => {
+      const { id, name, requirements } = this.pageOf(one, links);
+      const count = (...reads: Requirement["reads"][]) => requirements.filter((one) => reads.includes(one.reads)).length;
+      return {
+        id, name, releases: one.project.releases.map(({ id, line, name, published, dropped }) => ({ id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }) })), requirements: requirements.length, holds: count("holds"), in_part: count("in_part"), does_not_hold: count("not_yet", "no_longer"), unsaid: count("unsaid"),
+        in_doubt: requirements.filter(({ doubt }) => doubt).length, changed: one.at,
+      };
+    }).sort((a, b) => (a.name < b.name ? -1 : 1));
+  }
+
+  page(id: string): Project {
+    return structuredClone(this.pageOf(this.of(id)));
+  }
+
+  requirement(id: string): RequirementWhole {
+    const { one, project } = this.find(id);
+    const { held: _, hadHeld: __, ...kept } = one;
+    const [first, last] = [one.history[0], one.history.at(-1)].map((event) => event?.at ?? project.project.history[0]!.at) as [string, string];
+    return structuredClone({ ...this.rowOf(project, one), ...kept, reads: this.reads(project, one), created_at: first, updated_at: last });
+  }
+
+  onRelease(wait: Extract<Wait, { release: string }>): Wait {
+    if (![...this.all.values()].some(({ project }) => project.releases.some(({ id, dropped }) => id === wait.release && !dropped))) refuse("not_found", "no_such_release", "The board has no such release.", "waits_on");
+    return { release: wait.release };
+  }
+
+  /** Which project a work item is in: the one it says, or its roadmap item's. */
+  in(whole: Whole, goal: Whole | undefined): string | undefined {
+    return whole.project ?? goal?.project;
+  }
+
+  private of(id: string): One {
+    return this.all.get(id) ?? refuse("not_found", "no_such_project", "The board has no such project.");
+  }
+  private find(id: string): { one: Kept; project: One } {
+    for (const project of this.all.values()) {
+      const one = project.requirements.find((one) => one.id === id);
+      if (one) return { one, project };
+    }
+    return refuse("not_found", "no_such_requirement", "The board has no such requirement.");
+  }
+
+  /** What serves each requirement and what breaks it, from one look at every work item. */
+  private links(): Links {
+    const links: Links = { serves: new Map(), breaks: new Map() };
+    for (const item of this.items()) {
+      for (const as of ["serves", "breaks"] as const) for (const id of item[as] ?? []) links[as].set(id, [...(links[as].get(id) ?? []), workOf(item)]);
+    }
+    return links;
+  }
+
+  private pageOf(one: One, links = this.links()): Project {
+    return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
+  }
+
+  private rowOf(project: One, kept: Kept, links = this.links()): Requirement {
+    const { held: _, hadHeld: ___, history: __, comments, ...one } = kept;
+    const [served_by, broken_by] = [links.serves.get(one.id) ?? [], links.breaks.get(one.id) ?? []];
+    return { ...one, reads: this.reads(project, kept), comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }) };
+  }
+
+  private reads({ requirements }: One, { mark, replaced_by, held }: Kept): Requirement["reads"] {
+    if (replaced_by?.some((id) => requirements.some((one) => one.id === id && one.mark?.is === "holds"))) return "replaced";
+    if (!mark) return "unsaid";
+    if (mark.is === "does_not_hold") return held ? "no_longer" : "not_yet";
+    return mark.is;
+  }
+
+  /** `Board::since` of the crate: no release says here when it was said to be out, so one of a day was at the end of that. */
+  private trueFrom({ project }: One, { since, at }: Mark): number {
+    const said = Date.parse(at);
+    const end = (day: string) => Math.min(Date.parse(day.length === 10 ? `${day}T23:59:59Z` : day), said);
+    if (!since) return said;
+    if ("before" in since) return 0;
+    if ("date" in since) return end(since.date);
+    return Math.max(...since.releases.map((id) => end(project.releases.find((one) => one.id === id)?.published ?? at)));
+  }
+
+  // What changes them
+
+  /** Does an act on a project or a requirement, and hands back what the answer says of it. */
+  act(act: Exclude<ProjectAct, { do: "in-project" | "serves" | "breaks" }>, by: Author): Pick<ActAnswer, "project" | "requirement" | "to_say" | "answered"> {
+    const at = now();
+    const event = (on: { history: Event[] }, what: string) => on.history.push({ at, ...said(by), what });
+    const text = (words: string, version = randomBytes(4).toString("hex")) => ({ text: words, version });
+    const author = () => ({ by: "", ...said(by) });
+    if (act.do === "add-project") {
+      const name = checked(act.name, PROJECT_LIMITS.name, "project_name", oneLine);
+      if ([...this.all.values()].some(({ project }) => project.name.toLowerCase() === name.toLowerCase())) refuse("invalid_input", "name_taken", "The board has a project of that name.", "project_name");
+      const id = randomBytes(8).toString("hex");
+      const project = { id, name, releases: [], comments: [], history: [] };
+      event(project, "created");
+      this.all.set(id, { project, requirements: [], said: "", at: 0 });
+      return { project: id };
+    }
+    if (act.do === "add-requirement") {
+      const project = this.of(act.project);
+      const title = checked(act.title, PROJECT_LIMITS.title, "demand", oneLine);
+      const taken = (label: string) => project.requirements.some((one) => [one.label, ...(one.former_labels ?? [])].includes(label));
+      let nth = project.requirements.length + 1;
+      while (taken(`R${nth}`)) nth++;
+      const label = act.label ?? `R${nth}`;
+      if (taken(label)) refuse("invalid_input", "label_taken", `Another requirement has the label ${label}.`, "label");
+      const last = project.requirements.map(({ place }) => place).sort().at(-1) ?? "5";
+      const one: Kept = {
+        id: randomBytes(8).toString("hex"), project: act.project, label, place: `${last}m`, title: text(title), text: text(act.text ? checked(act.text, PROJECT_LIMITS.requirement_text, "requirement_text", block) : ""),
+        ...(act.heading && { heading: checked(act.heading, PROJECT_LIMITS.heading, "heading", oneLine) }), comments: [], history: [],
+      };
+      event(one, "created");
+      project.requirements.push(one);
+      return { project: act.project, requirement: this.requirement(one.id) };
+    }
+    if (act.do === "rename-project" || act.do === "edit-project" || act.do === "drop-project" || act.do === "comment-project") {
+      const { project } = this.of(act.id);
+      if (act.do === "rename-project") Object.assign(project, { name: checked(act.name, PROJECT_LIMITS.name, "project_name", oneLine) });
+      else if (act.do === "drop-project") {
+        if (act.dropped) project.dropped = true;
+        else delete project.dropped;
+      } else if (act.do === "comment-project") project.comments.push({ at, ...said(by), text: checked(act.text, PROJECT_LIMITS.comment, "text", block) });
+      else {
+        const has = (field: "text" | "out_of_scope") => project[field]?.text ?? "";
+        for (const field of ["text", "out_of_scope"] as const) if (act[field] && block(act[field].was) !== has(field)) changed(field === "text" ? "project_text" : field);
+        for (const field of ["text", "out_of_scope"] as const) if (act[field]) project[field] = text(act[field].is && checked(act[field].is, PROJECT_LIMITS[field], field, block));
+      }
+      event(project, { "rename-project": "renamed", "edit-project": "text changed", "drop-project": act.do === "drop-project" && !act.dropped ? "taken up again" : "dropped", "comment-project": "commented" }[act.do]);
+      return { project: act.id };
+    }
+    const { one, project } = this.find(act.id);
+    const answer = (id = one.id): Pick<ActAnswer, "project" | "requirement"> => ({ project: project.project.id, requirement: this.requirement(id) });
+    const holds = ["holds", "in_part"].includes(this.reads(project, one));
+    switch (act.do) {
+      case "edit-requirement": {
+        for (const field of ["title", "text"] as const) {
+          const made = field === "title" ? oneLine : block;
+          if (act[field] && made(act[field].was) !== one[field].text && made(act[field].is) !== one[field].text) changed(field === "title" ? "demand" : "requirement_text");
+        }
+        const title = act.title && text(checked(act.title.is, PROJECT_LIMITS.title, "demand", oneLine));
+        const words = act.text && text(act.text.is && checked(act.text.is, PROJECT_LIMITS.requirement_text, "requirement_text", block));
+        if (holds && !act.wording && !act.demand) {
+          refuse("invalid_input", "wording_or_demand", `${one.label} is said to hold. Say whether only its wording is another, or what it asks for.`, "requirement");
+        }
+        if (act.demand && holds) {
+          const next = this.act({ do: "add-requirement", project: project.project.id, title: title?.text ?? one.title.text, text: words?.text ?? one.text.text, ...(one.heading && { heading: one.heading }) }, by).requirement!;
+          const made = this.find(next.id).one;
+          Object.assign(made, { replaces: one.id, place: `${one.place}m` });
+          one.replaced_by = [...(one.replaced_by ?? []), made.id];
+          return answer(made.id);
+        }
+        Object.assign(one, { ...(title && { title }), ...(words && { text: words }) });
+        event(one, act.title ? "retitled" : "text changed");
+        return answer();
+      }
+      case "place-requirement": {
+        const others = project.requirements.filter((other) => other !== one).sort((a, b) => (a.place < b.place ? -1 : 1));
+        if (act.heading !== undefined) {
+          if (oneLine(act.heading)) one.heading = checked(act.heading, PROJECT_LIMITS.heading, "heading", oneLine);
+          else delete one.heading;
+        }
+        if (act.place) {
+          const at = (id?: string) => others.findIndex((other) => other.id === id);
+          let before = act.place === "top" ? 0 : others.length;
+          if (typeof act.place === "object") {
+            before = at(act.place.after) + 1 || at(act.place.before);
+            if (before < 0) refuse("conflict", "neighbours_gone", "The requirements it was to go between are not there any more.", "place");
+          }
+          others.splice(before, 0, one);
+          others.forEach((other, nth) => (other.place = `5${String(nth).padStart(9, "0")}${other.id}`));
+        }
+        event(one, "placed");
+        return answer();
+      }
+      case "comment-requirement":
+        one.comments.push({ at, ...said(by), text: checked(act.text, PROJECT_LIMITS.comment, "text", block) });
+        event(one, "commented");
+        return answer();
+      case "mark-requirement": {
+        const [does, does_not] = [act.does, act.does_not].map((words) => words && checked(words, PROJECT_LIMITS.mark, "mark", block));
+        if ((act.is === "in_part") !== !!does || (act.is === "in_part") !== !!does_not) refuse("invalid_input", "mark_form", "One that holds in part says what it does and what it does not.", "mark");
+        if (act.corrects && act.corrects !== one.mark?.version) refuse("not_found", "no_such_mark", "It has no such mark.", "corrects");
+        if (act.since && "date" in act.since && Date.parse(act.since.date) > Date.parse(at) + 14 * 3_600_000) refuse("invalid_input", "since_ahead", "That day is still to come.", "since");
+        const mark: Mark = {
+          version: randomBytes(4).toString("hex"), is: act.is, ...(does && { does }), ...(does_not && { does_not }), ...(act.since && { since: act.since }), confirmed: true, ...(act.corrects && { corrects: act.corrects }), at, ...author(),
+        };
+        const releases = act.since && "releases" in act.since ? act.since.releases : [];
+        if (releases.some((id) => !project.project.releases.some((one) => one.id === id && !one.dropped))) refuse("not_found", "no_such_release", "The board has no such release.", "since");
+        if (act.since && "releases" in act.since && releases.length === 0) refuse("invalid_input", "mark_form", "Say which release.", "since");
+        if (releases.length > PROJECT_LIMITS.releases) refuse("invalid_input", "too_many", `A mark names ${PROJECT_LIMITS.releases} releases at most.`, "since");
+        const had = one.mark;
+        if (!act.since && !act.corrects && !one.doubt && had?.is === act.is && (had.does ?? "") === (does ?? "") && (had.does_not ?? "") === (does_not ?? "")) return answer();
+        const left = one.coming?.filter(({ since }) => !(since && "releases" in since && since.releases.every((id) => releases.includes(id))));
+        if (left?.length) one.coming = left;
+        else delete one.coming;
+        const answers = one.doubt?.after;
+        event(one, `marked ${act.is}`);
+        // What is said of a release that is still to come is not so yet.
+        const isOut = releases.every((id) => project.project.releases.some((one) => one.id === id && one.published));
+        if (!isOut) {
+          one.coming = [...(one.coming ?? []), { ...mark, confirmed: false }];
+          return answer();
+        }
+        const isHeld = act.is === "holds" || act.is === "in_part";
+        // What was so before what is said of today is no answer to what is asked of that.
+        if (had && !act.corrects && this.trueFrom(project, mark) < this.trueFrom(project, had)) {
+          if (isHeld) one.held = one.hadHeld = true;
+          return answer();
+        }
+        if (!act.corrects) one.hadHeld = !!one.held;
+        one.held = one.hadHeld || isHeld;
+        one.mark = mark;
+        delete one.doubt;
+        delete one.same;
+        return { ...answer(), ...(answers && { answered: answers }) };
+      }
+      case "same-requirement": {
+        const answers = one.doubt?.after;
+        delete one.doubt;
+        if (one.mark) one.same = { at, ...author() };
+        event(one, "said to be still so");
+        return { ...answer(), ...(answers && { answered: answers }) };
+      }
+    }
+  }
+
+  /** What an act on a work item leaves to be said: of what it serves, or of what it is said to break. */
+  toSay(item: Whole, cause: Cause["cause"], ids: readonly string[], by: Author): ToSay[] {
+    return ids.flatMap((id): ToSay[] => {
+      const { one, project } = this.find(id);
+      const reads = this.reads(project, one);
+      if (reads === "unsaid") return cause === "ended" && item.stands === "done" ? [{ requirement: this.rowOf(project, one), done: [workOf(item)] }] : [];
+      if (reads !== "holds" && reads !== "in_part") return [];
+      const after: Cause = { cause, at: now(), by: "", ...said(by), item: workOf(item) };
+      one.doubt = { since: one.doubt?.since ?? after.at, after: [...(one.doubt?.after ?? []), after] };
+      return [{ requirement: this.rowOf(project, one), after: [after] }];
+    });
+  }
+}
+
+const changed = (field: string): never => refuse("conflict", "text_changed", "Somebody changed the text while you wrote.", field);
+const workOf = ({ id, number, title, stands, assignee, waits_on }: Whole): Work => ({ id, number, title, stands, ...(assignee && { assignee }), ...(waits_on && { waits_on }) });

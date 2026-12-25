@@ -9,6 +9,7 @@ import { BoardPage } from "./page/board.tsx";
 import { HomePage } from "./page/home.tsx";
 import { Beside } from "./page/item.tsx";
 import { ListsPage, PeoplePage, SearchPage } from "./page/pages.tsx";
+import { ProjectPage } from "./page/project.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
 import { me, Open, Opening, Trouble } from "./page/team.tsx";
@@ -33,7 +34,7 @@ const home = createRoute({ getParentRoute: () => team, path: "home", component: 
 const homeItem = createRoute({ getParentRoute: () => home, path: "$item", component: Beside });
 const board = createRoute({ getParentRoute: () => team, path: "board", validateSearch: viewOf, component: withItem(BoardPage) });
 const boardItem = createRoute({ getParentRoute: () => board, path: "$item", component: Beside });
-const roadmap = createRoute({ getParentRoute: () => team, path: "roadmap", component: withItem(RoadmapPage) });
+const roadmap = createRoute({ getParentRoute: () => team, path: "roadmap", validateSearch: ({ project }: Record<string, unknown>): { project?: string } => (typeof project === "string" && project ? { project } : {}), component: withItem(RoadmapPage) });
 const roadmapItem = createRoute({ getParentRoute: () => roadmap, path: "$item", component: Beside });
 const search = createRoute({
   getParentRoute: () => team,
@@ -42,6 +43,8 @@ const search = createRoute({
   component: withItem(SearchPage),
 });
 const searchItem = createRoute({ getParentRoute: () => search, path: "$item", component: Beside });
+const project = createRoute({ getParentRoute: () => team, path: "projects/$project", component: withItem(ProjectPage) });
+const projectItem = createRoute({ getParentRoute: () => project, path: "$item", component: Beside });
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
 
@@ -50,7 +53,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), lists, people,
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), project.addChildren([projectItem]), lists, people,
     ]),
   ]),
   parseSearch: parsed,

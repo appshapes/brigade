@@ -775,6 +775,51 @@ describe("the shell", () => {
     await are(page, ["web", second], "the stars there were");
   });
 
+  test("a star is moved and taken away by keys with a word of it, and what another tab does with one is heard", async () => {
+    const [one, two, three] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing"), on.some(({ list }) => list === "done")];
+    const page = await on.open(`board/${one.id}`);
+    const starred = (page: Page) => page.getByRole("list", { name: "Starred" }).getByRole("listitem");
+    for (const [nth, { id }] of [one, two, three].entries()) {
+      await on.open(`board/${id}`);
+      await page.locator(".top button[aria-pressed]").click();
+      await until(async () => (await starred(page).count()) === nth + 1, "the star");
+    }
+    const other = await on.context.newPage();
+    await on.open("board", undefined, other);
+    await until(async () => (await starred(other).count()) === 3, "the same in the other tab");
+    await starred(page).first().getByRole("link").focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await page.getByRole("status").getByText(`${three.number} ${three.title} is 2 of 3 among your stars`).waitFor();
+    await until(async () => (await starred(other).nth(1).innerText()).includes(three.title), "it in the other tab");
+    // The focus goes on to the next one, from the last to the one before, and stays in the side bar when there is none.
+    const focused = () => page.evaluate(() => document.activeElement?.closest("nav")?.getAttribute("aria-label") + " " + (document.activeElement?.closest<HTMLElement>("[data-star]")?.dataset.star ?? ""));
+    for (const [nth, next] of [[1, `board/${one.id}`], [1, `board/${two.id}`], [0, ""]] as const) {
+      await starred(page).nth(nth).getByRole("button").focus();
+      await page.keyboard.press("Enter");
+      await until(async () => (await focused()) === `The board ${next}`, `the focus on ${next || "a link"}`);
+    }
+    await until(async () => (await starred(other).count()) === 0, "none in the other tab");
+  });
+
+  test("a star that is held while another tab takes it away goes nowhere", async () => {
+    const page = await on.open();
+    for (const { id } of [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing"), on.some(({ list }) => list === "done")]) {
+      await on.open(`board/${id}`);
+      await page.locator(".top button[aria-pressed]").click();
+    }
+    const rows = page.getByRole("list", { name: "Starred" }).getByRole("listitem");
+    await until(async () => (await rows.count()) === 3 && on.server.asked.get("star") === 3, "three stars");
+    const other = await on.context.newPage();
+    await on.open("board", undefined, other);
+    await drag(page, rows.nth(0), rows.nth(2), false);
+    await page.locator(".stars .dragged").waitFor();
+    await other.getByRole("list", { name: "Starred" }).getByRole("listitem").first().getByRole("button").click({ force: true });
+    await until(async () => (await rows.count()) === 2, "one less");
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    assert.deepEqual([await rows.count(), on.server.asked.get("star")], [2, 4]);
+  });
+
   test("an address that ends after the team leads Home, with a slash too", async () => {
     const page = await on.open();
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/`);

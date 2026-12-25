@@ -14,7 +14,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "menu"; items: boolean }
   | { is: "keys" }
   /** `usually`: what holds unless something was begun already. */
-  | { is: "add"; roadmap?: boolean; list?: string; under?: string; usually?: { kind: boolean; list?: string } }
+  | { is: "add"; roadmap?: boolean; list?: string; under?: string; serves?: string; usually?: { kind: boolean; list?: string } }
   /** `instead`: what is picked takes the place of this one. */
   | { is: ChangeOf; id: string; instead?: Wait | undefined }
   /** What it waits for from somebody. */
@@ -23,6 +23,13 @@ export type Over = { at?: At | undefined } & (
   | { is: "filter"; by?: Many }
   | { is: "display" }
   | { is: "team" }
+  | { is: "add-project" }
+  | { is: "add-requirement"; project: string; heading?: string | undefined }
+  /** What can be done with a requirement, or one thing of it. */
+  | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" }
+  | { is: "mark"; id: string; of?: string | undefined }
+  /** The project of a work item, and what of it that serves or breaks. */
+  | { is: "project" | "serves" | "breaks"; id: string }
   | { is: "account" }
 );
 
@@ -44,13 +51,13 @@ export function useUi(): Ui {
   return useContext(UiContext)!;
 }
 
-export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people";
+export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects";
 
 /** Which page is open, with which work item beside it. */
-export function useWhere(): { team: string; page: Page; item: string | undefined } {
-  const params = useParams({ strict: false }) as { team: string; item?: string };
+export function useWhere(): { team: string; page: Page; item: string | undefined; project: string | undefined } {
+  const params = useParams({ strict: false }) as { team: string; item?: string; project?: string };
   const page = useRouterState({ select: ({ location }) => location.pathname.split("/")[2] || "home" });
-  return { team: params.team, page: page as Page, item: params.item };
+  return { team: params.team, page: page as Page, item: params.item, project: params.project };
 }
 
 /** What the address has after its question mark. Its type is said here, because the router's own hangs on the pages. */
@@ -67,20 +74,22 @@ export interface OpenItem {
 }
 
 export function useOpenItem(): OpenItem {
-  const { team, page: at } = useWhere();
+  const { team, page: at, project } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
-  const page = at === "home" || at === "roadmap" || at === "search" ? at : "board";
+  const page = at === "home" || at === "roadmap" || at === "search" || at === "projects" ? at : "board";
+  const path = page === "projects" ? `projects/${project}` : page;
+  const route = page === "projects" ? "projects/$project" : page;
   const query = useMemo(() => (page === at ? written(search) : ""), [page, at, search]);
-  const address = useCallback((id: string) => `/app/${team}/${page}/${id}${query}`, [team, page, query]);
+  const address = useCallback((id: string) => `/app/${team}/${path}/${id}${query}`, [team, path, query]);
   const go = useCallback(
     (id: string | undefined, how?: { replace?: boolean }) => {
       // The filters stay as they are, whichever page's they are.
       const kept = { search: ((had: object) => (page === at ? had : {})) as never, ...how };
-      if (id === undefined) void navigate({ to: `/$team/${page}` as "/$team/board", params: { team }, ...kept });
-      else void navigate({ to: `/$team/${page}/$item` as "/$team/board/$item", params: { team, item: id }, ...kept });
+      if (id === undefined) void navigate({ to: `/$team/${route}` as "/$team/board", params: { team, project } as { team: string }, ...kept });
+      else void navigate({ to: `/$team/${route}/$item` as "/$team/board/$item", params: { team, project, item: id } as { team: string; item: string }, ...kept });
     },
-    [navigate, team, page, at],
+    [navigate, team, project, route, page, at],
   );
   const click = useCallback(
     (event: MouseEvent, id: string) => {
