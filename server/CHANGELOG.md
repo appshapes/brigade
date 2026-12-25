@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.11.0] — 2026-12-25
 
 **Who must act**
 
@@ -19,8 +19,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
   one label, the first to sign in is that person
   ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
-- **Project Owner:** as the server's operator, copy the data directory before the first start of this release: once a
-  member has pushed a change of a board, an earlier server does not start on the directory, and the copy is the way back
+- **Project Owner:** as the server's operator, before you update: stop the server, copy the whole data directory, with the
+  `record.key` in it, and only then put this release in place. Once a member has pushed a change of a board, an earlier
+  server does not start on the directory. The way back is then that copy, without what came after it
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
   If a proxy stands in front of the server and limits a request's body, let it take 8 MiB, where it was 1 MiB
   ("The server keeps each team's Brigade Board", below).

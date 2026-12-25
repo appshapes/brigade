@@ -7,23 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
-## [Unreleased]
+## [0.66.0] — 2026-12-25
 
 **Who must act**
 
-- **Team Member:** if you keep something lasting in your project's scratch folder under a work item's number, move it
-  out before a session next finishes that work item. A session that works a work item through with `work-item-start` now
-  removes, when the work is finished, the scratch files it made for it, and with them, when no other session is in the
-  project, any entry in the folder your project's rules name for scratch whose name is the work item's number (`41`,
-  `41-notes.md`, `41.log`) and which git does not track; it keeps them when you say so. See "A finished work item's
-  scratch is removed" below. Nothing else: on a team on a Brigade server that keeps boards (server 0.11.0 or later), a
-  session that was running before the update exchanges the board with the server only from the next session on; until
-  then its board travels as it did, and its changes carry its member's label alone. See "The board of a team on a
-  Brigade server comes through the server" and "A person of a team has an id" below.
-  On a team with a board: everybody on a team updates on one day, the one your administrator names, and starts every
-  session again. `brigade work-item close` needs a word from now on, `done` or `dropped`, and a roadmap item is in no list any more, so `brigade roadmap add` takes no
-  `--list` and a move of one is refused, in a script of yours too
-  ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)). See "A work item says how it ended" below.
+- **Team Member:** on a team with a board: everybody on a team updates on one day, the one your administrator names, and
+  starts every session again. `brigade work-item close` needs a word from now on, `done` or `dropped`, and a roadmap item
+  is in no list any more, so `brigade roadmap add` takes no `--list` and a move of one is refused, in a script of yours too
+  ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)).
+  See "A work item says how it ended" below.
   `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
   yours too, with `--drop <list>` for one that goes with open work in it. Until you update, one word after `lists` still
   replaces every list of your team's board. See "Looking at the board's lists changes nothing" below.
@@ -32,6 +24,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   is, `--given-by <label>`, `--default-taken` or `--not-needed`, in a script of yours too
   ([Questions that wait for an answer](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/decisions.md#questions-that-wait-for-an-answer)).
   See "The board says why" below.
+  If you keep something lasting in your project's scratch folder under a work item's number, move it
+  out before a session next finishes that work item. A session that works a work item through with `work-item-start` now
+  removes, when the work is finished, the scratch files it made for it, and with them, when no other session is in the
+  project, any entry in the folder your project's rules name for scratch whose name is the work item's number (`41`,
+  `41-notes.md`, `41.log`) and which git does not track; it keeps them when you say so. See "A finished work item's
+  scratch is removed" below.
+  On a team on a Brigade server that keeps boards (server 0.11.0 or later), a session that was running before the update
+  exchanges the board with the server only from the next session on; until then its board travels as it did, and its
+  changes carry its member's label alone. See "The board of a team on a Brigade server comes through the server" and "A
+  person of a team has an id" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
