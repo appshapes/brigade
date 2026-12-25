@@ -23,6 +23,9 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   On a team with a board: update on the day your administrator names, and start every session again. `brigade work-item
   close` needs a word from now on, `done` or `dropped`, in a script of yours too
   ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)). See "A work item says how it ended" below.
+  `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
+  yours too, with `--drop <list>` for one that goes with open work in it. Until you update, one word after `lists` still
+  replaces every list of your team's board. See "Looking at the board's lists changes nothing" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
@@ -145,6 +148,14 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Fixed
 
+- **Looking at the board's lists changes nothing** (work item 617, ADR 0076). `brigade work-item lists roadmap` made `roadmap`
+  the board's only list, for the whole team and without a question, and what it printed looked like an answer. `lists` only
+  shows the lists now, and refuses any word after it (`lists_takes_no_name`). `brigade work-item set-lists <name>…` names them
+  anew. It refuses to leave out a list that holds open work items (`list_not_empty`, with each such list and how many it
+  holds) until `--drop <list>` names it, and it ends with what the lists were; `--json` has that as `lists_before`. The
+  skills `work-items` and `work-item-next`, which only look, no longer allow a command that writes beforehand in Claude Code.
+  A member on an older Brigade can still replace the lists by the old command, and every Brigade goes on reading what that
+  wrote: `set-lists` with the names from before puts them back.
 - **No prompt says that the team file does not match while a session follows its team's move** (work item 594). A
   session that was not connected while its team moved could say, for one prompt, that `.brigade.json` does not match the
   team you joined and that you need the file of the join secret, though the follow beside it had just succeeded or was

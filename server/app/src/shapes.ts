@@ -48,6 +48,7 @@ export type Reason =
   | "text_changed"
   /** The board's lists or their order are not those the browser had. Nothing was written. */
   | "lists_changed"
+  | "list_not_empty"
   /** Neither of the work items it was to go beside is in the list any more. Nothing was written. */
   | "neighbours_gone"
   /** So many work items were put between those two that nothing more goes there. Nothing was written. */
@@ -564,9 +565,10 @@ export type Act =
   | { do: "order"; roadmap: ItemId[] }
   /**
    * The board's lists in order, each by the key or the name of one it has or had, or a new name. `was` has the keys of
-   * those the browser had, in order: when the board has others by now, the act is refused `lists_changed`.
+   * those the browser had, in order: when the board has others by now, the act is refused `lists_changed`. `drop` has the
+   * keys of those the person said may go though open work items are in them; without it the act is refused `list_not_empty`.
    */
-  | { do: "lists"; was: ListKey[]; lists: string[] }
+  | { do: "lists"; was: ListKey[]; lists: string[]; drop?: ListKey[] }
   | { do: "rename-list"; list: ListKey; name: string }
   | { do: "hide-list"; list: ListKey }
   | { do: "unhide-list"; list: ListKey }

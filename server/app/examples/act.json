@@ -986,6 +986,99 @@
     }
   },
   {
+    "shows": "A list that holds open work would go, and nobody said that it may.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000061",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "later",
+          "doing",
+          "done"
+        ]
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "Todo holds 1 open work item, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.",
+        "retryable": false,
+        "details": {
+          "reason": "list_not_empty",
+          "field": "lists"
+        }
+      }
+    }
+  },
+  {
+    "shows": "The same, once somebody said so.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000062",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "later",
+          "doing",
+          "done"
+        ],
+        "drop": [
+          "todo"
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "lists": [
+          {
+            "key": "later",
+            "name": "Later",
+            "hidden": true
+          },
+          {
+            "key": "doing",
+            "name": "Doing"
+          },
+          {
+            "key": "done",
+            "name": "Done"
+          }
+        ],
+        "past_lists": [
+          {
+            "key": "todo",
+            "name": "Todo"
+          },
+          {
+            "key": "ideas",
+            "name": "Ideas"
+          }
+        ]
+      }
+    }
+  },
+  {
     "shows": "Another name for a list.",
     "request": "act",
     "asks": {

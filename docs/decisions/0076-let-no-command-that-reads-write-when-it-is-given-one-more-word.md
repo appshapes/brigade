@@ -18,7 +18,7 @@ Sessions type most of these commands, and a session that looks for something tri
 4. **A write that replaces something says what was there before**, as a fact and not as the next step.
 5. **A skill that only looks allows no write beforehand.**
 
-The commands that teams have already keep their forms, but for `lists`: `brigade roadmap` and `brigade board people` alone read, and the words after them are verbs of their own.
+The commands that teams have already keep their forms, but for `lists`: `brigade roadmap` and `brigade inbound` read when they stand alone, and each word they take is a verb of its own.
 
 ## Alternatives considered
 

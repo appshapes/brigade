@@ -66,7 +66,7 @@ export const isKeyFor = (word: string): boolean => word.startsWith("\n");
 /** The same act on the ids and the keys at the server, for a work item or a list that was added here a moment ago. */
 export function withIds(act: Act, now: (id: string) => string): Act {
   const named = { ...act } as { id?: string; list?: string; lists?: string[]; was?: string[]; roadmap?: string | string[] | null };
-  if (act.do === "lists") named.was = act.was.map(now);
+  if (act.do === "lists") Object.assign(named, { was: act.was.map(now) }, act.drop && { drop: act.drop.map(now) });
   if (named.list) named.list = now(named.list);
   if (named.lists) named.lists = named.lists.map(now);
   if (named.id) named.id = now(named.id);
@@ -367,8 +367,14 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined):
       if (!stands) return since;
       // One that was hidden and dropped comes back shown, so it is hidden again.
       const again = before.lists.filter(({ key, hidden }) => hidden && !now.lists.some((list) => list.key === key));
+      // A list that came back with work in it goes again with that. Work that came to one since is for the server to refuse.
+      const held = [...now.byId.values()].filter((item) => !isOff(item));
+      const drop = keysOf(now.lists).filter((key) => {
+        const here = held.filter(({ list }) => list === key);
+        return !before.lists.some((list) => list.key === key) && here.length > 0 && here.every(({ id }) => before.byId.get(id)?.list === key);
+      });
       return {
-        acts: [{ do: "lists", was: keysOf(now.lists), lists: keysOf(before.lists) }, ...again.map(({ key }): Act => ({ do: "hide-list", list: key }))],
+        acts: [{ do: "lists", was: keysOf(now.lists), lists: keysOf(before.lists), ...(drop.length > 0 && { drop }) }, ...again.map(({ key }): Act => ({ do: "hide-list", list: key }))],
       };
     }
     case "rename-list": {

@@ -96,6 +96,8 @@ export function ListsPage(): ReactNode {
     setName("");
   };
   const asked = lists.find(({ key }) => key === asks);
+  // What the server goes by when it holds a list: a roadmap item is in it too.
+  const held = shown.items.filter((item) => item.list === asks && !isOff(item)).length;
   return (
     <div className="page">
       <h1 className="said">Lists</h1>
@@ -134,10 +136,10 @@ export function ListsPage(): ReactNode {
       {asked && (
         <Sure
           label={`Take ${asked.name} off the board?`} yes="Take it off" close={() => setAsks(undefined)}
-          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key) })}
+          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), drop: [asked.key] })}
         >
-          {count(asked.key) > 0
-            ? `The ${count(asked.key)} open work items in it stay, and are shown under its name until somebody moves them.`
+          {held > 0
+            ? `The ${held} open work ${held === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${held === 1 ? "it" : "them"}.`
             : "No open work item is in it."} It can be brought back.
         </Sure>
       )}

@@ -112,6 +112,9 @@ pub enum Act {
     Lists {
         was: Vec<String>,
         lists: Vec<String>,
+        /// The keys of the lists that may go though they hold open work items.
+        #[serde(default)]
+        drop: Vec<String>,
     },
     RenameList {
         list: String,
@@ -361,6 +364,8 @@ pub enum Reason {
     TextChanged,
     /// The lists or their order are not those the browser had.
     ListsChanged,
+    /// A list that holds open work items would go, and is not named as one that may.
+    ListNotEmpty,
     NoSuchWorkItem,
     NoSuchList,
     NoSuchPerson,
@@ -421,6 +426,7 @@ impl Reason {
         match self {
             Self::TextChanged => "text_changed",
             Self::ListsChanged => "lists_changed",
+            Self::ListNotEmpty => "list_not_empty",
             Self::NoSuchWorkItem => "no_such_work_item",
             Self::NoSuchList => "no_such_list",
             Self::NoSuchPerson => "no_such_person",
@@ -1623,6 +1629,18 @@ impl Act {
         board.crowded(board.item(id)?, list, place.as_ref()?.spot())
     }
 
+    /// The lists that this would take off the board though they hold open work items, for an act that was refused
+    /// because of them, each with how many.
+    #[must_use]
+    pub fn dropping<'a>(&self, board: &'a Board) -> Vec<(&'a List, usize)> {
+        let Self::Lists { lists, drop, .. } = self else {
+            return Vec::new();
+        };
+        let names: Vec<&str> = lists.iter().map(String::as_str).collect();
+        let next = board.lists.named(&names).unwrap_or_default();
+        board.dropping(&next, drop)
+    }
+
     /// One change of the lists or of the roadmap's order.
     fn arrange(&self, board: &Board, who: &mut Author<'_>) -> Result<Option<File>, Refusal> {
         let lists = &board.lists;
@@ -1643,7 +1661,11 @@ impl Act {
                 }
                 (next != now).then(|| who.set_order(board, next))
             }
-            Self::Lists { was, lists: names } => {
+            Self::Lists {
+                was,
+                lists: names,
+                drop,
+            } => {
                 if names.len() > MAX_LISTS {
                     return no(Reason::TooMany, "lists");
                 }
@@ -1665,7 +1687,21 @@ impl Act {
                 let Ok(next) = lists.named(&names) else {
                     return no(Reason::Duplicate, "lists");
                 };
-                (next != lists.current).then(|| who.set_lists(board, &next))
+                if next == lists.current {
+                    return Ok(None);
+                }
+                for key in drop {
+                    if by_key(&lists.current, key).is_none() {
+                        return no(Reason::NoSuchList, "drop");
+                    }
+                    if by_key(&next, key).is_some() {
+                        return no(Reason::Duplicate, "drop");
+                    }
+                }
+                if !board.dropping(&next, drop).is_empty() {
+                    return no(Reason::ListNotEmpty, "lists");
+                }
+                Some(who.set_lists(board, &next))
             }
             Self::RenameList { list, name } => {
                 let name = list_named(name, "name")?;

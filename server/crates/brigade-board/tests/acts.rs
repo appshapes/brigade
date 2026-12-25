@@ -122,7 +122,7 @@ fn what_the_browser_had_read_is_held_against_the_board() {
     let lists = |was: Value| {
         made(
             &board,
-            &json!({"do": "lists", "was": was, "lists": ["todo", "done"]}),
+            &json!({"do": "lists", "was": was, "lists": ["todo", "done"], "drop": ["doing"]}),
         )
     };
     let was = json!(["later", "todo", "doing", "done"]);

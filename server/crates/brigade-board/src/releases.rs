@@ -12,6 +12,7 @@ use crate::board::Board;
 use crate::change::{Change, valid_id};
 use crate::item::Item;
 use crate::json::{Malformed, Members};
+use crate::lists::{List, by_key};
 use crate::marks::{MAX_RELEASES_NAMED, Said, end_of, valid_day};
 use crate::people::{People, Who};
 use crate::projects::{Record, first, named, one_line, record};
@@ -386,6 +387,25 @@ impl Board {
     #[must_use]
     pub fn off_board(&self, item: &Item) -> bool {
         item.ended() || self.shipped(item)
+    }
+
+    /// Every list of the board that `next` leaves out and that holds an open work item, with how many, but for those
+    /// whose key is in `may` (ADR 0076). Open is what nobody ended and no release carried: what is put off, what is in
+    /// a hidden list and a roadmap item are too.
+    #[must_use]
+    pub fn dropping(&self, next: &[List], may: &[String]) -> Vec<(&List, usize)> {
+        let goes = |list: &&List| by_key(next, &list.key).is_none() && !may.contains(&list.key);
+        let open = |list: &List| {
+            let held = self.items().filter(|item| item.list == list.key);
+            held.filter(|item| !self.off_board(item)).count()
+        };
+        self.lists
+            .current
+            .iter()
+            .filter(goes)
+            .map(|list| (list, open(list)))
+            .filter(|(_, open)| *open > 0)
+            .collect()
     }
 
     /// The releases the item names that are not out.

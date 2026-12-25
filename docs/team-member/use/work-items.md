@@ -106,7 +106,7 @@ brigade work-item waits 41 43 --to <label> <<'EOF'   # waits on 43 and on a memb
 a yes to the wording
 EOF
 brigade work-item lists                      # the board's lists, in order: each one's key and its name
-brigade work-item lists Backlog Doing Review Done   # names them anew: all of them, in order
+brigade work-item set-lists Backlog Doing Review Done   # replaces them all, for the whole team: these, in this order
 brigade work-item rename-list doing 'In progress'   # another name for a list; its key and its work items stay
 brigade work-item hide-list hibernating      # leaves a list out of the listing; its work items stay in it
 brigade work-item unhide-list hibernating    # shows it in the listing again
@@ -388,11 +388,29 @@ $ brigade work-item rename-list wanting 'Next up'
 renamed: wanting is now "Next up" (was "Wanting"); the work items in it stay in it
 ```
 
-A board starts with `Todo`, `Doing` and `Done`. `brigade work-item lists <name>…` names the lists anew, as a
+A board starts with `Todo`, `Doing` and `Done`. `brigade work-item set-lists <name>…` names the lists anew, as a
 whole and in order: a name or a key the board already has stays that list, under the name it has; any other
 name is a new list; and a list left out is dropped. A work item in a dropped list stays there, shown under the
 list's key and counted apart, and is back in its list when the list is named again, by the name it had or by
 its key.
+
+A list that holds open work items is dropped only when `--drop` names it, once for each such list. The output ends
+with what the lists were, so that a mistake can be put back:
+
+```
+$ brigade work-item set-lists Wanting Doing Done
+brigade work-item failed (invalid_input): the board's lists would be without hibernating ("Hibernating") with 15 open work items: nothing was changed. What is in a list stays in it when the list is dropped, off the board's lists; such a list is dropped only when --drop <list> names it
+$ brigade work-item set-lists Wanting Doing Done --drop hibernating
+KEY      NAME     SHOWN
+wanting  Wanting  yes
+doing    Doing    yes
+done     Done     yes
+the lists were, in this order: "Hibernating", "Wanting", "Doing", "Done". set-lists with these names puts them back
+```
+
+`brigade work-item lists` only shows them, and refuses a name after it. In a Brigade up to 0.65.0 it took the names
+and replaced the lists, so one word typed by mistake did it for the whole team; a member who has not updated can still
+do that, and `set-lists` puts the lists back.
 
 Every command that takes a list takes its key or its name, and looks among the keys first. So no two lists
 answer to one word: a list is not renamed to another's name or key, and a name that is another list's key is
@@ -408,7 +426,7 @@ then shows the lists the team works in, and says what it left out.
 
 ```
 $ brigade work-item hide-list hibernating
-hidden: hibernating ("Hibernating") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it
+hidden: hibernating ("Hibernating") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it (it was shown; unhide-list shows it again)
 $ brigade work-item list
 LIST     NUMBER  TITLE                   ASSIGNED           TAGS
 Wanting  41      Fix the login redirect  alice@example.com  bug

@@ -17,6 +17,7 @@ use brigade_board::Board;
 use brigade_board::act::{Act, Key, Made, Reason, Refusal};
 use brigade_board::change::{MAX_LABEL, clean_label};
 use brigade_board::item::Item;
+use brigade_board::lists::List;
 use brigade_board::marks::Questions;
 use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::{Author, File};
@@ -352,9 +353,13 @@ impl Fold {
             at: instant(now()),
             random: &mut |out| key.fill(out),
         };
-        let made = act
-            .make(&self.board, &mut author)
-            .map_err(|refusal| refused(refusal, act.crowded(&self.board).map(|item| item.number)))?;
+        let made = act.make(&self.board, &mut author).map_err(|refusal| {
+            refused(
+                refusal,
+                act.crowded(&self.board).map(|item| item.number),
+                &act.dropping(&self.board),
+            )
+        })?;
         let mut made = made;
         let Some(File { path, bytes }) = made.file.take() else {
             let answer = self.told(&made, false, self.position, None)?;
@@ -449,8 +454,8 @@ enum Next {
 }
 
 /// A refused act as its error, in a sentence for whoever made it. `crowded` is the number of the work item that makes
-/// room where there was none.
-fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
+/// room where there was none, and `dropping` the lists that hold open work items, with how many.
+fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[(&List, usize)]) -> Error {
     let Refusal { reason, field } = refusal;
     let name = match field {
         "text" => "comment",
@@ -534,6 +539,19 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::ListsChanged, _) => {
             "Somebody else has changed the board's lists. Look at them as they are now, and do it again."
         }
+        (Reason::ListNotEmpty, _) => {
+            let held: Vec<String> = dropping
+                .iter()
+                .map(|(list, open)| {
+                    let items = if *open == 1 { "item" } else { "items" };
+                    format!("{} holds {open} open work {items}", list.name)
+                })
+                .collect();
+            &format!(
+                "{}, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.",
+                held.join(", ")
+            )
+        }
         (Reason::NoSuchWorkItem, _) => "The board has no such work item.",
         (Reason::NoSuchList, _) => "The board does not have that list any more.",
         (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
@@ -557,6 +575,7 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
             LIMITS.roadmap
         ),
         (Reason::Duplicate, "lists") => "Two lists would have one name.",
+        (Reason::Duplicate, "drop") => "A list is to stay on the board and to go.",
         (Reason::Duplicate, "roadmap") => "A roadmap item is named twice.",
         (Reason::Duplicate, _) => "This could not be added. Add it once more.",
         (Reason::NameTaken, "project_name") => "Another project has that name already.",
@@ -591,9 +610,11 @@ fn refused(refusal: Refusal, crowded: Option<i64>) -> Error {
         (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
     };
     let code = match reason {
-        Reason::TextChanged | Reason::ListsChanged | Reason::NeighboursGone | Reason::NoRoom => {
-            Code::Conflict
-        }
+        Reason::TextChanged
+        | Reason::ListsChanged
+        | Reason::ListNotEmpty
+        | Reason::NeighboursGone
+        | Reason::NoRoom => Code::Conflict,
         Reason::NoSuchWorkItem
         | Reason::NoSuchProject
         | Reason::NoSuchRequirement
@@ -1034,15 +1055,35 @@ mod tests {
             reason: Reason::NoRoom,
             field: "place",
         };
-        let with = refused(refusal, Some(12));
+        let with = refused(refusal, Some(12), &[]);
         assert_eq!(
             (with.code, with.message.contains("Put 12 elsewhere")),
             (Code::Conflict, true)
         );
         assert!(
-            refused(refusal, None)
+            refused(refusal, None, &[])
                 .message
                 .ends_with("Put this one elsewhere in the list.")
+        );
+    }
+
+    #[test]
+    fn a_list_with_open_work_that_would_go_is_named_with_how_much_it_holds() {
+        let list = |name: &str| List {
+            key: name.to_lowercase(),
+            name: name.to_owned(),
+            hidden: false,
+        };
+        let refusal = Refusal {
+            reason: Reason::ListNotEmpty,
+            field: "lists",
+        };
+        let said = refused(refusal, None, &[(&list("Review"), 1), (&list("Doing"), 3)]);
+        assert_eq!(said.code, Code::Conflict);
+        assert_eq!(
+            said.message,
+            "Review holds 1 open work item, Doing holds 3 open work items, so nothing was taken off the board. \
+             The page of the lists asks first, and then takes such a list off."
         );
     }
 

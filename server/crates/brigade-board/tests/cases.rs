@@ -72,6 +72,7 @@ struct Act {
     hidden: bool,
     spot: Where,
     names: Vec<String>,
+    drop: Vec<String>,
     name: String,
     text: String,
     fill: Option<Fill>,
@@ -282,6 +283,10 @@ fn word(refused: Refused) -> &'static str {
     }
 }
 
+fn clash(Clash(name): Clash) -> String {
+    format!("clash: {name}")
+}
+
 impl Act {
     fn answer(&self, board: &Board) -> Value {
         let clean = match self.r#do.as_str() {
@@ -297,7 +302,7 @@ impl Act {
         }
         let (files, refused) = match self.act(board) {
             Ok((files, refused)) => (files, refused.err().map(|refused| word(refused).to_owned())),
-            Err(Clash(name)) => (Vec::new(), Some(format!("clash: {name}"))),
+            Err(refused) => (Vec::new(), Some(refused)),
         };
         let mut out = json!({});
         if refused.as_deref() == Some("no_room")
@@ -329,7 +334,7 @@ impl Act {
     }
 
     /// The files the act writes and why it stopped, or the name two lists would answer to.
-    fn act(&self, board: &Board) -> Result<(Vec<File>, Result<(), Refused>), Clash> {
+    fn act(&self, board: &Board) -> Result<(Vec<File>, Result<(), Refused>), String> {
         let bytes: Vec<u8> = (0..self.random.len() / 2)
             .map(|at| u8::from_str_radix(&self.random[2 * at..2 * at + 2], 16).expect("hexadecimal"))
             .collect();
@@ -361,10 +366,19 @@ impl Act {
             }
             "set-lists" => {
                 let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
-                who.set_lists(board, &board.lists.named(&names)?)
+                let next = board.lists.named(&names).map_err(clash)?;
+                let held = board.dropping(&next, &self.drop);
+                if !held.is_empty() {
+                    let held: String = held
+                        .iter()
+                        .map(|(list, open)| format!(" {} {open}", list.key))
+                        .collect();
+                    return Err(format!("list_not_empty:{held}"));
+                }
+                who.set_lists(board, &next)
             }
             "rename-list" => {
-                let renamed = board.lists.renamed(&self.list, &self.name)?;
+                let renamed = board.lists.renamed(&self.list, &self.name).map_err(clash)?;
                 who.rename_list(board, &renamed.expect("a list of the board"))
             }
             "hide-list" => who.hide_list(board, &list().key, self.hidden),

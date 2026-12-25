@@ -7,6 +7,7 @@ import type {
   Person, ProjectAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
+import { isOff } from "../src/core/view.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
 
 export const LIMITS: Limits = {
@@ -355,6 +356,17 @@ export class Board {
         }
         const lists = this.named(act.lists);
         if (JSON.stringify(lists) === JSON.stringify(this.lists)) return undefined;
+        for (const drop of act.drop ?? []) {
+          this.list(drop);
+          if (lists.some(({ key }) => key === drop)) refuse("invalid_input", "duplicate", "A list is to stay on the board and to go.", "drop");
+        }
+        const held = this.lists.filter(({ key }) => !act.drop?.includes(key) && !lists.some((list) => list.key === key)).flatMap(({ key, name }) => {
+          const open = [...this.held.values()].filter(({ whole }) => whole.list === key && !isOff(whole)).length;
+          return open ? `${name} holds ${open} open work ${open === 1 ? "item" : "items"}` : [];
+        });
+        if (held.length) {
+          refuse("conflict", "list_not_empty", `${held.join(", ")}, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.`, "lists");
+        }
         const gone = [...this.past, ...this.lists].filter(({ key }) => !lists.some((list) => list.key === key));
         this.past = gone.map(({ key, name }) => ({ key, name }));
         this.lists = lists;

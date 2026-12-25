@@ -583,7 +583,7 @@ export class Store {
         // A list that the server refused to add is left out of what was done after it.
         if (act.do === "lists") {
           const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
-          act = { ...act, was: known(act.was), lists: known(act.lists) };
+          act = { ...act, was: known(act.was), lists: known(act.lists), ...(act.drop && { drop: known(act.drop) }) };
         }
         const body = { team_ref: this.team_ref, act_id: next.act_id, act: wired(act) };
         const short = outlives(body);

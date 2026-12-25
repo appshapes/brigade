@@ -62,7 +62,7 @@ whole and in order, and renames one without moving a work item
 ([The board's lists](../../team-member/use/work-items.md#the-boards-lists)):
 
 ```bash
-brigade work-item lists Backlog Doing Review Done
+brigade work-item set-lists Backlog Doing Review Done
 brigade work-item rename-list review 'In review'
 brigade work-item hide-list backlog          # left out of the listing; --all shows it
 ```

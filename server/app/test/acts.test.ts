@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
+import { isOff } from "../src/core/view.ts";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, drag, edit, hold, panel, tabTo, until } from "./browser.ts";
@@ -845,6 +846,39 @@ describe("every act with the mouse", () => {
     await until(() => names() === "Later,Todo,Doing,Blocked,Done", "it off the board");
     await page.getByRole("button", { name: "Bring back Check" }).click();
     await until(() => names() === "Later,Todo,Doing,Blocked,Done,Check", "it back");
+  });
+
+  test("a list with open work goes off the board only by the page that says how much is in it", async () => {
+    const page = await on.open("lists");
+    const board = on.board();
+    const names = () => board.lists.map(({ name }) => name).join();
+    const undo = () => page.getByRole("button", { name: "Undo" }).click();
+    // What was in a list when it was brought back goes with it again.
+    const { length } = [...board.held.values()].filter(({ whole }) => whole.list === "review" && !isOff(whole));
+    assert.ok(length > 1);
+    await page.getByRole("button", { name: "Take off the board: Review" }).click();
+    await dialog(page).getByText(`The ${length} open work items in it stay`).waitFor();
+    await dialog(page).getByRole("button", { name: "Take it off" }).click();
+    await until(() => names() === "Later,Todo,Doing,Done", "it off the board");
+    await page.getByRole("button", { name: "Bring back Review" }).click();
+    await until(() => names() === "Later,Todo,Doing,Done,Review", "it back");
+    await undo();
+    await until(() => names() === "Later,Todo,Doing,Done", "it gone again, with what was in it");
+    // Work that came to a new list since is no part of what is undone.
+    await page.getByLabel("The name of a new list").fill("Blocked");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await until(() => names() === "Later,Todo,Doing,Done,Blocked", "the new list");
+    const { id } = on.some(({ list }) => list === "todo");
+    elsewhere(board, { do: "move", id, list: "blocked" });
+    await page.locator(".settings li", { has: page.getByLabel("The name of the list Blocked") }).getByText("1 open", { exact: true }).waitFor();
+    await undo();
+    await told().getByText("Blocked holds 1 open work item, so nothing was taken off the board.").waitFor();
+    assert.equal(names(), "Later,Todo,Doing,Done,Blocked");
+    await page.getByRole("button", { name: "Take off the board: Blocked" }).click();
+    await dialog(page).getByText("The 1 open work item in it stays").waitFor();
+    await dialog(page).getByRole("button", { name: "Take it off" }).click();
+    await until(() => names() === "Later,Todo,Doing,Done", "it off the board");
+    assert.equal(on.there(id).list, "blocked");
   });
 
   test("the people, where joining and removing each ask once more", async () => {
