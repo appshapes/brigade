@@ -154,6 +154,10 @@ export function roadmapOf(shown: Pick<Shown, "items" | "byId" | "roadmap" | "lis
   return { under, parts };
 }
 
+/** Where a roadmap item stands; nothing for one that is over. */
+export const partOf = (shown: Parameters<typeof roadmapOf>[0], id: string): Part | undefined =>
+  (["settle", "now", "next", "later"] as const).find((part) => roadmapOf(shown).parts[part].some((item) => item.id === id));
+
 /** How many items stand in each way. */
 export type Counts = Record<Stands, number>;
 
@@ -182,6 +186,12 @@ function isUnderWay({ lists, finished_list }: Around, list: string): boolean {
 /** The roadmap items that one stands with, itself among them, in their order. */
 export const besideOf = (shown: Parameters<typeof roadmapOf>[0], id: string): string[] =>
   Object.values(roadmapOf(shown).parts).map((part) => part.map((item) => item.id)).find((ids) => ids.includes(id)) ?? [];
+
+/**
+ * A roadmap item that nobody said is over or put off, and is, because of a list it was in when a roadmap item had one. To say
+ * that it is open takes it out of that list.
+ */
+export const isByItsList = ({ kind, state, stands }: Pick<Item, "kind" | "state" | "stands">): boolean => !!kind && state === "open" && stands !== "lists";
 
 export const isInProgress = (around: Around, item: Pick<Item, "stands" | "list">): boolean => isWork(item) && isUnderWay(around, item.list);
 

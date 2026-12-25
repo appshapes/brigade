@@ -2,25 +2,45 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { Item } from "../shapes.ts";
-import { besideOf, countsOf, inWords, isInProgress, isWork, PART_NAMES, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
+import type { Shown } from "../core/store.ts";
+import { above, besideOf, countsOf, inWords, isInProgress, isWork, PART_NAMES, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, standWord } from "./looks.tsx";
+import { called, Face, ItemMark, listName, numbered, standWord, whereWord } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 const PARTS: { part: Part; says: string; none?: string }[] = [
-  { part: "settle", says: "nothing of it is left on the lists" },
-  { part: "now", says: "work on it is in progress", none: "Nothing is in progress." },
+  { part: "settle", says: "with nothing left on the lists" },
+  { part: "now", says: "with work in progress", none: "Nothing is in progress." },
   { part: "next", says: "in this order", none: "Nothing is planned." },
   { part: "later", says: "put off, and not dropped" },
 ];
 
+/** What had the focus last on the roadmap, and where the roadmap item stood that it is or is under. */
+interface Focused {
+  id: string;
+  /** It was "Has it ended?", and not the row. */
+  isAsked: boolean;
+  part?: Part | undefined;
+  at?: number;
+  /** Whether this tab's own act took it off the page. */
+  isOwn?: boolean;
+}
+
+/** How one stands that has gone from where it was, as a part of a sentence. */
+function nowIs(shown: Shown, item: Item, goal: Item | undefined): string {
+  if (isWork(item)) return goal ? `in ${listName(shown, item.list)}` : "under no roadmap item";
+  if (item.stands === "later" && goal?.stands === "later" && item.state !== "later") return `put off with ${numbered(goal)} ${goal.title}`;
+  return { done: "done", dropped: "dropped", later: "put off", ended: "ended" }[item.stands as Exclude<Item["stands"], "lists">];
+}
+
 export function RoadmapPage(): ReactNode {
   const shown = useShown();
+  const { store } = useTeam();
   const ui = useUi();
   const { under, parts } = roadmapOf(shown);
   const past = useMemo(() => shown.items.filter((item) => item.kind && !isWork(item) && item.stands !== "later").reverse(), [shown]);
@@ -33,21 +53,52 @@ export function RoadmapPage(): ReactNode {
   };
   const page = useRef<HTMLDivElement>(null);
   const onKeyDown = useRows(page);
-  const focused = useRef<string>(undefined);
+  const focused = useRef<Focused>(undefined);
   // A row that goes to another part is another one there, and the focus would fall off the page with the old one.
   useLayoutEffect(() => {
-    if (focused.current === undefined || document.activeElement !== document.body) return;
-    const there = [`[data-id="${focused.current}"]`, ".over-yet button", ".goal [data-id]"].map((which) => page.current!.querySelector<HTMLElement>(which));
-    there.find((one) => one !== null)?.focus({ preventScroll: true });
+    const had = focused.current;
+    if (!had) return;
+    const rowOf = (id: string) => page.current!.querySelector<HTMLElement>(`[data-id="${id}"]`);
+    const take = (row: HTMLElement | null | undefined) => document.activeElement === document.body && row?.focus({ preventScroll: true });
+    const id = store.now(had.id);
+    const item = shown.byId.get(id);
+    const goal = item && !item.kind ? above(shown, item) : undefined;
+    const row = rowOf(id);
+    if (row) {
+      const stands = (Object.keys(parts) as Part[]).find((part) => parts[part].some((one) => one.id === (goal?.id ?? id)));
+      focused.current = { id, isAsked: had.isAsked, part: stands, at: stands ? parts[stands].findIndex((one) => one.id === (goal?.id ?? id)) : 0 };
+      return void take(row);
+    }
+    // Somebody else took it away. Whoever is about to press a key means that one and not the next, so nothing has the focus.
+    had.isOwn ??= store.isSending(id);
+    if (!had.isOwn) {
+      focused.current = undefined;
+      if (item) store.say(`${numbered(item)} ${item.title} is ${nowIs(shown, item, goal)} now.`, false);
+      return;
+    }
+    const over = goal && rowOf(goal.id);
+    // What is left of it is folded away: it stays in sight, for whoever goes on with it.
+    if (over && (isWork(item!) || item!.stands === "later")) return setWide((wide) => (wide.includes(goal.id) ? wide : [...wide, goal.id]));
+    if (over) return void take(over);
+    if (!had.part) return;
+    // The next one where it stood, or what is nearest to that.
+    const all = Object.values(parts).flat();
+    const here = parts[had.part];
+    const start = PARTS.slice(0, PARTS.findIndex(({ part }) => part === had.part)).reduce((sum, { part }) => sum + parts[part].length, 0);
+    const next = here.length > 0 ? here[Math.min(had.at!, here.length - 1)] : (all[start] ?? all[start - 1]);
+    const there = next && rowOf(next.id);
+    take((had.isAsked && there?.closest("li")?.querySelector<HTMLElement>(".over-yet button")) || there);
   });
   const isEmpty = Object.values(parts).every((items) => items.length === 0);
   return (
     <div
       className="page now-next" ref={page} onKeyDown={onKeyDown}
-      onFocus={({ target }) => (focused.current = (target.closest("[data-id]") ?? target.closest("li")?.querySelector("[data-id]"))?.getAttribute("data-id") ?? undefined)}
-      // It went elsewhere, or somebody clicked on nothing. When a row goes, nothing else has it; a dialog gives it back.
+      onFocus={({ target }) => {
+        const id = (target.closest("[data-id]") ?? target.closest("li")?.querySelector("[data-id]"))?.getAttribute("data-id");
+        focused.current = id ? { id, isAsked: !!target.closest(".over-yet") } : undefined;
+      }}
+      // It went elsewhere, to the page itself when somebody clicks on nothing. When a row goes, nothing else has it; a dialog gives it back.
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
-      onPointerDown={() => (focused.current = undefined)}
     >
       <h1 className="said">Roadmap</h1>
       {isEmpty ? (
@@ -122,7 +173,7 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
           onClick={(event) => open.click(event, item.id)}
         >
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>
-          {!start && item.stands !== "later" && <span className="quiet small how">{standWord(item) ?? listName(shown, item.list)}</span>}
+          {!start && item.stands !== "later" && <span className="quiet small how">{standWord(item) ?? whereWord(shown, item)}</span>}
         </a>
         <Face name={item.assignee} /><Whose item={item} />
         <span className="far">
@@ -158,7 +209,7 @@ function Short({ name, items }: { name: string; items: Item[] }) {
       {items.map((one) => (
         <li key={one.id}>
           <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
-            <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+            <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
             {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
             <span className="space" /><Face name={one.assignee} /><Whose item={one} />
           </a>

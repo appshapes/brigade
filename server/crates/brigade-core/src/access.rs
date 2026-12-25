@@ -50,6 +50,12 @@ pub const BROWSER_SECONDS: i64 = 30 * 24 * 60 * 60;
 /// at most, and what others invite keeps no member from opening the app.
 pub const MAX_LINKS: usize = 500;
 
+/// The most that one person stars in a team.
+pub const MAX_STARS: usize = 50;
+
+/// The longest star, in bytes: the address of a filtered board in letters that an address writes in more bytes.
+pub const MAX_STAR_BYTES: usize = 2048;
+
 /// How much of a link's hash is its name.
 const LINK_ID_CHARS: usize = 8;
 
@@ -139,6 +145,9 @@ pub struct Access {
     /// The accounts, by their hash.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub accounts: BTreeMap<String, Account>,
+    /// What each person starred, in their own order, by the id the person had then. Only they are shown it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stars: BTreeMap<String, Vec<String>>,
     /// The persons the owner removed.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub removed: BTreeSet<String>,
@@ -222,6 +231,30 @@ impl Team {
         let person_id = self.people.now(person_id);
         let mut accounts = self.access.accounts.values();
         accounts.any(|account| self.people.now(&account.person_id) == person_id)
+    }
+
+    /// What a person starred. Two who turned out to be one have the stars of both, with nothing twice.
+    fn stars(&self, person_id: &str) -> Vec<String> {
+        let person_id = self.people.now(person_id);
+        let theirs = self.access.stars.iter();
+        let mut theirs: Vec<_> = theirs
+            .filter(|(id, _)| self.people.now(id) == person_id)
+            .collect();
+        theirs.sort_by_key(|(id, _)| id.as_str() != person_id);
+        let mut seen = BTreeSet::new();
+        let all = theirs.into_iter().flat_map(|(_, stars)| stars);
+        all.filter(|star| seen.insert(star.as_str())).cloned().collect()
+    }
+
+    /// Puts a star at a place among a person's others, or takes it away.
+    pub(crate) fn put_star(&mut self, person_id: &str, star: &str, place: Option<usize>) {
+        let person_id = self.people.now(person_id).to_owned();
+        let stars = placed(self.stars(&person_id), star, place);
+        let people = &self.people;
+        self.access.stars.retain(|id, _| people.now(id) != person_id);
+        if !stars.is_empty() {
+            self.access.stars.insert(person_id, stars);
+        }
     }
 
     /// Whether a link for that person waits to be opened.
@@ -308,6 +341,7 @@ impl Team {
             let people = &self.people;
             self.access.removed.retain(|id| people.now(id) != owner);
         }
+        // Stars are somebody's who has an account, so with none there are none.
         if self.access.accounts.is_empty() && self.access.links.is_empty() {
             return false;
         }
@@ -319,6 +353,7 @@ impl Team {
         self.access.accounts.clone_from(&access.accounts);
         access.links.retain(|_, link| self.link_stands(link));
         let gone = access.accounts.len() < before;
+        access.stars.retain(|person_id, _| self.has_account(person_id));
         self.access = access;
         gone
     }
@@ -574,6 +609,27 @@ impl Invitation {
             person_id,
         })
     }
+}
+
+/// The stars with one of them at a place, or without it. A place behind the last is the last.
+fn placed(mut stars: Vec<String>, star: &str, place: Option<usize>) -> Vec<String> {
+    stars.retain(|other| other != star);
+    if let Some(place) = place {
+        stars.insert(place.min(stars.len()), star.to_owned());
+    }
+    stars
+}
+
+/// Whether a text can be a star: an address within the team, as the app writes it. What it leads to is the app's to
+/// know.
+fn check_star(star: &str) -> Result<(), Error> {
+    if star.len() > MAX_STAR_BYTES {
+        return Err(Error::too_long("star", MAX_STAR_BYTES, star.len(), "bytes"));
+    }
+    if star.is_empty() || !star.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err(Error::invalid_value("star", "an address within the team's board"));
+    }
+    Ok(())
 }
 
 /// The outcome of events that are applied now.
@@ -1101,6 +1157,8 @@ pub enum Act {
     Withdraw(String, String),
     /// Remove a person.
     Remove(String, String),
+    /// Put a star at a place among the person's others, or take it away: the team, the star and the place.
+    Star(String, String, Option<usize>),
     /// Who is in the team.
     People(String),
     /// Confirm who is who.
@@ -1166,6 +1224,27 @@ pub fn act(
         Act::Remove(team_ref, person_id) => {
             of_owner(state, team_ref)?;
             remove(state, team_ref, &maker, person_id, now)
+        }
+        Act::Star(team_ref, star, place) => {
+            check_star(star)?;
+            let team = team(state, team_ref)?;
+            let person_id = team.person_of_account(&account).ok_or_else(Error::not_member)?;
+            let had = team.stars(person_id);
+            let stars = placed(had.clone(), star, *place);
+            if stars.len() > MAX_STARS.max(had.len()) {
+                return Err(Error::conflict(
+                    "the person has starred as much as they can",
+                    "too_many_stars",
+                ));
+            }
+            let changed = (stars != had).then(|| Event::PersonStarred {
+                team_ref: team_ref.clone(),
+                person_id: person_id.to_owned(),
+                star: star.clone(),
+                place: *place,
+            });
+            let result = json!({"team_ref": team_ref, "stars": stars});
+            Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
         Act::People(team_ref) => {
             of_team(state, team_ref)?;
@@ -1288,6 +1367,7 @@ fn me(state: &State, account: &str) -> Value {
             "person_id": team.people.now(&of_team.person_id),
             "name": team.person_name(&of_team.person_id),
             "owner": team.is_owner(&maker),
+            "stars": team.stars(&of_team.person_id),
         }));
     }
     json!({"account": shown, "teams": teams})

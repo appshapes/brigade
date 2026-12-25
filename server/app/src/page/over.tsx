@@ -4,14 +4,14 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { Act, Found, Item, ItemWhole, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, without, type ActOn } from "../core/acts.ts";
-import { chosenOf, hasEnded, hasWords, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { chosenOf, hasEnded, hasWords, isByItsList, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
+import { called, Dot, Face, ItemMark, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { Account, Teams } from "./side.tsx";
 import { read, useTelling, type Choice } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
@@ -62,7 +62,7 @@ function useOptions() {
         ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? {} : { hint: name }),
       })),
       tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
-      roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <ListMark shown={shown} list={item.list} /> })),
+      roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <Icon is="goal" /> })),
     };
   }, [shown]);
 }
@@ -110,7 +110,7 @@ function Change({ what, id: asked, instead, at, close }: { what: ChangeOf; id: s
         <Pick
           {...common} label={`How ${name} stands`} hint="How does it stand?" digits options={[open, LATER, ...ENDS]} chosen={item.state}
           pick={(is) => {
-            if (is !== item.state) act({ do: "state", id, is: is as "done" });
+            if (is !== item.state || (is === "open" && isByItsList(item))) act({ do: "state", id, is: is as "done" });
             // Nothing was said of it that could be taken back: it is its list, or what it is under.
             else if (is === "open" && !isWork(item)) store.say(`${standing(shown, item)}. ${takenUpBy(shown, item)}`, false);
           }}
@@ -157,7 +157,7 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
     const items = shown.items.filter((one) => one.id !== item.id && !on.has(one.id) && one.stands !== "done" && !hasEnded(one) && near(one)).reverse().slice(0, 20);
     return [
       ...(instead ? [] : had).map((wait, at): Option => ({ key: `off ${at}`, name: waitName(shown, wait), group: "It waits on", mark: <Icon is="waits" />, hint: "take it off" })),
-      ...items.map((one): Option => ({ key: `item ${one.id}`, name: `${numbered(one)} ${one.title}`, also: typed, group: "Wait on a work item", mark: <ListMark shown={shown} list={one.list} /> })),
+      ...items.map((one): Option => ({ key: `item ${one.id}`, name: `${numbered(one)} ${one.title}`, also: typed, group: "Wait on a work item", mark: <ItemMark shown={shown} item={one} /> })),
       ...people.map((one): Option => ({ ...one, key: `person ${one.key}`, group: "Wait on somebody" })),
     ];
   }, [had.length, words, shown, people, item]);
@@ -462,7 +462,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
     event?.preventDefault();
     const name = oneLine(title ?? "");
     if (!name) return;
-    const named: ActOn<"add"> = { do: "add", title: name, list };
+    const named: ActOn<"add"> = { do: "add", title: name, ...(!kind && { list }) };
     if (description?.trim()) named.description = description.trim();
     if (assignee) named.assignee = { person_id: assignee };
     if (all.length > 0) named.tags = all;
@@ -512,7 +512,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
         <Grows autoFocus required box={box} className="title" aria-label="Title" placeholder={kind ? "What is the goal?" : "What is to be done?"} maxLength={shown.limits.title} value={title ?? ""} set={write((text) => setTitle(text.replace(/\n/g, " ")))} />
         <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={write(setDescription)} />
         <div className="chips">
-          <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>
+          {!kind && <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>}
           <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(shown, who_) ?? "Nobody"}</Chip>
           <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}

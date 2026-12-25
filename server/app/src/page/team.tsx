@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
 import { ask, Failed, isOf, sentence } from "../core/ask.ts";
+import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
@@ -82,7 +83,7 @@ const isNow = ({ account }: MeAnswer): void => {
 
 /** Who is signed in, asked once for as long as the page is open. */
 export function me(): Promise<MeAnswer> {
-  who ??= ask("me", {}).then((me) => {
+  who ??= withStars(() => ask("me", {})).then((me) => {
     isNow(me);
     // Said once, when the page is loaded: tabs that answered each other would never end.
     signedIn.postMessage(me.account.id);
@@ -97,7 +98,7 @@ let looked = 0;
 async function isBack(): Promise<boolean> {
   const look = ++looked;
   const before = await who?.catch(() => undefined);
-  const now = await ask("me", {});
+  const now = await withStars(() => ask("me", {}), isSame);
   // Somebody may have signed in since this was asked, and a later look has the answer to that.
   if (look !== looked) return false;
   if (before && before.account.id !== now.account.id) {
@@ -107,6 +108,17 @@ async function isBack(): Promise<boolean> {
   who = Promise.resolve(now);
   isNow(now);
   return true;
+}
+
+/** Whether an answer is of the person whose page this is: in another tab somebody else may have signed in. */
+async function isSame(now: MeAnswer): Promise<boolean> {
+  const before = await who?.catch(() => undefined);
+  return !before || before.account.id === now.account.id;
+}
+
+/** The stars of now, whenever somebody comes back to this tab: they may have starred something in another browser. */
+function onReturn(): void {
+  if (document.visibilityState === "visible") withStars(() => ask("me", {}), isSame).catch(() => {});
 }
 
 export function Open({ team_ref, children }: { team_ref: string; children: ReactNode }) {
@@ -138,6 +150,16 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       line.stop();
     };
   }, [team_ref, times, again]);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", onReturn);
+    addEventListener("pagehide", leaveStars);
+    const off = onOthers(onReturn);
+    return () => {
+      removeEventListener("pagehide", leaveStars);
+      document.removeEventListener("visibilitychange", onReturn);
+      off();
+    };
+  }, []);
   if (failed) return <Trouble error={failed} again={again} />;
   if (!team) return <Opening />;
   return <TeamContext value={team}>{children}</TeamContext>;

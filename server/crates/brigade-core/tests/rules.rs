@@ -5943,6 +5943,7 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         // They come behind a record that ends it, or from a browser.
         Event::LinkEnded { .. }
         | Event::AccountLetIn { .. }
+        | Event::PersonStarred { .. }
         | Event::BrowserSignedIn { .. }
         | Event::BrowserSignedOut { .. } => None,
         // The operator's removal of a team is nobody's own request, so it is in no entry that this is

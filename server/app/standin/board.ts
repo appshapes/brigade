@@ -52,6 +52,8 @@ export class Board {
   order: string[] = [];
   held = new Map<string, Held>();
   position = 0;
+  /** Whether a roadmap item leaves its old list once somebody says how it stands. A server from before part 5 of 579 leaves it there. */
+  leavesList = true;
   /** What makes this board's cursors its own: another after `forget`. */
   era = randomBytes(8).toString("hex");
   private frame: Partial<Record<(typeof FRAME)[number], { said: string; at: number }>> = {};
@@ -159,7 +161,8 @@ export class Board {
   private apply(act: Act, by: Author): Held | undefined {
     switch (act.do) {
       case "add": {
-        const list = act.list === undefined ? (this.lists.find((list) => !list.hidden) ?? this.lists[0]!) : this.list(act.list);
+        if (act.kind && act.list !== undefined) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item is in no list.", "list");
+        const list = act.kind ? { key: "", name: "" } : act.list === undefined ? (this.lists.find((list) => !list.hidden) ?? this.lists[0]!) : this.list(act.list);
         const title = checked(act.title, LIMITS.title, "title", oneLine);
         const id = randomBytes(8).toString("hex");
         const at = now();
@@ -180,7 +183,7 @@ export class Board {
         if (by.person) Object.assign(whole, { created_by: by.person.name, created_by_id: by.person.id });
         const held = { whole, at: 0 };
         this.held.set(id, held);
-        const said = [`created in ${list.name}${act.kind ? " as a roadmap item" : ""}`];
+        const said = [act.kind ? "created as a roadmap item" : `created in ${list.name}`];
         if (whole.assignee) said.push(`assigned to ${whole.assignee}`);
         return this.write(held, by, said.join("; "));
       }
@@ -211,6 +214,7 @@ export class Board {
       }
       case "move": {
         const [held, list] = [this.of(act.id), this.list(act.list)];
+        if (held.whole.kind) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item is in no list.", "list");
         const put = act.place && this.placed(held, list.key, act.place);
         const said = held.whole.list === list.key ? [] : [`moved to ${list.name}`];
         if (put) {
@@ -250,7 +254,9 @@ export class Board {
       }
       case "state": {
         const held = this.of(act.id);
-        if (held.whole.state === act.is) return held;
+        // The list that a roadmap item had before is over once somebody says how it stands.
+        if (held.whole.state === act.is && (act.is !== "open" || !this.leavesList || !held.whole.kind || held.whole.stands === "lists")) return held;
+        if (held.whole.kind && this.leavesList) held.whole.list = "";
         return this.write(held, by, this.state(held.whole, act.is));
       }
       case "waits": {
@@ -548,7 +554,9 @@ function itemOf(whole: Whole): Item {
   const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }) };
+  const last = whole.comments.at(-1);
+  const answered_by = last?.session ? undefined : last?.by_id;
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }) };
 }
 
 function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {

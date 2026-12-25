@@ -2,13 +2,13 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type FormEvent, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { Comment, Event, Item, ItemWhole } from "../shapes.ts";
-import { above, countsOf, hasEnded, inWords, isLost, isWork, waitsOf } from "../core/view.ts";
+import { above, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
 import { atOf, isSend } from "./dialog.tsx";
 import { useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords } from "./looks.tsx";
+import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords, whereWord } from "./looks.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, useTeam, useWhole, When } from "./team.tsx";
@@ -72,7 +72,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     ui.write(undefined);
   }, [writing, ui]);
   const roadmap = above(shown, item);
-  const ended = hasEnded(item);
+  const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   return (
@@ -98,7 +98,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Text id={item.id} field="title" text={item.title} at={at} setAt={setAt}>{(title) => <h1>{title}</h1>}</Text>
         <dl>
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
-          <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>
+          {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
           <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
@@ -188,8 +188,8 @@ function Short({ name, count, items, children }: { name: string; count?: string;
         {items.map((one) => (
           <li key={one.id}>
             <a href={open.address(one.id)} data-id={one.id} className={hasEnded(one) ? "ended" : undefined} onClick={(event) => open.click(event, one.id)}>
-              <ListMark shown={shown} list={one.list} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
-              {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
+              <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+              {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {whereWord(shown, one)}</span>}
             </a>
           </li>
         ))}

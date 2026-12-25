@@ -481,6 +481,19 @@ pub enum Event {
         /// The person.
         person_id: String,
     },
+    /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
+    #[serde(rename = "person.starred")]
+    PersonStarred {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// What is starred: an address within the team's board.
+        star: String,
+        /// The place it has from now on, from 0; none when it was taken away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<usize>,
+    },
     /// A browser is signed in.
     #[serde(rename = "browser.signed_in")]
     BrowserSignedIn {

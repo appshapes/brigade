@@ -5,7 +5,7 @@ import type {
 } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
-import { columns, hasEnded, standsOf, type View } from "./view.ts";
+import { columns, hasEnded, isByItsList, standsOf, type View } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -217,6 +217,7 @@ export class Store {
   private stand({ position, cursor }: { position: number; cursor: string }): void {
     this.position = position;
     this.cursor = cursor;
+    this.settle();
   }
 
   private takeRow(item: Item, at: number): void {
@@ -263,7 +264,7 @@ export class Store {
     }
     // How a roadmap item stands is how the work under it does. The answer to an act has its own item alone, and the others come
     // with what changed.
-    const goals = new Set(this.sent.filter(({ act }) => act.do === "state" || act.do === "move").map(({ id }) => this.now(id!)));
+    const goals = new Set(this.sent.filter(({ act }) => isOfAll(act)).map(({ id }) => this.now(id!)));
     for (const item of goals.size > 0 ? byId.values() : []) {
       if (item.kind || !item.roadmap || !goals.has(item.roadmap)) continue;
       const stands = standsOf({ ...frame, byId }, item);
@@ -514,6 +515,10 @@ export class Store {
     this.settle();
     this.changed(sent.id);
     if (answer.changed && answer.item) this.readAgain([answer.item.id], answer.position);
+    // A server from before part 5 of 579 takes a roadmap item out of its old list by a move alone.
+    if (!answer.changed && answer.item && sent.act.do === "state" && isByItsList(answer.item)) {
+      this.say(`${answer.item.number} ${answer.item.title} is as it was: it stands in a list from before. Move it with brigade work-item move.`, false);
+    }
     sent.how.heard?.();
   }
 
@@ -566,16 +571,21 @@ export class Store {
 
   /** Lets go of the acts that everything on the page has by now. */
   private settle(): void {
-    this.sent = this.sent.filter(({ id, done }) => {
+    this.sent = this.sent.filter(({ act, id, done }) => {
       if (done === undefined) return true;
       if (!id) return false;
       const at = this.now(id);
+      // The work under a roadmap item stands otherwise too, and that comes with what changed and not with the answer.
+      if (isOfAll(act) && this.rows.get(at)?.item.kind && this.position < done) return true;
       const whole = this.wholes.get(at);
       // One that is being read for the first time may be answered as it was before the act.
       return whole ? whole.at < done : this.reading.has(at);
     });
   }
 }
+
+/** Whether an act on a roadmap item says how the work under it stands too. */
+const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";
 
 /** The name by which something is put back. */
 const nameOf = (one: Undoable | Waiting): string => ("sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);

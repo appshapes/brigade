@@ -124,6 +124,10 @@ pub struct Row<'a> {
     /// somebody else said something.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub commented: BTreeMap<&'a str, usize>,
+    /// Who wrote the last of them with their own hand: empty when a session wrote it, so whoever reads this knows that this
+    /// person has answered.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub answered_by: &'a str,
 }
 
 /// Somebody a work item can be assigned to.
@@ -326,6 +330,11 @@ impl Board {
             updated_at: item.updated_at,
             comments: item.comments.len(),
             commented,
+            answered_by: item
+                .comments
+                .last()
+                .filter(|last| last.session.is_empty())
+                .map_or("", |last| &last.by_id),
         }
     }
 

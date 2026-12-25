@@ -64,8 +64,8 @@ test("a member too many, one missing and a word that is none are found", async (
 
 test("every request has an example, and every act", async () => {
   const requests: Record<keyof Requests, true> = {
-    board: true, item: true, changes: true, search: true, act: true, me: true, "sign-out": true, people: true,
-    invite: true, withdraw: true, remove: true, "join-persons": true, "part-installation": true, "confirm-list": true,
+    board: true, item: true, changes: true, search: true, act: true, me: true, star: true, "sign-out": true,
+    people: true, invite: true, withdraw: true, remove: true, "join-persons": true, "part-installation": true, "confirm-list": true,
   };
   const all = (await examples()).map(([, one]) => one);
   assert.deepEqual(new Set(all.map((one) => one.request)), new Set(Object.keys(requests)));

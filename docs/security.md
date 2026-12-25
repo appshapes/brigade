@@ -1807,14 +1807,16 @@ page, no request and no command that lets anyone in.
   never compressed, because its length would tell of the link. After a sign-in the browser goes back to the
   page it came from, which can only be one of the app's own addresses. A tab also keeps what its person is writing and
   has not sent, with whose it is, until it is sent, they sign out or the tab is closed; nobody else who signs in in that
-  browser is shown it, and it is sent in nobody else's name. The browser keeps for each person and team what they starred
-  (addresses within the board), which comments they have seen and when they last looked (ids and times, with no text and
-  no name), the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever
-  uses that browser can read them.
+  browser is shown it, and it is sent in nobody else's name. The browser keeps for each person and team which comments they
+  have seen and when they last looked (ids and times, with no text and no name), the team last opened and whether the app
+  is dark or light. These stay when a person signs out, and whoever uses that browser can read them.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number; of a
   browser and a link a hash. It keeps no token of a provider's. This is in the data directory, with the messages (section
   20), and in no log line and no file of the board. Every member's machine has the names of invited people, since they
-  are persons of the board; only the owner is shown an address.
+  are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what they starred:
+  addresses within the board, which hold the ids of work items and the words of a filter. Nobody else is shown them, the
+  owner included; whoever runs the server can read them in the data directory. They end when the person is let in no
+  more; the data directory keeps what was once written to it, as it does of an account.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

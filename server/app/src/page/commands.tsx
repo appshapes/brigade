@@ -3,8 +3,9 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Spot } from "../shapes.ts";
-import { besideOf, columns, hasEnded, inOrder, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
+import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, reordered, roadmapOf, unfiltered } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
+import { calledNow, useStars } from "./bar.tsx";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
 import { isMac } from "./dialog.tsx";
 import { spotAt, whyNot } from "./placing.ts";
@@ -33,6 +34,8 @@ export function useCommands(): () => Command[] {
   const { theme, next } = useTheme();
   const seen = useSetView();
 
+  const { stars, put } = useStars();
+
   return () => {
     const shown = store.shown!;
     const id = aimed(beside);
@@ -49,8 +52,9 @@ export function useCommands(): () => Command[] {
       });
       const over = (is: ChangeOf) => () => ui.setOver({ is, id: item.id });
       if (beside !== item.id) on("Open", "Enter", () => open.go(item.id));
-      on("Move to a list", "s", over("move"));
-      const at = shown.lists.findIndex(({ key }) => key === item.list);
+      // A roadmap item is in no list: where it stands follows from its work.
+      if (!item.kind) on("Move to a list", "s", over("move"));
+      const at = item.kind ? -1 : shown.lists.findIndex(({ key }) => key === item.list);
       const step = (by: 1 | -1) => {
         for (let next = at + by; next >= 0 && next < shown.lists.length; next += by) {
           const list = shown.lists[next]!;
@@ -89,10 +93,10 @@ export function useCommands(): () => Command[] {
       on("Edit the title and the description", "e", write("edit"));
       on("Comment", "m", write("comment"));
       const state = (is: "open" | "later") => () => act({ do: "state", id: item.id, is });
-      if (hasEnded(item)) on("Reopen", "x", state("open"));
+      if (hasEnded(item) || (isByItsList(item) && item.stands === "done")) on("Reopen", "x", state("open"));
       else on("Close, as done, dropped or for later", "x", over("end"));
       if (item.state === "ended") on("Say how it ended", "Shift+E", over("end"));
-      if (item.state === "later") on("Take up again", "l", state("open"));
+      if (item.state === "later" || (isByItsList(item) && item.stands === "later")) on("Take up again", "l", state("open"));
       // Its list or its roadmap item puts it off, and is what takes it up.
       else if (item.stands === "later") on("Take up again", "l", () => store.say(`${standing(shown, item)}. ${takenUpBy(shown, item)}`, false));
       else if (!hasEnded(item)) on("Put off", "l", state("later"));
@@ -144,7 +148,16 @@ export function useCommands(): () => Command[] {
       const more = shown.lists.some((list) => list.hidden);
       if (more) on(hidden ? "Leave the hidden lists out" : "Show the hidden lists too", "Shift+H", () => seen(hidden ? without : { ...without, hidden: true }));
     }
-    const go = (name: string, keys: string, run: () => void) => all.push({ name, keys, group: "Go to", run });
+    // A star in the side bar with the focus on it.
+    const star = document.activeElement?.closest<HTMLElement>("[data-star]")?.dataset.star;
+    if (star !== undefined && stars.includes(star)) {
+      const at = stars.indexOf(star);
+      // The work item that is open beside it is not the one that these keys move then.
+      all.splice(0, all.length, ...all.filter(({ keys }) => !/^Alt\+(Shift\+)?Arrow/.test(keys ?? "")));
+      if (at > 0) on("Move the star up", "Alt+ArrowUp", () => put(star, at - 1));
+      if (at < stars.length - 1) on("Move the star down", "Alt+ArrowDown", () => put(star, at + 1));
+    }
+    const go = (name: string, keys: string | undefined, run: () => void) => all.push({ name, group: "Go to", run, ...(keys ? { keys } : {}) });
     go("Home", "g h", to("home"));
     go("The board", "g b", to("board"));
     go("The roadmap", "g r", to("roadmap"));
@@ -152,6 +165,7 @@ export function useCommands(): () => Command[] {
     go("Search in every text", "g s", to("search"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));
+    stars.forEach((star, at) => go(`Starred: ${calledNow(shown, star).name}`, at < 9 ? `g ${at + 1}` : undefined, () => void navigate({ href: `/app/${team}/${star}` })));
     for (const { team_ref, team_name } of me.teams) {
       if (team_ref !== team) {
         all.push({ name: `The team ${team_name}`, group: "Go to", run: () => void navigate({ to: "/$team", params: { team: team_ref } }) });

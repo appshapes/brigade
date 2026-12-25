@@ -2,7 +2,8 @@
 
 import { Fragment, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { onOwn, seenOf, star, starsOf } from "../core/own.ts";
+import { onOwn, seenOf } from "../core/own.ts";
+import { starsOf } from "../core/stars.ts";
 import {
   columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
@@ -11,7 +12,7 @@ import { atOf, Dialog, type At } from "./dialog.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import type { LeftOut } from "./board.tsx";
 import { called, listName, numbered } from "./looks.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, useTeam } from "./team.tsx";
 import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
 
 export const PAGES: Record<Page, { name: string; icon: IconName }> = {
@@ -34,9 +35,13 @@ export function useWhose(): string {
   return `${team} ${you}`;
 }
 
-export function useStars(): string[] {
-  const whose = useWhose();
-  return useSyncExternalStore(onOwn, () => starsOf(whose));
+/** What the person starred, and what puts one at a place, the first when none is said, or takes it away. */
+export function useStars(): { stars: string[]; put(star: string, place?: number): void; take(star: string): void } {
+  const { store } = useTeam();
+  const kept = starsOf(store.team_ref);
+  const stars = useSyncExternalStore(kept.subscribe, () => kept.shown);
+  const say = (text: string) => store.say(text, false);
+  return { stars, put: (star, place = 0) => kept.put(star, place, say), take: (star) => kept.put(star, undefined, say) };
 }
 
 export function useSeen(): ReturnType<typeof seenOf> {
@@ -60,8 +65,7 @@ function Starred() {
   const shown = useShown();
   const { page, item: id } = useWhere();
   const view = useView();
-  const whose = useWhose();
-  const stars = useStars();
+  const { stars, put, take } = useStars();
   const item = id === undefined ? undefined : shown.byId.get(id);
   // The pages stand in the side bar in any case, and one that the server has not named yet has no address that stays.
   if (item ? item.id.startsWith("new-") : !(page === "board" && isFiltered(viewOf(parsed(asStar(view)))))) return null;
@@ -69,7 +73,7 @@ function Starred() {
   const name = item ? item.title : saying(shown, view);
   const on = stars.includes(to);
   return (
-    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => star(whose, to)}>
+    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={() => (on ? take(to) : put(to))}>
       <Icon is="star" filled={on} />
     </button>
   );

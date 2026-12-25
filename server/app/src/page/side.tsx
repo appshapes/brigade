@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, sentence } from "../core/ask.ts";
-import { star } from "../core/own.ts";
+import { starsOf } from "../core/stars.ts";
 import { asStar, written } from "../core/view.ts";
-import { calledNow, isPlain, PAGES, useStars, useWhose } from "./bar.tsx";
+import { calledNow, isPlain, PAGES, useStars } from "./bar.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
+import { useDragRow } from "./drag.ts";
 import { useWritten, whenAnswered } from "./drafts.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
 import { Face, ListMark } from "./looks.tsx";
@@ -78,22 +79,32 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
   const shown = useShown();
   const { team, page, item } = useWhere();
   const view = useView();
-  const whose = useWhose();
-  const stars = useStars();
+  const { stars, put, take } = useStars();
+  const { store } = useTeam();
+  /** A star goes before another, or last, among those there are by then. */
+  const { start, onClickCapture } = useDragRow({
+    now: (star) => star,
+    done: (star, before) => {
+      const now = starsOf(store.team_ref).shown;
+      const others = now.filter((other) => other !== star);
+      const place = before === undefined ? others.length : others.indexOf(before);
+      if (now.includes(star) && place >= 0 && now.indexOf(star) !== place) put(star, place);
+    },
+  });
   if (stars.length === 0) return null;
   const here = item ? `${page}/${item}` : `${page}${asStar(view)}`;
   return (
     <>
       <h2 id="starred">Starred</h2>
-      <ul aria-labelledby="starred" className="stars">
-        {stars.map((one) => {
-          const { name, icon, list, gone } = calledNow(shown, one);
+      <ul aria-labelledby="starred" className="stars" onClickCapture={onClickCapture}>
+        {stars.map((one, at) => {
+          const { name, icon, list: of, gone } = calledNow(shown, one);
           return (
-            <li key={one} className={gone ? "gone" : undefined}>
-              <a href={`/app/${team}/${one}`} title={name} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
-                {list === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={list} />}<span className="cut">{name}{gone && <span className="said">, which the board has no more</span>}</span>
+            <li key={one} className={gone ? "gone" : undefined} data-star={one} onPointerDown={start}>
+              <a href={`/app/${team}/${one}`} title={at < 9 ? `${name} (G ${at + 1})` : name} draggable={false} aria-current={here === one ? "page" : undefined} onClick={(event) => go(event, one)}>
+                {of === undefined ? <Icon is={icon} /> : <ListMark shown={shown} list={of} />}<span className="cut">{name}{gone && <span className="said">, which the board has no more</span>}</span>
               </a>
-              <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={() => star(whose, one)}><Icon is="star" filled /></button>
+              <button type="button" className="quiet-act" aria-label={`Take the star from ${name}`} title="Take the star away" onClick={() => take(one)}><Icon is="star" filled /></button>
             </li>
           );
         })}
