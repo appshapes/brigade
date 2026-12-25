@@ -399,7 +399,7 @@ for (const name of BROWSERS) {
       await page.locator("#main").getByText("dana@example.com").first().waitFor();
       assert.equal(await page.getByText("who is who").count(), 0);
       assert.equal(await page.getByText("lou@example.com").count(), 0, "addresses are the owner's to see");
-      const gone = page.getByRole("heading", { name: "You are signed out" }).waitFor().then(() => Date.now());
+      const gone = page.getByRole("heading", { name: /^You are not in .+ any more$/ }).waitFor().then(() => Date.now());
       const people = (await owner.page.evaluate(async (team_ref) => {
         const asked = (name: string, body: object) =>
           fetch(`/app/api/${name}`, { method: "POST", headers: { "Content-Type": "application/json", "Brigade-App": "1" }, body: JSON.stringify(body) }).then((answer) => answer.json());

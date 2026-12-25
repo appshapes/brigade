@@ -75,6 +75,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   link have a button for each provider that the server has, by that provider's own rules for it, and nothing is asked of a provider
   before its button is pressed. A link that was used and one that is over are two pages, for 30 days after its end. Whoever
   stops a sign-in, or signs in with an account that no team knows, tries again on the page that says so, and an invitation still waits.
+- **Whatever goes wrong has a page that says what to do** (work item 620, ADR 0079): a server that does not answer, no connection,
+  a fault, a page that broke, a team that let you go, an address with nothing at it, a browser that is too old. When the server does not answer, the page
+  tries again by itself. What somebody was writing is kept in their browser until it is sent, for 30 days at most, also when the tab is closed or
+  the browser crashes; it goes when they sign out. A fault has a short reference that the server's log has too, on the line `the board's app failed at`.
+  A browser that asks for `/` is led to the app, and at an address with nothing at it gets a page, where it got JSON; what is under `/v1/` is as it was.
 - **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
   the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
   under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). It starts at a page with the

@@ -83,7 +83,7 @@
     .drawn { order: -1; margin: 8px 8px 0; }
     /* The part of the drawing where something happens, large enough to be made out. */
     .drawn svg { inset: auto; top: -122px; left: -112px; width: 690px; height: 634px; }
-    .drawn.kept svg { top: -200px; left: -262px; }
+    .drawn.kept svg { top: -118px; left: -136px; }
     .drawn.gone svg { top: -96px; left: -238px; }
     .side-of { gap: 22px; padding: 22px 24px 28px; }
     .sheet { gap: 22px; align-self: start; padding: 0; }

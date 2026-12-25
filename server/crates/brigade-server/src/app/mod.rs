@@ -298,6 +298,7 @@ fn stopped_at(kind: &str, place: &str, build: &str) -> String {
     let is_build = build.len() <= 20
         && build
             .strip_prefix("app-")
+            .or_else(|| build.strip_prefix("door-"))
             .is_some_and(|hash| hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
     let or = |is: bool, text: &str, other: &str| if is { text.to_owned() } else { other.to_owned() };
     format!(

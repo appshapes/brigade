@@ -112,5 +112,13 @@ there is dragged by all of it, and on a phone by its handle.
 | the invitation has been used, or is over | run the command again: a link works once, and yours for 5 minutes |
 | no team here knows this account yet | you signed in with another account than the first time, or never opened your own link: run `brigade board open` |
 | this installation's person signs in with another account | sign in with that one, or add this one in the app |
-| the team's owner removed this person | ask the owner |
+| You are not in <team> any more | somebody took you out of the team: `Copy a line to send them` has the words to ask with |
 | the server takes no personal Microsoft account | sign in with one from work or school, or with Google |
+
+## When something goes wrong
+
+- **What you are writing is kept in your browser** until it is sent, for 30 days at most: also when you close the tab, or the
+  browser crashes. Open the same address in the same browser and it is there. Signing out deletes it, and nobody else who signs in there sees it.
+- **When the board does not answer**, the page tries again by itself, and opens as soon as there is an answer.
+- **"Something broke on our side"** has a time and a short reference in its last lines. Give both to whoever runs your server:
+  they find it in the server's log by the reference.

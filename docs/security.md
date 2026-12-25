@@ -1807,22 +1807,26 @@ page, no request and no command that lets anyone in.
   the app's own address with the app's own header, so no other page can make one. The pages load nothing from anywhere
   else, may not be framed, and show what people wrote as text. An answer with a link in it is never compressed,
   because its length would tell of the link. After a sign-in the browser goes back to the page it came from, which can
-  only be one of the app's own addresses. A tab also keeps what its person is writing and has not sent, with whose it
-  is, until it is sent, they sign out, the tab is closed, or the tab is loaded again while somebody else is signed in;
-  nobody else who signs in in that browser is shown it, and it is sent in nobody else's name. The browser keeps for
+  only be one of the app's own addresses. The browser also keeps what its person is writing and has not sent, with whose it
+  is, so that a closed tab or a crash takes nothing: until it is sent or put away, they sign out in that browser, or 30 days have passed.
+  Nobody else who signs in in that browser is shown it, and it is sent in nobody else's name; whoever can read the browser's own files can read it. The browser keeps for
   each person and team which comments they have seen, when they last looked and whether questions waited for the
   team's owner then (ids, times, counts, a short mark made of each comment, and one yes or no; no text and no name),
   the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever uses that
   browser can read them.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
   of a browser and a link a hash. Of a link that was used or is over it keeps the hash and which of the two it was, for 30
-  days, and tells whoever opens that link. It keeps no token of a provider's. This is in the data directory, with the messages
+  days, and tells whoever opens that link. Of an account that a team let go it keeps with that team the hash and the time, for 30
+  days: that account, once signed in, is told that it is not in the team any more, and by the team's name; it is let in to nothing, and nobody
+  else is told. Its browser stays signed in until then or until it signs out. It keeps no token of a provider's. This is in the data directory, with the messages
   (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
   they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
   people, lists, tags, roadmap items and states. Nobody else is shown them, the owner included; whoever runs the
   server can read them in the data directory. They end when the person is let in no more; the data directory keeps
-  what was once written to it, as it does of an account.
+  what was once written to it, as it does of an account. When something breaks, the log has a line with a reference made by
+  chance, which the page shows: what broke, and for a page of the app the kind of the error and its place in the script, with nothing
+  of the person or the board.
 - **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
   server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
   only. Whoever runs the server can let in anyone, as they can read everything (section 20).

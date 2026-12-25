@@ -165,6 +165,7 @@ every port, so serve nothing over plain HTTP under the same name.
 | "Let us begin again" | more than ten minutes passed at the provider, or the server started again meanwhile |
 | "Google does not take this server's own secret any more" | the secret in the file is not the provider's: put a new one there |
 | "Google did not confirm who you are" | the log has a line that says why, at most once a minute: the provider could not be reached, or the secret's file could not be read |
+| "Something broke on our side", or "This page has stopped", with a short reference | the server's log has a line with that reference, `the board's app failed at …`, which says what broke |
 | "this page was opened under another address than the server's own" | the app was opened under another name than `address`, or a proxy takes the `Origin` header away |
 
 Who is let in, and who is not, is the team's: [Say who opens the board in a browser](../../team-admin/members/app.md).

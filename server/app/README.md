@@ -63,8 +63,13 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
   `sort()`, never with `localeCompare`, which sorts otherwise in some languages. An act says beside which work items one
   goes, never which text it gets. Until the server has answered, `acts.ts` makes a text of its own that stands there.
 - **What somebody wrote is never lost**: a refused text goes back to where it was written, two texts that disagree are
-  both shown, and the page does not load itself anew over a draft. Drafts are in the tab's own storage too, under the
-  account that wrote them: nobody else who signs in there gets them, and signing out lets go of them in every tab.
+  both shown, and the page does not load itself anew over a draft. Drafts are in the browser's storage (`core/kept.ts`), under
+  the account that wrote them, until they are sent, for 30 days at most (ADR 0079): nobody else who signs in there gets them, and signing out
+  lets go of them in every tab.
+- **Whatever goes wrong has its page**, and all of them are in `src/door/wrong.ts`, with their tone: what happened, what became of what the person
+  had, one thing to do. A new way to fail gets a line there and one in `test/wrong.test.ts`. An error that nothing catches ends in
+  `Unbroken` (`page/wrong.tsx`), never in an empty page. The oldest browsers are named once, in `build.ts`, and `src/first.css`
+  hides the page for older ones by what these can do.
 - **A page is one account's** (work item 613). The cookie is the whole browser's, so somebody else can sign in in another tab.
   Every request says whose page it is (`Brigade-Account`, the `id` that `me` gave), and the server refuses it once another
   account is signed in (ADR 0073). A page never changes from one account to another. The tabs of one account share a line
