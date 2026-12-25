@@ -33,7 +33,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   shows a decision in words among the comments and has no control for one yet. A search finds their words too.
 - **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
   `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
-  the releases it goes out in. An answer that was given in error is taken back with the act `take-back-mark`. Work that its releases
+  the releases it goes out in. An answer that was given in error is taken back with the act `take-back-mark`, in the app with `z` right
+  after it or with `Shift+Z` on its requirement. Work that its releases
   carried is off the lists.
 - **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
   work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work

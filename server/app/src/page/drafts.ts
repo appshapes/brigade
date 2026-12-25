@@ -3,7 +3,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { oneLine } from "../core/acts.ts";
-import { dropOld, isAnyKept, letGoOf, OwnEntry, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
+import { dropOld, isAnyKept, letGoOf, OwnEntry, standing, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
 
 export interface Draft {
   text: string;
@@ -241,7 +241,7 @@ let unanswered: string[] = [];
 export function useUnanswered(): string[] {
   const written = useWritten();
   return useSyncExternalStore(onDraft, () => {
-    const sent = [...waiting, ...sending].flatMap(({ act }) => wordsOf(act));
+    const sent = standing([...waiting, ...sending]).flatMap(({ act }) => wordsOf(act));
     const now = [...new Set([...written, ...left.map(([text]) => text), ...untold.map(([text]) => text), ...sent])];
     if (now.length !== unanswered.length || now.some((text, at) => text !== unanswered[at])) unanswered = now;
     return unanswered;

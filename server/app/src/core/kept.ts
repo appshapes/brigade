@@ -20,6 +20,8 @@ export interface KeptAct {
   act_id: string;
   act: Act;
   at: number;
+  /** The act that it puts back. */
+  undoes?: string;
 }
 export interface Entry<Draft> {
   writer: string;
@@ -75,11 +77,14 @@ export const isAnyKept = (): boolean => names().length > 0;
 export const wordsOf = (act: Act): string[] =>
   Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
 
+/** Those that stand: what was put back is nothing that anybody misses. */
+export const standing = (acts: KeptAct[]): KeptAct[] => acts.filter(({ act_id }) => !acts.some(({ undoes }) => undoes === act_id));
+
 /** Everything that one person wrote in this browser and that is not on the board, for a page that has no board. */
 export const textsOf = (writer: string): string[] => [...new Set(names().flatMap((name) => {
   const entry = read<{ text: string; of?: string }>(name);
   if (entry?.writer !== writer) return [];
-  return [...entry.drafts.flatMap(([, { text, of }]) => (text.trim() !== "" && text !== of ? [text] : [])), ...entry.left.map(([text]) => text), ...entry.acts.flatMap(({ act }) => wordsOf(act))];
+  return [...entry.drafts.flatMap(([, { text, of }]) => (text.trim() !== "" && text !== of ? [text] : [])), ...entry.left.map(([text]) => text), ...standing(entry.acts).flatMap(({ act }) => wordsOf(act))];
 }))];
 
 /** The entry of this page. */

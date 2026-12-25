@@ -4,7 +4,7 @@
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
 import { TEXTS, type ActOn } from "../core/acts.ts";
-import { wordsOf } from "../core/kept.ts";
+import { standing, wordsOf } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
@@ -126,7 +126,7 @@ export function goesOn(store: Store): void {
   const acts = takeActs(store.team_ref);
   const isNew = (at: number) => Date.now() - at < RESUMED_FOR;
   store.resume(acts.filter(({ at }) => isNew(at)));
-  const old = acts.filter(({ at }) => !isNew(at)).flatMap(({ act }) => wordsOf(act));
+  const old = standing(acts).filter(({ at }) => !isNew(at)).flatMap(({ act }) => wordsOf(act));
   if (old.length > 0) shows("You sent this, and the page was closed before the server answered. Look whether it is on the board before you write it again.", old);
   goOn(store);
 }

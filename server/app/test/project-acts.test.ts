@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, test } from "node:test";
 import { ask } from "../src/core/ask.ts";
 import { ofProject, ofRequirement, onProject } from "../src/core/named.ts";
+import { dayOf, goingOf } from "../src/core/project.ts";
 import { Store, type Notice } from "../src/core/store.ts";
 import type { Changes, Item, Project, Requirement } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
@@ -366,4 +367,146 @@ test("a move says where the requirement stands now", () => {
   assert.deepEqual([says({ before: on(2) }), says({ after: on(3) }), says("top"), says("bottom")], [
     `R6 stands before ${second} now`, `R6 stands after ${third} now`, "R6 stands first now", "R6 stands last now",
   ]);
+});
+
+/** One with a mark and with work on the lists, which is dropped: so it is in doubt here and there. */
+async function doubted(): Promise<number> {
+  const [nth, goal] = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((nth) => (there(nth).served_by ?? []).filter(({ stands }) => stands !== "done").map((goal) => [nth, goal] as const))[0]!;
+  theirs({ do: "state", id: goal.id, is: "open" });
+  theirs({ do: "mark-requirement", id: requirement(nth), is: "holds" });
+  theirs({ do: "state", id: goal.id, is: "dropped" });
+  await read(nth);
+  assert.ok(there(nth).doubt);
+  return nth;
+}
+const read = async (nth: number) => {
+  store.load(await ask("board", { team_ref: TEAMS.ours }));
+  const parts = (one: Requirement) => JSON.stringify([one.mark, one.same, one.doubt]);
+  await until(() => parts(shown(nth)) === parts(there(nth)), "the page as the server has it");
+};
+
+test("an answer given in error is undone at once, and its question is there again", async () => {
+  const nth = await doubted();
+  const { doubt } = shown(nth);
+  store.act({ do: "same-requirement", id: on(nth) });
+  assert.equal(shown(nth).doubt, undefined);
+  // Before the server has said by which version, the page has it as if nothing had been said.
+  store.undo();
+  assert.equal(notices.at(-1)!.text, `The answer on R${nth} is taken back`);
+  assert.deepEqual([shown(nth).doubt, shown(nth).same], [doubt, undefined]);
+  await answered();
+  await read(nth);
+  assert.deepEqual([there(nth).doubt, there(nth).same], [doubt, undefined]);
+  assert.ok(there(nth).mark, "the mark stays");
+  // Who is on another page is asked again where they are.
+  assert.ok(notices.some(({ kind }) => kind === "to say"));
+});
+
+test("one is undone at once also between the server's answer and the page that has it", async () => {
+  const nth = await doubted();
+  const { doubt } = shown(nth);
+  store.act({ do: "same-requirement", id: on(nth) });
+  // The project is not read again meanwhile.
+  server.switches.failing.set("project", { code: "unavailable", message: "Not now.", retryable: true });
+  try {
+    await answered();
+    store.undo();
+    assert.deepEqual([shown(nth).doubt, shown(nth).same, goingOf(shown(nth))], [doubt, undefined, []]);
+    await answered();
+  } finally {
+    server.switches.failing.delete("project");
+  }
+});
+
+test("the only mark of one is taken back, and nothing of it is in doubt any more", async () => {
+  const nth = [1, 2, 3, 4, 5, 6, 7, 8].find((nth) => !there(nth).mark && there(nth).served_by)!;
+  store.act({ do: "mark-requirement", id: on(nth), is: "holds" });
+  await answered();
+  theirs({ do: "state", id: there(nth).served_by![0]!.id, is: "dropped" });
+  assert.ok(there(nth).doubt);
+  store.act({ do: "take-back-mark", id: on(nth), version: there(nth).mark!.version });
+  await answered();
+  assert.deepEqual([there(nth).reads, there(nth).doubt], ["unsaid", undefined]);
+});
+
+test("one that the server has already is being taken back until it has answered, and cannot be again", async () => {
+  const nth = await doubted();
+  store.act({ do: "same-requirement", id: on(nth) });
+  await answered();
+  await read(nth);
+  const { version } = there(nth).same!;
+  store.undo();
+  assert.deepEqual(goingOf(shown(nth)), [version]);
+  await answered();
+  await read(nth);
+  assert.deepEqual([goingOf(shown(nth)), there(nth).same], [[], undefined]);
+  store.act({ do: "take-back-mark", id: on(nth), version: version! });
+  await until(() => notices.some(({ kind }) => kind === "refused"), "a second time refused");
+});
+
+test("with a mark goes what was said over it, and whose it was is told", async () => {
+  const nth = await doubted();
+  const { version } = there(nth).mark!;
+  theirs({ do: "same-requirement", id: requirement(nth) });
+  const { by, at } = there(nth).same!;
+  store.act({ do: "take-back-mark", id: on(nth), version });
+  await answered();
+  assert.ok(notices.some(({ text }) => text === `With the answer on R${nth} goes what was said over it: that it is still so, by ${by.split("@")[0]} on ${dayOf(at)}.`));
+  assert.notEqual(there(nth).mark?.version, version);
+  assert.equal(there(nth).same, undefined);
+  await read(nth);
+  store.act({ do: "take-back-mark", id: on(nth), version });
+  store.undo();
+  assert.equal(notices.at(-1)!.text, "Say again how true it is.", "taking back is no answer");
+});
+
+test("an answer that changed nothing has nothing to take back, and says so once", async () => {
+  theirs({ do: "mark-requirement", id: requirement(10), is: "does_not_hold" });
+  const why = () => notices.filter(({ text }) => text.includes("there is no answer to take back")).length;
+  const done = () => notices.filter(({ text }) => text.includes("is taken back")).length;
+  for (const waits of [true, false]) {
+    const had = [why(), done()];
+    store.act({ do: "mark-requirement", id: on(10), is: "does_not_hold" });
+    if (waits) await answered();
+    store.undo();
+    await until(() => why() === had[0]! + 1, "why");
+    assert.equal(done(), had[1]! + (waits ? 0 : 1));
+  }
+  assert.equal(there(10).mark?.is, "does_not_hold");
+});
+
+test("an answer that is refused takes its taking back with it", async () => {
+  const had = shown(7).reads;
+  const refused = notices.filter(({ kind }) => kind === "refused").length;
+  server.switches.refuse = { code: "invalid_input", message: "No.", retryable: false };
+  store.act({ do: "mark-requirement", id: on(7), is: "holds" });
+  store.undo();
+  await answered();
+  assert.equal(notices.filter(({ kind }) => kind === "refused").length, refused + 1);
+  assert.equal(shown(7).reads, had);
+});
+
+test("a mark that the server has not answered yet can be said to be wrong", async () => {
+  store.act({ do: "mark-requirement", id: on(8), is: "holds" });
+  const corrects = shown(8).mark!.version;
+  store.act({ do: "mark-requirement", id: on(8), is: "does_not_hold", corrects });
+  await answered();
+  assert.deepEqual([there(8).reads, shown(8).reads], ["not_yet", "not_yet"]);
+  assert.match(there(8).mark!.corrects!, /^[0-9a-f]{8}$/);
+  // Where the wrong one never came to the board there is nothing to say of it.
+  server.switches.refuse = { code: "invalid_input", message: "No.", retryable: false };
+  store.act({ do: "mark-requirement", id: on(8), is: "holds" });
+  store.act({ do: "mark-requirement", id: on(8), is: "in_part", does: "One.", does_not: "Two.", corrects: shown(8).mark!.version });
+  await answered();
+  assert.deepEqual([there(8).reads, there(8).mark!.corrects], ["in_part", undefined]);
+});
+
+test("a requirement that was added a moment ago can have its answers taken back too", async () => {
+  store.act({ do: "add-requirement", project: LANTERN, title: "One more" });
+  const id = ofRequirement(LANTERN, page().requirements.at(-1)!.id);
+  store.act({ do: "mark-requirement", id, is: "holds" });
+  store.undo();
+  assert.match(notices.at(-1)!.text, /^The answer on the requirement is taken back$/);
+  await answered();
+  assert.equal(server.boards.get(TEAMS.ours)!.projects.page(LANTERN).requirements.at(-1)!.reads, "unsaid");
 });

@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Changed, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
@@ -14,6 +14,8 @@ type Kept = Omit<Requirement, "comments" | "reads" | "served_by" | "broken_by"> 
   comments: Comment[]; history: Event[]; held?: boolean; /** It held before what is said of it now. */ hadHeld?: boolean; marks: Mark[]; demands: Said[];
 };
 type Said = Pick<Changed, "at" | "by" | "by_id" | "session">;
+/** What says how a requirement stands, in the order of time: an answer, with the mark that one "still so" is of, or what put it in doubt. */
+type Line = { mark: Mark; isOut: boolean } | { still: Still; of: string } | { cause: Cause };
 interface One {
   project: Omit<Project, "requirements">;
   requirements: Kept[];
@@ -27,6 +29,8 @@ type Links = Record<"serves" | "breaks", Map<string, Work[]>>;
 export class Projects {
   private all = new Map<string, One>();
   private readonly items: () => Iterable<Whole>;
+  /** How each requirement that somebody answered stood before the first line, its lines, and the versions that were taken back. */
+  private lines = new Map<string, { from: Pick<Kept, "held" | "coming">; all: Line[]; gone: Set<string> }>();
   constructor(items: () => Iterable<Whole>) {
     this.items = items;
   }
@@ -104,6 +108,71 @@ export class Projects {
     return whole.project ?? goal?.project;
   }
 
+  private linesOf(one: Kept) {
+    let lines = this.lines.get(one.id);
+    if (!lines) {
+      const { mark, same, doubt, hadHeld, coming } = one;
+      const all: Line[] = [...(mark ? [{ mark, isOut: true }] : []), ...(mark && same ? [{ still: same, of: mark.version }] : []), ...(doubt?.after ?? []).map((cause) => ({ cause }))];
+      this.lines.set(one.id, (lines = { from: { held: !!hadHeld, ...(coming && { coming }) }, all, gone: new Set() }));
+    }
+    return lines;
+  }
+
+  /** The lines that count: no answer that was taken back, and no mark that a counting one says was wrong. */
+  private counting({ all, gone }: { all: Line[]; gone: Set<string> }): Line[] {
+    const left = all.filter((line) => !gone.has(("mark" in line ? line.mark.version : "still" in line ? line.still.version : "") ?? ""));
+    const wrong = new Set(left.flatMap((line) => ("mark" in line && line.mark.corrects) || []));
+    return left.filter((line) => !("mark" in line) || !wrong.has(line.mark.version));
+  }
+
+  /** How one stands by its lines. */
+  private stand(project: One, one: Kept): void {
+    const lines = this.linesOf(one);
+    for (const key of ["mark", "same", "doubt", "held", "hadHeld", "coming"] as const) delete one[key];
+    Object.assign(one, lines.from);
+    one.marks = [];
+    for (const line of this.counting(lines)) {
+      if ("cause" in line) one.doubt = { since: one.doubt?.since ?? line.cause.at, after: [...(one.doubt?.after ?? []), line.cause] };
+      else if ("still" in line) {
+        if (line.of !== one.mark?.version) continue;
+        delete one.doubt;
+        one.same = line.still;
+      } else this.marked(project, one, line);
+    }
+    // Only what somebody said of it can be in doubt.
+    if (!one.mark || one.mark.is === "dropped") delete one.doubt;
+  }
+
+  /** What there is to say of one again: what puts it in doubt, or that all the work is done and nobody has said whether it holds. */
+  private asksAgain(project: One, one: Kept): Pick<ActAnswer, "to_say"> {
+    const requirement = this.rowOf(project, one);
+    if (one.doubt) return { to_say: [{ requirement, after: one.doubt.after }] };
+    const all = requirement.served_by ?? [];
+    const done = all.filter(({ stands }) => stands === "done");
+    return requirement.reads === "unsaid" && done.length > 0 && all.every(({ stands }) => stands === "done" || stands === "dropped") ? { to_say: [{ requirement, done }] } : {};
+  }
+
+  private marked(project: One, one: Kept, { mark, isOut }: Extract<Line, { mark: Mark }>): void {
+    const releases = mark.since && "releases" in mark.since ? mark.since.releases : [];
+    const left = one.coming?.filter(({ since }) => !(since && "releases" in since && since.releases.every((id) => releases.includes(id))));
+    if (left?.length) one.coming = left;
+    else delete one.coming;
+    one.marks.push(mark);
+    // What is said of a release that is still to come is not so yet.
+    if (!isOut) return void (one.coming = [...(one.coming ?? []), { ...mark, confirmed: false }]);
+    const isHeld = mark.is === "holds" || mark.is === "in_part";
+    // What was so before what is said of today is no answer to what is asked of that.
+    if (one.mark && this.trueFrom(project, mark) < this.trueFrom(project, one.mark)) {
+      if (isHeld) one.held = one.hadHeld = true;
+      return;
+    }
+    one.hadHeld = !!one.held;
+    one.held = one.hadHeld || isHeld;
+    one.mark = mark;
+    delete one.doubt;
+    delete one.same;
+  }
+
   private of(id: string): One {
     return this.all.get(id) ?? refuse("not_found", "no_such_project", "The board has no such project.");
   }
@@ -154,7 +223,7 @@ export class Projects {
   // What changes them
 
   /** Does an act on a project or a requirement, and hands back what the answer says of it. */
-  act(act: Exclude<ProjectAct, { do: "in-project" | "serves" | "breaks" }>, by: Author): Pick<ActAnswer, "project" | "requirement" | "to_say" | "answered"> {
+  act(act: Exclude<ProjectAct, { do: "in-project" | "serves" | "breaks" }>, by: Author): Pick<ActAnswer, "project" | "requirement" | "to_say" | "answered" | "said" | "gone_with"> {
     const at = now();
     const event = (on: { history: Event[] }, what: string) => on.history.push({ at, ...said(by), what });
     const text = (words: string, version = randomBytes(4).toString("hex")) => ({ text: words, version });
@@ -261,39 +330,36 @@ export class Projects {
         if (releases.some((id) => !project.project.releases.some((one) => one.id === id && !one.dropped))) refuse("not_found", "no_such_release", "The board has no such release.", "since");
         if (act.since && "releases" in act.since && releases.length === 0) refuse("invalid_input", "mark_form", "Say which release.", "since");
         if (releases.length > PROJECT_LIMITS.releases) refuse("invalid_input", "too_many", `A mark names ${PROJECT_LIMITS.releases} releases at most.`, "since");
-        const had = one.mark;
+        const { lines, had } = { lines: this.linesOf(one), had: one.mark };
         if (!act.since && !act.corrects && !one.doubt && had?.is === act.is && (had.does ?? "") === (does ?? "") && (had.does_not ?? "") === (does_not ?? "")) return answer();
-        const left = one.coming?.filter(({ since }) => !(since && "releases" in since && since.releases.every((id) => releases.includes(id))));
-        if (left?.length) one.coming = left;
-        else delete one.coming;
-        one.marks = [...one.marks.filter(({ version }) => version !== act.corrects), mark];
         const answers = one.doubt?.after;
         event(one, `marked ${act.is}`);
         // What is said of a release that is still to come is not so yet.
         const isOut = releases.every((id) => project.project.releases.some((one) => one.id === id && one.published));
-        if (!isOut) {
-          one.coming = [...(one.coming ?? []), { ...mark, confirmed: false }];
-          return answer();
-        }
-        const isHeld = act.is === "holds" || act.is === "in_part";
-        // What was so before what is said of today is no answer to what is asked of that.
-        if (had && !act.corrects && this.trueFrom(project, mark) < this.trueFrom(project, had)) {
-          if (isHeld) one.held = one.hadHeld = true;
-          return answer();
-        }
-        if (!act.corrects) one.hadHeld = !!one.held;
-        one.held = one.hadHeld || isHeld;
-        one.mark = mark;
-        delete one.doubt;
-        delete one.same;
-        return { ...answer(), ...(answers && { answered: answers }) };
+        lines.all.push({ mark, isOut });
+        this.stand(project, one);
+        return { ...answer(), said: mark.version, ...(isOut && one.mark === mark && answers && { answered: answers }) };
       }
       case "same-requirement": {
-        const answers = one.doubt?.after;
-        delete one.doubt;
-        if (one.mark) one.same = { at, ...author() };
+        // Nothing asks, or somebody has answered already: the board writes nothing.
+        if (!one.doubt || !one.mark) return answer();
+        const { after } = one.doubt;
+        const still = { version: randomBytes(4).toString("hex"), at, ...author() };
+        this.linesOf(one).all.push({ still, of: one.mark.version });
+        this.stand(project, one);
         event(one, "said to be still so");
-        return { ...answer(), ...(answers && { answered: answers }) };
+        return { ...answer(), said: still.version, answered: after };
+      }
+      case "take-back-mark": {
+        const lines = this.linesOf(one);
+        const taken = lines.all.find((line) => ("mark" in line ? line.mark.version : "still" in line && line.still.version) === act.version);
+        if (!taken) refuse("not_found", "no_such_mark", "Nothing of that version was said of it.", "version");
+        if (!this.counting(lines).includes(taken!)) refuse("invalid_input", "mark_gone", "That answer counts for nothing already.", "version");
+        const over = this.counting(lines).flatMap((line) => ("still" in line && line.of === act.version ? line.still : []));
+        for (const version of [act.version, ...over.map(({ version }) => version!)]) lines.gone.add(version);
+        this.stand(project, one);
+        event(one, `took back ${"still" in taken! ? "that it is still so" : "a mark"}`);
+        return { ...answer(), ...(over.length > 0 && { gone_with: over }), ...this.asksAgain(project, one) };
       }
     }
   }
@@ -306,7 +372,8 @@ export class Projects {
       if (reads === "unsaid") return cause === "ended" && item.stands === "done" ? [{ requirement: this.rowOf(project, one), done: [workOf(item)] }] : [];
       if (reads !== "holds" && reads !== "in_part") return [];
       const after: Cause = { cause, at: now(), by: "", ...said(by), item: workOf(item) };
-      one.doubt = { since: one.doubt?.since ?? after.at, after: [...(one.doubt?.after ?? []), after] };
+      this.linesOf(one).all.push({ cause: after });
+      this.stand(project, one);
       return [{ requirement: this.rowOf(project, one), after: [after] }];
     });
   }

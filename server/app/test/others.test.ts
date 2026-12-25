@@ -273,6 +273,26 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await on.context.unroute("**/app/api/act");
   });
 
+  test("what was put back before the server heard of it is put back by the next page too", async () => {
+    const first = await on.open("board");
+    on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
+    await first.keyboard.press("c");
+    await first.getByRole("dialog").getByRole("textbox").first().fill("Thought better of");
+    await first.keyboard.press(send);
+    await first.getByRole("dialog").waitFor({ state: "detached" });
+    await first.getByRole("button", { name: "Undo" }).waitFor();
+    await first.keyboard.press("z");
+    await first.getByText("Put back").waitFor();
+    // The browser is gone before anything of it arrived.
+    await first.close();
+    on.server.switches.failing.delete("act");
+    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Thought better of").map(({ whole }) => whole.state);
+    await nothingStored(second);
+    assert.deepEqual(added(), ["dropped"]);
+    assert.equal(await second.getByRole("button", { name: "Undo" }).count(), 0, "nobody did it on this page");
+  });
+
   test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
     const id = on.some(() => true).id;
     const [page, second] = [await on.open(`board/${id}`), await on.open(`board/${id}`, TEAMS.ours, await on.context.newPage())];

@@ -26,7 +26,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "add-project" }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */
-  | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" }
+  | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" | "back" }
   | { is: "mark"; id: string; of?: string | undefined }
   /** The project of a work item, and what of it that serves or breaks. */
   | { is: "project" | "serves" | "breaks"; id: string }

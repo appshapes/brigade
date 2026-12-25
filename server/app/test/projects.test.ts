@@ -640,6 +640,81 @@ for (const browser of BROWSERS) {
     assert.ok(await isIn(row(page, 2)), "after somebody else's answer");
   });
 
+  each("an answer that was given in error is taken back, at once or later, and what goes with it is said first", async (session, page) => {
+    await session.open(AT);
+    const goal = there(session, 2).served_by!.find(({ stands }) => stands === "lists")!;
+    theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
+    theirs(session, { do: "state", id: goal.id, is: "dropped" });
+    const still = row(page, 2).getByRole("button", { name: "Yes, it is still so" });
+    await still.click();
+    await still.waitFor({ state: "detached" });
+    // At once, with the key that undoes everything else.
+    await page.getByRole("status").getByRole("button", { name: /^Undo/ }).click();
+    await still.waitFor();
+    await page.getByText("The answer on R2 is taken back").waitFor();
+    assert.equal(there(session, 2).same, undefined);
+    // Later, out of what one can do with it.
+    await still.click();
+    await until(() => !!there(session, 2).same, "the answer");
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+Z");
+    const answers = dialog(page).getByRole("listitem");
+    assert.equal(await answers.count(), 2);
+    assert.match(await answers.nth(0).innerText(), /^That it is still so\s+said by Kim Ortiz on /);
+    assert.match(await answers.nth(1).innerText(), /^That it holds\s+said by .* With it goes every “still so” said of it, the last by Kim Ortiz on /);
+    await answers.nth(1).getByRole("button", { name: "Take it back: that it holds" }).click();
+    await dialog(page).waitFor({ state: "detached" });
+    await page.getByText(/^With the answer on R2 goes what was said over it: that it is still so, by Kim Ortiz on /).waitFor();
+    await until(() => !there(session, 2).same, "both gone");
+    assert.ok(await isIn(row(page, 2)), "the place is kept");
+    // Where nobody has answered there is nothing to take back.
+    assert.equal(there(session, 4).reads, "unsaid");
+    await row(page, 4).focus();
+    await page.keyboard.press("Shift+Z");
+    await page.keyboard.press("Shift+?");
+    await dialog(page).getByRole("heading").first().waitFor();
+    assert.equal(await dialog(page).getByText(/^Take an answer/).count(), 0);
+  });
+
+  each("an answer in words that was taken back before the server heard of it is taken back by the next page too", async (session, page) => {
+    await session.open(AT);
+    const { reads, mark } = there(session, 3);
+    session.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
+    await row(page, 3).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
+    await dialog(page).getByLabel("What it does not").fill("The other.");
+    await dialog(page).getByRole("button", { name: "Say so" }).click();
+    await page.getByRole("status").getByRole("button", { name: /^Undo/ }).click();
+    await page.getByText("The answer on R3 is taken back").waitFor();
+    const acts: string[] = [];
+    await page.close();
+    session.server.switches.failing.delete("act");
+    const next = await session.context.newPage();
+    next.on("request", (request) => request.url().endsWith("/app/api/act") && acts.push(JSON.parse(request.postData()!).act.do));
+    await session.open(AT, undefined, next);
+    await until(() => acts.length === 2, "both, in their order");
+    assert.deepEqual(acts, ["mark-requirement", "take-back-mark"]);
+    await until(() => next.evaluate(() => !Object.keys(localStorage).some((name) => name.startsWith("brigade-drafts "))), "nothing left to send");
+    assert.deepEqual([there(session, 3).reads, there(session, 3).mark], [reads, mark]);
+  });
+
+  each("whoever is about to take an answer back keeps that one, whatever is said meanwhile", async (session, page) => {
+    const goal = there(session, 2).served_by!.find(({ stands }) => stands === "lists")!;
+    theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
+    theirs(session, { do: "state", id: goal.id, is: "dropped" });
+    await session.open(AT);
+    await row(page, 2).getByRole("button", { name: "Yes, it is still so" }).waitFor();
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+Z");
+    const mine = dialog(page).getByRole("button", { name: "Take it back: that it holds" });
+    await until(() => mine.evaluate((button) => button === document.activeElement), "the focus on the first");
+    theirs(session, { do: "same-requirement", id: requirement(2) });
+    await dialog(page).getByRole("button", { name: "Take it back: that it is still so" }).waitFor();
+    assert.ok(await mine.evaluate((button) => button === document.activeElement), "it is still there");
+  });
+
   each("what was refused of a mark, a comment and a project is there again", async (session, page) => {
     const no = { code: "invalid_input", message: "Not like this.", retryable: false } as const;
     await session.open(AT);
@@ -1212,6 +1287,31 @@ for (const browser of BROWSERS) {
           assert.ok(crumb!.x + crumb!.width <= add!.x + 1, "the name ends before the button");
         }
       }
+    }
+  });
+
+  each("the requirement that one goes to is under the line with the counts, and not behind it", async (session, page) => {
+    /** How much of the one with the focus is under the line, in pixels. */
+    const covered = () => page.evaluate(() => {
+      const line = document.querySelector(".tally")!.getBoundingClientRect();
+      return Math.round(line.bottom - document.activeElement!.closest("[data-requirement]")!.getBoundingClientRect().top);
+    });
+    const { requirements } = session.board().projects.page(LANTERN);
+    for (const [width, height] of [[1440, 500], [390, 600]] as const) {
+      await page.setViewportSize({ width, height });
+      await session.open(AT);
+      await row(page, 1).waitFor();
+      // Past the end is the end.
+      for (const _ of requirements) await page.keyboard.press("j");
+      for (let nth = 1; nth < requirements.length; nth++) {
+        await page.keyboard.press("k");
+        assert.ok((await covered()) <= 1, `k, ${nth} up, ${width} wide: ${await covered()}`);
+      }
+      // A press on what changed goes there too.
+      theirs(session, { do: "mark-requirement", id: requirements.at(-3)!.id, is: width > 400 ? "does_not_hold" : "holds" });
+      await page.getByRole("region", { name: "What changed", exact: true }).getByRole("link", { name: new RegExp(`${requirements.at(-3)!.label} was said`) }).first().click();
+      await until(() => page.evaluate((id) => document.activeElement?.closest("[data-requirement]")?.id === id, requirements.at(-3)!.id), "it there");
+      assert.ok((await covered()) <= 1, `a link, ${width} wide: ${await covered()}`);
     }
   });
 

@@ -1,11 +1,11 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { actOf, after, added, frameAfter, idOf, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOfNew, said, saidOf, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
-import { bareId, onProject, ofRequirement } from "./named.ts";
-import { causeWords, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
+import { bareId, onProject, ofRequirement, short } from "./named.ts";
+import { causeWords, dayOf, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
@@ -51,8 +51,8 @@ export interface Notice {
 
 /** How an act is done that is more than said and done. */
 export interface How {
-  /** It puts another act back. */
-  undoes?: boolean;
+  /** The act that it puts back. */
+  undoes?: string;
   /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
   edit?: string;
   /** The page it was done on. */
@@ -70,6 +70,8 @@ export interface How {
   /** Hears what became of it: nothing when it was done, else why not. True says that a refusal needs no telling any more. */
   heard?(refusal?: Notice): boolean;
 }
+
+const NOTHING_SAID = "The board had it so already, so there is no answer to take back.";
 
 interface Sent {
   act_id: string;
@@ -128,7 +130,7 @@ export const SENT_AGAIN_FOR = 60 * 60 * 1000;
 export const RESUMED_FOR = 20 * 60 * 60 * 1000;
 const UNDOABLE = 50;
 /** What nothing puts back. */
-const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "mark-requirement", "same-requirement"]);
+const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "take-back-mark"]);
 
 export class Store {
   readonly team_ref: string;
@@ -391,9 +393,14 @@ export class Store {
     if (had?.of === of && had.sent === key) return had.project;
     let project = of;
     const you = this.frame.people.find((person) => person.id === this.team?.you);
+    // An answer that is taken back before the page has it from the server is as if it had never been given.
+    const versionOf = ({ act_id }: Sent) => this.now(saidOf(act_id));
+    const gone = new Set(over.flatMap(({ act }) => (act.do === "take-back-mark" ? this.now(act.version) : [])));
+    const made = over.map(versionOf).filter((version) => gone.has(version));
     for (const sent of over) {
+      if (gone.has(versionOf(sent)) || (sent.act.do === "take-back-mark" && made.includes(this.now(sent.act.version)))) continue;
       const now = withIds(sent.act, this.now);
-      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
     }
     this.laidOn.set(id, { of, sent: key, project });
     return project;
@@ -521,7 +528,8 @@ export class Store {
     const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how, page: pageOf(act) };
     const before = this.shown;
     if (act.do === "same-requirement" || act.do === "mark-requirement") sent.saw = requirementOf(before.pages, act.id)?.one.doubt?.after ?? [];
-    const { undoes = false, edit } = how;
+    const { edit } = how;
+    const undoes = how.undoes !== undefined;
     const first = edit === undefined ? undefined : this.editOf(edit);
     if (first && "sent" in first) first.more.push(sent);
     else if (first) this.undoable = this.undoable.map((one) => (one === first ? { sent, before, more: [], told: true } : one));
@@ -534,25 +542,38 @@ export class Store {
       const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
   }
 
-  /** What somebody wrote and the server has not answered: the page after this one sends it again. */
+  /** What somebody wrote and the server has not answered, with what puts such a text back again. */
+  private kept(): Sent[] {
+    const kept = new Set<string>();
+    return this.sent.filter((one) => {
+      const back = putsBack(one);
+      const is = one.done === undefined && (back === undefined ? !one.how.edit && isOfWords(one.act) : kept.has(back));
+      if (is) kept.add(one.act_id);
+      return is;
+    });
+  }
+
+  /** The same, for the page after this one, which sends it again. */
   waiting(): KeptAct[] {
-    return this.sent.flatMap(({ act_id, act, done, since, first, how }) =>
-      done === undefined && !how.undoes && !how.edit && isOfWords(act) ? [{ team_ref: this.team_ref, act_id, act: withIds(act, this.now), at: first ?? since }] : []);
+    return this.kept().map((one) => {
+      const undoes = putsBack(one);
+      return { team_ref: this.team_ref, act_id: one.act_id, act: withIds(one.act, this.now), at: one.first ?? one.since, ...(undoes !== undefined && { undoes }) };
+    });
   }
 
   /** Sends what a page that is gone had sent and heard nothing of. The server knows an act by its id, and does it once. */
   resume(acts: KeptAct[]): void {
-    for (const { act_id, act, at } of acts) {
+    for (const { act_id, act, at, undoes } of acts) {
       if (this.sent.some((one) => one.act_id === act_id)) continue;
       const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
       const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: {}, page: pageOf(act) });
+      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), first: at, place, how: undoes === undefined ? {} : { undoes }, page: pageOf(act) });
     }
     this.changed();
     void this.send();
@@ -604,10 +625,13 @@ export class Store {
       const had = was ?? before.byId.get(id) ?? before.byId.get(this.now(id));
       if (had) before = { ...before, byId: new Map(before.byId).set(this.now(id), had) };
     }
-    const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id));
+    if (this.now(saidOf(last.sent.act_id)) === saidOf(last.sent.act_id) && last.sent.done !== undefined && (act.do === "mark-requirement" || act.do === "same-requirement")) {
+      return this.tell({ kind: "not undone", text: NOTHING_SAID, id });
+    }
+    const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id), this.now(saidOf(last.sent.act_id)));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     const { edit, moved, project } = last.sent.how;
-    for (const one of back.acts) this.act(one, { undoes: true, ...(moved && { moved, project }) });
+    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, ...(moved && { moved, project }) });
     if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
@@ -627,6 +651,15 @@ export class Store {
       }
       try {
         let act = withIds(next.act, this.now);
+        if (act.do === "take-back-mark" && isSaidOf(act.version)) {
+          this.refused(next, NOTHING_SAID);
+          continue;
+        }
+        // What was wrong never came to the board, so there is nothing to say of it.
+        if (act.do === "mark-requirement" && act.corrects && isSaidOf(act.corrects)) {
+          const { corrects: _, ...rest } = act;
+          act = rest;
+        }
         // A list that the server refused to add is left out of what was done after it.
         if (act.do === "lists") {
           const known = (words: string[]) => words.filter((word) => !isKeyFor(word));
@@ -673,9 +706,10 @@ export class Store {
     return this.sent.some(({ done, handed }) => done === undefined && !handed);
   }
 
-  /** Whether one of those is no text, which `waiting` has: a card that was moved. */
+  /** Whether one of those is neither a text nor kept for the next page: a card that was moved. */
   get isMoving(): boolean {
-    return this.sent.some(({ act, done, handed, how }) => done === undefined && !handed && (!!how.undoes || !(how.edit || isOfWords(act))));
+    const kept = new Set(this.kept());
+    return this.sent.some((one) => one.done === undefined && !one.handed && !kept.has(one) && (one.how.undoes !== undefined || !one.how.edit));
   }
 
   /** Sends again at once: the network is back. */
@@ -700,6 +734,7 @@ export class Store {
       this.firstNamed.set(id, made);
       this.onNamed?.(made, id);
     }
+    if (answer.said) this.named.set(saidOf(sent.act_id), answer.said);
     if (sent.page) this.projects.changed([sent.page], answer.position);
     sent.act = asMade(sent.act, answer);
     if (sent.act.do === "lists") {
@@ -713,6 +748,7 @@ export class Store {
     sent.how.heard?.();
     this.ask(answer);
     this.alsoAnswered(sent, answer);
+    this.alsoGone(sent, answer);
   }
 
   /** An answer settles every doubt that the server knew. One that the page had not shown is told of: they may not have meant it for that. */
@@ -723,6 +759,13 @@ export class Store {
     const unseen = answered.filter((one) => !saw.some(({ cause, at, item }) => cause === one.cause && at === one.at && item?.id === one.item?.id));
     if (unseen.length === 0) return;
     this.say(`Your answer on ${labelOf(found.one)} counts for this too, which the page had not shown yet: ${listed(unseen.map((one) => causeWords(project, one)))}.`, false);
+  }
+
+  /** With a mark goes what others said over it, and whoever takes it back hears whose that was. */
+  private alsoGone({ id }: Sent, { gone_with = [] }: ActAnswer): void {
+    const found = id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
+    if (!found || gone_with.length === 0) return;
+    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${short(by || "somebody")} on ${dayOf(at)}`))}.`, false);
   }
 
   private ask({ to_say = [], item }: ActAnswer): void {
@@ -742,7 +785,8 @@ export class Store {
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
-    const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id);
+    const isBack = (one: Sent) => one.act.do === "take-back-mark" && one.act.version === saidOf(sent.act_id);
+    const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
     this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));
@@ -750,7 +794,7 @@ export class Store {
     this.unaside();
     this.changed(sent.id);
     // An undo wrote nothing that anybody has to choose about: what somebody else has changed since is theirs.
-    const { undoes = false } = sent.how;
+    const undoes = sent.how.undoes !== undefined;
     const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes ? `This could not be put back. ${why}` : why;
@@ -802,6 +846,9 @@ export class Store {
 /** Whether somebody typed what is in it, and would have to again. A title and a description that keep themselves are drafts until they are answered. */
 const isOfWords = (act: Act): boolean =>
   ["add", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not));
+
+/** The act that this one puts back: by an undo, or by taking back an answer that has no version yet. */
+const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.do === "take-back-mark" ? actOf(act.version) : undefined);
 
 /** Whether an act on a roadmap item says how the work under it stands too. */
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";
