@@ -22,8 +22,10 @@ The browser tests take Playwright's own browsers from its cache; `npx playwright
 chromium-headless-shell firefox webkit` puts them there. `SHOTS=<directory> node --test test/look.test.ts` keeps a
 picture of every page, light, dark and on a phone. `CAP=1 node --test test/speed.test.ts` also measures a board of 20,000
 work items, the most a board takes. `BROWSERS=chromium` opens one of the three browsers alone, as CI does. The files that share
-`test/chromium.ts` open the first that is named, so without `BROWSERS` they try Chromium alone: name `webkit` and `firefox`, one
-after the other, to try them there.
+`test/chromium.ts`, and the tests of `look.test.ts` that read a page with axe or are on a phone, open the first that is named, so
+without `BROWSERS` they try Chromium alone: name `webkit` and `firefox`, one after the other, to try them there. Two things are
+Chromium's on purpose: `speed.test.ts`, whose figures are for one browser, and what a test reads in the tree that a screen reader
+has, which no other browser gives a test. Playwright has no phone in Firefox, which gets a window of that width with taps.
 
 `make server-app-e2e` runs the app on the built server, and `BRIGADE_SERVER=<a release build> node test/open.ts <a board's
 directory>` says how long it takes to open over a line of 58 ms.

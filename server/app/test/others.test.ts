@@ -275,6 +275,73 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await back.getByRole("heading", { name: "You are signed out here" }).count(), 0);
   });
 
+  for (const isLaterFirst of [false, true])
+    test(`one's own tab goes on by itself when the answer takes longer than its next look is away${isLaterFirst ? ", and that one is answered first" : ""}`, async () => {
+      const page = await on.open();
+      await page.locator("#main [data-id]").first().waitFor();
+      let looks = 0;
+      let hasLater = false;
+      await page.route("**/app/api/me", async (route) => {
+        const nth = ++looks;
+        // Nothing reaches the server at first, so the tab looks again a second later. It is told before that second is over.
+        if (nth === 1) return route.abort();
+        const response = await route.fetch();
+        if (nth === 2) {
+          const end = Date.now() + 2000;
+          await until(() => (isLaterFirst ? hasLater : looks > 2) || Date.now() > end, "the look after it, or none");
+        } else if (!isLaterFirst) await new Promise((over) => setTimeout(over, 300));
+        await route.fulfill({ response }).catch(() => {});
+        if (nth === 3) setTimeout(() => (hasLater = true), 300);
+      });
+      on.server.switches.signedOut = true;
+      for (const board of on.server.boards.values()) board.wake();
+      await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+      await until(() => looks === 1, "the look that comes to nothing");
+      on.server.switches.signedOut = false;
+      const other = await on.open("board", TEAMS.ours, await on.context.newPage());
+      await other.locator("#main [data-id]").first().waitFor();
+      await page.locator("#main [data-id]").first().waitFor();
+    });
+
+  for (const by of ["the word of another tab", "somebody who goes to it"] as const) {
+    test(`one's own tab goes on when ${by} comes while it looks by itself, however the two looks end`, async () => {
+      for (const ends of ["in order", "the later first", "the later lost", "the earlier lost"] as const) {
+        const { id } = on.some(() => true);
+        const page = await on.open(`board/${id}`, TEAMS.ours, await on.context.newPage());
+        await panel(page).getByPlaceholder("Comment").fill("Private");
+        let [foundNobody, isIn] = [false, false];
+        // Each look has its answer from the server at once, and the page has it when the test says so.
+        const looks: ((isLost: boolean) => Promise<void>)[] = [];
+        await page.route("**/app/api/me", async (route) => {
+          const response = await route.fetch();
+          const end = (isLost: boolean) => (isLost ? route.abort() : route.fulfill({ response }));
+          if (isIn && looks.length < 2) return void looks.push(end);
+          await end(false);
+          foundNobody = true;
+        });
+        on.server.switches.signedOut = true;
+        for (const board of on.server.boards.values()) board.wake();
+        await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+        await until(() => foundNobody, "a look that found nobody");
+        on.server.switches.signedOut = false;
+        isIn = true;
+        await until(() => looks.length === 1, "the look by the clock");
+        const other = by === "the word of another tab" ? await on.open("board", TEAMS.ours, await on.context.newPage()) : undefined;
+        if (!other) await page.evaluate(() => dispatchEvent(new Event("focus")));
+        await until(() => looks.length === 2, "the look for who comes back");
+        const [first, second] = looks as [(typeof looks)[0], (typeof looks)[0]];
+        for (const end of ends === "the later first" ? [second, first] : [first, second]) {
+          await end((ends === "the later lost" && end === second) || (ends === "the earlier lost" && end === first));
+          await page.waitForTimeout(100);
+        }
+        await page.locator("#main").waitFor();
+        assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Private", ends);
+        await page.close({ runBeforeUnload: false });
+        await other?.close();
+      }
+    });
+  }
+
   test("the first person's tab that is refused does not put out the next person's", async () => {
     const page = await on.open("board");
     on.server.switches.account = ROBIN;
@@ -358,15 +425,17 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.locator("#main [data-id]").first().click();
     await panel(page).waitFor();
     const box = panel(page).getByPlaceholder("Comment");
+    // It is the comment that is refused first, and nothing that the page happens to read.
+    let next = {};
+    await page.route("**/app/api/act", (route) => (Object.assign(on.server.switches, next), route.continue()));
     // Nobody is signed in, and then somebody else.
     for (const account of [undefined, ROBIN]) {
       // What it waits for ends in 25 seconds, and says nothing before.
       await until(() => on.board().waiters() === 1, "the wait for changes");
-      // Written before: what is refused first can as well be something that the page itself reads.
       await box.fill("Private");
       const since = Date.now();
       const looks = on.server.asked.get("changes") ?? 0;
-      Object.assign(on.server.switches, account ? { account } : { signedOut: true });
+      next = account ? { account } : { signedOut: true };
       await page.keyboard.press(send);
       await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
       if (account) await page.getByText("Another account is signed in here now.").waitFor();

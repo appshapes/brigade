@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, afterEach, before, describe, test } from "node:test";
 import { createRequire } from "node:module";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
 
@@ -16,7 +16,7 @@ let on: Session;
 let axe: string;
 let unsound: string[] = [];
 before(async () => {
-  browser = await chromium.launch();
+  browser = await KINDS[BROWSERS[0]!].launch();
   axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 });
 after(() => browser.close());
@@ -190,8 +190,9 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+// Playwright has no phone in Firefox: there it is a window of that width, with taps.
 test("on a phone everything fits, and a card is moved with taps", async () => {
-  on = await Session.start({ browser, context: { viewport: { width: 375, height: 700 }, hasTouch: true, isMobile: true, bypassCSP: true } });
+  on = await Session.start({ browser, context: { viewport: { width: 375, height: 700 }, hasTouch: true, ...(BROWSERS[0] !== "firefox" && { isMobile: true }), bypassCSP: true } });
   const { id } = on.some(({ list }) => list === "todo");
   for (const path of ["home", "board", "board?tag=web&assignee=nobody", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
     const page = await on.open(path, path === "people" ? TEAMS.large : TEAMS.ours);
