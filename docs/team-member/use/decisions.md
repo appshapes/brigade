@@ -5,7 +5,8 @@ given in, and whose word it is. It stands among the comments of a work item, a r
 by that place and its version, the eight characters that every listing prints: `41 d2ea9549`, `Lantern R17 d2ea9549`.
 
 Ask your session in words: "why does the app's code come from the server?", "write down that we go with one program, and that a
-second server was turned down". The skill `decision` does the rest; the commands below are what it runs.
+second server was turned down". The skill `decision` does the rest; the commands below are what it runs. A team whose board opens in
+a browser answers questions and writes decisions down [there too](board-in-a-browser.md#what-you-can-do-there), each as one's own word.
 
 **Writing one down decides nothing.** The board prints whose word it says it is and which session wrote it, and vouches for neither.
 

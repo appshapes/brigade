@@ -1,6 +1,6 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act as Sent, Assignee, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Act as Sent, Assignee, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
 import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, releaseOf, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
@@ -9,7 +9,9 @@ import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, rele
  * An act as this tab has it: whatever has a title or a text is edited in one way, and `named.ts` has what a project and a
  * requirement are called. `wired` is what is sent.
  */
-export type Act = Exclude<Sent, { do: "edit" | "rename-project" | "edit-project" | "edit-requirement" }> | Edit;
+export type Act = Exclude<Sent, { do: "edit" | "rename-project" | "edit-project" | "edit-requirement" | DecisionAct["do"] }> | Edit | Deciding;
+/** What is done to a decision, on what this tab calls the thing it stands on. */
+export type Deciding = DecisionAct extends infer One ? (One extends DecisionAct ? Omit<One, "in"> & { id: string } : never) : never;
 export interface Edit {
   do: "edit";
   id: string;
@@ -24,7 +26,23 @@ export interface Edit {
 }
 export const TEXTS = ["title", "description", "out_of_scope"] as const satisfies (keyof Edit)[];
 
+const DECIDING: ReadonlySet<string> = new Set(["add-decision", "answer-decision", "withdraw-decision", "take-back-decision"] satisfies DecisionAct["do"][]);
+export const isDeciding = (act: Act): act is Deciding => DECIDING.has(act.do);
+/** Whether an act on a decision says what was decided. */
+export const isDecided = (act: Deciding): boolean =>
+  (act.do === "add-decision" || act.do === "answer-decision") && (!!act.answer || !!act.options?.some(({ chosen }) => chosen));
+
+/** What a decision stands on, as the server names it. */
+export function placeOf(id: string): string {
+  const { project, requirement } = onProject(id) ?? {};
+  return requirement ? `requirements/${requirement}` : project ? `projects/${project}` : `items/${id}`;
+}
+
 export function wired(act: Act): Sent {
+  if (isDeciding(act)) {
+    const { id, ...rest } = act;
+    return { ...rest, in: placeOf(id) } as DecisionAct;
+  }
   if (act.do === "edit") {
     const { title, description: text, out_of_scope, wording, demand } = act;
     const { project, requirement } = onProject(act.id) ?? {};
@@ -78,7 +96,12 @@ export function withIds(act: Act, now: (id: string) => string): Act {
   if (named.id) named.id = now(named.id);
   if (typeof named.roadmap === "string") named.roadmap = now(named.roadmap);
   if (Array.isArray(named.roadmap)) named.roadmap = named.roadmap.map(now);
-  if (act.do === "take-back-mark") return { ...act, id: now(act.id), version: now(act.version) };
+  if (act.do === "take-back-mark" || act.do === "withdraw-decision" || act.do === "take-back-decision") return { ...act, id: now(act.id), version: now(act.version) };
+  if (act.do === "add-decision" || act.do === "answer-decision") {
+    const next = act.next?.map((wait) => ("item" in wait ? { item: now(wait.item) } : wait));
+    const named = act.do === "answer-decision" && { version: now(act.version), ...(act.over && { over: act.over.map(now) }) };
+    return { ...act, id: now(act.id), ...named, ...(next && { next }) };
+  }
   if (act.do === "mark-requirement" && act.corrects) return { ...act, id: now(act.id), corrects: now(act.corrects) };
   if (act.do === "waits") return { ...act, id: now(act.id), on: act.on.map((wait) => ("item" in wait ? { item: now(wait.item) } : wait)) };
   if (act.do === "serves" || act.do === "breaks") return { ...act, id: now(act.id), add: act.add.map(now), remove: act.remove.map(now) };
@@ -117,9 +140,34 @@ function stated<Of extends Item | ItemWhole>({ shipped: _, ...item }: Of, state:
 const commentedBy = (item: Item, you: string | undefined): Item =>
   ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you }) });
 
-/** A work item as an act leaves it: always one of its own, which the store gives its place and its time. */
-export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen): Of {
+/** What an item waits on after an act on a decision, whose version stands for it until the server gives it one. */
+function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
+  const isOver = (wait: Wait): boolean => {
+    if (act.do === "add-decision") return false;
+    if ("question" in wait && wait.question) return act.do !== "take-back-decision" && wait.question === act.version;
+    if (!wait.decision) return false;
+    return act.do === "take-back-decision" ? wait.decision === act.version : act.do === "answer-decision" && !!act.over?.includes(wait.decision);
+  };
+  const left = waits.filter((wait) => !isOver(wait));
+  const next = (isDecided(act) && "next" in act && act.next) || [];
+  return [...left, ...next.filter((wait) => !left.some((one) => sameWaits([one], [wait]))).map((wait) => ({ ...wait, decision: version }))];
+}
+
+/**
+ * A work item as an act leaves it: always one of its own, which the store gives its place and its time. `version` stands for that of
+ * what the act writes of a decision.
+ */
+export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen, version = ""): Of {
   switch (act.do) {
+    case "add-decision":
+    case "answer-decision":
+    case "withdraw-decision":
+    case "take-back-decision": {
+      const { waits_on = [], ...rest } = item;
+      const on = waitsAfter(waits_on, act, version);
+      const next = { ...rest, ...(on.length > 0 && { waits_on: on }) } as Of;
+      return typeof next.comments === "number" ? (commentedBy(next as Item, seen.you) as Of) : next;
+    }
     case "edit": {
       const next = { ...item };
       if (act.title) next.title = act.title.is;
@@ -268,7 +316,7 @@ export type Undo = { acts: Act[] } | { not: string };
 /**
  * What puts `act` back, given the board before it and the board now.
  *
- * `version` is that of what it said of a requirement.
+ * `version` is that of what it said of a requirement, or wrote of a decision.
  * It puts back what the act itself changed. What somebody else has changed since is theirs, and stays.
  */
 export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, version = ""): Undo {
@@ -296,6 +344,12 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       return { acts: [{ do: "take-back-mark", id: act.id, version }] };
     case "take-back-mark":
       return { not: "Say again how true it is." };
+    case "add-decision":
+    case "answer-decision":
+    case "withdraw-decision":
+      return { acts: [{ do: "take-back-decision", id: act.id, version }] };
+    case "take-back-decision":
+      return { not: "Say again what was decided." };
     case "drop-project":
       return { acts: [{ ...act, dropped: !act.dropped }] };
     case "place-requirement": {
@@ -528,6 +582,14 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return `${name} is as it was said`;
     case "take-back-mark":
       return `The answer on ${name === "The requirement" ? "the requirement" : name} is taken back`;
+    case "add-decision":
+      return isDecided(act) ? `Wrote down a decision on ${name}` : `Asked a question on ${name}`;
+    case "answer-decision":
+      return `Answered the question on ${name}`;
+    case "withdraw-decision":
+      return `Withdrew the question on ${name}`;
+    case "take-back-decision":
+      return `What was written on ${name} is taken back`;
     case "place-requirement":
       if (act.heading !== undefined) return `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
       if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;

@@ -1,7 +1,8 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { actOf, after, added, frameAfter, idOf, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOfNew, said, saidOf, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { actOf, added, after, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
 import { bareId, onProject, ofRequirement, short } from "./named.ts";
@@ -32,6 +33,7 @@ export interface Notice {
   /** The act was refused because somebody else changed the text meanwhile. */
   conflict?: ActOn<"edit"> | undefined;
   code?: string | undefined;
+  reason?: string | undefined;
   /** The act that was refused, for what somebody wrote in it. */
   act?: Act | undefined;
   /** What puts back what was done, and nothing that was done after it: it is for `undo`. */
@@ -116,7 +118,7 @@ interface Waiting {
 
 /** What would be on the page twice, if what is read while it waits for its answer has it already. */
 const isTwice = ({ act, done }: Sent): boolean =>
-  done === undefined && (["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
+  done === undefined && (isDeciding(act) || ["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
 
 /** The projects of which a work item that changed tells something that it did not: how it stands, what it is to go out in, what it breaks. */
 function toldOf(had: Item | undefined, item: Item): string[] {
@@ -124,14 +126,14 @@ function toldOf(had: Item | undefined, item: Item): string[] {
   return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const satisfies (keyof Frame)[];
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const satisfies (keyof Frame)[];
 
 /** How long an act that nobody answers is sent again, and how old it can be when the next page does. The server knows an act's id for a day at least. */
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
 export const RESUMED_FOR = 20 * 60 * 60 * 1000;
 const UNDOABLE = 50;
 /** What nothing puts back. */
-const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "take-back-mark"]);
+const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "take-back-mark", "take-back-decision"]);
 
 export class Store {
   readonly team_ref: string;
@@ -332,7 +334,7 @@ export class Store {
       const item = id ? byId.get(this.now(id)) : undefined;
       if (item) {
         const now = withIds(act, this.now);
-        const next = after(item, now, { ...frame, byId, you: this.team?.you });
+        const next = after(item, now, { ...frame, byId, you: this.team?.you }, this.now(saidOf(sent.act_id)));
         // Made anew each time: the places beside it are others once the server has answered for those.
         if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
@@ -343,6 +345,11 @@ export class Store {
           frame = { ...frame, roadmap: hasEnded(next) ? others : [...others, item.id] };
         }
       } else frame = frameAfter(frame, withIds(act, this.now));
+      // Nobody is asked a question that was answered or withdrawn here.
+      if (frame.asked && (act.do === "answer-decision" || act.do === "withdraw-decision")) {
+        const [place, version] = [placeOf(this.now(act.id)), this.now(act.version)];
+        frame = { ...frame, asked: frame.asked.filter((one) => one.in !== place || one.version !== version) };
+      }
     }
     // How a roadmap item stands is how the work under it does. The answer to an act has its own item alone, and the others come
     // with what changed.
@@ -401,7 +408,7 @@ export class Store {
     for (const sent of over) {
       if (gone.has(versionOf(sent)) || (sent.act.do === "take-back-mark" && made.includes(this.now(sent.act.version)))) continue;
       const now = withIds(sent.act, this.now);
-      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
+      project = projectAfter(project, now, { at: sent.at, by: you?.name ?? "", by_id: you?.id, version: isDeciding(now) ? this.now(saidOf(sent.act_id)) : saidOf(sent.act_id), id: this.madeBy(sent), item: "id" in now ? byId.get(now.id) : undefined });
     }
     this.laidOn.set(id, { of, sent: key, project });
     return project;
@@ -483,15 +490,28 @@ export class Store {
   wholeRequirement(id: string): RequirementWhole | undefined {
     const had = this.steady(this.requirements, id);
     if (!had) return undefined;
-    const over = this.sent.filter(({ act, id: on, done = Infinity }) => act.do === "comment-requirement" && this.now(on!) === id && done > had.at);
+    const over = this.sent.filter(({ act, id: on, done = Infinity }) => (act.do === "comment-requirement" || isDeciding(act)) && this.now(on!) === id && done > had.at);
     const key = over.map(({ act_id }) => act_id).join();
     const laid = this.laidIn.get(id);
     if (laid && laid.of === had.one && laid.sent === key) return laid.whole;
     const you = this.frame.people.find((person) => person.id === this.team?.you);
-    const comments = over.flatMap(({ act, at }): Comment[] => (act.do === "comment-requirement" ? [{ at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) }] : []));
-    const whole = { ...had.one, comments: [...had.one.comments, ...comments] };
+    let { comments } = had.one;
+    for (const sent of over) {
+      const { act, at } = sent;
+      if (act.do === "comment-requirement") comments = [...comments, { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) }];
+      else comments = this.decided(comments, sent);
+    }
+    const whole = { ...had.one, comments };
     this.laidIn.set(id, { of: had.one, sent: key, whole });
     return whole;
+  }
+
+  /** The comments with what an act wrote of a decision; as they are, for any other act. */
+  private decided(comments: Comment[], { act, act_id, at }: Sent): Comment[] {
+    const now = withIds(act, this.now);
+    if (!isDeciding(now)) return comments;
+    const you = this.frame.people.find((person) => person.id === this.team?.you);
+    return decidedOn(comments, now, { at, you, place: placeOf(now.id), version: this.now(saidOf(act_id)) });
   }
 
   whole(id: string): ItemWhole | undefined {
@@ -502,8 +522,11 @@ export class Store {
     const laid = this.laid.get(id);
     if (laid && laid.of === had.one && laid.sent === key) return laid.whole;
     let whole = had.one;
-    for (const { act, at } of over) {
-      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you });
+    for (const sent of over) {
+      const { at } = sent;
+      const act = isDeciding(sent.act) ? withIds(sent.act, this.now) : sent.act;
+      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you }, this.now(saidOf(sent.act_id)));
+      if (isDeciding(act)) whole = { ...whole, comments: this.decided(whole.comments, sent) };
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);
         const comment: Comment = { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) };
@@ -525,6 +548,7 @@ export class Store {
     if (!this.shown) return undefined;
     const act_id = crypto.randomUUID();
     const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
+    if (act.do === "answer-decision" || act.do === "withdraw-decision") this.back.delete(this.now(act.version));
     const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
     const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how, page: pageOf(act) };
     const before = this.shown;
@@ -543,7 +567,7 @@ export class Store {
       const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
@@ -622,6 +646,7 @@ export class Store {
       const { act } = last;
       return this.tell({ kind: "done", text: `Put back: ${said(withIds(act, this.now), this.shown, this.shown)}`, id: act.id, back: true });
     }
+    this.asksAgain(last.sent.act);
     const { id, was } = last.sent;
     const act = asOne([last.sent, ...last.more].map(({ act }) => act));
     let before = last.before;
@@ -744,7 +769,8 @@ export class Store {
       this.firstNamed.set(id, made);
       this.onNamed?.(made, id);
     }
-    if (answer.said) this.named.set(saidOf(sent.act_id), answer.said);
+    const version = answer.said ?? answer.decision;
+    if (version) this.named.set(saidOf(sent.act_id), version);
     if (sent.page) this.projects.changed([sent.page], answer.position);
     sent.act = asMade(sent.act, answer);
     if (sent.act.do === "lists") {
@@ -790,12 +816,13 @@ export class Store {
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
     if (!this.sent.includes(sent)) return;
+    this.asksAgain(sent.act);
     // What came after it and is put back goes to where the work item was before it.
     const had = sent.id && this.rows.get(this.now(sent.id));
     if (had) this.named.set(markOf(sent.act_id), had.item.place);
     // What stood on a work item that never came is refused with it.
     const isNew = sent.act.do === "add" || sent.act.do === "add-requirement";
-    const isBack = (one: Sent) => one.act.do === "take-back-mark" && one.act.version === saidOf(sent.act_id);
+    const isBack = (one: Sent) => (one.act.do === "take-back-mark" || one.act.do === "take-back-decision") && one.act.version === saidOf(sent.act_id);
     const gone = (one: Sent) => one === sent || (isNew && one.id === sent.id) || isBack(one);
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
@@ -809,11 +836,11 @@ export class Store {
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);
-    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, draft: sent.how.draft, code: failed?.code, id: sent.id && this.now(sent.id) };
+    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, draft: sent.how.draft, code: failed?.code, reason: failed?.reason, id: sent.id && this.now(sent.id) };
     if (!sent.how.heard?.(notice)) this.tell(notice);
     for (const { act, how } of others) {
       // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.
-      const isText = act.do === "comment" || act.do === "comment-requirement" || (act.do === "mark-requirement" && !!act.does) || (act.do === "edit" && !how.heard);
+      const isText = act.do === "comment" || act.do === "comment-requirement" || act.do === "add-decision" || (act.do === "mark-requirement" && !!act.does) || (act.do === "edit" && !how.heard);
       if (isText) this.tell({ kind: "refused", text: `Its ${sent.act.do === "add" ? "work item" : "requirement"} was not added.`, act });
     }
   }
@@ -831,6 +858,13 @@ export class Store {
     this.unaside();
     this.changed();
     this.hurry();
+  }
+
+  /** The questions whose answer or withdrawal this person undid, or the server refused: that they ask again is no news to them. */
+  private back = new Set<string>();
+  isBack = (question: string): boolean => this.back.has(question);
+  private asksAgain(act: Act): void {
+    if (act.do === "answer-decision" || act.do === "withdraw-decision") this.back.add(this.now(act.version));
   }
 
   /** Whether something of this tab's is on its way for a work item, or one kind of act. */
@@ -855,10 +889,11 @@ export class Store {
 
 /** Whether somebody typed what is in it, and would have to again. A title and a description that keep themselves are drafts until they are answered. */
 const isOfWords = (act: Act): boolean =>
-  ["add", "edit", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not));
+  ["add", "edit", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement", "add-decision", "withdraw-decision"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not)) ||
+  (act.do === "answer-decision" && !!(act.answer || act.options?.some(({ why }) => why)));
 
 /** The act that this one puts back: by an undo, or by taking back an answer that has no version yet. */
-const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.do === "take-back-mark" ? actOf(act.version) : undefined);
+const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.do === "take-back-mark" || act.do === "take-back-decision" ? actOf(act.version) : undefined);
 
 /** Whether an act on a roadmap item says how the work under it stands too. */
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";

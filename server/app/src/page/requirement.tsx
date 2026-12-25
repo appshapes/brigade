@@ -9,7 +9,7 @@ import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseN
 import { countsOf, inWords, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
-import { atOf, Dialog, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
+import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
 import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
@@ -222,8 +222,8 @@ function Comments({ id, one, isAsked }: { id: string; one: Requirement; isAsked:
   return (
     <div className="its-comments">
       {!whole && !one.id.startsWith("new-") && <p className="quiet" role="status">Reading them…</p>}
-      {whole && <Story comments={whole.comments} history={whole.history} />}
-      <Write label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
+      {whole && <Story on={id} comments={whole.comments} history={whole.history} />}
+      <Write on={id} label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
     </div>
   );
 }
@@ -512,12 +512,6 @@ const isPast = (day: string): boolean => {
   const at = Date.parse(`${day}T00:00:00Z`);
   return day.length === 10 && !Number.isNaN(at) && new Date(at).toISOString().startsWith(day) && day <= today();
 };
-/** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
-const focused = (change: (isOn: boolean) => void) => ({ target }: React.ChangeEvent<HTMLInputElement>): void => {
-  target.focus();
-  change(target.checked);
-};
-
 /** Adds a requirement to a project. What is written is kept until it is sent. */
 export function AddRequirement({ project, heading: given, close }: { project: string; heading?: string | undefined; close: () => void }) {
   const { act, store } = useTeam();

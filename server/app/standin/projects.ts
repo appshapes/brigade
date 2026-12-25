@@ -222,6 +222,18 @@ export class Projects {
 
   // What changes them
 
+  /** Where a decision on a project or a requirement goes, whether a question there asks anybody, and what the answer says of it. */
+  decidedOn(kind: "project" | "requirement", id: string, by: Author) {
+    const { project, one } = kind === "project" ? { project: this.of(id), one: undefined } : this.find(id);
+    const on: { comments: Comment[]; history: Event[] } = one ?? project.project;
+    return {
+      comments: on.comments,
+      asks: () => !project.project.dropped && (!one || !["dropped", "replaced"].includes(this.reads(project, one))),
+      wrote: (what: string) => void on.history.push({ at: now(), ...said(by), what }),
+      answer: (): Pick<ActAnswer, "project" | "requirement"> => ({ project: project.project.id, ...(one && { requirement: this.requirement(one.id) }) }),
+    };
+  }
+
   /** Does an act on a project or a requirement, and hands back what the answer says of it. */
   act(act: Exclude<ProjectAct, { do: "in-project" | "serves" | "breaks" }>, by: Author): Pick<ActAnswer, "project" | "requirement" | "to_say" | "answered" | "said" | "gone_with"> {
     const at = now();

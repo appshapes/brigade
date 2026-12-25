@@ -1,15 +1,16 @@
 // What a project's page says of its requirements and its releases, worked out of the rows and of nothing else.
 
 import type { Cause, Item, Mark, Project, ProjectText, Release, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
-import type { Act } from "./acts.ts";
+import { placeOf, type Act } from "./acts.ts";
+import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
 
 /** A day of the calendar is the same day everywhere, and a time is on the reader's own. */
-export function dayOf(at: string): string {
+export function dayOf(at: string, month_as: "long" | "short" = "long"): string {
   const [year, month, day] = /^\d{4}-\d\d-\d\d$/.test(at) ? at.split("-").map(Number) as [number, number, number] : [];
   const date = year === undefined ? new Date(at) : new Date(year, month! - 1, day);
   const isThisYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(undefined, { day: "numeric", month: "long", ...(isThisYear ? {} : { year: "numeric" }) });
+  return date.toLocaleDateString(undefined, { day: "numeric", month: month_as, ...(isThisYear ? {} : { year: "numeric" }) });
 }
 
 export const releaseName = ({ line, name }: Pick<ReleaseName, "line" | "name">): string => (line ? `${line} ${name}` : name);
@@ -277,6 +278,12 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     case "take-back-mark":
       return each((one) => (one.id === on ? Object.assign({ ...one }, { going: [...goingOf(one), act.version] }) : one));
     case "comment-requirement":
+      return each((one) => (one.id === on ? { ...one, comments: one.comments + 1 } : one));
+    case "add-decision":
+    case "answer-decision":
+    case "withdraw-decision":
+    case "take-back-decision":
+      if (!on) return { ...project, comments: decidedOn(project.comments, act, { at, you: by_id ? { id: by_id, name: by } : undefined, place: placeOf(act.id), version }) };
       return each((one) => (one.id === on ? { ...one, comments: one.comments + 1 } : one));
     case "serves":
     case "breaks": {

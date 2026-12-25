@@ -29,8 +29,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The board's app is given the decisions on a board** (work item 610, ADR 0071): each stands among the comments of what it is on, the
   board has the questions that wait for an answer in `asked`, and a work item waits on whom one asks. The acts `add-decision`,
-  `answer-decision`, `withdraw-decision` and `take-back-decision` write them, always as the word of who is signed in. The page
-  shows a decision in words among the comments and has no control for one yet. A search finds their words too.
+  `answer-decision`, `withdraw-decision` and `take-back-decision` write them, always as the word of who is signed in. A search
+  finds their words too.
+- **Questions are answered in the browser** (work item 610, ADR 0071). A question that asks somebody stands on their Home and above the
+  description of its work item, with its options: they choose one or write their own words, say why, and say what is waited on now, and
+  the session that asked hears it. An answer that comes second is not lost: the page shows both, and the second can take the place
+  of the first. Anybody can write down a decision on a work item, a project or a requirement, with what was turned down, take back
+  what they decided, and withdraw what they asked. What was decided is drawn among the comments with why and with what came next
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
 - **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
   `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
   the releases it goes out in. `project-since` says what changed since a day, with the decision that a mark, a demand or a changed text

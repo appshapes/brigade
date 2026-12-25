@@ -1,0 +1,1259 @@
+[
+  {
+    "request": "item",
+    "shows": "A work item with what a session decided by itself, and a question that waits for an answer.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000b1"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "item": {
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "comments": [
+            {
+              "at": "2026-12-07T09:20:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "decision": {
+                "by_session": true,
+                "kind": "decision",
+                "next": [],
+                "options": [
+                  {
+                    "chosen": true,
+                    "text": "With the server's other keys",
+                    "why": "It is changed with them."
+                  },
+                  {
+                    "text": "With the domain",
+                    "why": "Nobody here can change it there."
+                  }
+                ],
+                "question": "Where is the key of the mail domain kept?",
+                "reads": "stands",
+                "version": "00000030"
+              },
+              "session": "worker",
+              "text": ""
+            },
+            {
+              "at": "2026-12-07T09:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "decision": {
+                "by": "2026-12-18",
+                "kind": "question",
+                "of": "Kim Ortiz",
+                "of_id": "00000000000000c1",
+                "options": [
+                  {
+                    "recommended": true,
+                    "text": "From hello@",
+                    "why": "Whoever answers reaches a person."
+                  },
+                  {
+                    "text": "From no-reply@",
+                    "why": "Nobody has to read what comes back."
+                  }
+                ],
+                "question": "From which address does the mail come?",
+                "reads": "open",
+                "version": "00000031"
+              },
+              "session": "worker",
+              "text": ""
+            }
+          ],
+          "created_at": "2026-12-01T09:10:00Z",
+          "created_by": "dana@example.com",
+          "created_by_id": "0123456789abcdef",
+          "history": [
+            {
+              "at": "2026-12-01T09:10:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created in Todo; assigned to sam@example.com"
+            },
+            {
+              "at": "2026-12-06T10:21:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "said what it serves"
+            },
+            {
+              "at": "2026-12-07T09:20:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "wrote down a decision"
+            },
+            {
+              "at": "2026-12-07T09:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "asked for a decision"
+            }
+          ],
+          "id": "00000000000000b1",
+          "in_project": "00000000000000d1",
+          "list": "todo",
+          "list_name": "Todo",
+          "number": 2,
+          "place": "500000000200000000000000b1",
+          "roadmap": "00000000000000a1",
+          "serves": [
+            "00000000000000e4"
+          ],
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "mail"
+          ],
+          "title": "Send the confirmation mail from our own domain",
+          "title_version": "00000008",
+          "updated_at": "2026-12-07T09:30:00Z",
+          "waits_on": [
+            {
+              "member": "Kim Ortiz",
+              "member_id": "00000000000000c1",
+              "question": "00000031"
+            }
+          ]
+        },
+        "position": 38
+      }
+    }
+  },
+  {
+    "request": "item",
+    "shows": "One with a question that was answered in the words of whoever was asked, who said what it waits on now.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000b2"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "item": {
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "comments": [
+            {
+              "at": "2026-12-04T10:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "text": "The server knows the field already. What is missing is its name in the answer."
+            },
+            {
+              "at": "2026-12-05T08:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "text": "A phone number with spaces should be right, too."
+            },
+            {
+              "at": "2026-12-07T09:40:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "decision": {
+                "kind": "question",
+                "of": "Kim Ortiz",
+                "of_id": "00000000000000c1",
+                "question": "How is a wrong field marked?",
+                "reads": "answered",
+                "settled": [
+                  {
+                    "in": "items/00000000000000b2",
+                    "version": "00000033"
+                  }
+                ],
+                "version": "00000032"
+              },
+              "session": "worker",
+              "text": ""
+            },
+            {
+              "at": "2026-12-07T09:50:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "answer": "With words beside it, and never with a colour alone.",
+                "given_by": "Kim Ortiz",
+                "given_by_id": "00000000000000c1",
+                "kind": "answer",
+                "next": [
+                  {
+                    "for": "the words of each field",
+                    "member": "sam@example.com",
+                    "member_id": "fedcba9876543210"
+                  }
+                ],
+                "reads": "stands",
+                "to": "00000032",
+                "version": "00000033"
+              },
+              "text": ""
+            }
+          ],
+          "created_at": "2026-12-01T09:20:00Z",
+          "created_by": "dana@example.com",
+          "created_by_id": "0123456789abcdef",
+          "description": "The form says \"something is wrong\" and no more.\n\nDone when:\n- each wrong field has its own sentence;\n- a screen reader reads it.",
+          "description_version": "0000000c",
+          "history": [
+            {
+              "at": "2026-12-01T09:20:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created in Todo"
+            },
+            {
+              "at": "2026-12-04T10:00:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "description changed; moved to Doing; assigned to sam@example.com"
+            },
+            {
+              "at": "2026-12-04T10:30:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-05T08:15:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "commented"
+            },
+            {
+              "at": "2026-12-05T08:16:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "retitled"
+            },
+            {
+              "at": "2026-12-07T09:40:00Z",
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "session": "worker",
+              "what": "asked for a decision"
+            },
+            {
+              "at": "2026-12-07T09:50:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "answered a question"
+            }
+          ],
+          "id": "00000000000000b2",
+          "in_project": "00000000000000d1",
+          "list": "doing",
+          "list_name": "Doing",
+          "number": 3,
+          "place": "500000000200000000000000b2",
+          "roadmap": "00000000000000a1",
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "web"
+          ],
+          "title": "Say which field of the sign-up form is wrong",
+          "title_version": "0000000f",
+          "updated_at": "2026-12-07T09:50:00Z",
+          "waits_on": [
+            {
+              "decision": "00000033",
+              "for": "the words of each field",
+              "member": "sam@example.com",
+              "member_id": "fedcba9876543210"
+            }
+          ]
+        },
+        "position": 38
+      }
+    }
+  },
+  {
+    "request": "requirement",
+    "shows": "A question on a requirement.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "id": "00000000000000e3"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 38,
+        "requirement": {
+          "comments": [
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "kind": "question",
+                "of": "sam@example.com",
+                "of_id": "fedcba9876543210",
+                "question": "Is a minute long enough for every provider?",
+                "reads": "open",
+                "version": "00000034"
+              },
+              "text": ""
+            }
+          ],
+          "created_at": "2026-12-06T10:12:00Z",
+          "heading": "The mail",
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "asked for a decision"
+            }
+          ],
+          "id": "00000000000000e3",
+          "label": "R3",
+          "place": "500000000300000000000000e3",
+          "project": "00000000000000d1",
+          "reads": "unsaid",
+          "text": {
+            "text": ""
+          },
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "updated_at": "2026-12-07T10:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "An answer: one of the options, why, and that nothing is waited on now.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000201",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b1",
+        "version": "00000031",
+        "options": [
+          {
+            "text": "From hello@",
+            "chosen": true,
+            "why": "People do answer it."
+          }
+        ],
+        "next": []
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T10:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1",
+            "in": "requirements/00000000000000e3",
+            "of": "sam@example.com",
+            "of_id": "fedcba9876543210",
+            "question": "Is a minute long enough for every provider?",
+            "version": "00000034"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "item": {
+          "answered_by": "00000000000000c1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "commented": {
+            "00000000000000c1": 1,
+            "fedcba9876543210": 2
+          },
+          "comments": 3,
+          "created_at": "2026-12-01T09:10:00Z",
+          "id": "00000000000000b1",
+          "in_project": "00000000000000d1",
+          "list": "todo",
+          "number": 2,
+          "place": "500000000200000000000000b1",
+          "roadmap": "00000000000000a1",
+          "serves": [
+            "00000000000000e4"
+          ],
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "mail"
+          ],
+          "title": "Send the confirmation mail from our own domain",
+          "updated_at": "2026-12-08T09:00:00Z"
+        },
+        "position": 39,
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "An answer in words of its own. Nobody said what is waited on now.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000202",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b1",
+        "version": "00000031",
+        "answer": "From hello@, and from no-reply@ for the invoices."
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T10:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1",
+            "in": "requirements/00000000000000e3",
+            "of": "sam@example.com",
+            "of_id": "fedcba9876543210",
+            "question": "Is a minute long enough for every provider?",
+            "version": "00000034"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "item": {
+          "answered_by": "00000000000000c1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "commented": {
+            "00000000000000c1": 1,
+            "fedcba9876543210": 2
+          },
+          "comments": 3,
+          "created_at": "2026-12-01T09:10:00Z",
+          "id": "00000000000000b1",
+          "in_project": "00000000000000d1",
+          "list": "todo",
+          "number": 2,
+          "place": "500000000200000000000000b1",
+          "roadmap": "00000000000000a1",
+          "serves": [
+            "00000000000000e4"
+          ],
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "mail"
+          ],
+          "title": "Send the confirmation mail from our own domain",
+          "updated_at": "2026-12-08T09:00:00Z"
+        },
+        "position": 39,
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "Somebody answered it already. Nothing is written; the app reads the question again and shows that answer beside this one.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000203",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b2",
+        "version": "00000032",
+        "answer": "In red."
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "details": {
+          "field": "version",
+          "reason": "answered_already"
+        },
+        "message": "Somebody answered this while you wrote. Read their answer, and then say whether yours takes its place.",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "An answer that takes the place of the one its writer read.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000204",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b2",
+        "version": "00000032",
+        "over": [
+          "00000033"
+        ],
+        "answer": "In red."
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "changed": true,
+        "decision": "0a21e476",
+        "item": {
+          "answered_by": "00000000000000c1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "commented": {
+            "00000000000000c1": 3,
+            "fedcba9876543210": 2
+          },
+          "comments": 5,
+          "created_at": "2026-12-01T09:20:00Z",
+          "id": "00000000000000b2",
+          "in_project": "00000000000000d1",
+          "list": "doing",
+          "number": 3,
+          "place": "500000000200000000000000b2",
+          "roadmap": "00000000000000a1",
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "web"
+          ],
+          "title": "Say which field of the sign-up form is wrong",
+          "updated_at": "2026-12-08T09:00:00Z"
+        },
+        "position": 39,
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "It is answered with nothing.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000205",
+      "act": {
+        "do": "answer-decision",
+        "in": "items/00000000000000b1",
+        "version": "00000031"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "invalid_input",
+        "details": {
+          "field": "answer",
+          "reason": "answer_needed"
+        },
+        "message": "Say what was decided: choose an option, write it, or both.",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "The question of a requirement, answered: it waits on a work item now.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000206",
+      "act": {
+        "do": "answer-decision",
+        "in": "requirements/00000000000000e3",
+        "version": "00000034",
+        "answer": "No: two of them take five.",
+        "next": [
+          {
+            "item": "00000000000000b1"
+          }
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T09:30:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "in": "items/00000000000000b1",
+            "needed_by": "2026-12-18",
+            "of": "Kim Ortiz",
+            "of_id": "00000000000000c1",
+            "question": "From which address does the mail come?",
+            "session": "worker",
+            "version": "00000031"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "position": 39,
+        "project": "00000000000000d1",
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ],
+        "requirement": {
+          "comments": [
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "kind": "question",
+                "of": "sam@example.com",
+                "of_id": "fedcba9876543210",
+                "question": "Is a minute long enough for every provider?",
+                "reads": "answered",
+                "settled": [
+                  {
+                    "in": "requirements/00000000000000e3",
+                    "version": "0a21e476"
+                  }
+                ],
+                "version": "00000034"
+              },
+              "text": ""
+            },
+            {
+              "at": "2026-12-08T09:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "answer": "No: two of them take five.",
+                "given_by": "Kim Ortiz",
+                "given_by_id": "00000000000000c1",
+                "kind": "answer",
+                "next": [
+                  {
+                    "item": "00000000000000b1"
+                  }
+                ],
+                "reads": "stands",
+                "to": "00000034",
+                "version": "0a21e476"
+              },
+              "text": ""
+            }
+          ],
+          "created_at": "2026-12-06T10:12:00Z",
+          "heading": "The mail",
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "asked for a decision"
+            },
+            {
+              "at": "2026-12-08T09:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "answered a question"
+            }
+          ],
+          "id": "00000000000000e3",
+          "label": "R3",
+          "place": "500000000300000000000000e3",
+          "project": "00000000000000d1",
+          "reads": "unsaid",
+          "text": {
+            "text": ""
+          },
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "updated_at": "2026-12-08T09:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "A decision written down where nobody had asked.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000207",
+      "act": {
+        "do": "add-decision",
+        "in": "projects/00000000000000d1",
+        "question": "Who may see the list of customers?",
+        "options": [
+          {
+            "text": "Whoever is in the team",
+            "chosen": true,
+            "why": "All of us answer them."
+          },
+          {
+            "text": "Two people",
+            "why": "They are not there at the weekend."
+          }
+        ]
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "changed": true,
+        "decision": "0a21e476",
+        "position": 39,
+        "project": "00000000000000d1",
+        "projects": [
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "A question to somebody, with a day.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000208",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b4",
+        "question": "Do we need the phone number at all?",
+        "options": [
+          {
+            "text": "Yes"
+          },
+          {
+            "text": "No",
+            "recommended": true
+          }
+        ],
+        "of": {
+          "person_id": "fedcba9876543210"
+        },
+        "by": "2026-12-20"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T09:30:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "in": "items/00000000000000b1",
+            "needed_by": "2026-12-18",
+            "of": "Kim Ortiz",
+            "of_id": "00000000000000c1",
+            "question": "From which address does the mail come?",
+            "session": "worker",
+            "version": "00000031"
+          },
+          {
+            "at": "2026-12-07T10:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1",
+            "in": "requirements/00000000000000e3",
+            "of": "sam@example.com",
+            "of_id": "fedcba9876543210",
+            "question": "Is a minute long enough for every provider?",
+            "version": "00000034"
+          },
+          {
+            "at": "2026-12-08T09:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1",
+            "in": "items/00000000000000b4",
+            "needed_by": "2026-12-20",
+            "of": "sam@example.com",
+            "of_id": "fedcba9876543210",
+            "question": "Do we need the phone number at all?",
+            "version": "0a21e476"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "item": {
+          "answered_by": "00000000000000c1",
+          "assignee": "pat",
+          "assignee_may_be": [
+            "00000000000000c2",
+            "fedcba9876543210"
+          ],
+          "commented": {
+            "00000000000000c1": 1
+          },
+          "comments": 1,
+          "created_at": "2026-12-02T11:00:00Z",
+          "id": "00000000000000b4",
+          "list": "ideas",
+          "number": 5,
+          "place": "500000000500000000000000b4",
+          "stands": "lists",
+          "state": "open",
+          "tags": [],
+          "title": "Try a shorter form",
+          "updated_at": "2026-12-08T09:00:00Z",
+          "waits_on": [
+            {
+              "member": "sam@example.com",
+              "member_id": "fedcba9876543210",
+              "question": "0a21e476"
+            }
+          ]
+        },
+        "position": 39
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "One that is open there already.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-000000000209",
+      "act": {
+        "do": "add-decision",
+        "in": "items/00000000000000b1",
+        "question": "From which address does the mail come?"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "details": {
+          "field": "question",
+          "reason": "asked_already"
+        },
+        "message": "That question is open here already. Answer it there.",
+        "retryable": false
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "A question withdrawn, with why.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000020a",
+      "act": {
+        "do": "withdraw-decision",
+        "in": "requirements/00000000000000e3",
+        "version": "00000034",
+        "why": "It was measured."
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T09:30:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "in": "items/00000000000000b1",
+            "needed_by": "2026-12-18",
+            "of": "Kim Ortiz",
+            "of_id": "00000000000000c1",
+            "question": "From which address does the mail come?",
+            "session": "worker",
+            "version": "00000031"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "position": 39,
+        "project": "00000000000000d1",
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ],
+        "requirement": {
+          "comments": [
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "kind": "question",
+                "of": "sam@example.com",
+                "of_id": "fedcba9876543210",
+                "question": "Is a minute long enough for every provider?",
+                "reads": "withdrawn",
+                "settled": [
+                  {
+                    "in": "requirements/00000000000000e3",
+                    "version": "0a21e476"
+                  }
+                ],
+                "version": "00000034"
+              },
+              "text": ""
+            },
+            {
+              "at": "2026-12-08T09:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "decision": {
+                "kind": "withdrawn",
+                "reads": "stands",
+                "to": "00000034",
+                "version": "0a21e476",
+                "why": "It was measured."
+              },
+              "text": ""
+            }
+          ],
+          "created_at": "2026-12-06T10:12:00Z",
+          "heading": "The mail",
+          "history": [
+            {
+              "at": "2026-12-06T10:12:00Z",
+              "by": "dana@example.com",
+              "by_id": "0123456789abcdef",
+              "session": "lead",
+              "what": "created"
+            },
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "asked for a decision"
+            },
+            {
+              "at": "2026-12-08T09:00:00Z",
+              "by": "Kim Ortiz",
+              "by_id": "00000000000000c1",
+              "what": "withdrew a question"
+            }
+          ],
+          "id": "00000000000000e3",
+          "label": "R3",
+          "place": "500000000300000000000000e3",
+          "project": "00000000000000d1",
+          "reads": "unsaid",
+          "text": {
+            "text": ""
+          },
+          "title": {
+            "text": "The confirmation mail is there within a minute",
+            "version": "00000024"
+          },
+          "updated_at": "2026-12-08T09:00:00Z"
+        }
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "An answer taken back: the question asks again, and what the answer left waiting goes with it.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000020b",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b2",
+        "version": "00000033"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "asked": [
+          {
+            "at": "2026-12-07T09:30:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "in": "items/00000000000000b1",
+            "needed_by": "2026-12-18",
+            "of": "Kim Ortiz",
+            "of_id": "00000000000000c1",
+            "question": "From which address does the mail come?",
+            "session": "worker",
+            "version": "00000031"
+          },
+          {
+            "at": "2026-12-07T09:40:00Z",
+            "by": "sam@example.com",
+            "by_id": "fedcba9876543210",
+            "in": "items/00000000000000b2",
+            "of": "Kim Ortiz",
+            "of_id": "00000000000000c1",
+            "question": "How is a wrong field marked?",
+            "session": "worker",
+            "version": "00000032"
+          },
+          {
+            "at": "2026-12-07T10:00:00Z",
+            "by": "Kim Ortiz",
+            "by_id": "00000000000000c1",
+            "in": "requirements/00000000000000e3",
+            "of": "sam@example.com",
+            "of_id": "fedcba9876543210",
+            "question": "Is a minute long enough for every provider?",
+            "version": "00000034"
+          }
+        ],
+        "changed": true,
+        "decision": "0a21e476",
+        "item": {
+          "answered_by": "00000000000000c1",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "commented": {
+            "00000000000000c1": 3,
+            "fedcba9876543210": 2
+          },
+          "comments": 5,
+          "created_at": "2026-12-01T09:20:00Z",
+          "id": "00000000000000b2",
+          "in_project": "00000000000000d1",
+          "list": "doing",
+          "number": 3,
+          "place": "500000000200000000000000b2",
+          "roadmap": "00000000000000a1",
+          "stands": "lists",
+          "state": "open",
+          "tags": [
+            "web"
+          ],
+          "title": "Say which field of the sign-up form is wrong",
+          "updated_at": "2026-12-08T09:00:00Z",
+          "waits_on": [
+            {
+              "member": "Kim Ortiz",
+              "member_id": "00000000000000c1",
+              "question": "00000032"
+            }
+          ]
+        },
+        "position": 39,
+        "projects": [
+          {
+            "changed": 38,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
+      }
+    }
+  },
+  {
+    "request": "act",
+    "shows": "A decision that is not there.",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-00000000020c",
+      "act": {
+        "do": "take-back-decision",
+        "in": "items/00000000000000b1",
+        "version": "000000ff"
+      }
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "not_found",
+        "details": {
+          "field": "version",
+          "reason": "no_such_decision"
+        },
+        "message": "The board has no such decision. Look at it as it is now.",
+        "retryable": false
+      }
+    }
+  }
+]

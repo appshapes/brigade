@@ -1,7 +1,7 @@
 // A dialog, and the one that picks something from a list. The browser's own `<dialog>` keeps the focus inside, closes on
 // Escape and gives the focus back.
 
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { useTelling, type Refused } from "./stores.ts";
 import { TeamContext } from "./team.tsx";
@@ -20,6 +20,12 @@ export interface At {
 export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
   const { left, top, right, bottom } = currentTarget.getBoundingClientRect();
   return { left, top, right, bottom };
+};
+
+/** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
+export const focused = (change: (isOn: boolean) => void) => ({ target }: ChangeEvent<HTMLInputElement>): void => {
+  target.focus();
+  change(target.checked);
 };
 
 /** What is left free between a box and the edge of the page. */

@@ -115,6 +115,41 @@ for (const colorScheme of ["light", "dark"] as const) {
     await see("rows", "board?as=list");
     await see("nothing fits", "board?words=quillwort");
     await see("work item", `board/${item.id}`, (page) => panel(page).locator(".comment").first().waitFor());
+    // What was decided, what was taken back, and a question that asks the reader with a day that has come.
+    const asking = on.some(({ id, stands, waits_on }) => id !== item.id && stands === "lists" && !waits_on);
+    const place = `items/${asking.id}`;
+    const options = [{ text: "At noon", why: "One rule." }, { text: "At midnight", recommended: true as const }];
+    const taken = elsewhere(on.board(), { do: "add-decision", in: place, question: "Who sees it?", options: [{ text: "All of us", chosen: true, why: "We all answer." }, { text: "Two of us" }] }).decision!;
+    elsewhere(on.board(), { do: "take-back-decision", in: place, version: taken });
+    elsewhere(on.board(), { do: "add-decision", in: place, question: "Who sees it now?", options: [{ text: "All of us", chosen: true }, { text: "Two of us", why: "They are away." }], next: [] });
+    elsewhere(on.board(), { do: "add-decision", in: place, question: "Does pat want it?", of: { person_id: "00000000000000c2" } });
+    const version = elsewhere(on.board(), { do: "add-decision", in: place, question: "When does it end?", options, of: { person_id: you.id }, by: "2026-12-01" }).decision!;
+    await see("asked at home", "home", (page) => page.getByRole("button", { name: "Answer: When does it end?" }).waitFor());
+    await see("answering at home", "home", async (page) => {
+      await page.getByRole("button", { name: "Answer: When does it end?" }).click();
+      await dialog(page).getByText("At noon").waitFor();
+    });
+    await see("a question", `board/${asking.id}`, (page) => page.getByRole("region", { name: "A question for you" }).waitFor());
+    await see("answering", `board/${asking.id}`, async (page) => {
+      const card = page.getByRole("region", { name: "A question for you" });
+      await card.getByText("At noon").click();
+      await card.getByRole("button", { name: "Somebody", exact: true }).click();
+      await dialog(page).getByRole("option", { name: /pat$/ }).click();
+      await dialog(page).getByRole("textbox").fill("a price");
+      await page.keyboard.press("Enter");
+      elsewhere(on.board(), { do: "answer-decision", in: place, version, options: [{ text: "At midnight", chosen: true }], next: [] });
+      await card.getByText("answered it meanwhile").waitFor();
+    });
+    await see("withdrawing", `board/${asking.id}`, async (page) => {
+      on.board().act("own", { do: "add-decision", in: place, question: "Do they want it?", of: { person_id: "00000000000000c2" } }, { person: you });
+      await panel(page).getByRole("button", { name: "Withdraw the question" }).click();
+      await over(page);
+    });
+    await see("writing a decision", `board/${asking.id}`, async (page) => {
+      await panel(page).locator(".comment").first().waitFor();
+      await page.keyboard.press("d");
+      await dialog(page).getByRole("button", { name: "Add what you turned down" }).click();
+    });
     await see("editing", `board/${item.id}`, async (page) => {
       await panel(page).getByRole("button", { name: /^Edit/ }).click();
     });
@@ -209,6 +244,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("on a phone everything fits, and a card is moved with taps", async () => {
   on = await Session.start({ browser, context: { viewport: { width: 375, height: 700 }, hasTouch: true, ...(BROWSERS[0] !== "firefox" && { isMobile: true }), bypassCSP: true } });
   const { id } = on.some(({ list }) => list === "todo");
+  const options = [{ text: "At noon, as everybody does who has a berth for the night in one of the harbours", why: "One rule." }, { text: "At midnight" }];
+  elsewhere(on.board(), { do: "add-decision", in: `items/${id}`, question: "When does the code end?", options, of: { person_id: on.board().people[0]!.id } });
   for (const path of ["home", "board", "board?tag=web&assignee=nobody", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
     const page = await on.open(path, path === "people" ? TEAMS.large : TEAMS.ours);
     await page.locator("#main :is([data-id], h1, h2)").first().waitFor({ state: "attached" });

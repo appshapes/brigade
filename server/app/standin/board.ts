@@ -3,11 +3,12 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type {
-  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
+  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
   Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
 import { isOff } from "../src/core/view.ts";
+import { Decisions } from "./decisions.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -43,9 +44,11 @@ interface Held {
   at: number;
   /** Where it was put, and in which list: it counts in that one alone. */
   put?: { list: string; at: string };
+  /** Where a decision stands on it: what it waits on by its own list, and the decisions whose next that took the place of. */
+  own?: { waits: Wait[]; settled: Set<string> };
 }
 
-const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const;
+const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects", "asked"] as const;
 
 export class Board {
   ref: string;
@@ -56,6 +59,7 @@ export class Board {
   order: string[] = [];
   held = new Map<string, Held>();
   projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole));
+  decisions = new Decisions();
   position = 0;
   /** What makes this board's cursors its own: another after `forget`. */
   era = randomBytes(8).toString("hex");
@@ -167,7 +171,7 @@ export class Board {
     const had: Record<string, string | undefined> = Object.fromEntries(Object.entries(this.framed()).map(([name, part]) => [name, JSON.stringify(part)]));
     const stood = "id" in act ? this.held.get(act.id)?.whole.stands : undefined;
     const position = this.position;
-    const on = this.onProjects(act, by);
+    const on = act.do === "add-decision" || act.do === "answer-decision" || act.do === "withdraw-decision" || act.do === "take-back-decision" ? this.decide(act, by) : this.onProjects(act, by);
     const touched = on ? undefined : this.apply(act, by);
     const to_say = touched && this.toSay(act, touched, stood, by);
     const changed = this.position !== position;
@@ -177,6 +181,27 @@ export class Board {
     for (const name of FRAME) if (JSON.stringify(frame[name]) !== had[name]) Object.assign(answer, { [name]: frame[name] });
     this.done.set(id, answer);
     return answer;
+  }
+
+  /** The decisions that somebody put on an item by hand. */
+  decided(id: string): void {
+    const held = this.of(id);
+    this.decisions.at(`items/${id}`, { comments: held.whole.comments, asks: () => held.whole.stands === "lists" });
+  }
+
+  private decide(act: DecisionAct, by: Author): Partial<ActAnswer> {
+    const [kind, id = ""] = act.in.split("/");
+    const held = kind === "items" ? this.of(id) : undefined;
+    const on = held ? { comments: held.whole.comments, asks: () => held.whole.stands === "lists", wrote: (what: string) => void this.write(held, by, what), answer: () => ({ item: itemOf(held.whole) }) } : this.projects.decidedOn(kind === "projects" ? "project" : "requirement", id, by);
+    const was = this.decisions.has(act.in);
+    const next = (next: Wait[]) => this.waitsOf({ ...(held?.whole ?? ({ id: "" } as Whole)), waits_on: [] }, next);
+    const wrote = this.decisions.act(act, on.comments, by, { who: (to) => this.who(to), next });
+    if (!wrote) return on.answer();
+    if (!was) this.decisions.at(act.in, { comments: on.comments, asks: on.asks });
+    this.decisions.read();
+    on.wrote(wrote.what);
+    if (!held) this.moved();
+    return { ...on.answer(), decision: wrote.version };
   }
 
   private onProjects(act: Act, by: Author): Pick<ActAnswer, "project" | "requirement"> | undefined {
@@ -316,6 +341,12 @@ export class Board {
       case "waits": {
         const held = this.of(act.id);
         const on = this.waitsOf(held.whole, act.on);
+        // Whoever says anew what it waits on settles what the decisions on it left waiting; an open question goes on asking.
+        if (held.own) {
+          const left = (held.whole.waits_on ?? []).flatMap((wait) => wait.decision ?? []);
+          held.own = { waits: on.filter((wait) => !("question" in wait)).map(({ decision: _, ...wait }) => wait as Wait), settled: new Set([...held.own.settled, ...left]) };
+          return this.write(held, by, "said what it waits on");
+        }
         if (JSON.stringify(on) === JSON.stringify(held.whole.waits_on ?? [])) return held;
         if (on.length > 0) held.whole.waits_on = on;
         else delete held.whole.waits_on;
@@ -468,6 +499,17 @@ export class Board {
       else held.whole.in_project = project;
       held.at = this.position;
     }
+    for (const [id, held] of this.held) {
+      if (!this.decisions.has(`items/${id}`)) continue;
+      held.own ??= { waits: held.whole.waits_on ?? [], settled: new Set() };
+      const waits = this.decisions.waits(`items/${id}`, held.own.waits, held.own.settled);
+      if (JSON.stringify(waits) === JSON.stringify(held.whole.waits_on ?? [])) continue;
+      if (waits.length > 0) held.whole.waits_on = waits;
+      else delete held.whole.waits_on;
+      held.at = this.position;
+    }
+    const asked = this.decisions.asked();
+    if (asked) frame.asked = asked;
     const projects = this.projects.rows(this.position);
     if (projects) frame.projects = projects;
     for (const name of FRAME) {

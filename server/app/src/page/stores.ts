@@ -8,7 +8,7 @@ import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
-import type { ToSay } from "../shapes.ts";
+import type { ToSay, Wait } from "../shapes.ts";
 import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
 import { goOn, onKept, undone } from "./keeping.ts";
 
@@ -170,8 +170,41 @@ export const markKeys = (team_ref: string, id: string, release?: string | undefi
   return { is: `${team_ref} ${id} mark${of}`, does: `${team_ref} ${id} does${of}`, does_not: `${team_ref} ${id} does_not${of}` };
 };
 
+/** What is waited on now, as somebody chose it. */
+export interface NextOf {
+  is: "nothing" | "person" | "item";
+  wait?: Wait;
+}
+const nextOf = (next: Wait[] | undefined): { next?: NextOf } => {
+  const wait = next?.[0];
+  return next ? { next: wait ? { is: "member" in wait ? "person" : "item", wait } : { is: "nothing" } } : {};
+};
+/** What is chosen of an answer that is not sent: an option by its words, and none of them for words of one's own. */
+export interface Answering {
+  option?: string;
+  next?: NextOf | undefined;
+  /** What settled the question when it was begun, or when its writer was last shown that: they have seen nothing that came since. */
+  over?: string[];
+  /** An answer of theirs was refused, because of another one that this page may not have yet. */
+  isTold?: boolean;
+}
+export const answerKeys = (team_ref: string, id: string, version: string) => {
+  const key = (name: string) => `${team_ref} ${id} ${name} ${version}`;
+  return { is: key("answer"), own: key("answer_own"), why: key("answer_why") };
+};
+export const withdrawKey = (team_ref: string, id: string, version: string): string => `${team_ref} ${id} withdraw ${version}`;
+/** What is chosen of a decision that is not written down yet: how many things were turned down, beside what is waited on. */
+export interface Deciding {
+  not: number;
+  next?: NextOf | undefined;
+}
+export const decideKeys = (team_ref: string, id: string) => {
+  const key = (name: string) => `${team_ref} ${id} decides ${name}`;
+  return { is: key("is"), question: key("question"), chosen: key("chosen"), why: key("why"), not: (nth: number) => key(`not ${nth}`), why_not: (nth: number) => key(`why_not ${nth}`) };
+};
+
 /** What somebody wrote is not lost with the act that was refused: it goes back to where it was written, or is shown. */
-function keepText(store: Store, { act, draft }: Notice): Pick<Refused, "kept" | "written"> {
+function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "kept" | "written"> {
   const { team_ref } = store;
   const texts: { key: string; text: string; of: string }[] = [];
   const text = (key: string, text: string | undefined, of = "") => text && texts.push({ key: `${team_ref} ${key}`, text, of });
@@ -197,6 +230,28 @@ function keepText(store: Store, { act, draft }: Notice): Pick<Refused, "kept" | 
     if (act.does) texts.push({ key: keys.does, text: act.does, of: "" });
     if (act.does_not) texts.push({ key: keys.does_not, text: act.does_not, of: "" });
     kept = "What you said is there when you say it again.";
+  } else if (act?.do === "answer-decision") {
+    const keys = answerKeys(team_ref, act.id, act.version);
+    const { text: option, why } = act.options?.[0] ?? {};
+    if (act.answer) texts.push({ key: keys.own, text: act.answer, of: "" });
+    if (why) texts.push({ key: keys.why, text: why, of: "" });
+    // Nothing need be written in an answer: what was chosen is there again all the same.
+    const isFree = chosen<Answering>(keys.is).option === undefined;
+    if (isFree && keep(texts)) {
+      const isTold = reason === "answered_already";
+      choose(keys.is, { option: option ?? "", ...nextOf(act.next), over: act.over ?? [], ...(isTold && { isTold }) } satisfies Answering);
+    }
+    else return { written: [option, why, act.answer].flatMap((text) => text || []) };
+    return { kept: "Your answer is there still.", written: [] };
+  } else if (act?.do === "withdraw-decision") {
+    texts.push({ key: withdrawKey(team_ref, act.id, act.version), text: act.why, of: "" });
+    kept = "What you wrote is there when you withdraw it again.";
+  } else if (act?.do === "add-decision") {
+    const keys = decideKeys(team_ref, act.id);
+    const [is, ...not] = act.options ?? [];
+    const pairs: [string, string | undefined][] = [[keys.question, act.question], [keys.chosen, is?.text], [keys.why, is?.why], ...not.flatMap(({ text, why }, nth): [string, string | undefined][] => [[keys.not(nth), text], [keys.why_not(nth), why]])];
+    texts.push(...pairs.flatMap(([key, text]) => (text ? [{ key, text, of: "" }] : [])));
+    kept = "What you wrote is there when you write it down again.";
   } else if (act?.do === "add-project") {
     text(PROJECT_NAME, act.name);
     kept = "Its name is there when you add one again.";
@@ -206,6 +261,7 @@ function keepText(store: Store, { act, draft }: Notice): Pick<Refused, "kept" | 
   const isThere = !act || !("id" in act) || store.isThere(act.id);
   if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }) });
+  if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
   if (act?.do === "add") {
     const { list, tags = [], roadmap = "", kind, assignee } = act;
     choose(`${team_ref} new`, {

@@ -47,3 +47,14 @@ test("what is taken in leaves each line that still waits as it was", () => {
   // Nothing of what is over stays, whoever took it off.
   assert.deepEqual(takenIn(follow(before, [], () => false).lines, []), []);
 });
+
+test("a question is itself by its version, whatever it says: one that is answered is over, and the next is news", () => {
+  const asks = (...versions: string[]): Asked[] => versions.map((question) => ({ id: "items/41", words: "When?", question }));
+  assert.deepEqual(told(asks("a"), [...asks("a"), { id: "items/41", words: "When?" }]), ["When?, 1 new"]);
+  assert.deepEqual(told(asks("a"), asks("b")), ["over, 1 new"]);
+  assert.deepEqual(told(asks("a", "b"), ["!", asks("b")]), ["When?"]);
+  // One's own answer was undone or refused: the question is back in its line, whenever the server says so. Else it is news.
+  const { lines } = follow(linesOf(asks("a", "b")), asks("b"), () => true);
+  assert.deepEqual(told(asks("a", "b"), ["!", asks("b")], asks("a", "b")), ["When?", "When?, 1 new"]);
+  assert.deepEqual(follow(lines, asks("a", "b"), () => false, (question) => question === "a").lines.map(({ is }) => is), ["waits", "waits"]);
+});

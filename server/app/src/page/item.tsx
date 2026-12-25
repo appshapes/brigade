@@ -5,6 +5,7 @@ import type { Item, ItemWhole } from "../shapes.ts";
 import { labelOf } from "../core/project.ts";
 import { above, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
+import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords, whereWord } from "./looks.tsx";
@@ -68,7 +69,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const writing = ui.writing?.id === item.id ? ui.writing.what : undefined;
   // At once, and not after the page is drawn: the next key may be there already.
   useLayoutEffect(() => {
-    if (!writing) return;
+    // The question that asks them takes that up itself, once it is read.
+    if (!writing || writing === "answer") return;
     if (writing === "edit") setAt({ field: "title" });
     else comment.current?.focus();
     ui.write(undefined);
@@ -107,11 +109,13 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
         </dl>
+        {/* What is asked on work that ended or is put off waits for nobody. */}
+        {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} />
-        <Write draft={`${draft} comment`} most={shown.limits.comment} box={comment} send={(text) => act({ do: "comment", id: item.id, text })} />
+        <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} send={(text) => act({ do: "comment", id: item.id, text })} />
       </div>
     </>
   );
@@ -250,7 +254,7 @@ function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined
   return (
     <section aria-labelledby="said">
       <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      <Story comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} />
+      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} />
     </section>
   );
 }

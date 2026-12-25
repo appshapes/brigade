@@ -25,7 +25,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the work that waits on you and what for, the comments on your work items that wait for you,
+- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments on your work items that wait for you,
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
@@ -39,6 +39,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   give way to signs, and the number stands on `Later`.
 - **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
   was dropped, the page asks whether it is still needed.
+- **What was decided**, among the comments of what it is about: the question, what was chosen and why, what was turned down, who said
+  it or that a session decided it by itself, and what is waited on since. One that was taken back, or that something else took the
+  place of, stays there and says so first.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments. Every word you typed is
   marked in what was found; the down arrow goes from the words into it, Enter opens one, and Escape comes back to it.
 - **The roadmap as Now, Next and Later.** A roadmap item is under Now while work under it is in progress, with that work beneath
@@ -91,10 +94,19 @@ there is dragged by all of it, and on a phone by its handle.
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
   then on that person's Home.
+- **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its
+  options, or `Something else` for your own words; say why if you like, and what it waits on now. `q` goes to the question, 1 to 8 choose,
+  and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
+  answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
+  A question to somebody else has `Answer it` among the comments: anybody in the team can.
+- **Write down a decision** that nobody had asked for on the board with `d`, or beside `Comment`: the question, what you decided, and
+  what you turned down. It is written down as your word; what somebody else said, their own session or yours writes down
+  ([Write down what was decided](decisions.md)). `Take it back` stands under what you decided, and `Withdraw the question` under what you asked;
+  `z` right after it has the question ask again.
 - **Say how true a requirement is** with `s`: it holds, it holds in part, with what it does and what it does not, it does not hold, or
   it is dropped; since today, since another day, or since before anybody kept this. `Shift+Y` answers a doubt with "still so". When work
   you close serves a requirement of which nobody has said anything, the page asks at once whether it holds.
-- **An answer given in error is taken back** with `z` right after it, or later with `Shift+Z` on its requirement, which shows
+- **What was said of a requirement in error is taken back** with `z` right after it, or later with `Shift+Z` on its requirement, which shows
   what was said last, each answer with who gave it and when. What was said before it counts again, and what it had settled is asked
   again. With an answer on how true it is goes every "still so" said of it, and the page says whose those were. The history keeps all
   of it. An older answer is taken back in a session ([a project and its requirements](projects.md)).

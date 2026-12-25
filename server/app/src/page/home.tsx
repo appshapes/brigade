@@ -2,10 +2,13 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { Comment, Item, ItemWhole } from "../shapes.ts";
+import type { Comment, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
+import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
+import { ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
@@ -72,7 +75,8 @@ export function HomePage(): ReactNode {
   const take = () => (waiting.take(), asked.take());
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
-  if (last.items.length === 0) return <First shown={last} />;
+  // A question on a project asks somebody before there is any work.
+  if (last.items.length === 0 && asked.all.length === 0) return <First shown={last} />;
   return (
     <div className="page home">
       <h1 className="said">Home</h1>
@@ -97,19 +101,34 @@ export function HomePage(): ReactNode {
   );
 }
 
-/** The work items that wait on this person. One that comes while the page is open is announced, as a comment is. */
+/** What the page calls the thing that a question is of: nothing for a requirement whose project was not read yet. */
+function placeOn(shown: Shown, place: string): string | undefined {
+  const [kind, id = ""] = place.split("/");
+  if (kind === "items") return id;
+  if (kind === "projects") return ofProject(id);
+  const project = [...shown.pages.values()].find(({ requirements }) => requirements.some((one) => one.id === id));
+  return project && ofRequirement(project.id, id);
+}
+
+/** What waits on this person: work, and questions that ask them. One that comes while the page is open is announced, as a comment is. */
 function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: () => void } {
   const { store } = useTeam();
   const shown = useLastShown();
-  const all = useMemo(
-    () => shown.items.filter(isWork).flatMap((item) =>
-      waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || !wait.member_id || personNow(shown, wait.member_id) !== shown.you ? [] : [{ id: item.id, words: wait.for ?? "" }])),
-    ),
-    [shown],
-  );
+  const all = useMemo(() => {
+    const isYou = (id: string) => personNow(shown, id) === shown.you;
+    const work = shown.items.filter(isWork).flatMap((item) =>
+      waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || wait.question || !wait.member_id || !isYou(wait.member_id) ? [] : [{ id: item.id, words: wait.for ?? "" }])),
+    );
+    const asked = (shown.asked ?? []).filter((one) => asksYou(shown, one)).map((one) => ({ id: one.in, words: one.question, question: one.version }));
+    return [...asked, ...work];
+  }, [shown]);
+  // Only its project says where a requirement is.
+  const unread = (shown.asked ?? []).some((one) => asksYou(shown, one) && placeOn(shown, one.in) === undefined);
+  const projects = unread ? (shown.projects ?? []).map(({ id }) => id).join(" ") : "";
+  useEffect(() => projects.split(" ").filter(Boolean).forEach((id) => store.ahead(ofProject(id))), [store, projects]);
   const [taken, setTaken] = useState(() => linesOf(all));
   const isAway = document.visibilityState !== "visible";
-  const { lines, news } = follow(taken, all, (id) => store.isSending(id));
+  const { lines, news } = follow(taken, all, (id) => store.isSending(id.includes("/") ? (placeOn(shown, id) ?? id) : id), (question) => store.isBack(question));
   const isBehind = isAway && (news > 0 || lines.some(({ is }) => is !== "waits"));
   const next = isBehind ? takenIn(taken, all) : lines;
   if (next !== taken) setTaken(next);
@@ -126,18 +145,85 @@ function AskedOfYou({ shown, all }: { shown: Shown; all: AskedLine[] }) {
   return (
     <Part name="Work that waits on you" icon="waits" count={all.filter(({ is }) => is === "waits").length}>
       <ul className="lines">
-        {all.map(({ key, id, words, is }) => ({ key, words, is, item: shown.byId.get(id) })).map(({ key, item, words, is }) => item && (
-          <Row key={key} item={item}>
-            <Face name={item.assignee} />
-            <span className="change">
-              <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-              <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
-            </span>
-            <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
-          </Row>
-        ))}
+        {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} /> : <Waited key={line.key} shown={shown} line={line} />))}
       </ul>
     </Part>
+  );
+}
+
+function Waited({ shown, line: { id, words, is } }: { shown: Shown; line: AskedLine }) {
+  const item = shown.byId.get(id);
+  return item && (
+    <Row item={item}>
+      <Face name={item.assignee} />
+      <span className="change">
+        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
+      </span>
+      <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
+    </Row>
+  );
+}
+
+/** It goes when somebody else answers: the focus that was on it stays with its line, or the next key would be nobody's. */
+function Answer({ words, open }: { words: string; open: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const it = button.current!;
+    return () => {
+      if (document.activeElement !== it) return;
+      const line = it.closest("li");
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>("a")) || document.getElementById("main"))?.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  return <button ref={button} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
+}
+
+/** A question that asks them, on whatever it is, and the way to answer it from here. */
+function Question({ shown, line: { id: place, words, is }, version }: { shown: Shown; line: AskedLine; version: string }) {
+  const ui = useUi();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  // It is gone from the board once it is answered, and its line says so for as long as somebody looks at it.
+  const now = shown.asked?.find((one) => one.version === version);
+  const [asked, setAsked] = useState<OpenQuestion | undefined>(now);
+  if (now && now !== asked) setAsked(now);
+  const { store } = useTeam();
+  const id = placeOn(shown, place);
+  const item = id === undefined ? undefined : shown.byId.get(id);
+  const { project, requirement } = (id === undefined ? undefined : onProject(id)) ?? {};
+  // What a requirement is called is read with its project, for as long as the line is there.
+  useEffect(() => (project ? store.opened(ofProject(project)) : undefined), [store, project]);
+  const one = id !== undefined && requirement ? requirementOf(shown.pages, id)?.one : undefined;
+  const says = (
+    <>
+      <Face name={asked?.by} />
+      <span className="change">
+        <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>
+        <span className="small cut the-asked">
+          {is === "over" ? <span className="quiet">asks you no longer</span> : <><span className="quiet">{called(shown, asked?.by) ?? "Somebody"} asks{asked?.needed_by && `, by ${dayOf(asked.needed_by, "short")}`}:</span> {words}</>}
+        </span>
+      </span>
+    </>
+  );
+  const answer = is === "waits" && id !== undefined && <Answer words={words} open={() => ui.setOver({ is: "answer", id, version })} />;
+  if (item) return <Row item={item} act={answer}>{says}</Row>;
+  if (!project) return <li><div className="room">{says}</div></li>;
+  const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;
+  return (
+    <li className={answer ? "has-act" : undefined}>
+      <a
+        href={`/app/${team}/${address}`}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          void navigate({ href: `/app/${team}/${address}` });
+        }}
+      >{says}</a>
+      {answer}
+    </li>
   );
 }
 
@@ -394,16 +480,18 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   );
 }
 
-function Row({ item, children, fresh }: { item: Item; children: ReactNode; fresh?: boolean }) {
+/** `act`: a button of its own beside the way to the item. */
+function Row({ item, children, fresh, act }: { item: Item; children: ReactNode; fresh?: boolean; act?: ReactNode }) {
   const open = useOpenItem();
   const { store } = useTeam();
   const { item: beside } = useWhere();
   return (
-    <li>
+    <li className={act ? "has-act" : undefined}>
       <a
         href={open.address(item.id)} data-id={item.id} className={fresh ? "fresh" : undefined} aria-current={beside === item.id || undefined}
         onClick={(event) => open.click(event, item.id)} onPointerEnter={() => store.ahead(item.id)}
       >{children}</a>
+      {act}
     </li>
   );
 }

@@ -251,7 +251,12 @@ export const chosen = <Of extends object>(key: string): Partial<Of> => (choices.
 export function choose(key: string, choice: object | undefined): void {
   if (choice) choices.set(key, choice);
   else choices.delete(key);
-  store();
+  changed();
+}
+/** What was chosen beside a text, and what sets it. */
+export function useChoice<Of extends object>(key: string): [choice: Of | undefined, set: (choice: Of | undefined) => void] {
+  const choice = useSyncExternalStore(onDraft, () => choices.get(key)) as Of | undefined;
+  return [choice, useCallback((choice) => choose(key, choice), [key])];
 }
 
 const isWritten = (draft: Draft | undefined): boolean => !!draft && draft.text.trim() !== "";
@@ -264,13 +269,19 @@ export function keep(texts: { key: string; text: string; of: string }[]): boolea
   return true;
 }
 
-/** The drafts of a work item go with it when it gets another id. */
+/** The drafts of a work item go with it when it gets another id, and what was chosen beside them. */
 export function moved(from: string, to: string): void {
   if (from === to) return;
   for (const [key, draft] of [...drafts]) {
     if (!key.startsWith(from)) continue;
     drafts.delete(key);
     drafts.set(to + key.slice(from.length), draft);
+    store();
+  }
+  for (const [key, choice] of [...choices]) {
+    if (!key.startsWith(from)) continue;
+    choices.delete(key);
+    choices.set(to + key.slice(from.length), choice);
     store();
   }
 }

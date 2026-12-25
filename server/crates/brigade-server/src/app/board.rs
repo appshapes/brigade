@@ -1316,7 +1316,7 @@ mod tests {
         assert!(held > 18, "{held}");
     }
 
-    /// And so are those about projects, on the same board with two of them.
+    /// And so are those about projects, on the same board with two of them, and those about decisions, on that one with some.
     #[test]
     fn the_projects_of_the_apps_examples_are_answered_as_they_say() {
         const FILES: &str = include_str!("../../../../app/examples/files.json");
@@ -1346,14 +1346,19 @@ mod tests {
         let mut changes = changes();
         changes.truncate(usize::try_from(files["board"].as_u64().unwrap()).unwrap());
         changes.extend(changes_of("projects"));
-        let examples: Vec<Value> =
-            serde_json::from_str(include_str!("../../../../app/examples/project.json")).unwrap();
-        for example in examples {
-            let mut fold = folded(&changes, &[changes.len()]);
+        let of_projects = changes.len();
+        changes.extend(changes_of("decisions"));
+        let read = |examples: &str| serde_json::from_str::<Vec<Value>>(examples).unwrap();
+        let projects = read(include_str!("../../../../app/examples/project.json"));
+        let decisions = read(include_str!("../../../../app/examples/decision.json"));
+        let all = projects.into_iter().map(|one| (of_projects, one));
+        for (end, example) in all.chain(decisions.into_iter().map(|one| (changes.len(), one))) {
+            let mut fold = folded(&changes, &[end]);
             let asks = &example["asks"];
             let read =
                 |answer: Result<String, Error>| answer.map(|text| serde_json::from_str(&text).unwrap());
             let answer = match example["request"].as_str().unwrap() {
+                "item" => read(fold.item(asks["id"].as_str().unwrap())),
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
                 "project-since" => {

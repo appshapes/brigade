@@ -158,7 +158,7 @@ export function berths(ref: string): Board {
   const named = (title: string) => work.find((one) => one.title.startsWith(title))!;
   const waits: [string, Wait][] = [
     ["Say on the page what to do when the code", { item: named("Send the code to the lock").id }],
-    ["Let the code end at noon", { member: PEOPLE[KIM]!.name, member_id: PEOPLE[KIM]!.id, for: "a word on boats that stay until the evening" }],
+    ["Have the Danish texts read", { member: PEOPLE[KIM]!.name, member_id: PEOPLE[KIM]!.id, for: "the name of the reader in Aarhus" }],
   ];
   for (const [title, wait] of waits) named(title).waits_on = [wait];
 
@@ -187,5 +187,23 @@ export function berths(ref: string): Board {
     id: OFFICE, name: "Harbour desk", releases: [], comments: [], history, requirements: [],
     text: text("What a harbour needs to begin with Mooring, and to run it without us."),
   });
+  // What was decided, and a question that waits.
+  const code = named("Let the code end at noon");
+  const from = { ...by(SAM), session: "booking", text: "" };
+  code.comments.push(
+    { at: "2026-12-23T09:05:00Z", ...from, decision: {
+      version: "11aa22bb", kind: "decision", question: "Where is the end of a code kept?", by_session: true, next: [],
+      options: [{ text: "With the booking", chosen: true, why: "It moves when the nights do." }, { text: "In the lock", why: "Nobody can change it from the office." }],
+    } },
+    { at: "2026-12-24T14:10:00Z", ...from, decision: {
+      version: "5c1f09ab", kind: "question", question: "When does the gate code of a boat end that stays until the evening?", of: PEOPLE[KIM]!.name, of_id: PEOPLE[KIM]!.id,
+      options: [
+        { text: "At noon, as for everybody", why: "One rule, and nothing to explain at the gate." }, { text: "At the hour the skipper gives", why: "The page asks for it with the booking.", recommended: true },
+        { text: "At midnight", why: "The next boat may be in the berth by then." },
+      ],
+    } },
+  );
+  code.updated_at = "2026-12-24T14:10:00Z";
+  board.decided(code.id);
   return board;
 }

@@ -5,6 +5,7 @@
 // An entry is one person's, by their account's id. It goes when what is in it is sent or put away, when its person signs out,
 // and 30 days after it was written. The pages before the board let go of it too, where somebody can sign out with no board open.
 
+import type { DecisionOption } from "../shapes.ts";
 import type { Act } from "./acts.ts";
 
 const BEGINS = "brigade-drafts ";
@@ -76,9 +77,11 @@ export const isAnyKept = (): boolean => names().length > 0;
 /** What somebody wrote in an act. */
 export const wordsOf = (act: Act): string[] =>
   Object.entries(act).flatMap(([name, value]) => {
+    // What was chosen in an answer, or decided and turned down, each with why.
+    if (name === "options") return (value as DecisionOption[]).flatMap(({ text, why }) => [text, ...(why ? [why] : [])]);
     // An edit has the text it takes the place of as well, which is on the board.
     const text: unknown = typeof value === "object" && value !== null && "is" in value ? value.is : value;
-    return ["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : [];
+    return ["title", "description", "text", "name", "does", "does_not", "question", "answer", "why"].includes(name) && typeof text === "string" && text ? [text] : [];
   });
 
 /** Those that stand: neither what was put back, which nobody misses, nor what puts it back, whose text was on the board before. */

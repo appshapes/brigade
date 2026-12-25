@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
+import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event } from "../shapes.ts";
 import { isSend } from "./dialog.tsx";
 import { useDraft } from "./drafts.ts";
@@ -10,21 +11,26 @@ import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useShown, When } from "./team.tsx";
+import { useUi } from "./ui.tsx";
 
 type Told = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
 /** A comment, or what happened between two of them. */
 type Part = { comment: Comment; events?: undefined } | { events: Event[]; comment?: undefined };
 /** This many changes in a row are all shown. Of more, the last one is, so that what people wrote stands near what they write. */
 const IN_A_ROW = 2;
+/** What a comment that is there says itself. */
+const THERE: ReadonlySet<string> = new Set([
+  "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
+]);
 
-/** The comments, with what else happened between them. */
-export function Story({ comments, history }: { comments: readonly Comment[]; history: readonly Event[] }) {
+/** The comments, with what else happened between them. `on` is what they are of, and `isAsked` whether its questions to whoever reads are open there already. */
+export function Story({ on, comments, history, isAsked }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean }) {
   const shown = useShown();
   const [everything, setEverything] = useState(false);
   const all = useMemo(() => {
     // A comment is there itself, so the history need not say that there was one.
     const events = history.flatMap((event): Told[] => {
-      const what = event.what.split("; ").filter((what) => what !== "commented").join("; ");
+      const what = event.what.split("; ").filter((what) => !THERE.has(what)).join("; ");
       return what ? [{ event: { ...event, what } }] : [];
     });
     const at = ({ comment, event }: Told) => (comment ?? event)!.at;
@@ -52,8 +58,12 @@ export function Story({ comments, history }: { comments: readonly Comment[]; his
       <ol className="story">
         {seen.map(({ comment, events }, at) => comment ? (
           <li key={parts.length - seen.length + at} className="comment">
-            <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
-            <Marks text={textOf(comment, comments)} level={3} />
+            {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
+              <>
+                <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
+                <Marks text={textOf(comment, comments)} level={3} />
+              </>
+            )}
           </li>
         ) : <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />)}
       </ol>
@@ -81,8 +91,10 @@ function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => Re
   );
 }
 
-export function Write({ label = "Comment", draft, most, box, send: sent }: { label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; send: (text: string) => void }) {
+/** The box for a comment on `on`, and the way to write down what was decided there. */
+export function Write({ on, label = "Comment", draft, most, box, send: sent }: { on: string; label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; send: (text: string) => void }) {
   const [text, setText] = useDraft(draft);
+  const ui = useUi();
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (!text?.trim()) return;
@@ -102,7 +114,10 @@ export function Write({ label = "Comment", draft, most, box, send: sent }: { lab
       }}
     >
       <label><span className="said">{label}</span><Grows {...(box && { box })} rows={2} placeholder="Comment" maxLength={most} value={text ?? ""} set={setText} /></label>
-      <button type="submit" disabled={!text?.trim()}>Comment</button>
+      <div className="beside-write">
+        <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
+        <button type="submit" disabled={!text?.trim()}>Comment</button>
+      </div>
     </form>
   );
 }

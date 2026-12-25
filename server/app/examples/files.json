@@ -1,5 +1,5 @@
 {
-  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them.",
+  "about": "The change files that the board of these examples is folded from, in the order the server got them. The answer of board.json is after the first `board`, those of changes.json and act.json after the rest. `projects` gives the board after the first `board` two projects; the answers of project.json are after them. `decisions` gives that board questions and what was decided; the answers of decision.json are after those.",
   "board": 20,
   "files": [
     {
@@ -143,6 +143,28 @@
     {
       "path": "projects/00000000000000d1/000000002-1796634900000-0000002c.json",
       "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":2,\"at\":\"2026-12-07T09:15:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"comment\":\"Is a company with two people a company?\"}"
+    }
+  ],
+  "decisions": [
+    {
+      "path": "items/00000000000000b1/000000003-1796635200000-00000030.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":3,\"at\":\"2026-12-07T09:20:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"decision\":{\"question\":\"Where is the key of the mail domain kept?\",\"options\":[{\"text\":\"With the server's other keys\",\"chosen\":true,\"why\":\"It is changed with them.\"},{\"text\":\"With the domain\",\"why\":\"Nobody here can change it there.\"}],\"by_session\":true,\"next\":[]}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000004-1796635800000-00000031.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":4,\"at\":\"2026-12-07T09:30:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"decision\":{\"question\":\"From which address does the mail come?\",\"options\":[{\"text\":\"From hello@\",\"why\":\"Whoever answers reaches a person.\",\"recommended\":true},{\"text\":\"From no-reply@\",\"why\":\"Nobody has to read what comes back.\"}],\"of\":\"Kim Ortiz\",\"of_id\":\"00000000000000c1\",\"by\":\"2026-12-18\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000007-1796636400000-00000032.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":7,\"at\":\"2026-12-07T09:40:00Z\",\"by\":\"sam@example.com\",\"session\":\"worker\",\"by_id\":\"fedcba9876543210\",\"decision\":{\"question\":\"How is a wrong field marked?\",\"of\":\"Kim Ortiz\",\"of_id\":\"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000008-1796637000000-00000033.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":8,\"at\":\"2026-12-07T09:50:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"decision\":{\"answers\":[\"00000032\"],\"answer\":\"With words beside it, and never with a colour alone.\",\"given_by\":\"Kim Ortiz\",\"given_by_id\":\"00000000000000c1\",\"next\":[{\"member\":\"sam@example.com\",\"member_id\":\"fedcba9876543210\",\"for\":\"the words of each field\"}]}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000002-1796637600000-00000034.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-12-07T10:00:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"decision\":{\"question\":\"Is a minute long enough for every provider?\",\"of\":\"sam@example.com\",\"of_id\":\"fedcba9876543210\"}}"
     }
   ]
 }

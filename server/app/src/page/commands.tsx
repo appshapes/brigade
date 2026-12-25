@@ -6,7 +6,9 @@ import type { Spot } from "../shapes.ts";
 import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
+import { asksYou } from "./decision.tsx";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
+import { placeOf } from "../core/acts.ts";
 import { ofProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
 import { isMac } from "./dialog.tsx";
@@ -14,7 +16,7 @@ import { actsOn } from "./requirement.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { useOpenItem, useQuery, useSetView, useUi, useView, useWhere, type ChangeOf, type Page } from "./ui.tsx";
+import { useOpenItem, useQuery, useSetView, useUi, useView, useWhere, type ChangeOf, type Page, type Writing } from "./ui.tsx";
 
 export interface Command {
   name: string;
@@ -105,7 +107,7 @@ export function useCommands(): () => Command[] {
         if (item.in_project) on("Say which requirements it serves", "Shift+P", of("serves"));
         if (item.in_project) on("Say which requirements it breaks", "Shift+B", of("breaks"));
       }
-      const write = (what: "edit" | "comment") => () => {
+      const write = (what: Writing["what"]) => () => {
         ui.write({ id: item.id, what });
         if (beside !== item.id) open.go(item.id);
       };
@@ -131,6 +133,11 @@ export function useCommands(): () => Command[] {
         if (place >= 0 && place < beside.length - 1) on("Move down on the roadmap", "Alt+ArrowDown", to(place + 1));
         on("Add a work item under it", "Shift+C", () => ui.setOver({ is: "add", under: item.id }));
       }
+      const asked = (shown.asked ?? []).filter((one) => one.in === placeOf(item.id));
+      const question = asked.find((one) => asksYou(shown, one)) ?? asked[0];
+      // The one that asks them is open on the work item, and any other opens over the page.
+      if (question) on("Answer the question", "q", () => (asksYou(shown, question) ? write("answer")() : ui.setOver({ is: "answer", id: item.id, version: question.version })));
+      on("Write down a decision", "d", () => ui.setOver({ is: "decide", id: item.id }));
       const address = `${location.origin}/app/${team}/${item.kind ? "roadmap" : "board"}/${item.id}`;
       on("Copy its address", "y", () => void navigator.clipboard.writeText(address));
     }

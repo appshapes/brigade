@@ -42,14 +42,14 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 | Path | What it is |
 | --- | --- |
 | `src/shapes.ts` | Every request and answer under `/app/api/`, as types. The server's half is held to them. |
-| `examples/` | An example of each as JSON. `files.json` holds the change files that the board in them is folded from, so a test of `crates/brigade-board` can fold them and compare. |
+| `examples/` | An example of each as JSON. `files.json` holds the change files that the board in them is folded from, so a test of `crates/brigade-server` can fold them and compare. |
 | `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
 | `src/tokens.css`, `src/product.ts` | The look, and the product's name: each is written there and nowhere else. |
 | `src/mark.css` | The product's mark, and which drawing of it goes where. The drawings are the logo's own files in [`brand/`](../../brand/README.md), which `build.ts` puts into the style, as it puts the tab's icon into the pages: there is no copy here ([Change the logo](../../docs/developer/change/logo.md)). |
 | `src/door/` | The pages before the board: signing in, a link, and what a provider sent back. One script with no React in it, `main.ts`, and the marks and letters of the providers' buttons, whose sources `files/README.md` names (ADR 0077). |
-| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `server.ts` the answers, and what a test can have go wrong. It answers the pages before the board too: `/app/sign-in` and `/app/join`. |
-| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `decisions.ts` its questions and what was decided, `server.ts` the answers, and what a test can have go wrong. It answers the pages before the board too: `/app/sign-in` and `/app/join`. |
+| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser, and `deciding.test.ts` what is of questions and decisions. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules
@@ -83,6 +83,12 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 - **A key acts on what somebody means** (`page/aim.ts`): the card with the focus, then the open work item while the focus is in it,
   then the card under the pointer, then the open work item. A card that somebody else's change slid under a pointer that rests is
   nobody's choice, and no key acts on it.
+- **A question is answered over what its writer saw** (ADR 0071, `page/decision.tsx`). An act names in `over` the answers that
+  stood when it was begun, or that its writer was stopped for or told of since: one that comes meanwhile is shown in the form, with
+  what was written still there, and the next press on `Answer` sends nothing but goes to it, so that nobody settles what they did not
+  look up to see. A question that
+  decisions apart from each other settle takes no answer, and the form says so. Nothing is chosen beforehand, not even what is recommended. "Nobody said what is waited on" is an answer without `next`, and
+  "nothing" is an empty one.
 - **What is added is composed in one place** (`Add` in `page/over.tsx`). What was picked is kept with the text (`choose`), and
   so are the switch for another one and the ids of those added in a row, whose count is of what is on the board. With
   nothing written none of it is, and the next one begins anew. A

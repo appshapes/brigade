@@ -93,6 +93,22 @@ export type Reason =
   /** It counts for nothing already, or it is itself a taking back. */
   | "mark_gone"
   | "mark_taken_back"
+  | "day_form"
+  | "day_ahead"
+  | "no_such_decision"
+  | "not_a_question"
+  /** Something settles the question that the person had not read. Nothing was written. */
+  | "answered_already"
+  /** The place has that question already, and it is open. */
+  | "asked_already"
+  /** Another decision took the place of what this one was to take. */
+  | "decision_gone"
+  | "is_a_question"
+  /** Nothing is chosen and nothing is answered. */
+  | "answer_needed"
+  | "too_many_options"
+  /** It names an answer that is none of what stands. */
+  | "version"
   /** The person has starred as much as the side bar holds. */
   | "too_many_stars"
   /** The team has no board on this server yet. */
@@ -152,12 +168,19 @@ export interface DecisionRef {
   in: string;
   version: string;
 }
+export interface DecisionOption {
+  text: string;
+  /** Why it was put, or why it was chosen or turned down. */
+  why?: string;
+  chosen?: true;
+  recommended?: true;
+}
 /** A question, what became of it, or a decision that nobody had asked for on the board. */
 export interface Decision {
   version: string;
   kind: "question" | "answer" | "decision" | "withdrawn" | "ended" | "taken_back";
   question?: string;
-  options?: { text: string; why?: string; chosen?: true; recommended?: true }[];
+  options?: DecisionOption[];
   /** Whom the question asks, the day an answer is needed by, and the id of the ask that went to them. */
   of?: string;
   of_id?: PersonId;
@@ -696,7 +719,29 @@ export type Act =
   | { do: "rename-list"; list: ListKey; name: string }
   | { do: "hide-list"; list: ListKey }
   | { do: "unhide-list"; list: ListKey }
-  | ProjectAct;
+  | ProjectAct
+  | DecisionAct;
+
+/** What an answer and a decision share. Something is chosen, or answered in words, or both. */
+export interface Decides {
+  options?: DecisionOption[];
+  answer?: string;
+  /** The day it was decided, when that is not the day it is written. */
+  given?: string;
+  links?: string[];
+  /** What is waited on now: empty for nothing, and left out when nobody said. */
+  next?: Wait[];
+}
+
+/** What is done to a decision. `in` is what it stands on, as a `DecisionRef` has it. Whoever is signed in is the one who decides. */
+export type DecisionAct =
+  /** A question, or with an answer or a chosen option a decision that nobody had asked for on the board. */
+  | ({ do: "add-decision"; in: string; question: string; of?: Assignee; by?: string; replaces?: DecisionRef[] } & Decides)
+  /** `over` is what the person had read that settles it: an answer takes the place of nothing else. */
+  | ({ do: "answer-decision"; in: string; version: string; over?: string[] } & Decides)
+  | { do: "withdraw-decision"; in: string; version: string; why: string }
+  /** What was written in error counts for nothing, and what it had settled is asked again. */
+  | { do: "take-back-decision"; in: string; version: string };
 
 /** Where a requirement goes among those of its project. */
 export type RequirementSpot = "top" | "bottom" | { after?: RequirementId; before?: RequirementId };

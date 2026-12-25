@@ -9,17 +9,19 @@ import { underHeadings } from "../core/project.ts";
 import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
+import { AnswerDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ItemMark, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { AddRequirement, MarkDialog, READS, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type Over as Open } from "./ui.tsx";
+import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
   const { store } = useTeam();
@@ -55,6 +57,12 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "serves":
     case "breaks":
       return <Projects key={over.is} {...over} close={close} />;
+    case "answer":
+      return <AnswerDialog key={over.version} {...over} close={close} />;
+    case "withdraw":
+      return <WithdrawDialog key={over.version} {...over} close={close} />;
+    case "decide":
+      return <DecideDialog {...over} close={close} />;
     case "waits-for":
       return <WaitsFor {...over} instead={now(over.instead)} close={close} />;
     default:
@@ -67,16 +75,11 @@ export function Over({ commands }: { commands: () => Command[] }) {
 function useOptions() {
   const shown = useShown();
   return useMemo(() => {
-    const you = shown.people.find(({ id }) => id === shown.you);
-    const people = [...(you ? [you] : []), ...shown.people.filter((person) => person !== you).sort((a, b) => a.name.localeCompare(b.name))];
     const tags = new Map<string, number>();
     for (const { tags: all } of shown.items) for (const tag of all) tags.set(tag, (tags.get(tag) ?? 0) + 1);
     return {
       list: shown.lists.map(({ key, name, hidden }): Option => ({ key, name, mark: <ListMark shown={shown} list={key} />, ...(hidden ? { hint: "hidden" } : {}) })),
-      assignee: people.map(({ id, name }): Option => ({
-        key: id, name: called(shown, name), also: id === shown.you ? `me ${name}` : name, mark: <Face name={name} />,
-        ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? {} : { hint: name }),
-      })),
+      assignee: peopleOf(shown),
       tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
       roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <Icon is="goal" /> })),
     };
@@ -203,14 +206,12 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
   const item = useMemo(() => without(is, instead), [is, JSON.stringify(instead)]);
   const had = waitsOf(shown, item).filter((wait) => !isAsked(wait));
   const options = useMemo(() => {
-    const typed = words.trim();
     const on = new Set(had.flatMap((wait) => ("item" in wait ? [wait.item] : [])));
     // What is under the same roadmap item is meant most often, and is there before anything is typed.
-    const near = (one: Item) => (typed ? hasWords(one, typed) : !!item.roadmap && one.roadmap === item.roadmap);
-    const items = shown.items.filter((one) => one.id !== item.id && !on.has(one.id) && one.stands !== "done" && !hasEnded(one) && near(one)).reverse().slice(0, 20);
+    const items = workFor(shown, words, (one) => !!item.roadmap && one.roadmap === item.roadmap, (one) => one.id === item.id || on.has(one.id));
     return [
       ...(instead ? [] : had).map((wait, at): Option => ({ key: `off ${at}`, name: waitName(shown, wait), group: "It waits on", mark: <Icon is="waits" />, hint: "take it off" })),
-      ...items.map((one): Option => ({ key: `item ${one.id}`, name: `${numbered(one)} ${one.title}`, also: typed, group: "Wait on a work item", mark: <ItemMark shown={shown} item={one} /> })),
+      ...items.map((one): Option => ({ ...one, key: `item ${one.key}`, group: "Wait on a work item" })),
       ...people.map((one): Option => ({ ...one, key: `person ${one.key}`, group: "Wait on somebody" })),
     ];
   }, [had.length, words, shown, people, item]);
@@ -228,32 +229,20 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
   );
 }
 
-/** What it waits for from somebody: without that they would not know what to do. */
+/** What it waits for from somebody. */
 function WaitsFor({ id: asked, person, instead, at, close }: { id: string; person: string; instead?: Wait | undefined; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
-  const [words, setWords] = useState("");
   const id = store.now(asked);
   const item = shown.byId.get(id);
   const who = shown.people.find((one) => one.id === person);
   if (!item || !who) return null;
-  const label = person === shown.you ? `What ${numbered(item)} waits for from you` : `What ${numbered(item)} waits for from ${called(shown, who.name)}`;
-  const send = (event: FormEvent) => {
-    event.preventDefault();
-    const text = oneLine(words);
-    if (!text) return;
-    close();
-    act({ do: "waits", id, on: withWait(shown, without(item, instead), { member: who.name, member_id: person, for: text }) });
-  };
+  const label = `What ${numbered(item)} waits for from ${person === shown.you ? "you" : called(shown, who.name)}`;
   return (
-    <Dialog label={label} close={close} as="picker" at={at}>
-      <p className="about-it">{numbered(item)}  {item.title}</p>
-      <form className="what-for" onSubmit={send}>
-        <label htmlFor="what-for">{label}</label>
-        <input id="what-for" type="text" autoFocus required autoComplete="off" placeholder="a yes to the wording" maxLength={shown.limits.wait} value={words} onChange={({ target }) => setWords(target.value)} />
-        <button type="submit" className="first" disabled={!words.trim()}>Wait for it</button>
-      </form>
-    </Dialog>
+    <WhatFor
+      label={label} about={`${numbered(item)}  ${item.title}`} at={at} close={close}
+      send={(text) => act({ do: "waits", id, on: withWait(shown, without(item, instead), { member: who.name, member_id: person, for: text }) })}
+    />
   );
 }
 
