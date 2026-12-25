@@ -3,6 +3,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { oneLine } from "../core/acts.ts";
+import { dropOld, letGoOf, OwnEntry, type Entry, type KeptAct } from "../core/kept.ts";
 
 export interface Draft {
   text: string;
@@ -39,71 +40,136 @@ const changed = () => {
   for (const listener of listeners) listener();
 };
 
-// The tab's own storage has them too, for a phone that drops the page of a tab nobody looks at, and for a sign-in that
-// leads away and back. They are one person's: nobody else who signs in in the tab gets them.
+// The browser's own storage has them too (`core/kept.ts`), until they are sent: for a tab that is closed, a browser that stops, and a
+// sign-in that leads away and back. They are one person's: nobody else who signs in in that browser gets them.
 
-const STORED = "brigade-drafts";
+let own = new OwnEntry<Draft>();
 let writer: string | undefined;
+/** When each was written: what is only read again gets no older and no newer. */
+const since = new Map<string, { of: unknown; at: number }>();
+/** What was sent and not answered, on the boards that are open here and on those that are not yet. */
+let sending: KeptAct[] = [];
+let waiting: KeptAct[] = [];
+let left: [text: string, at: number][] = [];
+/** The same, which no page has shown yet. */
+let untold: [text: string, at: number][] = [];
+/** Whether the browser has all of it. */
+let isStored = true;
+
+const at = (key: string, of: unknown): number => {
+  const had = since.get(key);
+  if (had && had.of === of) return had.at;
+  const now = Date.now();
+  since.set(key, { of, at: now });
+  return now;
+};
 
 function store(): void {
   if (writer === undefined) return;
-  try {
-    if (drafts.size + choices.size === 0) sessionStorage.removeItem(STORED);
-    else sessionStorage.setItem(STORED, JSON.stringify({ writer, drafts: [...drafts], choices: [...choices] }));
-  } catch {
-    // A full storage is no reason to stop anybody from writing: the page has the text.
+  // A full storage is no reason to stop anybody from writing: the page has the text.
+  isStored = own.write({
+    writer, acts: [...waiting, ...sending], left: [...left, ...untold],
+    drafts: [...drafts].map(([key, draft]) => [key, draft, at(key, draft.text)]),
+    choices: [...choices].map(([key, choice]) => [key, choice, at(`choice ${key}`, JSON.stringify(choice))]),
+  });
+}
+/** Whether what is written here would be gone with the page: the browser did not take it. */
+export const isOnlyHere = (): boolean => !isStored;
+
+/** Hears of what was written on pages that are gone, when it is here. */
+let heard: () => void = () => {};
+export const onTaken = (hears: () => void): void => void (heard = hears);
+
+/** Takes up what this person, by their account's id, wrote in this browser before, and shows nothing of what anybody else did. */
+export function writes(person: string): void {
+  if (writer === person) return;
+  // What the one before wrote here stays theirs, for when they are back.
+  if (writer !== undefined) {
+    store();
+    own.leave();
+    own = new OwnEntry<Draft>();
   }
+  writer = person;
+  clear();
+  dropOld();
+  own.ofTab(person, take);
+  changed();
+  heard();
+  void own.ofGone(person, (entry) => {
+    // Somebody else may be here by now.
+    if (writer !== person) throw new Error("it is another person's page");
+    take(entry);
+    changed();
+    heard();
+  }).catch(() => {});
 }
 
-/**
- * Takes up what this person, by their account's id, wrote in this tab before, and lets go of what anybody else did. It returns the texts that have
- * no box any more.
- */
-export function writes(person: string): string[] {
-  if (writer === person) return [];
-  writer = person;
+function clear(): void {
   drafts.clear();
   choices.clear();
-  const left: string[] = [];
-  const stored = sessionStorage.getItem(STORED);
-  if (stored) {
-    const had = JSON.parse(stored) as { writer: string; drafts: [string, Draft][]; choices: [string, object][] };
-    if (had.writer === person) {
-      for (const [key, choice] of had.choices) choices.set(key, choice);
-      const waited = had.drafts.filter(([key]) => CONFLICT.test(key));
-      for (const [key, draft] of had.drafts) {
-        if (CONFLICT.test(key)) continue;
-        // The page that is gone had not heard which id the server gave the new work item.
-        const { sent, write: _, left: __, ...rest } = draft;
-        if (UNNAMED.test(key)) left.push(draft.text);
-        else drafts.set(key, sent === undefined ? rest : { ...rest, tried: sent });
-      }
-      // The two texts of a conflict were shown by the page that is gone: this one goes on with the edit, and the server
-      // finds the conflict again. One edit has one text, so a second one is told of.
-      for (const [key, draft] of waited) {
-        const edit = key.replace(CONFLICT, " ");
-        if (drafts.has(edit)) left.push(draft.text);
-        else drafts.set(edit, draft);
-      }
-    }
-  }
-  changed();
-  return left.filter((text) => text.trim() !== "");
+  since.clear();
+  [sending, waiting, left, untold] = [[], [], [], []];
 }
 
-/** Whose texts these are. A tab that was loaded while nobody was signed in has them in its storage alone. */
-export function writerNow(): string | undefined {
-  if (writer !== undefined) return writer;
-  const stored = sessionStorage.getItem(STORED);
-  return stored ? (JSON.parse(stored) as { writer: string }).writer : undefined;
+function take(entry: Entry<Draft>): void {
+  const leaves = (text: string, at: number) => text.trim() !== "" && ![...left, ...untold].some(([had]) => had === text) && untold.push([text, at]);
+  const puts = (key: string, draft: Draft, written: number) => {
+    const had = drafts.get(key);
+    // One text has one box. The one that is in it stays, and the other is shown.
+    if (had && isWritten(had) && had.text !== draft.text) return void leaves(draft.text, written);
+    drafts.set(key, draft);
+    since.set(key, { of: draft.text, at: written });
+  };
+  for (const [key, choice, written] of entry.choices) {
+    if (choices.has(key)) continue;
+    choices.set(key, choice);
+    since.set(`choice ${key}`, { of: JSON.stringify(choice), at: written });
+  }
+  const isSent = (id: string) => entry.acts.some(({ act_id }) => id === `new-${act_id}` || id.endsWith(`:new-${act_id}`));
+  for (const [key, draft, written] of entry.drafts) {
+    if (CONFLICT.test(key)) continue;
+    // The page that is gone had not heard which id the server gave the new work item. One that is sent again gets it here.
+    const { sent, write: _, left: __, ...rest } = draft;
+    if (UNNAMED.test(key) && !isSent(key.split(" ")[1]!)) leaves(draft.text, written);
+    else puts(key, sent === undefined ? rest : { ...rest, tried: sent }, written);
+  }
+  // The two texts of a conflict were shown by the page that is gone: this one goes on with the edit, and the server
+  // finds the conflict again. One edit has one text, so a second one is told of.
+  for (const [key, draft, written] of entry.drafts) if (CONFLICT.test(key)) puts(key.replace(CONFLICT, " "), draft, written);
+  waiting.push(...entry.acts.filter(({ act_id }) => ![...waiting, ...sending].some((one) => one.act_id === act_id)));
+  for (const [text, written] of entry.left) leaves(text, written);
 }
+
+/** What was sent on a board and not answered, for the page that sends it again. */
+export function takeActs(team_ref: string): KeptAct[] {
+  const all = waiting.filter((one) => one.team_ref === team_ref);
+  waiting = waiting.filter((one) => one.team_ref !== team_ref);
+  return all;
+}
+/** What is on its way now, and what is shown because it has no place: each is kept until it is answered, or read. */
+export function keepsAlso(acts: KeptAct[], texts: string[]): void {
+  const next = texts.map((text): [string, number] => [text, left.find(([had]) => had === text)?.[1] ?? Date.now()]);
+  if (JSON.stringify([acts, next]) === JSON.stringify([sending, left])) return;
+  [sending, left] = [acts, next];
+  store();
+}
+/** The texts that have no place on the board any more, for the page that shows them now. */
+export function takeLeft(): string[] {
+  const texts = untold.map(([text]) => text);
+  left.push(...untold);
+  untold = [];
+  return texts;
+}
+
+/** Whose texts these are. A tab that was loaded while nobody was signed in has them in the browser's storage alone. */
+export const writerNow = (): string | undefined => writer ?? own.writerBefore;
 
 /** Lets go of everything: the person signs out. */
 export function forgetDrafts(): void {
-  drafts.clear();
-  choices.clear();
-  // Also in a tab that does not know whose they are, because it was loaded while nobody was signed in.
-  sessionStorage.removeItem(STORED);
+  const who = writerNow();
+  clear();
+  own.forget();
+  if (who !== undefined) letGoOf(who);
   changed();
 }
 

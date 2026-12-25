@@ -9,8 +9,8 @@ import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { useWritten, writes } from "./drafts.ts";
 import { Mark } from "./icons.tsx";
-import { goOn } from "./keeping.ts";
-import { pageNow, storeOf, tellLeft, useTelling } from "./stores.ts";
+
+import { goesOn, pageNow, storeOf, useTelling } from "./stores.ts";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
 
@@ -81,7 +81,7 @@ signedIn.onmessage = ({ data }: MessageEvent<string>) =>
 const isNow = ({ account }: MeAnswer): void => {
   isOf(account.id);
   isAnother(false);
-  tellLeft(writes(account.id));
+  writes(account.id);
 };
 
 /** Who is signed in, asked once for as long as the page is open. */
@@ -141,7 +141,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
         setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), again });
-        goOn(store);
+        goesOn(store);
       },
       (error) => {
         line.stop();

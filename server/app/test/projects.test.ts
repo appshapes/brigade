@@ -760,7 +760,7 @@ for (const browser of BROWSERS) {
     await dialog(page).getByRole("radio", { name: "today" }).check({ force: true });
     await dialog(page).getByRole("button", { name: "Say so" }).click();
     await until(() => there(session, 4).mark?.does === "From the question.", "said");
-    assert.equal(await page.evaluate(() => /From the question/.test(sessionStorage.getItem("brigade-drafts") ?? "")), false, "nothing of it is left as not sent");
+    await until(() => page.evaluate(() => !/From the question/.test(JSON.stringify(localStorage))), "nothing of it left as not sent");
   });
 
   each("a refusal is of one project's page, and a refused requirement gives another none of its texts", async (session, page) => {

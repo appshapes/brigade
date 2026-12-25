@@ -2,9 +2,10 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, edit, hold, nothingStored, panel, until } from "./browser.ts";
+import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
@@ -126,9 +127,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       // It was told of there, and is about nothing on the next page.
       await page.getByRole("link", { name: "Lists" }).click();
       await until(async () => (await told().getByText("This was not done in harbour.").count()) === 0, "it gone with that page");
-      // Leaving the page would lose the text, so the browser asks.
+      // Nobody has to stay for the text: it is there again.
       await page.reload();
-      assert.deepEqual(asks, ["beforeunload"]);
+      await panel(page).waitFor({ state: "detached" }).catch(() => {});
+      assert.deepEqual(asks, []);
+      await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${id}`);
+      await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "For harbour", "the comment in its box");
     });
   }
 
@@ -190,7 +194,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "On its way");
   });
 
-  test("a draft outlives its page, in its tab, for the one who wrote it", async () => {
+  test("a draft outlives its page, for the one who wrote it", async () => {
     const [item, other] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
     const page = await on.open(`board/${item.id}`);
     page.on("dialog", (dialog) => void dialog.accept());
@@ -214,7 +218,56 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
     await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
     assert.equal(await box.inputValue(), "");
+    // It is there still for whoever wrote it, and goes when they sign out.
+    on.server.switches.account = undefined;
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
+    await until(async () => (await box.inputValue()) === "For later", "the comment for its writer");
+    await page.locator(".side .account").click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await nothingStored(page);
+  });
+
+  test("what was written is there after the tab is closed, on whatever page its writer opens next", async () => {
+    const [item, other] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const comment = (page: Page) => panel(page).getByPlaceholder("Comment");
+    const first = await on.open(`board/${item.id}`);
+    await comment(first).fill("Begun in a tab that was closed");
+    // Another tab that is open keeps its own.
+    const second = await on.open(`board/${other.id}`, TEAMS.ours, await on.context.newPage());
+    await comment(second).fill("In a tab that is open");
+    const questions: string[] = [];
+    first.on("dialog", (dialog) => (questions.push(dialog.type()), void dialog.accept()));
+    await first.close({ runBeforeUnload: true });
+    await until(() => first.isClosed(), "the tab closed");
+    assert.deepEqual(questions, [], "nobody is asked to stay for a text that is kept");
+    const third = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    await until(async () => (await comment(third).inputValue()) === "Begun in a tab that was closed", "the comment in the next tab");
+    await third.goto(`${on.server.address}/app/${TEAMS.ours}/board/${other.id}`);
+    await panel(third).getByRole("heading", { name: other.title }).waitFor();
+    assert.equal(await comment(third).inputValue(), "");
+    assert.equal(await comment(second).inputValue(), "In a tab that is open");
+  });
+
+  test("a comment that nobody answered is sent by the next page, once", async () => {
+    const item = on.some(() => true);
+    const first = await on.open(`board/${item.id}`);
+    // It arrives, and the page never hears of it.
+    const ids: string[] = [];
+    await on.context.route("**/app/api/act", async (route) => {
+      ids.push(JSON.parse(route.request().postData()!).act_id);
+      if (ids.length === 1) return void (await route.fetch());
+      await route.continue();
+    });
+    await panel(first).getByPlaceholder("Comment").fill("Said once");
+    await first.keyboard.press(send);
+    await until(() => on.there(item.id).comments.some(({ text }) => text === "Said once"), "the comment at the server");
+    await first.close();
+    const second = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    await until(() => ids.length === 2, "it sent again");
+    assert.equal(ids[0], ids[1], "under the id it had");
+    await nothingStored(second);
+    assert.equal(on.there(item.id).comments.filter(({ text }) => text === "Said once").length, 1);
+    await on.context.unroute("**/app/api/act");
   });
 
   test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
@@ -834,14 +887,10 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description ?? "", is: "Theirs" } });
     await panel(page).getByText("Theirs").waitFor();
     // As a page leaves them whose first save was refused while the second was being written.
-    await page.evaluate(([team, id]) => {
-      const draft = (text: string) => ({ text, of: "Old" });
-      const stored = {
-        writer: "a1", choices: [],
-        drafts: [[`${team} ${id} description`, draft("The second")], [`${team} ${id} conflict 3 description`, draft("The first")], [`${team} new-1 comment`, draft("On a new one")]],
-      };
-      sessionStorage.setItem("brigade-drafts", JSON.stringify(stored));
-    }, [TEAMS.ours, item.id]);
+    const draft = (text: string) => ({ text, of: "Old" });
+    await leavesBehind(page, "a1", [
+      [`${TEAMS.ours} ${item.id} description`, draft("The second")], [`${TEAMS.ours} ${item.id} conflict 3 description`, draft("The first")], [`${TEAMS.ours} new-1 comment`, draft("On a new one")],
+    ]);
     await page.reload();
     await told().locator("pre").first().waitFor();
     assert.deepEqual((await told().locator("pre").allInnerTexts()).toSorted(), ["On a new one", "The first"]);

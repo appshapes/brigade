@@ -3,13 +3,13 @@
 
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
-import { TEXTS, type ActOn } from "../core/acts.ts";
+import { TEXTS, type Act, type ActOn } from "../core/acts.ts";
 import { isOut } from "../core/ask.ts";
 import { onProject } from "../core/named.ts";
-import { Store, type Notice } from "../core/store.ts";
+import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay } from "../shapes.ts";
-import { choose, chosen, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
-import { onKept, undone } from "./keeping.ts";
+import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
+import { goOn, onKept, undone } from "./keeping.ts";
 
 /** What is chosen for a new work item, beside its texts. */
 export interface Choice {
@@ -59,8 +59,11 @@ function tell(change: Partial<Telling>): void {
   next.holds = next.unsent > 0 || hasBox() || isHeld(next);
   if (Object.keys(change).length === 0 && next.unsent === telling.unsent && next.holds === telling.holds) return;
   telling = next;
+  keepsAll();
   for (const listener of listeners) listener();
 }
+/** What is on its way, and what is told of because it has no place, is in the browser's storage until it is answered or read. */
+const keepsAll = (): void => keepsAlso([...stores.values()].flatMap((store) => store.waiting()), telling.refused.flatMap(({ written }) => written));
 /** Whether something somebody wrote is nowhere but on this page. */
 const isHeld = ({ conflicts, refused }: Telling): boolean =>
   conflicts.length > 0 || isWriting() || refused.some(({ written }) => written.length > 0);
@@ -73,7 +76,10 @@ export function storeOf(team_ref: string): Store {
     stores.set(team_ref, store);
     const own = store;
     store.onNotice((notice) => heard(own, notice));
-    store.subscribe(() => tell({}));
+    store.subscribe(() => {
+      keepsAll();
+      tell({});
+    });
     store.onUndone = (act, edit) => undone(own, act, edit);
     store.onNamed = (from, to) => {
       moved(`${team_ref} ${from} `, `${team_ref} ${to} `);
@@ -113,12 +119,25 @@ onKept.add((store, id, field) => {
   if (telling.refused.some(isOver)) tell({ refused: telling.refused.filter((one) => !isOver(one)) });
 });
 
-/** Shows texts that were written before the page was loaded anew, and have no box in this one. */
-export function tellLeft(written: string[]): void {
-  if (written.length === 0) return;
-  const text = "This page was loaded anew, and something you had written has no place on it any more.";
-  tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });
+/** Goes on with what was written on a page that is gone, on a board that is open: what was sent is sent again. */
+export function goesOn(store: Store): void {
+  if (!store.shown) return;
+  const acts = takeActs(store.team_ref);
+  const isNew = (at: number) => Date.now() - at < RESUMED_FOR;
+  store.resume(acts.filter(({ at }) => isNew(at)));
+  const old = acts.filter(({ at }) => !isNew(at)).flatMap(({ act }) => wordsOf(act));
+  if (old.length > 0) shows("You sent this, and the page was closed before the server answered. Look whether it is on the board before you write it again.", old);
+  goOn(store);
 }
+const shows = (text: string, written: string[]): void => tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });
+const wordsOf = (act: Act): string[] =>
+  Object.entries(act).flatMap(([name, text]) => (["title", "description", "text", "name", "does", "does_not"].includes(name) && typeof text === "string" && text ? [text] : []));
+onTaken(() => {
+  // What has no box in this page is shown, once.
+  const left = takeLeft();
+  if (left.length > 0) shows("You wrote this before, and it has no place on the board any more.", left);
+  for (const store of stores.values()) goesOn(store);
+});
 
 /** Lets go of everything this person did and wrote and has not sent, here and in every other tab. */
 export function leaveNothing(): void {
@@ -228,6 +247,7 @@ document.addEventListener("visibilitychange", () => document.visibilityState ===
 addEventListener("pagehide", keepBoxes);
 addEventListener("beforeunload", (event) => {
   keepBoxes();
-  // What is on its way in a request that outlives the page needs nobody to stay.
-  if (isHeld(telling) || [...stores.values()].some(({ waits }) => waits)) event.preventDefault();
+  // What somebody wrote is there when they open the board again, and nobody is asked to stay for it. A change with no words in it is not.
+  const isLost = (store: Store) => store.waits && (isOnlyHere() || store.isMoving);
+  if ((isHeld(telling) && isOnlyHere()) || [...stores.values()].some(isLost)) event.preventDefault();
 });

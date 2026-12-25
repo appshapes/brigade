@@ -5,6 +5,7 @@
 // was the person's; then one thing to do. Nothing blames whoever reads, and nothing jokes.
 
 import { ask, Failed, isOf } from "../core/ask.ts";
+import { dropOld, letGoOf } from "../core/kept.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
 import { bold, day, deeds, does, made, show, type Deed, type Page } from "./parts.ts";
@@ -100,11 +101,13 @@ async function signedOut(): Promise<void> {
 }
 
 /** Tells who is signed in already who they are here, and lets them sign out or add another account. */
-async function signedIn({ account: { name, address, provider }, teams }: MeAnswer): Promise<void> {
+async function signedIn({ account: { id, name, address, provider }, teams }: MeAnswer): Promise<void> {
   const called = teams[0]?.name || name || address;
   const news = { "already-in": "You were in that team already. The link you opened still waits for the person it is for.", added: "That account is yours here too now." }[mark];
   const out = (everywhere: boolean) => async () => {
     await ask("sign-out", { everywhere });
+    // No tab of the board may be open that would hear of it.
+    letGoOf(id);
     tell("brigade-signed-out");
     // What is asked from here on is nobody's.
     isOf((account = undefined));
@@ -227,6 +230,7 @@ async function sentBack(): Promise<void> {
 }
 
 async function start(): Promise<void> {
+  dropOld();
   try {
     await (said.is ? sentBack() : isJoin ? join() : home());
   } catch (error) {

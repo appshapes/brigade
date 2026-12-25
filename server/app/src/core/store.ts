@@ -3,6 +3,7 @@
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, RequirementWhole, ToSay } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
+import type { KeptAct } from "./kept.ts";
 import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
@@ -114,8 +115,9 @@ const isTwice = ({ act, done }: Sent): boolean =>
 
 const FRAME = ["lists", "past_lists", "finished_list", "roadmap", "people", "projects"] as const satisfies (keyof Frame)[];
 
-/** How long an act that nobody answers is sent again. The server knows an act's id for a day at least. */
+/** How long an act that nobody answers is sent again, and how old it can be when the next page does. The server knows an act's id for a day at least. */
 export const SENT_AGAIN_FOR = 60 * 60 * 1000;
+export const RESUMED_FOR = 20 * 60 * 60 * 1000;
 const UNDOABLE = 50;
 /** What nothing puts back. */
 const FINAL: ReadonlySet<Act["do"]> = new Set(["comment", "comment-project", "comment-requirement", "add-project", "add-requirement", "mark-requirement", "same-requirement"]);
@@ -511,6 +513,24 @@ export class Store {
     return id;
   }
 
+  /** What somebody wrote and the server has not answered: the page after this one sends it again. */
+  waiting(): KeptAct[] {
+    return this.sent.flatMap(({ act_id, act, done, since, how }) =>
+      done === undefined && !how.undoes && !how.edit && isOfWords(act) ? [{ team_ref: this.team_ref, act_id, act: withIds(act, this.now), at: since }] : []);
+  }
+
+  /** Sends what a page that is gone had sent and heard nothing of. The server knows an act by its id, and does it once. */
+  resume(acts: KeptAct[]): void {
+    for (const { act_id, act } of acts) {
+      if (this.sent.some((one) => one.act_id === act_id)) continue;
+      const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
+      const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
+      this.sent.push({ act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how: {}, page: pageOf(act) });
+    }
+    this.changed();
+    void this.send();
+  }
+
   private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one) => nameOf(one) === edit);
 
   /** Tells of an edit that is over and that nothing was written of yet. It can be put back like any other. */
@@ -624,6 +644,11 @@ export class Store {
   /** Whether an act waits here that would be gone with the page. */
   get waits(): boolean {
     return this.sent.some(({ done, handed }) => done === undefined && !handed);
+  }
+
+  /** Whether one of those is no text, which `waiting` has: a card that was moved. */
+  get isMoving(): boolean {
+    return this.sent.some(({ act, done, handed, how }) => done === undefined && !handed && (!!how.undoes || !(how.edit || isOfWords(act))));
   }
 
   /** Sends again at once: the network is back. */
@@ -750,6 +775,10 @@ export class Store {
     });
   }
 }
+
+/** Whether somebody typed what is in it, and would have to again. A title and a description that keep themselves are drafts until they are answered. */
+const isOfWords = (act: Act): boolean =>
+  ["add", "add-project", "add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "mark-requirement" && !!(act.does || act.does_not));
 
 /** Whether an act on a roadmap item says how the work under it stands too. */
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";

@@ -252,7 +252,7 @@ describe("a text that is edited where it stands, in every browser", () => {
           assert.deepEqual(asked, [], "nobody is held back, for nothing is lost");
         }
         assert.equal(on.server.asked.get("act"), 3);
-        // One that is too long for a request that outlives its page: the browser asks, and the draft is there again.
+        // One that is too long for a request that outlives its page is kept in the browser, and there again.
         const page = await on.context.newPage();
         const asked: string[] = [];
         page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
@@ -261,7 +261,7 @@ describe("a text that is edited where it stands, in every browser", () => {
         on.server.switches.slow = 1000;
         await edit(page, long);
         await page.reload();
-        assert.deepEqual(asked, ["beforeunload"]);
+        assert.deepEqual(asked, []);
         await until(async () => on.there(id).description === long.trim() || (await panel(page).getByRole("textbox", { name: "Description" }).inputValue().catch(() => "")) === long, "the long text, on the board or in its box");
       } finally {
         await own.close();
@@ -420,7 +420,11 @@ describe("two tabs, in every browser", () => {
         go();
         await opened;
         await until(() => on.board().waiters() === 1, "that the tab waits at the server");
-        assert.deepEqual(await page.evaluate(async () => { const { held, pending } = await navigator.locks.query(); return [held!.length, pending!.length]; }), [1, 0]);
+        // The other lock that a page has says that what is written on it is still in a page.
+        assert.deepEqual(await page.evaluate(async () => {
+          const { held, pending } = await navigator.locks.query();
+          return [held!, pending!].map((all) => all.filter(({ name }) => !name!.startsWith("brigade-drafts ")).length);
+        }), [1, 0]);
       } finally {
         await on.context.close();
         await own.close();

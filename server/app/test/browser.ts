@@ -193,9 +193,16 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
-/** Waits until no text is stored in a tab. One that is signed out is loaded anew, and cannot be asked in that moment. */
+/** Waits until no text is stored in the browser. A tab that is signed out is loaded anew, and cannot be asked in that moment. */
 export const nothingStored = (page: Page): Promise<void> =>
-  until(() => page.evaluate(() => sessionStorage.getItem("brigade-drafts") === null).catch(() => false), "nothing stored");
+  until(() => page.evaluate(() => !Object.keys(localStorage).some((name) => name.startsWith("brigade-drafts "))).catch(() => false), "nothing stored");
+
+/** Has the page leave these texts behind when it goes, as one does that went in the middle of something. */
+export const leavesBehind = (page: Page, writer: string, drafts: [key: string, draft: object][]): Promise<void> =>
+  page.evaluate((stored) => {
+    const name = sessionStorage.getItem("brigade-page")!;
+    addEventListener("pagehide", () => localStorage.setItem(name, stored));
+  }, JSON.stringify({ writer, choices: [], acts: [], left: [], drafts: drafts.map((draft) => [...draft, Date.now()]) }));
 
 /** Goes to something with Tab alone, as somebody without a mouse does. On a Mac, Safari goes to links and buttons with Option too. */
 export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {

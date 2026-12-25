@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, edit, hold, nothingStored, panel, until } from "./browser.ts";
+import { card, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
 
 describe("a title and a description keep themselves", () => {
@@ -250,14 +250,10 @@ describe("a title and a description keep themselves", () => {
     const page = await on.open(`board/${item.id}`);
     page.on("dialog", (dialog) => void dialog.accept());
     // As a page leaves two that went while a write was on its way: the first arrived, and the second did not.
-    const stored = {
-      writer: "a1", choices: [],
-      drafts: [
-        [`${TEAMS.ours} ${item.id} description`, { of: item.description ?? "", sent: "Arrived", text: "Arrived, and more" }],
-        [`${TEAMS.ours} ${other.id} title`, { of: other.title, sent: "Did not arrive", text: "Did not arrive" }],
-      ],
-    };
-    await page.evaluate((stored) => addEventListener("pagehide", () => sessionStorage.setItem("brigade-drafts", stored)), JSON.stringify(stored));
+    await leavesBehind(page, "a1", [
+      [`${TEAMS.ours} ${item.id} description`, { of: item.description ?? "", sent: "Arrived", text: "Arrived, and more" }],
+      [`${TEAMS.ours} ${other.id} title`, { of: other.title, sent: "Did not arrive", text: "Did not arrive" }],
+    ]);
     elsewhere(on.board(), { do: "edit", id: item.id, description: { was: item.description ?? "", is: "Arrived" } });
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/roadmap`);
     await until(() => on.there(item.id).description === "Arrived, and more", "the rest of the first");
@@ -585,10 +581,13 @@ describe("a title and a description keep themselves", () => {
   test("a text of a work item that is gone is shown, and holds nobody after that", async () => {
     const page = await on.open("board");
     const gone = "00000000000000aa";
-    const stored = { writer: "a1", choices: [], drafts: [[`${TEAMS.ours} ${gone} description`, { of: "", sent: "Written on it", text: "Written on it" }]] };
-    await page.evaluate((stored) => addEventListener("pagehide", () => sessionStorage.setItem("brigade-drafts", stored)), JSON.stringify(stored));
+    await leavesBehind(page, "a1", [[`${TEAMS.ours} ${gone} description`, { of: "", sent: "Written on it", text: "Written on it" }]]);
     await page.reload();
     await told().locator("pre").getByText("Written on it").waitFor();
+    // It stays until it was read, over another page too.
+    await page.reload();
+    await told().locator("pre").getByText("Written on it").waitFor();
+    await told().getByRole("button", { name: "I have read this" }).click();
     await nothingStored(page);
   });
 
@@ -748,8 +747,9 @@ describe("a title and a description keep themselves", () => {
     assert.equal(await told().getByText("This was not done.").count(), 1);
   });
 
-  test("a page is not left without a question while the server does not answer", async () => {
-    const page = await on.open(`board/${long().id}`);
+  test("a page that is left while the server does not answer asks nothing, and the text goes to the board from the next one", async () => {
+    const item = long();
+    const page = await on.open(`board/${item.id}`);
     const asked: string[] = [];
     page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
     await edit(page, "Typed last");
@@ -758,7 +758,10 @@ describe("a title and a description keep themselves", () => {
     // The app tries again only when it has heard that nobody answered. A browser can send one request twice by itself.
     await until(() => acts() > 2, "a try after another");
     await page.goto("about:blank");
-    assert.deepEqual(asked, ["beforeunload"]);
+    assert.deepEqual(asked, []);
+    on.server.switches.down = false;
+    await on.open("board");
+    await until(() => on.there(item.id).description === "Typed last", "the text on the board");
   });
 
   test("signing out stops for a text that is not answered in time", async () => {
