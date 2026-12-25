@@ -18,7 +18,8 @@ export interface Team {
   line: Line;
   me: MeAnswer;
   /** `view` is what the page shows of the board, where the act puts one in a place there. */
-  act(act: Act, view?: View): void;
+  /** Gives the id of what it is about: a new one has one of its own until the server has answered. */
+  act(act: Act, view?: View): string | undefined;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }

@@ -14,7 +14,7 @@ import { SideBar } from "./side.tsx";
 import { listName, standWord } from "./looks.tsx";
 import { goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
@@ -134,7 +134,10 @@ function Told() {
   useEffect(() => goneTo(`${team}/${page}`), [team, page]);
   const view = useView();
   const set = useSetView();
-  const { done, refused } = useTelling();
+  const { done, refused: all } = useTelling();
+  const { over } = useUi();
+  // What was not added is told of where somebody adds, while that is open.
+  const refused = all.filter(({ store: its, notice }) => !(over?.is === "add" && its === store && notice.act?.do === "add"));
   const [still, setStill] = useState(false);
   useEffect(() => {
     if (!done || still) return;

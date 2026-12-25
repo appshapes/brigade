@@ -59,6 +59,11 @@ list has an order that is not the team's, the card says so and which list it goe
 placed the page says where it is, and with a filter on also where it is among all: `351 is 2 of the 3 shown in Todo, and 35 of
 36 in all`. A row of the roadmap is dragged by all of it, and on a phone by its handle.
 
+- **`c` adds a work item** from anywhere: its title, its description, and below them its list, person, tags and roadmap item, each of
+  which opens what picks it. Cmd+Enter or Ctrl+Enter adds it. With `Add another after it` switched on, that empties the text, keeps the
+  rest and waits for the next one; `Shift+C` on a roadmap item, or the `+` beside `Under it`, begins so. When you leave it, with
+  Escape for instance, what you wrote and picked is there when you press `c` again. When the board does not take one, it says why in
+  the same place, with your text in its boxes, or beside them when you had begun the next one.
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.
 - **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes

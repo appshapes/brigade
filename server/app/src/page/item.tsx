@@ -177,13 +177,13 @@ function Waiting({ item }: { item: Item }) {
   );
 }
 
-function Short({ name, count, items }: { name: string; count?: string; items: Item[] }) {
+function Short({ name, count, items, children }: { name: string; count?: string; items: Item[]; children?: ReactNode }) {
   const shown = useShown();
   const open = useOpenItem();
   const id = useId();
   return (
     <section aria-labelledby={id}>
-      <h2 id={id}>{name} {count && <span className="quiet">{count}</span>}</h2>
+      <div className="head"><h2 id={id}>{name} {count && <span className="quiet">{count}</span>}</h2>{children}</div>
       <ul className="short">
         {items.map((one) => (
           <li key={one.id}>
@@ -201,11 +201,16 @@ function Short({ name, count, items }: { name: string; count?: string; items: It
 /** The work items under a roadmap item: those on the lists, then what is put off, then what is over. */
 function Carried({ item }: { item: Item }) {
   const shown = useShown();
+  const ui = useUi();
   const under = useMemo(() => {
     const all = shown.items.filter((one) => above(shown, one)?.id === item.id).reverse();
     return (["lists", "later", "ended", "done", "dropped"] as const).flatMap((stands) => all.filter((one) => one.stands === stands));
   }, [shown, item.id]);
-  return <Short name="Under it" count={under.length > 0 ? inWords(countsOf(under)) : "nothing yet"} items={under} />;
+  return (
+    <Short name="Under it" count={under.length > 0 ? inWords(countsOf(under)) : "nothing yet"} items={under}>
+      {!hasEnded(item) && <button type="button" className="quiet-act" aria-label="Add a work item under it" title="Add a work item under it (Shift+C)" onClick={() => ui.setOver({ is: "add", under: item.id })}><Icon is="add" /></button>}
+    </Short>
+  );
 }
 
 type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };

@@ -13,7 +13,8 @@ export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "wa
 export type Over = { at?: At | undefined } & (
   | { is: "menu"; items: boolean }
   | { is: "keys" }
-  | { is: "add"; roadmap?: boolean; list?: string; under?: string }
+  /** `usually`: what holds unless something was begun already. */
+  | { is: "add"; roadmap?: boolean; list?: string; under?: string; usually?: { kind: boolean; list?: string } }
   /** `instead`: what is picked takes the place of this one. */
   | { is: ChangeOf; id: string; instead?: Wait | undefined }
   /** What it waits for from somebody. */

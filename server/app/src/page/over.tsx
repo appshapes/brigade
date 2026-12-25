@@ -13,9 +13,9 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { Account, Teams } from "./side.tsx";
-import type { Choice } from "./stores.ts";
+import { read, useTelling, type Choice } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf } from "./ui.tsx";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type Over as Open } from "./ui.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
   const { store } = useTeam();
@@ -381,7 +381,7 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
 
 // A new work item
 
-function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadmap?: boolean; list?: string; under?: string; close: () => void }) {
+function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }: Omit<Extract<Open, { is: "add" }>, "is"> & { close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const options = useOptions();
@@ -391,18 +391,39 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
   const [description, setDescription] = useDraft(`${team} new description`);
   const first = shown.lists.find(({ hidden }) => !hidden) ?? shown.lists[0]!;
   const only = (by: Many) => (view[by]?.length === 1 ? view[by][0] : undefined);
+  const refused = useTelling().refused.filter(({ store: its, notice }) => its === store && notice.act?.do === "add");
   const real = (key: string | undefined) => (shown.lists.some((list) => list.key === key) ? key : undefined);
   // What the board is filtered by is what the new one is, so that it stays in sight.
   const who = only("assignee");
+  /** Those that are there: one that was refused is not, and one that was taken back has ended. */
+  const onBoard = (ids: string[] = []) => ids.flatMap((id) => shown.byId.get(store.now(id)) ?? []).filter((one) => !hasEnded(one));
   const [choice, setChoice] = useState((): Choice => {
-    const kept = title?.trim() || description?.trim() ? chosen<Choice>(`${team} new`) : {};
+    const was = chosen<Choice>(`${team} new`);
+    // Another roadmap item, or another list that was pointed at, begins another row.
+    const goesOn = under ? !was.kind && store.now(was.above ?? "") === under : given ? was.list === given : !asRoadmap || !!was.kind;
+    const kept = title?.trim() || description?.trim() || (goesOn && was.more && onBoard(was.added).length > 0) ? was : {};
     return {
-      list: real(given) ?? real(kept.list) ?? real(only("list")) ?? first.key,
+      list: real(given) ?? real(kept.list) ?? real(usually?.list) ?? real(only("list")) ?? first.key,
       assignee: kept.assignee ?? (who && who !== NOBODY ? personNow(shown, who) : ""),
       tags: kept.tags ?? only("tag") ?? "",
       above: under ?? kept.above ?? (only("roadmap") !== NONE ? (only("roadmap") ?? "") : ""),
-      kind: asRoadmap || (!under && (kept.kind ?? false)),
+      kind: asRoadmap || (!under && (kept.kind ?? usually?.kind ?? false)),
+      // Under a roadmap item there are several more often than one.
+      more: under !== undefined || (goesOn && !!kept.more),
+      added: (goesOn && kept.added) || [],
     };
+  });
+  // What was chosen for one that was refused is back with its texts, unless something else was chosen since.
+  const heard = useRef(new Set(refused.map(({ key }) => key)));
+  const sent = useRef<Choice>(undefined);
+  useEffect(() => {
+    for (const { key, kept } of refused) {
+      if (heard.current.has(key)) continue;
+      heard.current.add(key);
+      if (!kept) continue;
+      if (choice === sent.current) setChoice({ ...choice, ...chosen<Choice>(`${team} new`) });
+      else keepIt(choice);
+    }
   });
   const { tags, kind } = choice;
   // Somebody can take away what was chosen before this is sent.
@@ -411,17 +432,24 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
   const assignee = shown.people.some(({ id }) => id === person) ? person : "";
   const above = shown.roadmap.includes(store.now(choice.above)) ? store.now(choice.above) : "";
   // What is chosen is kept with the texts.
+  const keepIt = (choice: Choice) => choose(`${team} new`, { ...choice, above: store.now(choice.above), added: choice.added.map(store.now) });
   const set = (change: Partial<Choice>) => {
     setChoice({ ...choice, ...change });
-    choose(`${team} new`, { ...choice, ...change });
+    keepIt({ ...choice, ...change });
   };
+  const write = (to: (text: string) => void) => (text: string) => {
+    keepIt(choice);
+    to(text);
+  };
+  const added = onBoard(choice.added);
+  const box = useRef<HTMLTextAreaElement>(null);
   const leave = () => {
-    if (!title?.trim() && !description?.trim()) choose(`${team} new`, undefined);
+    if (!title?.trim() && !description?.trim() && !(choice.more && added.length > 0)) choose(`${team} new`, undefined);
     close();
   };
   const all = tags.split(",").map(oneLine).filter(Boolean);
-  const add = (event: FormEvent | React.KeyboardEvent) => {
-    event.preventDefault();
+  const add = (event?: FormEvent) => {
+    event?.preventDefault();
     const name = oneLine(title ?? "");
     if (!name) return;
     const named: ActOn<"add"> = { do: "add", title: name, list };
@@ -430,11 +458,19 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
     if (all.length > 0) named.tags = all;
     if (kind) named.kind = "roadmap";
     else if (above) named.roadmap = above;
-    act(named);
-    choose(`${team} new`, undefined);
+    const id = act(named);
     setTitle(undefined);
     setDescription(undefined);
-    close();
+    // Its texts are sent again with this one. What else was written on it is nowhere but there.
+    for (const { key, kept, written } of refused) if (kept && written.length === 0) read.refused(key);
+    if (!choice.more) {
+      choose(`${team} new`, undefined);
+      return close();
+    }
+    sent.current = { ...choice, added: [...added.map(({ id }) => id), ...(id ? [id] : [])] };
+    setChoice(sent.current);
+    keepIt(sent.current);
+    box.current?.focus();
   };
   const { name: listed } = shown.lists.find(({ key }) => key === list)!;
   const above_ = above ? shown.byId.get(above) : undefined;
@@ -443,8 +479,8 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
   const done = () => setPicks(undefined);
   const who_ = shown.people.find(({ id }) => id === assignee)?.name;
   return (
-    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} wide>
-      <form className="composer" onSubmit={add} onKeyDown={(event) => isSend(event) && add(event)}>
+    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} send={add} wide>
+      <form className="composer" onSubmit={add}>
         <header>
           <span className="either" role="group" aria-label="What it is">
             <button type="button" aria-pressed={!kind} onClick={() => set({ kind: false })}>Work item</button>
@@ -453,8 +489,18 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
           <span className="space" />
           <button type="button" className="quiet-act" aria-label="Keep for later" title="Close this: what you wrote is kept" onClick={leave}><Icon is="close" /></button>
         </header>
-        <Grows autoFocus required className="title" aria-label="Title" placeholder={kind ? "What is the goal?" : "What is to be done?"} maxLength={shown.limits.title} value={title ?? ""} set={(text) => setTitle(text.replace(/\n/g, " "))} />
-        <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={setDescription} />
+        {refused.map(({ key, notice, kept, written }) => (
+          <div key={key} className="refused" role="alert">
+            <div>
+              <p><b>“{(notice.act as ActOn<"add">).title}” was not added.</b> {notice.text} {kept && oneLine(title ?? "") === (notice.act as ActOn<"add">).title && "What you wrote is here again."}</p>
+              {written.length > 0 && <p>{kept ? "This was written on it since." : "You were writing the next one already, so this is what you wrote."} Copy it before you put this away.</p>}
+              {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
+            </div>
+            <button type="button" className="quiet-act" aria-label="I have read this" title="I have read this" onClick={() => (read.refused(key), box.current?.focus())}><Icon is="close" /></button>
+          </div>
+        ))}
+        <Grows autoFocus required box={box} className="title" aria-label="Title" placeholder={kind ? "What is the goal?" : "What is to be done?"} maxLength={shown.limits.title} value={title ?? ""} set={write((text) => setTitle(text.replace(/\n/g, " ")))} />
+        <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={write(setDescription)} />
         <div className="chips">
           <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>
           <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(shown, who_) ?? "Nobody"}</Chip>
@@ -462,8 +508,12 @@ function Add({ roadmap: asRoadmap = false, list: given, under, close }: { roadma
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
         </div>
         <footer>
-          <span className="quiet small">{kind ? "A roadmap item is a goal with work items under it." : "What you write is kept until you add it."}</span>
-          <span className="space" />
+          <span className="quiet small" role="status">
+            {added.length > 0 ? `Added “${added.at(-1)!.title}”${added.length > 1 ? `, ${added.length} so far` : ""}.` : kind ? "A roadmap item is a goal with work items under it." : "What you write is kept until you add it."}
+          </span>
+          <label className="switch-row"><span>Add another after it</span><input type="checkbox" role="switch" checked={choice.more} onChange={({ target }) => set({ more: target.checked })}
+              // Enter would add it, as in every form.
+              onKeyDown={(event) => event.key === "Enter" && !isSend(event) && (event.preventDefault(), set({ more: !choice.more }))} /></label>
           <button type="submit" className="first">{kind ? "Add the roadmap item" : "Add the work item"} <Keys keys="mod+Enter" /></button>
         </footer>
       </form>

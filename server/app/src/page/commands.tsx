@@ -104,7 +104,7 @@ export function useCommands(): () => Command[] {
       all.push({ name, group: "The board", run, ...(keys ? { keys } : {}) });
     on("Add a work item", "c", () => {
       const list = item && !item.kind && shown.lists.some(({ key }) => key === item.list) ? item.list : undefined;
-      ui.setOver({ is: "add", roadmap: page === "roadmap", ...(list ? { list } : {}) });
+      ui.setOver({ is: "add", usually: { kind: page === "roadmap", ...(list ? { list } : {}) } });
     });
     on("Add a roadmap item", undefined, () => ui.setOver({ is: "add", roadmap: true }));
     on("Undo the last change", "z", () => store.undo());

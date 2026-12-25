@@ -35,6 +35,8 @@ function stand(element: HTMLElement, at: At): void {
 interface Frame {
   label: string;
   close: () => void;
+  /** What Cmd+Enter or Ctrl+Enter does. */
+  send?: () => void;
   wide?: boolean;
   /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. */
   as?: "picker" | undefined;
@@ -42,7 +44,7 @@ interface Frame {
   children: ReactNode;
 }
 
-export function Dialog({ label, close, wide, as, at, children }: Frame) {
+export function Dialog({ label, close, send, wide, as, at, children }: Frame) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Before anything in it is measured, and closed while it is still there, or the focus would not go back.
   useLayoutEffect(() => {
@@ -61,6 +63,8 @@ export function Dialog({ label, close, wide, as, at, children }: Frame) {
       className={[as, at && "at", wide && "wide"].filter(Boolean).join(" ") || undefined}
       // The browser lets a page hold back its own closing only once, so Escape never comes to it.
       onKeyDown={(event) => {
+        // From anywhere in it, but not from one that was opened over it.
+        if (send && isSend(event) && (event.target as Element).closest("dialog") === dialog.current) return event.preventDefault(), send();
         if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
         event.preventDefault();
         // One that was opened from another closes alone.

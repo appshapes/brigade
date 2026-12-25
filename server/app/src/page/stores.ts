@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from "react";
 import type { ActOn } from "../core/acts.ts";
 import { Store, type Notice } from "../core/store.ts";
-import { choose, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
+import { choose, chosen, conflictKey, forgetDrafts, hasBox, isWriting, keep, keepBoxes, moved, onDraft, takeDrafts, writerNow } from "./drafts.ts";
 import { undone } from "./keeping.ts";
 
 /** What is chosen for a new work item, beside its texts. */
@@ -14,6 +14,9 @@ export interface Choice {
   tags: string;
   above: string;
   kind: boolean;
+  /** Whether another one is added after it, and the ids of those that were, one after the other. */
+  more: boolean;
+  added: string[];
 }
 
 export interface Refused {
@@ -64,7 +67,12 @@ export function storeOf(team_ref: string): Store {
     store.onNotice((notice) => heard(own, notice));
     store.subscribe(() => tell({}));
     store.onUndone = (act, edit) => undone(own, act, edit);
-    store.onNamed = (from, to) => moved(`${team_ref} ${from} `, `${team_ref} ${to} `);
+    store.onNamed = (from, to) => {
+      moved(`${team_ref} ${from} `, `${team_ref} ${to} `);
+      const { above, added, ...kept } = chosen<Choice>(`${team_ref} new`);
+      const now = (id: string) => (id === from ? to : id);
+      if (added) choose(`${team_ref} new`, { ...kept, above: now(above ?? ""), added: added.map(now) });
+    };
   }
   return store;
 }
@@ -121,18 +129,18 @@ function keepText({ team_ref, shown }: Store, { act }: Notice): Pick<Refused, "k
     text(`${act.id} description`, act.description?.is, act.description?.was);
     kept = "Your text is still in its box on the work item.";
   } else if (act?.do === "add") {
-    text("new title", act.title);
-    text("new description", act.description);
+    // Both or neither: a title does not go to the description of another one that is being written.
+    texts.push(...["title", "description"].map((name) => ({ key: `${team_ref} new ${name}`, text: act[name as "title"] ?? "", of: "" })));
     kept = "Its text is there when you add one again.";
   }
   if (texts.length === 0) return { written: [] };
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || !!shown?.byId.has(act.id);
-  if (!isThere || !keep(texts)) return { written: texts.map(({ text }) => text) };
+  if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
   if (act?.do === "add") {
     const { list, tags = [], roadmap = "", kind, assignee } = act;
     choose(`${team_ref} new`, {
-      list, tags: tags.join(", "), above: roadmap, kind: !!kind, assignee: assignee && "person_id" in assignee ? assignee.person_id : "",
+      ...chosen<Choice>(`${team_ref} new`), list, tags: tags.join(", "), above: roadmap, kind: !!kind, assignee: assignee && "person_id" in assignee ? assignee.person_id : "",
     } satisfies Partial<Choice>);
   }
   return { kept, written: [] };

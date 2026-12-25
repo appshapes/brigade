@@ -1926,6 +1926,202 @@ describe("when an act does not go well", () => {
     await told().getByText("This was not done.").waitFor({ state: "detached" });
   });
 
+  test("several are added under a roadmap item by key, and what is left in between goes on", async () => {
+    const page = await on.open("roadmap");
+    const goal = on.board().order[1]!;
+    await on.open(`roadmap/${goal}`);
+    await panel(page).getByRole("button", { name: "Add a work item under it" }).click();
+    assert.equal(await dialog(page).getByRole("switch", { name: "Add another after it" }).isChecked(), true);
+    await page.keyboard.press("Escape");
+    await on.open("roadmap");
+    await card(page, goal).focus();
+    await page.keyboard.press("Shift+C");
+    const form = dialog(page);
+    const title = form.getByRole("textbox", { name: "Title" });
+    const isAt = (what: string) => until(() => title.evaluate((box) => box === document.activeElement && (box as HTMLTextAreaElement).value === ""), what);
+    const titles = () => [...on.board().held.values()].filter(({ whole }) => whole.roadmap === goal && /^Page /.test(whole.title)).map(({ whole }) => whole.title).sort();
+    await page.keyboard.type("Page one");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await isAt("the cursor in an empty title");
+    await choose(page, "List", "Doing");
+    await title.focus();
+    await page.keyboard.type("Page two");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("With words of its own");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await isAt("the cursor in the title again");
+    await form.getByText("Added “Page two”, 2 so far.").waitFor();
+    assert.equal(await form.getByRole("textbox", { name: "Description" }).inputValue(), "");
+    await until(() => titles().join() === "Page one,Page two", "both at the server");
+    assert.equal(on.some(({ title }) => title === "Page two").list, "doing");
+    // Left by mistake, with something typed and with nothing.
+    for (const typed of ["", "Page three"]) {
+      await page.keyboard.type(typed);
+      await page.keyboard.press("Escape");
+      await form.waitFor({ state: "detached" });
+      await page.keyboard.press("c");
+      await form.getByText("Added “Page two”, 2 so far.").waitFor();
+      assert.equal(await title.inputValue(), typed);
+      assert.match(await chip(page, "Under the roadmap item").innerText(), new RegExp(`\\b${on.there(goal).number} `));
+      assert.match(await chip(page, "List").innerText(), /Doing/);
+    }
+    // Another roadmap item is not that row, and what was typed is still there.
+    await page.keyboard.press("Escape");
+    await card(page, on.board().order[2]!).focus();
+    await page.keyboard.press("Shift+C");
+    await form.getByText("What you write is kept until you add it.").waitFor();
+    assert.equal(await title.inputValue(), "Page three");
+    await choose(page, "Under the roadmap item", on.there(goal).title);
+    // The last one closes it, and nothing of the row is left for the next time.
+    await form.getByRole("switch", { name: "Add another after it" }).press("Space");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await form.waitFor({ state: "detached" });
+    await until(() => titles().length === 3, "the third at the server");
+    await page.keyboard.press("c");
+    await form.getByText("What you write is kept until you add it.").or(form.getByText("A roadmap item is a goal")).waitFor();
+    assert.equal(await form.getByRole("switch", { name: "Add another after it" }).isChecked(), false);
+  });
+
+  test("what a new one was opened with is kept with its text", async () => {
+    const page = await on.open();
+    const title = dialog(page).getByRole("textbox", { name: "Title" });
+    await page.getByRole("button", { name: "Add a work item to Review" }).click();
+    await title.fill("Begun in Review");
+    await page.keyboard.press("Escape");
+    await card(page, on.some(({ list }) => list === "todo").id).focus();
+    await page.keyboard.press("c");
+    assert.equal(await title.inputValue(), "Begun in Review");
+    assert.match(await chip(page, "List").innerText(), /Review/);
+    await title.fill("");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("c");
+    assert.match(await chip(page, "List").innerText(), /Todo/);
+  });
+
+  test("a row of new ones goes on with its switch and its count, and counts what is on the board", async () => {
+    const page = await on.open("roadmap");
+    const goal = on.board().order[1]!;
+    const form = dialog(page);
+    const title = form.getByRole("textbox", { name: "Title" });
+    const more = form.getByRole("switch", { name: "Add another after it" });
+    const gone = () => form.waitFor({ state: "detached" });
+    const under = () => chip(page, "Under the roadmap item").innerText();
+    const add = async (text: string) => {
+      await title.fill(text);
+      await title.press("ControlOrMeta+Enter");
+    };
+    // Left before the first one was added.
+    await card(page, goal).focus();
+    await page.keyboard.press("Shift+C");
+    await title.fill("Row one");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("c");
+    assert.equal(await more.isChecked(), true);
+    await add("Row one");
+    await form.getByText("Added “Row one”.").waitFor();
+    // Refused after the composer was left, and taken back after it was.
+    Object.assign(on.server.switches, { slow: 400, refuse: refusal });
+    await add("Row two");
+    await page.keyboard.press("Escape");
+    await gone();
+    await page.locator(".told .refused").waitFor();
+    await page.keyboard.press("c");
+    await form.getByText("Added “Row one”.").waitFor();
+    assert.equal(await title.inputValue(), "Row two");
+    on.server.switches.slow = 0;
+    await title.press("ControlOrMeta+Enter");
+    await form.getByText("Added “Row two”, 2 so far.").waitFor();
+    await page.keyboard.press("Escape");
+    await gone();
+    await page.keyboard.press("z");
+    await until(() => ![...on.board().held.values()].some(({ whole }) => whole.title === "Row two" && whole.state === "open"), "the second taken back");
+    await page.keyboard.press("c");
+    await form.getByText("Added “Row one”.").waitFor();
+    // The page loaded anew has it too.
+    await page.keyboard.press("Escape");
+    await gone();
+    await page.reload();
+    await page.locator(".now-next").waitFor();
+    await page.keyboard.press("c");
+    await form.getByText("Added “Row one”.").waitFor();
+    assert.match(await under(), new RegExp(`\\b${on.there(goal).number} `));
+    assert.equal(await more.isChecked(), true);
+    // Enter turns the switch, and adds nothing.
+    await title.fill("Row three");
+    await more.press("Enter");
+    assert.deepEqual([await more.isChecked(), await title.inputValue()], [false, "Row three"]);
+  });
+
+  test("a row that a list's own button began goes on from that button", async () => {
+    const page = await on.open();
+    const form = dialog(page);
+    const open = page.getByRole("button", { name: "Add a work item to Review" });
+    await open.click();
+    await form.getByRole("switch", { name: "Add another after it" }).check();
+    await form.getByRole("textbox", { name: "Title" }).fill("In Review");
+    // From anywhere in it, a word that nobody can type in among them.
+    await form.locator("footer [role=status]").click();
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await form.getByText("Added “In Review”.").waitFor();
+    await page.keyboard.press("Escape");
+    await open.click();
+    await form.getByText("Added “In Review”.").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Add a work item to Doing" }).click();
+    await form.getByText("What you write is kept until you add it.").waitFor();
+    assert.match(await chip(page, "List").innerText(), /Doing/);
+  });
+
+  test("what was written on a new one is not lost when that is refused and sent again", async () => {
+    const page = await on.open();
+    const form = dialog(page);
+    Object.assign(on.server.switches, { slow: 1500, refuse: refusal });
+    await page.keyboard.press("c");
+    await form.getByRole("textbox", { name: "Title" }).fill("Brand new");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await page.locator(".told").getByRole("button", { name: "Open it" }).click();
+    await panel(page).getByRole("textbox", { name: /comment/i }).fill("Nowhere else");
+    await page.locator(".told .refused").getByText("Nowhere else").waitFor();
+    on.server.switches.slow = 0;
+    await page.getByRole("button", { name: "New work item" }).click();
+    await form.getByRole("alert").getByText("This was written on it since.").waitFor();
+    await form.getByRole("textbox", { name: "Title" }).press("ControlOrMeta+Enter");
+    await page.locator(".told .refused").getByText("Nowhere else").waitFor();
+    // Put away by key, the cursor is where one writes.
+    await page.keyboard.press("c");
+    await form.getByRole("button", { name: "I have read this" }).press("Enter");
+    await until(() => form.getByRole("textbox", { name: "Title" }).evaluate((box) => box === document.activeElement), "the cursor in the title");
+  });
+
+  test("one that is refused while the composer is open says so there, and no text of it or of the next one is lost", async () => {
+    const page = await on.open();
+    const form = dialog(page);
+    const title = form.getByRole("textbox", { name: "Title" });
+    const description = form.getByRole("textbox", { name: "Description" });
+    await page.getByRole("button", { name: "New work item" }).click();
+    await form.getByRole("switch", { name: "Add another after it" }).check();
+    on.server.switches.refuse = refusal;
+    await title.fill("Refused");
+    await description.fill("And its words");
+    await choose(page, "List", "Review");
+    await title.press("ControlOrMeta+Enter");
+    await form.getByRole("alert").getByText("“Refused” was not added.").waitFor();
+    assert.deepEqual([await title.inputValue(), await description.inputValue()], ["Refused", "And its words"]);
+    assert.match(await chip(page, "List").innerText(), /Review/);
+    assert.equal(await form.getByText(/^Added/).count(), 0);
+    assert.equal(await page.locator(".told .refused").count(), 0, "it is told of once");
+    // Again, and this time the next one is being written when the answer comes: its description alone, so far.
+    Object.assign(on.server.switches, { slow: 600, refuse: refusal });
+    await title.press("ControlOrMeta+Enter");
+    assert.equal(await form.getByRole("alert").count(), 0, "what was sent again is not refused yet");
+    await description.fill("Of the next one");
+    await form.getByRole("alert").getByText("And its words").waitFor();
+    assert.deepEqual([await title.inputValue(), await description.inputValue()], ["", "Of the next one"]);
+    // It is still there when the composer is left.
+    await page.keyboard.press("Escape");
+    await page.locator(".told .refused").getByText("And its words").waitFor();
+  });
+
   test("a card that was placed says its place among those that are shown, and in all where a filter hides others", async () => {
     const todo = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === "todo" && !one.kind && one.state === "open").sort((a, b) => (a.place < b.place ? -1 : 1));
     const tag = todo[0]!.tags[0] ?? "web";

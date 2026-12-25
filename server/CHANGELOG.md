@@ -84,6 +84,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **A card that moves is seen to go** (work item 604). A held card leaves its place, the others make room where it would go,
   and a place that a list's order does not allow is said before the card is dropped. A card that a key, a colleague or a session
   moves goes to its new place in sight; with less movement asked for on the machine, it is just there.
+- **Several work items are added one after the other** (work item 603), from one place that has the title, the description and
+  what each one is given. It can stay open for the next one, and does so by itself under a roadmap item. What was written and
+  picked is kept when it is left, and a refusal is said in it, with the text.
 - **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
   to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
 

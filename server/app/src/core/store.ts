@@ -367,8 +367,8 @@ export class Store {
   // Acts
 
   /** Does an act: it is on the page at once, and at the server as soon as that answers. */
-  act(act: Act, how: How = {}): void {
-    if (!this.shown) return;
+  act(act: Act, how: How = {}): string | undefined {
+    if (!this.shown) return undefined;
     const act_id = crypto.randomUUID();
     const id = act.do === "add" ? `new-${act_id}` : idOf(act);
     const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
@@ -390,6 +390,7 @@ export class Store {
       this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id, back: undoes });
     }
     void this.send();
+    return id;
   }
 
   private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one) => nameOf(one) === edit);
