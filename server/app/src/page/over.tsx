@@ -13,7 +13,7 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ItemMark, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { Account, Teams } from "./side.tsx";
-import { read, useTelling, type Choice } from "./stores.ts";
+import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type Over as Open } from "./ui.tsx";
 
@@ -396,7 +396,8 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
   const [description, setDescription] = useDraft(`${team} new description`);
   const first = shown.lists.find(({ hidden }) => !hidden) ?? shown.lists[0]!;
   const only = (by: Many) => (view[by]?.length === 1 ? view[by][0] : undefined);
-  const refused = useTelling().refused.filter(({ store: its, notice }) => its === store && notice.act?.do === "add");
+  const isOwn = ({ store: its, notice }: Refused) => its === store && notice.act?.do === "add";
+  const refused = useTelling().refused.filter(isOwn);
   const real = (key: string | undefined) => (shown.lists.some((list) => list.key === key) ? key : undefined);
   // What the board is filtered by is what the new one is, so that it stays in sight.
   const who = only("assignee");
@@ -489,7 +490,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
   const done = () => setPicks(undefined);
   const who_ = shown.people.find(({ id }) => id === assignee)?.name;
   return (
-    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} send={add} wide>
+    <Dialog label={kind ? "Add a roadmap item" : "Add a work item"} close={leave} send={add} tells={isOwn} wide>
       <form className="composer" onSubmit={add}>
         <header>
           <span className="either" role="group" aria-label="What it is">

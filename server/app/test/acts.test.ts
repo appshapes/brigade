@@ -1513,7 +1513,7 @@ describe("when an act does not go well", () => {
     // Again, and this time the next one is being written when the answer comes: its description alone, so far.
     Object.assign(on.server.switches, { slow: 600, refuse: refusal });
     await title.press("ControlOrMeta+Enter");
-    assert.equal(await form.getByRole("alert").count(), 0, "what was sent again is not refused yet");
+    assert.equal(await form.locator(".refused").count(), 0, "what was sent again is not refused yet");
     await description.fill("Of the next one");
     await form.getByRole("alert").getByText("And its words").waitFor();
     assert.deepEqual([await title.inputValue(), await description.inputValue()], ["", "Of the next one"]);

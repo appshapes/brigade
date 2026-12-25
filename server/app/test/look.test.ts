@@ -432,3 +432,62 @@ describe("two tabs, in every browser", () => {
     });
   }
 });
+
+/** What a screen reader is told, by the browser's own tree. Chromium alone lets a test read it. */
+async function tree(page: Page): Promise<{ role: string; name: string }[]> {
+  const devtools = await page.context().newCDPSession(page);
+  const { nodes } = (await devtools.send("Accessibility.getFullAXTree")) as { nodes: { ignored: boolean; role?: { value: string }; name?: { value: string } }[] };
+  await devtools.detach();
+  return nodes.filter(({ ignored }) => !ignored).map(({ role, name }) => ({ role: role?.value ?? "", name: name?.value ?? "" }));
+}
+
+describe("a refusal while something is open over the page is there for a screen reader, in every browser", () => {
+  for (const kind of BROWSERS) {
+    test(`${kind} has it in what is uppermost, and takes nothing from who is choosing there`, async () => {
+      const own = await KINDS[kind].launch();
+      try {
+        on = await Session.start({ browser: own });
+        const page = await on.open();
+        const form = dialog(page);
+        const title = form.getByRole("textbox", { name: "Title" });
+        const refuses = (why: string) => Object.assign(on.server.switches, { slow: 1200, refuse: { code: "invalid_input", message: why, retryable: false } });
+        /** It is said within what is uppermost, whose box still has the cursor and the words that were typed. */
+        const isTold = async (words: string, typed: string) => {
+          const [box, alert] = [form.last().getByRole("combobox"), form.last().getByRole("alert")];
+          await box.pressSequentially(typed);
+          await alert.getByText(words).waitFor();
+          assert.equal(await alert.evaluate((element) => element.closest("dialog") === document.activeElement!.closest("dialog") && element.closest("dialog")!.matches(":modal")), true);
+          assert.deepEqual([await box.inputValue(), await box.evaluate((element) => element === document.activeElement)], [typed, true]);
+          if (kind !== "chromium") return;
+          const said = await tree(page);
+          assert.ok(said.some(({ role }) => role === "alert"), "an alert");
+          assert.equal(said.filter(({ role, name }) => role === "StaticText" && name.includes(words)).length, 1, "once, and with its words");
+        };
+        // Over the composer, which stays for the next one.
+        await page.keyboard.press("c");
+        await form.getByRole("switch", { name: "Add another after it" }).check();
+        await title.fill("One of a row");
+        refuses("A picker is open.");
+        await title.press("ControlOrMeta+Enter");
+        await form.getByRole("button", { name: /^Tags: / }).click();
+        await isTold("“One of a row” was not added. A picker is open.", "we");
+        // The composer has it once the picker is gone, and says it once.
+        await page.keyboard.press("Escape");
+        await until(async () => (await form.count()) === 1, "the picker gone");
+        await form.getByText("A picker is open.").waitFor();
+        assert.equal(await form.getByText("A picker is open.").count(), 1);
+        if (kind === "chromium") assert.ok((await tree(page)).some(({ name }) => name.includes("A picker is open.")));
+        // Over the page, when the composer has gone with the act.
+        await form.getByRole("switch", { name: "Add another after it" }).uncheck();
+        refuses("The menu is open.");
+        await title.fill("One by itself");
+        await title.press("ControlOrMeta+Enter");
+        await form.waitFor({ state: "detached" });
+        await page.keyboard.press("ControlOrMeta+k");
+        await isTold("“One by itself” was not added. The menu is open.", "ho");
+      } finally {
+        await own.close();
+      }
+    });
+  }
+});

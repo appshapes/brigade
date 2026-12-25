@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./icons.tsx";
+import { useTelling, type Refused } from "./stores.ts";
 
 export const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
 export const isSend = (event: { key: string; metaKey: boolean; ctrlKey: boolean }): boolean =>
@@ -38,13 +39,15 @@ interface Frame {
   /** What Cmd+Enter or Ctrl+Enter does. */
   send?: () => void;
   wide?: boolean;
+  /** Whether what is in it tells of that refusal itself. */
+  tells?: (refused: Refused) => boolean;
   /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. */
   as?: "picker" | undefined;
   at?: At | undefined;
   children: ReactNode;
 }
 
-export function Dialog({ label, close, send, wide, as, at, children }: Frame) {
+export function Dialog({ label, close, send, wide, tells, as, at, children }: Frame) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Before anything in it is measured, and closed while it is still there, or the focus would not go back.
   useLayoutEffect(() => {
@@ -81,7 +84,24 @@ export function Dialog({ label, close, send, wide, as, at, children }: Frame) {
       onPointerDown={(event) => event.target === dialog.current && close()}
     >
       <div className="inside">{children}</div>
+      <Refusals but={tells} />
     </dialog>
+  );
+}
+
+/**
+ * What was refused while a dialog is open, for who hears the page: whatever is behind the uppermost one is not there for a screen
+ * reader, and neither is what it says. On the page it stays where it is, and nobody loses what they are just choosing.
+ */
+function Refusals({ but }: { but: Frame["tells"] }) {
+  const { refused } = useTelling();
+  const [before] = useState(() => new Set(refused.map(({ key }) => key)));
+  return (
+    <div role="alert" className="said">
+      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, notice: { act, kind, text }, kept }) => (
+        <p key={key}>{[act?.do === "add" ? `“${act.title}” was not added.` : kind === "refused" && "This was not done.", text, kept].filter(Boolean).join(" ")}</p>
+      ))}
+    </div>
   );
 }
 
