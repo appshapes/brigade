@@ -32,10 +32,11 @@ fn board(count: usize) -> Board {
 }
 
 fn rows(board: &Board) -> Vec<Value> {
+    let parts = board.parts();
     board
         .by_number()
         .iter()
-        .map(|item| json!(board.row(item)))
+        .map(|item| json!(board.row(item, &parts)))
         .collect()
 }
 

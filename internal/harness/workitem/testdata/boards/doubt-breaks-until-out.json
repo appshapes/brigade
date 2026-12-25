@@ -301,6 +301,75 @@
         ]
       }
     ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "released",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T12:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e2",
+          "is": "released",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T12:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T12:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e2",
+          "is": "breaks",
+          "item": "00000000000000b2",
+          "at": "2026-01-01T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "broken",
+          "requirement": "00000000000000e1",
+          "item": "00000000000000b1",
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e2",
+          "is": "holds",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-01T06:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T04:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    },
     "readings": [
       {
         "requirement": "00000000000000e1",

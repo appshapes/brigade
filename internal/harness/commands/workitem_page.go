@@ -346,11 +346,10 @@ type boardPageData struct {
 // true for one that ended, which is off the roadmap: the page shows it, after
 // the others, only with the closed work items. Later is true for one that is
 // put off, which the page shows with those put off, or for what of it is in
-// progress. How says either in words.
+// progress. How says where on the roadmap it is, or how it ended.
 type boardPageRoadmap struct {
 	Number int    `json:"number"`
 	Title  string `json:"title"`
-	List   string `json:"list"`
 	Total  int    `json:"total"`
 	Counts string `json:"counts"`
 	Closed bool   `json:"closed"`
@@ -428,7 +427,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		Roadmap:   []boardPageRoadmap{},
 	}
 	for _, r := range append(board.RoadmapItems(), board.EndedRoadmapItems()...) {
-		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), List: r.List, Closed: r.Ended(), Later: board.Stands(r) == workitem.StateLater, How: workItemStandsWords(board, r)}
+		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), Closed: r.Ended(), Later: board.Stands(r) == workitem.StateLater, How: roadmapWords(board, r)}
 		under := board.Under(r.ID)
 		group.Total, group.Counts = len(under), workItemCountsOf(board, under).words()
 		data.Roadmap = append(data.Roadmap, group)
@@ -444,7 +443,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 	}
 	var gone []string
 	for _, it := range board.Items {
-		if rank(it.List) == len(board.Lists) && !slices.Contains(gone, it.List) {
+		if !it.IsRoadmap() && rank(it.List) == len(board.Lists) && !slices.Contains(gone, it.List) {
 			gone = append(gone, it.List)
 		}
 	}
@@ -475,7 +474,12 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,
 		}
-		at := rank(it.List)
+		// A roadmap item is in no list, whatever a change of before said: it
+		// heads its group in the other view.
+		if it.IsRoadmap() {
+			card.List, card.How = "", roadmapWords(board, it)
+		}
+		at := rank(card.List)
 		card.Later = board.Stands(it) == workitem.StateLater && (at == len(board.Lists) || !board.Lists[at].Hidden)
 		if r := board.RoadmapOf(it); r != nil {
 			card.Roadmap = r.Number
@@ -643,7 +647,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 5
+const pageFormat = 6
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -959,13 +963,17 @@ const pageScript = `
         h.appendChild(el("span", "num", "#" + r.number));
         h.appendChild(document.createTextNode(r.title + " "));
         h.appendChild(el("span", "count", r.total === 0 ? "(no work items)" : "(" + r.counts + ")"));
-        h.appendChild(el("span", "flag", " " + listName(r.list) + (r.how ? ", " + r.how : "")));
+        if (r.how) { h.appendChild(el("span", "flag", " " + r.how)); }
       } else {
         h.appendChild(document.createTextNode("Under no roadmap item "));
         h.appendChild(el("span", "count", "(" + g.items.length + ")"));
       }
       col.appendChild(h);
       var cards = el("div", "cards");
+      // The heading's own card, when there is more of it to read.
+      data.items.forEach(function (it) {
+        if (r && it.kind === "roadmap" && it.number === r.number && (it.description !== "" || it.comments.length > 0)) { cards.appendChild(card(it)); }
+      });
       if (g.items.length === 0) { cards.appendChild(el("p", "empty", "no work items shown")); }
       g.items.forEach(function (it) { cards.appendChild(card(it, listName(it.list))); });
       col.appendChild(cards);

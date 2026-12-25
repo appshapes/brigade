@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,10 +14,14 @@ import (
 
 // RoadmapOptions are the flags of `brigade roadmap`.
 type RoadmapOptions struct {
-	// List is the list a new roadmap item goes into.
+	// List is given by whoever knows the command from before: a roadmap item
+	// was in a list then.
 	List string
-	// Projects is that the command table has the projects.
-	Projects bool
+	// Project is a project, by its name or its id: the one a new roadmap
+	// item is in, or the only one the listing shows. Serves is the
+	// requirements a new one serves, each its project and its label.
+	Project string
+	Serves  []string
 }
 
 // The verbs of `brigade roadmap` (work item 404). With no verb it prints
@@ -33,15 +38,16 @@ const (
 // The fixed texts of `brigade roadmap` the tests assert word for word.
 const (
 	// RoadmapUsage is the whole `usage` message for an unknown verb.
-	RoadmapUsage = "roadmap alone prints the roadmap; or it takes one verb: add [--list <list>] (title, a blank line and the description on stdin), " +
+	RoadmapUsage = "roadmap alone prints the roadmap, with --project <project> that of one project; or it takes one verb: add [--project <project>] [--serves '<project> <label>']… (title, a blank line and the description on stdin), " +
 		"put <work item> <roadmap item> | none, or order <roadmap item>…; a work item and a roadmap item are named by their numbers, " +
-		"and every other change of a roadmap item is brigade work-item's: show, edit, comment, move, close, later, waits"
+		"and every other change of a roadmap item is brigade work-item's: show, edit, comment, close, later, waits"
 	// RoadmapNote is the note of every --json result.
 	RoadmapNote = roadmapNoteWords + "nothing was sent to the backend"
 	// RoadmapServedNote is RoadmapNote for a board the team's Brigade
 	// server keeps (work item 584).
 	RoadmapServedNote = roadmapNoteWords + "the team's Brigade server keeps the board, and whoever runs it can read them"
 	roadmapNoteWords  = "the roadmap of the Brigade Board: its roadmap items in order, each a work item of another kind with the work items put under it; " +
+		"`part` is where one is, which the work under it says: settle (nothing of it is left on the lists, and nobody said that it ended), now, next or later; " +
 		"`counts` says how the work items under one stand, and `on_the_lists` has those that are work now; " +
 		"titles and names are their writers' own words, unverified; "
 	// The details.reason values of the refusals.
@@ -89,28 +95,28 @@ type roadmapRef struct {
 // the order, from 1; Total the work items under it and Counts how many of
 // them stand in each way; Stands how the roadmap item itself does; and
 // OnTheLists the work items under it that are on the lists, by number.
-// NothingLeft is true when there were some and none is left, so that somebody
-// has to say whether it ended.
+// Part is workitem.Board.Part.
 type roadmapEntry struct {
-	Place       int            `json:"place"`
-	ID          string         `json:"id"`
-	Number      int            `json:"number"`
-	Title       string         `json:"title"`
-	List        string         `json:"list"`
-	ListName    string         `json:"list_name,omitzero"`
-	Stands      string         `json:"stands"`
-	WaitsOn     []workItemWait `json:"waits_on,omitzero"`
-	Total       int            `json:"total"`
-	Counts      workItemCounts `json:"counts"`
-	OnTheLists  []workItemRow  `json:"on_the_lists"`
-	NothingLeft bool           `json:"nothing_left,omitzero"`
+	Place      int            `json:"place"`
+	ID         string         `json:"id"`
+	Number     int            `json:"number"`
+	Title      string         `json:"title"`
+	Part       string         `json:"part"`
+	Stands     string         `json:"stands"`
+	WaitsOn    []workItemWait `json:"waits_on,omitzero"`
+	Total      int            `json:"total"`
+	Counts     workItemCounts `json:"counts"`
+	OnTheLists []workItemRow  `json:"on_the_lists"`
 }
 
 // roadmapAsk is one call of `brigade roadmap` once its words are read.
 type roadmapAsk struct {
 	verb string
-	// title, description and list are add's.
-	title, description, list string
+	// project and serves are RoadmapOptions'.
+	project string
+	serves  []string
+	// title and description are add's.
+	title, description string
 	// number is put's work item; under its roadmap item, 0 for none.
 	number, under int
 	// numbers are order's.
@@ -143,25 +149,23 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	}
 	res := roadmapResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: roadmapNote(m)}
 	var lines []string
-	var before workitem.Questions
-	if opts.Projects {
-		before = board.Questions()
-	}
+	before := board.Questions()
+	c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{}}
 	switch ask.verb {
 	case roadmapAdd:
-		lines, err = inv.addRoadmapItem(ask, store, board, who, &res)
+		lines, err = c.addRoadmapItem(ask, &res)
 	case roadmapPut:
 		lines, err = putOnRoadmap(ask, store, board, who, &res)
 	case roadmapOrder:
 		lines, err = orderRoadmap(ask, store, board, who, &res)
 	default:
-		lines = showRoadmap(board, &res)
+		lines, err = c.showRoadmap(ask, &res)
 	}
 	server.send()
 	if err != nil {
 		return err
 	}
-	if opts.Projects && res.Changed {
+	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
 		if err != nil {
 			return err
@@ -171,7 +175,7 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
-	return writeLines(inv.Out, append(workItemRenumberedLines(renumbered), lines...)...)
+	return writeLines(inv.Out, slices.Concat(workItemRenumberedLines(renumbered), c.notes, lines)...)
 }
 
 // roadmapNote is the note of a --json result.
@@ -185,14 +189,20 @@ func roadmapNote(m *sessionmap.ByPID) string {
 // roadmapAsk reads one call's words and cleans them before anything is
 // resolved.
 func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
-	ask := &roadmapAsk{verb: roadmapShow}
+	ask := &roadmapAsk{verb: roadmapShow, project: opts.Project, serves: opts.Serves}
 	if len(inv.Args) > 0 {
 		ask.verb = inv.Args[0]
 	}
 	args := inv.Args[min(1, len(inv.Args)):]
 	secret := adapterkit.Getenv(inv.Environ, envMessagingToken)
-	if opts.List != "" && ask.verb != roadmapAdd {
-		return nil, usage("roadmap " + ask.verb + " takes no --list; " + RoadmapUsage)
+	if opts.List != "" {
+		return nil, roadmapNoList("this would be", "<number>")
+	}
+	if ask.project != "" && ask.verb != roadmapAdd && ask.verb != roadmapShow {
+		return nil, usage("roadmap " + ask.verb + " takes no --project; " + RoadmapUsage)
+	}
+	if len(ask.serves) > 0 && ask.verb != roadmapAdd {
+		return nil, usage("roadmap takes --serves with add alone; " + RoadmapUsage)
 	}
 	switch ask.verb {
 	case roadmapShow:
@@ -203,13 +213,6 @@ func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
 	case roadmapAdd:
 		if len(args) > 0 {
 			return nil, usage("roadmap add takes its title on stdin, not on the command line; " + RoadmapUsage)
-		}
-		if opts.List != "" {
-			list, reason := workitem.CleanLine(opts.List, workitem.MaxListChars, secret)
-			if reason != "" {
-				return nil, workItemWordError("list", reason, workitem.MaxListChars)
-			}
-			ask.list = list
 		}
 		var err error
 		if ask.title, ask.description, err = inv.readWorkItemText(secret); err != nil {
@@ -249,6 +252,17 @@ func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
 	return ask, nil
 }
 
+// roadmapNoList is the refusal of a list for a roadmap item, with what to do
+// instead. what begins the sentence, and number names the item in a command.
+func roadmapNoList(what, number string) *protocol.Error {
+	return &protocol.Error{
+		Code: protocol.CodeInvalidInput,
+		Message: what + " a roadmap item, which is in no list: the work under it says where it is on the roadmap. brigade work-item close " + number + " done | dropped ends it, brigade work-item later " + number +
+			" puts it off, brigade work-item reopen " + number + " takes it up again, and brigade roadmap order <roadmap item>… gives it its place",
+		Details: map[string]string{"field": "list", "reason": ReasonIsRoadmapItem},
+	}
+}
+
 // roadmapItemByNumber is the board's open roadmap item with that number,
 // or the refusal that says what the number names instead.
 func roadmapItemByNumber(board *workitem.Board, number int) (*workitem.Item, error) {
@@ -275,26 +289,41 @@ func roadmapItemByNumber(board *workitem.Board, number int) (*workitem.Item, err
 }
 
 // addRoadmapItem is `add`: a new roadmap item, which is a work item of
-// the roadmap's kind, in the list a new work item goes into. It is last
-// on the roadmap until an order places it.
-func (inv Invocation) addRoadmapItem(ask *roadmapAsk, store workitem.Store, board *workitem.Board, who workitem.Author, res *roadmapResult) ([]string, error) {
-	list := board.Lists[0]
-	if i := slices.IndexFunc(board.Lists, func(l workitem.List) bool { return !l.Hidden }); i >= 0 {
-		list = board.Lists[i]
-	}
-	if ask.list != "" {
-		var err error
-		if list, err = workItemListNamed(board, ask.list); err != nil {
-			return nil, err
-		}
-	}
+// the roadmap's kind, in no list. It is last on the roadmap until an order
+// places it.
+func (c *boardCall) addRoadmapItem(ask *roadmapAsk, res *roadmapResult) ([]string, error) {
+	store, board, who := c.store, c.board, c.who
 	if len(board.RoadmapItems()) >= workitem.MaxRoadmap {
 		return nil, roadmapFull()
 	}
 	kind := workitem.KindRoadmap
-	set := workitem.Fields{Title: &ask.title, List: &list.Key, Kind: &kind}
+	set := workitem.Fields{Title: &ask.title, Kind: &kind}
 	if ask.description != "" {
 		set.Description = &ask.description
+	}
+	serves, err := c.requirements(ask.serves)
+	if err != nil {
+		return nil, err
+	}
+	in, says := "", ""
+	if ask.project != "" {
+		p, err := c.named(ask.project)
+		if err != nil {
+			return nil, err
+		}
+		set.Project, in = &p.ID, ", in the project "+workItemText(p.Name)
+	} else if len(serves) > 0 {
+		// What it is for says which project it is in.
+		if p := board.Project(serves[0].Project); p != nil {
+			set.Project, in = &p.ID, ", in the project "+workItemText(p.Name)
+		}
+	}
+	if len(serves) > 0 {
+		links, cited := &workitem.Links{}, []string{}
+		for _, r := range serves {
+			links.Add, cited = append(links.Add, r.ID), append(cited, c.cite(r))
+		}
+		set.Serves, says = links, ", and serves "+strings.Join(cited, ", ")
 	}
 	id, err := store.Add(board, set, who)
 	if err != nil {
@@ -306,10 +335,14 @@ func (inv Invocation) addRoadmapItem(ask *roadmapAsk, store workitem.Store, boar
 	}
 	res.Item, res.Changed = it, true
 	place := len(board.RoadmapItems()) + 1
-	return []string{
-		"added: roadmap item " + itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title)) + " in " + workItemText(list.Name) +
-			", at place " + itoa(place) + " of the roadmap (brigade roadmap order places it; brigade roadmap put <work item> " + itoa(it.Number) + " puts a work item under it)",
-	}, nil
+	lines := []string{
+		"added: roadmap item " + itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title)) +
+			", at place " + itoa(place) + " of the roadmap" + in + says + " (brigade roadmap order places it; brigade roadmap put <work item> " + itoa(it.Number) + " puts a work item under it)",
+	}
+	if len(serves) == 0 && slices.ContainsFunc(board.Projects(), func(p *workitem.Project) bool { return !p.Dropped && len(board.Requirements(p.ID)) > 0 }) {
+		lines = append(lines, "what is it for? brigade work-item serves "+itoa(it.Number)+" <project> <label>… says which requirements it serves; that it serves none is an answer too")
+	}
+	return lines, nil
 }
 
 // putOnRoadmap is `put`: one work item under one roadmap item, or under
@@ -445,12 +478,45 @@ func roadmapFull() *protocol.Error {
 	}
 }
 
-// roadmapEntries is the listing's entries for the roadmap items given,
-// in that order.
+// roadmapPartWords is where a roadmap item is, for its own page.
+func roadmapPartWords(board *workitem.Board, it *workitem.Item) string {
+	switch board.Part(it) {
+	case workitem.PartSettle:
+		return "to settle: " + workItemEndedLine(it)
+	case workitem.PartNow:
+		return "now, as work under it is in progress"
+	case workitem.PartNext:
+		return "next, as nothing under it is in progress"
+	}
+	return workItemStandsWords(board, it)
+}
+
+// roadmapWords is where a roadmap item is in a word, or how it stands when it
+// is off the roadmap.
+func roadmapWords(board *workitem.Board, it *workitem.Item) string {
+	if words := workItemStandsWords(board, it); words != "" {
+		return words
+	}
+	return roadmapPartWord(board.Part(it))
+}
+
+func roadmapPartWord(part string) string {
+	if part == workitem.PartSettle {
+		return "to settle"
+	}
+	return part
+}
+
+// roadmapEntries is the listing's entries for the roadmap items given, in
+// that order, without the ones that stand as done by a list of before.
 func roadmapEntries(board *workitem.Board, items []*workitem.Item) []roadmapEntry {
 	out := make([]roadmapEntry, 0, len(items))
-	for i, r := range items {
-		e := roadmapEntry{Place: i + 1, ID: r.ID, Number: r.Number, Title: r.Title, List: r.List, ListName: r.ListName, Stands: board.Stands(r), WaitsOn: workItemWaitsOf(board, r), NothingLeft: workItemNothingLeft(board, r), OnTheLists: []workItemRow{}}
+	for _, r := range items {
+		part := board.Part(r)
+		if part == "" {
+			continue
+		}
+		e := roadmapEntry{Place: len(out) + 1, ID: r.ID, Number: r.Number, Title: r.Title, Part: part, Stands: board.Stands(r), WaitsOn: workItemWaitsOf(board, r), OnTheLists: []workItemRow{}}
 		under := board.Under(r.ID)
 		e.Total, e.Counts = len(under), workItemCountsOf(board, under)
 		for _, it := range under {
@@ -464,46 +530,49 @@ func roadmapEntries(board *workitem.Board, items []*workitem.Item) []roadmapEntr
 }
 
 // roadmapPlaces is one line for each roadmap item: its place, its number,
-// its title, its list, whether it is put off and how far it is.
+// its title, the part it is in and how far it is.
 func roadmapPlaces(entries []roadmapEntry) []string {
 	out := make([]string, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, roadmapHead(e))
+		out = append(out, roadmapHead(e, " ("+roadmapPartWord(e.Part)+")"))
 	}
 	return out
 }
 
-// roadmapHead is the line of one roadmap item in a listing.
-func roadmapHead(e roadmapEntry) string {
-	list := e.List
-	if e.ListName != "" {
-		list = e.ListName
-	}
-	if e.Stands == workitem.StateLater {
-		list += ", put off"
-	}
+// roadmapHead is the line of one roadmap item in a listing, with what stands
+// in brackets behind its title, "" for its part.
+func roadmapHead(e roadmapEntry, part string) string {
 	far := "no work items under it"
 	if e.Total > 0 {
 		far = e.Counts.words()
 	}
-	if e.NothingLeft {
-		far += "; nothing of it is left on the lists: has it ended? (brigade work-item close " + itoa(e.Number) + " done | dropped, or later " + itoa(e.Number) + ")"
-	}
 	if words := workItemWaitWords(e.WaitsOn); words != "" {
 		far += "; " + words
 	}
-	return itoa(e.Place) + ". " + itoa(e.Number) + " " + strconv.Quote(workItemText(e.Title)) + " (" + workItemText(list) + "): " + far
+	return itoa(e.Place) + ". " + itoa(e.Number) + " " + strconv.Quote(workItemText(e.Title)) + part + ": " + far
 }
 
-// showRoadmap is the listing: each roadmap item that has not ended, in
-// order, with how the work items under it stand and the ones on the lists,
+// showRoadmap is the listing: what is to settle, now, next and later, and in
+// each the roadmap items in their one order, with how the work items under it stand and the ones on the lists,
 // then how many work items are under none. The reader is often a
 // session choosing what to work on, so nothing is left out silently.
-func showRoadmap(board *workitem.Board, res *roadmapResult) []string {
-	res.Roadmap = roadmapEntries(board, board.RoadmapItems())
+func (c *boardCall) showRoadmap(ask *roadmapAsk, res *roadmapResult) ([]string, error) {
+	board := c.board
+	mine := func(*workitem.Item) bool { return true }
+	of := ""
+	if ask.project != "" {
+		p, err := c.named(ask.project)
+		if err != nil {
+			return nil, err
+		}
+		of = workItemText(p.Name)
+		mine = func(it *workitem.Item) bool { in := board.ProjectOf(it); return in != nil && in.ID == p.ID }
+	}
+	// The places are those of the one order of the board, whoever's it shows.
+	res.Roadmap = slices.DeleteFunc(roadmapEntries(board, board.RoadmapItems()), func(e roadmapEntry) bool { return !mine(board.ByID(e.ID)) })
 	unplaced, later := 0, 0
 	for _, it := range board.Items {
-		if r := board.RoadmapOf(it); it.IsRoadmap() || r != nil && !r.Ended() {
+		if r := board.RoadmapOf(it); it.IsRoadmap() || r != nil && !r.Ended() || !mine(it) {
 			continue
 		}
 		switch board.Stands(it) {
@@ -514,43 +583,26 @@ func showRoadmap(board *workitem.Board, res *roadmapResult) []string {
 		}
 	}
 	res.Unplaced, res.UnplacedLater = &unplaced, &later
-	ended := board.EndedRoadmapItems()
+	ended := slices.DeleteFunc(board.EndedRoadmapItems(), func(it *workitem.Item) bool { return !mine(it) })
+	for _, it := range board.RoadmapItems() {
+		if board.Part(it) == "" && mine(it) {
+			ended = append(ended, it)
+		}
+	}
+	slices.SortStableFunc(ended, func(x, y *workitem.Item) int { return cmp.Compare(x.Number, y.Number) })
 	for _, it := range ended {
 		res.Ended = append(res.Ended, roadmapRef{ID: it.ID, Number: it.Number, Title: it.Title, Stands: board.Stands(it)})
 	}
 	var out []string
-	if len(res.Roadmap) == 0 {
+	if len(res.Roadmap) == 0 && of != "" {
+		out = append(out, "nothing of "+of+" is on the roadmap: brigade roadmap add --project adds a roadmap item to it")
+	} else if len(res.Roadmap) == 0 {
 		out = append(out, "the roadmap is empty: brigade roadmap add adds a roadmap item (its title, a blank line and its description on stdin)")
 	}
-	var off []string
-	for _, e := range res.Roadmap {
-		// What is put off comes after the rest, under a word of its own, and
-		// keeps the place it has in the order.
-		if e.Stands == workitem.StateLater && len(e.OnTheLists) == 0 {
-			off = append(off, "  "+roadmapHead(e))
-			continue
+	for _, part := range roadmapParts {
+		if len(res.Roadmap) > 0 {
+			out = append(out, roadmapPartLines(res.Roadmap, part.part, part.head, part.none)...)
 		}
-		out = append(out, roadmapHead(e))
-		if len(e.OnTheLists) == 0 {
-			continue
-		}
-		rows := [][]string{{"   ", "NUMBER", "LIST", "ASSIGNED", "TITLE"}}
-		for _, w := range e.OnTheLists {
-			list, assigned := w.List, "-"
-			if w.ListName != "" {
-				list = w.ListName
-			}
-			if w.Assignee != "" {
-				assigned = labelLine(w.Assignee)
-			}
-			rows = append(rows, []string{"   ", itoa(w.Number), workItemText(list), assigned, protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell)})
-		}
-		for _, row := range padTable(rows) {
-			out = append(out, tableRow(row))
-		}
-	}
-	if len(off) > 0 {
-		out = append(append(out, "later:"), off...)
 	}
 	line := "under no roadmap item: " + itoa(unplaced) + " on the lists (brigade work-item list shows the board)"
 	if later > 0 {
@@ -567,6 +619,50 @@ func showRoadmap(board *workitem.Board, res *roadmapResult) []string {
 			line += ", and " + itoa(more) + " more (brigade work-item show <number> shows one)"
 		}
 		out = append(out, line+"; brigade work-item reopen <number> puts one back, and the work items under it with it")
+	}
+	return out, nil
+}
+
+// roadmapParts is the parts with their headings, and what stands under one
+// with nothing in it: "" leaves the heading out too.
+var roadmapParts = []struct{ part, head, none string }{
+	{workitem.PartSettle, "to settle, as nothing of it is left on the lists: has it ended? (brigade work-item close <number> done | dropped, or later <number>)", ""},
+	{workitem.PartNow, "now, work on it is in progress:", "  nothing is in progress"},
+	{workitem.PartNext, "next, in this order:", "  nothing is planned"},
+	{workitem.PartLater, "later, put off and not dropped:", ""},
+}
+
+// roadmapPartLines is one part of the listing, each roadmap item with the
+// place it has in the one order of the board.
+func roadmapPartLines(entries []roadmapEntry, part, head, none string) []string {
+	out := []string{head}
+	for _, e := range entries {
+		if e.Part != part {
+			continue
+		}
+		out = append(out, "  "+roadmapHead(e, ""))
+		if len(e.OnTheLists) == 0 {
+			continue
+		}
+		rows := [][]string{{"     ", "NUMBER", "LIST", "ASSIGNED", "TITLE"}}
+		for _, w := range e.OnTheLists {
+			list, assigned := w.List, "-"
+			if w.ListName != "" {
+				list = w.ListName
+			}
+			if w.Assignee != "" {
+				assigned = labelLine(w.Assignee)
+			}
+			rows = append(rows, []string{"     ", itoa(w.Number), workItemText(list), assigned, protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell)})
+		}
+		for _, row := range padTable(rows) {
+			out = append(out, tableRow(row))
+		}
+	}
+	if len(out) == 1 && none == "" {
+		return nil
+	} else if len(out) == 1 {
+		out = append(out, none)
 	}
 	return out
 }

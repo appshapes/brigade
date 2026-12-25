@@ -165,7 +165,7 @@ func workItemStandsWords(board *workitem.Board, it *workitem.Item) string {
 			return stands + "; " + releases
 		case releases != "":
 			return releases
-		case it.Ended():
+		case it.Ended(), it.IsRoadmap():
 			return stands
 		}
 	case workitem.StateLater:
@@ -181,6 +181,9 @@ func workItemWhyLater(board *workitem.Board, it *workitem.Item) string {
 		return ""
 	}
 	if l, ok := board.List(it.List); ok && l.Key == it.List && l.Hidden {
+		if it.IsRoadmap() {
+			return ", as the list it was in is hidden"
+		}
 		return ", as its list is hidden"
 	}
 	if above := board.RoadmapOf(it); above != nil {
@@ -193,7 +196,9 @@ func workItemWhyLater(board *workitem.Board, it *workitem.Item) string {
 // what each says.
 func workItemEndAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item, name string) (set *workitem.Fields, done, same string) {
 	state := ask.state
-	if state != it.State {
+	// A roadmap item from before stands as its list says until a change says
+	// a state, which takes it off the lists.
+	if state != it.State || it.IsRoadmap() && state == workitem.StateOpen && board.Stands(it) != workitem.StandsOnLists {
 		set = &workitem.Fields{State: &state}
 	}
 	if state == workitem.StateLater || state == workitem.StateDropped {
@@ -206,6 +211,9 @@ func workItemEndAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item
 	case workitem.StateLater:
 		return set, "put off: " + name, "unchanged: " + name + " is already put off"
 	case workitem.StateOpen:
+		if it.IsRoadmap() {
+			return set, "reopened: " + name + ", which is on the roadmap", "unchanged: " + name + " is on the roadmap already"
+		}
 		return set, "reopened: " + name + " in " + workItemText(it.ListShown()), "unchanged: " + name + " is already open"
 	default:
 		return set, state + ": " + name, "unchanged: " + name + " is already " + state
@@ -280,7 +288,7 @@ func workItemInHidden(board *workitem.Board, it *workitem.Item) bool {
 // workItemTakesUp is the command that takes up an item that is put off. A
 // move does all of it, and a hidden list needs one.
 func workItemTakesUp(board *workitem.Board, it *workitem.Item) string {
-	if workItemInHidden(board, it) {
+	if workItemInHidden(board, it) && !it.IsRoadmap() {
 		return "brigade work-item move " + itoa(it.Number) + " <list>"
 	}
 	return "brigade work-item reopen " + itoa(it.Number)
@@ -291,7 +299,7 @@ func workItemTakesUp(board *workitem.Board, it *workitem.Item) string {
 func workItemWayOn(board *workitem.Board, it *workitem.Item) string {
 	n, above := itoa(it.Number), board.RoadmapOf(it)
 	switch stands := board.Stands(it); {
-	case it.State != workitem.StateOpen:
+	case it.State != workitem.StateOpen || it.IsRoadmap():
 		return ""
 	case stands == workitem.StateDone:
 		return n + " still stands as done, as " + workItemText(it.ListShown()) + " is the list for finished work: brigade work-item move " + n + " <list> takes it out"

@@ -66,7 +66,7 @@ func TestProjectLifecycle(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "Sync the notes\n\nBoth ways.", "add")
 	f.roadmap(t, RoadmapOptions{}, "Notes everywhere\n\nWhat we want of it.", "add")
 	f.roadmap(t, RoadmapOptions{}, "", "put", "1", "2")
-	with := WorkItemOptions{Projects: true}
+	with := WorkItemOptions{}
 	hasAll(t, f.workItem(t, with, "", "project", "2", "Lantern"), `put: 2 "Notes everywhere" is in Lantern`)
 	hasAll(t, f.workItem(t, with, "", "serves", "2", "Lantern", "R1"), `serves: 2 "Notes everywhere" serves Lantern R1`)
 	hasAll(t, f.workItem(t, with, "", "breaks", "1", "Lantern", "R1", "AUTH-3"), `breaks: 1 "Sync the notes" breaks Lantern R1, Lantern AUTH-3`)
@@ -77,16 +77,13 @@ func TestProjectLifecycle(t *testing.T) {
 
 	got := f.say(t, Project, none, "", "show", "Lantern")
 	hasAll(t, got, "project: Lantern\n", "\n    Lantern keeps notes.\n", "out of scope:\n    Sending mail.\n",
-		"  Members\n  AUTH-3  Only members read\n      nobody has said whether it holds\n      broken by 1 (Todo) Sync the notes\n\n  Notes\n  R1  A note is on every machine\n      Within a minute.\n      nobody has said whether it holds\n      served by 2 (Todo) Notes everywhere\n",
+		"  Members\n  AUTH-3  Only members read\n      nobody has said whether it holds\n      broken by 1 (Todo) Sync the notes\n\n  Notes\n  R1  A note is on every machine\n      Within a minute.\n      nobody has said whether it holds\n      served by 2 (next) Notes everywhere\n",
 		"    Why there is one.\n", ": what is out of scope changed\n")
 	if got := f.say(t, Project, none, "", "list"); got != "PROJECT  REQUIREMENTS  HOLD         WORK ITEMS\nLantern  2             0, 2 unsaid  0 done, 1 on the lists\n" {
 		t.Errorf("list: %q", got)
 	}
 
 	hasAll(t, f.workItem(t, with, "", "show", "1"), "what it has to satisfy:\n  project: Lantern, its roadmap item's (brigade project show Lantern prints the page)\n  2 Notes everywhere, the roadmap item it is under:\n    What we want of it.\n  serves Lantern R1: A note is on every machine\n    Within a minute.\n    nobody has said whether it holds\n  breaks Lantern AUTH-3: Only members read\n    nobody has said whether it holds\n  out of scope:\n    Sending mail.\n")
-	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); strings.Contains(got, "satisfy") {
-		t.Errorf("show says it with nobody asking:\n%s", got)
-	}
 
 	hasAll(t, f.say(t, Requirement, none, "A note is on all machines", "edit", "Lantern", "R1"), `edited: Lantern R1 "A note is on all machines"; the text under it is kept`)
 	hasAll(t, f.say(t, Requirement, ProjectOptions{None: true}, "A note is on all machines", "edit", "Lantern", "R1"), "edited: ")
@@ -151,13 +148,9 @@ func TestProjectRefusals(t *testing.T) {
 		"project 9 Lantern":         "not_found no_such_work_item",
 		"project 1 Lantern Lantern": "usage ",
 	} {
-		if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", strings.Fields(args)...), WorkItemOptions{Projects: true})); !strings.HasPrefix(got, want) {
+		if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", strings.Fields(args)...), WorkItemOptions{})); !strings.HasPrefix(got, want) {
 			t.Errorf("%s: %s", args, got)
 		}
-	}
-	// None of it is offered: without the option the verbs are unknown.
-	if got := f.refused(t, WorkItem(f.inv(f.sessionEnv(), "", "serves", "1", "Lantern", "R1"), WorkItemOptions{})); !strings.HasPrefix(got, "usage ") {
-		t.Errorf("serves is offered: %s", got)
 	}
 }
 
@@ -314,7 +307,7 @@ func TestProjectJSON(t *testing.T) {
 	f.say(t, Project, ProjectOptions{}, "", "add", "Lantern")
 	f.say(t, Requirement, ProjectOptions{}, "One", "add", "Lantern")
 	f.workItem(t, WorkItemOptions{}, "An item", "add")
-	f.workItem(t, WorkItemOptions{Projects: true}, "", "serves", "1", "Lantern", "R1")
+	f.workItem(t, WorkItemOptions{}, "", "serves", "1", "Lantern", "R1")
 	inv := f.inv(f.sessionEnv(), "", "show", "Lantern")
 	inv.JSON = true
 	f.out.Reset()

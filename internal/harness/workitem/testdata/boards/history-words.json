@@ -140,7 +140,8 @@
             "what": "moved to also-gone"
           }
         ],
-        "stands": "lists"
+        "stands": "lists",
+        "part": "next"
       },
       {
         "id": "00000000000000cc",

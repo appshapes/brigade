@@ -70,9 +70,10 @@ type Release struct {
 	Published string `json:"published,omitzero"`
 	Dropped   bool   `json:"dropped,omitzero"`
 
-	// at is the moment it came out, dropped when it was dropped, and says what
-	// was said of each item.
+	// at is the moment it came out, out who said so, dropped when it was
+	// dropped, and says what was said of each item.
 	at      time.Time
+	out     Said
 	dropped Said
 	says    map[string]says
 }
@@ -197,7 +198,7 @@ func (b *Board) foldRelease(id string, changes []*Change) *Release {
 			default:
 				what = append(what, "said that it came out on another day")
 			}
-			r.Published, r.at = *set.Published, time.Time{}
+			r.Published, r.at, r.out = *set.Published, time.Time{}, said
 			if r.Out() {
 				r.at = moment(r.Published, c.At)
 			}

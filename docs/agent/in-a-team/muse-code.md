@@ -8,7 +8,7 @@ map. The reader uses `$HOME/.local/share/muse/sessions`: Muse strips `XDG_*` fro
 directories are unsupported. Missing/unsupported records preserve the last known name and leave unobserved
 context blank. See [format evidence, validation limits and read bounds](../../research/host-session-facts.md).
 
-The Muse Code package (`muse/brigade/`) ships the same sixteen skills, worded for Muse. They are the model's
+The Muse Code package (`muse/brigade/`) ships the same seventeen skills, worded for Muse. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |
@@ -29,6 +29,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`muse/brigade/skills/work-item-start/SKILL.md`](../../../muse/brigade/skills/work-item-start/SKILL.md) | the work-item-start command | take a work item and work it through, then remove its scratch, comment and move it; with other sessions of the user's named after the number, lead them as followers, each with a part of its own |
 | [`muse/brigade/skills/work-item-next/SKILL.md`](../../../muse/brigade/skills/work-item-next/SKILL.md) | the work-item-next command | say which work item to take next and why, from the board and the roster; it changes nothing |
 | [`muse/brigade/skills/board-people/SKILL.md`](../../../muse/brigade/skills/board-people/SKILL.md) | the board-people command, and the model when the user asks who is who on the board | say who the people of the board are and who opens it in a browser, with the `brigade board` commands, on the user's own ask alone |
+| [`muse/brigade/skills/project/SKILL.md`](../../../muse/brigade/skills/project/SKILL.md) | the project command, and the model when the user asks what a product must do or what holds | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
 
 What differs from Claude Code:
 

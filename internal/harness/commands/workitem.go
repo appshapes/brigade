@@ -71,11 +71,10 @@ type WorkItemOptions struct {
 	// nil Earlier is a flag not given: 0 is the description it has now.
 	Description bool
 	Earlier     *int
-	// Projects makes the verbs of work item 579 known and a `show` say what
-	// the item has to satisfy (project_links.go): no command sets it until
-	// the last part of that work has landed. Not makes serves and breaks
-	// take away.
-	Projects, Not bool
+	// Project is the project an added work item is in, by its name or its id.
+	Project string
+	// Not makes serves, breaks and release take away.
+	Not bool
 }
 
 // workItemResult is the --json result of `brigade work-item`.
@@ -244,11 +243,12 @@ const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
 	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
-		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] (title, a blank line and the description on stdin), " +
+		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
-		"waits <number> <number>… [--to <label>]… | none (what it waits on; with --to, what for on stdin, one line for each), lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
+		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
+		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -343,7 +343,7 @@ type workItemAsk struct {
 	versions     bool
 	alone        bool
 	earlier      int
-	projects     bool
+	project      string
 }
 
 // WorkItem implements `brigade work-item <verb> …` (card 263): the
@@ -360,14 +360,13 @@ type workItemAsk struct {
 // verb gives another number to a work item that carries one an older
 // work item carries too (workitem.Store.Repair) and says so.
 func WorkItem(inv Invocation, opts WorkItemOptions) error {
-	if opts.Projects && len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks, workItemRelease}, inv.Args[0]) {
+	if len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks, workItemRelease}, inv.Args[0]) {
 		return inv.workItemLinks(opts)
 	}
 	ask, err := inv.workItemAsk(opts)
 	if err != nil {
 		return err
 	}
-	ask.projects = opts.Projects
 	if ask.verb == workItemPage {
 		// The one verb that runs in a terminal too, and the one that
 		// writes nothing to the board.
@@ -392,10 +391,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: workItemNote(m)}
-	var before workitem.Questions
-	if opts.Projects {
-		before = board.Questions()
-	}
+	before := board.Questions()
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)
 	// What was written goes to the server before anything is said, a verb
 	// that then refused included: a number it mended is a change too.
@@ -403,7 +399,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	if err != nil {
 		return err
 	}
-	if opts.Projects && res.Changed {
+	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
 		if err != nil {
 			return err
@@ -679,11 +675,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			}
 		}
 		lines := showWorkItem(it, board)
-		if ask.projects {
-			c := &boardCall{inv: inv, store: store, board: board, who: who}
-			res.Satisfies = c.satisfies(it)
-			lines = append(lines, c.satisfiesLines(it, res.Satisfies)...)
-		}
+		c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{}}
+		res.Satisfies = c.satisfies(it)
+		lines = append(lines, c.satisfiesLines(it, res.Satisfies)...)
 		return lines, nil
 	case workItemEdit:
 		set = &workitem.Fields{}
@@ -735,6 +729,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			more = append(more, workItemBesideLines(it)...)
 		}
 	case workItemMove:
+		if it.IsRoadmap() {
+			return nil, roadmapNoList(itoa(it.Number)+" is", itoa(it.Number))
+		}
 		list, err := workItemListNamed(board, ask.list)
 		if err != nil {
 			return nil, err
@@ -1016,6 +1013,15 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if len(ask.tags) > 0 {
 		set.Tags = &ask.tags
 	}
+	c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{}}
+	in := ""
+	if ask.project != "" {
+		p, err := c.named(ask.project)
+		if err != nil {
+			return nil, err
+		}
+		set.Project, in = &p.ID, ", in the project "+workItemText(p.Name)
+	}
 	id, err := store.Add(board, set, who)
 	if err != nil {
 		return nil, workItemWriteError(err)
@@ -1032,7 +1038,7 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if it.Assignee != "" {
 		line += ", assigned to " + labelLine(it.Assignee)
 	}
-	return append([]string{line}, workItemSharedLines(ask, board)...), nil
+	return slices.Concat(c.notes, []string{line + in}, workItemSharedLines(ask, board)), nil
 }
 
 // listWorkItems is `list`: the open work items — or, with --closed, the
@@ -1269,7 +1275,11 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	if words := workItemStandsWords(board, it); words != "" {
 		state += ", " + words
 	}
-	out = append(out, "list: "+state)
+	if it.IsRoadmap() {
+		out = append(out, "on the roadmap: "+roadmapPartWords(board, it))
+	} else {
+		out = append(out, "list: "+state)
+	}
 	if words := workItemWaitWords(workItemWaitsOf(board, it)); words != "" {
 		out = append(out, "waits: "+words)
 	}
@@ -1591,7 +1601,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			name string
 			on   bool
 		}{
-			{"list", opts.List != ""}, {"to", opts.To != ""}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
+			{"list", opts.List != ""}, {"to", opts.To != ""}, {"project", opts.Project != ""}, {"not", opts.Not}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
 		}
@@ -1719,14 +1729,14 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item add takes flags only: the title, a blank line and the description travel on stdin; " + WorkItemUsage)
 		}
-		if err := cmp.Or(uses("list", "to", "mine", "tag"), assignee(), list()); err != nil {
+		if err := cmp.Or(uses("list", "to", "mine", "tag", "project"), assignee(), list()); err != nil {
 			return nil, err
 		}
 		tags, err := workItemTags([]string{opts.Tag}, secret)
 		if err != nil {
 			return nil, err
 		}
-		ask.tags = tags
+		ask.tags, ask.project = tags, opts.Project
 		if ask.title, ask.description, err = inv.readWorkItemText(secret); err != nil {
 			return nil, err
 		}

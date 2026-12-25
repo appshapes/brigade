@@ -162,6 +162,8 @@ type Board struct {
 	LabelClashes []string                `json:"label_clashes,omitzero"`
 	// Releases are all of them, by project, line and when they came out.
 	Releases []Release `json:"releases,omitzero"`
+	// Changed is what changed for each project since it was made.
+	Changed map[string][]workitem.Happened `json:"changed,omitempty"`
 	// Readings is how each requirement reads of which anybody said
 	// something.
 	Readings []workitem.Reading  `json:"readings,omitzero"`
@@ -180,6 +182,8 @@ type Item struct {
 	Waits      []workitem.Wait `json:"waits,omitzero"`
 	Asks       []int           `json:"asks,omitzero"`
 	Under      string          `json:"under,omitzero"`
+	// Part is where a roadmap item is on the roadmap.
+	Part string `json:"part,omitzero"`
 	// InProject is the id of the project it is in, its own or its roadmap
 	// item's, when the board has that.
 	InProject string `json:"in_project,omitzero"`
@@ -360,7 +364,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 	}
 	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })
 	for _, it := range b.Items {
-		item := Item{Item: *it, Stands: b.Stands(it), InProgress: b.InProgress(it.List), Waits: b.Waits(it)}
+		item := Item{Item: *it, Stands: b.Stands(it), InProgress: b.InProgress(it.List), Waits: b.Waits(it), Part: b.Part(it)}
 		for i, w := range item.Waits {
 			if b.Asks(w) {
 				item.Asks = append(item.Asks, i)
@@ -401,6 +405,16 @@ func boardOf(b *workitem.Board, counts bool) Board {
 			out.NextLabels = map[string]string{}
 		}
 		out.NextLabels[p.ID] = b.NextLabel(p.ID)
+		changed := b.Changed(p.ID, time.Time{})
+		for i := range changed {
+			changed[i].At = changed[i].At.UTC()
+		}
+		if len(changed) > 0 {
+			if out.Changed == nil {
+				out.Changed = map[string][]workitem.Happened{}
+			}
+			out.Changed[p.ID] = changed
+		}
 	}
 	for _, r := range b.AllRequirements() {
 		requirement := *r
@@ -444,6 +458,11 @@ func utcMarks(marks []workitem.Mark) []workitem.Mark {
 func utcReading(r workitem.Reading) workitem.Reading {
 	if r.Mark != nil {
 		r.Mark = &utcMarks([]workitem.Mark{*r.Mark})[0]
+	}
+	if r.Same != nil {
+		same := *r.Same
+		same.At = same.At.UTC()
+		r.Same = &same
 	}
 	r.Coming = utcMarks(r.Coming)
 	if r.Doubt != nil {

@@ -1378,8 +1378,9 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   server does hold is a change's content: the first one it got under a name stays, so a file overwritten or deleted on
   one machine is put back from the server and reaches nobody through it. A forged change can retitle, move, assign, close or renumber any work item, say how it ended, that it is put off, or what it waits on, put it under another roadmap
   item, reorder the roadmap, or add a comment
-  under any name. The readers take only files with a change's name, size and shape, follow no symlink (a
-  change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),
+  under any name. It can change what a project's page says the product must do and which of it holds, and call a release
+  published. The readers take only files with a change's name, size and shape, follow no symlink (a
+  change, a work item's directory, or `items`, `lists`, `roadmap`, `projects`, `requirements` and `releases` themselves, through which nothing is written either),
   and cap and sanitise every string; the human form of `brigade work-item show` indents a description and a comment under
   their headings, so no line of them stands where a field would.
 - **Who is who** (work item 585,

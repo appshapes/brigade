@@ -184,6 +184,9 @@ pub struct Reading<'a> {
     /// The mark that counts today, and those said for what is not so yet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<&'a Mark>,
+    /// The last that somebody said that `mark` is still so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub same: Option<&'a Said>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub coming: Vec<&'a Mark>,
     /// The requirements that take its place, or will once they hold.
@@ -225,7 +228,8 @@ pub struct Behind<'a> {
 }
 
 /// The first moment of a day, in UTC.
-fn start_of(day: &str) -> Option<Instant> {
+#[must_use]
+pub fn start_of(day: &str) -> Option<Instant> {
     (day.len() == 10)
         .then(|| Instant::read(&format!("{day}T00:00:00Z")))
         .flatten()
@@ -580,7 +584,7 @@ impl Item {
 
     /// The last footing from which on what `is` reads is no longer what it was: in before it and not after it, or the
     /// other way round.
-    fn crossed(&self, into: bool, is: impl Fn(&Footing) -> bool) -> Option<&Footing> {
+    pub(crate) fn crossed(&self, into: bool, is: impl Fn(&Footing) -> bool) -> Option<&Footing> {
         self.crossed_at(into, is).map(|at| &self.trail[at])
     }
 
@@ -599,6 +603,12 @@ impl Requirement {
     pub fn mark(&self) -> Option<&Mark> {
         let today = self.marks.iter().filter(|mark| mark.today());
         today.max_by_key(|mark| mark.from)
+    }
+
+    /// The last answer that this mark is still so.
+    fn still_so(&self, mark: &Mark) -> Option<&Mark> {
+        let mut last = self.marks.iter().rev();
+        last.find(|one| one.is == SAME && one.of == mark.version)
     }
 
     fn ever_held(&self) -> bool {
@@ -778,7 +788,7 @@ impl Board {
 
     /// The change after which the item stands as it does now: of its own, of its roadmap item's when that one put it off,
     /// or the hiding of its list. Not itself is how it stands whatever its roadmap item does.
-    fn turned(&self, item: &Item, itself: bool) -> Said {
+    pub(crate) fn turned(&self, item: &Item, itself: bool) -> Said {
         let Some(last) = item.trail.last() else {
             return Said::default();
         };
@@ -1068,6 +1078,9 @@ impl Board {
         Reading {
             reads,
             mark,
+            same: mark
+                .and_then(|mark| requirement.still_so(mark))
+                .map(|same| &same.said),
             coming: requirement.coming(),
             replaced_by,
             doubt: doubted.and_then(|mark| self.doubt(requirement, mark, behind)),

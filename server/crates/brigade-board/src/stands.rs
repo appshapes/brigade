@@ -1,6 +1,6 @@
 //! How an item stands and what it waits on: `internal/harness/workitem/stands.go`, which says why.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +22,12 @@ pub const DROPPED: &str = "dropped";
 pub const ENDED: &str = "ended";
 /// It is work now. This is only how an item stands, and no state.
 pub const ON_THE_LISTS: &str = "lists";
+
+/// The parts of the roadmap, in the order they are shown.
+pub const PART_SETTLE: &str = "settle";
+pub const PART_NOW: &str = "now";
+pub const PART_NEXT: &str = "next";
+pub const PART_LATER: &str = "later";
 
 /// One thing an item waits on: another item, a release until it is out, or a member and what for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,6 +160,41 @@ impl Board {
             return LATER;
         }
         by_itself
+    }
+
+    /// The part of the roadmap each roadmap item is in that has not ended, by its id. Nobody says it: put off is
+    /// [`PART_LATER`]; one that has work under it of which nothing is left on the lists is to be settled
+    /// ([`PART_SETTLE`]), because somebody has to say whether it ended; one with a work item in progress is
+    /// [`PART_NOW`]; and every other is [`PART_NEXT`], in the roadmap's order.
+    #[must_use]
+    pub fn parts(&self) -> BTreeMap<&str, &'static str> {
+        let mut parts = BTreeMap::new();
+        for item in self.items().filter(|item| item.is_roadmap()) {
+            match self.stands(item) {
+                ON_THE_LISTS => parts.insert(item.id.as_str(), ""),
+                LATER => parts.insert(item.id.as_str(), PART_LATER),
+                _ => None,
+            };
+        }
+        for item in self.items().filter(|item| !item.is_roadmap()) {
+            let Some(part) = parts.get_mut(item.roadmap.as_str()) else {
+                continue;
+            };
+            if [PART_LATER, PART_NOW].contains(part) {
+                continue;
+            }
+            if self.stands(item) != ON_THE_LISTS {
+                *part = if part.is_empty() { PART_SETTLE } else { part };
+            } else if self.in_progress(&item.list) {
+                *part = PART_NOW;
+            } else {
+                *part = PART_NEXT;
+            }
+        }
+        for part in parts.values_mut().filter(|part| part.is_empty()) {
+            *part = PART_NEXT;
+        }
+        parts
     }
 
     /// How an item in that state and that list stands, whatever its roadmap item does.

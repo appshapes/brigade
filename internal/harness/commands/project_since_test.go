@@ -1,0 +1,133 @@
+package commands
+
+import (
+	"encoding/json/v2"
+	"strings"
+	"testing"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+)
+
+// TestProjectSince reads what changed since a day, which whoever comes back to
+// a project asks first.
+func TestProjectSince(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withBoard(t)
+	none, with := ProjectOptions{}, WorkItemOptions{}
+	f.say(t, Project, none, "", "add", "Lantern")
+	f.say(t, Project, none, "", "add", "Lamp")
+	f.say(t, Requirement, none, "A note is on every machine", "add", "Lantern")
+	f.say(t, Requirement, none, "It gives light", "add", "Lamp")
+	f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "holds")
+	f.roadmap(t, RoadmapOptions{Serves: []string{"Lantern R1"}}, "Notes", "add")
+	f.workItem(t, with, "Sync the notes", "add")
+	f.workItem(t, with, "", "breaks", "2", "Lantern", "R1")
+	f.say(t, Release, none, "", "add", "Lantern", "1.0")
+	f.workItem(t, with, "", "release", "2", "Lantern", "1.0")
+	f.workItem(t, WorkItemOptions{Not: true}, "", "release", "2", "Lantern", "1.0")
+	f.workItem(t, with, "", "later", "1")
+
+	since := func(day string) ProjectOptions { return ProjectOptions{Since: &day} }
+	got := f.say(t, Project, since("2025-01-01"), "", "show", "Lantern")
+	hasAll(t, got, "what changed for \"Lantern\" since 2025-01-01, the latest first:\n",
+		`: roadmap item 1 "Notes" was put off`, `: 2 "Sync the notes" is not to go out in Lantern 1.0 any more`,
+		`: R1 "A note is on every machine" was marked holds`,
+		`: R1 "A note is on every machine" is new`,
+		`: R1 "A note is on every machine" is in doubt: 1 "Notes" was put off`, `: R1 "A note is on every machine" is in doubt: 2 "Sync the notes" breaks it`)
+	if strings.Contains(got, "light") {
+		t.Errorf("another project's:\n%s", got)
+	}
+	f.say(t, Release, none, "", "publish", "Lantern", "1.0")
+	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"), ": Lantern 1.0 came out\n")
+
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "", "show", "Lantern")
+	inv.JSON = true
+	if err := Project(inv, since("2025-01-01")); err != nil {
+		t.Fatal(err)
+	}
+	var said struct {
+		Result struct {
+			Changes []workitem.Happened `json:"changes"`
+			More    int                 `json:"changes_more"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(f.out.Bytes(), &said); err != nil || len(said.Result.Changes) != 7 || said.Result.More != 0 {
+		t.Errorf("in JSON: %v, %+v", err, said.Result)
+	}
+
+	// What a publish moves on slipped out of that release, though the publish
+	// took its moment first.
+	f.say(t, Release, none, "", "add", "Lantern", "1.1")
+	f.say(t, Release, none, "", "add", "Lantern", "1.2")
+	f.workItem(t, with, "Send them", "add")
+	f.workItem(t, with, "", "release", "3", "Lantern", "1.1")
+	f.say(t, Release, ProjectOptions{Unfinished: ptrTo("1.2")}, "", "publish", "Lantern", "1.1")
+	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"), `: 3 "Send them" did not go out in Lantern 1.1`)
+
+	// What somebody answered is no news any more.
+	f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "still-so")
+	got = f.say(t, Project, since("2025-01-01"), "", "show", "Lantern")
+	hasAll(t, got, `: R1 "A note is on every machine" is still so, as it was marked`, `: 2 "Sync the notes" breaks R1 "A note is on every machine"`)
+	if strings.Contains(got, "in doubt") {
+		t.Errorf("it was answered:\n%s", got)
+	}
+
+	run := func(o ProjectOptions, args ...string) error { return Project(f.inv(f.sessionEnv(), "", args...), o) }
+	for day, want := range map[string]string{"yesterday": "invalid_input", "2999-01-01": "invalid_input"} {
+		if got := f.refused(t, run(since(day), "show", "Lantern")); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %s", day, got)
+		}
+	}
+}
+
+// TestRoadmapInAProject: a roadmap item says what it is for when it is added,
+// and is read by its project.
+func TestRoadmapInAProject(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	none := ProjectOptions{}
+	f.say(t, Project, none, "", "add", "Lantern")
+	f.say(t, Project, none, "", "add", "Lamp")
+	f.say(t, Requirement, none, "A note is on every machine", "add", "Lantern")
+	hasAll(t, f.roadmap(t, RoadmapOptions{Serves: []string{"Lantern R1"}}, "Notes", "add"), `added: roadmap item 1 "Notes"`, ", in the project Lantern, and serves Lantern R1")
+	hasAll(t, f.roadmap(t, RoadmapOptions{Project: "Lamp"}, "Light", "add"), ", in the project Lamp", "what is it for? brigade work-item serves 2 <project> <label>…")
+	f.roadmap(t, RoadmapOptions{}, "Neither", "add")
+	got := f.roadmap(t, RoadmapOptions{Project: "Lantern"}, "")
+	if !strings.Contains(got, "Notes") || strings.Contains(got, "Light") || strings.Contains(got, "Neither") {
+		t.Errorf("one project's roadmap:\n%s", got)
+	}
+	b := readBoard(t, folder)
+	if it := b.ByNumber(1)[0]; it.List != "" || it.Project == "" || len(it.Serves) != 1 || b.Part(it) != workitem.PartNext {
+		t.Errorf("the roadmap item: %+v", it)
+	}
+
+	// Work in no project is in that of what it serves, where it can be read
+	// what is out of scope; and work that is in one stays there.
+	f.workItem(t, WorkItemOptions{}, "Send them", "add")
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "serves", "4", "Lantern", "R1"), "serves Lantern R1, and is in Lantern")
+	f.say(t, Requirement, none, "It gives light", "add", "Lamp")
+	if got := f.workItem(t, WorkItemOptions{}, "", "serves", "4", "Lamp", "R1"); strings.Contains(got, "and is in") {
+		t.Errorf("it moved to another project: %s", got)
+	}
+
+	// Nobody puts one in a list, and each of the refusals says what to do.
+	refusal := func(err error) string {
+		t.Helper()
+		if got := f.refused(t, err); !strings.HasPrefix(got, "invalid_input "+ReasonIsRoadmapItem) {
+			t.Errorf("refused as %s", got)
+		}
+		return err.Error()
+	}
+	for _, said := range []string{
+		refusal(WorkItem(f.inv(f.sessionEnv(), "", "move", "1", "doing"), WorkItemOptions{})),
+		refusal(Roadmap(f.inv(f.sessionEnv(), "Another", "add"), RoadmapOptions{List: "todo"})),
+	} {
+		hasAll(t, said, "is in no list", "brigade work-item close ", " done | dropped", "brigade work-item later ", "brigade work-item reopen ", "brigade roadmap order")
+	}
+	if got := f.refused(t, Roadmap(f.inv(f.sessionEnv(), "", "put", "2", "1"), RoadmapOptions{Project: "Lamp"})); !strings.HasPrefix(got, "usage") {
+		t.Errorf("--project with put: %s", got)
+	}
+}

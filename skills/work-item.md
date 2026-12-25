@@ -11,7 +11,7 @@ description: >-
   board on has none.
 user-invocable: true
 argument-hint: "<number> | add <title> | <number> move <list> | <number> place top|bottom|before <number>|after <number>|none | <number> assign me|nobody|<member> | <number> comment <text> | <number> tag <tags> | <number> edit | <number> close done|dropped | <number> later | <number> waits <number>|<member>|none | <number> reopen"
-allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap:*)
+allowed-tools: Bash(brigade work-item:*), Bash(brigade roadmap:*), Bash(brigade project show:*)
 ---
 
 # One work item on the Brigade Board
@@ -82,17 +82,22 @@ brigade work-item waits 41 43 47            # it waits on exactly these work ite
 brigade work-item waits 41 43 --to '<member>' <<'EOF'   # and on a member, stdin saying what for, in one line
 <what it waits for from them>
 EOF
+brigade work-item project 41 Lantern        # it is work on that project; `none` takes it out
+brigade work-item serves 41 Lantern R17     # what it is for, and so its project when it has none; --not takes it away
 brigade work-item lists                     # the board's lists, in order: each one's key and its name
 brigade work-item lists Backlog Doing Done  # names the board's lists anew: all of them, in order
 brigade work-item rename-list doing 'In progress'   # another name for a list; its key and its work items stay
 brigade work-item hide-list hibernating     # leaves a list out of the listing; its work items stay in it
 brigade work-item unhide-list hibernating   # shows it in the listing again
 brigade work-item list --all                # every list, a hidden one's work items too
-brigade roadmap                             # the roadmap: the roadmap items in order, each with the work items under it
+brigade roadmap                             # the roadmap: to settle, now, next and later, each roadmap item with the work items under it; --project <project> for one project's
 brigade roadmap add <<'EOF'                 # a new roadmap item: a goal larger than one work item
 <the title, on one line>
 
 <the description: the goal, and how to tell it is reached. Optional.>
+EOF
+brigade roadmap add --serves 'Lantern R17' <<'EOF'   # the same, for a requirement of a project
+<the title>
 EOF
 brigade roadmap put 41 12                   # work item 41 under roadmap item 12; `none` in place of 12 takes it off
 brigade roadmap order 12 9 15               # the roadmap items in this order; one left out follows them
@@ -131,10 +136,12 @@ means:
 | "take 41 up again" | `brigade work-item reopen <number>`, or `move <number> <list>` when they say where to |
 | `<number> waits <what>`, "41 waits on 43", "41 needs Dana's yes" | `brigade work-item waits <number> <numbers>`, and `--to '<member>'` with what for on stdin, once for each of several members, one line of stdin for each in their order. The command writes the whole list, so name what 41 waits on already as well: `show` prints it |
 | "41 waits on nothing any more" | `brigade work-item waits <number> none` |
+| "41 is for Lantern", "41 serves R17" | `brigade work-item project <number> <project>`, `brigade work-item serves <number> <project> <label>` |
 | `<number> reopen` | `brigade work-item reopen <number>` |
 | "add a roadmap item for <goal>", "put <goal> on the roadmap" | `brigade roadmap add`, the title on the first line of stdin and, after a blank line, whatever else they said about it |
 | "41 belongs to 12", "put 41 under the sign-in goal" | `brigade roadmap put <number> <roadmap item>`, the roadmap item by its number: `brigade roadmap` shows them |
 | "take 41 off the roadmap" | `brigade roadmap put <number> none` |
+| "12 is what we do now", "move 12 to In progress", of a roadmap item | no command: a roadmap item is in no list, and it is under `now` once a work item under it is in progress. Say so, and ask which work item under it starts |
 | "12 comes first", "order the roadmap 12, 9, 15" | `brigade roadmap order <numbers>`, the roadmap items in the order asked; one left out keeps its place after them |
 
 When the words fit none of these, or name no number where one is needed, ask your user which work item and
@@ -171,15 +178,18 @@ what to do with it. Never guess a number.
   this, what is assigned to whom), read every list with `brigade work-item list --all`: a listing that left a
   list out is part of the board, never grounds to say a work item does not exist.
 - **A roadmap item is a work item of another kind.** It is a goal larger than one work item, with a number of
-  the board's one sequence, a title, a description, a list, comments and a history: `show`, `edit`, `comment`,
-  `move` and `close` it with `brigade work-item`, by its number. Its list says how far the goal is. A work item
+  the board's one sequence, a title, a description, comments and a history: `show`, `edit`, `comment`, `later`
+  and `close` it with `brigade work-item`, by its number. **It is in no list**: the work under it says where it is. A work item
   is under one roadmap item at most, and a roadmap item is under none. `brigade roadmap` prints them in the
-  team's order, each with how the work items under it stand, in words (`2 done, 10 later, 0 on the lists`), those
-  put off last; when nothing under one is left on the lists it asks whether the goal has ended, which is your user's to
-  say; `brigade work-item list` leaves
+  team's order, each with how the work items under it stand, in words (`2 done, 10 later, 0 on the lists`): `now` when
+  work under it is in progress, `next` when none is, `later` when it was put off, and before them `to settle`, when
+  nothing under it is left on the lists: whether that goal has ended is your user's to say; `brigade work-item list` leaves
   roadmap items out and counts them in its last line; `show` of one lists what is under it, and `show` of a work
-  item says which it is under. A teammate on a Brigade from before roadmap items sees each as one more work item
-  in its list.
+  item says which it is under. A teammate on a Brigade from before roadmap items sees each as one more work item.
+- **What a work item is for.** Where the team keeps projects, `show` prints what the work has to satisfy: its roadmap item's
+  text, each requirement it serves with what is true of it, and what the project leaves out of scope. After a change, a line that
+  begins `to say:` or `in doubt:` asks whether a requirement holds, or still does: bring it to your user, and never answer it
+  yourself. The projects, their requirements and their releases are {{if in "grok"}}the `project` skill's{{else}}`brigade:project`'s{{end}}.
 - **Print the line the command printed** after a change: it says what changed, or `unchanged:` when the work
   item was already so. When your user asked to see a work item, print what `show` printed verbatim, inside a
   fenced block, and nothing else.
@@ -239,7 +249,7 @@ Print a refusal once and stop; never retry with another form, nor at all but whe
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to, as its name or its key |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_a_roadmap_item` | the number named as a roadmap item is a work item's: `brigade roadmap` shows the roadmap items |
-| `invalid_input`, `is_a_roadmap_item` | a roadmap item cannot go under a roadmap item: `brigade roadmap order` gives it its place |
+| `invalid_input`, `is_a_roadmap_item` | a roadmap item goes under no other and is in no list: `brigade roadmap order` gives it its place, and the message names what ends it, puts it off and opens it again |
 | `invalid_input`, `roadmap_item_closed` | the roadmap item has ended and is off the roadmap; `brigade work-item reopen` puts it back |
 | `invalid_input`, `how_needed` | `close` takes `done` or `dropped`, and `later` is a command of its own: run it again with the word once you know it from your user |
 | `conflict`, `text_changed` | somebody changed the text since the version you read, and nothing was written. Read it again with `show <number> --description`, put your change into what stands there now, and send that `--over` the version it prints. After a `--settle`, read `show <number> --beside` again |

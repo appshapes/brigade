@@ -14,6 +14,7 @@ they arrive. You ask in words; these are the things to ask for and what comes ba
 | keep folders in step with teammates' checkouts | [Sync folders](#sync-folders) |
 | record what your session did, ask a teammate for a decision, or subscribe to the digest | [Record notes and ask for decisions](#record-notes-and-ask-for-decisions) |
 | keep the team's work items on the Brigade Board, and have a session take one | [Keep the team's work on the Brigade Board](#keep-the-teams-work-on-the-brigade-board) |
+| say what a product is to do, which of it holds and what each release carried | [Say what a product is to do](#say-what-a-product-is-to-do) |
 | open the board in a browser | [Open the board in a browser](#open-the-board-in-a-browser) |
 | check whether your session is receiving | [Check that your session is receiving](#check-that-your-session-is-receiving) |
 | know what happens when the network drops | [Ride out a network drop](#ride-out-a-network-drop) |
@@ -82,12 +83,23 @@ Details: [Record notes and ask for decisions](notes-and-decisions.md).
    `/brigade:work-item-start <number> <session>…` has it lead your other sessions named there, each with a part.
    `/brigade:work-item-next` says which one to take next, and why; it changes nothing.
 4. `/brigade:work-items roadmap` prints the roadmap: the team's goals in order, each with the work items under
-   it. `brigade roadmap add` adds a roadmap item, `brigade roadmap put <work item> <roadmap item>` puts a work
+   it, in `now`, `next` and `later`. `brigade roadmap add` adds a roadmap item, `brigade roadmap put <work item> <roadmap item>` puts a work
    item under one, and `brigade roadmap order <numbers>` orders them.
 5. A team has a board when its `.brigade.json` turns it on. A Brigade server that keeps boards hands it to every
    machine; elsewhere it travels by file sync, while both machines run a session.
 
 Details: [Keep the team's work on the Brigade Board](work-items.md).
+
+## Say what a product is to do
+
+1. `brigade project add <name>` makes a project on the board; `brigade project import <name> --dry-run < PRD.md` shows what a
+   document would make of it, and without `--dry-run` makes it. `/brigade:project <name>` shows its page.
+2. `brigade requirement add <project>` adds one thing the product must do, `brigade work-item serves <number> <project> <label>`
+   says what work is for, and `brigade requirement mark <project> <label> holds` that it does it. Only a person says that.
+3. When work behind a requirement changes, the page says that it is in doubt, and your session asks you whether it is still so.
+4. `brigade release publish <project> <release>` says that a release is out; the finished work it carried leaves the lists.
+
+Details: [Say what a product is to do](projects.md).
 
 ## Open the board in a browser
 

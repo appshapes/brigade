@@ -1,0 +1,192 @@
+{
+  "rule": "Work that lost the name of a release before it came out slipped out of it, but for work that it carried all the same.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T01:00:00Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000001-1767232800000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"project\":\"00000000000000d1\",\"name\":\"1.0\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000001-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":1,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000001-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Item 2\",\"list\":\"todo\",\"releases\":{\"add\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000002-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000003-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":3,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"drop\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b2/000000002-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"releases\":{\"drop\":[\"00000000000000f1\"]}}}"
+    },
+    {
+      "path": "releases/00000000000000f1/000000002-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-01\",\"carried\":{\"00000000000000b1\":\"00000005\"}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000b1",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "done",
+        "created_at": "2026-01-01T03:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T06:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          },
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it is for no release now"
+          }
+        ],
+        "stands": "done",
+        "carried_by": [
+          "00000000000000f1"
+        ],
+        "shipped": true,
+        "done_by": "00000005"
+      },
+      {
+        "id": "00000000000000b2",
+        "number": 2,
+        "title": "Item 2",
+        "title_version": "00000004",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T04:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "said that it is for no release now"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 3,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R1"
+    },
+    "releases": [
+      {
+        "id": "00000000000000f1",
+        "created_at": "2026-01-01T02:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T08:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          },
+          {
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "published; said what it carried"
+          }
+        ],
+        "project": "00000000000000d1",
+        "name": "1.0",
+        "published": "2026-01-01",
+        "carried": [
+          "00000000000000b1"
+        ]
+      }
+    ],
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "published",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "slipped",
+          "item": "00000000000000b2",
+          "release": "00000000000000f1",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
+  }
+}

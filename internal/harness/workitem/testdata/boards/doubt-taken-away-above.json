@@ -93,7 +93,8 @@
             "what": "said that it serves nothing now"
           }
         ],
-        "stands": "lists"
+        "stands": "lists",
+        "part": "next"
       },
       {
         "id": "00000000000000b1",
@@ -256,6 +257,54 @@
     ],
     "next_labels": {
       "00000000000000d1": "R3"
+    },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e1",
+          "is": "unlinked",
+          "item": "00000000000000a1",
+          "at": "2026-01-01T11:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "in_doubt",
+          "requirement": "00000000000000e2",
+          "is": "unlinked",
+          "item": "00000000000000a1",
+          "at": "2026-01-01T11:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e2",
+          "is": "holds",
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "marked",
+          "requirement": "00000000000000e1",
+          "is": "holds",
+          "at": "2026-01-01T07:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "at": "2026-01-01T03:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "at": "2026-01-01T02:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
     },
     "readings": [
       {

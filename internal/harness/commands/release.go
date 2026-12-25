@@ -23,7 +23,7 @@ const (
 // ReleaseUsage is the `usage` message of `brigade release`.
 const ReleaseUsage = "release <project> prints its releases; or it takes one verb: show <project> <release>, add <project> <name> [--line <line>] [--published <day>], " +
 	"rename <project> <release> <new name>, publish <project> <release> [--published <day>] [--unfinished <release> | none], " +
-	"confirm <project> <release> <label>… | --all (what was said ahead of it is so), carried <project> <release> <number>… [--not], or drop <project> <release> [--back]; " +
+	"confirm <project> <release> <label>… | --all (only what your user, or whoever knows, has told you is so now, never your own reading of the work or of the release), carried <project> <release> <number>… [--not], or drop <project> <release> [--back]; " +
 	"a <release> is its name, with its line's before it where two lines have one of that name, or its id"
 
 // The details.reason values of the refusals.
@@ -113,6 +113,8 @@ func (inv Invocation) releaseAsk(opts ProjectOptions) (*projectAsk, error) {
 			ask.labels = args[2:]
 			if opts.All == (len(ask.labels) > 0) {
 				err = usage("release confirm takes the labels of what is so, or --all; " + ReleaseUsage)
+			} else {
+				err = inv.noWords(ask.verb)
 			}
 		}
 	case releaseCarried:
@@ -261,7 +263,7 @@ func (c *boardCall) freeRelease(project, line, name, but string) error {
 
 // showsRelease is the release with the work in it.
 func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
-	out := &releaseShown{Release: r, ToConfirm: c.ahead(r)}
+	out := &releaseShown{Release: r, ToConfirm: c.meant(c.ahead(r))}
 	for _, it := range c.board.Planning(r.ID) {
 		one := c.work([]*workitem.Item{it})
 		switch c.board.InRelease(it, r.ID) {
@@ -301,6 +303,16 @@ func (c *boardCall) ahead(r *workitem.Release) []markAhead {
 		}
 	}
 	return out
+}
+
+// meant leaves out what was said of a requirement that was dropped or replaced
+// since: to confirm it would take the requirement up again, which nobody meant.
+// Whoever does names it.
+func (c *boardCall) meant(ahead []markAhead) []markAhead {
+	return slices.DeleteFunc(ahead, func(m markAhead) bool {
+		reads := c.board.Reading(c.board.Requirement(m.Requirement)).Reads
+		return reads == workitem.ReadsDropped || reads == workitem.ReadsReplaced
+	})
 }
 
 func (c *boardCall) releaseState(r *workitem.Release) string {
@@ -347,9 +359,9 @@ func (c *boardCall) aheadLines(r *workitem.Release, ahead []markAhead) []string 
 	if len(ahead) == 0 {
 		return nil
 	}
-	word := "said ahead of it:"
+	word := "said ahead of it, for your user, or whoever knows, to say once it is out whether each is so:"
 	if r.Out() {
-		word = "said ahead of it, and confirmed by nobody: is each so now?"
+		word = "said ahead of it, and confirmed by nobody. Is each so now? Ask your user, or whoever knows: that the release is out, or its work done, does not show it."
 	}
 	out := []string{"", word}
 	for i := range ahead {
@@ -362,7 +374,7 @@ func (c *boardCall) aheadLines(r *workitem.Release, ahead []markAhead) []string 
 	}
 	if r.Out() {
 		p := c.board.Project(r.Project)
-		out = append(out, "  brigade release confirm "+c.word(p)+" "+c.releaseWord(r)+" --all, or the labels of those that are so; requirement mark says of the others what is")
+		out = append(out, "  of those they say are so: brigade release confirm "+c.word(p)+" "+c.releaseWord(r)+" <label>… (--all when they said it of every one); of the others, requirement mark says what they say")
 	}
 	return out
 }
@@ -656,7 +668,9 @@ func (c *boardCall) confirm(ask *projectAsk, p *workitem.Project, r *workitem.Re
 		return nil, markRefused("release", ReasonNotOut, name+" is not out, so nothing that was said ahead of it is so yet: release publish says that it is")
 	}
 	ahead := c.ahead(r)
-	if !ask.opts.All {
+	if ask.opts.All {
+		ahead = c.meant(ahead)
+	} else {
 		var named []markAhead
 		for _, label := range ask.labels {
 			of, err := c.labelled(p, label)

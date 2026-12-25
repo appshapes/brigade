@@ -223,7 +223,7 @@ leaves the lists.
   The label it had is kept (`former_labels`): `requirement show` says "was R17", and a label that was given to another says who
   had it too, because a commit may mean the other one.
 - **A requirement always has a place**: the store gives a new one the point after its project's last, whatever its label is
-  (`AUTH-3`). Point and then id, as ADR 0064, so two that are made at once have one order.
+  (`AUTH-3`). Point and then id, as ADR 0064, so two that are made at once have one order (the label goes by time and the place by id, so a list may read R1, R3, R2, on every machine alike).
 - **An item is in one project or in none.** A work item that says none itself is in its roadmap item's.
 - **An item may serve or break a requirement of another project**: work for one product can be what another needed. Where it
   is named, the project's name stands before the label.
@@ -316,7 +316,7 @@ older day answers nothing about today.
 puts nothing in doubt: work under a roadmap item that became done is no cause, and is one when it is opened again only if the last
 answer had it done. Else the command says `unchanged`.
 
-**Whoever answers is told of what**: `same` and `mark` end with every cause that they answered ("answered: Lantern R1 holds still, after
+**Whoever answers is told of what**: `mark` ends with every cause that they answered ("answered: Lantern R1 holds still, after
 1 … was put off"), `answered` in `--json` and in the app's answer, because one may have come from another machine since they
 read. A cause that comes between the reading and the writing of the command itself is not in what the answer considered, so it asks.
 
@@ -347,7 +347,9 @@ demand is no cause.
 **To say afterwards what finished work was for asks nobody, and to open it again after that does**: an item that no answer had,
 or that did not count at the last one, is held against how it stood just before the change by which it began to count, or as it was
 made. Its own changes are ordered by their sequence; only here are two things' times compared: the item's with the moment its
-roadmap item began to serve the requirement, was put off, or its list was hidden.
+roadmap item began to serve the requirement, was put off, or its list was hidden. Of a list only when it was last hidden is known: an item
+in one that was hidden when it began to count, and is shown again since, is taken to have been open then, so it can ask once
+too often and never misses (QA, 2026-12-25).
 
 **The bound.** A mark names at most 2,000 items that serve and 2,000 that break, by id, and the last 200 edits: with how far each was read about
 160 KB, a sixth of a change. An item past them is neither written nor a cause, on every machine alike. Open items are written too: most of the
@@ -444,7 +446,8 @@ that, and Dana's goes on standing beside Kim's.
   clock runs ahead would put its release behind the later ones for ever, and with it every mark that is said since it. A day that
   somebody named stands over the second that another machine wrote after it.
 - **Of several marks said ahead that name a release, the last said of a requirement is the one to confirm.** One that is said of a
-  release that was dropped too is never so: it is said again without that.
+  release that was dropped too is never so: it is said again without that. One of a requirement that was dropped or replaced since is
+  neither listed nor confirmed by `--all`, because to confirm it takes the requirement up again; its label confirms it.
 - **An act on a release names each requirement that it turned** (`turned`): another day, or a drop, changes the order of the marks that
   were said of it, though nobody marked anything.
 - **Publishing refuses while something that names it is not done** (`unfinished`): `--unfinished <release>` puts all of that in another,
@@ -461,7 +464,7 @@ that, and Dana's goes on standing beside Kim's.
 
 - `brigade project`: the projects. `project show <name> [--since <date>]`: its page. `project add | edit | scope | comment |
   import`.
-- `brigade requirement add <project>`, `show`, `edit`, `mark`, `same`, `place`, `comment`: a requirement is named
+- `brigade requirement add <project>`, `show`, `edit`, `mark` (also `still-so`, which a file says as `same`), `place`, `comment`: a requirement is named
   `<project> <label>`.
 - `brigade release <project>`: its lines. `release show | add | rename | publish | confirm | carried | drop`.
 - `work-item project | serves | breaks | release <n> …`; `add --project`; `roadmap --project`.
@@ -495,6 +498,11 @@ that, and Dana's goes on standing beside Kim's.
   hand: the 25 that carry none, and 593, 302 and 552, which carry several and get none. Roadmap items in Done become `done`.
   513 to 524 lose "Cavalry 0.1.0, n of 12" from their titles. The requirements of Brigade and Cavalry are written with the
   owner, who approves the words; nothing is taken from the two drawings without that.
+- **Our roadmap items by the reader of part 5** (read only, 2026-12-24). Fourteen are open: two in Done (513, 514), four in Doing (515, 518, 520,
+  522) and eight in Wanting (516, 517, 519, 521, 523, 524, 580, 608). With the new build, before any pass, 513 and 514 read as done, 580 and
+  608 are `now`, 522 and 524 `next`, and eight are `to settle`: 515 to 521 and 523. The pass puts 516, 517, 519 and 521 off, which leaves
+  **515, 518, 520 and 523 for the owner to say whether they have ended**. No list has to be emptied by hand: it falls away with the first
+  state that somebody says of an item, and until then only Done and a hidden list are read.
 - **`internal/boardcarry`** copies a board to another team and knows today's directories only: it learns each new one, and its
   comparison of the two boards with it, in the part that makes the directory, or a PRD would stay behind. So does
   `workitem/state.go`, whose fingerprint says whether a page is written again.
@@ -512,15 +520,19 @@ except `requirements`, `releases` and what counts. `<text>` is `{"text", "versio
 | the board's frame gains `projects` | of each that is not dropped, by name: `id`, `name`, `releases` (each `id`, `line`, `name`, `published`, `dropped`: the dropped ones too, because an item and a wait name them by id), `requirements` (how many), `holds`, `in_part`, `does_not_hold`, `unsaid`, `in_doubt` (how many of them), `changed` (the position of the last change after which its page may read differently: a page that was read at a lower one is read again) |
 | an item's row gains | `project` (what it says itself), `in_project` (which it is in), `serves`, `breaks`, `releases` (ids), `shipped` (true for one that is done and out, which the lists leave out as they do what ended), and a roadmap item's `part`. The item in whole has `in_releases` too: by the id of each release it names, `planned`, `carried`, `without`, `unsaid`, `earlier`, or an empty text for one that was dropped |
 | a project's page | `id`, `name`, `dropped`, `text` and `out_of_scope` (each `<text>`), `requirements`, `releases`, `comments` and `history` as an item's |
-| a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
+| a requirement | `id`, `label`, `former_labels`, `heading`, `place` (a text to compare), `title` and `text` (each `<text>`), `reads`, `mark`, `same` (`at`, `by`, `by_id`, `session`: the last that somebody said that `mark` is still so; left out when nobody did, and with a new mark), `coming` (marks), `doubt`, `replaces` and `replaced_by` (ids), `served_by` and `broken_by` (each a `<work>`), `comments` (how many) |
 | a mark | `version`, `is` (`holds`, `in_part`, `does_not_hold`, `dropped`), `does`, `does_not`, `since` (as in the file), `at`, `by`, `by_id`, `session` |
 | a doubt | `since`, and `after`: causes, the oldest first, each `cause`, `at`, `by`, and the `item` (a `<work>`) or `release` (an id) it is about |
 | a release | `id`, `line`, `name`, `published`, `dropped`, `carried`, `without`, `unsaid`, `again` (it carried them, and they were opened again since), `planned` (each a list of `<work>`) |
 
 **What changed since a day** is a request of its own (the app lane's proposal, 2026-12-24), so that `project show --since` and the app
 are one reading: a list, the latest first, of `at`, `by`, `by_id`, `session`, `what` (`marked`, `demanded`, `ended`, `put_off`,
-`slipped`, `published` or `broken`), what it is about (`requirement`, an id; `item`, a `<work>`; or `release`, an id), and for a mark its
-`is`. It comes with part 5.
+`slipped`, `published`, `broken` or `in_doubt`), what it is about (`requirement`, an id; `item`, a `<work>`; or `release`, an id), and `is`: a mark's
+word, or `new` for a `demanded` whose requirement was made then, or the cause of an `in_doubt`, which there is for each cause that nobody
+has answered yet (QA, 2026-12-25: who asks what changed is to hear that a mark may not be so any more). Work whose break is such a cause has
+no `broken` beside it. A `marked` whose `is` is `same` is an answer that
+a mark is still so. What had put it in doubt is not said with it: that is kept nowhere, and to work it out takes the board as it stood then. It is the request `project-since`, with `id` and `since` (a day or a moment), and answers `position`, `changed` (at most 500) and
+`more`, how many it left out. A mark that is said ahead is none of it: its confirmation is.
 
 `reads` is how the page reads it: `holds`, `in_part`, `not_yet`, `no_longer`, `dropped`, `replaced` or `unsaid`. `cause` is `demand`,
 `ended`, `put_off`, `dropped`, `opened_again`, `slipped`, `breaks`, `released`, `release_dropped` or `unlinked`. One requirement asked for by itself has its `comments`
@@ -579,11 +591,20 @@ its frame. The acts, each held to the command that does the same (`testdata/acts
 | `edit-requirement` | `id`, and `title`, `text` or both, each `{"was", "is"}` |
 | `place-requirement` | `id`, and `place` (`top`, `bottom` or `{"after", "before"}`, ids), `heading` or both |
 | `in-project` | `id` of an item, `project` (an id or null) |
-| `serves`, `breaks` | `id` of an item, `add` and `remove` (ids) |
+| `serves`, `breaks` | `id` of an item, `add` and `remove` (ids). `serves` on an item in no project puts it in the project of the first requirement it adds |
 
 New reasons: `no_such_project`, `no_such_requirement`, `label_taken`, `label_form`, `name_form`, `too_many_links`. The fields they and the
 others name: `project`, `requirement`, `project_name`, `project_text`, `out_of_scope`, `demand`, `requirement_text`, `label`, `heading`. The
 app has no import: a document comes in through the command.
+
+**What part 5 adds.** A roadmap item's row has `part` (`settle`, `now`, `next`, `later`; none for one that ended), and its `list` is empty but
+for one that has a list from before and of which nobody has said a state since. `project-since`, above. The acts change so:
+
+| `do` | What is new |
+| --- | --- |
+| `add` | takes `project` (an id) and `serves` (ids of requirements). With `kind: "roadmap"` it takes no `list`; an item with `serves` that is in no project, by itself or by its roadmap item, is put in the project of the first of them |
+| `move` | of a roadmap item is refused, `is_a_roadmap_item`, field `list` |
+| `rename-project`, `rename-release` | may take `was`, the name its writer saw, and are then refused (`text_changed`) when it is another now |
 
 ### The order of the build
 
@@ -594,7 +615,7 @@ each a commit of 579 that is green by itself.
    writes texts in the same way.
 2. **Projects and requirements**: the two directories, `project`, `serves` and `breaks` on an item, labels, places, the
    import, `project show` with no marks, and `work-item show` with what the work has to satisfy.
-3. **Marks and doubt**: `mark`, `same`, `--wording` and `--demand`, the questions at the act.
+3. **Marks and doubt**: `mark`, `still-so`, `--wording` and `--demand`, the questions at the act.
 4. **Releases**: the directory, `releases` on an item, `publish`, `confirm`, what is carried leaves the board, a wait on a
    release. The marks' `since` takes a date and "before" from part 3 on, and releases from here.
 5. **Now, Next and Later, and `--since`**; a roadmap item has no list any more; the skills measured and written.

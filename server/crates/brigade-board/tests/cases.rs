@@ -218,15 +218,27 @@ fn board_of(board: &Board, counts: bool) -> Value {
     if !next.is_empty() {
         put("next_labels", next.into());
     }
+    let changed = board.projects().into_iter().filter_map(|project| {
+        let changed = board.changed(project, Instant::NONE);
+        (!changed.is_empty()).then(|| (project.record.id.clone(), json!(changed)))
+    });
+    let changed: serde_json::Map<String, Value> = changed.collect();
+    if !changed.is_empty() {
+        put("changed", changed.into());
+    }
     let clashes = board.label_clashes();
     put(
         "label_clashes",
         clashes.iter().map(|one| one.record.id.as_str()).collect(),
     );
+    let parts = board.parts();
     let placed = board.items().any(|item| item.place.is_some());
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
         value["stands"] = board.stands(item).into();
+        if let Some(part) = parts.get(item.id.as_str()) {
+            value["part"] = (*part).into();
+        }
         if board.in_progress(&item.list) {
             value["in_progress"] = true.into();
         }

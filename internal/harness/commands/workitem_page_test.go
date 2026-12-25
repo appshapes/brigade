@@ -732,8 +732,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 
 	data := boardPageFrom(readBoard(t, folder), "ops", fixtureNow)
 	want := []boardPageRoadmap{
-		{Number: 7, Title: "Billing", List: "todo", Total: 1, Counts: "0 done, 1 later, 0 on the lists"}, {Number: 6, Title: "Sign-in", List: "todo", Total: 2, Counts: "1 done, 1 on the lists"},
-		{Number: 8, Title: "Retired", List: "todo", Total: 1, Counts: "0 done, 1 on the lists", Closed: true, How: "done"},
+		{Number: 7, Title: "Billing", Total: 1, Counts: "0 done, 1 later, 0 on the lists", How: "to settle"}, {Number: 6, Title: "Sign-in", Total: 2, Counts: "1 done, 1 on the lists", How: "next"},
+		{Number: 8, Title: "Retired", Total: 1, Counts: "0 done, 1 on the lists", Closed: true, How: "done"},
 	}
 	if !reflect.DeepEqual(data.Roadmap, want) {
 		t.Fatalf("the roadmap of the page = %+v\nwant %+v", data.Roadmap, want)

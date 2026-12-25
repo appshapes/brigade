@@ -13,7 +13,7 @@ func TestMarksAndDoubt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	folder := f.withBoard(t)
-	none, with := ProjectOptions{}, WorkItemOptions{Projects: true}
+	none, with := ProjectOptions{}, WorkItemOptions{}
 	f.say(t, Project, none, "", "add", "Lantern")
 	f.say(t, Requirement, ProjectOptions{Heading: ptrTo("Notes")}, "A note is on every machine\n\nWithin a minute.", "add", "Lantern")
 	f.say(t, Requirement, none, "Only members read", "add", "Lantern")
@@ -21,13 +21,13 @@ func TestMarksAndDoubt(t *testing.T) {
 	f.workItem(t, with, "", "serves", "1", "Lantern", "R1")
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "\n    nobody has said whether it holds\n")
 
-	hasAll(t, f.workItem(t, with, "", "close", "1", "done"), "to say: does Lantern R1 \"A note is on every machine\" hold? 1 \"Sync the notes\" is done\n  brigade requirement mark Lantern R1 holds | in-part | does-not-hold | dropped\n")
+	hasAll(t, f.workItem(t, with, "", "close", "1", "done"), "to say: does Lantern R1 \"A note is on every machine\" hold? 1 \"Sync the notes\" is done\n  ask your user, or whoever knows. What they say is written down, and nothing is checked, by brigade requirement mark Lantern R1 holds | in-part | does-not-hold | dropped\n")
 	hasAll(t, f.say(t, Requirement, ProjectOptions{Since: ptrTo("before")}, "", "mark", "Lantern", "R1", "holds"), "marked: Lantern R1 holds, since before this was kept\n")
-	hasAll(t, f.say(t, Requirement, none, "", "same", "Lantern", "R1"), "unchanged: Lantern R1 holds, and nothing puts that in doubt")
-	hasAll(t, f.workItem(t, with, "", "reopen", "1"), "in doubt: Lantern R1 \"A note is on every machine\", of which somebody said that it holds: 1 \"Sync the notes\" was opened again\n  is it still so? brigade requirement same Lantern R1, or brigade requirement mark Lantern R1 holds | in-part")
+	hasAll(t, f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "still-so"), "unchanged: Lantern R1 holds, and nothing puts that in doubt")
+	hasAll(t, f.workItem(t, with, "", "reopen", "1"), "in doubt: Lantern R1 \"A note is on every machine\", of which somebody said that it holds: 1 \"Sync the notes\" was opened again\n  ask your user, or whoever knows, whether it is still so. What they say is written down, and nothing is checked, by brigade requirement mark Lantern R1 still-so | holds | in-part")
 	got := f.say(t, Project, none, "", "show", "Lantern")
 	hasAll(t, got, "      holds, since before this was kept (said ", "      in doubt since ", "        1 \"Sync the notes\" was opened again, ")
-	if got := f.say(t, Project, none, "", "list"); got != "PROJECT  REQUIREMENTS  HOLD                     WORK ITEMS\nLantern  2             1, 1 unsaid, 1 in doubt  none\n" {
+	if got := f.say(t, Project, none, "", "list"); got != "PROJECT  REQUIREMENTS  HOLD                     WORK ITEMS\nLantern  2             1, 1 unsaid, 1 in doubt  0 done, 1 on the lists\n" {
 		t.Errorf("list: %q", got)
 	}
 	hasAll(t, f.workItem(t, with, "", "show", "1"), "  serves Lantern R1: A note is on every machine\n", "    holds, since before this was kept (said ", "    in doubt since ")
@@ -36,10 +36,23 @@ func TestMarksAndDoubt(t *testing.T) {
 		t.Errorf("asked again with nothing new:\n%s", got)
 	}
 	hasAll(t, f.workItem(t, with, "", "breaks", "2", "Lantern", "R1"), "in doubt: Lantern R1", "2 \"Another thing\" breaks it\n")
-	hasAll(t, f.say(t, Requirement, none, "", "same", "Lantern", "R1"), "answered: Lantern R1 holds still, after 2 \"Another thing\" breaks it; 1 \"Sync the notes\" was opened again\n")
+	hasAll(t, f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "still-so"), "answered: Lantern R1 holds still, after 2 \"Another thing\" breaks it; 1 \"Sync the notes\" was opened again\n")
 	hasAll(t, f.workItem(t, with, "", "later", "1"), "in doubt: Lantern R1", "was put off")
 
+	if got := f.refused(t, Requirement(f.inv(f.sessionEnv(), "only on two machines", "mark", "Lantern", "R1", "holds"), none)); !strings.HasPrefix(got, "invalid_input mark_form: holds takes no words on stdin") {
+		t.Errorf("words that a mark does not take: %s", got)
+	}
+	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    still so (said ")
+	if got := f.refused(t, Requirement(f.inv(f.sessionEnv(), "but not on the third", "mark", "Lantern", "R1", "still-so"), none)); !strings.HasPrefix(got, "invalid_input mark_form: still-so takes no words on stdin") {
+		t.Errorf("words that still-so does not take: %s", got)
+	}
+	if got := f.refused(t, Release(f.inv(f.sessionEnv(), "only half of it", "confirm", "Lantern", "1.0", "R1"), none)); !strings.HasPrefix(got, "invalid_input mark_form: confirm takes no words on stdin") {
+		t.Errorf("words that confirm does not take: %s", got)
+	}
 	hasAll(t, f.say(t, Requirement, none, "DOES: On one machine.\nAnd here.\ndoes not:\nOn two.\n", "mark", "Lantern", "R1", "in-part"), "marked: Lantern R1 holds in part, after 1 \"Sync the notes\" was put off\n")
+	if got := f.say(t, Requirement, none, "", "show", "Lantern", "R1"); strings.Contains(got, "still so (said ") {
+		t.Errorf("an answer to the mark before counts for this one:\n%s", got)
+	}
 	hasAll(t, f.say(t, Requirement, none, "", "show", "Lantern", "R1"), "    holds in part (said ", "      does: On one machine.\n", "And here.\n", "      does not: On two.\n", "\nmarks:\n", ": nothing changed\n")
 
 	// An edit of one that holds says what it is.
@@ -83,7 +96,7 @@ func TestMarkSaidAgain(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withBoard(t)
-	none, with := ProjectOptions{}, WorkItemOptions{Projects: true}
+	none, with := ProjectOptions{}, WorkItemOptions{}
 	f.say(t, Project, none, "", "add", "Lantern")
 	f.say(t, Requirement, none, "A note is on every machine", "add", "Lantern")
 	f.roadmap(t, RoadmapOptions{}, "Notes", "add")
@@ -96,7 +109,7 @@ func TestMarkSaidAgain(t *testing.T) {
 		t.Errorf("asked of what went as it was meant to:\n%s", got)
 	}
 	hasAll(t, f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "holds"), "marked: Lantern R1 holds\n")
-	hasAll(t, f.say(t, Requirement, none, "", "same", "Lantern", "R1"), "unchanged: ")
+	hasAll(t, f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "still-so"), "unchanged: ")
 	hasAll(t, f.workItem(t, with, "", "reopen", "2"), "in doubt: Lantern R1", "2 \"Sync the notes\" was opened again\n")
 	// Today is from now on: after everything that was said so far.
 	f.say(t, Requirement, ProjectOptions{Since: ptrTo("2025-10-01")}, "", "mark", "Lantern", "R1", "does-not-hold")
@@ -124,9 +137,9 @@ func TestMarkRefusals(t *testing.T) {
 		args  []string
 		want  string
 	}{
-		{none, "", []string{"same", "Lantern", "R1"}, "not_found no_such_mark"},
+		{none, "", []string{"mark", "Lantern", "R1", "still-so"}, "not_found no_such_mark"},
 		{none, "", []string{"mark", "Lantern", "R1"}, "usage "},
-		{none, "", []string{"mark", "Lantern", "R1", "maybe"}, "usage : requirement mark takes holds"},
+		{none, "", []string{"mark", "Lantern", "R1", "maybe"}, "usage : requirement mark takes still-so, holds"},
 		{none, "", []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input mark_form"},
 		{none, "It mostly works.", []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input mark_form"},
 		{none, "does: a", []string{"mark", "Lantern", "R1", "in-part"}, "invalid_input mark_form"},
@@ -140,7 +153,9 @@ func TestMarkRefusals(t *testing.T) {
 		{ProjectOptions{Correct: ptrTo("00000000")}, "", []string{"mark", "Lantern", "R1", "holds"}, "not_found no_such_mark"},
 		{ProjectOptions{Wording: true, Demand: true}, "Two", []string{"edit", "Lantern", "R1"}, "usage "},
 		{ProjectOptions{Settle: ptrTo("00000000"), Demand: true}, "Two", []string{"edit", "Lantern", "R1"}, "usage "},
-		{ProjectOptions{Wording: true}, "", []string{"same", "Lantern", "R1"}, "usage : requirement same takes no --wording"},
+		{ProjectOptions{Wording: true}, "", []string{"mark", "Lantern", "R1", "still-so"}, "usage : requirement mark takes no --wording"},
+		{ProjectOptions{Since: ptrTo("before")}, "", []string{"mark", "Lantern", "R1", "still-so"}, "usage : requirement mark still-so"},
+		{none, "", []string{"same", "Lantern", "R1"}, "usage : requirement takes one verb"},
 	} {
 		if got := f.refused(t, Requirement(f.inv(f.sessionEnv(), tc.stdin, tc.args...), tc.opts)); !strings.HasPrefix(got, tc.want) {
 			t.Errorf("%v: %s, want %s", tc.args, got, tc.want)

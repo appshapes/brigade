@@ -3,9 +3,12 @@
 // items that carry it.
 //
 // A roadmap item is a work item of another kind. It has a number of the
-// board's one sequence, a title, a description, a list, comments and a
+// board's one sequence, a title, a description, comments and a
 // history, and every change of it is a change of a work item: only its
-// Kind says what it is. A work item is under one roadmap item at most, by
+// Kind says what it is. It is in no list (work item 579, ADR 0070): where it
+// is on the roadmap is read from the work under it (Board.Part). One that was
+// made before that has a list still, which says that it is done, or put off,
+// as a work item's does, until a change says its state; from then on it has none. A work item is under one roadmap item at most, by
 // its Roadmap field, which holds that item's id. Roadmap items do not
 // nest: one that carries a Roadmap of its own is read as under none.
 //
@@ -22,7 +25,10 @@
 
 package workitem
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // KindRoadmap is the Kind of a roadmap item.
 const KindRoadmap = "roadmap"
@@ -47,6 +53,54 @@ func cleanOrder(ids []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// The parts of the roadmap, in the order they are shown.
+const (
+	PartSettle = "settle"
+	PartNow    = "now"
+	PartNext   = "next"
+	PartLater  = "later"
+)
+
+// Part is the part of the roadmap an item is in, "" for one that is no
+// roadmap item or has ended. Nobody says it: put off is later; one that has
+// work under it of which nothing is left on the lists is to be settled,
+// because somebody has to say whether it ended; one with a work item in
+// progress is now; and every other is next, in the roadmap's order.
+func (b *Board) Part(it *Item) string { return b.parts[it.ID] }
+
+func (b *Board) readParts() map[string]string {
+	parts := map[string]string{}
+	for _, it := range b.Items {
+		if !it.IsRoadmap() {
+			continue
+		}
+		switch b.Stands(it) {
+		case StandsOnLists:
+			parts[it.ID] = ""
+		case StateLater:
+			parts[it.ID] = PartLater
+		}
+	}
+	for _, it := range b.Items {
+		part, ok := parts[it.Roadmap]
+		if !ok || it.IsRoadmap() || part == PartLater || part == PartNow {
+			continue
+		}
+		switch {
+		case b.Stands(it) != StandsOnLists:
+			parts[it.Roadmap] = cmp.Or(part, PartSettle)
+		case b.InProgress(it.List):
+			parts[it.Roadmap] = PartNow
+		default:
+			parts[it.Roadmap] = PartNext
+		}
+	}
+	for id, part := range parts {
+		parts[id] = cmp.Or(part, PartNext)
+	}
+	return parts
 }
 
 // Order is the ids the latest change of the roadmap names, in its order,
