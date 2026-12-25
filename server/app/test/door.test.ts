@@ -33,9 +33,10 @@ const PAGES: { name: string; path: string; said?: object; signedIn?: boolean; ti
   { name: "one that took too long", path: "signed-in/google", said: { is: "begin_again", ...google }, title: "Let us begin again", first: "Sign in with Google" },
   { name: "an account that was not added", path: "signed-in/google", said: { is: "stopped", was: "add", ...google }, title: "That account was not added", first: "Go on" },
   { name: "a member's own link that was stopped", path: "signed-in/google", said: { is: "stopped", was: "own", ...google }, title: "You are not signed in yet", first: "" },
+  { name: "a member's own link with another account", path: "signed-in/google", said: { is: "other_account", was: "own", ...google, why: "Your installation is another account's." }, title: "This link goes with another account", first: "Sign in with that one" },
   { name: "an account no team knows", path: "signed-in/google", said: { is: "unknown_account", who: "jonas@example.com", ...google }, title: "No team here knows this account yet", first: "Sign in with Google" },
   { name: "an account that is not taken", path: "signed-in/microsoft", said: { is: "account_not_taken", ...google }, title: "This account cannot be used here", first: "Sign in with Google" },
-  { name: "a provider that does not answer", path: "signed-in/google", said: { is: "unavailable", ...google }, title: "Google could not sign you in just now", first: "Sign in with Google" },
+  { name: "a provider that does not answer", path: "signed-in/google", said: { is: "unavailable", ...google }, title: "You could not be signed in just now", first: "Sign in with Google" },
   { name: "a reason this page has no words for", path: "signed-in/google", said: { is: "something_new", ...google }, title: "You are not signed in yet", first: "Sign in with Google" },
   { name: "an address with nothing at it", path: "signed-in/google", said: { is: "not_there" }, title: "There is nothing at this address", first: "To the board" },
 ];
@@ -165,11 +166,32 @@ for (const name of BROWSERS) {
       await page.getByRole("heading", { name: "The provider" }).waitFor();
     });
 
+    test("a link that is pasted on the page of a stopped sign-in is opened, and leaves the address", async () => {
+      const page = await on.another();
+      on.server.switches.door.said = { is: "stopped", waits: true, ...google };
+      await go(page, "signed-in/google");
+      assert.equal(new URL(page.url()).pathname, "/app/join");
+      on.server.switches.door.said = undefined;
+      await page.evaluate(() => void (location.hash = "#invited"));
+      await page.getByRole("heading", { name: "Join Harbour Lane on its board" }).waitFor();
+      assert.ok(!page.url().includes("#"));
+    });
+
+    test("an invitation that ended while its reader was at the provider is not said to wait", async () => {
+      const page = await on.another();
+      on.server.switches.door.said = { is: "stopped", waits: true, ...google };
+      on.server.switches.failing.set("link", { code: "conflict", message: "It is over.", retryable: false, details: { reason: "link_over" } });
+      await go(page, "signed-in/google");
+      assert.equal(await title(page), "This invitation is over");
+      on.server.switches.failing.delete("link");
+    });
+
     test("a page with no link says so, and one that could not ask says that", async () => {
       const page = await on.another();
       on.server.forgets();
       await go(page, "join");
       assert.equal(await title(page), "Open your link once more");
+      await page.getByText("You made it yourself, with brigade board open?").waitFor();
       on.server.switches.failing.set("link", { code: "unavailable", message: "The server is moving.", retryable: true });
       await go(page, "join");
       await page.getByText("The server is moving.").waitFor();
