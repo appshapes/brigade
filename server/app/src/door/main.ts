@@ -39,7 +39,7 @@ const back = new URLSearchParams(location.search).get("back") ?? undefined;
 // What a provider sent is worth nothing a second time: whoever loads the page anew comes to the invitation, or to the sign-in.
 history.replaceState(null, "", said.is && said.is !== "not_there" ? (said.waits ? "/app/join" : "/app/sign-in") : location.pathname + location.search);
 // A link that is pasted while this page is open changes only what is after the "#", which loads nothing by itself.
-if (isJoin) addEventListener("hashchange", () => location.reload());
+addEventListener("hashchange", () => location.reload());
 // Whoever comes back with the browser's own button finds the page anew, and not the one that sent them away.
 addEventListener("pageshow", ({ persisted }) => persisted && location.reload());
 
@@ -60,7 +60,8 @@ async function whoIsIt(): Promise<MeAnswer> {
 
 const reason = (error: unknown): string => (error instanceof Failed ? (error.reason ?? error.code) : "");
 /** For whoever came by a link, which this page does not have. */
-const BY_LINK = [bold("You came by an invitation? "), "Open its link once more. While nobody has used it, it lets you in."];
+const BY_LINK = [bold("You came by an invitation? "), "Open its link once more."];
+const MADE_IT = [bold("You made it yourself, with brigade board open? "), "Run that once more."];
 const TOLD = "The board is told your name and your mail address, and never your password.";
 
 /** The ways to sign in: a button for each provider that this server has, by that provider's own rules for it. */
@@ -91,7 +92,7 @@ async function asked(what: SignInAsk & { provider: string }): Promise<{ url: str
     return await ask("sign-in", what);
   } catch (error) {
     if (!what.again || reason(error) !== "begin_again") throw error;
-    if (said.waits || isJoin) throw new Error("This page has waited too long. Open the link of your invitation once more: it still lets you in.");
+    if (said.waits || isJoin) throw new Error("This page has waited too long. Open the link of your invitation once more.");
     return ask("sign-in", { provider: what.provider });
   }
 }
@@ -169,8 +170,8 @@ function ended(is: string): void {
   const line = "My link to the board lets me in no more. Could you send me a new one?";
   show({
     title: is === "link_over" ? "This invitation is over" : "This link lets nobody in any more",
-    lead: is === "link_over" ? "It ran out, or was taken back. A new one is made in a moment by anybody in the team." : "It was used, or it is over. If you came in with it, just sign in. If not, a new one is made in a moment by anybody in the team.",
-    draws: "outside", body: [deeds(copied(line), ["Sign in", () => location.assign("/app/sign-in")])], small: [`“${line}”`, [bold("You made it yourself, with brigade board open? "), "Run that once more."]],
+    lead: is === "link_over" ? "It ran out, or was taken back. A new one is made in a moment by anybody in the team." : "It was used, it is over, or its end was lost on the way. If you came in with it, just sign in. If not, a new one is made in a moment by anybody in the team.",
+    draws: "outside", body: [deeds(copied(line), ["Sign in", () => location.assign("/app/sign-in")])], small: [`“${line}”`, MADE_IT],
   });
 }
 const isEnded = (is: string): boolean => ["link_used", "link_over", "link_ended"].includes(is);
@@ -184,7 +185,7 @@ async function join(): Promise<void> {
     of = await ask("link", what);
   } catch (error) {
     if (!mark && reason(error) === "begin_again") {
-      return show({ title: "Open your link once more", lead: "The address of this page has no link in it any more, so that nobody finds one there. Open it from where it was sent to you.", draws: "outside", small: [FIRST_TIME] });
+      return show({ title: "Open your link once more", lead: "The address of this page has no link in it any more, so that nobody finds one there. Open it from where it was sent to you.", draws: "outside", small: [MADE_IT, FIRST_TIME] });
     }
     // Whoever opens the link that let them in once more is on their way to the board.
     if (isEnded(reason(error)) && (await whoIsIt().then(() => true, () => false))) return location.replace("/app/");
@@ -224,9 +225,15 @@ async function sentBack(): Promise<void> {
   if (is === "not_there") {
     return show({ title: "There is nothing at this address", lead: "The link may have lost its end on the way. Nothing of yours is gone.", draws: "gone", body: [deeds(["To the board", () => location.assign("/app/")])] });
   }
-  if (was) return notTried(was, is === "stopped" ? `${provider} sent you back without signing you in.` : why);
+  if (was) return notTried(was, is, is === "stopped" ? `${provider} sent you back without signing you in.` : why);
   // Whose invitation it is stands here as on its own page: another person may be at this browser by now.
-  const invited = waits ? await ask("link", { again: true }).catch(() => undefined) : undefined;
+  let invited: LinkAnswer | undefined;
+  try {
+    invited = waits ? await ask("link", { again: true }) : undefined;
+  } catch (error) {
+    // It was used, or taken back, while its reader was at the provider.
+    if (isEnded(reason(error))) return ended(reason(error));
+  }
   const whose = invited?.name ? [[bold("The invitation "), `is for ${invited.name}, to the board of ${invited.team_name}.`]] : [];
   const calm = waits ? " Nothing has happened, and your invitation still waits for you." : " Nothing has happened.";
   const pages: Record<string, { title: string; lead: string; draws?: Draws; small?: Page["small"] }> = {
@@ -234,25 +241,25 @@ async function sentBack(): Promise<void> {
       title: "You are not signed in yet", lead: `${provider} sent you back without signing you in. If you changed your mind, that is all right.${calm}`,
       small: [[bold("You did not stop it yourself? "), "Your organisation may allow only some apps. Try your other account, or ask whoever looks after accounts there."]],
     },
-    begin_again: { title: "Let us begin again", lead: `This sign-in was begun in another browser, or it took a while, and then it ends by itself so that nobody else can go on with it.${calm}`, small: waits ? [] : [BY_LINK] },
+    begin_again: { title: "Let us begin again", lead: `This sign-in is not known here any more: another one was begun since, or it took a while. It ends by itself, so that nobody else can go on with it.${calm}`, small: waits ? [] : [BY_LINK] },
     unknown_account: {
       title: "No team here knows this account yet", draws: "outside", lead: "That is easily put right. Mostly it is one of two things: your team knows you by another account, or your invitation is still to come.",
-      small: [[bold("No invitation yet? "), "Ask somebody in your team for a link. It lets this account in, once."]],
+      small: [[bold("No invitation yet? "), "Ask somebody in your team for a link. It works once, and lets this account in."]],
     },
     account_not_taken: { title: "This account cannot be used here", lead: why, draws: "outside" },
-    other_account: { title: "This link goes with another account", lead: why, draws: "outside" },
-    account_taken: { title: "This account is in the team already", lead: why, draws: "outside" },
-    person_removed: { title: "You are not in this team any more", lead: why, draws: "outside" },
-    unavailable: { title: `${provider} could not sign you in just now`, lead: `${why}${calm}`, draws: "gone" },
+    unavailable: { title: "You could not be signed in just now", lead: `${why}${calm}`, draws: "gone" },
   };
   const { title, lead, draws = "place", small } = pages[is] ?? { title: "You are not signed in yet", lead: why };
   show({ title, lead, draws, small: [...whose, ...(small ?? [])], place: who, who: who ? { name: who, says: who } : undefined, body: [await ways({ again: true }, sentBack)] });
 }
 
 /** An account that was to be added, or a member's own link: the person who began it says once more that it is theirs. */
-function notTried(was: "add" | "own", why: string): void {
+function notTried(was: "add" | "own", is: string, why: string): void {
   if (was === "add") {
     return show({ title: "That account was not added", lead: `${why} Nothing has changed for the account you had.`, draws: "place", body: [deeds(["Go on", () => location.assign("/app/sign-in")])] });
+  }
+  if (is === "other_account") {
+    return show({ title: "This link goes with another account", lead: why, draws: "outside", body: [deeds(["Sign in with that one", () => location.assign("/app/sign-in")])] });
   }
   show({
     title: "You are not signed in yet", lead: `${why} Open your own link once more: it asks again whether it is yours, because nobody else should go on with it.`, draws: "place",

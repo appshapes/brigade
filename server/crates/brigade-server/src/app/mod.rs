@@ -962,7 +962,7 @@ impl App {
     ) -> Result<(Value, Option<String>), Error> {
         let begin_again = || {
             Error::conflict(
-                "Another account was signed in in this browser meanwhile. Begin again.",
+                "Somebody signed in or out in this browser meanwhile.",
                 "begin_again",
             )
         };
