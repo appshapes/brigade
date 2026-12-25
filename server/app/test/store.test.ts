@@ -287,8 +287,9 @@ test("an undo says that the list it came from is gone, and shows nothing as put 
 test("an undo of dropping a hidden list brings it back hidden", async () => {
   const was = store.shown!.lists;
   assert.ok(was.some(({ key, hidden }) => key === "later" && hidden));
-  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"], drop: ["later"] });
   await answered();
+  assert.deepEqual([refused(), board().lists.map(({ key }) => key)], [[], ["todo", "doing", "review", "done"]]);
   store.undo();
   assert.deepEqual(store.shown!.lists, was);
   await answered();
@@ -527,8 +528,9 @@ test("a list that the server has not answered for can be used at once", async ()
   const { key, name } = board().lists[0]!;
   assert.deepEqual([name, board().lists.at(-1)!.name, there(id).list], ["Stuck", "Waiting", key]);
   assert.deepEqual(store.shown!.lists, board().lists);
-  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"] });
+  store.act({ do: "lists", was: store.shown!.lists.map(({ key }) => key), lists: ["todo", "doing", "review", "done"], drop: [key, "later"] });
   await answered();
+  assert.deepEqual(refused(), []);
 });
 
 test("a list that was refused is not made by what was done after it", async () => {
