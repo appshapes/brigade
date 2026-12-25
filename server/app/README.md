@@ -67,7 +67,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   then the card under the pointer, then the open work item. A card that somebody else's change slid under a pointer that rests is
   nobody's choice, and no key acts on it.
 - **What is added is composed in one place** (`Add` in `page/over.tsx`). What was picked is kept with the text (`choose`), and
-  so are the switch for another one and the ids of those added in a row, whose count is of what is on the board. A
+  so are the switch for another one and the ids of those added in a row, whose count is of what is on the board. With
+  nothing written none of it is, and the next one begins anew. A
   refusal of an `add` is shown there while it is open, and by the page otherwise, never by both.
 - **A message belongs to the page where it was caused.** One that a refusal left goes when the person goes to another page,
   unless it holds a text that is nowhere else (`goneTo` in `page/stores.ts`). An undo names what it touched and where that is.

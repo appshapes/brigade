@@ -406,7 +406,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
     const was = chosen<Choice>(`${team} new`);
     // Another roadmap item, or another list that was pointed at, begins another row.
     const goesOn = under ? !was.kind && store.now(was.above ?? "") === under : given ? was.list === given : !asRoadmap || !!was.kind;
-    const kept = title?.trim() || description?.trim() || (goesOn && was.more && onBoard(was.added).length > 0) ? was : {};
+    const kept = title?.trim() || description?.trim() ? was : {};
     return {
       list: real(given) ?? real(kept.list) ?? real(usually?.list) ?? real(only("list")) ?? first.key,
       assignee: kept.assignee ?? (who && who !== NOBODY ? personNow(shown, who) : ""),
@@ -449,7 +449,12 @@ function Add({ roadmap: asRoadmap = false, list: given, under, usually, close }:
   const added = onBoard(choice.added);
   const box = useRef<HTMLTextAreaElement>(null);
   const leave = () => {
-    if (!title?.trim() && !description?.trim() && !(choice.more && added.length > 0)) choose(`${team} new`, undefined);
+    // With nothing written in it, whoever leaves it is done: the next one begins anew.
+    if (!title?.trim() && !description?.trim()) {
+      setTitle(undefined);
+      setDescription(undefined);
+      choose(`${team} new`, undefined);
+    }
     close();
   };
   const all = tags.split(",").map(oneLine).filter(Boolean);
