@@ -236,6 +236,29 @@ for (const kind of BROWSERS) {
       await nothingLeft(page);
     });
 
+    test("as rows the room in a list further down is where it goes too", async () => {
+      const page = await start("board?as=list");
+      // High enough for two lists.
+      await page.setViewportSize({ width: 1440, height: 2400 });
+      const [a] = there("todo") as [string];
+      const [first, second] = there("doing") as [string, string];
+      await card(page, second).waitFor();
+      const [was, next] = [await boxOf(page, first), await boxOf(page, second)];
+      await drag(page, card(page, a), card(page, second), "above");
+      await until(() => there("doing").slice(0, 3).join() === [first, a, second].join(), "it between the two");
+      await nothingLeft(page);
+      await isAt(page, first, { x: was.x, y: was.y - (next.y - was.y) }, "the first at rest, one row up");
+      // Held, it has its room between the same two: the first goes up into what it left, and the second stays.
+      const b = there("todo")[0]!;
+      const [above, below] = [await boxOf(page, first), await boxOf(page, a)];
+      await drag(page, card(page, b), card(page, a), false);
+      await page.mouse.move(below.x + 200, below.y + 4, { steps: 2 });
+      await isAt(page, first, { x: above.x, y: above.y - (next.y - was.y) }, "the one above the room");
+      await isAt(page, a, below, "the one below it");
+      await page.mouse.up();
+      await until(() => there("doing").slice(0, 3).join() === [first, b, a].join(), "it where the room was");
+    });
+
     test("one that a key moves has the focus at once, and is seen to go; so are those that make room", async () => {
       const page = await start();
       const [a, b] = there("todo") as [string, string];
@@ -329,6 +352,24 @@ for (const kind of BROWSERS) {
       await until(() => lists.evaluate((lists) => lists.scrollLeft > 0 && lists.scrollWidth - lists.clientWidth - lists.scrollLeft < 2), "its end");
       await page.keyboard.press("Escape");
       await page.mouse.up();
+    });
+
+    test("a list scrolls under a held card near its lower and its upper edge, and takes it there", async () => {
+      const page = await start();
+      const [a] = there("todo") as [string];
+      const cards = column(page, "doing").locator(".cards");
+      const { x, y, width, height } = (await cards.boundingBox())!;
+      const scrolled = () => cards.evaluate(({ scrollTop }) => scrollTop);
+      const middle = x + width / 2;
+      await drag(page, card(page, a), column(page, "doing"), false);
+      assert.equal(await scrolled(), 0);
+      await page.mouse.move(middle, y + height - 10, { steps: 3 });
+      await until(async () => (await scrolled()) > 200, "further down");
+      await page.mouse.move(middle, y + 10, { steps: 3 });
+      await until(async () => (await scrolled()) === 0, "its beginning");
+      await page.mouse.up();
+      await until(() => there("doing")[0] === a, "it before the first");
+      await nothingLeft(page);
     });
 
     test("one that somebody else moves is seen to go, and out of sight it goes to the edge of its list", async () => {
