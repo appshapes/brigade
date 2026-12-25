@@ -113,13 +113,14 @@ function Opened({ id }: { id: string }) {
   const whose = useWhose();
   const { store } = useTeam();
   const whole = useWhole(id);
+  const { you } = useShown();
   useEffect(() => {
     if (!whole) return;
-    const now = () => document.visibilityState === "visible" && see(whose, [whole], store.isAsRead);
+    const now = () => document.visibilityState === "visible" && see(whose, [whole], you, store.isAsRead);
     now();
     document.addEventListener("visibilitychange", now);
     return () => document.removeEventListener("visibilitychange", now);
-  }, [store, whose, whole]);
+  }, [store, whose, whole, you]);
   return null;
 }
 

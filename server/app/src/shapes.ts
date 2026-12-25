@@ -145,6 +145,8 @@ export interface Item {
   created_at: Time;
   updated_at: Time;
   comments: number;
+  /** How many of them each person wrote, their sessions' too. Absent when nobody known wrote one. */
+  commented?: Record<PersonId, number>;
 }
 
 export interface Comment {
@@ -176,7 +178,7 @@ export interface TextVersion {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it. */
-export interface ItemWhole extends Omit<Item, "comments"> {
+export interface ItemWhole extends Omit<Item, "comments" | "commented"> {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;

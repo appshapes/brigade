@@ -238,7 +238,7 @@ export class Store {
       const item = id ? byId.get(this.now(id)) : undefined;
       if (item) {
         const now = withIds(act, this.now);
-        const next = after(item, now, { ...frame, byId });
+        const next = after(item, now, { ...frame, byId, you: this.team?.you });
         // Made anew each time: the places beside it are others once the server has answered for those.
         if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
@@ -285,7 +285,7 @@ export class Store {
     if (laid && laid.of === had.item && laid.sent === key) return laid.whole;
     let whole = had.item;
     for (const { act, at } of over) {
-      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map() });
+      whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you });
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);
         const comment: Comment = { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) };

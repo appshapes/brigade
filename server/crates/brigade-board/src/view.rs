@@ -76,6 +76,10 @@ pub struct Row<'a> {
     pub created_at: Instant,
     pub updated_at: Instant,
     pub comments: usize,
+    /// How many of them each person wrote, their sessions' too: whoever reads this knows without the texts whether
+    /// somebody else said something.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub commented: BTreeMap<&'a str, usize>,
 }
 
 /// Somebody a work item can be assigned to.
@@ -148,6 +152,10 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
 impl Board {
     #[must_use]
     pub fn row<'a>(&self, item: &'a Item) -> Row<'a> {
+        let mut commented = BTreeMap::new();
+        for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
+            *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
+        }
         Row {
             id: &item.id,
             number: item.number,
@@ -168,6 +176,7 @@ impl Board {
             created_at: item.created_at,
             updated_at: item.updated_at,
             comments: item.comments.len(),
+            commented,
         }
     }
 

@@ -79,6 +79,8 @@ export function star(whose: string, one: string): void {
 export interface Seen {
   comments: readonly string[];
   states: readonly string[];
+  /** How many of others' it had, for how much room Home holds and for nothing else: whose a comment is can change. */
+  others?: number;
 }
 type SeenOfAll = Readonly<Record<string, Seen>>;
 const seenOfAll = new Map<string, SeenOfAll>();
@@ -95,6 +97,9 @@ function markOf({ at, session, text }: Comment): string {
 
 /** A comment written on a slow clock leaves the time as it was, and is one more. */
 export const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
+/** Whether others have written more in a work item than was seen of theirs, as far as its row says. */
+export const hasOthers = ({ comments, commented }: Pick<Item, "comments" | "commented">, seen: Seen | undefined, you: string): boolean =>
+  comments - (commented?.[you] ?? 0) > (seen?.others ?? 0);
 /** Whether everything in a work item was seen as it now is. */
 export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
 
@@ -131,6 +136,7 @@ export function seenOf(whose: string): SeenOfAll {
 const joined = (one: Seen | undefined, other: Seen | undefined): Seen => ({
   comments: [...new Set([...(one?.comments ?? []), ...(other?.comments ?? [])])],
   states: [...new Set([...(one?.states ?? []), ...(other?.states ?? [])])],
+  others: Math.max(one?.others ?? 0, other?.others ?? 0),
 });
 
 function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
@@ -143,18 +149,18 @@ function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
  * Everything in these was seen. Nothing that was seen is ever taken back, so a tab that is behind does no harm. One
  * with an act laid over it that the server has not made is no state of the board's: `isAsRead` says which is one.
  */
-export function see(whose: string, wholes: readonly ItemWhole[], isAsRead: (whole: ItemWhole) => boolean): void {
+export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean): void {
   const had = seenOf(whose);
-  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.map(markOf), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [] }] as const);
-  const isIn = (one: Seen, other: Seen | undefined) => !!other && one.comments.every((mark) => other.comments.includes(mark)) && one.states.every((state) => other.states.includes(state));
+  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.map(markOf), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter(({ by_id }) => by_id !== you).length }] as const);
+  const isIn = (one: Seen, other: Seen | undefined) => !!other && one.comments.every((mark) => other.comments.includes(mark)) && one.states.every((state) => other.states.includes(state)) && (one.others ?? 0) <= (other.others ?? 0);
   const fresh = all.filter(([id, one]) => !isIn(one, had[id]));
   if (fresh.length === 0) return;
   // What another tab kept meanwhile is kept too.
   const now: Record<string, Seen> = { ...together(had, kept(whose)) };
   for (const [id, one] of fresh) {
-    const { comments, states } = joined(one, now[id]);
+    const { comments, states, others } = joined(one, now[id]);
     // Two tabs may have two states of it for a while, and neither is to write for ever over the other's.
-    now[id] = { comments, states: states.slice(0, 4) };
+    now[id] = { comments, states: states.slice(0, 4), others: others ?? 0 };
   }
   // It holds in this tab also when the browser keeps nothing.
   seenOfAll.set(whose, now);

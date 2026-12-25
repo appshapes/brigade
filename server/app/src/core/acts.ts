@@ -6,6 +6,7 @@ import { above, hasEnded, standsOf, waitsOf } from "./view.ts";
 /** The parts of a board that an act can change. */
 export interface Seen extends Frame {
   byId: ReadonlyMap<string, Item>;
+  you?: string | undefined;
 }
 
 export type ActOn<Do extends Act["do"]> = Extract<Act, { do: Do }>;
@@ -58,6 +59,9 @@ function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "ass
 const stated = <Of extends Item | ItemWhole>(item: Of, state: State, seen: Seen): Of =>
   ({ ...item, state, stands: standsOf(seen, { ...item, state }), closed: hasEnded({ state }) });
 
+const commentedBy = (item: Item, you: string | undefined): Item =>
+  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 } }) });
+
 /** A work item as an act leaves it: always one of its own, which the store gives its place and its time. */
 export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen): Of {
   switch (act.do) {
@@ -80,7 +84,8 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     case "tag":
       return { ...item, tags: tagged(item.tags, act) };
     case "comment":
-      return typeof item.comments === "number" ? { ...item, comments: item.comments + 1 } : item;
+      if (typeof item.comments !== "number") return item;
+      return commentedBy(item as Item, seen.you) as Of;
     case "state":
       return act.is === item.state ? { ...item } : stated(item, act.is, seen);
     case "waits": {

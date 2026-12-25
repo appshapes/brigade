@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useS
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
-import { hadAsks, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
+import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
 import { above, countsOf, hasEnded, inWords, isLost, isOf, isWork, personNow, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
@@ -230,9 +230,9 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   const isKnown = !areAsksOut && (!next || certain.length > WAITING);
   const isAllRead = !areAsksOut && !next;
   const all = [...(asks ? ["asks"] : []), ...said.map(({ item }) => item.id)];
-  // How many lines there is room for while something is still read: only where there are more comments than were seen can one
+  // How many lines there is room for while something is still read: only where others have written more than was seen can one
   // wait. And whether the lines are filled in their order.
-  const [room, setRoom] = useState(() => Math.min(own.filter(({ id, comments }) => comments > (seen[id]?.comments.length ?? 0)).length, WAITING) + (isAsker ? 1 : 0));
+  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you)).length, WAITING) + (isAsker ? 1 : 0));
   const [isFilling, setFilling] = useState(true);
   const lines = taken.flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
   const older = said.filter(({ item }) => !isTaken(item.id) && isOld(item)).map(({ item }) => item.id);
@@ -261,7 +261,7 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
     const to = isThere || isAway ? all : [...taken.filter((id) => all.includes(id) && !isNews(id)), ...joining];
     wereAsksOut.current = areAsksOut;
     before.current = new Map(said.map(({ item, last }) => [item.id, last]));
-    see(whose, nothing, store.isAsRead);
+    see(whose, nothing, you, store.isAsRead);
     if (to.join() !== taken.join()) setTaken(to);
     if (isFilling && isKnown) setFilling(false);
     if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);

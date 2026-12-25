@@ -98,9 +98,11 @@ test("the longest hostile text is read in time that grows with its length and no
   ];
   const nested = Array.from({ length: 360 }, (_, at) => `${" ".repeat(at)}- a`).join("\n");
   const took = (text: string) => {
-    const start = performance.now();
+    // The processor's time for this thread and not the clock's, which goes on while other programs have the processor.
+    const start = process.threadCpuUsage();
     read(text);
-    return performance.now() - start;
+    const { user, system } = process.threadCpuUsage(start);
+    return (user + system) / 1000;
   };
   const quickest = (text: string) => Math.min(took(text), took(text), took(text));
   for (const piece of [...hostile, nested, "`".repeat(60_000) + "a`", ">".repeat(300) + "\n", "> ".repeat(300) + "a\n"]) {

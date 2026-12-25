@@ -1007,6 +1007,16 @@ fn told(item: &Value) -> Value {
     for member in ["assignee_id", "assignee_may_be"] {
         item.as_object_mut().unwrap().remove(member);
     }
+    if let Some(commented) = item.get_mut("commented") {
+        let mut counts: Vec<_> = commented
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|count| count.as_u64().unwrap())
+            .collect();
+        counts.sort_unstable();
+        *commented = counts.into();
+    }
     item
 }
 

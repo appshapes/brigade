@@ -546,7 +546,9 @@ const standing = ({ whole, put }: Held, list: string): string => (put?.list === 
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
   const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
-  return { ...structuredClone(item), comments: whole.comments.length };
+  const commented: Record<string, number> = {};
+  for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }) };
 }
 
 function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {

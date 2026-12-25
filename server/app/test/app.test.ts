@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
-import { chromium, type Browser, type Page } from "playwright-core";
-import type { Refusal } from "../src/shapes.ts";
+import { chromium, type Browser, type Page, type Request } from "playwright-core";
+import type { Act, Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, drag, edit, panel, Session, tabTo, until, waiting } from "./browser.ts";
 
@@ -274,6 +274,55 @@ describe("the shell", () => {
     assert.deepEqual([await page.locator(".late button").count(), await lines()], [0, before]);
   });
 
+  test("what the person's own sessions write holds no room on Home, in a browser that has seen nothing and in one that has", async () => {
+    quiet();
+    const [you, sam] = on.board().people;
+    const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you!.id && !closed && !kind).slice(0, 4);
+    const session = (id: string, text: string) => on.board().act(crypto.randomUUID(), { do: "comment", id, text }, { person: you!, session: "worker" });
+    for (const { id } of mine.slice(0, 3)) session(id, "Half done.");
+    const { page } = on;
+    const [work, waits] = ["Your work", "Waits for you"].map((name) => page.getByRole("region", { name }));
+    let answer = () => {};
+    const hold = async () => {
+      const held = new Promise<void>((over) => (answer = over));
+      await page.unroute("**/item");
+      await page.route("**/item", (route) => held.then(() => route.continue()).catch(() => undefined));
+    };
+    await hold();
+    await on.open("home");
+    await work!.waitFor();
+    assert.equal(await waits!.count(), 0, "in a browser that has seen nothing");
+    answer();
+    // Somebody asks, the person looks, and their sessions go on.
+    on.board().act(crypto.randomUUID(), { do: "comment", id: mine[3]!.id, text: "Which one?" }, { person: sam! });
+    await on.open(`home/${mine[3]!.id}`);
+    await panel(page).getByText("Which one?").waitFor();
+    await until(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("brigade-seen "))), "it seen");
+    for (const { id } of mine) session(id, "And the rest.");
+    await hold();
+    await on.open("home");
+    await work!.waitFor();
+    assert.equal(await waits!.count(), 0, "in one that has");
+    answer();
+    on.board().act(crypto.randomUUID(), { do: "comment", id: mine[3]!.id, text: "And now?" }, { person: sam! });
+    await waiting(page, "“And now?”");
+  });
+
+  test("a colleague's word on what the person's session has done waits at Home", async () => {
+    quiet();
+    const [you, sam] = on.board().people;
+    const { id } = on.some(({ assignee_id }) => assignee_id === you!.id);
+    const page = await on.open("home");
+    await page.getByRole("region", { name: "Your work" }).locator(`[data-id="${id}"]`).waitFor();
+    const act = (act: Act, session?: string) => on.board().act(crypto.randomUUID(), act, session ? { person: you!, session } : { person: sam! });
+    act({ do: "comment", id, text: "Half done." }, "worker");
+    await page.getByRole("region", { name: "What changed" }).getByText("“Half done.”").waitFor();
+    act({ do: "state", id, is: "done" }, "worker");
+    await page.getByRole("region", { name: "Your work" }).locator(`[data-id="${id}"]`).waitFor({ state: "detached" });
+    act({ do: "comment", id, text: "It broke the other one." });
+    await waiting(page, "“It broke the other one.”");
+  });
+
   test("Home does not wait for the older ones, and they join those that are folded away", async () => {
     const { page } = on;
     const you = on.board().people[0]!;
@@ -388,10 +437,16 @@ describe("the shell", () => {
     quiet("Said ");
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
-    const asked = new Set<number>();
+    const [asked, answered] = [new Set<number>(), new Set<number>()];
+    page.on("requestfinished", (request) => {
+      if (request.url().endsWith("/item")) answered.add(numberIn(request));
+    });
+    const numberIn = (request: Request) => Number(on.there(JSON.parse(request.postData()!).id).comments[0]?.text.slice(5) ?? 0);
     await page.route("**/item", async (route) => {
-      const nth = Number(on.there(JSON.parse(route.request().postData()!).id).comments[0]?.text.slice(5) ?? 0);
+      const nth = numberIn(route.request());
       asked.add(nth);
+      // The last one is answered first.
+      if (nth >= 10) await until(() => nth === 12 || answered.has(nth + 1), "the one after it");
       if (nth >= 10) await route.continue();
     });
     await on.open("home");
@@ -399,7 +454,8 @@ describe("the shell", () => {
     await page.clock.runFor(10_000);
     const waits = page.getByRole("region", { name: "Waits for you" });
     await until(async () => (await waits.locator("[data-id]").count()) === 3, "the three behind them");
-    assert.match(await waits.innerText(), /Said 10[^]*Said 11[^]*Said 12/);
+    // By then each has the next line as it comes, and moves none that is there.
+    assert.deepEqual((await waits.innerText()).match(/Said \d+/g), ["Said 12", "Said 11", "Said 10"]);
   });
 
   test("the lines that wait stay when the server begins its positions anew", async () => {
