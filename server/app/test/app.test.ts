@@ -114,8 +114,8 @@ describe("what is shown", () => {
     const page = await on.open("search");
     await page.keyboard.type("QUILLwort");
     const hit = page.locator(".hits a");
-    await hit.waitFor();
-    assert.equal(await hit.locator("mark").innerText(), "quillwort");
+    // Whoever types slowly sees what the first letters find before.
+    await hit.locator("mark").getByText("quillwort", { exact: true }).waitFor();
     await hit.click();
     await panel(page).getByRole("heading", { name: item.title }).waitFor();
     // And from the board, with a key.
