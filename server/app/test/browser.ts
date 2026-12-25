@@ -148,6 +148,10 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
+/** Waits until no text is stored in a tab. One that is signed out is loaded anew, and cannot be asked in that moment. */
+export const nothingStored = (page: Page): Promise<void> =>
+  until(() => page.evaluate(() => sessionStorage.getItem("brigade-drafts") === null).catch(() => false), "nothing stored");
+
 /** Goes to something with Tab alone, as somebody without a mouse does. On a Mac, Safari goes to links and buttons with Option too. */
 export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {
   const isSafari = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";

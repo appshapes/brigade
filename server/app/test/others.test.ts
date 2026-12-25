@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, edit, hold, panel, until } from "./browser.ts";
+import { card, chip, choose, column, dialog, edit, hold, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
@@ -214,7 +214,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
     await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
     assert.equal(await box.inputValue(), "");
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+    await nothingStored(page);
   });
 
   test("nobody else sees what was written, and signing out leaves nothing of it in any tab", async () => {
@@ -238,7 +238,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByText("What you have written and not sent goes when you sign out.").waitFor();
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    for (const one of [page, second]) await until(() => one.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing stored");
+    for (const one of [page, second]) await nothingStored(one);
     assert.equal(await page.locator(".kept").count(), 0);
   });
 
@@ -649,7 +649,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     for (const tab of [page, second, third]) {
       await tab.getByRole("heading", { name: "You are signed out here" }).waitFor();
-      await until(() => tab.evaluate(() => sessionStorage.getItem("brigade-drafts") === null).catch(() => false), "nothing stored");
+      await nothingStored(tab);
       assert.equal(await tab.locator(".kept").count(), 0);
     }
     on.server.switches.signedOut = false;
@@ -671,7 +671,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
     await page.waitForTimeout(800);
     assert.equal(await page.locator(".kept").count(), 0);
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+    await nothingStored(page);
   });
 
   test("a tag that somebody adds while the tags are being picked stays", async () => {

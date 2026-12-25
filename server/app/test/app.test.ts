@@ -421,13 +421,17 @@ describe("the shell", () => {
     quiet();
     const you = on.board().people[0]!.id;
     const mine = [...on.board().held.values()].map(({ whole }) => whole).filter(({ assignee_id, closed, kind }) => assignee_id === you && !closed && !kind).slice(0, 4);
-    for (const { id } of mine) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
+    // The one that changed last stands first, and no two of them in one millisecond.
+    const now = Date.now();
+    for (const [nth, { id }] of mine.entries()) {
+      elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
+      on.board().held.get(id)!.whole.updated_at = new Date(now - nth * 1000).toISOString();
+    }
+    const first = mine[0]!.id;
     const { page } = on;
     await page.clock.install();
     await page.clock.pauseAt(new Date(Date.now() + 1000));
     let read = 0;
-    // The one that changed last stands first.
-    const first = mine.map(({ id }) => on.there(id)).sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1))[0]!.id;
     await page.route("**/item", async (route) => {
       if (JSON.parse(route.request().postData()!).id === first) return;
       await route.continue();

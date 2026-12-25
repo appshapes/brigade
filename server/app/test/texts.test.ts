@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, edit, hold, panel, until } from "./browser.ts";
+import { card, dialog, edit, hold, nothingStored, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
 
 describe("a title and a description keep themselves", () => {
@@ -262,7 +262,7 @@ describe("a title and a description keep themselves", () => {
     await page.goto(`${on.server.address}/app/${TEAMS.ours}/roadmap`);
     await until(() => on.there(item.id).description === "Arrived, and more", "the rest of the first");
     await until(() => on.there(other.id).title === "Did not arrive", "the second");
-    await until(() => page.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing left to keep");
+    await nothingStored(page);
     assert.equal(await dialog(page).count(), 0, "it is this person's own text");
   });
 
@@ -355,7 +355,7 @@ describe("a title and a description keep themselves", () => {
     assert.equal(on.server.asked.get("sign-out") ?? 0, 0);
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+    await nothingStored(page);
   });
 
   test("an undo while the text is on its way shows the one from before at once, and the rest does not come after it", async () => {
@@ -589,7 +589,7 @@ describe("a title and a description keep themselves", () => {
     await page.evaluate((stored) => addEventListener("pagehide", () => sessionStorage.setItem("brigade-drafts", stored)), JSON.stringify(stored));
     await page.reload();
     await told().locator("pre").getByText("Written on it").waitFor();
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("brigade-drafts")), null);
+    await nothingStored(page);
   });
 
   test("an edit that was refused in the middle and put right is told of when it is left", async () => {
