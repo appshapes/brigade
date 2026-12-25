@@ -91,6 +91,10 @@ there is dragged by all of it, and on a phone by its handle.
 - **Say how true a requirement is** with `s`: it holds, it holds in part, with what it does and what it does not, it does not hold, or
   it is dropped; since today, since another day, or since before anybody kept this. `Shift+Y` answers a doubt with "still so". When work
   you close serves a requirement of which nobody has said anything, the page asks at once whether it holds.
+- **An answer given in error is taken back** with `z` right after it, or later with `Shift+Z` on its requirement, which shows
+  what was said last, each answer with who gave it and when. What was said before it counts again, and what it had settled is asked
+  again. With an answer on how true it is goes every "still so" said of it, and the page says whose those were. The history keeps all
+  of it. An older answer is taken back in a session ([a project and its requirements](projects.md)).
 - **Add a requirement** with `Shift+R`, and a project from Cmd+K or Ctrl+K. Edit a requirement with `e`, comment with `m`, say which
   roadmap item serves it with `p`, and put it under a heading with `t`; Alt+Up and Alt+Down move it. When you edit one that holds, the
   page asks what you changed: its words alone, and what was said of it stays, or what it asks for, and a new requirement takes its place.

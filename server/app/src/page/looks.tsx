@@ -1,5 +1,6 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
+import { short } from "../core/named.ts";
 import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
@@ -30,7 +31,6 @@ export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finish
   );
 }
 
-const short = (name: string): string => name.replace(/(.)@.*/, "$1");
 const shorts = new WeakMap<Shown["people"], Map<string, number>>();
 
 /**

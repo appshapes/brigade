@@ -194,6 +194,17 @@ for (const name of BROWSERS) {
         await page.getByRole("link", { name: "R1 was said to be still so" }).waitFor();
         assert.equal(await page.getByRole("link", { name: /R1 is in doubt/ }).count(), 0);
         await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
+        // Given in error: the question is there again, and once it is answered anew the mark takes that answer with it.
+        await page.keyboard.press("z");
+        await of(1).getByText(/In doubt since December 7, after what it asks for was changed/).waitFor();
+        await of(1).getByText(/still so on/).waitFor({ state: "detached" });
+        await of(1).getByRole("button", { name: "Yes, it is still so" }).click();
+        await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
+        await of(1).focus();
+        await page.keyboard.press("Shift+Z");
+        await dialog(page).getByRole("button", { name: /^Take it back: that it holds/ }).click();
+        await page.getByText(/^With the answer on R1 goes what was said over it: that it is still so, by Kim on /).waitFor();
+        await of(1).getByText("Not said", { exact: true }).waitFor();
         await of(3).focus();
         await page.keyboard.press("s");
         await dialog(page).getByRole("radio", { name: "In part" }).check({ force: true });
@@ -216,8 +227,7 @@ for (const name of BROWSERS) {
         await of(4).getByText("Holds", { exact: true }).waitFor();
         await of(3).getByText("On a Sunday.").waitFor();
         await page.locator("[data-requirement]").getByText("A name is taken in any alphabet").waitFor();
-        assert.equal(await of(1).getByRole("note").count(), 0);
-        await of(1).getByText(/; still so on .*, said by Kim/).waitFor();
+        await of(1).getByText("Not said", { exact: true }).waitFor();
         // A roadmap item that is put off is in no list, and is among those for later in every place that says so.
         await page.goto(`${real.address}/app/${real.team}/roadmap/00000000000000a1`);
         await panel(page).waitFor();

@@ -89,6 +89,9 @@ export type Reason =
   | "mark_form"
   | "since_ahead"
   | "no_such_mark"
+  /** It counts for nothing already, or it is itself a taking back. */
+  | "mark_gone"
+  | "mark_taken_back"
   /** The person has starred as much as the side bar holds. */
   | "too_many_stars"
   /** The team has no board on this server yet. */
@@ -716,6 +719,8 @@ export type ProjectAct =
   | { do: "mark-requirement"; id: RequirementId; is: Mark["is"]; does?: string; does_not?: string; since?: Since; corrects?: string }
   /** What was said last of it is still so. */
   | { do: "same-requirement"; id: RequirementId }
+  /** The mark of that version, or the answer that one is still so, was given in error, and counts for nothing. */
+  | { do: "take-back-mark"; id: RequirementId; version: string }
   | { do: "place-requirement"; id: RequirementId; place?: RequirementSpot; heading?: string }
   | { do: "comment-requirement"; id: RequirementId; text: string }
   /** Which project a work item is of, whatever it is under. */

@@ -189,7 +189,8 @@ export class Board {
       case "place-requirement":
       case "comment-requirement":
       case "mark-requirement":
-      case "same-requirement": {
+      case "same-requirement":
+      case "take-back-mark": {
         const answer = this.projects.act(act, by);
         this.moved();
         return answer;

@@ -190,10 +190,15 @@ interface Around {
   by_id: string | undefined;
   id: string | undefined;
   item: Item | undefined;
+  /** What stands for the version of an answer until the server gives it one. */
+  version?: string;
 }
 
+/** The answers that somebody here takes back, until the server says how the requirement stands without them: that is its to know. */
+export const goingOf = (one: Requirement): string[] => (one as Requirement & { going?: string[] }).going ?? [];
+
 /** A project as an act leaves it. */
-export function projectAfter(project: Project, act: Act, { at, by, by_id, id, item }: Around): Project {
+export function projectAfter(project: Project, act: Act, { at, by, by_id, id, item, version = "" }: Around): Project {
   const each = (change: (one: Requirement) => Requirement): Project => ({ ...project, requirements: project.requirements.map(change) });
   const on = "id" in act ? onProject(act.id)?.requirement : undefined;
   switch (act.do) {
@@ -247,7 +252,7 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     }
     case "mark-requirement": {
       const { is, does, does_not, since } = act;
-      const mark: Mark = { version: "", is, ...(does && { does }), ...(does_not && { does_not }), ...(since && { since }), at, by };
+      const mark: Mark = { version, is, ...(does && { does }), ...(does_not && { does_not }), ...(since && { since }), at, by };
       const isHeld = is === "holds" || is === "in_part";
       const left = (coming: Mark[] = []) => coming.filter((had) => !isAnsweredBy(had.since, since));
       return each((one) => {
@@ -266,7 +271,9 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
     case "comment-project":
       return { ...project, comments: [...project.comments, { at, by, text: act.text, ...(by_id && { by_id }) }] };
     case "same-requirement":
-      return each((one) => (one.id === on ? { ...answered(one), same: { at, by, ...(by_id && { by_id }) } } : one));
+      return each((one) => (one.id === on ? { ...answered(one), same: { ...(version && { version }), at, by, ...(by_id && { by_id }) } } : one));
+    case "take-back-mark":
+      return each((one) => (one.id === on ? Object.assign({ ...one }, { going: [...goingOf(one), act.version] }) : one));
     case "comment-requirement":
       return each((one) => (one.id === on ? { ...one, comments: one.comments + 1 } : one));
     case "serves":

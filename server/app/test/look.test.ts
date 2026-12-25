@@ -493,6 +493,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await see("how true", at, press(2, "s"));
     await see("what serves it", at, press(9, "p"));
+    await see("an answer to take back", at, press(3, "Shift+Z"));
     await see("a requirement added", at, async (page) => {
       await page.getByRole("button", { name: /^Add a requirement/ }).first().click();
       await dialog(page).waitFor();
