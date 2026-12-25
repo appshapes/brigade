@@ -68,6 +68,11 @@
       "names": [
         "a"
       ],
+      "drop": [
+        "todo",
+        "doing",
+        "done"
+      ],
       "gives": {
         "refused": "full"
       }

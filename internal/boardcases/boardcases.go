@@ -111,6 +111,9 @@ type Act struct {
 	Spot workitem.Spot `json:"spot,omitzero"`
 	// Names are the lists' names, or the ids of an order.
 	Names []string `json:"names,omitzero"`
+	// Drop is the keys of the lists that set-lists may leave out though they
+	// hold open work items.
+	Drop []string `json:"drop,omitzero"`
 	// Name is a list's new name, and Text a text to clean, of at most Most
 	// code points. Fill stands in Text and in Comment.
 	Name string `json:"name,omitzero"`
@@ -512,6 +515,7 @@ const (
 	refusedNotItsPlace = "not_its_place"
 	refusedOneAtATime  = "one_at_a_time"
 	refusedClash       = "clash: "
+	refusedNotEmpty    = "list_not_empty:"
 )
 
 func (a *Act) answer(b *workitem.Board, folder string) error {
@@ -588,6 +592,13 @@ func (a *Act) do(b *workitem.Board, s workitem.Store) (refused string, err error
 		lists, clash, ok := b.Named(a.Names)
 		if !ok {
 			return refusedClash + clash, nil
+		}
+		if held := b.Dropping(lists, a.Drop); len(held) > 0 {
+			refused = refusedNotEmpty
+			for _, l := range held {
+				refused += fmt.Sprintf(" %s %d", l.Key, l.Open)
+			}
+			return refused, nil
 		}
 		err = s.SetLists(b, lists, who)
 	case "rename-list":

@@ -76,6 +76,9 @@ type WorkItemOptions struct {
 	// the last part of that work has landed. Not makes serves and breaks
 	// take away.
 	Projects, Not bool
+	// Drops is each --drop of `set-lists`: a list that may go though it
+	// holds open work items.
+	Drops []string
 }
 
 // workItemResult is the --json result of `brigade work-item`.
@@ -85,8 +88,10 @@ type workItemResult struct {
 	Verb string `json:"verb"`
 	// Lists is the board's lists in order, each a key, a name and, for
 	// one the default listing leaves out, `hidden`: of `list`, `lists`,
-	// `rename-list`, `hide-list` and `unhide-list`.
-	Lists []workitem.List `json:"lists,omitzero"`
+	// `set-lists`, `rename-list`, `hide-list` and `unhide-list`. ListsBefore
+	// is what they were, of one of the last four that changed them.
+	Lists       []workitem.List `json:"lists,omitzero"`
+	ListsBefore []workitem.List `json:"lists_before,omitzero"`
 	// NotShown is the hidden lists a listing left out: absent when the
 	// listing showed every list.
 	NotShown []workItemNotShown `json:"not_shown,omitzero"`
@@ -234,6 +239,7 @@ const (
 	workItemClose   = "close"
 	workItemReopen  = "reopen"
 	workItemLists   = "lists"
+	workItemSet     = "set-lists"
 	workItemRename  = "rename-list"
 	workItemHide    = "hide-list"
 	workItemUnhide  = "unhide-list"
@@ -248,7 +254,7 @@ const (
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
-		"waits <number> <number>… [--to <label>]… | none (what it waits on; with --to, what for on stdin, one line for each), lists [<name>…], rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
+		"waits <number> <number>… [--to <label>]… | none (what it waits on; with --to, what for on stdin, one line for each), lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -274,6 +280,10 @@ const (
 	ReasonOneTag           = "one_tag"
 	ReasonDuplicate        = "duplicate"
 	ReasonNameTaken        = "name_taken"
+	// The refusals of work item 617 (ADR 0076): `lists` with a word after it,
+	// and lists that would leave out one with open work items.
+	ReasonListsTakesNoName = "lists_takes_no_name"
+	ReasonListNotEmpty     = "list_not_empty"
 	ReasonBoardFull        = "board_full"
 	// The refusals of `place` (work item 592): no other work item of the
 	// list where one was named, a gap with no room left in it, and a
@@ -298,6 +308,7 @@ const workItemTitleCell = 72
 // read: the verb, and what the caller gave it, cleaned.
 type workItemAsk struct {
 	verb   string
+	drops  []string
 	number int
 	// title and description are add's and edit's; comment is comment's.
 	title, description, comment string
@@ -553,10 +564,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	case workItemList:
 		return listWorkItems(ask, board, res)
 	case workItemLists:
-		if len(ask.lists) == 0 {
-			res.Lists = board.Lists
-			return workItemListTable(board.Lists), nil
-		}
+		res.Lists = board.Lists
+		return workItemListTable(board.Lists), nil
+	case workItemSet:
 		lists, clash, ok := board.Named(ask.lists)
 		if !ok {
 			return nil, &protocol.Error{
@@ -570,13 +580,27 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			res.Lists = board.Lists
 			return append([]string{"unchanged: the board's lists are already these"}, workItemListTable(board.Lists)...), nil
 		}
+		may := make([]string, 0, len(ask.drops))
+		for _, d := range ask.drops {
+			l, found := board.List(d)
+			if !found {
+				return nil, workItemNoSuchList(board)
+			}
+			if slices.ContainsFunc(lists, func(kept workitem.List) bool { return kept.Key == l.Key }) {
+				return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: strconv.Quote(workItemText(l.Name)) + " is named both as a list of the board and with --drop: nothing was changed", Details: map[string]string{"field": "drop", "reason": ReasonDuplicate}}
+			}
+			may = append(may, l.Key)
+		}
+		if held := board.Dropping(lists, may); len(held) > 0 {
+			return nil, workItemListNotEmpty(held)
+		}
 		if err := store.SetLists(board, lists, who); err != nil {
 			return nil, workItemWriteError(err)
 		}
-		before := workItemStandings(board)
-		res.Lists, res.Changed, board.Lists = lists, true, lists
+		before, were := workItemStandings(board), board.Lists
+		res.Lists, res.ListsBefore, res.Changed, board.Lists = lists, were, true, lists
 		others, waited := workItemOthers(board, before, "", "")
-		return slices.Concat(workItemListTable(lists), others, waited), nil
+		return slices.Concat(workItemListTable(lists), others, waited, []string{workItemListsWere(were, lists)}), nil
 	case workItemRename:
 		was, renamed, found, taken := board.Renamed(ask.list, ask.rename)
 		switch {
@@ -593,7 +617,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if err := store.RenameList(board, renamed, who); err != nil {
 			return nil, workItemWriteError(err)
 		}
-		res.Changed = true
+		res.Changed, res.ListsBefore = true, board.Lists
 		for _, l := range board.Lists {
 			if l.Key == renamed.Key {
 				l = renamed
@@ -620,7 +644,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if err := store.HideList(board, list.Key, hide, who); err != nil {
 			return nil, workItemWriteError(err)
 		}
-		res.Changed = true
+		res.Changed, res.ListsBefore = true, board.Lists
 		for _, l := range board.Lists {
 			if l.Key == list.Key {
 				l.Hidden = hide
@@ -632,9 +656,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		others, waited := workItemOthers(board, before, "", " with it")
 		others = append(others, waited...)
 		if hide {
-			return append([]string{"hidden: " + name + " is left out of brigade work-item list; --all shows every list and --list " + list.Key + " this one, and the work items in it stay in it"}, others...), nil
+			return append([]string{"hidden: " + name + " is left out of brigade work-item list; --all shows every list and --list " + list.Key + " this one, and the work items in it stay in it (it was shown; unhide-list shows it again)"}, others...), nil
 		}
-		return append([]string{"shown: " + name + " is in brigade work-item list again"}, others...), nil
+		return append([]string{"shown: " + name + " is in brigade work-item list again (it was hidden; hide-list hides it again)"}, others...), nil
 	case workItemAdd:
 		return inv.addWorkItem(ask, store, board, who, res)
 	}
@@ -1498,9 +1522,53 @@ func workItemListNamed(board *workitem.Board, name string) (workitem.List, error
 func workItemNoSuchList(board *workitem.Board) *protocol.Error {
 	return &protocol.Error{
 		Code:    protocol.CodeInvalidInput,
-		Message: "the board has no list by that name or key; its lists are: " + workItemListNames(board.Lists) + " (brigade work-item lists shows their keys, and brigade work-item lists <name>… names them anew)",
+		Message: "the board has no list by that name or key; its lists are: " + workItemListNames(board.Lists) + " (brigade work-item lists shows their keys)",
 		Details: map[string]string{"field": "list", "reason": ReasonNoSuchList},
 	}
+}
+
+// workItemListNotEmpty is the `invalid_input` refusal of lists that leave
+// out one with open work items: which, and how many.
+func workItemListNotEmpty(held []workitem.Dropped) *protocol.Error {
+	names := make([]string, 0, len(held))
+	keys := make([]string, 0, len(held))
+	for _, l := range held {
+		items := " open work items"
+		if l.Open == 1 {
+			items = " open work item"
+		}
+		names = append(names, l.Key+" ("+strconv.Quote(workItemText(l.Name))+") with "+itoa(l.Open)+items)
+		keys = append(keys, l.Key)
+	}
+	return &protocol.Error{
+		Code: protocol.CodeInvalidInput,
+		Message: "the board's lists would be without " + strings.Join(names, ", ") + ": nothing was changed. " +
+			"What is in a list stays in it when the list is dropped, off the board's lists; such a list is dropped only when --drop <list> names it",
+		Details: map[string]string{"field": "lists", "reason": ReasonListNotEmpty, "lists": strings.Join(keys, ",")},
+	}
+}
+
+// workItemListsWere says what the lists were before set-lists: a fact, from
+// which a mistake can be put back, and never a command to run next.
+func workItemListsWere(were, are []workitem.List) string {
+	names := make([]string, 0, len(were))
+	var hidden []string
+	for _, l := range were {
+		name := strconv.Quote(workItemText(l.Name))
+		if l.Hidden {
+			// One that is still on the board is still hidden.
+			if !slices.ContainsFunc(are, func(is workitem.List) bool { return is.Key == l.Key }) {
+				hidden = append(hidden, name)
+			}
+			name += " (hidden)"
+		}
+		names = append(names, name)
+	}
+	line := "the lists were, in this order: " + strings.Join(names, ", ") + ". set-lists with these names puts them back"
+	if len(hidden) > 0 {
+		line += ", and hide-list hides " + strings.Join(hidden, ", ") + " again"
+	}
+	return line
 }
 
 // workItemWriteError is the failure of a change that could not be
@@ -1593,7 +1661,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
-			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil},
+			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"drop", len(opts.Drops) > 0},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1850,9 +1918,27 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			return nil, err
 		}
 	case workItemLists:
+		// It only reads, whatever comes after it (ADR 0076). set-lists is
+		// named as what changes the board, not as what to run next.
+		if len(args) > 0 {
+			return nil, &protocol.Error{
+				Code: protocol.CodeInvalidInput,
+				Message: "lists shows the board's lists and takes no name: nothing was changed. brigade work-item lists shows them all, and brigade work-item list --list <list> the work items in one. " +
+					"What changes them, for the whole team, is set-lists: it replaces all the board's lists by the ones it is given",
+				Details: map[string]string{"field": "lists", "reason": ReasonListsTakesNoName},
+			}
+		}
 		if err := uses(); err != nil {
 			return nil, err
 		}
+	case workItemSet:
+		if err := uses("drop"); err != nil {
+			return nil, err
+		}
+		if len(args) == 0 {
+			return nil, usage("work-item set-lists names every list the board is to have, in order; " + WorkItemUsage)
+		}
+		ask.drops = opts.Drops
 		if len(args) > workitem.MaxLists {
 			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a board has at most " + itoa(workitem.MaxLists) + " lists", Details: map[string]string{"field": "lists", "reason": ReasonTooMany}}
 		}

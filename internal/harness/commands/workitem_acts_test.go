@@ -52,6 +52,7 @@ type actCase struct {
 		Line          *string  `json:"line,omitzero"`
 		Published     *string  `json:"published,omitzero"`
 		Releases      []string `json:"release,omitzero"`
+		Drops         []string `json:"drop,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -82,7 +83,7 @@ func (c *actCase) run(f *fixture) error {
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
-		Projects: true, Not: c.Flags.Not, Releases: c.Flags.Releases,
+		Projects: true, Not: c.Flags.Not, Releases: c.Flags.Releases, Drops: c.Flags.Drops,
 	})
 }
 

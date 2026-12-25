@@ -93,7 +93,7 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "Done on staging.", "comment", "3")
 	f.workItem(t, WorkItemOptions{}, "", "close", "3", "done")
 	f.workItem(t, WorkItemOptions{}, "Parked idea", "add")
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Done", "Review")
+	f.workItem(t, WorkItemOptions{Drops: []string{"doing"}}, "", "set-lists", "Todo", "Done", "Review")
 	f.workItem(t, WorkItemOptions{}, "", "move", "4", "review")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "review")
 
@@ -710,7 +710,7 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	folder := f.withBoard(t)
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Parked", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Todo", "Parked", "Done")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "parked")
 	for _, title := range []string{"one", "two", "three", "four", "five"} {
 		f.workItem(t, WorkItemOptions{}, title, "add")

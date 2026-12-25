@@ -742,10 +742,16 @@ func (g *generator) acts(b *workitem.Board) {
 	for range g.r.IntN(5) + 1 {
 		names = append(names, pick(g, g.text(3), g.text(3), "Review", "Shipped", "Waiting on \u0130stanbul", pick(g, b.Lists...).Name, pick(g, keys...)))
 	}
+	// Every list but one, so that this one can be what refuses.
+	drop := []string{}
+	for _, l := range b.Lists[1:] {
+		drop = append(drop, l.Key)
+	}
 	acts := []Act{
 		{Do: "add", Set: g.set()},
 		{Do: "add-numbered", Number: g.r.IntN(32) - 1, Set: g.set()},
 		{Do: "set-lists", Names: names},
+		{Do: "set-lists", Names: names, Drop: drop},
 		{Do: "rename-list", List: pick(g, b.Lists...).Key, Name: pick(g, g.text(3), "Shipped", pick(g, b.Lists...).Name, pick(g, keys...))},
 		{Do: "hide-list", List: pick(g, b.Lists...).Key, Hidden: g.one(0.5)},
 		{Do: "repair"},

@@ -101,7 +101,7 @@ func TestRoadmapLifecycle(t *testing.T) {
 	// under none; and a work item in a list the team hid is counted as put off.
 	f.roadmap(t, RoadmapOptions{}, "", "put", "2", "5")
 	f.workItem(t, WorkItemOptions{}, "", "close", "5", "done")
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Doing", "Done", "Parked")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Todo", "Doing", "Done", "Parked")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "parked")
 	f.workItem(t, WorkItemOptions{}, "", "move", "3", "parked")
 	want = "1. 4 \"Sign-in works everywhere\" (Todo): 1 done, 0 on the lists; nothing of it is left on the lists: has it ended? (brigade work-item close 4 done | dropped, or later 4)\n" +

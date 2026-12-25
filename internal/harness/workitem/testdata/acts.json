@@ -1956,7 +1956,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "later",
         "todo",
         "doing",
@@ -1993,7 +1993,7 @@
       }
     },
     {
-      "rule": "A list the board had once comes back under its key.",
+      "rule": "A list that holds open work is left out, and not named as one that may go.",
       "act": {
         "do": "lists",
         "was": [
@@ -2010,11 +2010,155 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "todo",
         "Ideas",
         "done"
       ],
+      "gives": {
+        "refused": "list_not_empty"
+      }
+    },
+    {
+      "rule": "Of two lists that hold open work, one is named.",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "later",
+          "done"
+        ],
+        "drop": [
+          "doing"
+        ]
+      },
+      "command": [
+        "work-item",
+        "set-lists",
+        "later",
+        "done"
+      ],
+      "flags": {
+        "drop": [
+          "doing"
+        ]
+      },
+      "gives": {
+        "refused": "list_not_empty"
+      }
+    },
+    {
+      "rule": "What may go is named as a list that stays.",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "todo",
+          "Ideas",
+          "done"
+        ],
+        "drop": [
+          "doing",
+          "later",
+          "todo"
+        ]
+      },
+      "command": [
+        "work-item",
+        "set-lists",
+        "todo",
+        "Ideas",
+        "done"
+      ],
+      "flags": {
+        "drop": [
+          "doing",
+          "later",
+          "todo"
+        ]
+      },
+      "gives": {
+        "refused": "duplicate"
+      }
+    },
+    {
+      "rule": "What may go is no list of the board.",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "todo",
+          "Ideas",
+          "done"
+        ],
+        "drop": [
+          "nowhere"
+        ]
+      },
+      "command": [
+        "work-item",
+        "set-lists",
+        "todo",
+        "Ideas",
+        "done"
+      ],
+      "flags": {
+        "drop": [
+          "nowhere"
+        ]
+      },
+      "gives": {
+        "refused": "no_such_list"
+      }
+    },
+    {
+      "rule": "A list the board had once comes back under its key.",
+      "act": {
+        "do": "lists",
+        "was": [
+          "later",
+          "todo",
+          "doing",
+          "done"
+        ],
+        "lists": [
+          "todo",
+          "Ideas",
+          "done"
+        ],
+        "drop": [
+          "later",
+          "doing"
+        ]
+      },
+      "command": [
+        "work-item",
+        "set-lists",
+        "todo",
+        "Ideas",
+        "done"
+      ],
+      "flags": {
+        "drop": [
+          "later",
+          "doing"
+        ]
+      },
       "gives": {
         "in": "lists",
         "change": {
@@ -2055,7 +2199,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "later",
         "Todo",
         "in hand",
@@ -2080,7 +2224,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "todo",
         "TODO"
       ],
@@ -2105,7 +2249,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "doing",
         "in hand"
       ],
@@ -2130,7 +2274,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "todo",
         " "
       ],
@@ -2178,7 +2322,7 @@
       },
       "command": [
         "work-item",
-        "lists",
+        "set-lists",
         "l0",
         "l1",
         "l2",

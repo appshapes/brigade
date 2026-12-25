@@ -227,7 +227,7 @@ func TestWorkItemSaysWhatTakesItUpAndWhomItTouched(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withBoard(t)
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Parked", "Todo", "Doing", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Parked", "Todo", "Doing", "Done")
 	for _, title := range []string{"One", "Two", "Three"} {
 		f.workItem(t, WorkItemOptions{List: "todo"}, title, "add")
 	}
@@ -236,7 +236,7 @@ func TestWorkItemSaysWhatTakesItUpAndWhomItTouched(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "", "waits", "3", "1")
 	f.workItem(t, WorkItemOptions{}, "", "move", "2", "parked")
 	f.steps(t, []stoodStep{
-		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it\nput off with it: 2\n"},
+		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it (it was shown; unhide-list shows it again)\nput off with it: 2\n"},
 		{args: "reopen 2", want: "unchanged: 2 \"Two\" is already open\n2 stands as put off, as its list is hidden: brigade work-item move 2 <list> takes it up\n"},
 		{args: "later 4", want: "put off: 4 \"Goal\"\nput off with it: 1\n3 waits on 1, which was put off\n"},
 		{args: "reopen 1", want: "unchanged: 1 \"One\" is already open\n1 stands as put off with roadmap item 4: brigade work-item reopen 4 takes that up, and a list for work in progress takes up 1 alone\n"},
@@ -247,7 +247,7 @@ func TestWorkItemSaysWhatTakesItUpAndWhomItTouched(t *testing.T) {
 		// Put off by its own hidden list, a roadmap item needs a move.
 		{args: "move 4 parked", want: "moved: 4 \"Goal\" to Parked\n4 stands as put off, as its list is hidden: brigade work-item move 4 <list> takes it up\nput off with it: 1\n3 waits on 1, which was put off\n"},
 		{args: "reopen 1", want: "unchanged: 1 \"One\" is already open\n1 stands as put off with roadmap item 4: brigade work-item move 4 <list> takes that up, and a list for work in progress takes up 1 alone\n"},
-		{args: "unhide-list parked", want: "shown: parked (\"Parked\") is in brigade work-item list again\nback on the lists with it: 1, 2, 4\n"},
+		{args: "unhide-list parked", want: "shown: parked (\"Parked\") is in brigade work-item list again (it was hidden; hide-list hides it again)\nback on the lists with it: 1, 2, 4\n"},
 		{args: "move 2 done", want: "moved: 2 \"Two\" to Done\n"},
 		{args: "reopen 2", want: "unchanged: 2 \"Two\" is already open\n2 still stands as done, as Done is the list for finished work: brigade work-item move 2 <list> takes it out\n"},
 		{args: "later 4", want: "put off: 4 \"Goal\"\nput off with it: 1\n3 waits on 1, which was put off\n"},
@@ -267,7 +267,7 @@ func TestWorkItemLinesOfWhatIsDoneByItsList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.withBoard(t)
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Parked", "Doing", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Todo", "Parked", "Doing", "Done")
 	for _, title := range []string{"One", "Two"} {
 		f.workItem(t, WorkItemOptions{}, title, "add")
 	}
@@ -279,6 +279,6 @@ func TestWorkItemLinesOfWhatIsDoneByItsList(t *testing.T) {
 		{args: "later 3", want: "put off: 3 \"Goal\"\nput off with it: 1\n"},
 		{args: "move 3 done", want: "moved: 3 \"Goal\" to Done, and no longer put off\nback on the lists: 1\non the lists, though 3 stands as done: 1\n"},
 		{args: "move 1 parked", want: "moved: 1 \"One\" to Parked\n"},
-		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it\nput off with it: 1\n"},
+		{args: "hide-list parked", want: "hidden: parked (\"Parked\") is left out of brigade work-item list; --all shows every list and --list parked this one, and the work items in it stay in it (it was shown; unhide-list shows it again)\nput off with it: 1\n"},
 	})
 }

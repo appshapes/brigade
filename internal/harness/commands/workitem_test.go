@@ -1,7 +1,9 @@
 package commands
 
 import (
+	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -193,10 +195,15 @@ func TestWorkItemLists(t *testing.T) {
 	f.withBoard(t)
 	f.workItem(t, WorkItemOptions{}, "Stays in Todo", "add")
 	want := "KEY          NAME         SHOWN\nbacklog      Backlog      yes\nin-progress  In progress  yes\ndone         Done         yes\n"
-	if got := f.workItem(t, WorkItemOptions{}, "", "lists", "Backlog", "In  progress", "Done"); got != want {
-		t.Fatalf("lists = %q", got)
+	if got := f.workItem(t, WorkItemOptions{}, "", "set-lists", "Backlog", "In  progress", "Done", "Todo"); got != strings.Replace(want, "done         Done         yes\n", "done         Done         yes\ntodo         Todo         yes\n", 1)+
+		"the lists were, in this order: \"Todo\", \"Doing\", \"Done\". set-lists with these names puts them back\n" {
+		t.Fatalf("set-lists = %q", got)
 	}
-	if got := f.workItem(t, WorkItemOptions{}, "", "lists", "backlog", "IN-PROGRESS", "Done"); got != "unchanged: the board's lists are already these\n"+want {
+	if got := f.workItem(t, WorkItemOptions{Drops: []string{"TODO"}}, "", "set-lists", "Backlog", "In  progress", "Done"); got != want+
+		"the lists were, in this order: \"Backlog\", \"In progress\", \"Done\", \"Todo\". set-lists with these names puts them back\n" {
+		t.Fatalf("set-lists --drop = %q", got)
+	}
+	if got := f.workItem(t, WorkItemOptions{}, "", "set-lists", "backlog", "IN-PROGRESS", "Done"); got != "unchanged: the board's lists are already these\n"+want {
 		t.Fatalf("the same lists again, by their keys = %q", got)
 	}
 	f.workItem(t, WorkItemOptions{}, "A new one", "add")
@@ -232,13 +239,13 @@ func TestWorkItemLists(t *testing.T) {
 		t.Errorf("the refusal does not name the lists: %q", perr.Message)
 	}
 	// Naming the lists anew renames none: the list keeps the name it has.
-	if got := f.workItem(t, WorkItemOptions{}, "", "lists", "Backlog", "in-progress", "Done"); !strings.HasPrefix(got, "unchanged: ") || !strings.Contains(got, "in-progress  Under way  yes\n") {
+	if got := f.workItem(t, WorkItemOptions{}, "", "set-lists", "Backlog", "in-progress", "Done"); !strings.HasPrefix(got, "unchanged: ") || !strings.Contains(got, "in-progress  Under way  yes\n") {
 		t.Fatalf("lists by a renamed list's key = %q", got)
 	}
 	// Dropped and named again, by the name it had, a list is back with
 	// its key and the work item left in it.
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Backlog", "Done")
-	if got := f.workItem(t, WorkItemOptions{}, "", "lists", "Backlog", "Under way", "Done"); got != "KEY          NAME       SHOWN\nbacklog      Backlog    yes\nin-progress  Under way  yes\ndone         Done       yes\n" {
+	f.workItem(t, WorkItemOptions{Drops: []string{"Under way"}}, "", "set-lists", "Backlog", "Done")
+	if got := f.workItem(t, WorkItemOptions{}, "", "set-lists", "Backlog", "Under way", "Done"); got != "KEY          NAME       SHOWN\nbacklog      Backlog    yes\nin-progress  Under way  yes\ndone         Done       yes\nthe lists were, in this order: \"Backlog\", \"Done\". set-lists with these names puts them back\n" {
 		t.Fatalf("a dropped list named again = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "2"); !strings.Contains(got, "\nlist: Under way (in-progress)\n") {
@@ -409,13 +416,93 @@ func TestWorkItemJSON(t *testing.T) {
 	if row["number"] != float64(1) || row["comments"] != float64(1) || row["history"] != nil || row["description"] != nil || row["list"] != "todo" || row["list_name"] != "Todo" {
 		t.Fatalf("list row %v", row)
 	}
-	lists := run(WorkItemOptions{}, "", "lists", "A", "B")
-	if first := lists["lists"].([]any)[0].(map[string]any); lists["changed"] != true || len(lists["lists"].([]any)) != 2 || first["key"] != "a" || first["name"] != "A" {
+	lists := run(WorkItemOptions{Drops: []string{"todo"}}, "", "set-lists", "A", "B")
+	if first := lists["lists"].([]any)[0].(map[string]any); lists["changed"] != true || len(lists["lists"].([]any)) != 2 || len(lists["lists_before"].([]any)) != 3 || first["key"] != "a" || first["name"] != "A" {
 		t.Fatalf("lists result %v", lists)
 	}
 	renamed := run(WorkItemOptions{}, "", "rename-list", "a", "Alpha")
 	if first := renamed["lists"].([]any)[0].(map[string]any); renamed["changed"] != true || first["key"] != "a" || first["name"] != "Alpha" {
 		t.Fatalf("rename-list result %v", renamed)
+	}
+}
+
+// TestWorkItemListsOnlyLooks holds ADR 0076: `lists` writes no file,
+// whatever comes after it, and its refusal says which command changes the
+// lists. `lists roadmap` once made that the board's only list.
+func TestWorkItemListsOnlyLooks(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "In Todo", "add")
+	before := changeFiles(t, folder)
+	for _, words := range [][]string{{"roadmap"}, {"Backlog", "Doing", "Done"}, {"doing"}, {"Todo", "Doing", "Done"}, {""}, {"--"}} {
+		err := WorkItem(f.inv(f.sessionEnv(), "", append([]string{"lists"}, words...)...), WorkItemOptions{})
+		perr := wantCodeErr(t, err, protocol.CodeInvalidInput, ReasonListsTakesNoName)
+		for _, says := range []string{"nothing was changed", "brigade work-item list --list <list>", "for the whole team, is set-lists"} {
+			if !strings.Contains(perr.Message, says) {
+				t.Errorf("lists %q does not say %q: %s", words, says, perr.Message)
+			}
+		}
+	}
+	for _, opts := range []WorkItemOptions{{List: "doing"}, {Drops: []string{"todo"}}, {All: true}} {
+		if err := WorkItem(f.inv(f.sessionEnv(), "", "lists"), opts); err == nil {
+			t.Errorf("lists takes %+v", opts)
+		}
+	}
+	f.workItem(t, WorkItemOptions{}, "", "lists")
+	if after := changeFiles(t, folder); !maps.Equal(before, after) {
+		t.Errorf("the files were %v and are %v", before, after)
+	}
+}
+
+// TestWorkItemSetListsDropsNoListWithOpenWorkUnasked: a list that holds open
+// work items goes only when --drop names it, and the refusal says which and
+// how many. What ended is not open, what is put off is, and so is what is in
+// a hidden list.
+func TestWorkItemSetListsDropsNoListWithOpenWorkUnasked(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Parked", "Todo", "Doing", "Empty", "Done")
+	for _, list := range []string{"Parked", "Doing", "Doing", "Todo", "Todo"} {
+		f.workItem(t, WorkItemOptions{List: list}, "In "+list, "add")
+	}
+	f.workItem(t, WorkItemOptions{}, "", "hide-list", "Parked")
+	f.workItem(t, WorkItemOptions{}, "", "later", "2")
+	f.workItem(t, WorkItemOptions{}, "", "close", "4", "done")
+	f.workItem(t, WorkItemOptions{}, "", "close", "5", "dropped")
+	before := changeFiles(t, folder)
+	for _, c := range []struct {
+		drops  []string
+		names  string
+		reason string
+		says   string
+	}{
+		{nil, "Done", ReasonListNotEmpty, `without parked ("Parked") with 1 open work item, doing ("Doing") with 2 open work items: nothing was changed`},
+		{[]string{"doing"}, "Done", ReasonListNotEmpty, `without parked ("Parked") with 1 open work item: nothing was changed`},
+		{[]string{"doing", "Parked"}, "Doing Done", ReasonDuplicate, `"Doing" is named both`},
+		{[]string{"no such"}, "Done", ReasonNoSuchList, "the board has no list by that name"},
+		{nil, "", "", "names every list the board is to have"},
+	} {
+		err := WorkItem(f.inv(f.sessionEnv(), "", append([]string{"set-lists"}, strings.Fields(c.names)...)...), WorkItemOptions{Drops: c.drops})
+		var perr *protocol.Error
+		if !errors.As(err, &perr) || perr.Details["reason"] != c.reason || !strings.Contains(perr.Message, c.says) {
+			t.Errorf("set-lists %s, dropping %q: %v", c.names, c.drops, err)
+		}
+	}
+	if after := changeFiles(t, folder); !maps.Equal(before, after) {
+		t.Fatalf("the files were %v and are %v", before, after)
+	}
+	// Another order drops nothing, and an empty list goes without a word.
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Doing", "Todo", "Parked", "Done")
+	got := f.workItem(t, WorkItemOptions{Drops: []string{"Doing", "parked"}}, "", "set-lists", "Todo", "Done")
+	if !strings.HasSuffix(got, `the lists were, in this order: "Doing", "Todo", "Parked" (hidden), "Done". set-lists with these names puts them back, and hide-list hides "Parked" again`+"\n") {
+		t.Fatalf("set-lists --drop = %q", got)
+	}
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Doing", "Todo", "Parked", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "hide-list", "Parked")
+	if got := f.workItem(t, WorkItemOptions{}, "", "show", "1"); !strings.Contains(got, "\nlist: Parked (parked), put off, as its list is hidden\n") {
+		t.Fatalf("the lists put back, show = %q", got)
 	}
 }
 
@@ -831,7 +918,7 @@ func TestWorkItemDescriptionAloneCarriesNoLineOfTheCommandsOwn(t *testing.T) {
 func TestWorkItemRefusals(t *testing.T) {
 	t.Parallel()
 	many := make([]string, 0, workitem.MaxLists+2)
-	many = append(many, "lists")
+	many = append(many, "set-lists")
 	for i := range workitem.MaxLists + 1 {
 		many = append(many, "list-"+itoa(i))
 	}
@@ -889,7 +976,7 @@ func TestWorkItemRefusals(t *testing.T) {
 		{name: "an empty comment", stdin: " \n", args: []string{"comment", "1"}, code: protocol.CodeInvalidInput, reason: doing.ReasonEmpty},
 		{name: "assign to nobody named", args: []string{"assign", "1"}, code: protocol.CodeInvalidInput, reason: ReasonAssigneeNeeded},
 		{name: "two assignees", opts: WorkItemOptions{To: "bob", Mine: true}, args: []string{"assign", "1"}, code: protocol.CodeInvalidInput, reason: ReasonOneAssignee},
-		{name: "a list named twice", args: []string{"lists", "Todo", "todo"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
+		{name: "a list named twice", args: []string{"set-lists", "Todo", "todo"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
 		{name: "too many lists", args: many, code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "too many tags", args: append([]string{"tag", "1"}, strings.Fields("a b c d e f g h i j k l m")...), code: protocol.CodeInvalidInput, reason: ReasonTooMany},
 		{name: "the old word for a tag", args: []string{"label", "1", "bug"}, code: protocol.CodeUsage},
@@ -906,8 +993,8 @@ func TestWorkItemRefusals(t *testing.T) {
 		{name: "--earlier of a work item that never had a description", opts: WorkItemOptions{Earlier: new(1)}, args: []string{"show", "1"}, code: protocol.CodeNotFound, reason: ReasonNoEarlierDescription},
 		{name: "rename-list with one word", args: []string{"rename-list", "Todo"}, code: protocol.CodeUsage},
 		{name: "rename-list to nothing", args: []string{"rename-list", "Todo", " "}, code: protocol.CodeInvalidInput, reason: doing.ReasonEmpty},
-		{name: "a list named by its name and its key", args: []string{"lists", "Doing", "doing"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
-		{name: "a new list and a word that is its key", args: []string{"lists", "Review!", "review-x", "review"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
+		{name: "a list named by its name and its key", args: []string{"set-lists", "Doing", "doing"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
+		{name: "a new list and a word that is its key", args: []string{"set-lists", "Review!", "review-x", "review"}, code: protocol.CodeInvalidInput, reason: ReasonDuplicate},
 		{
 			name: "outside a session", args: []string{"list"},
 			setup: func(t *testing.T, f *fixture) []string { t.Helper(); return f.terminalEnv() },
@@ -1068,11 +1155,11 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	folder := f.withBoard(t)
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Hibernating", "Wanting", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Hibernating", "Wanting", "Done")
 	f.workItem(t, WorkItemOptions{Mine: true, Tag: "later"}, "Parked", "add")
 	f.workItem(t, WorkItemOptions{List: "wanting"}, "Wanted", "add")
 
-	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "Hibernating"); got != "hidden: hibernating (\"Hibernating\") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it\nput off with it: 1\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "Hibernating"); got != "hidden: hibernating (\"Hibernating\") is left out of brigade work-item list; --all shows every list and --list hibernating this one, and the work items in it stay in it (it was shown; unhide-list shows it again)\nput off with it: 1\n" {
 		t.Fatalf("hide-list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "hide-list", "hibernating"); got != "unchanged: hibernating (\"Hibernating\") is already hidden\n" {
@@ -1157,12 +1244,12 @@ func TestWorkItemHiddenLists(t *testing.T) {
 	}
 	// A rename and the lists named anew keep a list as hidden as it was.
 	f.workItem(t, WorkItemOptions{}, "", "rename-list", "hibernating", "Asleep")
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Asleep", "Wanting", "Doing", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Asleep", "Wanting", "Doing", "Done")
 	if got := f.workItem(t, WorkItemOptions{}, "", "lists"); got != "KEY          NAME     SHOWN\nhibernating  Asleep   no\nwanting      Wanting  no\ndoing        Doing    yes\ndone         Done     no\n" {
 		t.Fatalf("lists after a rename and a naming = %q", got)
 	}
 
-	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "Asleep"); got != "shown: hibernating (\"Asleep\") is in brigade work-item list again\nback on the lists with it: 1, 2\n" {
+	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "Asleep"); got != "shown: hibernating (\"Asleep\") is in brigade work-item list again (it was hidden; hide-list hides it again)\nback on the lists with it: 1, 2\n" {
 		t.Fatalf("unhide-list = %q", got)
 	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "unhide-list", "hibernating"); got != "unchanged: hibernating (\"Asleep\") is already shown\n" {
