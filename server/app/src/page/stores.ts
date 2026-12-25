@@ -138,6 +138,20 @@ function keepText({ team_ref, shown }: Store, { act }: Notice): Pick<Refused, "k
   return { kept, written: [] };
 }
 
+let here: string | undefined;
+/** The page the person is on. */
+export const pageNow = (): string | undefined => here;
+/**
+ * Says which page the person is on. What was refused is told of on the page where they were told: on the next one it is about
+ * nothing there. Only a text that is nowhere else goes with them.
+ */
+export function goneTo(page: string): void {
+  if (page === here) return;
+  here = page;
+  const refused = telling.refused.filter(({ written }) => written.length > 0);
+  if (refused.length < telling.refused.length) tell({ refused });
+}
+
 export const read = {
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),

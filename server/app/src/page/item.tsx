@@ -92,7 +92,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <IsKept id={item.id} />
         <span className="space" />
         <Beyond />
-        <button type="button" className="quiet-act" aria-label="Close this panel" title="Close this panel (Esc)" onClick={() => open.go(undefined)}><Icon is="close" /></button>
+        <button type="button" className="quiet-act" aria-label="Hide this panel" title="Hide this panel (Esc)" onClick={() => open.go(undefined)}><Icon is="hide" /></button>
       </header>
       <div className="body">
         <Text id={item.id} field="title" text={item.title} at={at} setAt={setAt}>{(title) => <h1>{title}</h1>}</Text>
@@ -209,6 +209,10 @@ function Carried({ item }: { item: Item }) {
 }
 
 type Said_ = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
+/** A comment, or what happened between two of them. */
+type Part = { comment: Comment; events?: undefined } | { events: Event[]; comment?: undefined };
+/** This many changes in a row are all shown. Of more, the last one is, so that what people wrote stands near what they write. */
+const IN_A_ROW = 2;
 
 /** The comments, with what else happened between them. */
 function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
@@ -225,27 +229,53 @@ function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined
     const at = ({ comment, event }: Said_) => (comment ?? event)!.at;
     return [...events, ...comments].sort((a, b) => (at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0));
   }, [whole]);
-  const short = !everything && all.length > 40;
-  const seen = short ? all.slice(-30) : all;
+  const parts = useMemo(() => {
+    const parts: Part[] = [];
+    for (const { comment, event } of all) {
+      const last = parts.at(-1);
+      if (comment) parts.push({ comment });
+      else if (last?.events) last.events.push(event);
+      else parts.push({ events: [event] });
+    }
+    return parts;
+  }, [all]);
+  const short = !everything && parts.length > 40;
+  const seen = short ? parts.slice(-30) : parts;
+  const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
+  const byOf = ({ by, session }: Comment | Event) => <><b>{called(shown, by) ?? "Somebody"}</b>{session && <span className="quiet"> in {session}</span>}</>;
   return (
     <section aria-labelledby="said">
       <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      {short && <button type="button" onClick={() => setEverything(true)}>Show the {all.length - seen.length} before these</button>}
+      {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
       <ol className="story">
-        {seen.map(({ comment, event }, at) => {
-          const of = (comment ?? event)!;
-          const by = <><b>{called(shown, of.by) ?? "Somebody"}</b>{of.session && <span className="quiet"> in {of.session}</span>}</>;
-          return comment ? (
-            <li key={at} className="comment">
-              <p className="by"><Face name={comment.by} />{by} <span className="quiet"><When at={comment.at} /></span></p>
-              <Marks text={comment.text} level={3} />
-            </li>
-          ) : (
-            <li key={at} className="event">{by}: {event!.what} <span className="quiet"><When at={event!.at} /></span></li>
-          );
-        })}
+        {seen.map(({ comment, events }, at) => comment ? (
+          <li key={parts.length - seen.length + at} className="comment">
+            <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
+            <Marks text={comment.text} level={3} />
+          </li>
+        ) : <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />)}
       </ol>
     </section>
+  );
+}
+
+/** What happened between two comments: all of it, or the last with a word of how many came before. */
+function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => ReactNode }) {
+  const [wide, setWide] = useState(false);
+  const folds = events.length > IN_A_ROW;
+  const more = events.length - 1;
+  return (
+    <>
+      {folds && (
+        <li className="event">
+          <button type="button" className="plain" aria-expanded={wide} onClick={() => setWide(!wide)}><Icon is="next" />{wide ? "Fold these changes" : `${more} changes before this one`}</button>
+          {!wide && <span className="quiet"> the first <When at={events[0]!.at} /></span>}
+        </li>
+      )}
+      {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
+        <li key={at} className="event">{byOf(event)}: {event.what} <span className="quiet"><When at={event.at} /></span></li>
+      ))}
+    </>
   );
 }
 

@@ -5,10 +5,11 @@ import type { Act, ItemWhole, MeAnswer } from "../shapes.ts";
 import { ask, Failed, isOf, sentence } from "../core/ask.ts";
 import { Line, type State } from "../core/line.ts";
 import type { Store, Shown } from "../core/store.ts";
+import type { View } from "../core/view.ts";
 import { useWritten, writes } from "./drafts.ts";
 import { Mark } from "./icons.tsx";
 import { goOn } from "./keeping.ts";
-import { storeOf, tellLeft, useTelling } from "./stores.ts";
+import { pageNow, storeOf, tellLeft, useTelling } from "./stores.ts";
 
 export const BUILD = document.querySelector<HTMLMetaElement>('meta[name="brigade-app"]')?.content ?? "";
 
@@ -16,7 +17,8 @@ export interface Team {
   store: Store;
   line: Line;
   me: MeAnswer;
-  act(act: Act): void;
+  /** `view` is what the page shows of the board, where the act puts one in a place there. */
+  act(act: Act, view?: View): void;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }
@@ -116,7 +118,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
       ([me]) => {
         if (left) return;
         localStorage.setItem("brigade-team", team_ref);
-        setTeam({ store, line, me, act: (act) => store.act(act), again });
+        setTeam({ store, line, me, act: (act, view) => store.act(act, { page: pageNow(), ...(view && { view }) }), again });
         goOn(store);
       },
       (error) => {

@@ -379,6 +379,7 @@ li[data-goes] { z-index: 1; }
 .story { margin-top: 10px; }
 .story > li { padding: 5px 0; overflow-wrap: anywhere; }
 .story .event { color: var(--quiet); font-size: var(--small); }
+.story .event button { margin-left: -8px; font-size: inherit; }
 .story .comment { padding: 12px 14px; margin: 8px 0; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); font-size: var(--read); }
 .by { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin-bottom: 7px; font-size: var(--body); }
 .write { display: grid; gap: 8px; justify-items: end; }
@@ -489,6 +490,8 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .told :is([role="alert"], [role="status"]) > div {
   display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 7px 8px 7px 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); overflow-wrap: anywhere;
 }
+.told .which { display: flex; gap: 6px; }
+.told .which .quiet { flex: none; }
 .told button { font-weight: var(--strong); }
 .told .refused > div { flex: 1; min-width: 0; }
 .told pre { max-height: 30vh; margin-top: 6px; padding: 6px 8px; border-radius: var(--round); background: var(--sunk); font: inherit; white-space: pre-wrap; overflow: auto; }
@@ -552,12 +555,15 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .goal { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px 22rem; align-items: center; gap: 12px; min-height: 48px; padding: 6px 4px; }
 .has-beside .goal { grid-template-columns: 20px minmax(0, 1fr) 20px; gap: 6px 12px; padding-block: 10px; }
 .has-beside .goal > .far { grid-area: 2 / 2 / auto / 4; }
-.handle { color: var(--faint); text-align: center; cursor: grab; touch-action: none; user-select: none; }
+/* A row is dragged by all of it, and the handle says so. */
+.roadmap[data-ordered] .goal { cursor: grab; user-select: none; }
+.handle { color: var(--faint); text-align: center; touch-action: none; user-select: none; }
+.roadmap[data-ordered] .goal:hover .handle { color: var(--text); }
 .goal a { border-radius: var(--round-in); color: var(--text); font-weight: var(--strong); text-decoration: none; overflow-wrap: anywhere; }
 .goal a:hover .title, .goal a[aria-current] .title { text-decoration: underline; }
 .goal button.plain { height: auto; min-height: 24px; margin-left: -6px; text-align: left; white-space: normal; padding: 0 6px; color: var(--quiet); font-size: var(--small); font-weight: inherit; }
-.goal button .icon { width: 12px; height: 12px; transition: transform var(--opens); }
-.goal button[aria-expanded="true"] .icon { transform: rotate(90deg); }
+.goal button .icon, .story .event .icon { width: 12px; height: 12px; transition: transform var(--opens); }
+.goal button[aria-expanded="true"] .icon, .story .event [aria-expanded="true"] .icon { transform: rotate(90deg); }
 .in { display: inline-flex; align-items: center; gap: 7px; }
 .far { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 3px; font-size: var(--small); font-variant-numeric: tabular-nums; }
 .over-yet { padding: 0 4px 10px 38px; }

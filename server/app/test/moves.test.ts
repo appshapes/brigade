@@ -158,6 +158,28 @@ for (const kind of BROWSERS) {
       assert.equal(on.server.asked.get("act") ?? 0, 0);
     });
 
+    test("the button that is let go after Escape opens nothing, wherever the card was by then", async () => {
+      for (const path of ["board", "board?as=list"]) {
+        const page = await start(path);
+        const [a] = there("todo") as [string];
+        const at = await boxOf(page, a);
+        await page.mouse.move(at.x + 60, at.y + 12);
+        await page.mouse.down();
+        await page.mouse.move(at.x + 75, at.y + 16, { steps: 4 });
+        await page.locator(".ghost").waitFor();
+        await page.keyboard.press("Escape");
+        await nothingLeft(page);
+        // A hand is slower than the page.
+        await page.waitForTimeout(100);
+        await page.mouse.up();
+        await page.waitForTimeout(100);
+        assert.equal(await page.locator(".beside").count(), 0, `nothing is opened, ${path}`);
+        // The next click is a click.
+        await card(page, a).click();
+        await page.locator(".beside").waitFor();
+      }
+    });
+
     test("where nothing is put before another, that is said while it is held, and no room is made", async () => {
       const page = await start();
       const [a] = there("todo") as [string];

@@ -53,14 +53,14 @@ export function useCommands(): () => Command[] {
       const [back, on_] = at < 0 ? [] : [step(-1), step(1)];
       if (on_) on(`Move on to ${on_.name}`, "]", () => act({ do: "move", id: item.id, list: on_.key }));
       if (back) on(`Move back to ${back.name}`, "[", () => act({ do: "move", id: item.id, list: back.key }));
-      if (page === "board" && at >= 0) {
+      if (page === "board") {
         const items = columns(shown, view).find(({ list }) => list.key === item.list)?.items ?? [];
         const here = items.indexOf(item);
         const others = items.filter((one) => one !== item);
         const why = whyNot(shown, view, item.list);
         const put = (name: string, keys: string, can: boolean, place: Spot | undefined) => {
           if (here < 0 || !(can || why)) return;
-          on(name, keys, () => (why ? store.say(why.text, why.order) : act({ do: "move", id: item.id, list: item.list, ...(place && { place }) })));
+          on(name, keys, () => (why ? store.say(why.text, why.order) : act({ do: "move", id: item.id, list: item.list, ...(place && { place }) }, view)));
         };
         put("Move up in its list", "Alt+ArrowUp", here > 0, spotAt(others, here - 1));
         put("Move down in its list", "Alt+ArrowDown", here < others.length, spotAt(others, here + 1));
@@ -154,7 +154,7 @@ export function useCommands(): () => Command[] {
     const about = (name: string, keys: string | undefined, run: () => void) =>
       all.push({ name, group: "The page", run, ...(keys ? { keys } : {}) });
     if (beside) {
-      about("Close the work item beside the page", "Escape", () => open.go(undefined));
+      about("Hide the work item beside the page", "Escape", () => open.go(undefined));
       const order = {
         // From the top of the page to its end, whichever part each stands in.
         roadmap: () => [Object.values(roadmapOf(shown).parts).flat().map(({ id }) => id)],
@@ -162,7 +162,8 @@ export function useCommands(): () => Command[] {
         search: () => [onPage(".hits [data-id]")],
         home: () => [onPage(".home [data-id]")],
         board: () => columns(shown, view).map(({ items }) => items.map(({ id }) => id)),
-      }[page as "board"]();
+        // On the way to another page the address has that one already, and the work item is still beside.
+      }[page as "board"]?.() ?? [];
       const ids = order.find((ids) => ids.includes(beside));
       const at = ids?.indexOf(beside) ?? -1;
       if (ids?.[at + 1]) about("The next one", "j", () => open.go(ids[at + 1]!, { replace: true }));

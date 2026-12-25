@@ -312,8 +312,11 @@ function rankOf({ id, list, place, state }: Item, { byId }: Seen): string {
   return `${1 + others.filter((item) => item.place < place).length} of ${others.length + 1}`;
 }
 
-/** What was done, in a few words, given the board before it and after it. */
-export function said(act: Act, seen: Seen, then: Seen): string {
+/**
+ * What was done, in a few words, given the board before it and after it. `among` is what its list shows on the page where it
+ * was done: a filter can leave a few of many, and a place among those is what somebody sees.
+ */
+export function said(act: Act, seen: Seen, then: Seen, among: Item[] = []): string {
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
   const name = item?.number ? String(item.number) : "The new work item";
   const list = (key: string) => seen.lists.find((list) => list.key === key)?.name ?? key;
@@ -324,8 +327,17 @@ export function said(act: Act, seen: Seen, then: Seen): string {
       return `${name} edited`;
     case "move": {
       const is = then.byId.get(act.id);
-      if (item?.list === act.list && is) return `${name} is ${rankOf(is, then)} in ${list(act.list)}`;
-      return `${name} moved to ${list(act.list)}${withGoal(item, act.id, then)}`;
+      // What ended has a place among what did, and is not counted with the others.
+      const beside = among.filter((one) => is && hasEnded(one) === hasEnded(is));
+      const at = beside.findIndex(({ id }) => id === act.id);
+      const whole = is && rankOf(is, then);
+      const isAll = at < 0 || whole === `${at + 1} of ${beside.length}`;
+      if (item?.list === act.list && whole) {
+        return isAll ? `${name} is ${whole} in ${list(act.list)}` : `${name} is ${at + 1} of the ${beside.length} shown in ${list(act.list)}, and ${whole} in all`;
+      }
+      // Where it was put is said when somebody put it there, and not when it only went to a list.
+      const where = !act.place || at < 0 ? "" : isAll ? `, where it is ${whole}` : `, where it is ${at + 1} of the ${beside.length} shown and ${whole} in all`;
+      return `${name} moved to ${list(act.list)}${where}${withGoal(item, act.id, then)}`;
     }
     case "assign":
       return act.to === null ? `${name} is nobody's now` : `${name} assigned to ${assigned(act.to, seen).assignee}`;

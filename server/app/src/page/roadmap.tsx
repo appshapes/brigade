@@ -5,7 +5,7 @@ import type { Item } from "../shapes.ts";
 import { besideOf, countsOf, inWords, isInProgress, isWork, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
-import { dragRow } from "./drag.ts";
+import { useDragRow } from "./drag.ts";
 import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, listName, numbered, standWord } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -68,17 +68,22 @@ type Shared = Pick<Roadmap, "under"> & { isWide(id: string): boolean; widen(id: 
 
 function Goals({ items, isOrdered, ...shared }: Shared & { items: Item[]; isOrdered: boolean }) {
   const { act, store } = useTeam();
-  /** Drags a roadmap item to another place by its handle: among those it stands with once it is let go. */
-  const start = (event: PointerEvent, id: string) =>
-    dragRow(event, (row) => {
+  /** A roadmap item goes to another place among those it stands with once it is let go. */
+  const { start, onClickCapture } = useDragRow({
+    now: store.now,
+    done: (id, before) => {
       const { roadmap } = store.shown!;
       const others = besideOf(store.shown!, id).filter((other) => other !== id);
-      const before = row?.querySelector<HTMLElement>(".goal [data-id]")?.dataset.id;
       const place = before === undefined ? others.length : others.indexOf(before);
       const order = place < 0 ? roadmap : reordered(roadmap, id, others, place);
       if (order.join() !== roadmap.join()) act({ do: "order", roadmap: order });
-    });
-  return <ol className="roadmap">{items.map((item) => <Goal key={item.id} item={item} start={isOrdered ? start : undefined} {...shared} />)}</ol>;
+    },
+  });
+  return (
+    <ol className="roadmap" data-ordered={isOrdered || undefined} onClickCapture={onClickCapture}>
+      {items.map((item) => <Goal key={item.id} item={item} start={isOrdered ? start : undefined} {...shared} />)}
+    </ol>
+  );
 }
 
 /** The roadmap items that ended, folded away under how many there are. */
@@ -93,7 +98,7 @@ function Ended({ items, ...shared }: Shared & { items: Item[] }) {
   );
 }
 
-function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event: PointerEvent, id: string) => void) | undefined }) {
+function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event: PointerEvent) => void) | undefined }) {
   const shown = useShown();
   const open = useOpenItem();
   const { item: beside } = useWhere();
@@ -108,10 +113,10 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
   const all = under.length - counts.dropped;
   return (
     <li>
-      <div className="goal">
-        {start ? <span className="handle" title="Drag it to another place" aria-hidden="true" onPointerDown={(event) => start(event, item.id)}>⠿</span> : <span className="handle" />}
+      <div className="goal" onPointerDown={start}>
+        {start ? <span className="handle" title="Drag it to another place" aria-hidden="true">⠿</span> : <span className="handle" />}
         <a
-          href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined}
+          href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} draggable={false}
           onClick={(event) => open.click(event, item.id)}
         >
           <span className="number">{numbered(item)}</span> <span className="title">{item.title}</span>

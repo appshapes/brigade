@@ -63,6 +63,8 @@ The stand-in has made-up boards alone: `harbour`, about the size of our own, whe
   A page learns whose it is in `isNow` (`page/team.tsx`): what else belongs to one person hangs on it.
 - **A title and a description keep themselves** (ADR 0067), and `page/keeping.ts` alone says when. A text is never written at
   each pause: every write is the whole text, in every member's folder. A draft goes only once the server has answered.
+- **A message belongs to the page where it was caused.** One that a refusal left goes when the person goes to another page,
+  unless it holds a text that is nowhere else (`goneTo` in `page/stores.ts`). An undo names what it touched and where that is.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.
 
 ## The look

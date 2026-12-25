@@ -5,7 +5,7 @@ import type {
 } from "../shapes.ts";
 import { after, added, frameAfter, idOf, isKeyFor, keyFor, markIn, markOf, placeFor, placeOfNew, said, undo, withIds, type ActOn, type Seen } from "./acts.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
-import { hasEnded, standsOf } from "./view.ts";
+import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
 export interface Shown extends Seen {
@@ -33,6 +33,10 @@ export interface Notice {
   /** What puts back what was done, and nothing that was done after it: it is for `undo`. */
   undo?: string | undefined;
   id?: string | undefined;
+  /** The page it was done on, for one that was refused: somebody can be on another by then. */
+  page?: string | undefined;
+  /** It was put back: what it is on can be anywhere, and not on the page. */
+  back?: boolean;
   /** Whether the board's own order is what helps. */
   order?: boolean;
 }
@@ -43,6 +47,10 @@ export interface How {
   undoes?: boolean;
   /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
   edit?: string;
+  /** The page it was done on. */
+  page?: string | undefined;
+  /** What the page shows of the board: a place is told of among that. */
+  view?: View;
   /** Hears what became of it: nothing when it was done, else why not. True says that a refusal needs no telling any more. */
   heard?(refusal?: Notice): boolean;
 }
@@ -76,6 +84,7 @@ interface Undoable {
 /** An edit that was left, and that waits for the answer to the one before it. */
 interface Waiting {
   edit: string;
+  act: ActOn<"edit">;
   /** Has it not come any more. */
   drop(): void;
 }
@@ -373,10 +382,12 @@ export class Store {
     this.sent.push(sent);
     this.changed(id);
     if (edit === undefined) {
-      const text = said(withIds(act, this.now), before, this.shown);
+      const { view } = how;
+      const among = view && act.do === "move" ? columns(this.shown, view).find(({ list }) => list.key === act.list)?.items : undefined;
+      const text = said(withIds(act, this.now), before, this.shown, among);
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = act.do === "comment" || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id });
+      this.tell({ kind: "done", text: undoes ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id, back: undoes });
     }
     void this.send();
   }
@@ -386,7 +397,7 @@ export class Store {
   /** Tells of an edit that is over and that nothing was written of yet. It can be put back like any other. */
   waitsWith(edit: string, act: ActOn<"edit">, drop: () => void): void {
     if (this.editOf(edit) || !this.shown) return;
-    this.undoable = [...this.undoable.slice(1 - UNDOABLE), { edit, drop }];
+    this.undoable = [...this.undoable.slice(1 - UNDOABLE), { edit, act, drop }];
     this.tell({ kind: "done", text: said(act, this.shown, this.shown), undo: edit, id: act.id });
   }
   waitsNoMore(edit: string): void {
@@ -409,7 +420,11 @@ export class Store {
     const last = name === undefined ? this.undoable.at(-1) : this.undoable.find((one) => nameOf(one) === name);
     if (!last || !this.shown) return this.tell({ kind: "not undone", text: "There is nothing to undo." });
     this.undoable = this.undoable.filter((one) => one !== last);
-    if (!("sent" in last)) return last.drop();
+    if (!("sent" in last)) {
+      last.drop();
+      const { act } = last;
+      return this.tell({ kind: "done", text: `Put back: ${said(withIds(act, this.now), this.shown, this.shown)}`, id: act.id, back: true });
+    }
     const { id, was } = last.sent;
     const act = asOne([last.sent, ...last.more].map(({ act }) => act));
     let before = last.before;
@@ -518,7 +533,7 @@ export class Store {
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
     const text = undoes ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);
-    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, code: failed?.code, id: sent.id && this.now(sent.id) };
+    const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, code: failed?.code, id: sent.id && this.now(sent.id) };
     if (!sent.how.heard?.(notice)) this.tell(notice);
     for (const { act, how } of others) {
       // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.

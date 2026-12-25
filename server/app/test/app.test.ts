@@ -69,6 +69,31 @@ describe("what is shown", () => {
     await until(() => !page.url().includes("tag="), "the filter off");
   });
 
+  test("changes in a row are one line with the last of them, and the box for a comment is near", async () => {
+    const item = on.some(({ list, comments }) => list === "todo" && comments.length === 0);
+    for (const list of ["doing", "review", "doing", "todo", "doing", "review"]) elsewhere(on.board(), { do: "move", id: item.id, list });
+    // What was done in one millisecond has no order: the changes come first then.
+    const later = () => new Promise((then) => setTimeout(then, 5));
+    await later();
+    elsewhere(on.board(), { do: "comment", id: item.id, text: "And then this" });
+    await later();
+    elsewhere(on.board(), { do: "tag", id: item.id, add: ["once"], remove: [] });
+    elsewhere(on.board(), { do: "tag", id: item.id, add: ["twice"], remove: [] });
+    const page = await on.open(`board/${item.id}`);
+    const told = panel(page).locator(".story > li");
+    await panel(page).getByText("And then this").waitFor();
+    const [all] = [on.there(item.id).history.filter(({ what }) => what !== "commented")];
+    const first = all.length - 2;
+    // The first ones are one line and the last of them; two after the comment are no more than two lines.
+    assert.deepEqual(await told.evaluateAll((all) => all.map((one) => one.className)), ["event", "event", "comment", "event", "event"]);
+    const more = told.first().getByRole("button", { name: `${first - 1} changes before this one` });
+    assert.match(await told.nth(1).innerText(), /to Review/);
+    await more.click();
+    assert.equal(await told.count(), first + 4);
+    await told.first().getByRole("button", { name: "Fold these changes" }).click();
+    assert.equal(await told.count(), 5);
+  });
+
   test("a work item has its texts, comments and history, and its number in a text leads to it", async () => {
     const item = on.some(({ comments }) => comments.length > 0);
     const other = on.some(({ id }) => id !== item.id);
@@ -1371,6 +1396,73 @@ describe("every act with the mouse", () => {
     await page.getByRole("region", { name: "Roadmap" }).getByRole("heading", { name: `${others.length - 1}` }).waitFor();
   });
 
+  test("a roadmap item is dragged by all of its row, which opens nothing, and a click on it opens it", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const rows = page.locator('[data-part="next"] .roadmap > li');
+    await rows.first().waitFor();
+    const ids = () => rows.evaluateAll((all) => all.map((row) => row.querySelector<HTMLElement>("[data-id]")!.dataset.id!));
+    const before = await ids();
+    await drag(page, rows.nth(0).locator(".title"), rows.nth(2).locator(".title"), "below");
+    const after = [before[1]!, before[2]!, before[0]!, ...before.slice(3)];
+    await until(async () => (await ids()).join() === after.join(), "the new order");
+    await until(() => on.board().order.join() === after.join(), "the order at the server");
+    assert.equal(await panel(page).count(), 0);
+    // Escape puts it back, and the button that is let go after it opens nothing, on its own title neither.
+    const orders = on.server.asked.get("act");
+    const own = (await rows.nth(1).locator(".title").boundingBox())!;
+    for (const isBack of [false, true]) {
+      await drag(page, rows.nth(1).locator(".title"), rows.nth(3).locator(".title"), false);
+      if (isBack) await page.mouse.move(own.x + 20, own.y + 9);
+      await page.locator(".dragged").waitFor();
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(100);
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.deepEqual([await ids(), on.server.asked.get("act"), await panel(page).count()], [after, orders, 0]);
+    }
+    await rows.nth(1).locator(".title").click();
+    await panel(page).waitFor();
+  });
+
+  test("a held row goes before the row that is marked, whatever others do to the roadmap and wherever the page scrolls", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const rows = page.locator('[data-part="next"] .roadmap > li');
+    await rows.nth(3).waitFor();
+    const [a, b, c, d] = on.board().order as [string, string, string, string];
+    const row = (id: string) => rows.filter({ has: page.locator(`.goal [data-id="${id}"]`) });
+    await drag(page, row(b).locator(".title"), row(d).locator(".title"), false);
+    const { x, y } = (await row(d).boundingBox())!;
+    await page.mouse.move(x + 200, y + 3);
+    await until(async () => (await row(d).getAttribute("data-before")) !== null, "the mark before the fourth");
+    // The first one goes to the end, and every row goes up by one.
+    elsewhere(on.board(), { do: "order", roadmap: [...on.board().order.filter((id) => id !== a), a] });
+    await until(async () => (await rows.first().locator(".goal [data-id]").getAttribute("data-id")) === b, "the change of somebody else");
+    const marked = await page.locator("[data-before] .goal [data-id]").getAttribute("data-id").catch(() => null);
+    const held = (await row(b).boundingBox())!;
+    assert.ok(held.y < y + 3 && held.y + held.height > y + 3, "the row is still at the pointer");
+    await page.mouse.up();
+    await until(() => on.board().order[0] === c, "a new order");
+    assert.equal(on.board().order[on.board().order.indexOf(b) + 1], marked);
+  });
+
+  test("a row that is held when somebody leaves the page goes nowhere", async () => {
+    on.board().order.forEach((id) => standing(id, "todo"));
+    const page = await on.open("roadmap");
+    const rows = page.locator('[data-part="next"] .roadmap > li');
+    await rows.nth(3).waitFor();
+    const before = on.board().order.join();
+    await drag(page, rows.nth(0).locator(".title"), rows.nth(2).locator(".title"), false);
+    await page.keyboard.press("g");
+    await page.keyboard.press("b");
+    await page.locator(".lists").waitFor();
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    assert.equal(on.board().order.join(), before);
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+  });
+
   test("a roadmap on which nothing is to come offers to add something", async () => {
     for (const id of [...on.board().order]) elsewhere(on.board(), { do: "state", id, is: "dropped" });
     const page = await on.open("roadmap");
@@ -1663,6 +1755,34 @@ test("each question to the owner says what it is about, whoever is called the sa
 });
 
 describe("every act with the keyboard alone", () => {
+  const inOrder = (list: string) =>
+    [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === list && !one.kind && !one.closed).sort((a, b) => (a.place < b.place ? -1 : 1)).map(({ id }) => id);
+  const focused = () => on.page.evaluate(() => (document.activeElement as HTMLElement).dataset.id);
+
+  test("an arrow goes on from where the card is by now, whoever moved it", async () => {
+    const page = await on.open("board?as=list");
+    const [todo, doing] = [inOrder("todo"), inOrder("doing")];
+    await card(page, todo[2]!).focus();
+    elsewhere(on.board(), { do: "move", id: todo[2]!, list: "doing", place: { after: doing[1]! } });
+    // After the names of two lists, the others of the first and two of the second.
+    await until(() => card(page, todo[2]!).evaluate((one, at) => one.closest("li")!.dataset.index === at, String(todo.length + 3)), "the move");
+    assert.equal(await focused(), todo[2]);
+    await page.keyboard.press("ArrowDown");
+    await until(async () => (await focused()) !== todo[2], "the arrow");
+    assert.equal(await focused(), doing[2]);
+  });
+
+  test("a card that is closed gives the focus to the one after it, though others came before it meanwhile", async () => {
+    const page = await on.open();
+    const todo = inOrder("todo");
+    await card(page, todo[1]!).focus();
+    for (const id of inOrder("doing").slice(0, 2)) elsewhere(on.board(), { do: "move", id, list: "todo", place: "top" });
+    await until(() => card(page, todo[1]!).evaluate((one) => one.closest("li")!.ariaPosInSet === "4"), "two before it");
+    await page.keyboard.press("x");
+    await page.keyboard.press("1");
+    await until(async () => (await focused()) === todo[2], "the focus on the next");
+  });
+
   test("the keys on a card, and the focus goes where the card goes", async () => {
     const page = await on.open();
     await page.locator("#main [data-id]").first().waitFor();
@@ -1804,6 +1924,163 @@ describe("when an act does not go well", () => {
     assert.equal(on.there(id).list, "todo");
     await told().getByRole("button", { name: "I have read this" }).click();
     await told().getByText("This was not done.").waitFor({ state: "detached" });
+  });
+
+  test("a card that was placed says its place among those that are shown, and in all where a filter hides others", async () => {
+    const todo = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === "todo" && !one.kind && one.state === "open").sort((a, b) => (a.place < b.place ? -1 : 1));
+    const tag = todo[0]!.tags[0] ?? "web";
+    const shown = todo.filter(({ tags }) => tags.includes(tag));
+    const [first, second] = [shown[0]!, shown[1]!];
+    const page = await on.open(`board?tag=${tag}`);
+    await card(page, first.id).focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    const all = todo.filter(({ id }) => id !== first.id).findIndex(({ id }) => id === second.id) + 2;
+    await told().getByText(`${first.number} is 2 of the ${shown.length} shown in Todo, and ${all} of ${todo.length} in all`).waitFor();
+    // Into another list, where somebody put it before the first that is shown.
+    // The page says it a moment before the cards change places.
+    await until(async () => (await column(page, "todo").locator("[data-id]").first().getAttribute("data-id")) === second.id, "the second card first");
+    const doing = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === "doing" && !one.kind && one.state === "open").sort((a, b) => (a.place < b.place ? -1 : 1));
+    const there = doing.filter(({ tags }) => tags.includes(tag));
+    await drag(page, card(page, second.id), card(page, there[0]!.id), "above");
+    await told().getByText(`${second.number} moved to Doing, where it is 1 of the ${there.length + 1} shown and ${doing.indexOf(there[0]!) + 1} of ${doing.length + 1} in all`).waitFor();
+  });
+
+  test("what ended is not counted among the open ones that are shown", async () => {
+    const todo = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => one.list === "todo" && !one.kind && one.state === "open").sort((a, b) => (a.place < b.place ? -1 : 1));
+    for (const { id } of todo.slice(-2)) elsewhere(on.board(), { do: "state", id, is: "done" });
+    const page = await on.open("board?state=all");
+    await card(page, todo[0]!.id).focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await told().getByText(`${todo[0]!.number} is 2 of ${todo.length - 2} in Todo`, { exact: true }).waitFor();
+  });
+
+  test("a refusal that comes to another page says which work item it was, and opens it", async () => {
+    const page = await on.open();
+    const item = on.some(({ list }) => list === "todo");
+    on.server.switches.slow = 500;
+    on.server.switches.refuse = refusal;
+    await card(page, item.id).focus();
+    await page.keyboard.press("]");
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    await page.locator(".now-next").waitFor();
+    const alert = page.locator(".told .refused");
+    await alert.getByText(item.title).waitFor();
+    await alert.getByText("in Todo").waitFor();
+    await alert.getByRole("button", { name: "Open it" }).click();
+    await panel(page).getByRole("heading", { name: item.title }).waitFor();
+  });
+
+  test("a card in a list that the board has no more says so, by key and by drag, and goes to another list", async () => {
+    const page = await on.open();
+    await page.setViewportSize({ width: 2000, height: 900 });
+    const past = page.locator(".column[data-past]");
+    const id = (await past.locator("[data-id]").getAttribute("data-id"))!;
+    const { list } = on.there(id);
+    // A second one, so that there is a place to ask for.
+    const { id: other } = on.some((item) => item.list === "todo");
+    on.board().held.get(other)!.whole.list = list;
+    await page.reload();
+    await until(async () => (await past.locator("[data-id]").count()) === 2, "both");
+    const why = "The board has no list Ideas any more.";
+    await card(page, id).focus();
+    await page.keyboard.press("Alt+ArrowDown");
+    await page.keyboard.press("Alt+ArrowUp");
+    await told().getByText(why).waitFor();
+    await drag(page, card(page, id), card(page, other), "below");
+    await told().getByText(`${why} Move this to another list, or bring that one back.`).waitFor();
+    // Nothing goes there, and it is said before the card is let go.
+    const todo = on.some((item) => item.list === "todo").id;
+    await drag(page, card(page, todo), past, false);
+    assert.equal(await page.locator(".ghost .why").innerText(), why);
+    await page.mouse.up();
+    assert.equal(on.there(todo).list, "todo");
+    assert.equal(on.server.asked.get("act") ?? 0, 0);
+    await drag(page, card(page, id), card(page, todo), "above");
+    await until(() => on.there(id).list === "todo", "a list that the board has");
+    await card(page, other).focus();
+    await page.keyboard.press("s");
+    await page.keyboard.type("rev");
+    await page.keyboard.press("Enter");
+    await until(() => on.there(other).list === "review", "the list that was picked");
+  });
+
+  test("an undo says which work item it touched and where that is, on whatever page", async () => {
+    const page = await on.open();
+    const item = on.some(({ list }) => list === "todo");
+    await card(page, item.id).focus();
+    await page.keyboard.press("]");
+    await until(() => on.there(item.id).list === "doing", "the move");
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    await page.locator(".now-next").waitFor();
+    await page.keyboard.press("z");
+    await until(() => on.there(item.id).list === "todo", "the undo");
+    const said = told().getByRole("status");
+    await until(async () => /^Put back: /.test(await said.innerText()), "a word of it");
+    assert.match((await said.innerText()).replace(/\s+/g, " "), new RegExp(`Put back: ${item.number} moved to Todo ?${item.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} in Todo`));
+    await said.getByRole("button", { name: "Open it" }).click();
+    await panel(page).getByRole("heading", { name: item.title }).waitFor();
+  });
+
+  test("an undo of a text that was not on its way yet is told of too", async () => {
+    const { id, number } = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${id}`);
+    on.server.switches.slow = 1500;
+    for (const text of ["First words", "Second words"]) {
+      await (await edit(page, "")).fill(text);
+      await page.keyboard.press("Escape");
+    }
+    await page.keyboard.press("g");
+    await page.keyboard.press("r");
+    await page.locator(".now-next").waitFor();
+    await page.keyboard.press("z");
+    await told().getByRole("status").getByText(`Put back: ${number} edited`).waitFor();
+    assert.equal(await told().getByRole("button", { name: /^Undo/ }).count(), 0);
+    await until(() => on.there(id).description === "First words", "the first text alone");
+  });
+
+  test("a refusal stays on the page it was told on, and offers nothing that does not help", async () => {
+    const page = await on.open();
+    const { id } = on.some(({ list }) => list === "todo");
+    const isTold = () => told().getByText("This was not done.").count();
+    on.server.switches.refuse = refusal;
+    await card(page, id).focus();
+    await page.keyboard.press("]");
+    await told().getByText("This was not done.").waitFor();
+    // The card is where it was, and nothing waits on the work item.
+    assert.equal(await told().getByRole("button", { name: "Open it" }).count(), 0);
+    // A work item beside the board is no other page.
+    await card(page, id).click();
+    await panel(page).waitFor();
+    assert.equal(await isTold(), 1);
+    await page.keyboard.press("g");
+    await page.keyboard.press("s");
+    await page.getByRole("searchbox").waitFor();
+    await until(async () => (await isTold()) === 0, "the search page with nothing of it");
+  });
+
+  test("a refused comment is found again where it was written, and a text that is nowhere else goes with the person", async () => {
+    const [item, other] = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => !one.kind && !one.closed && one.list === "todo");
+    const page = await on.open(`board/${item!.id}`);
+    const box = panel(page).getByPlaceholder("Comment");
+    on.server.switches.slow = 300;
+    on.server.switches.refuse = refusal;
+    await box.fill("Kept in its box");
+    await box.press(send);
+    await card(page, other!.id).click();
+    await told().getByText("Your comment is back in its box.").waitFor();
+    await told().getByRole("button", { name: "Open it" }).click();
+    await until(async () => (await box.inputValue()) === "Kept in its box", "the comment in its box");
+    on.server.switches.refuse = refusal;
+    await box.press(send);
+    await box.fill("Another");
+    await told().locator("pre").waitFor();
+    await page.locator(".side").getByRole("link", { name: "Lists" }).click();
+    await page.getByRole("heading", { name: "Lists" }).first().waitFor();
+    assert.equal(await told().locator("pre").innerText(), "Kept in its box");
+    assert.equal(await told().getByText("This was not done.").count(), 1);
+    await told().getByRole("button", { name: "I have read this" }).click();
   });
 
   test("a refused text goes back to where it was written", async () => {
@@ -2965,7 +3242,7 @@ describe("a title and a description keep themselves", () => {
     await until(() => on.there(item.id).description === "Left for another", "the text");
     await panel(page).getByRole("heading", { name: other.title }).waitFor();
     await edit(page, "Closed");
-    await panel(page).getByRole("button", { name: "Close this panel" }).click();
+    await panel(page).getByRole("button", { name: "Hide this panel" }).click();
     await until(() => on.there(other.id).description === "Closed", "the other text");
   });
 

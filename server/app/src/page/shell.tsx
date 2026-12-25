@@ -11,7 +11,8 @@ import { Conflict, Over } from "./over.tsx";
 import { conflictKey } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { SideBar } from "./side.tsx";
-import { read, useTelling } from "./stores.ts";
+import { listName, standWord } from "./looks.tsx";
+import { goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -129,7 +130,8 @@ function Opened({ id }: { id: string }) {
 function Told() {
   const { store } = useTeam();
   const open = useOpenItem();
-  const { item } = useWhere();
+  const { team, page, item } = useWhere();
+  useEffect(() => goneTo(`${team}/${page}`), [team, page]);
   const view = useView();
   const set = useSetView();
   const { done, refused } = useTelling();
@@ -153,11 +155,14 @@ function Told() {
               <p>
                 {notice.kind === "refused" && <b>This was not done{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
                 {notice.text} {kept}
+                {notice.kind === "refused" && its === store && <Which id={notice.id} />}
               </p>
               {written.length > 0 && <p>This is what you wrote. Copy it before you put this away.</p>}
               {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
             </div>
-            {its === store && to(notice.id)}
+            {/* Where the text went back to, or what is there in place of what could not be put back. Another refused act has changed
+                nothing, and its work item is where it was: that is not here when the answer came to another page. */}
+            {its === store && (kept || notice.kind === "not undone" || (notice.page && notice.page !== `${team}/${page}`)) && to(notice.id)}
             <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
           </div>
         ))}
@@ -165,8 +170,11 @@ function Told() {
       <div role="status" onPointerEnter={() => setStill(true)} onPointerLeave={() => setStill(false)}>
         {done?.store === store && (
           <div>
-            <p>{done.notice.text}</p>
-            {done.notice.id?.startsWith("new-") && to(done.notice.id)}
+            <p>
+              {done.notice.text}
+              {done.notice.back && <Which id={done.notice.id} />}
+            </p>
+            {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}
@@ -175,6 +183,16 @@ function Told() {
       </div>
     </div>
   );
+}
+
+/** Which work item was put back as it was, or was not changed, and where that is: nobody has to have it before them. */
+function Which({ id }: { id: string | undefined }) {
+  const { store } = useTeam();
+  const shown = useShown();
+  const item = id && shown.byId.get(store.now(id));
+  if (!item) return null;
+  const where = standWord(item)?.toLowerCase() ?? (item.kind ? "on the roadmap" : `in ${listName(shown, item.list)}`);
+  return <span className="which"><span className="cut">{item.title}</span> <span className="quiet">{where}</span></span>;
 }
 
 /** The first edit that somebody else's came before, whichever team's it is. */
