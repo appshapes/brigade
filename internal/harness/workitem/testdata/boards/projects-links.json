@@ -389,6 +389,20 @@
           "is": "new",
           "at": "2026-01-01T00:00:03Z",
           "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:01Z",
+          "by": "dana@example.com"
+        }
+      ],
+      "00000000000000d2": [
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:02Z",
+          "by": "dana@example.com"
         }
       ]
     }

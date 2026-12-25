@@ -357,17 +357,26 @@ func writer(s workitem.Said) string {
 // decisionWhose is whose word it is, and who wrote it.
 func decisionWhose(d *workitem.Decision) string {
 	if d.BySession {
-		return "decided by " + writer(d.Said()) + "; no person said it"
+		return "decided by " + writer(d.Said()) + decisionDay(d) + "; no person said it"
 	}
-	return "decided by " + labelLine(d.GivenBy) + ", written by " + writer(d.Said())
+	return "decided by " + labelLine(d.GivenBy) + decisionDay(d) + ", written by " + writer(d.Said())
 }
 
 // decisionBy is whose word it is where the line says already who wrote it.
 func decisionBy(d *workitem.Decision) string {
 	if d.BySession {
-		return "decided by who wrote it; no person said it"
+		return "decided by who wrote it" + decisionDay(d) + "; no person said it"
 	}
-	return "decided by " + labelLine(d.GivenBy)
+	return "decided by " + labelLine(d.GivenBy) + decisionDay(d)
+}
+
+// decisionDay is the day it was decided, where that is not the day it was
+// written.
+func decisionDay(d *workitem.Decision) string {
+	if d.Given == "" {
+		return ""
+	}
+	return " on " + d.Given
 }
 
 func cutLine(s string) string {
@@ -489,9 +498,6 @@ func (c *boardCall) decisionLines(d *workitem.Decision) []string {
 	}
 	text("answer", d.Answer)
 	text("why", d.Why)
-	if d.Given != "" {
-		out = append(out, "    decided on: "+d.Given)
-	}
 	for _, l := range d.Links {
 		out = append(out, "    link: "+workItemText(l))
 	}

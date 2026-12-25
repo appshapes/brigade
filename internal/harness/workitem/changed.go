@@ -21,17 +21,18 @@ const (
 	HappenedInDoubt   = "in_doubt"
 	HappenedDecided   = "decided"
 	HappenedCommented = "commented"
+	HappenedProject   = "project"
 )
 
 // HappenedNew is what a HappenedDemanded says in Is of a demand that was made
-// then: any other asks for something else than it did.
+// then, and a HappenedProject of the project: any other demand asks for something else than it did.
 const HappenedNew = "new"
 
 // MaxHappened caps what one answer has of it, the latest.
 const MaxHappened = 500
 
 // A Happened is one thing that changed, and what it is about: a requirement,
-// with a mark's word, HappenedNew or a doubt's cause in Is, an item or a release. An item that slipped, or that
+// with a mark's word, HappenedNew or a doubt's cause in Is, an item or a release, or the project itself, with what became of it in Is. An item that slipped, or that
 // breaks a requirement, has both.
 type Happened struct {
 	What        string `json:"what"`
@@ -51,6 +52,7 @@ type Happened struct {
 // something else, the releases that came out, what a release came out without
 // or lost while it was planned, the work that came to break a requirement and
 // put no mark in doubt by it,
+// what became of the project's own name and texts,
 // each thing that put a mark in doubt which nobody has answered yet, and the
 // roadmap items that ended or were put off, and what was decided on the
 // project, on its requirements and in its work, and the comments on a
@@ -63,8 +65,14 @@ func (b *Board) Changed(project string, from time.Time) []Happened {
 			out = append(out, h)
 		}
 	}
+	if p := b.Project(project); p != nil {
+		add(Happened{What: HappenedProject, Is: HappenedNew, Decided: p.madeFrom, Said: p.made})
+		for _, h := range p.rewritten {
+			add(h)
+		}
+	}
 	for _, r := range b.Requirements(project) {
-		add(Happened{What: HappenedDemanded, Requirement: r.ID, Is: HappenedNew, Said: r.made})
+		add(Happened{What: HappenedDemanded, Requirement: r.ID, Is: HappenedNew, Decided: r.madeFrom, Said: r.made})
 		for _, e := range r.edits {
 			add(Happened{What: HappenedDemanded, Requirement: r.ID, Decided: e.decided, Said: e.Said})
 		}

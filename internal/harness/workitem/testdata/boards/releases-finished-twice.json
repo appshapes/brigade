@@ -270,6 +270,12 @@
           "release": "00000000000000f1",
           "at": "2026-01-01T10:00:00Z",
           "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T01:00:00Z",
+          "by": "dana@example.com"
         }
       ]
     }

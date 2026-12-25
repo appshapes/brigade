@@ -225,6 +225,12 @@
     "changed": {
       "00000000000000d1": [
         {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T01:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
           "what": "published",
           "release": "00000000000000f4",
           "at": "2025-12-24T09:30:00Z",

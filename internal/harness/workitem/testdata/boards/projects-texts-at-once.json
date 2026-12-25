@@ -215,6 +215,12 @@
           "by": "dana@example.com"
         },
         {
+          "what": "project",
+          "is": "out_of_scope",
+          "at": "2026-01-01T00:00:07Z",
+          "by": "dana@example.com"
+        },
+        {
           "what": "demanded",
           "requirement": "00000000000000e1",
           "at": "2026-01-01T00:00:06Z",
@@ -227,10 +233,40 @@
           "by": "dana@example.com"
         },
         {
+          "what": "project",
+          "is": "out_of_scope",
+          "at": "2026-01-01T00:00:04Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "project",
+          "is": "text",
+          "at": "2026-01-01T00:00:04Z",
+          "by": "sam@example.com"
+        },
+        {
+          "what": "project",
+          "is": "out_of_scope",
+          "at": "2026-01-01T00:00:03Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "text",
+          "at": "2026-01-01T00:00:03Z",
+          "by": "dana@example.com"
+        },
+        {
           "what": "demanded",
           "requirement": "00000000000000e1",
           "is": "new",
           "at": "2026-01-01T00:00:02Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:01Z",
           "by": "dana@example.com"
         }
       ]

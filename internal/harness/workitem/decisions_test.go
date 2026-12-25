@@ -334,7 +334,7 @@ func TestAChangeNamesItsDecision(t *testing.T) {
 			happened[h.What]++
 		}
 	}
-	if want := map[string]int{HappenedMarked: 1, HappenedDemanded: 1, HappenedDecided: 1}; !maps.Equal(happened, want) {
+	if want := map[string]int{HappenedMarked: 1, HappenedProject: 1, HappenedDemanded: 1, HappenedDecided: 1}; !maps.Equal(happened, want) {
 		t.Errorf("what changed names it %v, not %v", happened, want)
 	}
 }

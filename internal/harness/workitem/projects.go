@@ -133,8 +133,9 @@ type Record struct {
 	History     []Event   `json:"history"`
 
 	seq, changes int
-	// made is who made it.
-	made Said
+	// made is who made it, and madeFrom the decision it follows from.
+	made     Said
+	madeFrom *DecisionRef
 }
 
 // A Project is one product with a page of its own.
@@ -144,6 +145,10 @@ type Project struct {
 	Text       Text   `json:"text"`
 	OutOfScope Text   `json:"out_of_scope"`
 	Dropped    bool   `json:"dropped,omitzero"`
+
+	// rewritten is each change of its texts and its name, and of whether it
+	// is there, after the one that made it.
+	rewritten []Happened
 }
 
 // Links changes the requirements an item names, by id: it adds and drops,
@@ -314,7 +319,7 @@ func (t *Text) Unread(names []string) bool { return t.all.unread(names) }
 func (b *Board) record(dir, id string, changes []*Change, apply func(c *Change, by, byID string) []string) Record {
 	r := Record{ID: id, Comments: []Comment{}, History: []Event{}, changes: len(changes), CreatedAt: changes[0].At}
 	r.CreatedBy, r.CreatedByID = b.writer(changes[0])
-	r.made = b.said(changes[0])
+	r.made, r.madeFrom = b.said(changes[0]), changes[0].Decided
 	for i, c := range changes {
 		r.seq = max(r.seq, c.Seq)
 		if c.At.After(r.UpdatedAt) {
@@ -338,6 +343,11 @@ func (b *Board) record(dir, id string, changes []*Change, apply func(c *Change, 
 		}
 	}
 	return r
+}
+
+// rewrites is what a HappenedProject says in Is, by the history's words.
+var rewrites = map[string]string{
+	"renamed": "renamed", "text changed": "text", "what is out of scope changed": "out_of_scope", "dropped": "dropped", "taken back": "taken_back",
 }
 
 // foldProject is the project the changes make; nil while none names it.
@@ -365,6 +375,11 @@ func (b *Board) foldProject(id string, changes []*Change) *Project {
 				what[len(what)-1] = "taken back"
 			}
 			p.Dropped = *set.Dropped
+		}
+		for _, word := range what {
+			if is := rewrites[word]; is != "" && c != changes[0] {
+				p.rewritten = append(p.rewritten, Happened{What: HappenedProject, Is: is, Decided: c.Decided, Said: b.said(c)})
+			}
 		}
 		return what
 	})

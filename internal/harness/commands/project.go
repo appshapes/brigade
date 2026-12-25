@@ -873,6 +873,12 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	return out
 }
 
+// projectSays is what became of the project itself, in words.
+var projectSays = map[string]string{
+	workitem.HappenedNew: "the project is new", "renamed": "the project has another name", "text": "the opening text was changed",
+	"out_of_scope": "what is out of scope was changed", "dropped": "the project was dropped", "taken_back": "the project was taken up again",
+}
+
 // happened is one thing that changed, in words.
 func (c *boardCall) happened(p *workitem.Project, h workitem.Happened) string {
 	item, release, demand := "", "", ""
@@ -889,6 +895,8 @@ func (c *boardCall) happened(p *workitem.Project, h workitem.Happened) string {
 		demand = workItemText(r.Label) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(r.Title.Text), workItemTitleCell))
 	}
 	switch h.What {
+	case workitem.HappenedProject:
+		return projectSays[h.Is]
 	case workitem.HappenedDecided:
 		return c.decidedWords(p, h, item, demand)
 	case workitem.HappenedMarked:
@@ -898,10 +906,10 @@ func (c *boardCall) happened(p *workitem.Project, h workitem.Happened) string {
 		if h.Is == workitem.MarkSame {
 			return demand + " is still so, as it was marked"
 		}
-		return demand + " was marked " + map[string]string{workitem.MarkHolds: "holds", workitem.MarkInPart: "in part", workitem.MarkNot: "does not hold", workitem.MarkDropped: "dropped"}[h.Is]
+		return demand + " was marked " + map[string]string{workitem.MarkHolds: "holds", workitem.MarkInPart: "in part", workitem.MarkNot: "does not hold", workitem.MarkDropped: "dropped"}[h.Is] + map[bool]string{true: c.inPlaceOf(c.board.Requirement(h.Requirement), ", and takes the place of ")}[h.Is == workitem.MarkHolds]
 	case workitem.HappenedDemanded:
 		if h.Is == workitem.HappenedNew {
-			return demand + " is new"
+			return demand + " is new" + c.inPlaceOf(c.board.Requirement(h.Requirement), ", and takes the place of ")
 		}
 		return demand + " asks for something else than it did"
 	case workitem.HappenedCommented:
@@ -956,19 +964,29 @@ func (c *boardCall) requirementLines(r requirementShown, indent string) []string
 		}
 		out = append(out, indent+"    "+work.word+strings.Join(said, "; "))
 	}
-	if r.Replaces != "" && r.Reading.Reads != workitem.ReadsDropped {
-		if other := c.board.Requirement(r.Replaces); other != nil {
-			once := " once it holds"
-			if c.board.Reading(other).Reads == workitem.ReadsReplaced {
-				once = ""
-			}
-			out = append(out, indent+"    replaces "+c.cite(other)+once)
-		}
+	if place := c.inPlaceOf(r.Requirement, "replaces "); place != "" {
+		out = append(out, indent+"    "+place)
 	}
 	for _, line := range c.requirementBesides(r.Requirement) {
 		out = append(out, indent+"    "+line)
 	}
 	return out
+}
+
+// inPlaceOf is which demand one takes the place of, after the words for it;
+// empty when there is none.
+func (c *boardCall) inPlaceOf(r *workitem.Requirement, words string) string {
+	if r.Replaces == "" || c.board.Reading(r).Reads == workitem.ReadsDropped {
+		return ""
+	}
+	other := c.board.Requirement(r.Replaces)
+	if other == nil {
+		return ""
+	}
+	if c.board.Reading(other).Reads == workitem.ReadsReplaced {
+		return words + c.cite(other)
+	}
+	return words + c.cite(other) + " once it holds"
 }
 
 // stands is how an item stands, in the words of a listing.

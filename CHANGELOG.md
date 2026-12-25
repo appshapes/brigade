@@ -48,7 +48,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   has not updated can still use to replace them all with one word. An older Brigade shows as open what a newer one ended or put
   off, and may offer it as the next work item; and what was closed before and is opened again by a newer one it goes on
   showing as closed, so that its member does not see the work. A roadmap item that a newer one adds it does not see at all, and it can give its
-  number to a new work item; the next command of a newer Brigade gives one of the two another. `brigade sessions --all` shows each session's version; once none is older,
+  number to a new work item; the next command of a newer Brigade gives one of the two another. Of a question, a decision, a
+  project or a release on the board it shows nothing, so that its member does not see what is asked of them there. `brigade sessions --all` shows each session's version; once none is older,
   say of what was closed before how it ended. See "A work item says how it ended" below.
 - **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
   teams until it is updated.
@@ -73,7 +74,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   for, and `work-item show` then prints what the work has to satisfy. `brigade requirement mark` says that one holds, in part or not:
   only a person's word does. When work behind it ends, is put off, is opened again or slips from a release, the page says that it is in
   doubt, and the command asks whether it is still so. An answer that was given in error is taken back with `requirement mark --take-back`, and what
-  it had settled is asked again. `brigade project show --since <day>` lists what changed. A team with no
+  it had settled is asked again. `brigade project show --since <day>` lists what changed, with who decided it where a
+  decision is named. A team with no
   project is asked nothing and sees nothing of it ([Say what a product is to do](docs/team-member/use/projects.md)).
 - **A release on the board says what it carried** (work item 579, ADR 0070). `brigade release publish` names the finished work that
   a release came out with, which leaves the lists by itself; it refuses while something planned for it is not done, and lists what

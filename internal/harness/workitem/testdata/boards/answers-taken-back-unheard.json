@@ -5575,6 +5575,13 @@
           "session": "web"
         },
         {
+          "what": "project",
+          "is": "new",
+          "at": "2026-12-25T00:00:01Z",
+          "by": "dana@example.com",
+          "session": "web"
+        },
+        {
           "what": "published",
           "release": "0000000000008f01",
           "at": "2026-01-02T23:59:59Z",

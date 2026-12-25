@@ -53,7 +53,8 @@ answer have 4,096 characters at most, and there are at most eight options, of 1,
 
 - **Whose word it is has to be said**: `--given-by <member>`, where `me` is your session's own user, or `--by-this-session` for what
   the session decided by itself, which then reads that no person said it.
-- `--given <day>` says when it was decided, when that was not today.
+- `--given <day>` says when it was decided, when that was not today. It then reads "decided by dana@example.com on 2026-12-20" wherever it
+  is listed, beside the day it was written.
 - **What is waited on next** is part of the decision. The work item waits on it from then on, beside what it waited on already, until
   somebody says anew what it waits on (`brigade work-item waits`). Without a `next` line the command ends by asking for it. On a
   requirement or a project it is kept, and nothing waits by it.

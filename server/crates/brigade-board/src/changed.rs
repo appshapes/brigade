@@ -15,7 +15,8 @@ use crate::time::Instant;
 pub const MAX_HAPPENED: usize = 500;
 
 /// One thing that changed, and what it is about: a requirement, with a mark's word in `is`, `new` for a
-/// demand that was made then and not changed, or a doubt's cause, a work item or a release. A work item that slipped, or that breaks a requirement, has both.
+/// demand that was made then and not changed, or a doubt's cause, a work item or a release, or the `project` itself, with
+/// what became of it in `is`. A work item that slipped, or that breaks a requirement, has both.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Happened<'a> {
     pub what: &'static str,
@@ -84,7 +85,7 @@ impl Board {
     /// releases that came out, what a release came out without or lost while it was planned, the work that came to break a
     /// requirement and put no mark in doubt by it, each thing that put a mark in doubt which nobody has answered yet, and
     /// the roadmap items that ended or were put off, and what was decided on the project, on its requirements and in its
-    /// work, and the comments on a requirement. A work item is said once for each, as it stands now: what was opened again since is none.
+    /// work, and the comments on a requirement, and what became of the project's own name and texts. A work item is said once for each, as it stands now: what was opened again since is none.
     #[must_use]
     pub fn changed(&self, project: &Project, from: Instant) -> Vec<Happened<'_>> {
         let id = project.record.id.as_str();
@@ -99,6 +100,7 @@ impl Board {
             };
             all.push(Happened {
                 is: "new",
+                decided: one.record.made_from.as_ref(),
                 ..of("demanded", &one.record.made)
             });
             all.extend(one.edits.iter().map(|edit| Happened {
@@ -151,6 +153,16 @@ impl Board {
         if let Some(project) = self.project(id) {
             let about = Happened::new("", &Said::default());
             all.extend(Happened::decided(&about, &project.record.comments));
+            all.push(Happened {
+                is: "new",
+                decided: project.record.made_from.as_ref(),
+                ..Happened::new("project", &project.record.made)
+            });
+            all.extend(project.rewritten.iter().map(|one| Happened {
+                is: one.is,
+                decided: one.decided.as_ref(),
+                ..Happened::new("project", &one.said)
+            }));
         }
         for release in self
             .releases()

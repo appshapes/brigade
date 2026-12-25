@@ -83,8 +83,10 @@ roadmap (brigade roadmap --project Lantern shows the work too):
 ```
 
 `--since <day>` prints what changed from that day on in place of the page, the latest first: what somebody said of a
-requirement, also that it is still so, new demands, releases that came out, work that slipped out of one, work that breaks a
-requirement, what put a requirement in doubt that nobody has answered yet, and roadmap items that ended or were put off.
+requirement, also that it is still so, new demands and whose place each takes, another opening text or another text of what is out of
+scope, releases that came out, work that slipped out of one, work that breaks a requirement, what put a requirement in doubt that nobody
+has answered yet, and roadmap items that ended or were put off. A line that follows from a [decision](decisions.md) names it, with who
+decided it.
 `brigade requirement show <project> <label>` prints one requirement with everything that was said of it.
 
 ## Say what work is for

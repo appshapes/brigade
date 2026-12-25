@@ -308,6 +308,14 @@
             "by": "dana@example.com",
             "by_id": "0123456789abcdef",
             "session": "lead"
+          },
+          {
+            "what": "project",
+            "is": "new",
+            "at": "2026-12-06T10:00:00Z",
+            "by": "dana@example.com",
+            "by_id": "0123456789abcdef",
+            "session": "lead"
           }
         ]
       }

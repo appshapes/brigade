@@ -129,6 +129,9 @@ pub struct Record {
     /// Who made it.
     #[serde(skip)]
     pub(crate) made: Said,
+    /// The decision it follows from.
+    #[serde(skip)]
+    pub(crate) made_from: Option<DecisionRef>,
 }
 
 /// One product with a page of its own.
@@ -141,6 +144,29 @@ pub struct Project {
     pub out_of_scope: Text,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dropped: bool,
+    /// Each change of its texts and its name, and of whether it is there, after the one that made it.
+    #[serde(skip)]
+    pub(crate) rewritten: Vec<Rewritten>,
+}
+
+/// One thing that became of a project's own name and texts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Rewritten {
+    pub is: &'static str,
+    pub decided: Option<DecisionRef>,
+    pub said: Said,
+}
+
+/// What a [`Rewritten`] is, by the history's words.
+fn rewritten(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "renamed" => "renamed",
+        "text changed" => "text",
+        "what is out of scope changed" => "out_of_scope",
+        "dropped" => "dropped",
+        "taken back" => "taken_back",
+        _ => return None,
+    })
 }
 
 /// A change of the requirements an item names, by id: it adds and drops and never writes the whole list, so that of two
@@ -384,6 +410,7 @@ pub(crate) fn record(
         updated_at: Instant::NONE,
         extent: Extent::of(changes),
         made: Said::of(first, people),
+        made_from: first.decided.clone(),
         ..Record::default()
     };
     for (index, change) in changes.iter().enumerate() {
@@ -429,6 +456,8 @@ impl Project {
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
         let (mut name, mut dropped) = (String::new(), false);
         let (mut text, mut out_of_scope) = (Written::default(), Written::default());
+        let mut all = Vec::new();
+        let made = changes.first()?;
         let record = record("projects", id, changes, people, |change, by| {
             let mut what = Vec::new();
             let Some(set) = &change.project else { return what };
@@ -458,6 +487,17 @@ impl Project {
                 dropped = is;
                 what.push(if is { "dropped" } else { "taken back" }.to_owned());
             }
+            if !std::ptr::eq(change, *made) {
+                all.extend(
+                    what.iter()
+                        .filter_map(|word| rewritten(word))
+                        .map(|is| Rewritten {
+                            is,
+                            decided: change.decided.clone(),
+                            said: Said::of(change, people),
+                        }),
+                );
+            }
             what
         })?;
         (!name.is_empty()).then(|| Self {
@@ -466,6 +506,7 @@ impl Project {
             text: text.told(),
             out_of_scope: out_of_scope.told(),
             dropped,
+            rewritten: all,
         })
     }
 }

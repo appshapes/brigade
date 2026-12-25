@@ -167,6 +167,30 @@
           "is": "new",
           "at": "2026-01-01T00:00:14Z",
           "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "renamed",
+          "at": "2026-01-01T00:00:05Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "renamed",
+          "at": "2026-01-01T00:00:02Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "text",
+          "at": "2026-01-01T00:00:02Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T00:00:01Z",
+          "by": "dana@example.com"
         }
       ]
     }

@@ -97,19 +97,19 @@ next: sam@example.com | puts the build into the release
 `, "record", "1")
 	v := written(t, out)
 	holds(t, out,
-		"written down on 1 as "+v+", decided by alice@example.com, written by session payments-api of alice@example.com",
+		"written down on 1 as "+v+", decided by alice@example.com on 2026-09-01, written by session payments-api of alice@example.com",
 		"    question: Where does the app's code come from?",
 		"    chosen: Files inside the server", "      why: nothing else has to run beside it",
 		"    turned down, recommended: A server for the pages",
 		"      why:", "        a second thing", "          to keep running",
 		"    answer:", "        Keep it to one program.", "        next: is a word here, and this | is a bar",
-		"    decided on: 2026-09-01", "    link: docs/a.md", "    next: 2; sam@example.com for: puts the build into the release",
+		"    link: docs/a.md", "    next: 2; sam@example.com for: puts the build into the release",
 		"1 waits on 2; sam@example.com for: puts the build into the release")
 	if strings.Contains(out, "nobody has said what") {
 		t.Errorf("asked what is next though it was said:\n%s", out)
 	}
 	holds(t, f.workItem(t, WorkItemOptions{}, "", "show", "1"), "waits: waits on 2; sam@example.com for: puts the build into the release",
-		"  2026-09-02 12:00 UTC by alice@example.com (session payments-api): decision "+v+", decided by alice@example.com")
+		"  2026-09-02 12:00 UTC by alice@example.com (session payments-api): decision "+v+", decided by alice@example.com on 2026-09-01")
 	holds(t, f.workItem(t, WorkItemOptions{}, "", "waits", "1", "2"), `waits: 1 "The app's code" waits on 2`, "no longer waited on: sam@example.com")
 	holds(t, f.workItem(t, WorkItemOptions{}, "", "waits", "1", "none"), `waits: 1 "The app's code" waits on nothing`)
 	holds(t, f.workItem(t, WorkItemOptions{}, "", "waits", "1", "none"), `unchanged: 1 "The app's code" waits on nothing`)

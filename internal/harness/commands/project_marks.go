@@ -429,8 +429,12 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 			cited = append(cited, c.cite(by))
 		}
 	}
+	var awaited []string
+	if len(cited) > 0 {
+		awaited = []string{strings.Join(cited, " and ") + map[bool]string{true: " takes", false: " take"}[len(cited) == 1] + " its place once that holds"}
+	}
 	if reading.Mark == nil && reading.Reads == workitem.ReadsUnsaid {
-		return append(c.comingLines(reading), "nobody has said whether it holds")
+		return append(append(c.comingLines(reading), "nobody has said whether it holds"), awaited...)
 	}
 	var out []string
 	if reading.Reads == workitem.ReadsReplaced {
@@ -445,9 +449,7 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 		if reading.Same != nil {
 			out = append(out, "still so (said "+saidBy(reading.Same.Said)+")")
 		}
-		if len(cited) > 0 {
-			out = append(out, strings.Join(cited, " and ")+map[bool]string{true: " takes", false: " take"}[len(cited) == 1]+" its place once that holds")
-		}
+		out = append(out, awaited...)
 	}
 	out = append(out, c.comingLines(reading)...)
 	if reading.Doubt != nil {

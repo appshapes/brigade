@@ -473,12 +473,12 @@ export interface ProjectSinceAnswer {
 }
 /** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
 export interface Changed {
-  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt" | "decided" | "commented" | Unknown;
+  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt" | "decided" | "commented" | "project" | Unknown;
   requirement?: RequirementId;
-  /** The kind of what was `decided`, whose version is in `decision`. What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. */
-  is?: Mark["is"] | "same" | "taken_back" | "new" | Cause["cause"] | Decision["kind"];
+  /** The kind of what was `decided`, whose version is in `decision`. What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. Of the `project` itself: `new`, `renamed`, `text`, `out_of_scope`, `dropped` or `taken_back`. */
+  is?: Mark["is"] | "same" | "taken_back" | "new" | "renamed" | "text" | "out_of_scope" | Cause["cause"] | Decision["kind"];
   decision?: string;
-  /** The decision that a mark or a demand says it follows from. */
+  /** The decision that a mark, a demand or a change of the project says it follows from. */
   decided?: DecisionRef;
   item?: Work;
   release?: ReleaseId;

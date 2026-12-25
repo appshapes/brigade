@@ -1510,24 +1510,33 @@ mod tests {
         assert_eq!(alone["requirement"]["comments"][0]["text"], "Seen.");
         let row = &fold.rows[under].text;
         assert!(row.contains(&format!("\"in_project\":\"{id}\"")), "{row}");
-        // What changed for the project, the latest first, with the work it is about.
+        // What changed for the project, the latest first, with the work it is about, and what became of the project itself.
         let changed = |since: &str| {
             fold.changed(&id, since)
                 .map(|said| serde_json::from_str::<Value>(&said).unwrap())
         };
         let since = changed("2026-01-01").unwrap();
-        let what: Vec<(Value, Value)> = since["changed"]
+        let what: Vec<(Value, Value, Value)> = since["changed"]
             .as_array()
             .unwrap()
             .iter()
-            .map(|one| (one["what"].clone(), one["requirement"].clone()))
+            .map(|one| {
+                let [what, is, requirement] = ["what", "is", "requirement"].map(|key| one[key].clone());
+                (what, is, requirement)
+            })
             .collect();
         assert_eq!(
             what,
-            ["commented", "broken", "demanded"].map(|what| (json!(what), json!(of)))
+            [
+                (json!("project"), json!("renamed"), Value::Null),
+                (json!("commented"), Value::Null, json!(of)),
+                (json!("broken"), Value::Null, json!(of)),
+                (json!("demanded"), json!("new"), json!(of)),
+                (json!("project"), json!("new"), Value::Null),
+            ]
         );
         assert_eq!(
-            (&since["changed"][1]["item"]["id"], &since["more"]),
+            (&since["changed"][2]["item"]["id"], &since["more"]),
             (&json!(under), &Value::Null)
         );
         assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));

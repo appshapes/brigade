@@ -415,6 +415,12 @@
           "by": "dana@example.com"
         },
         {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T01:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
           "what": "published",
           "release": "00000000000000f3",
           "at": "2025-08-01T23:59:59Z",

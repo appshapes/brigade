@@ -53,7 +53,7 @@ func TestProjectSince(t *testing.T) {
 			More    int                 `json:"changes_more"`
 		} `json:"result"`
 	}
-	if err := json.Unmarshal(f.out.Bytes(), &said); err != nil || len(said.Result.Changes) != 7 || said.Result.More != 0 {
+	if err := json.Unmarshal(f.out.Bytes(), &said); err != nil || len(said.Result.Changes) != 8 || said.Result.More != 0 {
 		t.Errorf("in JSON: %v, %+v", err, said.Result)
 	}
 
@@ -79,6 +79,24 @@ func TestProjectSince(t *testing.T) {
 	if strings.Contains(got, "in doubt") {
 		t.Errorf("it was answered:\n%s", got)
 	}
+
+	// A demand that is made in place of another names both that one and the
+	// decision it follows from, with the day that was made.
+	v := written(t, f.decision(t, DecisionOptions{GivenBy: "me", Given: "2026-08-30"}, "question: How soon?\nchosen: Within a minute\nnext: nothing\n", "record", "2"))
+	f.say(t, Requirement, ProjectOptions{Demand: true, Decided: "2 " + v}, "A note is on every machine within a minute", "edit", "Lantern", "R1")
+	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"),
+		`: R2 "A note is on every machine within a minute" is new, and takes the place of Lantern R1 once it holds, by decision 2 `+v+", decided by alice@example.com on 2026-08-30, written by session payments-api of alice@example.com: Within a minute\n",
+		": the project is new\n")
+	hasAll(t, f.say(t, Project, none, "", "show", "Lantern"), "R1  A note is on every machine\n", "Lantern R2 takes its place once that holds")
+
+	// The mark by which it takes that place says so, and what was written of
+	// the project itself is told, with its decision.
+	f.say(t, Requirement, ProjectOptions{Decided: "2 " + v}, "", "mark", "Lantern", "R2", "holds")
+	f.say(t, Project, ProjectOptions{Decided: "2 " + v}, "Notes, soon.", "edit", "Lantern")
+	f.say(t, Project, none, "Mail.", "scope", "Lantern")
+	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"),
+		`: R2 "A note is on every machine within a minute" was marked holds, and takes the place of Lantern R1, by decision 2 `+v,
+		": the opening text was changed, by decision 2 "+v, ": what is out of scope was changed\n")
 
 	run := func(o ProjectOptions, args ...string) error { return Project(f.inv(f.sessionEnv(), "", args...), o) }
 	for day, want := range map[string]string{"yesterday": "invalid_input", "2999-01-01": "invalid_input"} {
