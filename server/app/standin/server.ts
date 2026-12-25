@@ -36,6 +36,8 @@ interface Switches {
   down: boolean;
   /** Holds every answer to an act for so many milliseconds. */
   slow: number;
+  /** What the answer to an act that comes now waits for. */
+  held?: Promise<void> | undefined;
   /** Holds what changed for so many milliseconds, so that the answer to an act is there before it, as the server's own is. */
   late: number;
   signedOut: boolean;
@@ -229,6 +231,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
 
   async function asks(name: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { held } = switches;
     asked.set(name, (asked.get(name) ?? 0) + 1);
     if (switches.down) return void request.socket.destroy();
     const ended = new AbortController();
@@ -266,6 +269,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         switches.lose = false;
         return void request.socket.destroy();
       }
+      await held;
       if (switches.slow > 0) await new Promise((over) => setTimeout(over, switches.slow));
     }
     const bytes = gzipSync(JSON.stringify(answered), { level: 1 });

@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, drag, edit, panel, tabTo, until } from "./browser.ts";
+import { card, chip, choose, column, dialog, drag, edit, hold, panel, tabTo, until } from "./browser.ts";
 import { on, told, send, standing, inList } from "./chromium.ts";
 
 describe("every act with the mouse", () => {
@@ -1522,14 +1522,15 @@ describe("when an act does not go well", () => {
   test("what was written on a new one is not lost when that is refused and sent again", async () => {
     const page = await on.open();
     const form = dialog(page);
-    Object.assign(on.server.switches, { slow: 1500, refuse: refusal });
+    on.server.switches.refuse = refusal;
+    const answer = hold(on);
     await page.keyboard.press("c");
     await form.getByRole("textbox", { name: "Title" }).fill("Brand new");
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.locator(".told").getByRole("button", { name: "Open it" }).click();
     await panel(page).getByRole("textbox", { name: /comment/i }).fill("Nowhere else");
+    answer();
     await page.locator(".told .refused").getByText("Nowhere else").waitFor();
-    on.server.switches.slow = 0;
     await page.getByRole("button", { name: "New work item" }).click();
     await form.getByRole("alert").getByText("This was written on it since.").waitFor();
     await form.getByRole("textbox", { name: "Title" }).press("ControlOrMeta+Enter");
@@ -1558,10 +1559,12 @@ describe("when an act does not go well", () => {
     assert.equal(await form.getByText(/^Added/).count(), 0);
     assert.equal(await page.locator(".told .refused").count(), 0, "it is told of once");
     // Again, and this time the next one is being written when the answer comes: its description alone, so far.
-    Object.assign(on.server.switches, { slow: 600, refuse: refusal });
+    on.server.switches.refuse = refusal;
+    const answer = hold(on);
     await title.press("ControlOrMeta+Enter");
     assert.equal(await form.locator(".refused").count(), 0, "what was sent again is not refused yet");
     await description.fill("Of the next one");
+    answer();
     await form.getByRole("alert").getByText("And its words").waitFor();
     assert.deepEqual([await title.inputValue(), await description.inputValue()], ["", "Of the next one"]);
     // It is still there when the composer is left.
@@ -1707,17 +1710,21 @@ describe("when an act does not go well", () => {
     const [item, other] = [...on.board().held.values()].map(({ whole }) => whole).filter((one) => !one.kind && !one.closed && one.list === "todo");
     const page = await on.open(`board/${item!.id}`);
     const box = panel(page).getByPlaceholder("Comment");
-    on.server.switches.slow = 300;
     on.server.switches.refuse = refusal;
+    const first = hold(on);
     await box.fill("Kept in its box");
     await box.press(send);
     await card(page, other!.id).click();
+    await panel(page).getByRole("heading", { name: other!.title }).waitFor();
+    first();
     await told().getByText("Your comment is back in its box.").waitFor();
     await told().getByRole("button", { name: "Open it" }).click();
     await until(async () => (await box.inputValue()) === "Kept in its box", "the comment in its box");
     on.server.switches.refuse = refusal;
+    const second = hold(on);
     await box.press(send);
     await box.fill("Another");
+    second();
     await told().locator("pre").waitFor();
     await page.locator(".side").getByRole("link", { name: "Lists" }).click();
     await page.getByRole("heading", { name: "Lists" }).first().waitFor();

@@ -12,7 +12,7 @@ import { conflictKey } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { SideBar } from "./side.tsx";
 import { listName, standWord } from "./looks.tsx";
-import { goneTo, read, useTelling } from "./stores.ts";
+import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, SignedOut, TeamContext, useAnother, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -142,6 +142,7 @@ function Told() {
   const open = useOpenItem();
   const { team, page, item } = useWhere();
   useEffect(() => goneTo(`${team}/${page}`), [team, page]);
+  useEffect(() => goneFrom, []);
   const view = useView();
   const set = useSetView();
   const { done, refused: all } = useTelling();

@@ -27,6 +27,8 @@ export interface Refused {
   kept?: string | undefined;
   /** What was written, when it could go back nowhere: it is shown with the refusal. */
   written: string[];
+  /** It came while no page was there to tell of it. */
+  unseen?: boolean;
 }
 
 export interface Telling {
@@ -92,7 +94,7 @@ function heard(store: Store, notice: Notice): void {
   const { kept, written } = keepText(store, notice);
   // What was being written on a new work item goes with it when that is refused.
   const on = notice.act?.do === "add" ? takeDrafts(`${store.team_ref} ${notice.id} `) : [];
-  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on] }] });
+  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on], unseen: !isTelling }] });
 }
 
 onKept.add((store, id, field) => {
@@ -156,14 +158,19 @@ let here: string | undefined;
 export const pageNow = (): string | undefined => here;
 /**
  * Says which page the person is on. What was refused is told of on the page where they were told: on the next one it is about
- * nothing there. Only a text that is nowhere else goes with them.
+ * nothing there. Only a text that is nowhere else goes with them, and what came while another team's board was opening: no page
+ * was there to tell of that.
  */
 export function goneTo(page: string): void {
-  if (page === here) return;
+  isTelling = true;
+  const isOther = page !== here;
   here = page;
-  const refused = telling.refused.filter(({ written }) => written.length > 0);
-  if (refused.length < telling.refused.length) tell({ refused });
+  const refused = telling.refused.filter(({ written, unseen }) => !isOther || written.length > 0 || unseen);
+  if (refused.length < telling.refused.length || refused.some(({ unseen }) => unseen)) tell({ refused: refused.map((one) => ({ ...one, unseen: false })) });
 }
+let isTelling = false;
+/** No page is there any more that tells of anything, until the next one is. */
+export const goneFrom = (): void => void (isTelling = false);
 
 export const read = {
   done: (): void => tell({ done: undefined }),

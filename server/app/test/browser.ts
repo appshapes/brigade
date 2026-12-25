@@ -125,6 +125,20 @@ export const LOADS = 60_000;
  */
 export const HANG = 15_000;
 
+/**
+ * Holds the answers to the acts that come from now on, until what this gives is called. Where a test does something while an act is
+ * on its way, it says itself when the answer comes: a busy machine takes longer for that than any time a test could name.
+ */
+export function hold({ server: { switches } }: Session): () => void {
+  let go = () => {};
+  const held = new Promise<void>((over) => (go = over));
+  switches.held = held;
+  return () => {
+    if (switches.held === held) switches.held = undefined;
+    go();
+  };
+}
+
 /** Waits until it is so, and says what never was. */
 export async function until(isSo: () => boolean | Promise<boolean>, what: string): Promise<void> {
   const end = Date.now() + HANG;

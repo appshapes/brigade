@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, edit, panel, until } from "./browser.ts";
+import { card, dialog, edit, hold, panel, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
 
 describe("a title and a description keep themselves", () => {
@@ -113,7 +113,7 @@ describe("a title and a description keep themselves", () => {
   test("one write is on its way at a time, and what is typed meanwhile goes after it", async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
-    on.server.switches.slow = 400;
+    const answer = hold(on);
     await edit(page, "One");
     await page.evaluate(() => dispatchEvent(new Event("blur")));
     await until(async () => (await said()) === "Keeping it", "that it is on its way");
@@ -123,15 +123,18 @@ describe("a title and a description keep themselves", () => {
     await page.keyboard.press("Escape");
     assert.equal(acts(), 1);
     assert.equal(await panel(page).locator(".description .marks").innerText(), "One two three", "the page shows what was typed");
+    answer();
     await until(() => on.there(item.id).description === "One two three", "all of it");
     assert.equal(acts(), 2);
     assert.equal(await dialog(page).count(), 0, "nobody is asked about their own text");
     // They leave the window while a write is on its way, and the rest follows with nobody at it.
     await until(async () => (await said()) === "Kept", "the answer to that");
+    const again = hold(on);
     await edit(page, "Four");
     await away();
     await page.keyboard.type(" five");
     await away();
+    again();
     await until(() => on.there(item.id).description === "Four five", "the rest");
     assert.equal(await box().inputValue(), "Four five");
     assert.equal(acts(), 4);
@@ -506,7 +509,7 @@ describe("a title and a description keep themselves", () => {
   test("an undo takes the edit that is still waiting for the one before it", async () => {
     const item = long();
     const page = await on.open(`board/${item.id}`);
-    on.server.switches.slow = 500;
+    const answer = hold(on);
     await edit(page, "One");
     await page.keyboard.press("Escape");
     await edit(page, "One, and two");
@@ -514,7 +517,10 @@ describe("a title and a description keep themselves", () => {
     await page.keyboard.press("z");
     assert.equal(await panel(page).locator(".description .marks").innerText(), "One");
     await until(() => on.there(item.id).description === "One", "the first");
-    await page.waitForTimeout(700);
+    const answered = page.waitForResponse("**/act");
+    answer();
+    await (await answered).finished();
+    await page.waitForTimeout(200);
     assert.equal(acts(), 1);
     assert.equal(on.there(item.id).description, "One");
     await page.keyboard.press("z");

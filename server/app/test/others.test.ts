@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, edit, panel, until } from "./browser.ts";
-import { on, ROBIN, told, send } from "./chromium.ts";
+import { card, chip, choose, column, dialog, edit, hold, panel, until } from "./browser.ts";
+import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
@@ -55,7 +55,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
   test("a second conflict leaves alone what is written in the first", async () => {
     const items = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
     const page = await on.open(`board/${items[0]!.id}`);
-    on.server.switches.slow = 500;
+    const first = hold(on);
     for (const item of items) {
       await card(page, item.id).click();
       await panel(page).getByRole("heading", { name: item.title }).waitFor();
@@ -63,8 +63,14 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: `Theirs ${item.number}` } });
       await title.press("Escape");
     }
+    await until(() => on.server.asked.get("act") === 1, "the first on its way");
+    const second = hold(on);
+    first();
     await dialog(page).locator("[data-mine]").fill("Written here");
-    await page.waitForTimeout(800);
+    const answered = page.waitForResponse("**/act");
+    second();
+    await (await answered).finished();
+    await page.waitForTimeout(100);
     assert.equal(await dialog(page).locator("[data-mine]").inputValue(), "Written here");
     await dialog(page).getByRole("button", { name: "Use mine" }).click();
     await dialog(page).getByRole("heading", { name: `Two texts for work item ${items[1]!.number}` }).waitFor();
@@ -75,11 +81,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
   test("a refused comment is shown when the next one is begun already", async () => {
     const page = await on.open(`board/${on.some(() => true).id}`);
     const box = panel(page).getByPlaceholder("Comment");
-    on.server.switches.slow = 300;
     on.server.switches.refuse = refusal;
+    const answer = hold(on);
     await box.fill("The first");
     await box.press(send);
     await box.fill("The second");
+    answer();
     await told().getByText("This is what you wrote.").waitFor();
     assert.equal(await told().locator("pre").innerText(), "The first");
     assert.equal(await box.inputValue(), "The second");
@@ -87,22 +94,42 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await told().getByRole("button", { name: "I have read this" }).click();
   });
 
-  test("what waits to be sent is sent, and told of, with another team on the page", async () => {
-    const { id } = on.some(() => true);
-    const page = await on.open(`board/${id}`);
-    const asks: string[] = [];
-    page.on("dialog", (dialog) => (asks.push(dialog.type()), void dialog.accept()));
-    on.server.switches.slow = 400;
-    on.server.switches.refuse = refusal;
-    await panel(page).getByPlaceholder("Comment").fill("For harbour");
-    await page.keyboard.press(send);
-    await page.locator(".side .team").click();
-    await dialog(page).getByRole("option", { name: "lantern" }).click();
-    await told().getByText("This was not done in harbour.").waitFor();
-    // Leaving the page would lose it, so the browser asks.
-    await page.reload();
-    assert.deepEqual(asks, ["beforeunload"]);
-  });
+  for (const when of ["is on its way", "is there"]) {
+    test(`what waits to be sent is sent, and told of, when it is refused while another team's board ${when}`, async () => {
+      const { id } = on.some(() => true);
+      const page = await on.open(`board/${id}`);
+      const asks: string[] = [];
+      page.on("dialog", (dialog) => (asks.push(dialog.type()), void dialog.accept()));
+      on.server.switches.refuse = refusal;
+      // Which of the two answers comes first is not left to the machine.
+      let come = () => {};
+      const isDue = new Promise<void>((over) => (come = over));
+      await page.route("**/act", async (route) => (await isDue, route.continue()));
+      if (when === "is on its way") {
+        // No page is there to say so then.
+        await page.route("**/board", async (route) => {
+          const refused = page.waitForResponse("**/act");
+          come();
+          await (await refused).finished();
+          await new Promise((over) => setTimeout(over, 100));
+          await route.continue();
+        });
+      }
+      await panel(page).getByPlaceholder("Comment").fill("For harbour");
+      await page.keyboard.press(send);
+      await page.locator(".side .team").click();
+      await dialog(page).getByRole("option", { name: "lantern" }).click();
+      await page.locator(".side .team").getByText("lantern").waitFor();
+      come();
+      await told().getByText("This was not done in harbour.").waitFor();
+      // It was told of there, and is about nothing on the next page.
+      await page.getByRole("link", { name: "Lists" }).click();
+      await until(async () => (await told().getByText("This was not done in harbour.").count()) === 0, "it gone with that page");
+      // Leaving the page would lose the text, so the browser asks.
+      await page.reload();
+      assert.deepEqual(asks, ["beforeunload"]);
+    });
+  }
 
   test("who is signed out keeps what they write, and goes on with it once they are signed in", async () => {
     const [item, other] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
@@ -514,7 +541,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const page = await on.open();
     page.on("dialog", (dialog) => void dialog.accept());
     const begin = async () => {
-      on.server.switches.slow = 1500;
+      const answer = hold(on);
       await page.getByRole("button", { name: "New work item" }).click();
       await dialog(page).getByLabel("Title").fill("Brand new");
       await page.keyboard.press(send);
@@ -522,6 +549,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
       await panel(page).getByPlaceholder("Comment").fill("Begun early");
       await card(page, other.id).click();
       await panel(page).getByRole("heading", { name: other.title }).waitFor();
+      answer();
     };
     await begin();
     const made = () => [...on.board().held.values()].find(({ whole }) => whole.title === "Brand new")?.whole;
