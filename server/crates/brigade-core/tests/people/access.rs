@@ -107,7 +107,10 @@ impl Rig {
             Ok(_) => false,
             Err(error) => {
                 assert_eq!(error.code, Code::Conflict);
-                assert!(["link_used", "link_over"].contains(&reason(&error)), "{error}");
+                // With a team that the operator removed goes what was known of its links.
+                let known = self.state.teams.contains_key(&self.team);
+                let is = ["link_used", "link_over"].contains(&reason(&error));
+                assert_eq!(is, known, "{error}");
                 true
             }
         }
