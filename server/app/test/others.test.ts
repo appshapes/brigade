@@ -683,6 +683,42 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await told().getByText("You were signed out here when it was sent.").waitFor();
   });
 
+  test("a refusal nobody has put away yet is still there after a sign-in on the same page", async () => {
+    const page = await on.open("board");
+    const { id } = on.some(({ list }) => list === "todo");
+    on.server.switches.refuse = refusal;
+    await card(page, id).hover();
+    await page.keyboard.press("]");
+    await told().getByText(refusal.message).waitFor();
+    on.server.switches.signedOut = true;
+    for (const board of on.server.boards.values()) board.wake();
+    await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
+    on.server.switches.signedOut = false;
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await card(page, id).waitFor();
+    await page.waitForTimeout(100);
+    assert.equal(await told().getByText(refusal.message).count(), 1);
+  });
+
+  test("a dialog says what became of the text that was refused, and nothing that was told of before it opened", async () => {
+    const page = await on.open("board");
+    const { id } = on.some(({ list }) => list === "todo");
+    on.server.switches.refuse = { ...refusal, message: "Told of before." };
+    await card(page, id).hover();
+    await page.keyboard.press("]");
+    await told().getByText("Told of before.").waitFor();
+    await card(page, id).click();
+    on.server.switches.refuse = refusal;
+    const answer = hold(on);
+    await panel(page).getByPlaceholder("Comment").fill("Not lost");
+    await page.keyboard.press(send);
+    await page.keyboard.press("ControlOrMeta+k");
+    await dialog(page).getByRole("combobox").waitFor();
+    assert.equal(await dialog(page).getByRole("alert").textContent(), "");
+    answer();
+    await until(async () => (await dialog(page).getByRole("alert").textContent()) === `This was not done. ${refusal.message} Your comment is back in its box.`, "all of it, and it alone");
+  });
+
   test("a refusal that a dialog tells of says which team it was in", async () => {
     const page = await on.open(`board/${on.some(() => true).id}`);
     on.server.switches.refuse = refusal;
