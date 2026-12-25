@@ -148,8 +148,10 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
-/** Goes to something with Tab alone, as somebody without a mouse does. */
-export async function tabTo(page: Page, to: Locator, key = "Tab"): Promise<void> {
+/** Goes to something with Tab alone, as somebody without a mouse does. On a Mac, Safari goes to links and buttons with Option too. */
+export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {
+  const isSafari = process.platform === "darwin" && page.context().browser()?.browserType().name() === "webkit";
+  const key = isSafari ? `Alt+${way}` : way;
   await to.waitFor();
   for (let presses = 0; presses < 200; presses++) {
     if (await to.evaluate((element) => element === document.activeElement)) return;

@@ -19,7 +19,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.keyboard.type("invoice", { delay: 30 });
     await page.keyboard.press("Enter");
     await page.getByLabel("Words in the title").click();
-    await page.keyboard.press("End");
+    // On a Mac the End key scrolls, in every browser but Chromium.
+    await page.keyboard.press(isMac ? "Meta+ArrowRight" : "End");
     await page.keyboard.type(" x", { delay: 30 });
     assert.equal(await page.getByLabel("Words in the title").inputValue(), "invoice x");
     assert.equal(on.server.asked.get("act") ?? 0, acts);
@@ -356,16 +357,17 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     }
     await page.locator("#main [data-id]").first().click();
     await panel(page).waitFor();
-    // What it waits for ends in 25 seconds, and says nothing before.
-    await until(() => (on.server.asked.get("changes") ?? 0) > 0, "the wait for changes");
     const box = panel(page).getByPlaceholder("Comment");
     // Nobody is signed in, and then somebody else.
     for (const account of [undefined, ROBIN]) {
-      Object.assign(on.server.switches, account ? { account } : { signedOut: true });
+      // What it waits for ends in 25 seconds, and says nothing before.
+      await until(() => on.board().waiters() === 1, "the wait for changes");
+      // Written before: what is refused first can as well be something that the page itself reads.
       await box.fill("Private");
       const since = Date.now();
       const looks = on.server.asked.get("changes") ?? 0;
-      await box.press("ControlOrMeta+Enter");
+      Object.assign(on.server.switches, account ? { account } : { signedOut: true });
+      await page.keyboard.press(send);
       await page.getByRole("heading", { name: "You are signed out here" }).waitFor();
       if (account) await page.getByText("Another account is signed in here now.").waitFor();
       assert.equal((on.server.asked.get("changes") ?? 0) - looks, 1, "a page that was left before does not look as well");
@@ -512,7 +514,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await page.getByRole("button", { name: "Sign out", exact: true }).click();
     for (const tab of [page, second, third]) {
       await tab.getByRole("heading", { name: "You are signed out here" }).waitFor();
-      await until(() => tab.evaluate(() => sessionStorage.getItem("brigade-drafts") === null), "nothing stored");
+      await until(() => tab.evaluate(() => sessionStorage.getItem("brigade-drafts") === null).catch(() => false), "nothing stored");
       assert.equal(await tab.locator(".kept").count(), 0);
     }
     on.server.switches.signedOut = false;

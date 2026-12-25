@@ -1,13 +1,14 @@
-// What the files share that try the app in Chromium: one browser for a file, and a session of its own for each test.
+// What the files share that try the app in one browser: Chromium, or the first that `BROWSERS` names. One is opened for a file, and
+// each test has a session of its own.
 
 import { after, afterEach, before, beforeEach } from "node:test";
-import { chromium, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { elsewhere } from "../standin/server.ts";
-import { Session } from "./browser.ts";
+import { BROWSERS, KINDS, Session } from "./browser.ts";
 
 export let browser: Browser;
 export let on: Session;
-before(async () => (browser = await chromium.launch()));
+before(async () => (browser = await KINDS[BROWSERS[0]!].launch()));
 after(() => browser.close());
 beforeEach(async () => (on = await Session.start({ browser })));
 afterEach(() => on.end());

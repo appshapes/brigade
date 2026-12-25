@@ -975,8 +975,8 @@ describe("every act with the keyboard alone", () => {
   test("the lists and the people", async () => {
     const page = await on.open("lists");
     const names = () => on.board().lists.map(({ name }) => name).join();
-    const press = async (name: string) => {
-      await tabTo(page, page.getByRole("button", { name }));
+    const press = async (name: string, way?: "Shift+Tab") => {
+      await tabTo(page, page.getByRole("button", { name }), way);
       await page.keyboard.press("Enter");
     };
     await press("Move Later down");
@@ -986,7 +986,8 @@ describe("every act with the keyboard alone", () => {
     await page.keyboard.type("Shipped");
     await page.keyboard.press("Enter");
     await until(() => names() === "Todo,Later,Doing,Review,Shipped", "the new name");
-    await press("Take off the board: Review");
+    // It is before that: in Firefox the way on from the end of a page is to the browser's own bars.
+    await press("Take off the board: Review", "Shift+Tab");
     await tabTo(page, dialog(page).getByRole("button", { name: "Take it off" }));
     await page.keyboard.press("Enter");
     await until(() => names() === "Todo,Later,Doing,Shipped", "it off the board");
@@ -1192,6 +1193,10 @@ describe("every act with the keyboard alone", () => {
     await page.keyboard.press("Escape");
     await dialog(page).waitFor({ state: "detached" });
     await card(page, first).focus();
+    // The focus scrolls too. WebKit loses a wheel that is turned within a few milliseconds of that, which no hand is.
+    await page.evaluate(async () => {
+      for (let frames = 0; frames < 3; frames++) await new Promise(requestAnimationFrame);
+    });
     const scroller = page.locator(".page");
     const at = () => scroller.evaluate((one) => [...document.querySelectorAll("*")].reduce((sum, { scrollTop }) => sum + scrollTop, 0) + (one ? 0 : 0));
     await page.mouse.wheel(0, 2000);
