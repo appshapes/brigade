@@ -44,7 +44,10 @@ const SHOWN: Reads[] = ["holds", "in_part", "not_yet", "no_longer", "unsaid", "d
 function overRows(line: HTMLElement | null): (() => void) | undefined {
   const page = line?.closest<HTMLElement>(".page");
   if (!line || !page) return undefined;
-  const looks = new ResizeObserver(() => (page.style.scrollPaddingTop = `${line.offsetHeight}px`));
+  const over = () => void (page.style.scrollPaddingTop = `${line.offsetHeight}px`);
+  // At once: a browser that is busy tells of the first size late, and the first key may be sooner.
+  over();
+  const looks = new ResizeObserver(over);
   looks.observe(line);
   return () => looks.disconnect();
 }

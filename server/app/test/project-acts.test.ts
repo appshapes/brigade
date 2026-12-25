@@ -429,6 +429,30 @@ test("the only mark of one is taken back, and nothing of it is in doubt any more
   assert.deepEqual([there(nth).reads, there(nth).doubt], ["unsaid", undefined]);
 });
 
+test("what is said again right after it was taken back is another answer, and can be taken back too", async () => {
+  const nth = [1, 2, 3, 4, 5, 6, 7, 8].find((nth) => !there(nth).mark)!;
+  store.act({ do: "mark-requirement", id: on(nth), is: "holds" });
+  await answered();
+  await read(nth);
+  const { version } = there(nth).mark!;
+  // The project is not read again meanwhile, so the page has the first one still.
+  server.switches.failing.set("project", { code: "unavailable", message: "Not now.", retryable: true });
+  try {
+    store.act({ do: "take-back-mark", id: on(nth), version });
+    store.act({ do: "mark-requirement", id: on(nth), is: "holds" });
+    assert.ok(!goingOf(shown(nth)).includes(shown(nth).mark!.version), "it is not the one that goes");
+    await answered();
+  } finally {
+    server.switches.failing.delete("project");
+  }
+  assert.notEqual(there(nth).mark!.version, version);
+  await read(nth);
+  store.act({ do: "take-back-mark", id: on(nth), version: there(nth).mark!.version });
+  await answered();
+  await read(nth);
+  assert.equal(there(nth).reads, "unsaid");
+});
+
 test("one that the server has already is being taken back until it has answered, and cannot be again", async () => {
   const nth = await doubted();
   store.act({ do: "same-requirement", id: on(nth) });

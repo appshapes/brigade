@@ -2,11 +2,12 @@
 
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { Mark, Project, Reads, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
-import { oneLine, type ActOn } from "../core/acts.ts";
+import { ask } from "../core/ask.ts";
+import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, roadmapOf } from "../core/view.ts";
-import type { Store } from "../core/store.ts";
+import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
 import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./drafts.ts";
@@ -284,13 +285,23 @@ export function RequirementOver({ id: asked, what, at, close }: Opened & { what:
 function answersOf(one: Requirement): (Mark | Still)[] {
   const { mark, same, coming = [] } = one;
   const going = goingOf(one);
-  return [...(same ? [same] : []), ...coming, ...(mark ? [mark] : [])].filter(({ version }) => version && !going.includes(version));
+  const isWith = !!mark && going.includes(mark.version);
+  return [...(same && !isWith ? [same] : []), ...coming, ...(mark ? [mark] : [])].filter(({ version }) => version && !going.includes(version));
 }
 const SAID: Record<Mark["is"], string> = { holds: "it holds", in_part: "it holds in part", does_not_hold: "it does not hold", dropped: "it is dropped" };
 
+/** Says that an answer was taken back already, and by whom, where the history tells: nobody waits long for a name. */
+function sayWhoTook(store: Store, shown: Shown, one: Requirement, from: number): void {
+  const say = (by?: string) => store.say(by ? `${by} has already taken the answer on ${labelOf(one)} back.` : `The answer on ${labelOf(one)} has already been taken back.`, false);
+  ask("requirement", { team_ref: store.team_ref, id: one.id }, AbortSignal.timeout(3000)).then(({ requirement: { history } }) => {
+    const took = history.findLast(({ at, what }) => /^took back (?!a decision)/.test(what) && Date.parse(at) >= from);
+    say(took?.by_id === shown.you ? undefined : called(shown, took?.by));
+  }, () => say());
+}
+
 /** One that was given in error counts for nothing, and the question that it settled is asked again. */
 function TakeBack({ id, one, project, close }: { id: string; one: Requirement; project: Project; close: () => void }) {
-  const { act } = useTeam();
+  const { store, act } = useTeam();
   const shown = useShown();
   const by = (said: Still | Mark) => `${called(shown, said.by) || "somebody"} on ${dayOf(said.at)}`;
   const words = (said: Still | Mark) => {
@@ -298,19 +309,45 @@ function TakeBack({ id, one, project, close }: { id: string; one: Requirement; p
     const releases = releasesOf(project, said.since);
     return `that ${SAID[said.is]}${!said.confirmed && releases.length > 0 ? ` with ${listed(releases.map(releaseName))}` : ""}`;
   };
+  // They may change while this is open, by somebody else or by what the server says of one's own. One's own that has just been
+  // answered has another version, and is the same one. Where the board tells of it before the answer has said which it is, it
+  // counts as another: to guess would leave the key on one that they did not mean, and what is taken back stays so.
+  const answers = answersOf(one);
+  const [stood] = useState(answers);
+  const nameOf = ({ version }: Mark | Still) => stood.find((was) => store.now(was.version!) === store.now(version!))?.version ?? version;
+  const isOther = answers.map(nameOf).join() !== stood.map(({ version }) => version).join();
+  // The focus that was on one that went goes to what changes nothing: a key that was meant for it takes no other one back.
+  const leave = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (isOther && !document.activeElement?.closest("dialog button")) leave.current?.focus();
+  });
+  // With none left it closes, and says who was first. What was one's own and never came to the board nobody took back.
+  const last = useRef(answers);
+  useLayoutEffect(() => {
+    if (answers.length > 0) last.current = answers;
+  });
+  const isGone = answers.length === 0;
+  useEffect(() => {
+    if (!isGone) return;
+    close();
+    const went = last.current.filter(({ version }) => !isSaidOf(store.now(version!)));
+    if (went.length > 0) sayWhoTook(store, shown, one, Math.min(...went.map(({ at }) => Date.parse(at))));
+    // Once: what is said is of the moment it went.
+  }, [isGone]);
   return (
     <Dialog label={`Take an answer on ${labelOf(one)} back`} close={close}>
       <h2>Take an answer on {labelOf(one)} back</h2>
       <p>It counts for nothing from then on, and stays in the history. What was said before it counts again, and what it had settled is asked again.</p>
+      <p role="status">{isOther && "This has changed since you opened it. It stands like this now."}</p>
       <ul className="answers">
-        {answersOf(one).map((said, nth) => (
-          <li key={said.version}>
+        {answers.map((said, nth) => (
+          <li key={nameOf(said)}>
             <p><b>{words(said)[0]!.toUpperCase() + words(said).slice(1)}</b><br /><span className="quiet">said by {by(said)}{said === one.mark && one.same && `. With it goes every “still so” said of it, the last by ${by(one.same)}`}</span></p>
             <button type="button" data-first={nth === 0 || undefined} aria-label={`Take it back: ${words(said)}`} onClick={() => (act({ do: "take-back-mark", id, version: said.version! }), close())}>Take it back</button>
           </li>
         ))}
       </ul>
-      <div className="acts"><button type="button" onClick={close}>Leave it</button></div>
+      <div className="acts"><button ref={leave} type="button" onClick={close}>Leave it</button></div>
     </Dialog>
   );
 }
