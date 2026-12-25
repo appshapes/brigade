@@ -1,7 +1,7 @@
 // What stands in the place of the board when there is none to show: the pages of `door/wrong.ts`, with what this person wrote and has
 // not sent.
 
-import { Component, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { ask, Failed } from "../core/ask.ts";
 import { show, type Mine, type Page } from "../door/parts.ts";
 import { answers, failed, stopped, told } from "../door/wrong.ts";
@@ -27,6 +27,12 @@ const follows = (tell: () => void): (() => void) => {
 /** What was asked for did not come. An error that is no answer of the server's is this page's own. */
 export function DidNotCome({ error, again }: { error: unknown; again: () => void }) {
   const isOnline = useSyncExternalStore(follows, () => navigator.onLine);
+  const wasOnline = useRef(isOnline);
+  useEffect(() => {
+    // The page is another one once the connection is back, and that one waits before it asks.
+    if (isOnline && !wasOnline.current) void answers("me").then(again, () => {});
+    wasOnline.current = isOnline;
+  }, [isOnline]);
   if (!(error instanceof Failed)) return <Stopped error={error} />;
   return <Wrong is={`failed ${isOnline} ${error.code} ${error.message}`} page={(mine) => failed(error, { asks: () => answers("me"), again, mine })} />;
 }
@@ -48,8 +54,4 @@ export class Unbroken extends Component<{ children: ReactNode }, { broke?: { err
   override render() {
     return this.state.broke ? <Stopped error={this.state.broke.error} /> : this.props.children;
   }
-}
-/** What breaks on a part of the page is the whole page's to tell. */
-export function Broke({ error }: { error: unknown }): ReactNode {
-  throw error;
 }

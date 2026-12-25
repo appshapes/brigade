@@ -14,7 +14,7 @@ import { ProjectPage } from "./page/project.tsx";
 import { RoadmapPage } from "./page/roadmap.tsx";
 import { Shell } from "./page/shell.tsx";
 import { me, Open, Opening, Trouble } from "./page/team.tsx";
-import { Broke, signOut, Unbroken, Wrong } from "./page/wrong.tsx";
+import { signOut, Unbroken, Wrong } from "./page/wrong.tsx";
 
 const root = createRootRoute({ component: Outlet, notFoundComponent: NoPage });
 
@@ -59,7 +59,8 @@ const router = createRouter({
     ]),
   ]),
   parseSearch: parsed,
-  defaultErrorComponent: Broke,
+  // What breaks on a part of the page is told by `Unbroken`, and not by the router's own words.
+  disableGlobalCatchBoundary: true,
   stringifySearch: written,
 });
 declare module "@tanstack/react-router" {
