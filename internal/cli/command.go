@@ -398,6 +398,22 @@ func eachFlag(cx *Context, name string) []string {
 	return nil
 }
 
+// stringFlagGiven reads a string flag the entry registered, nil when the
+// caller did not give it: an empty value that was typed is not a flag left
+// out.
+func stringFlagGiven(cx *Context, name string) *string {
+	var given *string
+	if cx.Flags != nil {
+		cx.Flags.Visit(func(f *flag.Flag) {
+			if f.Name == name {
+				s := f.Value.String()
+				given = &s
+			}
+		})
+	}
+	return given
+}
+
 // intFlagGiven reads an integer flag the entry registered, nil when the
 // caller did not give it: a 0 that was typed is not a flag left out.
 func intFlagGiven(cx *Context, name string) *int {
@@ -499,8 +515,8 @@ func runWorkItem(cx *Context, args []string) error {
 		NoOpen:  cx.Bool("no-open"),
 
 		NoDescription: cx.Bool("no-description"),
-		Over:          stringFlag(cx, "over"),
-		Settle:        stringFlag(cx, "settle"),
+		Over:          stringFlagGiven(cx, "over"),
+		Settle:        stringFlagGiven(cx, "settle"),
 		Beside:        cx.Bool("beside"),
 		Description:   cx.Bool("description"),
 		Earlier:       intFlagGiven(cx, "earlier"),

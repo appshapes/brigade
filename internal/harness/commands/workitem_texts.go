@@ -27,6 +27,14 @@ var workItemVersionPattern = regexp.MustCompile(`^[0-9a-f]{8}(\.[0-9a-f]{8})?$`)
 // workItemVersionsPattern is what --settle takes: every version that was read.
 var workItemVersionsPattern = regexp.MustCompile(`^[0-9a-f]{8}(,[0-9a-f]{8})*$`)
 
+// valueOf is a flag's value, "" for one not given.
+func valueOf(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // workItemVersion names the title and the description of an item as they are
 // shown now, in the form --over takes.
 func workItemVersion(it *workitem.Item) string {

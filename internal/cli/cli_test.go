@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"slices"
@@ -1015,5 +1016,25 @@ func TestARefusedSessionStopsEveryCommandButHelpAndVersion(t *testing.T) {
 	}
 	if r := DispatchIn([]string{probeCommandName}, Streams{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}, nil, nil); r != ExitOK || !ran {
 		t.Fatalf("with no refusal the command did not run: exit %d", r)
+	}
+}
+
+// A string flag that was typed with nothing in it is not a flag left out:
+// `--over "$V"` with V empty asked for the guard all the same.
+func TestStringFlagGivenTellsEmptyFromAbsent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		args []string
+		want *string
+	}{{nil, nil}, {[]string{"--over="}, new(string)}, {[]string{"--over", ""}, new(string)}} {
+		fs := flag.NewFlagSet("edit", flag.ContinueOnError)
+		fs.String("over", "", "")
+		if err := fs.Parse(tc.args); err != nil {
+			t.Fatal(err)
+		}
+		got := stringFlagGiven(&Context{Flags: fs}, "over")
+		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%q: %v", tc.args, got)
+		}
 	}
 }
