@@ -1244,7 +1244,7 @@ mod tests {
             json!({"do": "state", "id": "00000000000000a1", "is": "open"}),
             json!({"do": "hide-list", "list": "todo"}),
             json!({"do": "unhide-list", "list": "todo"}),
-            json!({"do": "lists", "was": ["later", "todo", "doing", "done"], "lists": ["todo", "doing"]}),
+            json!({"do": "lists", "was": ["later", "todo", "doing", "done"], "lists": ["todo", "doing"], "drop": ["later", "done"]}),
         ]
         .iter()
         .enumerate()
