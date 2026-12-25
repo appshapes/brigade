@@ -6,7 +6,7 @@ import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { underHeadings } from "../core/project.ts";
-import { chosenOf, hasEnded, hasWords, isByItsList, isOff, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
@@ -201,7 +201,7 @@ function Waits({ item: is, instead, ...common }: { item: Item; instead: Wait | u
   const people = useOptions().assignee;
   const [words, setWords] = useState("");
   const item = useMemo(() => without(is, instead), [is, JSON.stringify(instead)]);
-  const had = waitsOf(shown, item);
+  const had = waitsOf(shown, item).filter((wait) => !isAsked(wait));
   const options = useMemo(() => {
     const typed = words.trim();
     const on = new Set(had.flatMap((wait) => ("item" in wait ? [wait.item] : [])));

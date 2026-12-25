@@ -43,6 +43,9 @@ type Store struct {
 	// folder, with "/" between its parts, which is the change's name on the
 	// team's server too (work item 584).
 	Wrote func(rel string)
+	// Decided, when set, is the decision that what this store writes follows
+	// from (decisions.go).
+	Decided *DecisionRef
 }
 
 // ErrFull is a board at a cap: a work item, or the lists, with MaxChanges
@@ -230,6 +233,7 @@ func (s Store) Repair(b *Board, who Author) ([]Renumbered, error) {
 // into place, so a reader — the sync engine included — never sees half
 // of one.
 func (s Store) write(c *Change, parts ...string) error {
+	c.Decided = s.Decided
 	if !filepath.IsAbs(s.Folder) {
 		return errors.New("workitem: the board folder must be an absolute path")
 	}

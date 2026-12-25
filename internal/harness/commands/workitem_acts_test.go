@@ -56,6 +56,10 @@ type actCase struct {
 		Drops         []string `json:"drop,omitzero"`
 		Project       string   `json:"project,omitzero"`
 		Serves        []string `json:"serves,omitzero"`
+		GivenBy       string   `json:"given-by,omitzero"`
+		Given         string   `json:"given,omitzero"`
+		Over          string   `json:"over,omitzero"`
+		Replaces      []string `json:"replaces,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -76,6 +80,8 @@ func (c *actCase) run(f *fixture) error {
 		return Roadmap(inv, RoadmapOptions{List: c.Flags.List, Project: c.Flags.Project, Serves: c.Flags.Serves})
 	case "project":
 		return Project(inv, ProjectOptions{None: c.Flags.None, Back: c.Flags.Back})
+	case "decision":
+		return Decision(inv, DecisionOptions{GivenBy: c.Flags.GivenBy, Given: c.Flags.Given, Over: c.Flags.Over, Replaces: c.Flags.Replaces})
 	case "release":
 		return Release(inv, ProjectOptions{Back: c.Flags.Back, Line: c.Flags.Line, Published: c.Flags.Published, Not: c.Flags.Not})
 	case "requirement":

@@ -1,6 +1,6 @@
 # Claude Code: the skills a session loads
 
-The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships seventeen skills. They are the model's
+The Brigade plugin (`plugin/`) puts `brigade` on the Bash tool's PATH and ships eighteen skills. They are the model's
 documentation inside a team; this page only names them.
 
 | Skill | Who invokes it | What it carries |
@@ -22,6 +22,7 @@ documentation inside a team; this page only names them.
 | [`plugin/skills/work-item-next/SKILL.md`](../../../plugin/skills/work-item-next/SKILL.md) | `/brigade:work-item-next [tag <tag>] [count]` | say which work item to take next and why, from the board and the roster: the user's own unfinished one first, one another session holds reported as taken; it changes nothing and ends with the command that starts the top one |
 | [`plugin/skills/board-people/SKILL.md`](../../../plugin/skills/board-people/SKILL.md) | `/brigade:board-people [confirm \| join \| part \| open \| invite \| withdraw \| remove]`, and the model when the user asks who is who on the board, or to let somebody in to it | the `brigade board` commands: who the people of the board are, and who opens it in a browser. It acts on the user's own ask alone, shows what a confirmation would settle and waits for a yes, says that a join cannot be undone, and never reads the file a link is in. Its grant covers `people` and `open` |
 | [`plugin/skills/project/SKILL.md`](../../../plugin/skills/project/SKILL.md) | `/brigade:project [<project> \| since <day> <project> \| add <name> \| import <project>]`, and the model when the user asks what a product must do, what holds or what a release carried, or when a command asks whether a requirement holds | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
+| [`plugin/skills/decision/SKILL.md`](../../../plugin/skills/decision/SKILL.md) | `/brigade:decision [<place> \| <place> <version> \| open]`, and the model when the user asks why something was decided, or decides something that a work item, a requirement or a project turns on | read or write down what was decided, what was turned down and why, and whose word it was, with `brigade decision`; whose word it is always has to be said, and a person's is only what they gave |
 
 What the harness does around you:
 

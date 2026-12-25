@@ -409,7 +409,7 @@ export const releaseWords = (seen: Pick<Frame, "projects">, id: string): string 
   return found ? `${releaseName(found)} of ${found.project}` : "a release the board does not have";
 };
 
-const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : "release" in wait ? wait.release : JSON.stringify([wait.member_id ?? wait.member, wait.for]));
+const waitKey = (wait: Wait): string => ("item" in wait ? wait.item : "release" in wait ? wait.release : JSON.stringify([wait.member_id ?? wait.member, wait.for, wait.question]));
 /** An item with one wait less, by what that is on: a change of the board that came meanwhile has others in its place. */
 export const without = (item: Item, wait: Wait | undefined): Item =>
   wait ? { ...item, waits_on: (item.waits_on ?? []).filter((one) => waitKey(one) !== waitKey(wait)) } : item;

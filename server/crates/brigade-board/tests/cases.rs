@@ -66,6 +66,7 @@ struct Act {
     set_project: Option<ProjectFields>,
     set_requirement: Option<RequirementFields>,
     set_mark: Option<MarkFields>,
+    set_decision: Option<Value>,
     set_release: Option<ReleaseFields>,
     comment: String,
     list: String,
@@ -244,7 +245,7 @@ fn board_of(board: &Board, counts: bool) -> Value {
             value["in_progress"] = true.into();
         }
         let waits = board.waits(item);
-        let asks: Vec<usize> = (0..waits.len()).filter(|at| board.asks(waits[*at])).collect();
+        let asks: Vec<usize> = (0..waits.len()).filter(|at| board.asks(&waits[*at])).collect();
         if !waits.is_empty() {
             value["waits"] = json!(waits);
         }
@@ -421,6 +422,11 @@ impl Act {
                 self.set_mark.clone().expect("a mark"),
                 &self.comment,
             ),
+            "decide" => {
+                let decision = self.set_decision.clone().expect("a decision");
+                let decision = serde_json::from_value(decision).expect("its fields");
+                who.decide(board, &self.item, decision)
+            }
             "add-release" => who.add_release(board, self.set_release.clone().expect("its fields")),
             "change-release" => {
                 let release = board.release(&self.item).expect("a release of the board");

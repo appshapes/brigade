@@ -30,9 +30,19 @@ func ValidVersion(s string) bool { return versionPattern.MatchString(s) }
 type Over struct {
 	Title       *[]string `json:"title,omitzero"`
 	Description *[]string `json:"description,omitzero"`
+	// Next is the decisions whose next this change settles, which says anew
+	// what the item waits on (decisions.go).
+	Next []string `json:"next,omitempty"`
 }
 
 func (o *Over) sanitize() {
+	var next []string
+	for _, v := range o.Next {
+		if ValidVersion(v) && !slices.Contains(next, v) && len(next) < maxDecisionsNamed {
+			next = append(next, v)
+		}
+	}
+	o.Next = next
 	cleanVersions(o.Title)
 	cleanVersions(o.Description)
 }
@@ -175,7 +185,10 @@ func (it *Item) over(set *Fields, settle bool) *Over {
 	if set.Description != nil {
 		o.Description = named(it.descriptions)
 	}
-	if o == (Over{}) {
+	if set.WaitsOn != nil {
+		o.Next = it.NextSettled()
+	}
+	if o.Title == nil && o.Description == nil && len(o.Next) == 0 {
 		return nil
 	}
 	return &o

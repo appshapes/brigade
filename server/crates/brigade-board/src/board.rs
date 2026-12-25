@@ -150,6 +150,10 @@ impl<T> Below<T> {
     pub(crate) fn get(&self, id: &str) -> Option<&T> {
         self.folded.get(id).filter(|_| self.within(id))
     }
+
+    pub(crate) fn get_mut(&mut self, id: &str) -> Option<&mut T> {
+        self.folded.get_mut(id)
+    }
 }
 
 /// How far the changes of a directory go: the highest sequence, and how many there are.
@@ -180,7 +184,7 @@ pub struct Board {
     /// The first entry of `people/` past a reader's cap, when there is one.
     people_end: Option<String>,
     /// The work items the directories make, past the reader's cap too: [`Board::items`] is within it.
-    folded: BTreeMap<String, Item>,
+    pub(crate) folded: BTreeMap<String, Item>,
     /// The first entry of `items/` past a reader's cap, when there is one.
     items_end: Option<String>,
     pub(crate) project_files: Below<Project>,
@@ -324,6 +328,9 @@ impl Board {
         }
         if self.item_files.len() > MAX_ITEMS && (self.item_files.len() != entries || !items.is_empty()) {
             self.end_at_the_cap();
+        }
+        if !new.is_empty() {
+            self.decide();
         }
         new
     }

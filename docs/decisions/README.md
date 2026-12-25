@@ -78,6 +78,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0068. Say how work ended and what it waits on, and read the rest](0068-say-how-work-ended-and-what-it-waits-on.md)
 - [0069. Keep both texts when two people write one at once](0069-keep-both-texts-when-two-people-write-one-at-once.md)
 - [0070. Keep a project's PRD on the board, apart from its roadmap](0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)
+- [0071. Give a decision its form on the board](0071-give-a-decision-its-form-on-the-board.md)
 - [0072. Keep what a person starred with the server, beside their sign-in](0072-keep-what-a-person-starred-with-the-server-beside-their-sign-in.md)
 - [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
 - [0074. Let an answer that was given in error be taken back, and nothing else](0074-let-an-answer-given-in-error-be-taken-back.md)
@@ -91,12 +92,13 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 1. **While it waits on someone**, it is not a file. A decision that waits on the owner's own hand, on another
    session or on evidence not yet measured is a work item on the Brigade Board tagged `decision` beside `brigade`:
    the question, the options and the evidence in the sections of [the template](0000-template.md), and the ruling
-   as a comment. Ask for the owner's ruling with
-   `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin. The session that
-   receives the answer records it with `brigade work-item comment <work item>`, the owner's words on stdin. The
-   asking session, or another session of the member who asked, closes the ask with
-   `brigade decision --close <the ask's id>`, the ruling as its outcome on stdin; a session of another member
-   that receives the answer records it and tells the asker (ADR 0002).
+   as a decision on it. Ask for the owner's ruling with
+   `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin, which writes it on the work item
+   too. An answer that the owner gives on the board closes the ask. When it came another way, the asking session, or another session
+   of the member who asked, closes it with `brigade decision --close <the ask's id> --given-by <the owner's roster label>`, the
+   owner's words on stdin, which writes the answer on the work item; a session of another member that receives the answer tells the
+   asker (ADRs 0002 and 0071). With a Brigade of 0.65.0 or older the record is a comment, `brigade work-item comment <work item>`,
+   and the close has no `--given-by`.
 2. **Once it is decided**, copy the template to `NNNN-short-title.md` with the next number, the title in the
    imperative, and write it in the same change as the code, the rule or the page it explains. Until it is on
    `master` it can still be revised, on a pull request's branch too. Its Status is

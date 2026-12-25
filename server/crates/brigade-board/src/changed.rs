@@ -4,7 +4,8 @@
 use serde::Serialize;
 
 use crate::board::Board;
-use crate::item::Item;
+use crate::decisions::{DecisionRef, QUESTION, TAKEN_BACK, decisions};
+use crate::item::{Comment, Item};
 use crate::marks::{SAME, Said};
 use crate::projects::Project;
 use crate::stands::{DONE, DROPPED, ENDED, LATER};
@@ -26,14 +27,27 @@ pub struct Happened<'a> {
     pub item: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub release: &'a str,
+    /// The version of a `decided`, whose kind is in `is`.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub decision: &'a str,
+    /// The decision that a mark or a demand says it follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<&'a DecisionRef>,
     #[serde(flatten)]
     pub said: Said,
 }
 
 impl<'a> Happened<'a> {
     /// What orders two of one moment.
-    fn about(&self) -> [&str; 5] {
-        [self.what, self.requirement, self.item, self.release, self.is]
+    fn about(&self) -> [&str; 6] {
+        [
+            self.what,
+            self.requirement,
+            self.item,
+            self.release,
+            self.is,
+            self.decision,
+        ]
     }
 
     fn new(what: &'static str, said: &Said) -> Self {
@@ -43,8 +57,24 @@ impl<'a> Happened<'a> {
             is: "",
             item: "",
             release: "",
+            decision: "",
+            decided: None,
             said: said.clone(),
         }
+    }
+
+    /// Each decision among the comments of what `about` names, and none that was taken back.
+    fn decided(about: &Self, comments: &'a [Comment]) -> Vec<Self> {
+        let said = decisions(comments)
+            .filter(|one| one.kind != QUESTION && !["", TAKEN_BACK].contains(&one.reading.reads));
+        said.map(|one| Self {
+            what: "decided",
+            is: one.kind,
+            decision: &one.version,
+            said: one.said.clone(),
+            ..about.clone()
+        })
+        .collect()
     }
 }
 
@@ -53,8 +83,8 @@ impl Board {
     /// that is said ahead, the answers that one is still so, what was taken back, the demands that are new or ask for something else, the
     /// releases that came out, what a release came out without or lost while it was planned, the work that came to break a
     /// requirement and put no mark in doubt by it, each thing that put a mark in doubt which nobody has answered yet, and
-    /// the roadmap items that ended or were put off. A work item is said once for each, as it stands now: what was opened
-    /// again since is none.
+    /// the roadmap items that ended or were put off, and what was decided on the project, on its requirements and in its
+    /// work, and the comments on a requirement. A work item is said once for each, as it stands now: what was opened again since is none.
     #[must_use]
     pub fn changed(&self, project: &Project, from: Instant) -> Vec<Happened<'_>> {
         let id = project.record.id.as_str();
@@ -71,13 +101,28 @@ impl Board {
                 is: "new",
                 ..of("demanded", &one.record.made)
             });
-            all.extend(one.edits.iter().map(|edit| of("demanded", &edit.said)));
+            all.extend(one.edits.iter().map(|edit| Happened {
+                decided: edit.decided.as_ref(),
+                ..of("demanded", &edit.said)
+            }));
+            all.extend(Happened::decided(&of("", &Said::default()), &one.record.comments));
+            let plain = one.record.comments.iter().filter(|had| had.decision.is_none());
+            all.extend(plain.map(|had| {
+                let said = Said {
+                    at: had.at,
+                    by: had.by.clone(),
+                    by_id: had.by_id.clone(),
+                    session: had.session.clone(),
+                };
+                of("commented", &said)
+            }));
             let marks = one
                 .marks
                 .iter()
                 .filter(|mark| (mark.is == SAME || one.takes_back(mark) || mark.confirmed) && !mark.gone());
             all.extend(marks.map(|mark| Happened {
                 is: &mark.is,
+                decided: mark.decided.as_ref(),
                 ..of("marked", &mark.said)
             }));
             let doubt = self.reading(one, &behind).doubt;
@@ -103,6 +148,10 @@ impl Board {
                 ..of("in_doubt", &cause.said)
             }));
         }
+        if let Some(project) = self.project(id) {
+            let about = Happened::new("", &Said::default());
+            all.extend(Happened::decided(&about, &project.record.comments));
+        }
         for release in self
             .releases()
             .into_iter()
@@ -120,10 +169,17 @@ impl Board {
             }
         }
         for item in items {
-            let mine = item.is_roadmap()
-                && self
-                    .project_of(item)
-                    .is_some_and(|project| project.record.id == id);
+            let is_in = self
+                .project_of(item)
+                .is_some_and(|project| project.record.id == id);
+            if is_in {
+                let about = Happened {
+                    item: &item.id,
+                    ..Happened::new("", &Said::default())
+                };
+                all.extend(Happened::decided(&about, &item.comments));
+            }
+            let mine = is_in && item.is_roadmap();
             let what = match self.stands(item) {
                 LATER => "put_off",
                 DONE | DROPPED | ENDED => "ended",
@@ -143,8 +199,8 @@ impl Board {
     }
 
     /// When the item last slipped out of each release of the project: the release came out without it, or the item left
-    /// it and was not put off or dropped by the same change. What a release carried is in it. No clock is asked: a publish
-    /// names its moment first and then moves what is unfinished.
+    /// it, also by being put off or dropped. What a release carried is in it. No clock is asked: a publish names its moment
+    /// first and then moves what is unfinished.
     fn slips<'a>(&'a self, item: &'a Item, project: &str, all: &mut Vec<Happened<'a>>) {
         let named = item
             .trail
@@ -171,7 +227,6 @@ impl Board {
                     before.releases.contains(id)
                         && !now.releases.contains(id)
                         && (release.out_at().is_none() || !carried)
-                        && ![LATER, DROPPED].contains(&now.state.as_str())
                 });
                 left.map(|step| &step[1].said)
             };

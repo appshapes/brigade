@@ -15,6 +15,7 @@ they arrive. You ask in words; these are the things to ask for and what comes ba
 | record what your session did, ask a teammate for a decision, or subscribe to the digest | [Record notes and ask for decisions](#record-notes-and-ask-for-decisions) |
 | keep the team's work items on the Brigade Board, and have a session take one | [Keep the team's work on the Brigade Board](#keep-the-teams-work-on-the-brigade-board) |
 | say what a product is to do, which of it holds and what each release carried | [Say what a product is to do](#say-what-a-product-is-to-do) |
+| know why something was decided, or write down what was | [Write down what was decided](#write-down-what-was-decided) |
 | open the board in a browser | [Open the board in a browser](#open-the-board-in-a-browser) |
 | check whether your session is receiving | [Check that your session is receiving](#check-that-your-session-is-receiving) |
 | know what happens when the network drops | [Ride out a network drop](#ride-out-a-network-drop) |
@@ -100,6 +101,16 @@ Details: [Keep the team's work on the Brigade Board](work-items.md).
 4. `brigade release publish <project> <release>` says that a release is out; the finished work it carried leaves the lists.
 
 Details: [Say what a product is to do](projects.md).
+
+## Write down what was decided
+
+1. `/brigade:decision <number>` prints the decisions on a work item: what was asked, what was chosen, what was turned down and why, and
+   whose word it was. `<project>` and `<project> <label>` print a project's and a requirement's, `open` the questions that wait.
+2. Say what was decided, and your session writes it down in your words: `brigade decision record <place> --given-by me`.
+3. `brigade decision --to <label> --card <number>` asks a person and puts the question on the work item, where every teammate can read
+   it. Their answer on the board reaches the session that asked.
+
+Details: [Write down what was decided](decisions.md).
 
 ## Open the board in a browser
 

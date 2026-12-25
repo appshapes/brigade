@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::decisions::{DecisionFields, DecisionRef};
 use crate::json::{Malformed, Members};
 use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
@@ -11,7 +12,7 @@ use crate::people::Person;
 use crate::place::{Place, valid_point};
 use crate::projects::{Links, MAX_LINKS, ProjectFields, RequirementFields};
 use crate::releases::ReleaseFields;
-use crate::stands::{Wait, clean_waits, settable};
+use crate::stands::{Wait, clean_waits, read_waits, settable};
 use crate::text::{block, cut, line, same_without_case};
 use crate::time::Instant;
 use crate::versions::Over;
@@ -141,6 +142,12 @@ pub struct Change {
     /// What its writer says of the requirement ([`crate::marks`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<MarkFields>,
+    /// A decision on the work item, the requirement or the project ([`crate::decisions`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<DecisionFields>,
+    /// The decision that this change follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
     /// The file's name, the last key of the fold's order.
     #[serde(skip)]
     pub name: String,
@@ -203,24 +210,6 @@ fn list_name(members: &Members<'_>) -> Result<ListName, Malformed> {
     })
 }
 
-/// What a change says its item waits on; `None` when it says nothing of it.
-fn waits(members: &Members<'_>) -> Result<Option<Vec<Wait>>, Malformed> {
-    if !members.has("waits_on") {
-        return Ok(None);
-    }
-    let waits = members.objects("waits_on")?;
-    let read = waits.iter().map(|wait| {
-        Ok(Wait {
-            item: wait.text("item")?,
-            release: wait.text("release")?,
-            member: wait.text("member")?,
-            member_id: wait.text("member_id")?,
-            r#for: wait.text("for")?,
-        })
-    });
-    read.collect::<Result<_, _>>().map(Some)
-}
-
 impl Fields {
     fn read(members: &Members<'_>) -> Result<Self, Malformed> {
         Ok(Self {
@@ -232,7 +221,7 @@ impl Fields {
             assignee_id: members.get("assignee_id")?,
             tags: members.texts("tags")?,
             state: members.get("state")?,
-            waits_on: waits(members)?,
+            waits_on: read_waits(members, "waits_on")?,
             closed: members.get("closed")?,
             kind: members.get("kind")?,
             roadmap: members.get("roadmap")?,
@@ -251,6 +240,7 @@ impl Fields {
                     Ok(Over {
                         title: over.texts("title")?,
                         description: over.texts("description")?,
+                        next: over.texts("next")?.unwrap_or_default(),
                     })
                 })
                 .transpose()?,
@@ -369,6 +359,10 @@ impl Change {
                 .transpose()?,
             release: one("release")?.map(|set| ReleaseFields::read(&set)).transpose()?,
             mark: one("mark")?.map(|mark| MarkFields::read(&mark)).transpose()?,
+            decision: one("decision")?
+                .map(|decision| DecisionFields::read(&decision))
+                .transpose()?,
+            decided: DecisionRef::of(&members, "decided")?,
             name: String::new(),
         })
     }
@@ -393,6 +387,7 @@ impl Change {
             release.sanitize();
         }
         self.mark = self.mark.take().and_then(MarkFields::sanitize);
+        self.decision = self.decision.take().and_then(DecisionFields::clean);
         self.comment = cut(block(&self.comment), MAX_COMMENT);
         let mut lists: Vec<ListName> = Vec::new();
         for list in self.lists.take().unwrap_or_default() {

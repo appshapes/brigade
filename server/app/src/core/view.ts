@@ -236,9 +236,12 @@ export function releaseOf({ projects = [] }: Pick<Shown, "projects">, id: string
 export function withWait(shown: Pick<Shown, "byId" | "projects" | "limits">, item: Item, wait: Wait): Wait[] {
   const all = item.waits_on ?? [];
   const holds = waitsOf(shown, item);
-  const isFull = all.length >= shown.limits.waits;
+  const isFull = all.filter((one) => !isAsked(one)).length >= shown.limits.waits;
   return [...(isFull ? all.filter((one) => holds.includes(one)) : all), wait];
 }
+
+/** Whether it is an open question that somebody is asked: the answer ends that wait, and nobody takes it off. */
+export const isAsked = (wait: Wait): boolean => "question" in wait && !!wait.question;
 
 /** Whether what a wait is on will not come, so that a person says whether it is still needed. */
 export function isLost(shown: Pick<Shown, "byId" | "projects">, wait: Wait): boolean {

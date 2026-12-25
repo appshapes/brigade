@@ -55,9 +55,9 @@ const seenOfAll = new Map<string, SeenOfAll>();
  * A short name for a comment, made of what never changes in it: who wrote it is worked out anew when the owner says who
  * somebody is. Neither its text nor a person can be read from it.
  */
-function markOf({ at, session, text }: Comment): string {
+function markOf({ at, session, text, decision }: Comment): string {
   let mark = 0x811c9dc5;
-  for (const letter of `${at} ${session} ${text}`) mark = Math.imul(mark ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
+  for (const letter of `${at} ${session} ${text}${decision?.version ?? ""}`) mark = Math.imul(mark ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
   return mark.toString(36);
 }
 

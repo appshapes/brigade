@@ -143,6 +143,8 @@ type Mark struct {
 	Confirmed bool   `json:"confirmed,omitzero"`
 	Corrects  string `json:"corrects,omitzero"`
 	Of        string `json:"of,omitzero"`
+	// Decided names the decision that it follows from.
+	Decided *DecisionRef `json:"decided,omitzero"`
 	// Corrected is that a later mark took its place, because it was wrong.
 	Corrected bool `json:"corrected,omitzero"`
 	// TakenBack is that somebody took it back.
@@ -172,6 +174,7 @@ type Said struct {
 // An edit is one change of a demand that nobody said was wording.
 type edit struct {
 	version string
+	decided *DecisionRef
 	Said
 }
 
@@ -514,7 +517,7 @@ func (r *Requirement) mark(c *Change, said Said) []string {
 	what := markWords(m, r.Marks)
 	r.Marks = append(r.Marks, Mark{
 		Version: c.version(), Is: m.Is, Does: m.Does, DoesNot: m.DoesNot, Since: m.Since, Confirmed: m.Confirmed,
-		Corrects: m.Corrects, Of: m.Of, Said: said, considered: m.Considered,
+		Corrects: m.Corrects, Of: m.Of, Decided: c.Decided, Said: said, considered: m.Considered,
 	})
 	return what
 }
@@ -811,6 +814,7 @@ func (b *Board) link() {
 	for i, it := range b.Items {
 		b.at[it.ID] = i
 	}
+	b.decide()
 	b.parts = b.readParts()
 	b.saidIn = map[string][]*Release{}
 	for _, r := range b.releases {

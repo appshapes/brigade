@@ -4,7 +4,7 @@ import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isLost, PART_NAMES, partOf, releaseOf, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isAsked, isLost, PART_NAMES, partOf, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
 
 /** A colour that is always the same for one text. */
@@ -106,7 +106,7 @@ export const takenUpBy = (shown: Shown, item: Item): string => {
 /** One thing that an item waits on, as a line of its own. */
 export function waitName(shown: Shown, wait: Wait): string {
   if ("release" in wait) return releaseWords(shown, wait.release);
-  if ("member" in wait) return `${called(shown, nameOf(wait, shown))}${wait.for ? ` for: ${wait.for}` : ""}`;
+  if ("member" in wait) return `${called(shown, nameOf(wait, shown))}${isAsked(wait) ? ` to answer a question${wait.apart ? ", which has two answers that are not alike" : ""}` : wait.for ? ` for: ${wait.for}` : ""}`;
   const on = shown.byId.get(wait.item);
   return on ? `${numbered(on)} ${on.title}` : "Something the board does not have";
 }

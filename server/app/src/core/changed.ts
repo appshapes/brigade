@@ -1,6 +1,7 @@
 // What changed for a project since a day, as its page tells it.
 
 import type { Cause, Changed, Comment, Mark, Project } from "../shapes.ts";
+import { textOf } from "./decided.ts";
 import { causeWords, labelOf, releaseName } from "./project.ts";
 
 const two = (number: number): string => String(number).padStart(2, "0");
@@ -44,7 +45,7 @@ const WRITTEN: Record<string, string> = {
 };
 
 function ownOf({ comments, history }: Project): Own[] {
-  const said = comments.map(({ text, ...by }): Own => ({ ...by, what: "commented", says: text }));
+  const said = comments.map(({ text, decision, ...by }): Own => ({ ...by, what: "commented", says: textOf({ ...by, text, ...(decision && { decision }) }, comments) }));
   const written = history.flatMap(({ what, ...by }) => what.split("; ").flatMap((one): Own[] => (WRITTEN[one] ? [{ ...by, what: "written", says: WRITTEN[one] }] : [])));
   return [...said, ...written];
 }
@@ -82,7 +83,7 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
   const all: Told[] = [...changed.filter((one) => !isTold(one)), ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const one of all) {
     // A release that says a day alone came out on that day everywhere.
-    const published = one.what === "published" ? project.releases.find(({ id }) => id === one.release)?.published : undefined;
+    const published = !("says" in one) && one.what === "published" ? project.releases.find(({ id }) => id === one.release)?.published : undefined;
     const day = published?.length === 10 ? published : asDay(new Date(one.at));
     if (day < from || !changedWords(project, one)) continue;
     const had = days.get(day);

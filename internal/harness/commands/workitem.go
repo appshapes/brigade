@@ -78,6 +78,9 @@ type WorkItemOptions struct {
 	// Drops is each --drop of `set-lists`: a list that may go though it
 	// holds open work items.
 	Drops []string
+	// Decided is the decision that a close or a later follows from, as
+	// '580 5c1f09ab'.
+	Decided string
 }
 
 // workItemResult is the --json result of `brigade work-item`.
@@ -357,6 +360,7 @@ type workItemAsk struct {
 	alone        bool
 	earlier      int
 	project      string
+	decided      string
 }
 
 // WorkItem implements `brigade work-item <verb> …` (card 263): the
@@ -839,18 +843,18 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Equal(waits, it.WaitsOn) {
+		// What it waits on by a decision is said anew with the rest.
+		waited := it.WaitsSaid()
+		if !slices.EqualFunc(waits, waited, workitem.Wait.Same) {
 			set = &workitem.Fields{WaitsOn: &waits}
 		}
-		was := *it
-		it.WaitsOn = waits
-		words := workItemWaitWords(workItemWaitsOf(board, it))
+		words := workItemWaitWords(workItemWaitsOf(board, it.Waiting(waits)))
 		if words == "" {
 			words = "waits on nothing"
 		}
 		var gone, over, out []string
-		for _, w := range was.WaitsOn {
-			if !slices.Contains(waits, w) {
+		for _, w := range waited {
+			if !slices.ContainsFunc(waits, w.Same) {
 				gone = append(gone, workItemWaitName(board, w))
 			}
 		}
@@ -862,7 +866,6 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 				out = append(out, releaseCited(board, r.ID))
 			}
 		}
-		*it = was
 		done, same = "waits: "+name+" "+words, "unchanged: "+name+" "+words
 		if len(gone) > 0 {
 			more = append(more, "no longer waited on: "+strings.Join(gone, ", "))
@@ -884,6 +887,13 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			more = append(more, way)
 		}
 		return append([]string{same}, more...), nil
+	}
+	if ask.decided != "" {
+		c := &boardCall{inv: inv, store: store, board: board, who: who, res: &projectResult{}}
+		if err := c.follows(ask.decided); err != nil {
+			return nil, err
+		}
+		store = c.store
 	}
 	before := workItemStandings(board)
 	if err := store.Change(it, set, comment, who); err != nil {
@@ -1315,6 +1325,9 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	} else {
 		out = append(out, "list: "+state)
 	}
+	if it.Decided != nil {
+		out = append(out, "by decision "+(&boardCall{board: board, res: &projectResult{}}).because(it.Decided))
+	}
 	if words := workItemWaitWords(workItemWaitsOf(board, it)); words != "" {
 		out = append(out, "waits: "+words)
 	}
@@ -1368,14 +1381,11 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	}
 	if len(it.Comments) > 0 {
 		out = append(out, "", "comments:")
-		for _, c := range it.Comments {
-			out = append(out, "  "+c.At.UTC().Format(workItemStamp)+workItemBy(c.By, c.Session)+":")
-			out = append(out, workItemBlock(c.Text)...)
-		}
+		out = append(out, commentLines(board, it.Comments)...)
 	}
 	out = append(out, "", "history:")
 	for _, e := range it.History {
-		out = append(out, "  "+e.At.UTC().Format(workItemStamp)+workItemBy(e.By, e.Session)+": "+workItemText(e.What))
+		out = append(out, historyLine(board, e))
 	}
 	return out
 }
@@ -1706,7 +1716,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"project", opts.Project != ""}, {"not", opts.Not}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
-			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"drop", len(opts.Drops) > 0},
+			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"decided", opts.Decided != ""}, {"drop", len(opts.Drops) > 0},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1801,10 +1811,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		}
 		ask.state = workitem.StateOpen
 	case workItemClose, workItemLater:
-		if err := cmp.Or(uses("comment"), numbered(ask.verb == workItemClose)); err != nil {
+		if err := cmp.Or(uses("comment", "decided"), numbered(ask.verb == workItemClose)); err != nil {
 			return nil, err
 		}
-		ask.state = workitem.StateLater
+		ask.state, ask.decided = workitem.StateLater, opts.Decided
 		if ask.verb == workItemClose {
 			if err := ask.endWords(args); err != nil {
 				return nil, err

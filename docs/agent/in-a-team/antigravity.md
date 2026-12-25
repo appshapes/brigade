@@ -1,6 +1,6 @@
 # Antigravity CLI: the skills a session loads, and how a message arrives
 
-The Antigravity CLI package (`antigravity/brigade/`) ships the same seventeen skills, worded for Antigravity CLI. A
+The Antigravity CLI package (`antigravity/brigade/`) ships the same eighteen skills, worded for Antigravity CLI. A
 user invokes one as `/brigade:<name>`. The skills are the model's documentation in a team. This page names them
 and says what differs from Claude Code.
 
@@ -23,6 +23,7 @@ and says what differs from Claude Code.
 | [`antigravity/brigade/skills/work-item-next/SKILL.md`](../../../antigravity/brigade/skills/work-item-next/SKILL.md) | say which work item to take next and why, from the board and the roster; it changes nothing |
 | [`antigravity/brigade/skills/board-people/SKILL.md`](../../../antigravity/brigade/skills/board-people/SKILL.md) | say who the people of the board are and who opens it in a browser, on the user's own ask alone |
 | [`antigravity/brigade/skills/project/SKILL.md`](../../../antigravity/brigade/skills/project/SKILL.md) | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
+| [`antigravity/brigade/skills/decision/SKILL.md`](../../../antigravity/brigade/skills/decision/SKILL.md) | read or write down what was decided, what was turned down and why, and whose word it was, with `brigade decision`; whose word it is always has to be said, and a person's is only what they gave |
 
 What differs from Claude Code:
 

@@ -103,6 +103,7 @@ type Act struct {
 	SetProject     *workitem.ProjectFields     `json:"set_project,omitzero"`
 	SetRequirement *workitem.RequirementFields `json:"set_requirement,omitzero"`
 	SetMark        *workitem.MarkFields        `json:"set_mark,omitzero"`
+	SetDecision    *workitem.DecisionFields    `json:"set_decision,omitzero"`
 	SetRelease     *workitem.ReleaseFields     `json:"set_release,omitzero"`
 	Comment        string                      `json:"comment,omitzero"`
 	List           string                      `json:"list,omitzero"`
@@ -675,6 +676,9 @@ func (a *Act) doProject(b *workitem.Board, s workitem.Store, who workitem.Author
 			return s.TakeBack(r, a.SetMark.Of, who)
 		}
 		_, err = s.Mark(b, r, *a.SetMark, a.Comment, who)
+	case "decide":
+		// Item is what it stands on, as items/<id>.
+		_, err = s.Decide(b, a.Item, *a.SetDecision, who)
 	case "place-requirement":
 		r := b.Requirement(a.Item)
 		if r == nil {
@@ -743,6 +747,6 @@ func (c *Case) Bytes() ([]byte, error) {
 
 // Line is the case on one line.
 func (c *Case) Line() ([]byte, error) {
-	data, err := json.Marshal(c)
+	data, err := json.Marshal(c, json.Deterministic(true))
 	return append(data, '\n'), err
 }
