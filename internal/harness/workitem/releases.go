@@ -168,7 +168,7 @@ func (b *Board) foldRelease(id string, changes []*Change) *Release {
 		return nil
 	}
 	r := &Release{says: map[string]says{}}
-	r.Record = b.record(id, changes, func(c *Change, by, byID string) []string {
+	r.Record = b.record(ReleasesDir, id, changes, func(c *Change, by, byID string) []string {
 		set := c.Release
 		if set == nil {
 			return nil

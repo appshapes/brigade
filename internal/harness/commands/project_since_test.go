@@ -66,6 +66,12 @@ func TestProjectSince(t *testing.T) {
 	f.say(t, Release, ProjectOptions{Unfinished: ptrTo("1.2")}, "", "publish", "Lantern", "1.1")
 	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"), `: 3 "Send them" did not go out in Lantern 1.1`)
 
+	// So did what was put off or dropped out of one that is still to come.
+	f.workItem(t, with, "Print them", "add")
+	f.workItem(t, with, "", "release", "4", "Lantern", "1.2")
+	f.workItem(t, with, "", "later", "4")
+	hasAll(t, f.say(t, Project, since("2025-01-01"), "", "show", "Lantern"), `: 4 "Print them" is not to go out in Lantern 1.2 any more`)
+
 	// What somebody answered is no news any more.
 	f.say(t, Requirement, none, "", "mark", "Lantern", "R1", "still-so")
 	got = f.say(t, Project, since("2025-01-01"), "", "show", "Lantern")

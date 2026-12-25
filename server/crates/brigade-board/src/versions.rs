@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::change::{Change, Fields};
+use crate::decisions::MAX_NAMED;
 use crate::item::Item;
 use crate::people::Who;
 use crate::time::Instant;
@@ -22,6 +23,9 @@ pub struct Over {
     pub title: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<Vec<String>>,
+    /// The decisions whose next this change settles, which says anew what the item waits on ([`crate::decisions`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<String>,
 }
 
 /// One version of a text, by the eight characters that end the name of the file of the change that wrote it.
@@ -68,6 +72,13 @@ impl Over {
     pub(crate) fn sanitize(&mut self) {
         clean_versions(self.title.as_mut());
         clean_versions(self.description.as_mut());
+        let mut next: Vec<String> = Vec::new();
+        for name in self.next.drain(..) {
+            if valid_version(&name) && !next.contains(&name) && next.len() < MAX_NAMED {
+                next.push(name);
+            }
+        }
+        self.next = next;
     }
 
     /// What a change of these texts of an item is written over: the version of each that is shown.
@@ -79,6 +90,10 @@ impl Over {
         let over = Self {
             title: set.title.as_ref().map(|_| named(&item.title_version)),
             description: set.description.as_ref().map(|_| named(&item.description_version)),
+            next: set
+                .waits_on
+                .as_ref()
+                .map_or_else(Vec::new, |_| item.next_settled()),
         };
         (over != Self::default()).then_some(over)
     }

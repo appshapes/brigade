@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::change::{Change, clean_label, valid_id};
 use crate::json::{Malformed, Members};
+use crate::stands::Wait;
 use crate::text::{same_without_case, without_case};
 use crate::time::Instant;
 
@@ -190,6 +191,22 @@ impl People {
         let ids = self.all.keys();
         ids.filter_map(|id| Some((id.as_str(), self.now(id)?.id.as_str())))
             .filter(|(id, now)| id != now)
+    }
+
+    /// The same waits, each member under the name and the id it has now, as said at that moment.
+    pub(crate) fn name_each(&self, waits: &[Wait], at: Instant) -> Vec<Wait> {
+        let named = waits.iter().map(|wait| {
+            if wait.member.is_empty() {
+                return wait.clone();
+            }
+            let who = self.who(&wait.member, &wait.member_id, at);
+            Wait {
+                member: who.name,
+                member_id: who.id,
+                ..wait.clone()
+            }
+        });
+        named.collect()
     }
 
     /// Reads a change's label and id at the time of the change. An id the board has nobody for yet stays that id,

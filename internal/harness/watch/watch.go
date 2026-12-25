@@ -757,6 +757,9 @@ type watcher struct {
 	// stopReason names why ctx was cancelled ("signal", "stop",
 	// "claude_gone", "map_gone", …); "" while running.
 	stopReason string
+	// answers is the check of the board for this session's asks
+	// (boardanswer.go).
+	answers boardAnswers
 }
 
 // newWatcher reads the by-pid map (the trust boundary) and builds the

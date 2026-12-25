@@ -216,3 +216,26 @@ fn a_person_is_shown_with_the_ids_they_had() {
         ])
     );
 }
+
+#[test]
+fn a_search_finds_a_question_its_options_and_its_answer() {
+    let said = |minute: usize, decision: Value| {
+        change("00000000000000a1", minute, minute, &json!({"decision": decision}))
+    };
+    let set = json!({"set": {"number": 1, "title": "Paint it", "list": "todo"}});
+    let board = made(&[
+        change("00000000000000a1", 1, 1, &set),
+        said(
+            2,
+            json!({"question": "Which colour?", "options": [{"text": "Teal", "why": "calm"}]}),
+        ),
+        said(
+            3,
+            json!({"question": "How soon?", "answer": "By spring.", "given_by": "pat"}),
+        ),
+    ]);
+    for query in ["colour", "teal", "calm", "soon spring", "paint teal spring"] {
+        assert_eq!(board.search(query, 50).0.len(), 1, "{query}");
+    }
+    assert!(board.search("winter", 50).0.is_empty());
+}

@@ -637,6 +637,12 @@
     "changed": {
       "00000000000000d1": [
         {
+          "what": "commented",
+          "requirement": "00000000000000e1",
+          "at": "2026-01-01T00:00:14Z",
+          "by": "dana@example.com"
+        },
+        {
           "what": "demanded",
           "requirement": "00000000000000e1",
           "at": "2026-01-01T00:00:14Z",

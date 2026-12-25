@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::Board;
 use crate::change::{Fields, clean_label, valid_id};
 use crate::item::Item;
+use crate::json::{Malformed, Members};
 use crate::lists::by_key;
 use crate::text::{cut, line};
 
@@ -43,6 +44,15 @@ pub struct Wait {
     pub member_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub r#for: String,
+
+    /// These are of no list that anybody wrote: the decision that left this waiting, and the open question that the member
+    /// is asked, which with `apart` was answered twice, apart ([`crate::decisions`]).
+    #[serde(skip_serializing_if = "String::is_empty", skip_deserializing)]
+    pub decision: String,
+    #[serde(skip_serializing_if = "String::is_empty", skip_deserializing)]
+    pub question: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not", skip_deserializing)]
+    pub apart: bool,
 }
 
 impl Wait {
@@ -51,6 +61,7 @@ impl Wait {
         self.item == other.item
             && self.release == other.release
             && self.r#for == other.r#for
+            && self.question == other.question
             && self.member_id == other.member_id
             && (!self.member_id.is_empty() || self.member == other.member)
     }
@@ -59,6 +70,25 @@ impl Wait {
 /// Whether a change can set that state.
 pub(crate) fn settable(state: &str) -> bool {
     [OPEN, LATER, DONE, DROPPED].contains(&state)
+}
+
+/// What a member of a change says is waited on; `None` when it says nothing of it.
+pub(crate) fn read_waits(members: &Members<'_>, name: &str) -> Result<Option<Vec<Wait>>, Malformed> {
+    if !members.has(name) {
+        return Ok(None);
+    }
+    let waits = members.objects(name)?;
+    let read = waits.iter().map(|wait| {
+        Ok(Wait {
+            item: wait.text("item")?,
+            release: wait.text("release")?,
+            member: wait.text("member")?,
+            member_id: wait.text("member_id")?,
+            r#for: wait.text("for")?,
+            ..Wait::default()
+        })
+    });
+    read.collect::<Result<_, _>>().map(Some)
 }
 
 /// What a change read from the board says an item waits on, without what names nothing and the repeats.
@@ -77,11 +107,10 @@ pub(crate) fn clean_waits(waits: Vec<Wait>) -> Vec<Wait> {
             }
         } else {
             Wait {
-                item: String::new(),
-                release: String::new(),
                 member: clean_label(&wait.member),
                 member_id: Some(wait.member_id).filter(|id| valid_id(id)).unwrap_or_default(),
                 r#for: cut(line(&wait.r#for), MAX_WAIT),
+                ..Wait::default()
             }
         };
         let names = [&wait.item, &wait.release, &wait.member]
@@ -217,16 +246,28 @@ impl Board {
 
     /// What an item waits on now: nothing once it ended, nothing that stands as done, and no release that is out.
     #[must_use]
-    pub fn waits<'a>(&self, item: &'a Item) -> Vec<&'a Wait> {
+    pub fn waits(&self, item: &Item) -> Vec<Wait> {
         let is_out = |id: &str| self.release(id).is_some_and(|on| on.is_out() && !on.dropped);
         let is_done = |id: &str| self.item(id).is_some_and(|on| self.stands(on) == DONE);
         let over = |wait: &Wait| is_out(&wait.release) || is_done(&wait.item);
-        let waits = item.waits_on.iter().filter(|wait| !over(wait));
-        if item.ended() || self.stands(item) == DONE {
-            Vec::new()
-        } else {
-            waits.collect()
+        let stands = self.stands(item);
+        if item.ended() || stands == DONE {
+            return Vec::new();
         }
+        // What is put off asks nobody for an answer.
+        let asked = item.question_waits().filter(|_| stands == ON_THE_LISTS);
+        let waits = item.waits_said().into_iter().filter(|wait| !over(wait));
+        asked.chain(waits).collect()
+    }
+
+    /// All that the item is said to wait on, over or not, as the page has it: whom the open questions on it ask, its own
+    /// list, and what the decisions on it left waiting.
+    #[must_use]
+    pub fn waits_shown(&self, item: &Item) -> Vec<Wait> {
+        let asked = item
+            .question_waits()
+            .filter(|_| self.stands(item) == ON_THE_LISTS);
+        asked.chain(item.waits_said()).collect()
     }
 
     /// Whether a wait asks a person if it is still needed: the item it is on was dropped, or ended and nobody said how; or
@@ -250,7 +291,7 @@ impl Board {
                 return true;
             }
             if seen.insert(at.id.as_str()) {
-                next.extend(at.waits_on.iter().filter_map(|wait| self.item(&wait.item)));
+                next.extend(at.waits_said().iter().filter_map(|wait| self.item(&wait.item)));
             }
         }
         false

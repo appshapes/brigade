@@ -115,6 +115,8 @@ type Text struct {
 	// Version names the version shown; empty for a text nobody wrote.
 	Version string        `json:"version,omitzero"`
 	Beside  []TextVersion `json:"beside,omitzero"`
+	// Decided names the decision that the version shown follows from.
+	Decided *DecisionRef `json:"decided,omitzero"`
 
 	all versions
 }
@@ -280,7 +282,7 @@ func (t *Text) write(c *Change, by, byID string, text *string, named *[]string, 
 	if named != nil && had > 1 && len(t.all) == 1 {
 		what = append(what, word+" settled")
 	}
-	t.Text = *text
+	t.Text, t.Decided = *text, c.Decided
 	t.Version, t.Beside = t.all.shown()
 	return what
 }
@@ -309,7 +311,7 @@ func (t *Text) Unread(names []string) bool { return t.all.unread(names) }
 
 // record folds what every change says beside its fields; apply sets the
 // fields of one and says what changed.
-func (b *Board) record(id string, changes []*Change, apply func(c *Change, by, byID string) []string) Record {
+func (b *Board) record(dir, id string, changes []*Change, apply func(c *Change, by, byID string) []string) Record {
 	r := Record{ID: id, Comments: []Comment{}, History: []Event{}, changes: len(changes), CreatedAt: changes[0].At}
 	r.CreatedBy, r.CreatedByID = b.writer(changes[0])
 	r.made = b.said(changes[0])
@@ -327,8 +329,12 @@ func (b *Board) record(id string, changes []*Change, apply func(c *Change, by, b
 			r.Comments = append(r.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment})
 			what = append(what, "commented")
 		}
+		if d, said := b.decision(c, dir+"/"+id); d != nil && dir != ReleasesDir {
+			r.Comments = append(r.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Decision: d})
+			what = append(what, said)
+		}
 		if len(what) > 0 {
-			r.History = append(r.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; ")})
+			r.History = append(r.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided})
 		}
 	}
 	return r
@@ -340,7 +346,7 @@ func (b *Board) foldProject(id string, changes []*Change) *Project {
 		return nil
 	}
 	p := &Project{}
-	p.Record = b.record(id, changes, func(c *Change, by, byID string) []string {
+	p.Record = b.record(ProjectsDir, id, changes, func(c *Change, by, byID string) []string {
 		set := c.Project
 		if set == nil {
 			return nil
@@ -375,7 +381,7 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 		return nil
 	}
 	r := &Requirement{}
-	r.Record = b.record(id, changes, func(c *Change, by, byID string) []string {
+	r.Record = b.record(RequirementsDir, id, changes, func(c *Change, by, byID string) []string {
 		said := Said{At: c.At, By: by, ByID: byID, Session: c.Session}
 		what := r.mark(c, said)
 		set := c.Requirement
@@ -398,7 +404,7 @@ func (b *Board) foldRequirement(id string, changes []*Change) *Requirement {
 		what = append(what, r.Title.write(c, by, byID, set.Title, over.Title, "demand")...)
 		what = append(what, r.Text.write(c, by, byID, set.Text, over.Text, "text")...)
 		if title != "" && !set.Wording && (r.Title.Text != title || r.Text.Text != text) {
-			r.edits = append(r.edits, edit{version: c.version(), Said: said})
+			r.edits = append(r.edits, edit{version: c.version(), decided: c.Decided, Said: said})
 		}
 		if set.Heading != nil && *set.Heading != r.Heading {
 			what = append(what, "put under another heading")

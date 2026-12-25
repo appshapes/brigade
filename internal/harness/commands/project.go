@@ -46,6 +46,9 @@ type ProjectOptions struct {
 	// for confirm, and Not is what a release did not carry.
 	Line, Published, Unfinished *string
 	All, Not                    bool
+	// Decided is the decision that an edit of the opening text, a new demand or
+	// a mark follows from, as '580 5c1f09ab'.
+	Decided string
 }
 
 // The verbs of `brigade project` and `brigade requirement`. With no verb the
@@ -252,6 +255,9 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 		return err
 	}
 	c.res.Verb = ask.verb
+	if err := c.follows(ask.opts.Decided); err != nil {
+		return err
+	}
 	var lines []string
 	c.before = c.board.Questions()
 	switch ask.command {
@@ -802,6 +808,9 @@ func (c *boardCall) showProject(p *projectShown) []string {
 	out := []string{head, "created: " + p.CreatedAt.UTC().Format(workItemStamp) + workItemBy(p.CreatedBy, ""), "updated: " + p.UpdatedAt.UTC().Format(workItemStamp)}
 	if p.Text.Text != "" {
 		out = append(append(out, ""), workItemBlock(p.Text.Text)...)
+		if p.Text.Decided != nil {
+			out = append(out, "by decision "+c.because(p.Text.Decided))
+		}
 	}
 	if p.OutOfScope.Text != "" {
 		out = append(append(out, "", "out of scope:"), workItemBlock(p.OutOfScope.Text)...)
@@ -837,7 +846,7 @@ func (c *boardCall) showProject(p *projectShown) []string {
 			}
 		}
 	}
-	out = append(out, saidLines(p.Comments, p.History)...)
+	out = append(out, saidLines(c.board, p.Comments, p.History)...)
 	return out
 }
 
@@ -856,7 +865,7 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	}
 	out := []string{"what changed for " + name + " since " + day + ", the latest first:"}
 	for _, h := range c.res.Changes {
-		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(h))
+		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
 	}
 	if c.res.ChangesMore > 0 {
 		out = append(out, "and "+itoa(c.res.ChangesMore)+" more before these")
@@ -865,7 +874,7 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 }
 
 // happened is one thing that changed, in words.
-func (c *boardCall) happened(h workitem.Happened) string {
+func (c *boardCall) happened(p *workitem.Project, h workitem.Happened) string {
 	item, release, demand := "", "", ""
 	if it := c.board.ByID(h.Item); it != nil {
 		item = itoa(it.Number) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))
@@ -880,6 +889,8 @@ func (c *boardCall) happened(h workitem.Happened) string {
 		demand = workItemText(r.Label) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(r.Title.Text), workItemTitleCell))
 	}
 	switch h.What {
+	case workitem.HappenedDecided:
+		return c.decidedWords(p, h, item, demand)
 	case workitem.HappenedMarked:
 		if h.Is == workitem.MarkTakenBack {
 			return "an answer on " + demand + " was taken back"
@@ -893,6 +904,8 @@ func (c *boardCall) happened(h workitem.Happened) string {
 			return demand + " is new"
 		}
 		return demand + " asks for something else than it did"
+	case workitem.HappenedCommented:
+		return "a comment on " + demand
 	case workitem.HappenedEnded:
 		return item + " ended: " + workItemStandsWords(c.board, c.board.ByID(h.Item))
 	case workitem.HappenedPutOff:
@@ -925,6 +938,9 @@ func (c *boardCall) requirementLines(r requirementShown, indent string) []string
 		}
 	}
 	for _, line := range c.readingLines(r) {
+		out = append(out, indent+"    "+line)
+	}
+	for _, line := range c.decisionsFor(r) {
 		out = append(out, indent+"    "+line)
 	}
 	for _, work := range []struct {
@@ -967,19 +983,27 @@ func (c *boardCall) stands(id string) string {
 	return workItemText(it.ListShown())
 }
 
-func saidLines(comments []workitem.Comment, history []workitem.Event) []string {
+func saidLines(board *workitem.Board, comments []workitem.Comment, history []workitem.Event) []string {
 	var out []string
 	if len(comments) > 0 {
 		out = append(out, "", "comments:")
-		for _, c := range comments {
-			out = append(append(out, "  "+c.At.UTC().Format(workItemStamp)+workItemBy(c.By, c.Session)+":"), workItemBlock(c.Text)...)
-		}
+		out = append(out, commentLines(board, comments)...)
 	}
 	out = append(out, "", "history:")
 	for _, e := range history {
-		out = append(out, "  "+e.At.UTC().Format(workItemStamp)+workItemBy(e.By, e.Session)+": "+workItemText(e.What))
+		out = append(out, historyLine(board, e))
 	}
 	return out
+}
+
+// historyLine is one line of a history, with the decision that it follows
+// from.
+func historyLine(board *workitem.Board, e workitem.Event) string {
+	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(e.By, e.Session) + ": " + workItemText(e.What)
+	if e.Decided != nil {
+		line += ", by decision " + (&boardCall{board: board, res: &projectResult{}}).because(e.Decided)
+	}
+	return line
 }
 
 // requirement does one verb of `brigade requirement`.
@@ -1013,7 +1037,7 @@ func (c *boardCall) requirement(ask *projectAsk) ([]string, error) {
 			out = append(out, "heading: "+workItemText(r.Heading))
 		}
 		out = append(append(out, "version: "+requirementVersion(r)), c.markLines(r)...)
-		return append(out, saidLines(r.Comments, r.History)...), nil
+		return append(out, saidLines(c.board, r.Comments, r.History)...), nil
 	case projectEdit:
 		done, same = "edited: "+name+" "+strconv.Quote(workItemText(ask.title)), "unchanged: "+name+" already reads so"
 		if err := c.editRequirement(ask, r, set); err != nil {
@@ -1200,7 +1224,7 @@ func (o ProjectOptions) given() []struct {
 		on   bool
 	}{
 		{"over", o.Over != nil}, {"settle", o.Settle != nil}, {"beside", o.Beside}, {"none", o.None}, {"back", o.Back}, {"dry-run", o.DryRun}, {"label", o.Label != nil}, {"heading", o.Heading != nil},
-		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"take-back", o.TakeBack != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
+		{"since", o.Since != nil}, {"correct", o.Correct != nil}, {"take-back", o.TakeBack != nil}, {"wording", o.Wording}, {"demand", o.Demand}, {"decided", o.Decided != ""}, {"line", o.Line != nil}, {"published", o.Published != nil}, {"unfinished", o.Unfinished != nil}, {"all", o.All}, {"not", o.Not},
 	}
 }
 
@@ -1287,8 +1311,11 @@ func (inv Invocation) projectAsk(opts ProjectOptions) (*projectAsk, error) {
 			ask.document, err = inv.readDocument()
 		}
 	case projectEdit, projectScope:
-		if args, err = words(1, "over", "settle", "none"); err != nil {
+		if args, err = words(1, "over", "settle", "none", "decided"); err != nil {
 			return nil, err
+		}
+		if opts.Decided != "" && ask.verb == projectScope {
+			return nil, usage("project scope takes no --decided; " + ProjectUsage)
 		}
 		if err = ask.checkVersions(projectVersionPattern); err == nil && !opts.None {
 			limit := workitem.MaxProjectTextChars
@@ -1336,7 +1363,7 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 			ask.text, err = inv.readWorkItemComment(inv.secret())
 		}
 	case projectEdit:
-		if args, err = words(2, 2, "over", "settle", "none", "wording", "demand"); err != nil {
+		if args, err = words(2, 2, "over", "settle", "none", "wording", "demand", "decided"); err != nil {
 			return nil, err
 		}
 		if err = ask.checkVersions(workItemVersionPattern); err != nil {
@@ -1345,6 +1372,8 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 		switch {
 		case opts.Wording && opts.Demand:
 			return nil, usage("--wording and --demand are the two answers to one question: give one")
+		case opts.Decided != "" && !opts.Demand:
+			return nil, usage("--decided names the decision that asks for something else: it goes with --demand")
 		case opts.Demand && opts.Settle != nil:
 			return nil, usage("--settle says which of two texts stands, and --demand writes another requirement: settle it first, with --wording")
 		}
@@ -1362,7 +1391,7 @@ func (inv Invocation) requirementAsk(opts ProjectOptions) (*projectAsk, error) {
 			}
 			break
 		}
-		if args, err = words(3, 3, "since", "correct"); err != nil {
+		if args, err = words(3, 3, "since", "correct", "decided"); err != nil {
 			return nil, err
 		}
 		ask.mark, err = inv.markAsked(args[2], opts)

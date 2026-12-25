@@ -57,12 +57,19 @@ type Wait struct {
 	Member   string `json:"member,omitzero"`
 	MemberID string `json:"member_id,omitzero"`
 	For      string `json:"for,omitzero"`
+
+	// These are of no list that anybody wrote: Decision is the decision that
+	// left this waiting, and Question the open question that the member is asked,
+	// which with Apart was answered twice, apart (decisions.go).
+	Decision string `json:"decision,omitzero"`
+	Question string `json:"question,omitzero"`
+	Apart    bool   `json:"apart,omitzero"`
 }
 
 // Same reports whether two say one thing: a person by whatever name, and
 // anybody else by the label.
 func (w Wait) Same(o Wait) bool {
-	return w.Item == o.Item && w.Release == o.Release && w.For == o.For && w.MemberID == o.MemberID && (w.MemberID != "" || w.Member == o.Member)
+	return w.Item == o.Item && w.Release == o.Release && w.For == o.For && w.Question == o.Question && w.MemberID == o.MemberID && (w.MemberID != "" || w.Member == o.Member)
 }
 
 // settable reports whether a change can set that state.
@@ -203,7 +210,10 @@ func (b *Board) Waits(it *Item) []Wait {
 		return nil
 	}
 	var out []Wait
-	for _, w := range it.WaitsOn {
+	if !it.Ended() && b.Stands(it) == StandsOnLists {
+		out = it.questionWaits()
+	}
+	for _, w := range it.WaitsSaid() {
 		if r := b.Release(w.Release); r != nil && r.Out() && !r.Dropped {
 			continue
 		}
@@ -244,7 +254,7 @@ func (b *Board) WaitsOnItself(it, on *Item) bool {
 			continue
 		}
 		seen[at.ID] = true
-		for _, w := range at.WaitsOn {
+		for _, w := range at.WaitsSaid() {
 			if to := b.ByID(w.Item); to != nil {
 				next = append(next, to)
 			}
@@ -260,4 +270,5 @@ func (b *Board) Has(it *Item) {
 			b.Items[i] = it
 		}
 	}
+	b.decide()
 }

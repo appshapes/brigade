@@ -1,0 +1,973 @@
+{
+  "rule": "A decision has a form: a question waits on whom it asks, on work that is on the lists, until something that stands settles it. An answer takes the place of what its writer had and of nothing else: answers given apart are one where they chose the same, and else the question asks again. What an answer left waiting goes with it when it is taken back, and a later list that names the decision settles it. A decision that is replaced says by which, from wherever that stands; two that replace each other both stand. Whose word a file leaves in doubt is a session's.",
+  "files": [
+    {
+      "path": "projects/00000000000000c1/000000001-1796086800000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000c1\", \"seq\": 1, \"at\": \"2026-12-01T01:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"project\": {\"name\": \"Lantern\"}}"
+    },
+    {
+      "path": "requirements/00000000000000b1/000000002-1796090400000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000b1\", \"seq\": 2, \"at\": \"2026-12-01T02:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"requirement\": {\"project\": \"00000000000000c1\", \"label\": \"R1\", \"title\": \"A note is on every machine\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000003-1796094000000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 3, \"at\": \"2026-12-01T03:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 1, \"title\": \"The app's code\", \"list\": \"todo\", \"project\": \"00000000000000c1\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000004-1796097600000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 4, \"at\": \"2026-12-01T04:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 2, \"title\": \"The colours\", \"list\": \"doing\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000005-1796101200000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 5, \"at\": \"2026-12-01T05:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 3, \"title\": \"Put off\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000006-1796104800000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 6, \"at\": \"2026-12-01T06:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Where does the app's code come from?\", \"options\": [{\"text\": \"Files inside the server\", \"recommended\": true}, {\"text\": \"A server for the pages\"}], \"of\": \"dana@example.com\", \"by\": \"2026-12-24\", \"ask\": \"d-1\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000007-1796108400000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 7, \"at\": \"2026-12-01T07:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"00000011\"], \"options\": [{\"text\": \"Files inside the server\", \"chosen\": true, \"why\": \"nothing else has to run beside it\"}, {\"text\": \"A server for the pages\", \"why\": \"a second thing to keep running\"}], \"answer\": \"Keep it to one program.\", \"given_by\": \"dana@example.com\", \"given\": \"2026-12-23\", \"links\": [\"docs/decisions/0063.md\"], \"next\": [{\"member\": \"sam@example.com\", \"for\": \"puts it into the release\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000008-1796112000000-00000013.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 8, \"at\": \"2026-12-01T08:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"00000011\"], \"options\": [{\"text\": \"files inside  the server\", \"chosen\": true}], \"given_by\": \"dana@example.com\", \"next\": [{\"item\": \"00000000000000a2\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000009-1796115600000-00000014.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 9, \"at\": \"2026-12-01T09:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"waits_on\": [{\"item\": \"00000000000000a2\"}], \"over\": {\"next\": [\"00000012\"]}}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000010-1796119200000-00000015.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 10, \"at\": \"2026-12-01T10:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which licence?\", \"answer\": \"MIT\", \"by_session\": true, \"next\": []}}"
+    },
+    {
+      "path": "requirements/00000000000000b1/000000011-1796122800000-00000016.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000b1\", \"seq\": 11, \"at\": \"2026-12-01T11:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which licence now?\", \"answer\": \"Apache-2.0\", \"given_by\": \"dana@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a1\", \"version\": \"00000015\"}, {\"in\": \"items/00000000000000a1\", \"version\": \"000000ff\"}]}}"
+    },
+    {
+      "path": "requirements/00000000000000b1/000000012-1796126400000-00000017.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000b1\", \"seq\": 12, \"at\": \"2026-12-01T12:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"mark\": {\"is\": \"holds\", \"confirmed\": true}, \"decided\": {\"in\": \"items/00000000000000a1\", \"version\": \"00000012\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000013-1796130000000-00000021.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 13, \"at\": \"2026-12-01T13:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"Red\"}, {\"text\": \"Blue\"}], \"of\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000014-1796133600000-00000022.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 14, \"at\": \"2026-12-01T14:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"00000021\"], \"options\": [{\"text\": \"Red\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000015-1796137200000-00000023.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 15, \"at\": \"2026-12-01T15:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"00000021\"], \"options\": [{\"text\": \"Blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\", \"next\": [{\"member\": \"sam@example.com\", \"for\": \"puts it into the release\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000016-1796140800000-00000024.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 16, \"at\": \"2026-12-01T16:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which font?\", \"of\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000017-1796144400000-00000025.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 17, \"at\": \"2026-12-01T17:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which size?\", \"of\": \"sam@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000018-1796148000000-00000026.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 18, \"at\": \"2026-12-01T18:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"withdrawn\": \"00000025\", \"why\": \"The system's own is used.\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000019-1796151600000-00000027.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 19, \"at\": \"2026-12-01T19:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which edge?\", \"of\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000020-1796155200000-00000028.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 20, \"at\": \"2026-12-01T20:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"ended\": \"00000027\", \"how\": \"default\", \"answer\": \"Square\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000021-1796158800000-00000029.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 21, \"at\": \"2026-12-01T21:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"00000027\", \"00000028\"], \"answer\": \"Round after all.\", \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000022-1796162400000-0000002a.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 22, \"at\": \"2026-12-01T22:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which shade?\", \"of\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000023-1796166000000-0000002b.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 23, \"at\": \"2026-12-01T23:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"answers\": [\"0000002a\"], \"answer\": \"Dark.\", \"given_by\": \"dana@example.com\", \"next\": [{\"member\": \"sam@example.com\", \"for\": \"puts it into the release\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000024-1796169600000-0000002c.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 24, \"at\": \"2026-12-02T00:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"taken_back\": \"0000002b\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000025-1796173200000-0000002d.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 25, \"at\": \"2026-12-02T01:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Neither says whose?\", \"answer\": \"Both do.\", \"given_by\": \"dana@example.com\", \"by_session\": true}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000026-1796176800000-00000031.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 26, \"at\": \"2026-12-02T02:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Now or later?\", \"of\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000027-1796180400000-00000032.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 27, \"at\": \"2026-12-02T03:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"A?\", \"answer\": \"a\", \"given_by\": \"dana@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a3\", \"version\": \"00000033\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000028-1796184000000-00000033.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 28, \"at\": \"2026-12-02T04:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"B?\", \"answer\": \"b\", \"given_by\": \"dana@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a3\", \"version\": \"00000032\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000029-1796187600000-00000034.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 29, \"at\": \"2026-12-02T05:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"state\": \"later\"}, \"decided\": {\"in\": \"items/00000000000000a1\", \"version\": \"00000012\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000a1",
+        "number": 1,
+        "title": "The app's code",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "waits_on": [
+          {
+            "item": "00000000000000a2"
+          }
+        ],
+        "project": "00000000000000c1",
+        "created_at": "2026-12-01T03:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T10:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T06:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000011",
+              "kind": "question",
+              "question": "Where does the app's code come from?",
+              "options": [
+                {
+                  "text": "Files inside the server",
+                  "recommended": true
+                },
+                {
+                  "text": "A server for the pages"
+                }
+              ],
+              "of": "dana@example.com",
+              "by": "2026-12-24",
+              "ask": "d-1",
+              "reads": "answered",
+              "settled": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000012"
+                },
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000013"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000012",
+              "kind": "answer",
+              "options": [
+                {
+                  "text": "Files inside the server",
+                  "chosen": true,
+                  "why": "nothing else has to run beside it"
+                },
+                {
+                  "text": "A server for the pages",
+                  "why": "a second thing to keep running"
+                }
+              ],
+              "to": "00000011",
+              "answer": "Keep it to one program.",
+              "given_by": "dana@example.com",
+              "given": "2026-12-23",
+              "links": [
+                "docs/decisions/0063.md"
+              ],
+              "next": [
+                {
+                  "member": "sam@example.com",
+                  "for": "puts it into the release"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000013",
+              "kind": "answer",
+              "options": [
+                {
+                  "text": "files inside  the server",
+                  "chosen": true
+                }
+              ],
+              "to": "00000011",
+              "given_by": "dana@example.com",
+              "next": [
+                {
+                  "item": "00000000000000a2"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000015",
+              "kind": "decision",
+              "question": "Which licence?",
+              "answer": "MIT",
+              "by_session": true,
+              "next": [],
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "requirements/00000000000000b1",
+                  "version": "00000016"
+                }
+              ]
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T03:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T06:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-01T09:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "waits on something else now"
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists",
+        "waits": [
+          {
+            "item": "00000000000000a2"
+          }
+        ],
+        "in_project": "00000000000000c1"
+      },
+      {
+        "id": "00000000000000a2",
+        "number": 2,
+        "title": "The colours",
+        "title_version": "00000004",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T04:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-02T01:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000021",
+              "kind": "question",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "Red"
+                },
+                {
+                  "text": "Blue"
+                }
+              ],
+              "of": "dana@example.com",
+              "reads": "apart",
+              "settled": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000022"
+                },
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000023"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000022",
+              "kind": "answer",
+              "options": [
+                {
+                  "text": "Red",
+                  "chosen": true
+                }
+              ],
+              "to": "00000021",
+              "given_by": "dana@example.com",
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000023"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000023",
+              "kind": "answer",
+              "options": [
+                {
+                  "text": "Blue",
+                  "chosen": true
+                }
+              ],
+              "to": "00000021",
+              "given_by": "dana@example.com",
+              "next": [
+                {
+                  "member": "sam@example.com",
+                  "for": "puts it into the release"
+                }
+              ],
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000022"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T16:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000024",
+              "kind": "question",
+              "question": "Which font?",
+              "of": "dana@example.com",
+              "reads": "open"
+            }
+          },
+          {
+            "at": "2026-12-01T17:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000025",
+              "kind": "question",
+              "question": "Which size?",
+              "of": "sam@example.com",
+              "reads": "withdrawn",
+              "settled": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000026"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T18:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000026",
+              "kind": "withdrawn",
+              "to": "00000025",
+              "why": "The system's own is used.",
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T19:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000027",
+              "kind": "question",
+              "question": "Which edge?",
+              "of": "dana@example.com",
+              "reads": "answered",
+              "settled": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000029"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T20:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000028",
+              "kind": "ended",
+              "to": "00000027",
+              "answer": "Square",
+              "how": "default",
+              "reads": "settled"
+            }
+          },
+          {
+            "at": "2026-12-01T21:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000029",
+              "kind": "answer",
+              "to": "00000027",
+              "answer": "Round after all.",
+              "given_by": "dana@example.com",
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T22:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "0000002a",
+              "kind": "question",
+              "question": "Which shade?",
+              "of": "dana@example.com",
+              "reads": "open"
+            }
+          },
+          {
+            "at": "2026-12-01T23:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "0000002b",
+              "kind": "answer",
+              "to": "0000002a",
+              "answer": "Dark.",
+              "given_by": "dana@example.com",
+              "next": [
+                {
+                  "member": "sam@example.com",
+                  "for": "puts it into the release"
+                }
+              ],
+              "reads": "taken_back"
+            }
+          },
+          {
+            "at": "2026-12-02T00:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "0000002c",
+              "kind": "taken_back",
+              "to": "0000002b",
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-02T01:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "0000002d",
+              "kind": "decision",
+              "question": "Neither says whose?",
+              "answer": "Both do.",
+              "by_session": true,
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T04:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Doing"
+          },
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-01T16:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T17:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T18:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "withdrew a question"
+          },
+          {
+            "at": "2026-12-01T19:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T20:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "ended a question that nobody answered"
+          },
+          {
+            "at": "2026-12-01T21:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-01T22:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-01T23:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "answered a question"
+          },
+          {
+            "at": "2026-12-02T00:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "took back a decision"
+          },
+          {
+            "at": "2026-12-02T01:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true,
+        "waits": [
+          {
+            "member": "dana@example.com",
+            "question": "00000021",
+            "apart": true
+          },
+          {
+            "member": "dana@example.com",
+            "question": "00000024"
+          },
+          {
+            "member": "dana@example.com",
+            "question": "0000002a"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000a3",
+        "number": 3,
+        "title": "Put off",
+        "title_version": "00000005",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "later",
+        "decided": {
+          "in": "items/00000000000000a1",
+          "version": "00000012"
+        },
+        "created_at": "2026-12-01T05:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-02T05:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-02T02:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000031",
+              "kind": "question",
+              "question": "Now or later?",
+              "of": "dana@example.com",
+              "reads": "open"
+            }
+          },
+          {
+            "at": "2026-12-02T03:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000032",
+              "kind": "decision",
+              "question": "A?",
+              "answer": "a",
+              "given_by": "dana@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000033"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-02T04:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000033",
+              "kind": "decision",
+              "question": "B?",
+              "answer": "b",
+              "given_by": "dana@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000032"
+                }
+              ],
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T05:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-02T02:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "asked for a decision"
+          },
+          {
+            "at": "2026-12-02T03:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-02T04:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-02T05:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "put off",
+            "decided": {
+              "in": "items/00000000000000a1",
+              "version": "00000012"
+            }
+          }
+        ],
+        "stands": "later"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000c1",
+        "created_at": "2026-12-01T01:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T01:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created"
+          }
+        ],
+        "name": "Lantern",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000b1",
+        "created_at": "2026-12-01T02:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T12:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000016",
+              "kind": "decision",
+              "question": "Which licence now?",
+              "answer": "Apache-2.0",
+              "given_by": "dana@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000015"
+                },
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "000000ff"
+                }
+              ],
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T02:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created"
+          },
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "said that it holds",
+            "decided": {
+              "in": "items/00000000000000a1",
+              "version": "00000012"
+            }
+          }
+        ],
+        "project": "00000000000000c1",
+        "label": "R1",
+        "title": {
+          "text": "A note is on every machine",
+          "version": "00000002"
+        },
+        "text": {
+          "text": ""
+        },
+        "marks": [
+          {
+            "version": "00000017",
+            "is": "holds",
+            "confirmed": true,
+            "decided": {
+              "in": "items/00000000000000a1",
+              "version": "00000012"
+            },
+            "at": "2026-12-01T12:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker"
+          }
+        ]
+      }
+    ],
+    "next_labels": {
+      "00000000000000c1": "R2"
+    },
+    "changed": {
+      "00000000000000c1": [
+        {
+          "what": "marked",
+          "requirement": "00000000000000b1",
+          "is": "holds",
+          "decided": {
+            "in": "items/00000000000000a1",
+            "version": "00000012"
+          },
+          "at": "2026-12-01T12:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        },
+        {
+          "what": "decided",
+          "requirement": "00000000000000b1",
+          "is": "decision",
+          "decision": "00000016",
+          "at": "2026-12-01T11:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        },
+        {
+          "what": "decided",
+          "is": "decision",
+          "item": "00000000000000a1",
+          "decision": "00000015",
+          "at": "2026-12-01T10:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        },
+        {
+          "what": "decided",
+          "is": "answer",
+          "item": "00000000000000a1",
+          "decision": "00000013",
+          "at": "2026-12-01T08:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        },
+        {
+          "what": "decided",
+          "is": "answer",
+          "item": "00000000000000a1",
+          "decision": "00000012",
+          "at": "2026-12-01T07:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000b1",
+          "is": "new",
+          "at": "2026-12-01T02:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        }
+      ]
+    },
+    "readings": [
+      {
+        "requirement": "00000000000000b1",
+        "reads": "holds",
+        "mark": {
+          "version": "00000017",
+          "is": "holds",
+          "confirmed": true,
+          "decided": {
+            "in": "items/00000000000000a1",
+            "version": "00000012"
+          },
+          "at": "2026-12-01T12:00:00Z",
+          "by": "sam@example.com",
+          "session": "worker"
+        }
+      }
+    ]
+  }
+}

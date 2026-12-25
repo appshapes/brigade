@@ -499,7 +499,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		}
 		for _, c := range it.Comments {
 			card.Comments = append(card.Comments, boardPageComment{
-				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), Text: protocol.Sanitize(c.Text),
+				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), Text: commentText(board, c),
 			})
 		}
 		data.Items = append(data.Items, card)

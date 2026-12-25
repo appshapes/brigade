@@ -4,6 +4,7 @@ use serde::Serialize;
 
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
+use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
 use crate::people::{People, Who};
@@ -14,7 +15,7 @@ use crate::stands::{OPEN, Wait, state_words};
 use crate::time::Instant;
 use crate::versions::{Over, TextVersion, Versions};
 
-/// One comment.
+/// One comment, or a decision, which has no text of its own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Comment {
     pub at: Instant,
@@ -25,6 +26,8 @@ pub struct Comment {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<Box<Decision>>,
 }
 
 /// One change, said in a few fixed words.
@@ -38,6 +41,9 @@ pub struct Event {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
     pub what: String,
+    /// The decision that the change says it follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
 }
 
 /// One work item or roadmap item, in JSON as `brigade work-item show --json` has it.
@@ -79,6 +85,9 @@ pub struct Item {
     /// What it waits on, as its last change wrote it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<Wait>,
+    /// The decision that the state follows from, when whoever said it last named one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub kind: String,
     /// The id of the roadmap item it is under, as its last change wrote it.
@@ -115,6 +124,9 @@ pub struct Item {
     /// Its changes, in their order.
     #[serde(skip)]
     pub(crate) written: Vec<Written>,
+    /// The decisions whose next a later list of what it waits on took the place of.
+    #[serde(skip)]
+    pub(crate) settled_next: Vec<String>,
 }
 
 fn shown(lists: &[List], key: &str) -> String {
@@ -170,24 +182,22 @@ impl Item {
                     .assignee
                     .as_ref()
                     .map(|label| people.who(label, id, change.at));
-                let waits = set.waits_on.as_ref().map(|waits| {
-                    let named = waits.iter().map(|wait| {
-                        if wait.member.is_empty() {
-                            return wait.clone();
-                        }
-                        let who = people.who(&wait.member, &wait.member_id, change.at);
-                        Wait {
-                            member: who.name,
-                            member_id: who.id,
-                            ..wait.clone()
-                        }
-                    });
-                    named.collect()
-                });
+                let waits = set.waits_on.as_ref();
+                let waits = waits.map(|waits| people.name_each(waits, change.at));
                 item.apply(set, lists, to, waits)
             });
             if let Some(set) = &change.set {
-                let Over { title, description } = set.over.clone().unwrap_or_default();
+                let Over {
+                    title,
+                    description,
+                    next,
+                } = set.over.clone().unwrap_or_default();
+                if set.waits_on.is_some() {
+                    item.settled_next.extend(next);
+                }
+                if set.state.is_some() {
+                    item.decided.clone_from(&change.decided);
+                }
                 if titles.write(set.title.as_ref(), title.as_ref(), change, &by) {
                     what.push("title settled".to_owned());
                 }
@@ -207,8 +217,13 @@ impl Item {
                     by_id: by.id.clone(),
                     session: change.session.clone(),
                     text: change.comment.clone(),
+                    decision: None,
                 });
                 what.push("commented".to_owned());
+            }
+            if let Some((comment, said)) = Decision::of(change, &format!("items/{id}"), people) {
+                item.comments.push(comment);
+                what.push(said.to_owned());
             }
             if !what.is_empty() {
                 item.history.push(Event {
@@ -217,6 +232,7 @@ impl Item {
                     by_id: by.id,
                     session: change.session.clone(),
                     what: what.join("; "),
+                    decided: change.decided.clone(),
                 });
             }
         }
@@ -234,6 +250,7 @@ impl Item {
             }
         }
         item.former_numbers = former;
+        read_alone(&mut item.comments);
         Some(item)
     }
 

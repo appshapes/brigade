@@ -344,7 +344,7 @@ func (c *boardCall) releaseLines(shown *releaseShown) []string {
 			out = append(out, "  "+c.workLine(w))
 		}
 	}
-	return append(append(out, c.aheadLines(r, shown.ToConfirm)...), saidLines(r.Comments, r.History)...)
+	return append(append(out, c.aheadLines(r, shown.ToConfirm)...), saidLines(c.board, r.Comments, r.History)...)
 }
 
 func (c *boardCall) workLine(w projectWork) string {
@@ -640,7 +640,7 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 func (c *boardCall) waitedFor(release string) []string {
 	var out []string
 	for _, it := range c.board.Items {
-		if !slices.Contains(it.WaitsOn, workitem.Wait{Release: release}) || it.Ended() || c.board.Stands(it) == workitem.StateDone {
+		if !slices.ContainsFunc(it.WaitsSaid(), workitem.Wait{Release: release}.Same) || it.Ended() || c.board.Stands(it) == workitem.StateDone {
 			continue
 		}
 		if c.board.Release(release).Dropped {

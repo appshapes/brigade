@@ -21,11 +21,20 @@ fn board(cases: &Value) -> Board {
     Board::of(files.iter().map(|(path, text)| (path.as_str(), text.as_bytes())))
 }
 
+/// Who makes it: a decision is the word of somebody whom the commands can name, by a label.
+fn writer(act: &Act) -> (&'static str, &'static str) {
+    match act {
+        Act::AddDecision(_) | Act::AnswerDecision(_) => ("alice@example.com", "00000000000000c1"),
+        _ => ("Kim Ortiz", "00000000000000c5"),
+    }
+}
+
 fn made(board: &Board, act: &Value) -> Result<Made, Refusal> {
     let act: Act = serde_json::from_value(act.clone()).unwrap_or_else(|error| panic!("{act}: {error}"));
+    let (member, person) = writer(&act);
     let mut who = Author {
-        member: "Kim Ortiz",
-        person: "00000000000000c5",
+        member,
+        person,
         session: "",
         at: Instant::parse("2026-09-07T10:00:00.25Z").unwrap(),
         random: &mut |out| out.fill(7),
@@ -41,10 +50,12 @@ fn told(made: Result<Made, Refusal>) -> Value {
         Ok(Made { file: Some(file), .. }) => file,
     };
     let mut change: Value = serde_json::from_slice(&file.bytes).unwrap();
-    assert_eq!(
-        (&change["by"], &change["by_id"]),
-        (&json!("Kim Ortiz"), &json!("00000000000000c5"))
-    );
+    let by = (change["by"].as_str().unwrap(), change["by_id"].as_str().unwrap());
+    let writers = [
+        ("Kim Ortiz", "00000000000000c5"),
+        ("alice@example.com", "00000000000000c1"),
+    ];
+    assert!(writers.contains(&by), "{by:?}");
     assert_eq!(change.get("session"), None);
     let mut directory = file.path.rsplit_once('/').unwrap().0;
     let members = change.as_object_mut().unwrap();
@@ -339,4 +350,106 @@ fn a_release_of_much_work_takes_more_than_one_change() {
         .map(|one| one["release"].get("published").is_some())
         .collect();
     assert_eq!(out, [false, false, true]);
+}
+
+/// The commands ask through a person's gateway (`brigade decision --to`), and the app asks on the board alone.
+#[test]
+fn a_question_is_asked_answered_and_waited_for() {
+    const ITEM: &str = "items/00000000000000b7";
+    let cases = cases();
+    let files = cases["files"].as_array().unwrap().iter();
+    let mut files: Vec<(String, Vec<u8>)> = files
+        .map(|file| {
+            let of = |name: &str| file[name].as_str().unwrap().to_owned();
+            (of("path"), of("text").into_bytes())
+        })
+        .collect();
+    let read = |files: &[(String, Vec<u8>)]| {
+        Board::of(
+            files
+                .iter()
+                .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+        )
+    };
+    let options = json!([{"text": "Paper", "recommended": true}, {"text": "Glass"}]);
+    let ask = json!({"do": "add-decision", "in": ITEM, "question": "Which page?", "of": {"person_id": "00000000000000c2"},
+        "by": "2026-10-01", "options": options});
+    let asked = made(&read(&files), &ask).unwrap();
+    assert_eq!(asked.item.as_deref(), Some("00000000000000b7"));
+    let version = asked.decision.unwrap();
+    let file = asked.file.unwrap();
+    assert!(file.path.ends_with(&format!("-{version}.json")));
+    files.push((file.path, file.bytes));
+
+    let board = read(&files);
+    let open: Vec<Value> = board.frame().asked.iter().map(|one| json!(one)).collect();
+    let mine = open.iter().find(|one| one["in"] == ITEM).unwrap();
+    assert_eq!(
+        (
+            &mine["version"],
+            &mine["question"],
+            &mine["of_id"],
+            &mine["needed_by"]
+        ),
+        (
+            &json!(version),
+            &json!("Which page?"),
+            &json!("00000000000000c2"),
+            &json!("2026-10-01")
+        )
+    );
+    // One that has an answer, and one on what was dropped, wait for nobody.
+    assert!(open.iter().all(|one| one["version"] != "00000302"));
+    let item = board.item("00000000000000b7").unwrap();
+    let whole = board.whole(item);
+    let waits = whole["waits_on"].as_array().unwrap();
+    assert_eq!((waits.len(), &waits[0]["question"]), (1, &json!(version)));
+    // The question is what waits for them, and no list of the item's: sent back, it changes nothing.
+    let same = json!({"do": "waits", "id": item.id, "on": waits});
+    assert_eq!(made(&board, &same).unwrap().file, None);
+    assert_eq!(made(&board, &ask).unwrap_err().reason, Reason::AskedAlready);
+
+    let refused = |act: Value| made(&board, &act).unwrap_err();
+    let question = |more: Value| {
+        let mut act = json!({"do": "add-decision", "in": ITEM, "question": "And then?"});
+        act.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        act
+    };
+    for (more, reason, field) in [
+        (json!({"question": " "}), Reason::Empty, "question"),
+        (json!({"by": "soon"}), Reason::DayForm, "by"),
+        (json!({"next": []}), Reason::AnswerNeeded, "answer"),
+        (
+            json!({"options": [{"text": "a"}, {"text": "A"}]}),
+            Reason::Duplicate,
+            "options",
+        ),
+        (
+            json!({"options": vec![json!({"text": "a"}); 9]}),
+            Reason::TooManyOptions,
+            "options",
+        ),
+        (
+            json!({"of": {"person_id": "00000000000000ff"}}),
+            Reason::NoSuchPerson,
+            "to",
+        ),
+        (
+            json!({"in": "lists/00000000000000b7"}),
+            Reason::NoSuchWorkItem,
+            "in",
+        ),
+    ] {
+        assert_eq!(refused(question(more)), Refusal { reason, field });
+    }
+
+    let answer = json!({"do": "answer-decision", "in": ITEM, "version": version, "options": [{"text": "glass", "chosen": true}], "next": []});
+    let answered = made(&board, &answer).unwrap().file.unwrap();
+    files.push((answered.path, answered.bytes));
+    let board = read(&files);
+    assert!(board.frame().asked.iter().all(|one| one.version != version));
+    let whole = board.whole(board.item("00000000000000b7").unwrap());
+    assert_eq!(whole.get("waits_on"), None);
 }

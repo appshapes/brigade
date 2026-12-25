@@ -21,6 +21,8 @@ func Random(seed uint64, n int, dir string) (*Case, error) {
 	g := &generator{
 		r: rand.New(rand.NewPCG(seed, uint64(n))), //nolint:gosec // the same board again for the same seed is what it is for
 		c: Case{Rule: fmt.Sprintf("Random board %d of seed %d.", n, seed)},
+
+		questions: map[string]string{},
 	}
 	if err := g.board(); err != nil {
 		return nil, err
@@ -53,6 +55,8 @@ type generator struct {
 	versions []string
 	// marked is those of them that said something of the requirement at hand.
 	marked []string
+	// questions is the last question that each directory got.
+	questions map[string]string
 }
 
 // bits are what a random text is made of: words, every kind of space, what
@@ -161,7 +165,7 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		}
 		set["waits_on"] = pick[any](g, waits, waits, waits, waits, nil)
 	}
-	g.overs(set, "title", "description")
+	g.overs(set, "title", "description", "next")
 	if g.one(0.12) {
 		set["kind"] = pick[any](g, "roadmap", "roadmap", "", "epic", nil)
 	}
@@ -484,7 +488,7 @@ func (g *generator) asks(b *workitem.Board) error {
 }
 
 // records makes the changes of each project, requirement or release.
-func (g *generator) records(dir, member string, ids, items []string, state func(first bool) any) error {
+func (g *generator) records(dir, member string, ids, items []string, decisions float64, state func(first bool) any) error {
 	for _, id := range ids {
 		most := 7
 		if dir == workitem.RequirementsDir {
@@ -502,6 +506,9 @@ func (g *generator) records(dir, member string, ids, items []string, state func(
 					delete(c, member)
 				}
 			}
+			if i > 0 {
+				g.decides(c, dir+"/"+id, items, decisions)
+			}
 			had := len(g.versions)
 			if err := g.change(dir+"/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
@@ -512,6 +519,105 @@ func (g *generator) records(dir, member string, ids, items []string, state func(
 		}
 	}
 	return nil
+}
+
+// decision is a change of a decision on what dir names: a question, or what
+// answers, replaces, withdraws, ends or takes back some of what is there, and
+// now and then what no writer makes.
+func (g *generator) decision(dir string, ids []string) any {
+	had := g.changesIn(dir)
+	question := g.questions[dir]
+	version := func() any {
+		if question != "" && g.one(0.6) {
+			return question
+		}
+		if len(had) > 0 && g.one(0.95) {
+			return pick(g, had...)
+		}
+		return pick[any](g, "0123abcd", "nope", "", nil)
+	}
+	text := func() any { return pick[any](g, "Red", "red", "Blue", g.text(4), "", nil) }
+	d := map[string]any{}
+	if g.one(0.6) {
+		options := []any{}
+		for range g.r.IntN(4) {
+			options = append(options, map[string]any{"text": text(), "chosen": g.one(0.5), "recommended": g.one(0.2), "why": pick[any](g, g.text(3), nil)})
+		}
+		d["options"] = options
+	}
+	if g.one(0.5) {
+		d["given_by"], d["given_by_id"] = pick[any](g, "dana@example.com", "DANA@example.com", g.text(2), ""), g.who()
+	} else if g.one(0.9) {
+		d["by_session"] = true
+	}
+	if g.one(0.5) {
+		next := []any{}
+		for range g.r.IntN(3) {
+			next = append(next, g.wait(ids))
+		}
+		d["next"] = next
+	}
+	if g.one(0.3) {
+		d["given"], d["links"] = pick[any](g, "2026-12-24", "2026-02-30", ""), []any{"docs/a.md", g.text(3), "docs/a.md", nil}
+	}
+	switch what := g.r.IntN(12); {
+	case what < 4:
+		d["question"], d["of"], d["of_id"] = g.text(6), pick[any](g, "dana@example.com", "sam", ""), g.who()
+		d["by"], d["ask"] = pick[any](g, "2026-12-31", "soon", nil), pick[any](g, "d-1", "no id", strings.Repeat("a", 81), nil)
+		if g.one(0.6) {
+			delete(d, "options")
+		}
+	case what < 8:
+		answers := []any{}
+		for range g.r.IntN(4) + 1 {
+			answers = append(answers, version())
+		}
+		if g.one(0.3) {
+			for _, v := range had {
+				answers = append(answers, v)
+			}
+		}
+		d["answers"], d["answer"] = answers, text()
+	case what == 8:
+		d["question"], d["answer"] = "Which?", "Blue"
+		replaces := []any{}
+		for range g.r.IntN(3) + 1 {
+			in := pick(g, dir, "items/"+pick(g, ids...), "requirements/"+pick(g, g.requirements...), "projects/"+pick(g, g.projects...))
+			if of := g.changesIn(in); len(of) > 0 {
+				replaces = append(replaces, map[string]any{"in": in, "version": pick(g, of...)})
+			}
+		}
+		d["replaces"] = append(replaces, pick[any](g, map[string]any{"in": "lists/x", "version": "0123abcd"}, map[string]any{"in": nil}, map[string]any{}))
+	case what == 9:
+		d["withdrawn"], d["why"] = version(), g.text(4)
+	case what == 10:
+		d["ended"], d["how"], d["answer"] = version(), pick[any](g, "default", "not_needed", "default", "else", nil), text()
+	default:
+		d["taken_back"] = version()
+	}
+	return pick[any](g, d, d, d, d, d, d, d, d, d, d, d, d, d, d, d, d, d, d, d, nil)
+}
+
+// decided names a decision that a change follows from.
+func (g *generator) decided(ids []string) any {
+	in := "items/" + pick(g, ids...)
+	if of := g.changesIn(in); len(of) > 0 && g.one(0.9) {
+		return map[string]any{"in": in, "version": pick(g, of...)}
+	}
+	return pick[any](g, map[string]any{"in": in, "version": "nope"}, map[string]any{"in": "releases/0000000000000001", "version": "0123abcd"}, map[string]any{}, nil)
+}
+
+// decides gives a change of what dir names its part in the decisions there.
+func (g *generator) decides(c map[string]any, dir string, ids []string, often float64) {
+	if g.one(often) {
+		c["decision"] = g.decision(dir, ids)
+		if g.one(0.7) {
+			delete(c, "comment")
+		}
+	}
+	if g.one(0.1) {
+		c["decided"] = g.decided(ids)
+	}
 }
 
 // over is the versions a change says a text was written over: mostly some of
@@ -658,6 +764,9 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 		text = pick(g, broken...)(text)
 	}
 	f := File{Path: dir + "/" + g.name(seq), Text: text}
+	if d, ok := c["decision"].(map[string]any); ok && d["question"] != nil && d["answer"] == nil && len(g.versions) > 0 {
+		g.questions[dir] = g.versions[len(g.versions)-1]
+	}
 	if !utf8.ValidString(text) {
 		f.Text, f.Base64 = "", base64.StdEncoding.EncodeToString([]byte(text))
 	}
@@ -685,8 +794,10 @@ func (g *generator) board() error {
 		g.releases = append(g.releases, fmt.Sprintf("%016x", g.r.Uint64()))
 	}
 	projects := g.one(0.5)
+	// Most boards have no decision, and the others many.
+	decisions := pick(g, 0, 0, 0.1, 0.5)
 	if projects {
-		if err := g.records(workitem.ProjectsDir, "project", g.projects, ids, g.project); err != nil {
+		if err := g.records(workitem.ProjectsDir, "project", g.projects, ids, decisions, g.project); err != nil {
 			return err
 		}
 	}
@@ -708,6 +819,9 @@ func (g *generator) board() error {
 					c["comment"] = g.long(workitem.MaxCommentChars)
 				}
 			}
+			if i > 0 {
+				g.decides(c, "items/"+id, ids, decisions)
+			}
 			if err := g.change("items/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
 			}
@@ -715,10 +829,10 @@ func (g *generator) board() error {
 	}
 	if projects {
 		// After the items, whose versions they name.
-		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, ids, g.requirement); err != nil {
+		if err := g.records(workitem.RequirementsDir, "requirement", g.requirements, ids, decisions, g.requirement); err != nil {
 			return err
 		}
-		if err := g.records(workitem.ReleasesDir, "release", g.releases, ids, func(first bool) any { return g.release(ids, first) }); err != nil {
+		if err := g.records(workitem.ReleasesDir, "release", g.releases, ids, decisions, func(first bool) any { return g.release(ids, first) }); err != nil {
 			return err
 		}
 	}
@@ -844,6 +958,8 @@ func (g *generator) acts(b *workitem.Board) {
 		for range 3 {
 			acts = append(acts, Act{Do: "place", Item: pick(g, b.Items...).ID, List: pick(g, b.Items...).List, Spot: g.spot(b)})
 		}
+		on := workitem.ItemsDir + "/" + pick(g, b.Items...).ID
+		acts = append(acts, Act{Do: "decide", Item: on, SetDecision: &workitem.DecisionFields{Question: g.text(4), Answer: pick(g, "", g.text(4)), GivenBy: "dana@example.com", Next: &[]workitem.Wait{}}})
 		acts = append(acts, change, Act{Do: "set-order", Names: []string{pick(g, b.Items...).ID, pick(g, b.Items...).ID}})
 	}
 	if len(b.Projects()) > 0 {

@@ -5,6 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
+import { textOf } from "../core/decided.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
@@ -325,6 +326,7 @@ function Part({ name, icon, count, to, all, children }: { name: string; icon: Ic
 /** Nothing stands here when nobody waits. */
 function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   const shown = useShown();
+  const { store } = useTeam();
   const count = asks + said.length;
   if (count === 0 && room === 0) return null;
   const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
@@ -337,7 +339,7 @@ function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
             <Face name={last.by} />
             <span className="change">
               <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-              <span className="quiet small cut"><b>{called(shown, last.by) ?? "Somebody"}</b> “{inShort(last.text)}”</span>
+              <span className="quiet small cut"><b>{called(shown, last.by) ?? "Somebody"}</b> “{inShort(textOf(last, store.whole(item.id)?.comments ?? []))}”</span>
             </span>
             <span className="quiet small end"><When at={last.at} /></span>
           </Row>
@@ -438,7 +440,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const whole = useSyncExternalStore(store.subscribe, () => store.whole(item.id));
   const last = whole?.history.at(-1);
   const comment = whole?.comments.at(-1);
-  const what = last && (last.what === "commented" && comment ? `“${inShort(comment.text)}”` : last.what);
+  const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? []))}”` : last.what);
   return (
     <Row item={item} fresh={fresh}>
       <Face name={last?.by} />

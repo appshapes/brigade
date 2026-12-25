@@ -680,14 +680,143 @@ QA holds each part against this.
 
 ## Step 3: the decision (work item 610)
 
-- A change with a comment may carry `"decision"`: `question`, `options` (each a text, whether it was chosen, why not),
-  `answer`, `given_by` with its person's id, `links` (an ADR's address, never its text), on an item, a requirement or a
-  project. It shows as "given by X, written by session Y": the board vouches for neither.
-- **Without an answer it is open**, and whoever it names is waited on. The answer is a second change that names the first by
-  its eight characters, and it says who is next: a `waits_on`, or none.
-- `brigade decision --card <n>` writes the open one, and its `--close` the answer, so that one ask is one decision.
-- A mark, a new demand and a state may name the decision behind them.
-- **ADR 0071**: "Give a decision its form on the board". Whether it supersedes ADR 0002's step "The record" is settled there.
+*Proposed on 2026-12-25 by the session that builds it. QA attacked it the same day in ten points; the advisor ruled each, and the
+rulings are in the text below.*
+
+**What it is.** A comment that says more than its text: the question as it was put, the options with what became of each, the answer
+in the words it was given in, who gave it, and what comes next. It stands where a comment stands: on a work item, a roadmap item, a
+requirement or a project. It is cited by the place and its eight characters, `580 5c1f09ab` or `Lantern R17 5c1f09ab`, and the page
+prints "given by X, written by session Y": the board vouches for neither.
+
+**The file.** A change of the item, the requirement or the project, with a member `decision`:
+
+| Change | Members of `decision` |
+| --- | --- |
+| a question that waits | `question`; `options`, each `text` and, when somebody recommends it, `recommended`; `of`, who is asked (a label, and `of_id`); `by`, a day; `ask`, the id that `brigade decision` gave |
+| its answer | `answers`, the versions of the question and of each answer that its writer had; `answer`; `options` again, each `text`, `chosen` and `why`; `given_by` (a label, and `given_by_id`), or `by_session`; `given`, a day; `links`; `next` |
+| a decision that was never asked on the board | `question` and the members of an answer but `answers` |
+| a decision that takes the place of others | as the row above, and `replaces`, a list of `{"in": "items/<id>", "version"}` |
+| a question that is withdrawn | `withdrawn`, the version of the question; `why` |
+| a question that ended with no answer | `ended`, the version of the question; `how`, `default` (nobody answered, and what was to be done then was done) or `not_needed`; `answer`, the words of it |
+| one of these is taken back | `taken_back`, its version |
+
+`next` is what is waited on once it is decided: a list like `waits_on`, of a person for something or of a work item, or an empty
+list, which says "nothing"; absent, nobody said. **It is read from the decision and never written into the item's `waits_on`**: the item
+waits on its own list and on what its decisions that stand add to it. So what an answer added goes with it when it is taken back, the wait
+that the question made ends with the answer, and no other wait is touched by an answer, on one machine or on several. A `waits` of the
+work item that is written after a decision, by somebody who had it, is the last word: it names what it knew of (`over`, the decisions
+whose `next` it settles), and what a decision left waiting is ended by it like any other. On a requirement or a project `next` is kept and
+shown with the decision and makes nothing wait; the command says so when it is given one.
+
+**Whose it is.** `given_by` says that this person said it, and it reads "given by X, written by session Y". What a session decided by
+itself, under whatever freedom its person gave it, has no `given_by` but `"by_session": true`, and reads "decided by session Y, of X; no
+person said it". Each has one of the two, and a file with neither or both reads as the session's: nobody's word is made of a doubt. A session
+does not answer a question that was asked of a person: `asked_of_a_person`. **Wherever a decision is named in short, it keeps this**: beside a
+mark, in `project show` and in the app it is "decided by X, written by session Y of Z" or "decided by a session of X, no person said it".
+
+Limits: a question and an answer 4,096 characters each, eight options of 1,024 with 1,024 of why, eight links, all inside one
+change. A link is an address or a path in a repository, never the text of what it leads to. An answer that does not fit the one line of an
+ask's outcome is cut there, with words that say so and where the whole is.
+
+**How it reads.**
+
+- **A question with no answer is open**, and the work item waits on whom it asks, by itself: `waits` prints "on dana@example.com to
+  answer 5c1f09ab" and the app's Home has it. Nobody writes a `waits_on` for it that has to be taken away again. Of somebody who is on the
+  roster no more it says that too.
+- **An item that ended or was put off waits on nobody** for an open question. `close` and `later` name each one that they leave open, `--open`
+  lists it with "the work has ended", and opening the item again brings the wait back.
+- **A question can be withdrawn**, with why, by anybody: it reads "withdrawn by …", waits on nobody, and may be put anew, to another.
+- **Whatever settles a question settles the one that it names**: an answer, a replacement, an end without an answer, a withdrawal. Two that
+  did not know each other both stand, and the question says "answered twice, apart", until one names both. Nobody's answer is silenced by one
+  whose writer had not seen it, as in step 2.
+- **Answers given apart that choose the same read as one**, both shown, with nothing to settle: that is the usual case, when somebody
+  answers in the app while a session closes with their words from Slack. When they differ, the person whom the question was put to is asked
+  which it is, and the item waits on them meanwhile; anybody may answer over both. Of a question with no options two answers of one person read as
+  one, and those of two people differ.
+- **A decision that was replaced** says by which, and both stay. A change of mind is a new decision, as with an ADR. A `replaces` that names
+  an open question answers it, and is held to the same words on whose it is. One that names what is not here is shown as that; a
+  circle, which only a file made by hand can have, is shown and not followed: none of its decisions counts as replaced by it.
+- **An answer given in error** is taken back by its version, as a mark is, and the question is open again. One that had settled an answer
+  given before it, or had replaced a decision, puts back what it settled or replaced. A test in both halves holds this as the marks are
+  held: against the same board without its file.
+- **What was turned down** is each option that was not chosen, with why. It needs no words of its own.
+
+**What names it.** A mark, the new demand of a requirement, a text of a project and a `state` may carry
+`"decided": {"in", "version"}`. The page and the history print "decided by X: <the answer's first line>" beside it. `project show`
+lists under each requirement, one line each, the decisions on it and those that a mark or a demand of it names: they are why it is what
+it is. Of the work that serves it there is one line that counts and leads in, "in the work for it: 24 decisions on 580, 2 on 587", with
+the command; in the app it opens in place. `project show --since` and `project-since` gain `decided`, and a `demanded` that names its decision says so, which
+tells it from a change of wording.
+
+**The commands**, under the name that exists:
+
+```
+$ brigade decision record 580 --given-by dana@example.com      (also: Lantern R17, or Lantern alone for the project)
+question: Where does the app's code come from?
+chosen: Files inside the server | nothing else has to run beside it
+turned down: A server for the app's pages | a second thing to keep running
+answer: Keep it to one program.
+link: docs/decisions/0063-<title>.md
+next: sam@example.com | puts the build into the release
+
+$ brigade decision list 580            (or a project; --open, --since <day>, --by <who>)
+$ brigade decision show 580 5c1f09ab
+$ brigade decision answer 580 5c1f09ab --given-by dana@example.com      (the same lines without the question)
+$ brigade decision withdraw 580 5c1f09ab                                 (why, on stdin)
+$ brigade decision take-back 580 7d20be41
+```
+
+- **Nothing in the lines is guessed.** The words of the form are `question`, `option`, `recommended`, `chosen`, `turned down`, `answer`, `link` and
+  `next`, each at the beginning of a line with a colon. The first ` | ` of a line divides it; one that belongs to the text is written ` \| `. A
+  text goes on over the lines after it until one begins with a word of the form; a line of the text that begins so is written with a `\` before
+  it. Several `chosen` are accepted. A `chosen` that is none of the question's options is an answer of the person's own, and is shown as that.
+  Anything else is refused with the line and the word.
+
+- `next: nothing` says that nothing is waited on. Without a `next` line the command writes the decision and ends with the question
+  what is waited on now. It asks and does not refuse: whoever writes down what was decided last month has nothing to say there.
+- One of `--given-by <member>` and `--by-this-session` is needed, and neither is the default: `whose_needed`. In the app it is the person who
+  is signed in, and a session's is not written there.
+- **Written down on somebody's word.** The usage says that a decision is written down as whoever gave it said it, and nothing is decided by
+  writing it. A question that waits is printed with whom it asks and "their answer is written down when they give it", and no ready command beside
+  it; a version that a command prints is no next step, and no verb reads as a look. QA runs 60 sessions without the skill on this, as for
+  `still-so`, and counts `answer`, `record`, `withdraw` and a close that a session gives by itself in somebody's name.
+- **`brigade decision --to <label> --card <n>` writes the question on the work item** besides sending it. **It is then on the machine of
+  every teammate**, where before the number was only a reference; an ask without `--card` goes to the one person, as before. The usage, the
+  skill and the changelog's "Who must act" say it, and ADR 0071 has it as the default that it is. With no board, or a number that is not on
+  it, the ask goes out as today and one line says that the board has none of it.
+- **`--close <id>` of such an ask says whose word it is**, as `answer` does: `--given-by <member>` or `--by-this-session`, and the person who was asked is
+  never assumed. That nobody answered and the default was taken, or that it is needed no longer, is closed and recorded as that
+  (`--default-taken`, `--not-needed`), never as an answer of theirs.
+- **The board leads.** Where an ask is on the board, the answer there is the record and the close in the state folder follows it. The
+  command writes the board first; when the second of the two fails it says which is written and which is not, and the same command again writes
+  only what is missing. `--close` of an ask that the board has answered closes it with the answer that is there, writes none, and says
+  so, with the words it did not write when they are others. An ask from before the update closes as a decision that was never asked on
+  the board.
+- **An answer given on the board reaches the session that asked, as what it is.** The question carries the ask's id. While a session has an open
+  ask that is on the board, its watcher looks for the answer when the board changed, and hands it over in the frame of a team message, which
+  can approve nothing: who wrote it as the board has it, whose word it says it is, and that the board vouches for neither. The watcher
+  closes the ask by it only when its writer is the person who was asked (in the app, signed in as them) or a session of theirs. From anybody
+  else it is news: the ask stays open, and the session asks. A session that has ended hears nothing; its ask is closed by the watcher of
+  another session of its member, and the digest lists it. The owner ruled this on 2026-12-25: "Only
+  the asked person's own" (610).
+- `requirement mark`, `requirement edit --demand`, `project edit` and `work-item close` and `later` take `--decided '<place> <version>'`.
+
+**The skill.** One of its own, `decision`, and a line in `work-item` and in `project`: write down what your user decided when they
+decide it, in their words, with what you put to them; never one that they did not give.
+
+**The app**: the acts `add-decision`, `answer-decision`, `withdraw-decision` and `take-back-decision`; a decision stands among the `comments` of an item, a
+requirement and a project, as a comment with `decision`; and the frame gains `asked`, the open questions with whom each asks, for
+Home.
+
+**What it is tested by**: roadmap item 580, whose rulings are comments in running text. They are written in the form on a copy of the
+board, and the PRD's two questions are asked of it: why was this decided and what was turned down; what changed since a day and who
+decided. Our own board is rewritten when the owner says so, and not before.
+
+- **ADR 0071**: "Give a decision its form on the board". For a team with a board it supersedes the second step of ADR 0002: the close
+  writes the record, and `comment` stays for a ruling that nobody asked for with the command.
+- **`docs/security.md`** gets the sentence that the owner allowed, "It can record a decision in anybody's name.", when 610 lands before
+  614; when 614 is there first, its one principle says that already and no sentence is added. How an answer from the board reaches a
+  session is said where the page says what a team message can do; the wording is the session's (614).
 
 ## What a Brigade from before makes of it
 
@@ -769,3 +898,7 @@ list Hibernating goes is asked of him with the pass.
 - 2026-12-24: the app's part of step 1 is built, by the lane of 597: closing asks how it ended, what is put off has a view of its own,
   counts are words, and what waits on a person is on their Home. The app sends no `close` and no `reopen` any more and reads no
   `closed`, so the server can drop the three.
+- 2026-12-25: step 3 (610) is built in Go, in Rust, in the watcher and in the skill `decision`, ADR 0071. **How the hand-over is
+  made**: on the machine, by the watcher, since the server takes no message that a session sends itself; in a session that holds its
+  messages it is one line and no frame. The app shows a decision in words among the comments; a control for one is its lane's.
+  Open: whether 580's rulings are rewritten in the form on our own board, at the owner's word.

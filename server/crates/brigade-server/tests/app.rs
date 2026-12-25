@@ -1450,6 +1450,62 @@ fn an_act_is_done_once() {
     assert_eq!(whole["item"]["description"], json!(long("\u{1d122}")));
 }
 
+/// The four acts on a decision, by two people: each is written down as the word of who is signed in, whoever the act
+/// says that it is of.
+#[test]
+fn a_decision_is_the_word_of_who_is_signed_in() {
+    let world = World::new("app-decision");
+    let (mut kim, mut lee) = (world.invited("kim"), world.invited("lee"));
+    let person = |of: &mut Browser| of.me(&world)["teams"][0]["person_id"].clone();
+    let (kims, lees) = (person(&mut kim), person(&mut lee));
+    let add = act(&world, 1, json!({"do": "add", "title": "Pick the colour"}));
+    let on = format!("items/{}", text(&kim.ok(&world, "act", add)["item"], "id"));
+    let ask = json!({"do": "add-decision", "in": on, "question": "Which colour?", "of": {"person_id": lees}});
+    let asked = kim.ok(&world, "act", act(&world, 2, ask));
+    let question = asked["decision"].clone();
+    assert_eq!(asked["asked"][0]["of_id"], lees);
+
+    let forged = json!({"do": "answer-decision", "in": on, "version": question, "answer": "Teal.",
+                        "given_by": "lee", "given_by_id": lees, "by_session": true});
+    let news = kim.ok(&world, "act", act(&world, 3, forged))["decision"].clone();
+    let back = json!({"do": "take-back-decision", "in": on, "version": news});
+    let open = kim.ok(&world, "act", act(&world, 4, back));
+    assert_eq!(open["asked"][0]["version"], question);
+    let own = json!({"do": "answer-decision", "in": on, "version": question, "answer": "Red."});
+    let settled = lee.ok(&world, "act", act(&world, 1, own));
+    assert_eq!(settled["asked"], json!([]));
+    let again = json!({"do": "add-decision", "in": on, "question": "How soon?"});
+    let second = kim.ok(&world, "act", act(&world, 5, again))["decision"].clone();
+    let withdrawn = json!({"do": "withdraw-decision", "in": on, "version": second, "why": "It is done."});
+    assert_eq!(
+        kim.ok(&world, "act", act(&world, 6, withdrawn))["asked"],
+        json!([])
+    );
+
+    let written: Vec<Value> = world.changes().into_values().collect();
+    let answers = written
+        .iter()
+        .filter(|change| change["decision"]["answer"].is_string());
+    let whose = |change: &Value| {
+        let decision = &change["decision"];
+        (
+            decision["answer"].clone(),
+            decision["given_by_id"].clone(),
+            change["by_id"].clone(),
+            decision.get("by_session").cloned(),
+        )
+    };
+    let mut whose: Vec<_> = answers.map(whose).collect();
+    whose.sort_by_key(|one| one.0.to_string());
+    assert_eq!(
+        whose,
+        [
+            (json!("Red."), lees.clone(), lees, None),
+            (json!("Teal."), kims.clone(), kims, None)
+        ]
+    );
+}
+
 /// Two people at one work item, and members' machines that push all the while: each act is there once, also one that
 /// had to be sent again, and what one wrote over the other's text is refused.
 #[test]

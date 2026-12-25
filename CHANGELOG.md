@@ -27,6 +27,11 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
   yours too, with `--drop <list>` for one that goes with open work in it. Until you update, one word after `lists` still
   replaces every list of your team's board. See "Looking at the board's lists changes nothing" below.
+  A question that you or your session asks with `brigade decision --to <label> --card <number>` is from now on written on that work
+  item, where every teammate can read it: leave `--card` out of one that is for that person alone. Such an ask is closed with whose word the outcome
+  is, `--given-by <label>`, `--default-taken` or `--not-needed`, in a script of yours too
+  ([Questions that wait for an answer](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/decisions.md#questions-that-wait-for-an-answer)).
+  See "The board says why" below.
 - **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
   board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
   does not want that sets `sync.board` to `false`, in every repository, before its members update
@@ -48,6 +53,18 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
+- **The board says why: a decision has a form of its own** (work item 610, ADR 0071). `brigade decision record <place>` writes down on a
+  work item, a requirement or a project what was asked, what was chosen, what was turned down and why, whose word it was, and what is
+  waited on next. `list`, `show`, `answer`, `withdraw` and `take-back` go with it, and a change of mind `--replaces` the old one, which
+  stays. Whose word it is has to be said each time, `--given-by <member>` or `--by-this-session`, and nothing is decided by writing it. A
+  mark, a new demand, a project's text and the end of a work item can name the decision they follow from, with `--decided`
+  ([Write down what was decided](docs/team-member/use/decisions.md)).
+- **A question that waits for a person is on the board** (work item 610). `brigade decision --to <label> --card <number>` writes it on
+  the work item besides sending it, the work item waits on that person, and their answer on the board reaches the session that asked, as a
+  team message. Only the asked person's own answer closes the ask; anybody else's is news. When that answer is taken back or replaced, the
+  session is told of that too, and the ask is open again until they have answered anew.
+- **The skill `decision`** does this when you ask your session, in every package: "why did we do it this way?", "write down that Dana
+  said no". It writes down no word that nobody gave.
 - **A team can say what each of its products is to do, and see which of it holds** (work item 579, ADR 0070). `brigade project add`
   makes a project on the Brigade Board, with an opening text, what is out of scope, and requirements that are cited by a label
   (`Lantern R17`); `brigade project import` makes them of a Markdown document. `brigade work-item serves` and `breaks` say what work is

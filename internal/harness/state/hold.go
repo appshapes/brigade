@@ -12,6 +12,7 @@ package state
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -49,6 +50,12 @@ func (d *Decision) Holding(now time.Time) bool { return d.Held() && now.Before(d
 // session's watcher finds its holds without the folder. The order is the
 // directory's; a copy that cannot be read is left out.
 func (s Store) HeldBy(sessionID string) []*Decision {
+	return slices.DeleteFunc(s.AskedBy(sessionID), func(d *Decision) bool { return !d.Held() })
+}
+
+// AskedBy is the decisions the session asked, open and closed, read as
+// HeldBy reads them.
+func (s Store) AskedBy(sessionID string) []*Decision {
 	list, err := os.ReadDir(s.DecisionsDir())
 	if err != nil {
 		return nil
@@ -60,7 +67,7 @@ func (s Store) HeldBy(sessionID string) []*Decision {
 			continue
 		}
 		d, err := s.LoadDecision(id)
-		if err != nil || d.SessionID != sessionID || !d.Held() {
+		if err != nil || d.SessionID != sessionID {
 			continue
 		}
 		out = append(out, d)

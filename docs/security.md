@@ -1382,6 +1382,16 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   follow no symlink (a change, a work item's directory, or `items`, `lists`, `roadmap`, `projects`,
   `requirements` and `releases` themselves, through which nothing is written either), and cap and sanitise every string; the human form of `brigade work-item show` indents a
   description and a comment under their headings, so no line of them stands where a field would.
+- **An answer on the board reaches the session that asked** (work item 610,
+  [ADR 0071](decisions/0071-give-a-decision-its-form-on-the-board.md)). A question asked with `brigade decision --to <member> --card <work item>` is
+  written on the board, so every teammate can read it, and so can whoever runs a server that keeps the board. The asking session's own
+  watcher hands it each answer that the board has, in the frame of a team message. The frame says who wrote the answer
+  and whose word it is, and that the board vouches for neither. It approves nothing, and it never
+  tells the session to go on. By itself the watcher closes the ask on nothing but
+  the asked person's own answer, given in the app or from a session of theirs, or a withdrawal by them or by whoever
+  asked. Who that is, is read from the change, so a forged change can close an ask as it can write an answer. When
+  such an answer is taken back, replaced by somebody else, or stands beside another that differs and was written apart
+  from it, the ask is open again and the session is told.
 - **Who is who** (work item 585,
   [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)). A Brigade server
   from 0.11.0 on gives each person of a team an id, and writes the person's name and labels into the board, under `people/`. Those files

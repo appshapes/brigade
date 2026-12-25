@@ -143,7 +143,9 @@ impl Release {
     /// The release its changes make; `None` while they give it no project or no name.
     pub(crate) fn fold(id: &str, changes: &[&Change], people: &People) -> Option<Self> {
         let mut made = Self::default();
-        let record = record(id, changes, people, |change, by| made.apply(change, by))?;
+        let record = record("releases", id, changes, people, |change, by| {
+            made.apply(change, by)
+        })?;
         made.record = record;
         (!made.project.is_empty() && !made.name.is_empty()).then_some(made)
     }
