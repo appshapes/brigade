@@ -190,7 +190,8 @@ func (a *appBrowser) signIn(account, link string, mine bool) (reason string) {
 	return ""
 }
 
-// who is the person the browser is signed in as, in the one team there is.
+// who is the person the browser is signed in as, in the one team there is; or
+// "let go of by" and the team's name, once that team has removed them.
 func (a *appBrowser) who() (person string, owner bool, reason string) {
 	a.t.Helper()
 	var me struct {
@@ -198,12 +199,18 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 			PersonID string `json:"person_id"`
 			Owner    bool   `json:"owner"`
 		} `json:"teams"`
+		Left []struct {
+			TeamName string `json:"team_name"`
+		} `json:"left"`
 	}
 	if why := a.ask("me", struct{}{}, &me); why != "" {
 		return "", false, why
 	}
+	if len(me.Teams) == 0 && len(me.Left) == 1 {
+		return "", false, "let go of by " + me.Left[0].TeamName
+	}
 	if len(me.Teams) != 1 {
-		a.t.Fatalf("signed in to %d teams", len(me.Teams))
+		a.t.Fatalf("signed in to %d teams, and let go of by %d", len(me.Teams), len(me.Left))
 	}
 	return me.Teams[0].PersonID, me.Teams[0].Owner, ""
 }
@@ -224,8 +231,8 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 //  4. alice sees the account and who invited it. The address, the account's
 //     number, the links and the server's secret are in no log, in no file of
 //     the board, and nothing but the two private files has a link.
-//  5. She removes the person in her session, and the browser is out with the
-//     answer. There `invite --person` lets the same person in again, by a
+//  5. She removes the person in her session. With the answer the browser is
+//     given nothing of the board, and is told which team let the person go. There `invite --person` lets the same person in again, by a
 //     link that is in a private file and not in what is printed.
 func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	t.Parallel()
@@ -434,8 +441,11 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	if res := session("remove", danaID[:8]); res.exit != 0 {
 		t.Fatalf("board remove in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
-	if _, _, why := danas.who(); why != "unauthenticated" {
+	if _, _, why := danas.who(); why != "let go of by "+teamName {
 		t.Errorf("Dana's browser after she was removed: %q", why)
+	}
+	if why := danas.ask("board", map[string]string{"team_ref": b.teamRef}, nil); why == "" {
+		t.Error("Dana's browser is given the board after she was removed")
 	}
 	if id, _, why := hers.who(); id != aliceID {
 		t.Errorf("alice's browser after that: %q, %s", id, why)
