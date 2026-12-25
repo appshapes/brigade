@@ -68,7 +68,7 @@ test("what the server does not take goes back and is said, and the next one goes
 test("an answer to who is signed in that is older than a star does not take the star away", async () => {
   const kept = starsOf("u");
   let answer: (stars: string[]) => void = () => {};
-  const asking = () => new Promise<{ teams: { team_ref: string; stars: string[] }[] }>((done) => (answer = (stars) => done({ teams: [{ team_ref: "u", stars }] })));
+  const asking = () => new Promise<{ teams: { team_ref: string; stars: string[]; put_away: [] }[] }>((done) => (answer = (stars) => done({ teams: [{ team_ref: "u", stars, put_away: [] }] })));
   const first = withStars(asking);
   answer(["a"]);
   await first;
@@ -106,7 +106,7 @@ test("a star of another browser that came meanwhile stays when this one is refus
 test("of two answers to who is signed in the later question's stays, and somebody else's is not taken", async () => {
   const kept = starsOf("v");
   const answers: ((stars: string[]) => void)[] = [];
-  const asking = () => new Promise<{ teams: { team_ref: string; stars: string[] }[] }>((done) => answers.push((stars) => done({ teams: [{ team_ref: "v", stars }] })));
+  const asking = () => new Promise<{ teams: { team_ref: string; stars: string[]; put_away: [] }[] }>((done) => answers.push((stars) => done({ teams: [{ team_ref: "v", stars, put_away: [] }] })));
   const [first, second] = [withStars(asking), withStars(asking)];
   answers[1]!(["new"]);
   await second;

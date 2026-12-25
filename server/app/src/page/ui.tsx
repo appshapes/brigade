@@ -5,6 +5,7 @@ import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
 import type { Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
+import { useLongWay } from "./once.ts";
 
 /** What of a work item is picked: `end` takes it off the lists, and `state` can say as well that it is on them. */
 export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits";
@@ -91,13 +92,16 @@ export function useOpenItem(): OpenItem {
     },
     [navigate, team, project, route, page, at],
   );
+  const longWay = useLongWay();
   const click = useCallback(
     (event: MouseEvent, id: string) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
+      // Pressed with a pointer, and not with Enter.
+      if (page === "board" && event.detail > 0) longWay("keys");
       go(id);
     },
-    [go],
+    [go, page, longWay],
   );
   return useMemo(() => ({ address, click, go }), [address, click, go]);
 }

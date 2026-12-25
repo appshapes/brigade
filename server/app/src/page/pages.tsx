@@ -285,13 +285,13 @@ export function PeoplePage(): ReactNode {
       {people?.move_done === false && (
         <section>
           <h2>The team is moving here</h2>
-          <p>Until you say that everyone has arrived, a new member's label says nothing about who they are.</p>
+          <p>Until you say that everyone has arrived, the name that a new member's computer gives says nothing about who they are.</p>
           <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, move_done: true })))}>Everyone has arrived</button>
         </section>
       )}
       <section>
-        <h2>Invite somebody</h2>
-        <p className="quiet">You get a link that lets one person in, once. They sign in with a Google or Microsoft account, and need no Brigade.</p>
+        <h2>{people?.people.length === 1 ? "You are the only one here so far. Who is next?" : "Invite somebody"}</h2>
+        <p className="quiet">Write a name, and you get a link to send to that person. It lets them in, once. They need a Google or Microsoft account, and nothing to install.</p>
         <form className="row" onSubmit={invite}>
           <label><span className="said">Their name</span><input type="text" placeholder="Their name" value={name} onChange={({ target }) => setName(target.value)} /></label>
           <button type="submit" className="first" disabled={!oneLine(name)}>Make a link</button>

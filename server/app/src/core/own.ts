@@ -37,6 +37,23 @@ function set(key: string, value: string): void {
   }
 }
 
+/** Something small of a person's own, by its name: `undefined` where nothing is kept, or not by this app. */
+const small = new Map<string, unknown>();
+export function own(key: string): unknown {
+  try {
+    const kept = get(key);
+    // What the browser does not keep holds in this tab.
+    return kept === null ? small.get(key) : JSON.parse(kept);
+  } catch {
+    return undefined;
+  }
+}
+export function ownIs(key: string, value: unknown): void {
+  small.set(key, value);
+  set(key, JSON.stringify(value));
+  tell();
+}
+
 /**
  * What the person has seen of one work item: its comments, and the states of it in which they were all seen, so that nothing
  * is read again for nothing. Which comments and not how many: one that was written offline comes in between the others, and one
@@ -55,9 +72,12 @@ const seenOfAll = new Map<string, SeenOfAll>();
  * A short name for a comment, made of what never changes in it: who wrote it is worked out anew when the owner says who
  * somebody is. Neither its text nor a person can be read from it.
  */
-function markOf({ at, session, text, decision }: Comment): string {
+const markOf = ({ at, session, text, decision }: Comment): string => shortOf(`${at} ${session} ${text}${decision?.version ?? ""}`);
+
+/** A few letters for a text, which hold none of its words. */
+export function shortOf(text: string): string {
   let mark = 0x811c9dc5;
-  for (const letter of `${at} ${session} ${text}${decision?.version ?? ""}`) mark = Math.imul(mark ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
+  for (const letter of text) mark = Math.imul(mark ^ letter.codePointAt(0)!, 0x01000193) >>> 0;
   return mark.toString(36);
 }
 

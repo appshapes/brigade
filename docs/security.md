@@ -1822,7 +1822,8 @@ page, no request and no command that lets anyone in.
   Nobody else who signs in in that browser is shown it, and it is sent in nobody else's name; whoever can read the browser's own files can read it. The browser keeps for
   each person and team which comments they have seen, when they last looked and whether questions waited for the
   team's owner then (ids, times, counts, a short mark made of each comment, and one yes or no; no text and no name),
-  the team last opened and whether the app is dark or light. These stay when a person signs out, and whoever uses that
+  the team last opened, whether the app is dark or light, and how many times a person did a few things the long way, as
+  numbers, with a mark for a filter that holds none of its words, and on which day the app told them of a quicker one. These stay when a person signs out, and whoever uses that
   browser can read them.
 - **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
   of a browser and a link a hash. Of a link that was used or is over it keeps the hash and which of the two it was, for 30
@@ -1832,7 +1833,8 @@ page, no request and no command that lets anyone in.
   (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
   they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
-  people, lists, tags, roadmap items and states. Nobody else is shown them, the owner included; whoever runs the
+  people, lists, tags, roadmap items and states; and which of the four things that the app says once they have put away:
+  the welcome, the command menu, the keys and the stars. Nobody else is shown them, the owner included; whoever runs the
   server can read them in the data directory. They end when the person is let in no more; the data directory keeps
   what was once written to it, as it does of an account. When something breaks, the server's log has a line with a reference made by
   chance, which the page shows. For a fault of the server it says what was asked for, by the request's name, and what broke. For a page of the app

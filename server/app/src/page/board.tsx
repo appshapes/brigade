@@ -13,7 +13,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, listName, numbered, standWord, Tag, waitShort, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { holdClick, spotAt, whyNot } from "./placing.ts";
-import { useShown, useTeam, When } from "./team.tsx";
+import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type OpenItem } from "./ui.tsx";
 
 export function BoardPage(): ReactNode {
@@ -351,6 +351,10 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
   useNewest(items, scroll);
   useFollowed(shown, items, scroll);
   const name = useId();
+  const last = useLastShown();
+  const isEmpty = last.items.length === 0;
+  // Nothing at all, and not only nothing that the filter leaves. What ended counts where finished work goes, and nowhere else.
+  const isBare = !isEmpty && items.length === 0 && !last.items.some((item) => item.list === list.key && (list.key === shown.finished_list || !isOff(item)));
   const { held } = common;
   const own = held ? items.findIndex(({ id }) => id === held.id) : -1;
   const isOver = held?.over === list.key;
@@ -366,6 +370,16 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
         )}
       </header>
       {past && <PastList name={list.name} />}
+      {isEmpty && !past && list.key === shown.lists.find(({ hidden }) => !hidden)?.key && (
+        <div className="first-card">
+          <p><b>The first card goes here</b></p>
+          <p className="quiet">A card is a work item, one thing to do. It begins on the left, and moves to the right as it gets done.</p>
+          <button type="button" className="first" onClick={() => ui.setOver({ is: "add", list: list.key })}>Add the first one</button>
+        </div>
+      )}
+      {!past && isBare && (
+        <p className="no-cards">Nothing is in {list.name} now. <span className="by-pointer">Drag a card here</span><span className="by-touch">Open a card to move it here</span>, or <button type="button" className="plain" onClick={() => ui.setOver({ is: "add", list: list.key })}>add one</button></p>
+      )}
       <div className="cards" ref={box} tabIndex={-1}>
         <ul style={{ height: virtual.getTotalSize() + (own < 0 && gap >= 0 ? held!.height : 0) }}>
           {virtual.getVirtualItems().map(({ index, key, start }) => (

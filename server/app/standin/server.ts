@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
+import type { Act, ActAnswer, DoorRequests, Invitation, LinkAnswer, MeAnswer, Once, PeopleAnswer, Person, Refusal, Requests } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -52,6 +52,8 @@ interface Switches {
   /** The teams that let the person go. */
   letGo: Set<string>;
   sessions: number;
+  /** Whoever reads is here for the first time, and has put nothing away. */
+  isFirst?: boolean;
   /** The teams are moving in, and so many computers of their members have arrived and wait for the owner. */
   moving?: number;
 }
@@ -114,7 +116,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
       teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
-        owner: owner(board) === you(board), stars: starsOf(board),
+        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board),
       })),
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
@@ -142,6 +144,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (stars.length > 50) refuse("conflict", "too_many_stars", "You have starred as much as the side bar holds. Take a star away first.");
       starred.set(`${board.ref} ${you(board).id}`, stars);
       return { team_ref: board.ref, stars };
+    },
+    "put-away": ({ what }, board) => {
+      const put_away = [...new Set([...awayOf(board), what])].sort();
+      away.set(`${board.ref} ${you(board).id}`, put_away);
+      return { team_ref: board.ref, put_away };
     },
     people: (_, board) => people(board),
     invite: (asks, board) => {
@@ -209,6 +216,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     return { team_ref: board.ref, person_id: other.id };
   };
   const starred = new Map<string, string[]>();
+  const away = new Map<string, Once[]>();
+  // Whoever reads was here before, unless a test says that it is their first time.
+  const awayOf = (board: Board): Once[] => away.get(`${board.ref} ${you(board).id}`) ?? (switches.isFirst ? [] : ["keys", "menu", "stars", "welcome"]);
   const starsOf = (board: Board): string[] => starred.get(`${board.ref} ${you(board).id}`) ?? [];
   const settled = new Set<string>();
   const person = (board: Board, id: string): Person =>

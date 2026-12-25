@@ -64,7 +64,7 @@ test("a member too many, one missing and a word that is none are found", async (
 
 test("every request has an example, and every act", async () => {
   const requests: Record<keyof Requests, true> = {
-    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, requirement: true, me: true, star: true, "sign-out": true, people: true,
+    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, requirement: true, me: true, star: true, "put-away": true, "sign-out": true, people: true,
     invite: true, withdraw: true, remove: true, "join-persons": true, "part-installation": true, "confirm-list": true, fault: true,
   };
   const all = (await examples()).map(([, one]) => one);

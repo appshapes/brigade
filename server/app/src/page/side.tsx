@@ -13,6 +13,7 @@ import { useWritten, whenAnswered } from "./drafts.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
 import { Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
+import { useLongWay } from "./once.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -29,12 +30,14 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
   const { team, page, project } = useWhere();
   const search = useQuery();
   const navigate = useNavigate();
+  const longWay = useLongWay();
   const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
   const go = (event: MouseEvent, to: string) => {
     if (!isPlain(event)) return;
+    longWay("menu");
     event.preventDefault();
     close();
     void navigate({ href: `/app/${team}/${to}` });
@@ -107,7 +110,7 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
     }
     take(one);
   };
-  if (stars.length === 0) return null;
+  if (stars.length === 0) return <><h2>Starred</h2><p className="no-stars">Press <Icon is="star" /> on a work item or a filter that you come back to, and it stands here.</p></>;
   const here = item ? `${page}/${item}` : `${page}${asStar(view)}`;
   return (
     <>

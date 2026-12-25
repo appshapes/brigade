@@ -497,6 +497,16 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         place: Option<usize>,
     },
+    /// A person put away one of what the app says once. Nobody else is shown it.
+    #[serde(rename = "person.put_away")]
+    PersonPutAway {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// Which of them.
+        what: String,
+    },
     /// A browser is signed in.
     #[serde(rename = "browser.signed_in")]
     BrowserSignedIn {

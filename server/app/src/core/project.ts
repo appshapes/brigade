@@ -256,8 +256,10 @@ export function projectAfter(project: Project, act: Act, { at, by, by_id, id, it
       const isHeld = is === "holds" || is === "in_part";
       const left = (coming: Mark[] = []) => coming.filter((had) => !isAnsweredBy(had.since, since));
       return each((one) => {
-        const { mark: had, reads, doubt } = one;
         if (one.id !== on) return one;
+        const { reads, doubt } = one;
+        // One that is being taken back has said nothing: the same said again is another answer.
+        const had = one.mark && goingOf(one).includes(one.mark.version) ? undefined : one.mark;
         // Said already, with nothing to answer: the board keeps who said it first.
         if (!since && !act.corrects && !doubt && had?.is === is && (had.does ?? "") === (does ?? "") && (had.does_not ?? "") === (does_not ?? "")) return one;
         const next = { ...one, ...(one.coming && { coming: left(one.coming) }) };

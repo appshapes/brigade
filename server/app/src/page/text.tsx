@@ -128,7 +128,7 @@ export function Text({ id, field, text, at: open, setAt, label, limit, hasEdit =
         box={area}
         aria-label={label ?? (field === "title" ? "Title" : "Description")}
         maxLength={limit ?? (field === "title" ? limits.title : limits.description)}
-        placeholder={field === "title" ? undefined : "Markdown is read"}
+        placeholder={field === "title" ? undefined : "**Bold**, - lists and links work"}
         value={textIn(field, draft, text)}
         set={(typed) => type(store, id, field, field === "title" ? typed.replace(/\n/g, " ") : typed)}
         onFocus={() => at || setAt({ field })}

@@ -1115,6 +1115,15 @@ impl State {
                 }
                 self.end_retry_key_of_team(team_ref);
             }
+            Event::PersonPutAway {
+                team_ref,
+                person_id,
+                what,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.put_one_away(person_id, what);
+                }
+            }
             Event::PersonStarred {
                 team_ref,
                 person_id,

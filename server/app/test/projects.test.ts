@@ -57,7 +57,7 @@ for (const browser of BROWSERS) {
     // On a phone the side bar is folded away: what says that it was added goes to it.
     await page.locator(".told").getByRole("button", { name: "Open it" }).click();
     await page.getByRole("heading", { level: 1, name: "Breakwater" }).waitFor();
-    await page.getByRole("button", { name: "Add a requirement" }).click();
+    await page.getByRole("button", { name: "Add the first requirement" }).click();
     await page.keyboard.type("The first");
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("link", { name: "R1", exact: true }).waitFor();
@@ -498,7 +498,7 @@ for (const browser of BROWSERS) {
 
   each("an empty project, one that is gone, and an address of a requirement", async (session, page) => {
     await session.open(`projects/${HARBOUR}`);
-    await page.getByText("Nothing is asked of it yet").waitFor();
+    await page.getByText("What will be true when it is done?").waitFor();
     await session.open("projects/00000000000000ff");
     await page.getByText("The board has no such project").waitFor();
     await session.open(`${AT}#${requirement(11)}`);
@@ -713,6 +713,154 @@ for (const browser of BROWSERS) {
     theirs(session, { do: "same-requirement", id: requirement(2) });
     await dialog(page).getByRole("button", { name: "Take it back: that it is still so" }).waitFor();
     assert.ok(await mine.evaluate((button) => button === document.activeElement), "it is still there");
+  });
+
+  each("whoever is about to take back an answer that somebody else takes back first is told so, and takes no other one back", async (session, page) => {
+    const isAt = (at: Locator) => until(() => at.evaluate((one) => one === document.activeElement), "the focus there");
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "holds" });
+    await session.open(AT);
+    await row(page, 4).focus();
+    await page.keyboard.press("Shift+Z");
+    await isAt(dialog(page).getByRole("button", { name: "Take it back: that it holds" }));
+    // It was the only one.
+    theirs(session, { do: "take-back-mark", id: requirement(4), version: there(session, 4).mark!.version });
+    await dialog(page).waitFor({ state: "detached" });
+    await page.getByRole("status").getByText("dana has already taken the answer on R4 back.").waitFor();
+    await isAt(row(page, 4));
+    // There is another one, and the key that was meant for the first does nothing to it.
+    theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
+    theirs(session, { do: "state", id: there(session, 2).served_by!.find(({ stands }) => stands === "lists")!.id, is: "dropped" });
+    theirs(session, { do: "same-requirement", id: requirement(2) });
+    await row(page, 2).getByText(/; still so on /).waitFor();
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+Z");
+    await isAt(dialog(page).getByRole("button", { name: "Take it back: that it is still so" }));
+    theirs(session, { do: "take-back-mark", id: requirement(2), version: there(session, 2).same!.version! });
+    await dialog(page).getByText("This has changed since you opened it. It stands like this now.").waitFor();
+    await isAt(dialog(page).getByRole("button", { name: "Leave it" }));
+    const sent = session.server.asked.get("act") ?? 0;
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await isAt(row(page, 2));
+    assert.equal(session.server.asked.get("act") ?? 0, sent, "nothing is sent");
+    assert.equal(there(session, 2).mark?.is, "holds");
+  });
+
+  each("whoever takes back their own answer before the server has it is told of nobody else, and takes no other one back", async (session, page) => {
+    const back = (what: string) => dialog(page).getByRole("button", { name: `Take it back: that it ${what}` });
+    const isAt = (at: Locator) => at.evaluate((button) => button === document.activeElement);
+    const leave = dialog(page).getByRole("button", { name: "Leave it" });
+    const changed = dialog(page).getByText("This has changed since you opened it. It stands like this now.");
+    const sent: string[] = [];
+    page.on("request", (request) => sent.push(request.url().replace(/^.*\/app\/api\//, "")));
+    // While this is held, the page is not read again, whatever the board tells of.
+    let isHeld = Promise.resolve();
+    await page.route("**/app/api/project", async (route) => (await isHeld, route.continue()));
+    const holdReads = (): (() => void) => {
+      let read = () => {};
+      isHeld = new Promise<void>((over) => (read = over));
+      return read;
+    };
+    /** Lets the server answer, and waits until the page has that. */
+    const answered = async (go: () => void) => {
+      const answer = page.waitForResponse("**/app/api/act");
+      go();
+      await (await answer).finished();
+    };
+    const count = (name: string) => sent.filter((one) => one === name).length;
+    const no = { code: "invalid_input", message: "Not like this.", retryable: false } as const;
+    /** Says how it is, with the server's answer kept back, and opens the box for taking that back. */
+    const sayAndDoubt = async (choose: () => Promise<void>, what: string): Promise<() => void> => {
+      const go = hold(session);
+      await row(page, 4).focus();
+      await page.keyboard.press("s");
+      await choose();
+      await dialog(page).getByRole("button", { name: "Say so" }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      await row(page, 4).focus();
+      await page.keyboard.press("Shift+Z");
+      await until(() => isAt(back(what)), "the focus on it");
+      return go;
+    };
+    const holds = () => dialog(page).getByRole("radio", { name: /^It holds/ }).check({ force: true });
+    const inPart = async () => {
+      await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+      await dialog(page).getByLabel(/^What it does(?! not)/).fill("Other words.");
+    };
+    const refused = page.getByRole("alert").getByText("This was not done. Not like this.");
+    const isRead = async () => {
+      await refused.first().waitFor();
+      await page.getByRole("button", { name: "I have read this" }).click();
+    };
+    // Somebody took another answer on it back, a while ago.
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "holds" });
+    theirs(session, { do: "take-back-mark", id: requirement(4), version: there(session, 4).mark!.version });
+    await session.open(AT);
+
+    // It is refused, and there was no other: nobody took it back, and nobody is asked who did.
+    session.server.switches.refuse = no;
+    (await sayAndDoubt(holds, "holds"))();
+    await dialog(page).waitFor({ state: "detached" });
+    await isRead();
+    session.server.switches.refuse = undefined;
+    assert.equal(count("requirement"), 0);
+
+    // It is answered before the page is read again: it is the same one, and the key that was meant for it is still on it.
+    let read = holdReads();
+    await answered(await sayAndDoubt(holds, "holds"));
+    theirs(session, { do: "comment-requirement", id: requirement(4), text: "Seen." });
+    read();
+    await row(page, 4).getByText("1 comment").waitFor();
+    assert.ok(await isAt(back("holds")), "the focus is where it was");
+    assert.equal(await changed.count(), 0);
+    await page.keyboard.press("Enter");
+    await until(() => there(session, 4).reads === "unsaid", "it is taken back");
+    await dialog(page).waitFor({ state: "detached" });
+
+    // The board tells of it before the answer comes: whether it is the same one is not known, so the key does nothing.
+    read = holdReads();
+    const go = await sayAndDoubt(holds, "holds");
+    read();
+    await changed.waitFor();
+    assert.ok(await isAt(leave), "nothing is taken back by the key");
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await answered(go);
+
+    // It is refused, and the one before it, which is their own as well, stands again: the key does nothing to that one.
+    const mine = session.board();
+    mine.act("mine 1", { do: "mark-requirement", id: requirement(4), is: "in_part", does: "The first words.", does_not: "The rest." }, { person: mine.people[0]! });
+    await row(page, 4).getByText("The first words.").waitFor();
+    session.server.switches.refuse = no;
+    (await sayAndDoubt(inPart, "holds in part"))();
+    await changed.waitFor();
+    assert.ok(await isAt(leave), "nothing is taken back by the key");
+    const acts = count("act");
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await isRead();
+    assert.equal(count("act"), acts);
+    assert.equal(there(session, 4).mark?.does, "The first words.");
+    assert.equal(count("requirement"), 0);
+  });
+
+  each("a mark that is being taken back takes along what was said over it", async (session, page) => {
+    theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
+    theirs(session, { do: "state", id: there(session, 2).served_by!.find(({ stands }) => stands === "lists")!.id, is: "dropped" });
+    theirs(session, { do: "same-requirement", id: requirement(2) });
+    await session.open(AT);
+    await row(page, 2).getByText(/; still so on /).waitFor();
+    await page.route("**/app/api/act", () => {});
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+Z");
+    await dialog(page).getByRole("button", { name: "Take it back: that it holds" }).click();
+    await dialog(page).waitFor({ state: "detached" });
+    await row(page, 2).getByText("An answer is being taken back.").waitFor();
+    await row(page, 2).focus();
+    await page.keyboard.press("Shift+Z");
+    await page.keyboard.press("Shift+?");
+    await dialog(page).getByRole("heading").first().waitFor();
+    assert.equal(await dialog(page).getByText(/^Take an answer/).count(), 0);
   });
 
   each("what was refused of a mark, a comment and a project is there again", async (session, page) => {
