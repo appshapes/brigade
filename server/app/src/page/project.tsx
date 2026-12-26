@@ -106,7 +106,7 @@ function Whole({ project }: { project: Project }) {
   };
   // A way to one that the filter leaves out shows them all again, and goes to it then. One that is not here is said.
   const { sought, seek } = ui;
-  const [isLost, setLost] = useState(false);
+  const [lost, setLost] = useState<{ id: string; nth: number }>();
   useLayoutEffect(() => {
     const to = sought ? onProject(sought) : undefined;
     if (!to?.requirement || to.project !== project.id) return;
@@ -114,7 +114,7 @@ function Whole({ project }: { project: Project }) {
     if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
     row?.scrollIntoView();
     row?.focus({ preventScroll: true });
-    setLost(!row);
+    setLost((had) => (row ? undefined : { id: to.requirement!, nth: (had?.nth ?? 0) + 1 }));
     seek(undefined);
   }, [sought, seek, only, requirements, project.id]);
   // A decision that was pressed is shown where it stands on this page, whatever was filtered.
@@ -127,7 +127,17 @@ function Whole({ project }: { project: Project }) {
   }, []);
   // An address can name a requirement: the browser looked for it before it was here.
   useEffect(() => {
-    if (location.hash) seek(ofRequirement(project.id, location.hash.slice(1)));
+    const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));
+    goes();
+    // Or it is typed over the one of this page. To what is there the browser went itself, and this is told later: whoever is elsewhere
+    // by now stays there.
+    const changes = ({ oldURL, newURL }: HashChangeEvent) => {
+      if (oldURL.split("#")[0] !== newURL.split("#")[0]) return;
+      if (document.getElementById(location.hash.slice(1))) setLost(undefined);
+      else goes();
+    };
+    addEventListener("hashchange", changes);
+    return () => removeEventListener("hashchange", changes);
   }, [seek, project.id]);
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
@@ -155,10 +165,11 @@ function Whole({ project }: { project: Project }) {
       }}
     >
       <div>
-        {isLost && (
-          <div ref={isSeen} role="alert" className="no-such">
+        {/* What this tab has can be older than the requirement, which is no longer lost when it comes. Each is said anew. */}
+        {lost && !requirements.some(({ id }) => id === lost.id) && (
+          <div key={lost.nth} ref={isSeen} role="alert" className="no-such">
             <p className="warn">This project has no such requirement. The link may have lost its end on the way.</p>
-            <button type="button" className="plain" aria-label="I have read this" onClick={() => setLost(false)}><Icon is="close" /></button>
+            <button type="button" className="plain" aria-label="I have read this" onClick={() => setLost(undefined)}><Icon is="close" /></button>
           </div>
         )}
         <header className="of-project" data-texts tabIndex={-1}>

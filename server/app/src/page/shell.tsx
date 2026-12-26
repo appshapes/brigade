@@ -206,7 +206,9 @@ function Told() {
   const to = (id: string | undefined) => {
     const now = id && store.now(id);
     const on = now ? onProject(now) : undefined;
-    if (on && (on.project !== project || on.requirement)) return <OpenProject id={on.project} requirement={on.requirement} />;
+    // One that was not added is nowhere, but its project is.
+    const requirement = on?.requirement?.startsWith("new-") ? undefined : on?.requirement;
+    if (on && (on.project !== project || requirement)) return <OpenProject id={on.project} requirement={requirement} />;
     const known = now && store.shown?.byId.has(now) && now !== item ? now : undefined;
     return known && <button type="button" className="plain" onClick={() => open.go(known)}>Open it</button>;
   };

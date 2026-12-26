@@ -492,6 +492,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("ControlOrMeta+Enter");
     await page.getByRole("alert").getByText("This looks like it has a password").waitFor();
     assert.equal(project(session).requirements.length, 12);
+    assert.equal(await page.getByRole("button", { name: "Open it" }).count(), 0, "it is nowhere");
     await page.getByRole("button", { name: "I have read this" }).click();
     await page.getByRole("button", { name: "Add a requirement" }).click();
     assert.equal(await dialog(page).getByRole("textbox", { name: "Title" }).inputValue(), "SECRET-SHAPED words");
@@ -517,6 +518,25 @@ for (const browser of BROWSERS) {
     await row(page, 1).waitFor();
     await says.getByRole("button", { name: "I have read this" }).click();
     await says.waitFor({ state: "detached" });
+    // An address typed over this one, with a filter on, and then one that is not there.
+    await page.getByRole("button", { name: /not yet$/ }).click();
+    await row(page, 1).waitFor({ state: "detached" });
+    await page.evaluate((id) => void (location.hash = id), requirement(1));
+    await until(() => row(page, 1).evaluate((row) => row === document.activeElement).catch(() => false), "the focus on the one that was left out");
+    await page.evaluate(() => void (location.hash = "00000000000000fe"));
+    await says.waitFor();
+    await page.evaluate(() => void (location.hash = "comments"));
+    await says.waitFor({ state: "detached" });
+    // Whoever goes on at once is not brought back.
+    const told = await page.evaluate(async ([to, on]) => {
+      const heard = new Promise((heard) => addEventListener("hashchange", heard, { once: true }));
+      location.hash = to!;
+      document.getElementById(on!)!.focus();
+      await heard;
+      await new Promise((later) => setTimeout(later, 100));
+      return document.activeElement!.id;
+    }, [requirement(2), requirement(5)]);
+    assert.equal(told, requirement(5));
     await session.open(AT);
     await row(page, 1).waitFor();
     assert.equal(await says.count(), 0, "an address that names none");

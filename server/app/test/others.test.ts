@@ -373,13 +373,14 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
   /** Opens a page on which edits of these were taken back a day ago, and nobody heard of that. */
   const afterADay = async (path: string, ids: string[]): Promise<Page> => {
     withProjects(on.board());
+    const { name } = on.board().projects.page(LANTERN);
     const other = await on.context.newPage();
     await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
-    await other.evaluate(([team_ref, ids]) => {
+    await other.evaluate(([team_ref, ids, was]) => {
       const at = Date.now() - 21 * 60 * 60 * 1000;
-      const acts = ids.map((id, nth) => ({ team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was: "After" } }, at, undoes: `one ${nth}` }));
+      const acts = ids.map((id, nth) => ({ team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was } }, at, undoes: `one ${nth}` }));
       localStorage.setItem(`brigade-drafts ${crypto.randomUUID()}`, JSON.stringify({ writer: "a1", acts, left: [], drafts: [], choices: [] }));
-    }, [TEAMS.ours, ids] as const);
+    }, [TEAMS.ours, ids, name] as const);
     return on.open(path, TEAMS.ours, other);
   };
   const isAt = (page: Page, nth: number) => until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(nth)), "the focus on the requirement");
@@ -407,6 +408,11 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await isNone.count(), 0);
     await open.last().click();
     await isNone.waitFor();
+    // It is said again to whoever is further down by now.
+    await page.locator("#comments").evaluate((at) => at.scrollIntoView());
+    await until(async () => !(await isNone.evaluate((says) => says.getBoundingClientRect().bottom > 0)), "it out of sight");
+    await open.last().click();
+    await until(() => isNone.evaluate((says) => says.getBoundingClientRect().top >= 0), "it in sight");
     await open.first().click();
     await isNone.waitFor({ state: "detached" });
     await isAt(page, 1);
