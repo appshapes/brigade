@@ -26,6 +26,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   on that first page too: nothing moves while they write, and what they wrote is kept.
 - **Nobody is greeted by their mail address** (work item 619). Somebody who has given no name was welcomed with their address in
   its place. They are now welcomed without a name.
+- **A box for text fits its text when the window changes** (work item 610). When a window got narrower after you had written, as on
+  a phone that is turned upright, a line of what you wrote was hidden until the next key.
 
 ## [0.11.0] — 2026-12-25
 
