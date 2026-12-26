@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BrowserContextOptions, Locator, Page } from "playwright-core";
+import { LANTERN, PEOPLE, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, column, dialog, KINDS, panel, Session, tabTo, until } from "./browser.ts";
 
@@ -38,6 +39,18 @@ for (const browser of BROWSERS) {
     board.order.splice(0);
     if (alone) board.people = board.people.slice(0, 1);
   };
+
+  each("nobody is greeted by their address", async (session, page) => {
+    const [you] = session.board().people;
+    session.board().people[0] = { ...you!, name: "kim@example.com" };
+    await session.open("home");
+    assert.match(await welcome(page).getByRole("heading").innerText(), /^Welcome to [^,@]+$/);
+    empty(session, true);
+    await page.reload();
+    const greeting = page.getByRole("heading", { level: 1, name: /^Welcome/ });
+    await greeting.waitFor();
+    assert.match(await greeting.innerText(), /^Welcome\.\s/);
+  });
 
   each("whoever comes to a board with work is told what it is, once, in each of their browsers", async (session, page) => {
     await session.open("home");
@@ -98,11 +111,72 @@ for (const browser of BROWSERS) {
     assert.equal(await welcome(page).count(), 0);
   });
 
+  each("a question that comes before there is any work is announced, and takes nothing from whoever is writing", async (session, page) => {
+    withProjects(session.board());
+    empty(session);
+    await session.open("home");
+    const box = page.getByLabel("What has to be done?");
+    await box.click();
+    await page.keyboard.type("Paint the ");
+    const at = await box.boundingBox();
+    elsewhere(session.board(), { do: "add-decision", in: `projects/${LANTERN}`, question: "Who may see the list?", options: [{ text: "Everybody" }, { text: "The crew" }], of: { person_id: PEOPLE[0]!.id }, next: [] }, PEOPLE[1]!.name);
+    const news = page.getByRole("button", { name: "Something new waits for you" });
+    await news.waitFor();
+    await page.keyboard.type("gate");
+    assert.deepEqual([await box.inputValue(), await box.boundingBox()], ["Paint the gate", at], "nothing moved");
+    await tabTo(page, news);
+    await page.keyboard.press("Enter");
+    await page.getByRole("region", { name: "Work that waits on you" }).getByText("Who may see the list?").waitFor();
+    await isOnMain(page);
+    // What was begun is there for whoever adds it.
+    await page.keyboard.press("c");
+    assert.equal(await dialog(page).getByLabel("Title").inputValue(), "Paint the gate");
+  });
+
   each("what only the owner can say is asked on an empty board too", async (session, page) => {
     empty(session, false, session.server.boards.get(TEAMS.large)!);
     await session.open("home", TEAMS.large);
     await page.getByLabel("What has to be done?").waitFor();
     await page.getByRole("button", { name: "Answer them" }).waitFor();
+  });
+
+  each("a page that shows none of what came does not say that something new waits", async (session, page) => {
+    empty(session, false, session.server.boards.get(TEAMS.large)!);
+    // Nobody was in question when they were here last.
+    await page.addInitScript(() => {
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (key) {
+        return key.startsWith("brigade-asked ") ? "no" : get.call(this, key);
+      };
+    });
+    await session.open("home", TEAMS.large);
+    await page.getByRole("button", { name: "Answer them" }).waitFor();
+    await page.getByLabel("What has to be done?").waitFor();
+    assert.equal(await page.getByRole("button", { name: /new (things? )?waits? for you/ }).count(), 0);
+  });
+
+  each("Space that is held goes on down the page from a link", async (session, page) => {
+    await page.setViewportSize({ width: 1200, height: 420 });
+    await session.open("home");
+    const link = page.getByRole("main").locator("a[data-id]").first();
+    await link.focus();
+    const at = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((sum, { scrollTop }) => sum + scrollTop, 0));
+    const held = async () => {
+      await page.keyboard.down(" ");
+      let was = -1;
+      await until(async () => {
+        const is = await at();
+        const still = is > 0 && is === was;
+        was = is;
+        await page.waitForTimeout(150);
+        return still;
+      }, "the page to stand still");
+      return was;
+    };
+    const once = await held();
+    const twice = await held();
+    await page.keyboard.up(" ");
+    assert.ok(twice > once, `${twice} after ${once}`);
   });
 
   each("an empty board says where the first card goes, and an empty list what belongs in it", async (session, page) => {

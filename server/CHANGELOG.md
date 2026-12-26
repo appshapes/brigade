@@ -14,6 +14,18 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Fixed
 
+- **A key that is held down is one press** (work item 612). In the board's app, Enter or Space held a little too long went on to
+  press what had the focus next: a button behind the dialog that it had just closed, or the first one in the dialog that it had
+  opened, so a requirement could be answered by accident. It now presses once. Where you write, a key that is held goes on
+  writing, and Space goes on down a page.
+- **A project's page shows the questions that wait on you** (work items 610 and 612). "Waits on you" there listed only what
+  work waits on you for. It now also has each open question that asks you, on the project, one of its requirements or its work, with
+  what it asks and a link to where it stands.
+- **Home tells of a question before there is any work** (work item 610). In a team with no work item yet, somebody who had
+  Home open was not told of a question on a project until they loaded the page again. "Something new waits for you" now stands
+  on that first page too: nothing moves while they write, and what they wrote is kept.
+- **Nobody is greeted by their mail address** (work item 619). Somebody who has given no name was welcomed with their address in
+  its place. They are now welcomed without a name.
 - **The app says when what somebody took back may still be on the board** (work item 620). Somebody added a work item and took it
   back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
   later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of

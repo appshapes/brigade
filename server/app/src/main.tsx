@@ -1,5 +1,6 @@
 // The Brigade Board in a browser: the addresses, and what each shows.
 
+import "./page/held.ts";
 import { keepsNothing } from "./core/keeps.ts";
 import { createRootRoute, createRoute, createRouter, Navigate, Outlet, RouterProvider } from "@tanstack/react-router";
 import { StrictMode, useEffect, useState } from "react";

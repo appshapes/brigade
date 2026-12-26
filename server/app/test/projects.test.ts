@@ -858,6 +858,61 @@ for (const browser of BROWSERS) {
     assert.equal(count("requirement"), 0);
   });
 
+  each("a key that is held presses nothing behind the dialog that it closed, and writes nothing in the one that it opened", async (session, page) => {
+    const hold = async () => {
+      for (let nth = 0; nth < 5; nth++) await page.keyboard.down("Enter");
+      await page.waitForTimeout(200);
+      for (let nth = 0; nth < 3; nth++) await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
+    };
+    theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
+    theirs(session, { do: "state", id: there(session, 2).served_by!.find(({ stands }) => stands === "lists")!.id, is: "dropped" });
+    await session.open(AT);
+    const still = row(page, 2).getByRole("button", { name: "Yes, it is still so" });
+    await still.focus();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Dark or light");
+    await hold();
+    await dialog(page).waitFor({ state: "detached" });
+    await until(() => still.evaluate((button) => button === document.activeElement), "the focus back on it");
+    assert.equal(session.server.asked.get("act") ?? 0, 0, "nothing is answered");
+    // What is edited has the title it had.
+    const title = there(session, 2).title.text;
+    await row(page, 2).focus();
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Edit it");
+    await hold();
+    const box = dialog(page).getByRole("textbox", { name: "Title" });
+    await box.waitFor();
+    assert.equal(await box.inputValue(), title);
+    // There, a key that is held goes on writing.
+    await dialog(page).getByRole("textbox", { name: "Text" }).focus();
+    await page.keyboard.press("End");
+    const had = await dialog(page).getByRole("textbox", { name: "Text" }).inputValue();
+    for (let nth = 0; nth < 3; nth++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.equal((await dialog(page).getByRole("textbox", { name: "Text" }).inputValue()).length, had.length + 3);
+  });
+
+  each("a key that is held from what opened a dialog presses nothing in it", async (session, page) => {
+    theirs(session, { do: "mark-requirement", id: requirement(4), is: "holds" });
+    await session.open(AT);
+    const first = dialog(page).getByRole("button", { name: "Take it back: that it holds" });
+    await row(page, 4).getByRole("button", { name: /^More/ }).focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("Take an answer back");
+    // The second time it goes down it was never up.
+    await page.keyboard.down("Enter");
+    await until(() => first.evaluate((button) => button === document.activeElement), "the focus on the first");
+    for (let nth = 0; nth < 3; nth++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    assert.equal(await first.count(), 1, "it is open still");
+    assert.equal(session.server.asked.get("act") ?? 0, 0);
+    // A new press counts.
+    await page.keyboard.press("Enter");
+    await until(() => there(session, 4).reads === "unsaid", "it is taken back");
+  });
+
   each("a mark that is being taken back takes along what was said over it", async (session, page) => {
     theirs(session, { do: "mark-requirement", id: requirement(2), is: "holds" });
     theirs(session, { do: "state", id: there(session, 2).served_by!.find(({ stands }) => stands === "lists")!.id, is: "dropped" });
@@ -1041,6 +1096,19 @@ for (const browser of BROWSERS) {
     const waits = page.getByRole("region", { name: "Waits on you" });
     await waits.getByText("the colour of the door").waitFor();
     assert.equal(await waits.getByText("somebody else's word").count(), 0);
+    // A question says what it asks, on whatever of the project it stands.
+    const asks = (place: string, question: string, of = mine) => theirs(session, { do: "add-decision", in: place, question, of: { person_id: of.id } });
+    asks(`items/${items[2]!.id}`, "Which day comes first?");
+    asks(`requirements/${requirement(2)}`, "Is it kept for a year?");
+    asks(`projects/${LANTERN}`, "Do we take payments?");
+    asks(`requirements/${requirement(2)}`, "What does Dana think?", other);
+    await until(async () => (await waits.getByRole("link").count()) === 4, "the three questions");
+    const [first, , onProject, needed] = await waits.getByRole("link").allInnerTexts();
+    assert.match(first!, /\nasks: Which day comes first\?$/);
+    assert.match(onProject!, /^Lantern\nasks: Do we take payments\?$/);
+    assert.match(needed!, /\nfor: the colour of the door$/);
+    await waits.getByRole("link", { name: /Is it kept for a year/ }).click();
+    await until(() => isIn(row(page, 2)), "the focus on what it is about");
     theirs(session, { do: "drop-project", id: LANTERN, dropped: true });
     await page.getByText("This project is dropped.").waitFor();
     await page.getByRole("button", { name: "Take it up again" }).click();

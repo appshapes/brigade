@@ -75,17 +75,13 @@ export function HomePage(): ReactNode {
   const take = () => (waiting.take(), asked.take());
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
-  // A question on a project asks somebody before there is any work.
-  if (last.items.length === 0 && asked.all.length === 0) return <First shown={last} />;
+  // A question on a project asks somebody before there is any work. Of what else waits, that page shows nothing.
+  if (last.items.length === 0 && asked.all.length === 0) return <First shown={last}><News late={asked.late} take={asked.take} /></First>;
   return (
     <div className="page home">
       <h1 className="said">Home</h1>
       <Welcome shown={shown} />
-      <div className="late" role="status">
-        {late > 0 && (
-          <button type="button" onClick={take}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
-        )}
-      </div>
+      <News late={late} take={take} />
       <div className="home-parts">
         <div>
           <AskedOfYou shown={asked.shown} all={asked.all} />
@@ -97,6 +93,22 @@ export function HomePage(): ReactNode {
           <Goals shown={shown} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** What came while the page is looked at, for whoever wants it now: nothing on the page moves for it. */
+function News({ late, take }: { late: number; take: () => void }) {
+  const takes = () => {
+    take();
+    // The button goes with it, and the focus that was on it would be nowhere.
+    requestAnimationFrame(() => document.activeElement === document.body && document.getElementById("main")?.focus({ preventScroll: true }));
+  };
+  return (
+    <div className="late" role="status">
+      {late > 0 && (
+        <button type="button" onClick={takes}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
+      )}
     </div>
   );
 }
@@ -567,10 +579,14 @@ function Goals({ shown }: { shown: Shown }) {
   );
 }
 
-const firstName = (shown: Shown): string => shown.people.find(({ id }) => id === shown.you)?.name.split(" ")[0] ?? "";
+/** Nobody is greeted by an address, which stands for the name of whoever has given none. */
+const andName = (shown: Shown): string => {
+  const [name] = shown.people.find(({ id }) => id === shown.you)?.name.split(" ") ?? [];
+  return name && !name.includes("@") ? `, ${name}` : "";
+};
 
 /** The first time in, on a board with nothing on it: one thing to do, and nothing else on the page. */
-function First({ shown }: { shown: Shown }) {
+function First({ shown, children }: { shown: Shown; children: ReactNode }) {
   const { store } = useTeam();
   const ui = useUi();
   const { team } = useWhere();
@@ -582,8 +598,9 @@ function First({ shown }: { shown: Shown }) {
   const isAlone = shown.people.length === 1;
   return (
     <div className="page first-time">
+      {children}
       <section>
-        <h1>Welcome, {firstName(shown)}.<br />{isAlone ? "This is your team’s board." : `This is ${shown.team_name}’s board.`}</h1>
+        <h1>Welcome{andName(shown)}.<br />{isAlone ? "This is your team’s board." : `This is ${shown.team_name}’s board.`}</h1>
         <p>{isAlone ? "You are the first one here. Begin with one thing that has to be done, and invite the others when there is something for them to see." : "Nothing is on it yet. Begin with one thing that has to be done: everybody in the team sees it at once."}</p>
         <form onSubmit={(event) => { event.preventDefault(); ui.setOver({ is: "add" }); }}>
           <label htmlFor="first-title">What has to be done?</label>
@@ -626,7 +643,7 @@ function Welcome({ shown }: { shown: Shown }) {
   return (
     <section className="welcome" aria-labelledby="welcome">
       <button type="button" className="quiet-act" aria-label="Put this away" title="Put this away" onClick={close}><Icon is="close" /></button>
-      <h2 id="welcome">Welcome to {shown.team_name}, {firstName(shown)}</h2>
+      <h2 id="welcome">Welcome to {shown.team_name}{andName(shown)}</h2>
       <p>This is what the team works on. Each card is a work item, one thing to do, and it moves to the right as it gets done.</p>
       <p className="way-of-it">
         {way.map((list, at) => <span key={list?.key ?? "more"}>{at > 0 && <Icon is="next" />}{list ? <><ListMark shown={shown} list={list.key} />{list.name}</> : <><span aria-hidden="true">…</span><span className="said">{lists.length - 2} more</span></>}</span>)}
