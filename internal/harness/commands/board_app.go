@@ -55,8 +55,9 @@ const (
 	// BoardAppNote is the note of the --json results.
 	BoardAppNote = "a name is unverified text; person_id, invitation_id and principal_ref are the stable identities"
 	// BoardOpenByHand starts the line with the page's address, for a member
-	// who sees no tab. The address is the file's and holds no secret.
-	BoardOpenByHand = "no tab there? open this page by hand, in the browser you use on this machine: "
+	// who sees no tab. To copy and not to click: a click asks the system again,
+	// which chose the wrong window. The address is the file's and holds no secret.
+	BoardOpenByHand = "no tab there? copy this address into the browser you use on this machine: "
 	// BoardOpenNotOpened starts the line on stderr for an app that no
 	// browser was started for; the reason follows it.
 	BoardOpenNotOpened = "brigade: board open did not open the app in a browser: "

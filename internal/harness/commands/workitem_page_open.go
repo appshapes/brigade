@@ -112,7 +112,8 @@ type darwinBrowser struct{ id, path string }
 // runs, it is that instance itself. A hidden one has another profile, so it
 // is never asked. The list is the channels of Chrome and of Edge, which the
 // test tools drive. Every other browser gets the page from macOS, as
-// before: Safari has no hidden instance, and Firefox was not measured.
+// before: Safari has no hidden instance, and the others, Firefox and the
+// other browsers made of Chromium among them, were not measured.
 var darwinOwnWindow = []string{
 	"com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
 	"com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
@@ -129,8 +130,10 @@ const darwinBrowserScript = `function run(argv) {
 }`
 
 const (
-	// darwinBrowserWithin bounds the question; it takes about 0.1 s.
-	darwinBrowserWithin = 3 * time.Second
+	// darwinBrowserWithin bounds the question, which takes about 0.1 s, and
+	// darwinBrowserEnds what is left for a program that does not end then.
+	darwinBrowserWithin = 2500 * time.Millisecond
+	darwinBrowserEnds   = 500 * time.Millisecond
 	// darwinBrowserMax is the most bytes its answer has.
 	darwinBrowserMax = 4096
 )
@@ -141,7 +144,7 @@ func darwinBrowserOf(path string, environ []string) darwinBrowser {
 	ctx, cancel := context.WithTimeout(context.Background(), darwinBrowserWithin)
 	defer cancel()
 	out, err := adapterkit.RunOutput(ctx, adapterkit.QuietSpec{
-		Argv: []string{darwinScripter, "-l", "JavaScript", "-e", darwinBrowserScript, path}, Env: pageOpenerEnv(environ),
+		Argv: []string{darwinScripter, "-l", "JavaScript", "-e", darwinBrowserScript, path}, Env: pageOpenerEnv(environ), WaitDelay: darwinBrowserEnds,
 	}, darwinBrowserMax)
 	if err != nil {
 		return darwinBrowser{}
@@ -241,15 +244,20 @@ func pageOpenerEnv(environ []string) []string {
 // wait for it. A nil error says that the program started: what the
 // browser did after that, the command does not know.
 func startPageOpener(path string, environ []string) error {
-	pathVar := adapterkit.Getenv(environ, "PATH")
-	argv, why := pageOpener(runtime.GOOS, path, fileURL(path),
-		func(name string) string { return adapterkit.Getenv(environ, name) },
-		func(name string) (string, bool) { return notify.LookPath(pathVar, name) },
-		func() darwinBrowser { return darwinBrowserOf(path, environ) })
+	argv, why := pageOpenerHere(path, environ)
 	if argv == nil {
 		return errors.New(why)
 	}
 	return adapterkit.StartDetached(adapterkit.QuietSpec{Argv: argv, Env: pageOpenerEnv(environ)})
+}
+
+// pageOpenerHere is pageOpener on this machine. It opens nothing.
+func pageOpenerHere(path string, environ []string) ([]string, string) {
+	pathVar := adapterkit.Getenv(environ, "PATH")
+	return pageOpener(runtime.GOOS, path, fileURL(path),
+		func(name string) string { return adapterkit.Getenv(environ, name) },
+		func(name string) (string, bool) { return notify.LookPath(pathVar, name) },
+		func() darwinBrowser { return darwinBrowserOf(path, environ) })
 }
 
 // openPage is the opener of an invocation whose Deps name none. It is a

@@ -116,7 +116,7 @@ func TestWorkItemPageOpensThePage(t *testing.T) {
 		t.Fatalf("the opener's calls = %q, want one with %s", calls, path)
 	}
 	want := "wrote: " + fileURL(path) + "\n" +
-		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; the command asked your default browser to open it, and where no tab shows, open the address above by hand; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself\n"
+		"the Brigade Board as one read-only page: 1 open and 0 closed work items in 3 lists; the command asked your default browser to open it, and where no tab shows, copy the address above into the browser you use; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself\n"
 	if out != want || errOut != "" {
 		t.Fatalf("page =\n%s\nwant\n%s\nstderr %q, want none", out, want, errOut)
 	}
@@ -226,6 +226,18 @@ func TestWorkItemPageOpenerOfEachPlatform(t *testing.T) {
 			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
 		{name: "macOS, Edge", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.microsoft.edgemac", "/Applications/Microsoft Edge.app"},
 			want: []string{"/usr/bin/open", "-n", "-a", "/Applications/Microsoft Edge.app", "--args", address}},
+		{name: "macOS, Chrome's beta", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.google.Chrome.beta", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
+		{name: "macOS, Chrome's dev", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.google.Chrome.dev", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
+		{name: "macOS, Chrome's canary", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.google.Chrome.canary", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
+		{name: "macOS, Edge's beta", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.microsoft.edgemac.Beta", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
+		{name: "macOS, Edge's dev", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.microsoft.edgemac.Dev", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
+		{name: "macOS, Edge's canary", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.microsoft.edgemac.Canary", chrome},
+			want: []string{"/usr/bin/open", "-n", "-a", chrome, "--args", address}},
 		{name: "macOS, Chrome at no full path", goos: "darwin", lookPath: missing, browser: darwinBrowser{"com.google.Chrome", "Google Chrome.app"}, want: []string{"/usr/bin/open", path}},
 		{name: "Linux", goos: "linux", lookPath: found, want: []string{"/usr/bin/xdg-open", address}},
 		{name: "Linux with no xdg-open", goos: "linux", lookPath: missing, why: WhyNoOpenerLinux},
@@ -288,8 +300,17 @@ func TestDarwinBrowser(t *testing.T) {
 	if err := os.WriteFile(page, []byte("<title>a page</title>"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := darwinBrowserOf(page, os.Environ()); got.id == "" || !filepath.IsAbs(got.path) {
+	got := darwinBrowserOf(page, os.Environ())
+	if got.id == "" || !filepath.IsAbs(got.path) {
 		t.Errorf("macOS says that %+v opens a page, want an application", got)
+	}
+	// The command goes by that answer.
+	want := []string{"/usr/bin/open", page}
+	if slices.Contains(darwinOwnWindow, got.id) {
+		want = []string{"/usr/bin/open", "-n", "-a", got.path, "--args", fileURL(page)}
+	}
+	if argv, _ := pageOpenerHere(page, os.Environ()); !slices.Equal(argv, want) {
+		t.Errorf("on this Mac: %q, want %q", argv, want)
 	}
 }
 

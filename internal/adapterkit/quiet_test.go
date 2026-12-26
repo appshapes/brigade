@@ -75,8 +75,16 @@ func TestRunOutput(t *testing.T) {
 	if err != nil {
 		t.Skip("no `ls` on PATH")
 	}
+	yesPath, err := exec.LookPath("yes")
+	if err != nil {
+		t.Skip("no `yes` on PATH")
+	}
+	// The deadline is a hang catcher: a program that writes for ever has to
+	// be ended by its first byte too many.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
 	run := func(limit int, argv ...string) (string, error) {
-		out, err := adapterkit.RunOutput(context.Background(), adapterkit.QuietSpec{Argv: argv}, limit)
+		out, err := adapterkit.RunOutput(ctx, adapterkit.QuietSpec{Argv: argv}, limit)
 		return string(out), err
 	}
 	if out, err := run(6, echoPath, "hello"); err != nil || out != "hello\n" {
@@ -84,6 +92,9 @@ func TestRunOutput(t *testing.T) {
 	}
 	if out, err := run(5, echoPath, "hello"); err == nil || out != "" {
 		t.Errorf("one byte too many: %q, %v, want an error alone", out, err)
+	}
+	if out, err := run(4096, yesPath); err == nil || out != "" || ctx.Err() != nil {
+		t.Errorf("a program with no end: %d bytes, %v, the deadline %v; want an error alone, at once", len(out), err, ctx.Err())
 	}
 	if out, err := run(4096, lsPath, "/", "/nonexistent/brigade-output-test"); err == nil || out != "" {
 		t.Errorf("an exit that is not 0: %q, %v, want an error alone", out, err)

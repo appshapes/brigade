@@ -36,7 +36,7 @@ browser registers a command that starts it with the address, so the same is expe
    the member's own profile and ends, or is that instance when none runs. One with another profile is never asked.
 2. Every other browser, and one that the system does not name within 3 seconds, gets the page from `/usr/bin/open <path>` as before.
 3. No line and no `--json` note says that a page is open. The command says that it asked the default browser, and prints
-   the page's `file:` address for a member who sees no tab. The member `opened` of a `--json` result keeps its name and its
+   the page's `file:` address for a member who sees no tab, to copy into their browser: a click on it asks the system again. The member `opened` of a `--json` result keeps its name and its
    meaning, that a browser was asked, and the note beside it says so.
 4. What is opened stays the member's own file. The link in it is in no argument and in no output.
 
@@ -48,8 +48,9 @@ browser registers a command that starts it with the address, so the same is expe
 - **Bring the member's window to the front first.** Which instance is given a page does not follow from that.
 - **Wait until the page was loaded, and say so.** Only a server of ours on the machine, or the board's server, would know,
   and a tab that nobody sees loads the page as well.
-- **Start every browser this way.** Safari has no instance with no window. Firefox was not measured on macOS, so its page
-  goes the old way, and the printed address is the way out.
+- **Start every browser this way.** Safari has no instance with no window. Firefox, and the other browsers made of
+  Chromium (Brave, Vivaldi, Opera, Arc and Chromium itself), were not measured on macOS. A hidden one of those can still take
+  the page, and the printed address is the way out.
 
 ## Consequences
 
