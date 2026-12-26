@@ -6,7 +6,7 @@
 //! the port's reference gave them; what each step says and decides is `brigade-gateway`'s.
 //!
 //! One thing is the function's own and kept: the lookups of the person, the channel and the link come
-//! before the send, so a slow Slack makes a slow answer. Three are not.
+//! before the send, so a slow Slack makes a slow answer. Four are not.
 //!
 //! Nothing of a request is read before it is known to be Slack's, but the handshake Slack makes when the
 //! request URL is saved, and that only of a body small enough to be one. The function looked for the
@@ -22,6 +22,9 @@
 //! could not be read. Here such a team is left out of the request: the other teams' sessions are found and
 //! written to as before, and a person who is shown the roster, or where their message went, is told that
 //! some sessions cannot be reached now.
+//!
+//! And the reaction on a message that was sent on is the workspace's own Brigade emoji, where it has one
+//! ([`SlackSide::react`]). The function's is always Slack's robot head.
 
 use brigade_core::Timestamp;
 use brigade_gateway::connector::Request;
@@ -331,9 +334,7 @@ async fn carry(
     gateways.done(&key, now).await?;
     // 18. The reaction, 19. the confirmation.
     if let Some(ts) = m.posted_ts() {
-        let _ = gateways
-            .asked(&slack.api.add_reaction_request(&m.channel, ts, ns::REACTION))
-            .await;
+        slack.react(gateways, &m.channel, ts, now).await;
     }
     match ns::confirmation_among(m, &recipient, teams.len(), left_out.len()) {
         Some(ns::Tell::Response(answer)) => return Ok(answer),
@@ -493,7 +494,7 @@ mod tests {
         );
         assert_eq!(
             named(&slack, "POST /api/reactions.add")[0].json(),
-            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "robot_face"})
+            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "brigade"})
         );
         // A person who answered in a thread named a session: the reaction is the whole of it.
         assert!(named(&slack, "POST /api/chat.postEphemeral").is_empty());
@@ -1146,6 +1147,141 @@ mod tests {
         );
         assert!(named(&slack, "POST /api/chat.postMessage").is_empty());
         assert_eq!(named(&slack, "POST /api/reactions.add").len(), 2);
+    }
+
+    /// What a workspace says to a reaction with each name: Slack's code, or `ok`.
+    type Reactions = Arc<Mutex<(&'static str, &'static str)>>;
+
+    /// A workspace that answers the reaction `brigade` with the first of `said` and any other with the second.
+    fn reacting(said: &Reactions) -> StandIn {
+        let said = Arc::clone(said);
+        StandIn::start(move |asked| {
+            if asked.named() != "POST /api/reactions.add" {
+                return standin::slack(asked);
+            }
+            let (ours, slacks_own) = *said.lock().unwrap();
+            match if asked.json()["name"] == "brigade" {
+                ours
+            } else {
+                slacks_own
+            } {
+                "ok" => Said::json(200, &json!({"ok": true})),
+                "http 500" => Said::json(500, &json!({})),
+                code => Said::json(200, &json!({"ok": false, "error": code})),
+            }
+        })
+    }
+
+    /// The names of the reactions asked for since the last look, in their order.
+    fn reactions(slack: &StandIn, seen: &mut usize) -> Vec<String> {
+        let asked = named(slack, "POST /api/reactions.add");
+        let new = asked[*seen..]
+            .iter()
+            .map(|asked| asked.json()["name"].as_str().unwrap().to_owned())
+            .collect();
+        *seen = asked.len();
+        new
+    }
+
+    #[tokio::test]
+    async fn a_workspace_without_the_emoji_gets_slacks_own_and_is_not_asked_with_every_message() {
+        // Slack's reference names no code for an emoji a workspace does not have: whichever it is, it does.
+        for (at, code) in ["invalid_name", "no_reaction", "a_code_nobody_has_seen"]
+            .into_iter()
+            .enumerate()
+        {
+            let said: Reactions = Arc::new(Mutex::new((code, "ok")));
+            let slack = reacting(&said);
+            let world = World::with_slack(&format!("slack-in-no-emoji-{at}"), &slack).await;
+            let tail = &world.ops.session[world.ops.session.len() - 5..];
+            let mut seen = 0;
+            for (event, asked_for) in [(1, vec!["brigade", "robot_face"]), (2, vec!["robot_face"])] {
+                let message = dm(
+                    &format!("Ev{event}"),
+                    &format!("170000000{event}.000100"),
+                    &format!("to: {tail}\n\nhello"),
+                );
+                let (status, answer) = asked(&world, &message).await;
+                assert_eq!(
+                    (status, &answer["to"]),
+                    (200, &json!(world.ops.session)),
+                    "{answer}"
+                );
+                assert_eq!(world.ops.inbox().await.len(), event);
+                assert_eq!(reactions(&slack, &mut seen), asked_for, "{code}: message {event}");
+            }
+
+            // Somebody adds the emoji. It is seen without a restart, once the time the page names is over,
+            // and from then on nothing else is asked for.
+            *said.lock().unwrap() = ("ok", "ok");
+            let side = world.gateways.slack.as_ref().unwrap();
+            let now = note::now();
+            for (seconds, asked_for) in [
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS - 60, "robot_face"),
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS, "brigade"),
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS + 1, "brigade"),
+            ] {
+                let later = now.plus_seconds(seconds);
+                side.react(&world.gateways, "D0PERSON01", "1700000009.000100", later)
+                    .await;
+                assert_eq!(
+                    reactions(&slack, &mut seen),
+                    [asked_for],
+                    "{code}: after {seconds} s"
+                );
+            }
+
+            // Somebody takes it away again: the message on which that shows has Slack's own.
+            *said.lock().unwrap() = (code, "ok");
+            let later = now.plus_seconds(2 * ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS);
+            for asked_for in [vec!["brigade", "robot_face"], vec!["robot_face"]] {
+                side.react(&world.gateways, "D0PERSON01", "1700000009.000200", later)
+                    .await;
+                assert_eq!(reactions(&slack, &mut seen), asked_for, "{code}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reaction_that_fails_for_another_reason_says_nothing_of_the_emoji_and_loses_no_message() {
+        let said: Reactions = Arc::new(Mutex::new(("ok", "ok")));
+        let slack = reacting(&said);
+        let world = World::with_slack("slack-in-no-reaction", &slack).await;
+        let tail = &world.ops.session[world.ops.session.len() - 5..];
+        let mut seen = 0;
+        for (at, (says, asked_for)) in [
+            // Slack takes neither: the message is gone, and the emoji may well be there.
+            (
+                ("message_not_found", "message_not_found"),
+                vec!["brigade", "robot_face"],
+            ),
+            // The workspace's app may not react, or has already.
+            (("missing_scope", "missing_scope"), vec!["brigade"]),
+            (("already_reacted", "ok"), vec!["brigade"]),
+            // Slack asks for a pause, or fails.
+            (("ratelimited", "ok"), vec!["brigade"]),
+            (("http 500", "ok"), vec!["brigade"]),
+            // And none of them kept the emoji from being asked for with the next message.
+            (("ok", "ok"), vec!["brigade"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            *said.lock().unwrap() = says;
+            let message = dm(
+                &format!("Ev{at}"),
+                &format!("170000000{at}.000100"),
+                &format!("to: {tail}\n\nhello"),
+            );
+            let (status, answer) = asked(&world, &message).await;
+            assert_eq!(
+                (status, &answer["to"]),
+                (200, &json!(world.ops.session)),
+                "{answer}"
+            );
+            assert_eq!(world.ops.inbox().await.len(), at + 1, "{says:?}");
+            assert_eq!(reactions(&slack, &mut seen), asked_for, "{says:?}");
+        }
     }
 
     #[tokio::test]

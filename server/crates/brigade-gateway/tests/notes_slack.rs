@@ -4,12 +4,13 @@
 //! source.
 
 use brigade_gateway::notes::slack::{
-    CHANNEL_HISTORY_SCOPE, DEFAULT_BOT_HANDLE, DEFAULT_WORKSPACE, NOT_DELIVERED_SUMMARY, NOT_INSTALLED,
-    REACTION, Tell, answer_carried, answer_challenge, answer_command, answer_for, answer_ignored,
-    answer_told, answer_unsigned, challenge, command, confirmation, confirmation_among, describe_target,
-    hears_channel_threads, invalid, is_final, joins_first, mention_key, no_gateway, no_match, not_connected,
-    not_posted, not_sent, parse_request, post, received_key, roster_of_connected, send, sent_note, tell,
-    thread_row_in, thread_row_out, unaddressed, undeliverable, wants_channel_name,
+    CHANNEL_HISTORY_SCOPE, DEFAULT_BOT_HANDLE, DEFAULT_WORKSPACE, EMOJI_ASKED_AGAIN_AFTER_SECONDS,
+    NOT_DELIVERED_SUMMARY, NOT_INSTALLED, REACTION, REACTION_WITHOUT_EMOJI, Tell, answer_carried,
+    answer_challenge, answer_command, answer_for, answer_ignored, answer_told, answer_unsigned, challenge,
+    command, confirmation, confirmation_among, describe_target, hears_channel_threads, invalid, is_final,
+    joins_first, mention_key, no_gateway, no_match, not_connected, not_posted, not_sent, parse_request, post,
+    received_key, roster_of_connected, send, sent_note, tell, thread_row_in, thread_row_out, unaddressed,
+    undeliverable, wants_channel_name,
 };
 use brigade_gateway::notes::{
     INBOX_BATCH, Sending, already_carried, answer_duplicate, answer_failed, answer_method_not_allowed,
@@ -435,7 +436,12 @@ fn the_channels_name_is_asked_for_everywhere_but_in_a_direct_message() {
         ..mention()
     };
     assert_eq!(empty.posted_ts(), None);
-    assert_eq!(REACTION, "robot_face");
+    // The names a workspace's people and the Project Owner's pages know them by.
+    assert_eq!((REACTION, REACTION_WITHOUT_EMOJI), ("brigade", "robot_face"));
+    assert_eq!(
+        EMOJI_ASKED_AGAIN_AFTER_SECONDS, 600,
+        "the ten minutes of the Project Owner's page"
+    );
 }
 
 #[test]
