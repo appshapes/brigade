@@ -56,6 +56,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
   later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of
   now, by its number and title, with a way to open it; of a requirement or a project, by the project's name.
+- **A text that is put back stays put back when the page is closed at once** (work item 620). When somebody edited a title or a
+  description and took that back before the server had answered the edit, and then left the page, the edit was on the board and what
+  took it back was lost. The browser asked them first whether to leave; a tab that is killed asks nobody. Now the next page of
+  theirs sends both, and nobody is asked.
 - **A link to a requirement that is not there says so** (work item 620). It opened its project's page at the top with no word.
 - **An answer that somebody else wrote in your name says who wrote it** (work item 610). Above a work item's description, two answers that
   are not alike, and one that came while you wrote yours, were told as the answers of whom they name, also when a teammate's session had

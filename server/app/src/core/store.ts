@@ -56,6 +56,8 @@ export interface How {
   /** The act that it puts back, and whether that was a text, which is kept for the next page. */
   undoes?: string;
   isOfText?: boolean;
+  /** The edit that it puts back, of a text that keeps itself. */
+  undoesEdit?: string | undefined;
   /** The edit it is a part of. An edit can be written more than once, and is told of, and put back, as one. */
   edit?: string;
   /** The page it was done on. */
@@ -589,14 +591,21 @@ export class Store {
       if (back === undefined || one.done !== undefined) continue;
       const of = byId.get(back);
       if (one.how.isOfText || (of && (kept.has(of) || (of.done !== undefined && isOfWords(of.act))))) kept.add(one);
+      // A text that keeps itself is no draft any more once it is put back. Its write goes to the next page with what puts it back.
+      const write = this.writeUndoneBy(one);
+      if (write) kept.add(write);
     }
     return this.sent.filter((one) => kept.has(one));
   }
 
+  /** The write that is still on its way, of the edit that an undo puts back. An edit can have others, which were answered. */
+  private writeUndoneBy = ({ how: { undoesEdit } }: Sent): Sent | undefined =>
+    undoesEdit === undefined ? undefined : this.sent.find((one) => one.done === undefined && one.how.edit === undoesEdit);
+
   /** The same, for the page after this one, which sends it again. */
   waiting(): KeptAct[] {
     return this.kept().map((one) => {
-      const undoes = putsBack(one);
+      const undoes = this.writeUndoneBy(one)?.act_id ?? putsBack(one);
       return { team_ref: this.team_ref, act_id: one.act_id, act: withIds(one.act, this.now), at: one.first ?? one.since, ...(undoes !== undefined && { undoes }) };
     });
   }
@@ -666,7 +675,7 @@ export class Store {
     const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id), this.now(saidOf(last.sent.act_id)));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     const { edit, moved, project } = last.sent.how;
-    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, isOfText: !last.sent.how.edit && isOfWords(last.sent.act), ...(moved && { moved, project }) });
+    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, isOfText: isOfWords(last.sent.act), undoesEdit: edit, ...(moved && { moved, project }) });
     if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 

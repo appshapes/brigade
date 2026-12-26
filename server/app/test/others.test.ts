@@ -324,6 +324,111 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(await second.locator(".refused").count(), 0, "it was sent, so nothing is told of");
   });
 
+  // A title and a description keep themselves, and are drafts until they are answered. One that is put back is none any more.
+  /** Lets no act of the page that is there now have an answer, also not as it goes, and those of the next page through. */
+  const unheard = async (page: Page, arrives: boolean): Promise<string[]> => {
+    const sent: string[] = [];
+    let isNext = false;
+    page.on("framenavigated", () => (isNext = true));
+    await page.route("**/app/api/act", async (route) => {
+      sent.push(JSON.parse(route.request().postData()!).act_id);
+      if (isNext) return void (await route.continue());
+      if (arrives) await route.fetch();
+    });
+    return sent;
+  };
+  const described = () => [...on.board().held.values()].map(({ whole }) => whole).find(({ description, state }) => description && state === "open")!;
+  for (const arrives of [true, false]) {
+    test(`an edit that was put back before its answer is put back by the next page too, when the edit ${arrives ? "arrived" : "did not arrive"}`, async () => {
+      const page = await on.open("board");
+      const asked: string[] = [];
+      page.on("dialog", (dialog) => (asked.push(dialog.type()), void dialog.accept()));
+      const item = described();
+      const was = item.description;
+      await on.open(`board/${item.id}`, TEAMS.ours, page);
+      const sent = await unheard(page, arrives);
+      await edit(page, "Written, and put back at once");
+      await page.keyboard.press("Escape");
+      await until(() => sent.length === 1 && (!arrives || on.there(item.id).description === "Written, and put back at once"), "the edit on its way");
+      await page.keyboard.press("z");
+      await page.getByText("Put back").first().waitFor();
+      assert.equal(sent.length, 1, "the undo waits for the edit's answer");
+      await page.reload();
+      await until(() => sent.length === 3, "the edit once more, and what puts it back");
+      await nothingStored(page);
+      assert.equal(sent[1], sent[0], "the edit under the id it had");
+      assert.equal(on.there(item.id).description, was);
+      assert.deepEqual(asked, [], "nobody is asked to stay, for nothing is lost");
+      assert.equal(await page.locator(".refused").count(), 0);
+      assert.equal(await dialog(page).count(), 0);
+    });
+  }
+
+  test("an edit of two writes is put back by the next page too, when only the second was not answered", async () => {
+    const page = await on.open("board");
+    const item = described();
+    const was = item.description;
+    await on.open(`board/${item.id}`, TEAMS.ours, page);
+    await edit(page, "One");
+    // Its writer looks at another window, and goes on.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await until(() => on.there(item.id).description === "One", "the first write");
+    await until(() => page.evaluate(() => Object.entries(localStorage).every(([name, value]) => !name.startsWith("brigade-drafts ") || !value.includes('"sent"'))), "its answer");
+    const sent = await unheard(page, true);
+    await page.keyboard.type(" two");
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "One two", "the second write");
+    await page.keyboard.press("z");
+    await page.getByText("Put back").first().waitFor();
+    assert.equal(sent.length, 1, "the undo waits for the write's answer");
+    await page.reload();
+    await until(() => sent.length === 3, "the write once more, and what puts the edit back");
+    await nothingStored(page);
+    assert.equal(sent[1], sent[0]);
+    assert.equal(on.there(item.id).description, was, "the text from before both");
+    assert.equal(await page.locator(".refused").count(), 0);
+  });
+
+  test("an edit that was answered is put back by the next page too when only the undo went unheard", async () => {
+    const page = await on.open("board");
+    const item = described();
+    const was = item.description;
+    await on.open(`board/${item.id}`, TEAMS.ours, page);
+    await edit(page, "Heard, and put back");
+    await page.keyboard.press("Escape");
+    await until(() => on.there(item.id).description === "Heard, and put back", "the edit");
+    await nothingStored(page);
+    // What puts it back is lost on its way.
+    const sent = await unheard(page, false);
+    await page.keyboard.press("z");
+    await until(() => sent.length === 1, "the undo on its way");
+    await page.reload();
+    await until(() => on.there(item.id).description === was, "the text from before");
+    await nothingStored(page);
+  });
+
+  test("an edit that was put back longer ago than a day is told of with its text, and not sent", async () => {
+    const first = await on.open("board");
+    const item = described();
+    await on.open(`board/${item.id}`, TEAMS.ours, first);
+    const sent = await unheard(first, false);
+    await edit(first, "Never heard of");
+    await first.keyboard.press("Escape");
+    await first.keyboard.press("z");
+    await first.getByText("Put back").first().waitFor();
+    // As it is kept, and more than 20 hours older.
+    await first.evaluate(() => {
+      const name = sessionStorage.getItem("brigade-page")!;
+      const entry = JSON.parse(localStorage.getItem(name)!);
+      for (const act of entry.acts) act.at -= 21 * 60 * 60 * 1000;
+      addEventListener("pagehide", () => localStorage.setItem(name, JSON.stringify(entry)));
+    });
+    await first.reload();
+    await first.locator(".refused").filter({ hasText: "You sent this and took it back" }).getByText("Never heard of").waitFor();
+    assert.equal(await first.locator(".refused").count(), 1);
+    assert.equal(sent.length, 1, "the page that is gone sent it, and this one nothing");
+  });
+
   test("what was put back longer ago than a day, and only the undo went unheard, is told of by its number, and not sent", async () => {
     const first = await on.open("board");
     await on.context.route("**/app/api/act", async (route) => {
