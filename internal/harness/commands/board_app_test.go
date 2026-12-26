@@ -91,8 +91,17 @@ func TestBoardOpen(t *testing.T) {
 			}
 			// Whether a tab was shown is not known, so no form says it was, and
 			// each has the page to open by hand.
-			if byHand := BoardOpenByHand + fileURL(opened[0]) + "\n"; !asJSON && (strings.Contains(out, "opened") || !strings.Contains(out, byHand)) || asJSON && !strings.Contains(out, PageOpenedNote) {
-				t.Errorf("%s, json %v:\n%s", name, asJSON, out)
+			address := fileURL(opened[0])
+			says := []string{BoardOpenByHand + address + "\n"}
+			if asJSON {
+				says = []string{`"file_url":"` + address + `"`, PageOpenedNote}
+			} else if strings.Contains(out, "opened") {
+				t.Errorf("%s: says that a page was opened:\n%s", name, out)
+			}
+			for _, what := range says {
+				if !strings.Contains(out, what) {
+					t.Errorf("%s, json %v: no %q in\n%s", name, asJSON, what, out)
+				}
 			}
 			if page := wantPrivate(t, opened[0]); strings.Count(page, appLink) != 2 || !strings.HasPrefix(opened[0], f.dirs.Root) {
 				t.Errorf("%s: the page %s:\n%s", name, opened[0], page)

@@ -75,9 +75,12 @@ type (
 		AppURL  string `json:"app_url"`
 		// Link is in a terminal's answer alone, and there only when no
 		// browser was started.
-		Link   string     `json:"link,omitzero"`
-		File   string     `json:"file,omitzero"`
-		EndsAt *time.Time `json:"ends_at,omitzero"`
+		Link string `json:"link,omitzero"`
+		// File is the page that goes on to the app, and FileURL the same as
+		// a file: address, which holds no secret.
+		File    string     `json:"file,omitzero"`
+		FileURL string     `json:"file_url,omitzero"`
+		EndsAt  *time.Time `json:"ends_at,omitzero"`
 		// Opened says that the default browser was asked, which is all that
 		// the command can know.
 		Opened bool   `json:"opened"`
@@ -182,6 +185,7 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 			inv.logger().Warn("board open: the page could not be written", log.Err(err))
 			return &protocol.Error{Code: protocol.CodeInternal, Message: "the page that opens the app could not be written"}
 		}
+		out.FileURL = fileURL(out.File)
 	}
 	if !noOpen {
 		if err := inv.openPage(out.File); err == nil {
@@ -200,11 +204,11 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 	var lines []string
 	switch {
 	case out.Opened:
-		lines = []string{"asked your default browser to open the board's app, " + res.AppURL, BoardOpenByHand + fileURL(out.File)}
+		lines = []string{"asked your default browser to open the board's app, " + res.AppURL, BoardOpenByHand + out.FileURL}
 	case res.Link == "":
 		lines = []string{"open in a browser: " + res.AppURL}
 	case t.inSession:
-		lines = []string{"wrote: " + fileURL(out.File), "open that page in a browser on this machine: it goes on to the board's app, " + res.AppURL}
+		lines = []string{"wrote: " + out.FileURL, "open that page in a browser on this machine: it goes on to the board's app, " + res.AppURL}
 	default:
 		lines = []string{"open in a browser: " + res.Link}
 	}
