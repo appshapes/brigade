@@ -41,6 +41,21 @@ for (const browser of BROWSERS) {
   const asked = (page: Page): Locator => page.getByRole("region", { name: "A question for you" });
   const focus = (page: Page) => page.evaluate(() => document.activeElement?.className);
 
+  each("a box for text is as high as its text on a phone that is turned, both ways", async (session, page, id) => {
+    await page.setViewportSize({ width: 740, height: 390 });
+    await session.open(`board/${id}`);
+    const box = panel(page).getByPlaceholder("Comment");
+    await box.fill("The pump runs again since noon, and whoever is there tonight looks at it once more before the harbour closes. ".repeat(3).trim());
+    const height = () => box.evaluate((box) => box.clientHeight);
+    const isWhole = () => box.evaluate((box) => box.scrollHeight <= box.clientHeight);
+    const wide = await height();
+    assert.ok(await isWhole(), "whole when it is written");
+    await page.setViewportSize({ width: 390, height: 740 });
+    await until(async () => (await isWhole()) && (await height()) > wide, "whole when it is narrower");
+    await page.setViewportSize({ width: 740, height: 390 });
+    await until(async () => (await height()) === wide, "no higher than its text when it is wider again");
+  });
+
   each("whoever is asked answers by key alone, with why and what it waits on now", async (session, page, id) => {
     const version = asks(session, `items/${id}`);
     await session.open(`board/${id}`);
