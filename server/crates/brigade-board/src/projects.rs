@@ -107,8 +107,8 @@ pub struct Text {
     pub version: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<TextVersion>,
-    /// The decision that the version shown follows from. Other words for the same demand follow from what the ones
-    /// before followed from.
+    /// The decision that the version shown follows from. A requirement that is edited follows from what it followed
+    /// from before: what asks for something else is a requirement of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<DecisionRef>,
 }
@@ -381,8 +381,7 @@ impl Written {
         what: &mut Vec<String>,
     ) {
         let Some(is) = text else { return };
-        let is_wording = change.requirement.as_ref().is_some_and(|set| set.wording);
-        self.decided = if change.decided.is_none() && is_wording {
+        self.decided = if change.decided.is_none() && change.requirement.is_some() {
             self.followed(is, over)
         } else {
             change.decided.clone()

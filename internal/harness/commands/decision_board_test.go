@@ -424,9 +424,16 @@ func TestWhatFollowsFromADecisionNamesIt(t *testing.T) {
 	demand.Demand = true
 	f.say(t, Requirement, demand, "A note is on every machine within a minute", "edit", "Lantern", "R1")
 	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R2"), "decision "+by)
-	// Other words for it follow from the same decision.
-	f.say(t, Requirement, ProjectOptions{Wording: true}, "Within a minute a note is on every machine", "edit", "Lantern", "R2")
-	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R2"), "Within a minute a note is on every machine", "decision "+by)
+	// Edited in place it follows from the same decision, whether or not that is
+	// said to be wording; what asks for something else names its own or none.
+	for words, o := range map[string]ProjectOptions{"Within a minute a note is on every machine": {Wording: true}, "Within one minute a note is on every machine": {}} {
+		f.say(t, Requirement, o, words, "edit", "Lantern", "R2")
+		hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R2"), words, "decision "+by)
+	}
+	f.say(t, Requirement, ProjectOptions{Demand: true}, "A note is on every machine at once", "edit", "Lantern", "R2")
+	if got := f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R3"); strings.Contains(got, "decision "+by) {
+		t.Errorf("a new demand names the decision of the one before:\n%s", got)
+	}
 
 	second := written(t, f.decision(t, DecisionOptions{GivenBy: "me", Replaces: []string{"1 " + v}}, "question: And now?\nanswer: On the server.\n", "record", "Lantern", "R2"))
 	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R1"), "decision "+by+" (replaced by Lantern R2 "+second+")")

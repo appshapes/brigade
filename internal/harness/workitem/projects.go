@@ -115,8 +115,9 @@ type Text struct {
 	// Version names the version shown; empty for a text nobody wrote.
 	Version string        `json:"version,omitzero"`
 	Beside  []TextVersion `json:"beside,omitzero"`
-	// Decided names the decision that the version shown follows from. Other
-	// words for the same demand follow from what the ones before followed from.
+	// Decided names the decision that the version shown follows from. A
+	// requirement that is edited follows from what it followed from before:
+	// what asks for something else is a requirement of its own.
 	Decided *DecisionRef `json:"decided,omitzero"`
 
 	all versions
@@ -296,7 +297,7 @@ func (t *Text) write(c *Change, by, byID string, text *string, named *[]string, 
 		what = append(what, word+" settled")
 	}
 	t.Text, t.Decided = *text, c.Decided
-	if c.Decided == nil && c.Requirement != nil && c.Requirement.Wording {
+	if c.Decided == nil && c.Requirement != nil {
 		t.Decided = t.followed(*text, named)
 	}
 	t.follows = append(t.follows, following{version: c.version(), text: *text, from: t.Decided})

@@ -20,10 +20,11 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **An answer that is taken back at once is nothing to go on from** (work item 610). For up to about 20 seconds after a session was
   told that an answer on the board closes its ask, the ask itself was still open. When the answer was taken back in that time, the
   session was told that the ask stays open, and not that it must not go on from what it had heard. Now it is told both.
-- **A requirement in other words keeps the decision it names** (work item 610). `requirement edit --wording` made a demand that named
-  the decision it follows from name none, so `requirement show` and `project show` no longer said why it is so. It goes on naming it now,
-  and so do those that were reworded before, since nothing on the board was lost. An edit that asks for something else names the
-  decision you give it, or none, as before. Until a teammate updates, their Brigade shows none for a reworded one; the board is the same.
+- **A requirement that is edited keeps the decision it names** (work item 610). `requirement edit` made a demand that named the decision
+  it follows from name none, so `requirement show` and `project show` no longer said why it is so. Now an edit with `--wording`, or with
+  neither word, keeps the decision that was named, and those that were edited before have theirs back, since nothing on the board was
+  lost. An edit with `--demand` names the decision that you give it, or none, as before. Until a teammate updates, their Brigade shows
+  none for one that was edited; the board is the same.
   In the browser it is right once the team's server has the release after 0.11.0.
 
 ## [0.66.0] — 2026-12-25

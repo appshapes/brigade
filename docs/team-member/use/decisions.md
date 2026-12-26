@@ -83,8 +83,8 @@ decisions on 41, the latest first:
 `requirement mark`, `requirement edit --demand`, `project edit`, `work-item close` and `work-item later` take
 `--decided '<place> <version>'`. The page and the history then say by which decision that was, and whose word it was.
 
-Other words for the same demand, `requirement edit --wording`, go on naming the decision that the ones before named. An edit with
-`--demand` names the decision that you give it, or none. One with neither word names none for what it changes, the demand or its text.
+An edit with `--demand` names the decision that you give it, or none. Every other edit of a requirement, with `--wording` or with neither
+word, keeps the decision that was named.
 
 ## Questions that wait for an answer
 

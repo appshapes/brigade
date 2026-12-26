@@ -1,5 +1,5 @@
 {
-  "rule": "Other words for the same demand follow from the decision that the version they were written over follows from, unless they name one; where they settle several, from that of the version with the very same words, or else of the latest. A change of the demand follows from the one it names, or from none.",
+  "rule": "A requirement that is edited goes on following from the decision that the version it was written over follows from, whether or not the edit says that it is wording, unless it names one; where the edit settles several, from that of the version with the very same words, or else of the latest. What asks for something else is a requirement of its own, which names its own decision or none.",
   "files": [
     {
       "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
@@ -83,7 +83,7 @@
     },
     {
       "path": "requirements/00000000000000e6/000000002-1767301200000-00000015.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000013\"]}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000013\"]}},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
     },
     {
       "path": "requirements/00000000000000e6/000000003-1767304800000-00000016.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "requirements/00000000000000e7/000000002-1767312000000-00000018.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":2,\"at\":\"2026-01-02T00:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000017\"]}}}"
+      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":2,\"at\":\"2026-01-02T00:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000017\"]}},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
     },
     {
       "path": "requirements/00000000000000e7/000000002-1767315600000-00000019.json",
@@ -303,7 +303,11 @@
         "label": "R2",
         "title": {
           "text": "A guest may stay a week",
-          "version": "0000000b"
+          "version": "0000000b",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          }
         },
         "text": {
           "text": ""
@@ -462,7 +466,11 @@
           {
             "at": "2026-01-01T21:00:00Z",
             "by": "dana@example.com",
-            "what": "demand changed"
+            "what": "demand changed",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000004"
+            }
           },
           {
             "at": "2026-01-01T22:00:00Z",
@@ -503,7 +511,11 @@
           {
             "at": "2026-01-02T00:00:00Z",
             "by": "dana@example.com",
-            "what": "demand changed"
+            "what": "demand changed",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000004"
+            }
           },
           {
             "at": "2026-01-02T01:00:00Z",
@@ -520,7 +532,11 @@
         "label": "R7",
         "title": {
           "text": "A guest pays later",
-          "version": "0000001a"
+          "version": "0000001a",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          }
         },
         "text": {
           "text": ""
@@ -535,6 +551,10 @@
         {
           "what": "demanded",
           "requirement": "00000000000000e7",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          },
           "at": "2026-01-02T00:00:00Z",
           "by": "dana@example.com"
         },
@@ -552,6 +572,10 @@
         {
           "what": "demanded",
           "requirement": "00000000000000e6",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          },
           "at": "2026-01-01T21:00:00Z",
           "by": "dana@example.com"
         },
