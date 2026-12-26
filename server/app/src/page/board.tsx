@@ -27,13 +27,23 @@ export function BoardPage(): ReactNode {
       <h1 className="said">The board of {shown.team_name}</h1>
       <BoardBar found={found} out={out} />
       <Pills found={found} />
-      {found === 0 && isFiltered(view) ? <Nothing view={view} out={out} /> : <Lists shown={shown} view={view} all={all} />}
+      {found === 0 && isFiltered(view) ? <Nothing you={shown.you} view={view} out={out} /> : <Lists shown={shown} view={view} all={all} />}
     </div>
   );
 }
 
-function Nothing({ view, out: { off, hidden } }: { view: View; out: LeftOut }) {
+function Nothing({ you, view, out: { off, hidden } }: { you: string; view: View; out: LeftOut }) {
   const set = useSetView();
+  // Whoever is new goes to their own work, and thinks of no filter.
+  const { assignee, ...rest } = view;
+  if (assignee?.length === 1 && assignee[0] === you && !isFiltered(rest) && !view.state && off === 0 && hidden === 0) {
+    return (
+      <Empty icon="check" title="Nothing is assigned to you">
+        <p className="quiet">What somebody assigns to you stands here.</p>
+        <button type="button" onClick={() => set(unfiltered(view))}>Show everybody’s work</button>
+      </Empty>
+    );
+  }
   return (
     <Empty icon="filter" title={off > 0 ? "Only what is put off fits these filters." : hidden > 0 ? "Only work items in hidden lists fit these filters." : "No work item fits these filters."}>
       {off > 0 && <button type="button" className="first" onClick={() => set({ ...view, state: "later" })}>Show what is put off</button>}

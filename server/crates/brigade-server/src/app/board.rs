@@ -9,7 +9,7 @@
 //! differently. So a browser is answered with what changed after its own position, and nothing is compared or
 //! written again for it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -163,6 +163,15 @@ impl Fold {
             .iter()
             .filter_map(|(id, at)| Some((self.board.item(id)?.roadmap.clone(), *at)))
             .collect();
+        let places: BTreeSet<String> = changes
+            .iter()
+            .filter_map(|change| {
+                let mut parts = change.path.split('/');
+                Some(format!("{}/{}", parts.next()?, parts.next()?))
+            })
+            .collect();
+        let decided = |board: &Board| -> usize { places.iter().map(|at| board.count_decisions(at)).sum() };
+        let had_decided = decided(&self.board);
         let mut pages: Vec<String> = Vec::new();
         for change in changes.iter().filter(|_| !first) {
             pages.extend(pages_with(&self.board, change));
@@ -171,9 +180,11 @@ impl Fold {
         for change in changes.iter().filter(|_| !first) {
             pages.extend(pages_with(&self.board, change));
         }
-        // A decision can take the place of one that stands elsewhere, which reads differently from then on.
+        let is_decided = decided(&self.board) != had_decided;
+        // A decision can take the place of one that stands elsewhere, which reads differently from then on. Pages need not be
+        // looked for: each is another one then.
         let mut elsewhere: Vec<(String, u64)> = Vec::new();
-        for (change, position) in changes.iter().zip(before + 1..) {
+        for (change, position) in changes.iter().zip(before + 1..).filter(|_| is_decided) {
             let mut parts = change.path.split('/');
             if let (Some(dir), Some(id)) = (parts.next(), parts.next()) {
                 // That one can have taken the place of one on a third, and so on.
@@ -181,27 +192,22 @@ impl Fold {
                 let mut next = 0;
                 while let Some(at) = met.get(next).cloned() {
                     next += 1;
-                    for other in self.board.replaces_at(&at) {
+                    for other in self.board.bound_at(&at) {
                         if !met.iter().any(|had| had == other) {
                             met.push(other.to_owned());
                         }
                     }
                 }
-                elsewhere.extend(met.into_iter().skip(1).map(|other| (other, position)));
+                for other in met.iter().skip(1) {
+                    if let Some(("items", id)) = place(other) {
+                        elsewhere.push((id.to_owned(), position));
+                    }
+                }
             }
         }
-        for (other, at) in &elsewhere {
-            match place(other) {
-                Some(("items", id)) => {
-                    let had = touched.entry(id).or_insert(*at);
-                    *had = (*at).max(*had);
-                }
-                Some(("requirements", id)) => {
-                    pages.extend(self.board.requirement(id).map(|one| one.project.clone()));
-                }
-                Some((_, id)) => pages.push(id.to_owned()),
-                None => {}
-            }
+        for (id, at) in &elsewhere {
+            let had = touched.entry(id).or_insert(*at);
+            *had = (*at).max(*had);
         }
         self.position = stand.position;
         self.cursor.clone_from(&stand.cursor);
@@ -210,8 +216,9 @@ impl Fold {
                 of_others = of_others.max(*at);
             }
         }
-        // A page has names, and how work stands, which each of those changes can make read differently.
-        if first || of_others > 0 {
+        // A page has names, and how work stands, which each of those changes can make read differently. It has decisions too,
+        // from anywhere on the board, and what one reads as is another only once something is decided somewhere.
+        if first || of_others > 0 || is_decided {
             pages = self
                 .board
                 .projects()
@@ -1841,6 +1848,150 @@ mod tests {
         assert_eq!(
             comments.last().unwrap()["decision"]["settled"][0]["version"],
             last
+        );
+    }
+
+    /// A project's page has a line of a decision that a requirement of it follows from, wherever that stands: so what becomes
+    /// of it there is news of the project, and so is what is decided on work that serves no requirement.
+    #[test]
+    fn a_page_is_read_again_when_a_decision_that_it_names_or_tells_of_changes() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let made = does(&mut fold, "p", &json!({"do": "add-project", "name": "Lantern"})).unwrap();
+        let id = made["project"].as_str().unwrap().to_owned();
+        let act = |fold: &mut Fold, act: Value| does(fold, &act.to_string(), &act).unwrap();
+        // Work that has nothing to do with the project.
+        let far = "items/00000000000000b1";
+        let ruled = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": far, "question": "Who may book?", "answer": "Anybody."}),
+        );
+        let version = ruled["decision"].as_str().unwrap().to_owned();
+        let change = Change {
+            path: "requirements/00000000000000e9/000000001-1767243600000-000000e9.json".into(),
+            content: json!({"v": 1, "item": "00000000000000e9", "seq": 1, "at": "2026-01-01T05:00:00Z", "by": "kim",
+                "requirement": {"project": id, "label": "R1", "title": "Anybody books"}, "decided": {"in": far, "version": version}})
+            .to_string(),
+        };
+        let next = stand(usize::try_from(fold.position).unwrap() + 1);
+        fold.take(&next, &[change]).unwrap();
+        let line = |fold: &Fold| -> Value {
+            let page: Value = serde_json::from_str(&fold.project(&id).unwrap()).unwrap();
+            page["project"]["requirements"][0]["decisions"][0].clone()
+        };
+        assert_eq!(
+            (&line(&fold)["answer"], &line(&fold)["reads"]),
+            (&json!("Anybody."), &json!("stands"))
+        );
+        // Another takes its place, on a third work item.
+        let named = json!([{"in": far, "version": version}]);
+        let other = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": "items/00000000000000b4", "question": "Who may book?", "answer": "Members.", "replaces": named}),
+        );
+        assert_eq!(fold.pages[&id], fold.position);
+        assert_eq!(line(&fold)["reads"], "replaced");
+        act(
+            &mut fold,
+            json!({"do": "take-back-decision", "in": "items/00000000000000b4", "version": other["decision"]}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("stands"))
+        );
+        act(
+            &mut fold,
+            json!({"do": "take-back-decision", "in": far, "version": version}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("taken_back"))
+        );
+        // Two that are not alike take the place of one, each from where the other was not known: the first reads as apart
+        // then, though nothing there names it.
+        let put = |fold: &mut Fold, id: &str, dir: &str, n: u32, more: Value| {
+            let mut change = json!({"v": 1, "item": id, "seq": n, "at": format!("2026-01-01T{:02}:00:00Z", n - 80), "by": "kim"});
+            change
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            let path = format!(
+                "{dir}/{id}/{n:09}-{}-000000{n}.json",
+                1_767_243_600_000_u64 + u64::from(n)
+            );
+            let next = stand(usize::try_from(fold.position).unwrap() + 1);
+            fold.take(
+                &next,
+                &[Change {
+                    path,
+                    content: change.to_string(),
+                }],
+            )
+            .unwrap();
+        };
+        let asked = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": far, "question": "How long?", "answer": "A year."}),
+        );
+        let over = json!([{"in": far, "version": asked["decision"]}]);
+        put(
+            &mut fold,
+            "00000000000000b4",
+            "items",
+            91,
+            json!({"decision": {"question": "How long?", "answer": "A month.", "given_by": "kim", "replaces": over}}),
+        );
+        put(
+            &mut fold,
+            "00000000000000e9",
+            "requirements",
+            92,
+            json!({"requirement": {"title": "Kept a month"}, "decided": {"in": "items/00000000000000b4", "version": "00000091"}}),
+        );
+        assert_eq!(line(&fold)["reads"], "stands");
+        let item_at = fold.rows["00000000000000b4"].at;
+        put(
+            &mut fold,
+            "00000000000000b2",
+            "items",
+            93,
+            json!({"decision": {"question": "How long?", "answer": "A week.", "given_by": "pat", "replaces": over}}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("apart"))
+        );
+        assert!(
+            fold.rows["00000000000000b4"].at > item_at,
+            "whoever has that work item open reads it again"
+        );
+        // A comment elsewhere is none of the project's news, nor of the work whose decision one there was apart from.
+        let was = (fold.pages[&id], fold.rows["00000000000000b4"].at);
+        act(
+            &mut fold,
+            json!({"do": "comment", "id": "00000000000000b2", "text": "Hm."}),
+        );
+        assert_eq!((fold.pages[&id], fold.rows["00000000000000b4"].at), was);
+        // Work under a roadmap item of the project, which serves nothing.
+        let goal = act(
+            &mut fold,
+            json!({"do": "add", "title": "Booking", "kind": "roadmap", "project": id}),
+        );
+        let work = act(
+            &mut fold,
+            json!({"do": "add", "title": "The form", "roadmap": goal["item"]["id"]}),
+        );
+        let on = format!("items/{}", work["item"]["id"].as_str().unwrap());
+        act(
+            &mut fold,
+            json!({"do": "add-decision", "in": on, "question": "Which day first?", "answer": "Arrival."}),
+        );
+        assert_eq!(fold.pages[&id], fold.position);
+        let changed: Value = serde_json::from_str(&fold.changed(&id, "2020-01-01").unwrap()).unwrap();
+        let told = changed["changed"].as_array().unwrap();
+        assert!(
+            told.iter()
+                .any(|one| one["what"] == "decided" && one["line"]["answer"] == "Arrival."),
+            "{changed}"
         );
     }
 

@@ -14,6 +14,8 @@ import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
 let server: StandIn;
 let store: Store;
+/** Closes what a test has open: a read that is under way when the stand-in goes would be tried again for ever. */
+let leave: (() => void) | undefined;
 let notices: Notice[];
 let id: string;
 const real = globalThis.fetch;
@@ -39,7 +41,11 @@ beforeEach(async () => {
   store.load(await ask("board", { team_ref: TEAMS.ours }));
   id = [...board().held.values()].map(({ whole }) => whole).find((one) => one.stands === "lists" && !one.kind && one.comments.length === 0 && !one.waits_on)!.id;
 });
-afterEach(() => store.drop());
+afterEach(() => {
+  leave?.();
+  leave = undefined;
+  store.drop();
+});
 
 async function until(true_: () => boolean, what: string): Promise<void> {
   const end = Date.now() + 10_000;
@@ -54,7 +60,7 @@ const answered = () => until(() => store.shown!.unsent === 0, "every act answere
 async function asked(more: Partial<Extract<DecisionAct, { do: "add-decision" }>> = {}): Promise<string> {
   const { decision } = elsewhere(board(), { do: "add-decision", in: `items/${id}`, question: "When does a code end?", options: OPTIONS, of: { person_id: YOU.id }, ...more });
   await current();
-  store.opened(id);
+  leave = store.opened(id);
   await until(() => !!store.shown!.asked?.some(({ version }) => version === decision) && !!byVersion(store.whole(id)?.comments ?? [], decision), "the question read");
   return decision!;
 }
@@ -136,7 +142,7 @@ test("an answer over the one that was read takes its place, and taking it back b
 test("one's own question is withdrawn with why, and asks again once that is undone", async () => {
   store.act({ do: "add-decision", id, question: "Is a minute enough?", of: { person_id: PEOPLE[1]!.id } });
   await answered();
-  store.opened(id);
+  leave = store.opened(id);
   await until(() => !!store.whole(id), "the comments");
   const { version } = comments().filter(isDecision).at(-1)!.decision;
   store.act({ do: "withdraw-decision", id, version, why: "It was measured." });
@@ -151,7 +157,7 @@ test("one's own question is withdrawn with why, and asks again once that is undo
 });
 
 test("a decision is written down on a project and on a requirement, and taken back", async () => {
-  store.opened(ofProject(LANTERN));
+  leave = store.opened(ofProject(LANTERN));
   await until(() => !!store.shown!.pages.get(LANTERN), "the project");
   const on = ofRequirement(LANTERN, requirement(3));
   store.openedWhole(on);

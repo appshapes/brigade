@@ -7,6 +7,7 @@ const DRAWN = {
   back: <path d="M9.75 3.75 5.5 8l4.25 4.25" />,
   board: <><rect x="2.5" y="2.75" width="4.25" height="10.5" rx="1.25" /><rect x="9.25" y="2.75" width="4.25" height="6.75" rx="1.25" /></>,
   check: <path d="m3.25 8.4 3.1 3.1 6.4-7" />,
+  ruled: <path d="M2.75 3.25h10.5v7.5H8l-3 2.5v-2.5H2.75zM5.5 7l1.75 1.75L10.5 5.5" />,
   close: <path d="m4 4 8 8M12 4l-8 8" />,
   comment: <path d="M4.25 2.75h7.5a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2H7.5l-3.25 2.5v-2.5a2 2 0 0 1-2-2v-4.5a2 2 0 0 1 2-2Z" />,
   display: <><path d="M2.25 5h5.5M11.75 5h2M2.25 11h2M8.25 11h5.5" /><circle cx="9.75" cy="5" r="1.75" /><circle cx="6.25" cy="11" r="1.75" /></>,

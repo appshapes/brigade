@@ -213,6 +213,7 @@ func (w *watcher) handOver(store state.Store, d *state.Decision, a commands.AskA
 var quietStands = map[frame.AskStands]string{
 	frame.AskCloses:      " The ask is closed with it.",
 	frame.AskReopens:     " The answer that closed the ask settles it no more, and the ask is open again.",
+	frame.AskTakenBack:   " What closes the ask was taken back, and the ask is open.",
 	frame.AskStandsAgain: " An answer from before stands again, and the ask is closed with that one.",
 	frame.AskClosesNext:  " The ask is closed with another answer, which has a line of its own.",
 }

@@ -331,6 +331,38 @@ func TestNewsThatIsTakenBackIsTold(t *testing.T) {
 	c.stands(t, 2, true, "", saysOpen)
 }
 
+// TestAnAnswerTakenBackBeforeTheAskClosed: the session was told that the ask
+// closes with it, and the ask itself closes one look later. Taken back between
+// the two, it is nothing to go on from.
+func TestAnAnswerTakenBackBeforeTheAskClosed(t *testing.T) {
+	t.Parallel()
+	for name, f := range map[string]workitem.DecisionFields{
+		"an answer":              {GivenBy: "dana@example.com", Options: []workitem.DecisionOption{{Text: "blue", Chosen: true}}},
+		"the question's own end": {Why: "The page is gone."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := newBoardCase(t, "", "")
+			if f.Why != "" {
+				f.Withdrawn = c.q
+			} else {
+				f.Answers = []string{c.q}
+			}
+			v := c.decide(t, f, danaSession)
+			d := c.decision(t)
+			d.Tell(v)
+			if err := c.store.SaveDecision(d); err != nil {
+				t.Fatal(err)
+			}
+			c.decide(t, workitem.DecisionFields{TakenBack: v}, danaSession)
+			c.start(t)
+			if p := c.stands(t, 1, true, "", "do not go on from that, ask them"); strings.Contains(p.Preamble, saysOpen) || !strings.Contains(p.Body, "taken back, by session ledger of dana@example.com") {
+				t.Errorf("the frame: %+v", p)
+			}
+		})
+	}
+}
+
 // TestACloseMadeElsewhereStands: another session of the member closed the ask
 // on another machine, with an answer that it wrote down for dana.
 func TestACloseMadeElsewhereStands(t *testing.T) {

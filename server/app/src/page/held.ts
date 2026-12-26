@@ -10,10 +10,12 @@ addEventListener(
   "keydown",
   (event) => {
     if (!event.repeat) return void (pressed = event.target);
-    if (event.key !== "Enter" && event.key !== " ") return;
     const at = event.target as Element;
+    // The letter that opened a box is not the first one in it. One that goes from card to card goes on.
+    const isLetter = event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey;
+    if (isLetter ? at === pressed || !at.matches(TYPED) : event.key !== "Enter" && event.key !== " ") return;
     // Where somebody writes, a key that is held goes on writing; and Space goes on down a page, from a link too.
-    const goesOn = at === pressed && (event.key === " " ? at.matches(TYPED) || !at.matches("button, input, summary, [role=button]") : at.matches("textarea, [contenteditable]"));
+    const goesOn = !isLetter && at === pressed && (event.key === " " ? at.matches(TYPED) || !at.matches("button, input, summary, [role=button]") : at.matches("textarea, [contenteditable]"));
     if (goesOn) return;
     event.preventDefault();
     event.stopImmediatePropagation();

@@ -7,6 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **An answer that is taken back at once is nothing to go on from** (work item 610). For up to about 20 seconds after a session was
+  told that an answer on the board closes its ask, the ask itself was still open. When the answer was taken back in that time, the
+  session was told that the ask stays open, and not that it must not go on from what it had heard. Now it is told both.
+
 ## [0.66.0] — 2026-12-25
 
 **Who must act**

@@ -14,6 +14,8 @@ import { standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
 let server: StandIn;
 let store: Store;
+/** Closes what a test has open: a read that is under way when the stand-in goes would be tried again for ever. */
+let leave: (() => void) | undefined;
 let notices: Notice[];
 const real = globalThis.fetch;
 
@@ -33,10 +35,14 @@ beforeEach(async () => {
   notices = [];
   store.onNotice((notice) => notices.push(notice));
   store.load(await ask("board", { team_ref: TEAMS.ours }));
-  store.opened(ofProject(LANTERN));
+  leave = store.opened(ofProject(LANTERN));
   await until(() => !!store.shown!.pages.get(LANTERN), "the project read");
 });
-afterEach(() => store.drop());
+afterEach(() => {
+  leave?.();
+  leave = undefined;
+  store.drop();
+});
 
 async function until(true_: () => boolean, what: string): Promise<void> {
   const end = Date.now() + 10_000;

@@ -12,6 +12,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Added
+
+- **A project's page says what was decided** (work item 610, ADR 0071). Under each requirement stand the decisions on it, and those that its
+  demand and its mark name, in a line each: what was decided, who decided and on which day, or whom an open question asks. One that
+  was replaced or withdrawn says so. A click goes to where the decision stands in whole, with the reasons. What was decided in the
+  work that serves the requirement is counted, with a link to that work.
+- **"What changed" on a project's page tells decisions apart from wording** (work item 610, ADR 0071). It lists what was decided on
+  the project and on its requirements with who decided, a decision that was taken back, and the comments on a requirement, those of
+  one day in one line. A roadmap item that was put off or dropped, and so left the releases it was to go out in, is one line.
+
 ### Changed
 
 - **The Slack gateway reacts with the Brigade mark** (work item 624, ADR 0081). When it has sent a person's Slack message on
@@ -26,15 +36,21 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **A key that is held down is one press** (work item 612). In the board's app, Enter or Space held a little too long went on to
   press what had the focus next: a button behind the dialog that it had just closed, or the first one in the dialog that it had
   opened, so a requirement could be answered by accident. It now presses once. Where you write, a key that is held goes on
-  writing, and Space goes on down a page.
+  writing, and Space goes on down a page. A letter that opens a box, such as `c`, is no longer written in it when it is held.
 - **A project's page shows the questions that wait on you** (work items 610 and 612). "Waits on you" there listed only what
   work waits on you for. It now also has each open question that asks you, on the project, one of its requirements or its work, with
   what it asks and a link to where it stands.
 - **Home tells of a question before there is any work** (work item 610). In a team with no work item yet, somebody who had
   Home open was not told of a question on a project until they loaded the page again. "Something new waits for you" now stands
   on that first page too: nothing moves while they write, and what they wrote is kept.
+- **"My work" with nothing in it says what comes there** (work item 619). It said that no work item fits these filters, to somebody
+  who had set none. It now says that nothing is assigned to you, and leads to everybody's work.
+- **Whoever uses the keys is not told of them** (work item 619). In Firefox a card opened with Enter was counted as opened with the
+  pointer, and after three of them came the hint that a key does it too.
 - **Nobody is greeted by their mail address** (work item 619). Somebody who has given no name was welcomed with their address in
   its place. They are now welcomed without a name.
+- **A box for text fits its text when the window changes** (work item 610). When a window got narrower after you had written, as on
+  a phone that is turned upright, a line of what you wrote was hidden until the next key.
 
 ## [0.11.0] — 2026-12-25
 

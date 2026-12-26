@@ -1,9 +1,10 @@
 // One requirement on its project's page: what it asks for, how true it is, and what can be done with it.
 
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import type { Mark, Project, Reads, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import type { DecisionLine, Mark, Project, Reads, Requirement, Since as SinceWhen, Still, Work } from "../shapes.ts";
 import { ask } from "../core/ask.ts";
 import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
+import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, roadmapOf } from "../core/view.ts";
@@ -16,7 +17,7 @@ import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
 import { called, ItemMark, numbered, standWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
-import { Story, Write } from "./story.tsx";
+import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
 import { useShown, useTeam, type Team } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
@@ -80,12 +81,20 @@ const addressOf = (store: Store, id: string): string => `${location.origin}/app/
 
 // Its row
 
-export const RequirementRow = memo(function RequirementRow({ project, one, heading }: { project: Project; one: Requirement; heading?: string | undefined }) {
+/** A decision that somebody pressed, and the place it stands in. */
+export interface Wanted extends Sought {
+  in: string;
+}
+
+export const RequirementRow = memo(function RequirementRow({ project, one, heading, want, wanted, got }: { project: Project; one: Requirement; heading?: string | undefined; want: (line: DecisionLine) => void; wanted?: Wanted; got: () => void }) {
   const { store, act } = useTeam();
   const ui = useUi();
   const id = ofRequirement(project.id, one.id);
   const [at, setAt] = useState<At>();
   const [isOpen, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (wanted) setOpen(true);
+  }, [wanted]);
   const writing = ui.writing?.id === id ? ui.writing.what : undefined;
   // At once, and not after the page is drawn: the next key may be there already.
   useLayoutEffect(() => {
@@ -158,6 +167,8 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
             {replaces && <a href={`#${replaces.id}`} className="quiet small">Replaces {labelOf(replaces)}</a>}
             {by.map((other) => <a key={other.id} href={`#${other.id}`} className="quiet small">{one.reads === "replaced" ? "Replaced by" : "Will be replaced by"} {labelOf(other)}</a>)}
             {mark && <Since project={project} mark={mark} same={one.same} />}
+            {one.decisions?.map((line) => <Line key={`${line.in} ${line.version}`} project={project} line={line} want={want} />)}
+            {one.decided_in && <DecidedIn all={one.decided_in} />}
             {goingOf(one).length > 0 && <p className="quiet small">An answer is being taken back.</p>}
           </div>
           <div className="acts">
@@ -168,7 +179,7 @@ export const RequirementRow = memo(function RequirementRow({ project, one, headi
             <button type="button" className="plain" onClick={() => (held ? ui.setOver({ is: "requirement", id, what: "edit" }) : setAt({ field: "title" }))}>Edit<span className="said"> {labelOf(one)}</span></button>
             <button type="button" className="plain" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "requirement", id, what: "all", at: atOf(event) })}>More<span className="said"> for {labelOf(one)}</span></button>
           </div>
-          {isOpen && <Comments id={id} one={one} isAsked={writing === "comment"} />}
+          {isOpen && <Comments id={id} one={one} isAsked={writing === "comment"} {...(wanted && { sought: wanted })} found={got} />}
         </div>
       </div>
     </li>
@@ -208,7 +219,43 @@ function Of({ work, breaks }: { work: Work; breaks?: boolean }) {
   );
 }
 
-function Comments({ id, one, isAsked }: { id: string; one: Requirement; isAsked: boolean }) {
+/** A decision under what it is about, and a press on it goes to where it stands in whole. */
+function Line({ project, line, want }: { project: Project; line: DecisionLine; want: (line: DecisionLine) => void }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  const [kind, on] = line.in.split("/") as [string, string];
+  const [outcome, isNone] = [outcomeOf(line), isBare(line)];
+  const waits = line.kind === "question" && (line.reads === "open" || line.reads === "apart");
+  const isGone = isOver(line);
+  const words = (
+    <>
+      <Icon is={waits ? "waits" : isGone ? "back" : "ruled"} />
+      <span>
+        <b>{outcome && !isNone ? outcome : line.question}</b>
+        <span className="quiet small">{[lineWords(line, (name) => called(shown, name) ?? "somebody"), !waits && (isNone ? outcome : outcome && line.question)].filter(Boolean).join(" · ")}</span>
+      </span>
+    </>
+  );
+  const className = isGone ? "ruled over" : "ruled";
+  if (kind === "items") return <a href={open.address(on)} data-id={on} className={className} onClick={(event) => open.click(event, on)}>{words}</a>;
+  const isShown = kind === "requirements" ? project.requirements.some(({ id }) => id === on) : on === project.id;
+  return isShown ? <button type="button" className={className} onClick={() => want(line)}>{words}</button> : <span className={className}>{words}</span>;
+}
+
+/** How many decisions the work for it has, which stand on that work. */
+function DecidedIn({ all }: { all: NonNullable<Requirement["decided_in"]> }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  return (
+    <p className="quiet small">
+      Decided in the work for it: {all.map(({ item, count }, nth) => (
+        <Fragment key={item}>{nth > 0 && ", "}<a href={open.address(item)} data-id={item} onClick={(event) => open.click(event, item)}>{count === 1 ? "1 decision" : `${count} decisions`} on {numbered(shown.byId.get(item) ?? { number: 0 })}</a></Fragment>
+      ))}
+    </p>
+  );
+}
+
+function Comments({ id, one, isAsked, sought, found }: { id: string; one: Requirement; isAsked: boolean; sought?: Sought; found: () => void }) {
   const { store, act } = useTeam();
   const ui = useUi();
   const box = useRef<HTMLTextAreaElement>(null);
@@ -222,7 +269,7 @@ function Comments({ id, one, isAsked }: { id: string; one: Requirement; isAsked:
   return (
     <div className="its-comments">
       {!whole && !one.id.startsWith("new-") && <p className="quiet" role="status">Reading them…</p>}
-      {whole && <Story on={id} comments={whole.comments} history={whole.history} />}
+      {whole && <Story on={id} comments={whole.comments} history={whole.history} {...(sought && { sought })} found={found} />}
       <Write on={id} label={`Comment on ${labelOf(one)}`} draft={`${store.team_ref} ${id} comment`} most={store.projectLimits?.comment} box={box} send={(text) => act({ do: "comment-requirement", id, text })} />
     </div>
   );

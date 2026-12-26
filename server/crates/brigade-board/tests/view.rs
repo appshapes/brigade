@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use brigade_board::Board;
+use brigade_board::time::Instant;
 use brigade_board::view::LIMITS;
 use serde_json::{Value, json};
 
@@ -238,4 +239,133 @@ fn a_search_finds_a_question_its_options_and_its_answer() {
         assert_eq!(board.search(query, 50).0.len(), 1, "{query}");
     }
     assert!(board.search("winter", 50).0.is_empty());
+}
+
+/// What the app's page lists under a requirement and in what changed: a question with what came of it, a decision that its
+/// demand follows from and stands elsewhere, and how much was decided on the work for it.
+#[test]
+fn a_decision_is_a_line_where_it_is_listed() {
+    let (project, one, item) = ("00000000000000d1", "00000000000000e1", "00000000000000b1");
+    let said = |dir: &str, id: &str, n: usize, more: &Value| {
+        let mut change =
+            json!({"v": 1, "item": id, "seq": n, "at": format!("2026-12-01T09:{n:02}:00Z"), "by": "kim"});
+        let more = more.as_object().unwrap().clone();
+        change.as_object_mut().unwrap().extend(more);
+        (
+            format!("{dir}/{id}/{n:09}-1796115600000-{n:08}.json"),
+            change.to_string(),
+        )
+    };
+    let long = format!("Teal,\n{}", "é".repeat(300));
+    let on = json!({"question": "Who may book?", "options": [{"text": "Anybody", "chosen": true}, {"text": "Nobody"}], "given_by": "sam", "given": "2026-11-30"});
+    let board = made(&[
+        said("projects", project, 1, &json!({"project": {"name": "Lantern"}})),
+        said(
+            "items",
+            item,
+            2,
+            &json!({"set": {"number": 1, "title": "Paint it", "kind": "roadmap", "project": project, "serves": {"add": [one]}}}),
+        ),
+        said("items", item, 3, &json!({"decision": on})),
+        said(
+            "requirements",
+            one,
+            4,
+            &json!({"requirement": {"project": project, "label": "R1", "title": "Anybody books"}, "decided": {"in": format!("items/{item}"), "version": "00000003"}}),
+        ),
+        said(
+            "requirements",
+            one,
+            5,
+            &json!({"decision": {"question": "Which colour?", "of": "pat"}}),
+        ),
+        said(
+            "requirements",
+            one,
+            6,
+            &json!({"decision": {"answers": ["00000005"], "answer": long, "given_by": "pat"}}),
+        ),
+        said("requirements", one, 7, &json!({"comment": "Good."})),
+        // One that waits is nothing decided yet, and one that was withdrawn asks again once that is taken back.
+        said("items", item, 8, &json!({"decision": {"question": "Which day?"}})),
+        said(
+            "projects",
+            project,
+            9,
+            &json!({"decision": {"question": "Do we pay?"}}),
+        ),
+        said(
+            "projects",
+            project,
+            10,
+            &json!({"decision": {"withdrawn": "00000009"}}),
+        ),
+        said(
+            "projects",
+            project,
+            11,
+            &json!({"decision": {"taken_back": "00000010"}}),
+        ),
+    ]);
+    let whole = board.whole_project(board.project(project).unwrap());
+    let row = &whole["requirements"][0];
+    let lines = row["decisions"].as_array().unwrap();
+    assert_eq!(lines.len(), 2, "{row}");
+    // The question has its answer, on one line and cut.
+    assert_eq!(
+        (&lines[0]["kind"], &lines[0]["reads"]),
+        (&json!("question"), &json!("answered"))
+    );
+    assert_eq!(
+        (&lines[0]["question"], &lines[0]["given_by"]),
+        (&json!("Which colour?"), &json!("pat"))
+    );
+    assert_eq!(lines[0]["at"], "2026-12-01T09:06:00Z");
+    let answer = lines[0]["answer"].as_str().unwrap();
+    assert!(
+        answer.starts_with("Teal, éé") && answer.ends_with("é…"),
+        "{answer}"
+    );
+    assert_eq!(answer.chars().count(), 201);
+    assert_eq!(
+        lines[1],
+        json!({"in": format!("items/{item}"), "version": "00000003", "kind": "decision", "question": "Who may book?", "chosen": ["Anybody"],
+            "given_by": "sam", "given": "2026-11-30", "reads": "stands", "at": "2026-12-01T09:03:00Z"})
+    );
+    assert_eq!(row["decided_in"], json!([{"item": item, "count": 1}]));
+    let start = Instant::parse("2026-12-01T00:00:00Z").unwrap();
+    let (rows, _) = board.changed_rows(board.project(project).unwrap(), start);
+    let rows = json!(rows);
+    let of = |what: &str| -> Vec<Value> {
+        let all = rows.as_array().unwrap().iter();
+        all.filter(|row| row["what"] == what).cloned().collect()
+    };
+    let (on_project, decided): (Vec<Value>, Vec<Value>) = of("decided")
+        .into_iter()
+        .partition(|row| row["line"]["in"] == format!("projects/{project}"));
+    // An answer has the words of its question.
+    assert_eq!(
+        (&decided[0]["is"], &decided[0]["line"]["question"]),
+        (&json!("answer"), &json!("Which colour?"))
+    );
+    assert_eq!(
+        (&decided[0]["decision"], &decided[0]["requirement"]),
+        (&json!("00000006"), &json!(one))
+    );
+    assert_eq!(
+        (&decided[1]["item"]["number"], &decided[1]["line"]),
+        (&json!(1), &lines[1])
+    );
+    let new = &of("demanded")[0];
+    assert_eq!(
+        (&new["decided"]["version"], &new["line"]),
+        (&json!("00000003"), &lines[1])
+    );
+    assert_eq!(of("commented")[0].get("line"), None);
+    let back = on_project.iter().find(|row| row["is"] == "taken_back").unwrap();
+    assert_eq!(
+        (&back["line"]["took"], &back["line"]["question"]),
+        (&json!("withdrawn"), &json!("Do we pay?"))
+    );
+    assert!(lines.iter().all(|line| line.get("took").is_none()));
 }

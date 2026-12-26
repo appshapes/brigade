@@ -207,6 +207,15 @@ export interface Decision {
   /** What this one was decided apart from, and is not alike. */
   apart?: DecisionRef[];
 }
+/** A decision, or a question, as one line of a page has it: what was asked, what came of it, whose word that is and of which day. */
+export interface DecisionLine extends DecisionRef, Pick<Decision, "kind" | "question" | "of" | "of_id" | "answer" | "given_by" | "given_by_id" | "by_session" | "given" | "how" | "reads"> {
+  /** The options that were chosen. */
+  chosen?: string[];
+  /** What a taking back took back: a question asks again, unless that was an answer or a decision. */
+  took?: Decision["kind"];
+  /** When it was written, which is the day it was given where `given` names none. */
+  at: Time;
+}
 /** A question that waits for its answer. */
 export interface OpenQuestion extends DecisionRef {
   question: string;
@@ -430,6 +439,10 @@ export interface Requirement {
   served_by?: Work[];
   broken_by?: Work[];
   comments: number;
+  /** What was decided on it, the questions there among them, and then what its demand and its mark say they follow from. */
+  decisions?: DecisionLine[];
+  /** The work that serves it on which something was decided that stands, and how many times. A question that waits is none. */
+  decided_in?: { item: ItemId; count: number }[];
 }
 
 export interface ReleaseName {
@@ -503,6 +516,8 @@ export interface Changed {
   decision?: string;
   /** The decision that a mark, a demand or a change of the project says it follows from. */
   decided?: DecisionRef;
+  /** What `decision` or `decided` names, where the board has it still. */
+  line?: DecisionLine;
   item?: Work;
   release?: ReleaseId;
   at: Time;

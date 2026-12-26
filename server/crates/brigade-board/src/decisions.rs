@@ -708,12 +708,28 @@ impl Board {
         comments.map_or(&[], Vec::as_slice)
     }
 
-    /// The other places with a decision that one here takes the place of: those read differently with this one.
-    pub fn replaces_at<'a>(&'a self, r#in: &'a str) -> impl Iterator<Item = &'a str> {
+    /// The other places with a decision that one here takes the place of, or that has to do with one here: those read
+    /// differently with this one.
+    pub fn bound_at<'a>(&'a self, r#in: &'a str) -> impl Iterator<Item = &'a str> {
         decisions(self.comments_at(r#in))
-            .flat_map(|one| &one.replaces)
+            .flat_map(|one| {
+                let DecisionReading {
+                    settled,
+                    replaced_by,
+                    apart,
+                    ..
+                } = &one.reading;
+                one.replaces.iter().chain(settled).chain(replaced_by).chain(apart)
+            })
             .map(|named| named.r#in.as_str())
             .filter(move |other| *other != r#in)
+    }
+
+    /// How many decisions a place has, those that were taken back and the taking back too. What any of the board reads as
+    /// changes when this does somewhere, and never without.
+    #[must_use]
+    pub fn count_decisions(&self, r#in: &str) -> usize {
+        decisions(self.comments_at(r#in)).count()
     }
 
     /// The decision that a ref names.
