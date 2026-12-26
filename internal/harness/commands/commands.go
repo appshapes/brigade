@@ -127,6 +127,19 @@ type Deps struct {
 	// starts the platform's program. A test injects a recorder: no test
 	// starts a browser.
 	OpenPage func(path string) error
+	// WakeRun runs the Antigravity CLI `agentapi` child for `inbox wake`
+	// (work item 533); nil calls adapterkit.RunQuiet. A test injects a
+	// recorder so no test invokes agy.
+	WakeRun func(ctx context.Context, argv, env []string) error
+	// WakePoll, WakeSettle and WakeLiveness override the Antigravity waker's
+	// poll interval, burst-settle delay and liveness check interval in tests;
+	// zero means the production defaults.
+	WakePoll     time.Duration
+	WakeSettle   time.Duration
+	WakeLiveness time.Duration
+	// WakeStop ends `inbox wake` cleanly as a signal would; nil uses
+	// procutil.StopRequests() alongside SIGTERM/SIGINT.
+	WakeStop <-chan struct{}
 }
 
 // RetryPause is the pause before the single retry of `message send` on

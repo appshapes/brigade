@@ -6,13 +6,16 @@ import (
 	"errors"
 	"hash/fnv"
 	"io"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	adlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
+	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/watch"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -204,9 +207,11 @@ func (r *run) antigravityAnswer(out io.Writer) ([]byte, *inbound.Batch) {
 	switch r.args.sub {
 	case SubSessionStart:
 		r.sessionStart()
+		r.stampWakeNudge()
 	case SubPrompt:
 		if probe.InvocationNum == nil || *probe.InvocationNum == 0 {
 			r.prompt()
+			r.antigravityWakeNudge(r.wakeAsked)
 		}
 	case SubStop:
 		return r.antigravityStop(), nil
@@ -219,6 +224,11 @@ func (r *run) antigravityAnswer(out io.Writer) ([]byte, *inbound.Batch) {
 	if !valid() {
 		r.log.Warn("Antigravity hook: the document is not this session's; no message is taken")
 		return injectAnswer(text.String(), ""), nil
+	}
+	if r.args.sub == SubPrompt {
+		if stateDir, session := r.sinkSession(); session != "" {
+			inbound.MarkTurnActive(stateDir, session)
+		}
 	}
 	batch := r.takeNextCall()
 	if batch == nil {
@@ -270,6 +280,79 @@ func (r *run) sinkSession() (string, string) {
 	return f.stateDir, m.BrigadeSessionID
 }
 
+func wakeNudgeStampPath(stateDir string, pid int) string {
+	return filepath.Join(stateDir, "state", "wake-nudge-"+strconv.Itoa(pid))
+}
+
+// stampWakeNudge records that this host process has already been told how
+// to start `brigade inbox wake` (SessionStart already said it), so the
+// first PreInvocation of a fresh session does not repeat the line.
+func (r *run) stampWakeNudge() {
+	f, err := r.facts()
+	if err != nil || f.hostProcessPID <= 0 {
+		return
+	}
+	if _, err := (sessionmap.Store{StateDir: f.stateDir}).ReadByPID(f.pid); err != nil {
+		return
+	}
+	_ = writeWakeNudgeStamp(wakeNudgeStampPath(f.stateDir, f.pid), f.hostProcessPID)
+}
+
+// antigravityWake reports whether the member's antigravity_wake option asks
+// the agent to start `brigade inbox wake` (default on; off, any invalid value
+// including null/array/object, invalid JSON, oversized file, or an unreadable
+// existing options file fails closed to false).
+func (r *run) antigravityWake() bool {
+	on, _ := config.AntigravityWakeEnabled(r.environ, r.deps.ReadFile)
+	return on
+}
+
+// antigravityWakeNudge asks once per host process to start `brigade inbox
+// wake` when a conversation was resumed in a new agy process (where
+// SessionStart did not re-fire) and no live waker is running yet (work
+// item 533). If antigravity_wake is off, nothing is asked. If the stamp
+// cannot be written, nothing is said so the hook never repeats the ask on
+// every turn.
+func (r *run) antigravityWakeNudge(alreadySaid bool) {
+	if !r.antigravityWake() {
+		return
+	}
+	f, err := r.facts()
+	if err != nil || f.hostProcessPID <= 0 {
+		return
+	}
+	m, err := sessionmap.Store{StateDir: f.stateDir}.ReadByPID(f.pid)
+	if err != nil || m.BrigadeSessionID == "" {
+		return
+	}
+	stampPath := wakeNudgeStampPath(f.stateDir, f.pid)
+	want := strconv.Itoa(f.hostProcessPID)
+	if data, rerr := adapterkit.ReadStrict(stampPath); rerr == nil && strings.TrimSpace(string(data)) == want {
+		return
+	}
+	if !writeWakeNudgeStamp(stampPath, f.hostProcessPID) {
+		return
+	}
+	if alreadySaid {
+		return
+	}
+	if v, cerr := pidfile.Check(inbound.WakePidPath(f.stateDir, m.BrigadeSessionID), r.deps.Lookup); cerr == nil &&
+		v.Found && v.Alive && v.Entry.BrigadeSessionID == m.BrigadeSessionID {
+		return
+	}
+	line := wakeNudgeLine(r.commandName(f))
+	if r.fits(line) {
+		r.say(line)
+	}
+}
+
+func writeWakeNudgeStamp(path string, hostPID int) bool {
+	if err := adapterkit.MkdirPrivate(filepath.Dir(path)); err != nil {
+		return false
+	}
+	return adapterkit.WriteAtomic(path, []byte(strconv.Itoa(hostPID)+"\n")) == nil
+}
+
 // messagesWaitLine is what a Stop answer says of messages that arrived
 // while the turn ran: a system message carries Brigade's own words only,
 // so the messages follow at the model call the answer starts.
@@ -306,11 +389,18 @@ func (r *run) antigravityStop() []byte {
 	ctx, cancel := r.hookContext(r.deps.StopBudget)
 	defer cancel()
 	r.stateStop(ctx, f, m, r.deps.Now())
+	stateDir, session := r.sinkSession()
+	clearTurn := func() {
+		if session != "" {
+			inbound.ClearTurnActive(stateDir, session)
+		}
+	}
 	if in.stopActive() || in.StopError != "" || !endedByItself[strings.ToLower(in.StopReason)] {
+		clearTurn()
 		return []byte("{}")
 	}
-	stateDir, session := r.sinkSession()
 	if session == "" || !inbound.HasNew(stateDir, session) {
+		clearTurn()
 		return []byte("{}")
 	}
 	b, err := json.Marshal(struct {
@@ -318,8 +408,11 @@ func (r *run) antigravityStop() []byte {
 		Reason   string `json:"reason"`
 	}{"continue", messagesWaitLine})
 	if err != nil {
+		clearTurn()
 		return []byte("{}")
 	}
+	// Stop continues the turn, so keep turn-active set until the follow-up
+	// turn finishes; PreInvocation will refresh it and drain the messages.
 	return b
 }
 

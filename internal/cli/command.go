@@ -197,8 +197,8 @@ func init() {
 		},
 		{
 			Name:    "inbox",
-			Args:    "[release] [--session <id>] [--all | <message_id>…] | follow [--incarnation <token>] | read [--cursor <token>]",
-			Summary: "show and release held messages; follow prints each team message as it lands (a native inbox monitor's command)",
+			Args:    "[release] [--session <id>] [--all | <message_id>…] | follow [--incarnation <token>] | read [--cursor <token>] | wake",
+			Summary: "show and release held messages; follow prints each team message as it lands (a native inbox monitor's command); wake wakes an idle Antigravity CLI session when a message lands in its sink",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("session", "", "the Brigade session to list or release for (terminal only)")
 				fs.String("cursor", "", "validated continuation from the previous Grok inbox read page")

@@ -119,8 +119,14 @@ func Inbox(inv Invocation, opts InboxOptions) error {
 		}
 		return inboxFollow(inv, args)
 	}
+	if len(inv.Args) > 0 && inv.Args[0] == "wake" {
+		if opts.Session != "" || opts.All {
+			return usage("inbox wake takes no flags: brigade inbox wake")
+		}
+		return inboxWake(inv, inv.Args[1:])
+	}
 	if len(inv.Args) > 0 {
-		return usage("inbox takes no arguments other than the release and follow verbs: brigade inbox [release] [--session <id>] [--all | <message_id>…] | brigade inbox follow")
+		return usage("inbox takes no arguments other than the release, follow and wake verbs: brigade inbox [release] [--session <id>] [--all | <message_id>…] | brigade inbox follow | brigade inbox wake")
 	}
 	if opts.All {
 		return usage("--all belongs to brigade inbox release")

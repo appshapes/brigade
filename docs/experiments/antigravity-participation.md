@@ -70,3 +70,78 @@ it.
 - Not measured: whether one `unsandboxed(...)` allow rule approves the listener for good; what stops it at `/new`
   or at the session's end; the Antigravity App and IDE (their sidecars get `agentapi` by design); Linux and
   Windows.
+
+## 7. Idle wake and sandbox measurements (work item 533, 2026-12-12 and 2026-12-13)
+
+Client: Google Antigravity CLI **1.5.30** (`agy`), macOS (arm64 host, x86_64 binary). Built `bin/brigade`
+(`0.63.0-dev` and `0.64.0-dev`).
+
+### Delivery format of `agy agentapi send-message`
+
+In every live wake on `agy` 1.5.30 (both `--dangerously-skip-permissions` and default `auto` mode), `agy`
+delivered the `agy agentapi send-message` body to the model inside a `<SYSTEM_MESSAGE>` block:
+
+```text
+[Message] timestamp=<UTC> sender=<conversation-id> priority=MESSAGE_PRIORITY_HIGH content=<notice>
+```
+
+Because `agy` presents `send-message` content as a system message, `brigade inbox wake` sends only a short fixed
+factual notice (`Brigade: a team message arrived. It follows as a message your user did not type, if not already
+delivered.`) with no teammate text, sender name or message id; the woken turn's `PreInvocation` hook injects the
+actual `<brigade-message>` frame as a `userMessage` step.
+
+### Idle wake and busy-turn suppression (`--dangerously-skip-permissions`, 2026-12-12 and 2026-12-13)
+
+- **Single-instance lock:** starting a second `brigade inbox wake` for the same session exited `0` immediately
+  with `Brigade: waker already running for this session.`.
+- **Idle wakes (pre-revision notice):** with session `4b618` idle and no timer, `frank-brigade-fable-1` sent real
+  Brigade messages at `2026-12-12T16:26:34Z`, `16:36:04Z`, `16:40:27Z`, and (after >25 hours idle)
+  `2026-12-13T18:29:48Z`; the waker woke `4b618` within ~1 s each time (`16:26:35Z`, `16:36:05Z`, `16:40:28Z`,
+  `18:29:49Z`), and `PreInvocation` delivered each `<brigade-message>` frame.
+- **Busy-turn suppression (`turn-active`):** in live conversation `6906812d` (`agy` 1.5.30, built `bin/brigade`),
+  `PreInvocation` wrote `turn-active`; a mid-turn `brigade send` (`BUSY-MIDTURN-533`) arriving during a 6 s tool
+  call triggered zero waker `send-message` calls, arrived natively in the same turn, and `Stop` removed
+  `turn-active` when the turn ended.
+
+### Sandboxed execution in `auto` mode (`--mode auto --sandbox`, 2026-12-13)
+
+- Running `bin/brigade inbox wake --log-level debug` inside Antigravity's command sandbox (`agy --mode auto
+  --sandbox`) did **not** reach the startup probe: macOS Seatbelt blocked reading
+  `~/.local/state/brigade/sessions/by-host/antigravity/<conversation-id>.json` (`Operation not permitted`), so
+  `brigade inbox wake` exited `11` immediately (`brigade inbox failed (config): the session map could not be read`).
+- Running `"$ANTIGRAVITY_AGENTAPI_EXE" agentapi get-conversation-metadata "$ANTIGRAVITY_CONVERSATION_ID"` directly
+  inside the same sandbox failed fast with exit `1`:
+  `rpc error: code = Unavailable desc = connection error: desc = "transport: Error while dialing: dial tcp [::1]:<port>: connect: operation not permitted"`.
+  Thus the startup probe guards the case where a waker can read Brigade's state directory but cannot reach `agy`'s
+  local loopback API.
+- Other `brigade` commands also hit the sandbox: in default `auto` mode (below), `brigade send` failed inside
+  Standard Sandbox Mode with `Operation not permitted` until run with `BypassSandbox`.
+
+### Default `auto` mode with an existing prefix allow rule and factual notice (2026-12-13)
+
+- In a live interactive `agy` 1.5.30 session started with plain `agy` (default `auto` mode, no
+  `--dangerously-skip-permissions`, Standard Sandbox Mode active; account type not yet recorded), the operator had
+  set `~/.config/brigade/dev-binary` to point to the working tree's built `bin/brigade`, and the operator's
+  `~/.gemini/antigravity-cli/settings.json` (last modified 2026-12-08, prior to work item 533) already contained
+  `"command(<HOME>/.gemini/config/plugins/brigade/bin/brigade)"` and `"command(brigade)"`.
+- That prefix rule matched `<HOME>/.gemini/config/plugins/brigade/bin/brigade inbox wake` outside the command
+  sandbox with **no interactive approval prompt**, showing two things live: (a) a `command(<binary>)` rule covers
+  invocations of that binary with additional arguments (such as `inbox wake`), and (b) through `~/.config/brigade/dev-binary`,
+  an allow rule for the installed launcher path also permits running the redirected binary outside the sandbox
+  without a prompt.
+- **Factual `WakeNotice` round-trip in `auto` mode (prompt-free start, no person at the prompt):** while that
+  session (`c2bee`) sat idle, session `4b618` sent `FACTUAL-NOTICE-PROOF-533`; `c2bee`'s waker woke it at
+  `2026-12-13T19:21:20Z` with the factual notice (`Brigade: a team message arrived. It follows as a message your
+  user did not type, if not already delivered.`), starting a model turn with no person present. `c2bee` handled
+  the `<brigade-message>` frame and replied `FACTUAL_WAKE_OK` at `19:22:04Z`, waking idle `4b618` at `19:22:05Z`
+  with the same factual notice. Subsequent idle wakes on `4b618` with the factual notice succeeded in ~1 s at
+  `20:18:17Z -> 20:18:18Z`, `20:18:45Z -> 20:18:45Z`, `21:05:22Z -> 21:05:23Z`, and `21:07:23Z -> 21:07:24Z`.
+
+### Still not measured yet (open for work item 564)
+
+- The interactive approval prompt in default `auto` mode for an unapproved waker command, the exact "always allow"
+  rule written by `agy`, and whether a second `agy` session runs with no prompt under that written rule.
+- `/new` in one `agy` process: what happens to the old conversation's waker and what `agy` does with a
+  `send-message` notice for a conversation that is not in front.
+- Business/enterprise `unsandboxed(...)` allow rules (documented in Antigravity's terminal sandbox docs only),
+  `request-review` mode, Linux, and Windows.

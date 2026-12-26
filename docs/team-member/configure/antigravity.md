@@ -32,3 +32,22 @@ strings, booleans or numbers:
   neither, so Brigade reads it as `off` and the session start says so
   ([A value Brigade cannot use](options.md#a-value-brigade-cannot-use)).
 - A change has an effect at the next session start.
+
+## Idle wake: `antigravity_wake`
+
+One option is Antigravity CLI's own. `antigravity_wake` is `on` by default: `SessionStart` (and `PreInvocation`
+once per `agy` process on a resumed conversation when no waker is running) asks the agent to start
+`brigade inbox wake` outside the command sandbox so team messages wake the session while it is idle.
+
+Set it to `off` to switch idle wake off — Brigade stops asking the agent to start the waker, `brigade inbox wake`
+refuses to start, and any running waker stops at its next check. Messages then wait for your next prompt or model
+call and no turn starts with no person present:
+
+```json
+{ "antigravity_wake": "off" }
+```
+
+A value that is neither `on` nor `off` (including a JSON `true`, `false`, `null`, array or object) — as well as an
+unreadable, oversized or malformed `antigravity-options.json` (for example unquoted `off`) — fails closed to `off`
+in both the hooks and `brigade inbox wake`, and the session start says so in one line. To turn idle wake back on,
+remove the key or set it to `"on"`.

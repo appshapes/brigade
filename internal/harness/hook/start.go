@@ -1713,6 +1713,11 @@ func (r *run) finish(ctx context.Context, f facts, in input, res resolved, m *se
 	if res.opts.GrokStrictWarning != "" && f.host.BindsReceiver() {
 		warnings = append(warnings, res.opts.GrokStrictWarning)
 	}
+	if f.host.Delivery() == config.DeliverNextCall {
+		if _, warn := config.AntigravityWakeEnabled(r.environ, r.deps.ReadFile); warn != "" && warn != r.optionsWarning {
+			warnings = append(warnings, warn)
+		}
+	}
 	// The same for the option that keeps `team move` out of a session
 	// (work item 328, ADR 0007).
 	if res.opts.TeamMoveInSessionWarning != "" {
@@ -1758,7 +1763,9 @@ func (r *run) sayContext(f facts, m *sessionmap.ByPID) {
 		// arrives and where the command is.
 		r.say(codexLine(r.commandName(f)))
 	case config.DeliverNextCall:
-		r.say(nextCallLine(r.commandName(f)))
+		wake := r.antigravityWake()
+		r.say(nextCallLine(r.commandName(f), wake))
+		r.wakeAsked = wake
 	case config.DeliverSocket:
 	}
 }

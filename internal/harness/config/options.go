@@ -38,6 +38,11 @@ const (
 	// alone (work item 377, ADR 0021): the plugin's userConfig has none of
 	// this name, so the variable is only ever the file's entry.
 	OptionGrokStrict = "CLAUDE_PLUGIN_OPTION_GROK_STRICT"
+	// OptionAntigravityWake is Antigravity CLI's own option, set in
+	// antigravity-options.json alone (work item 533): "on" (default) asks the
+	// agent to start `brigade inbox wake` for idle waking; "off" omits the
+	// request so messages wait for the next prompt or model call.
+	OptionAntigravityWake = "CLAUDE_PLUGIN_OPTION_ANTIGRAVITY_WAKE"
 )
 
 // The BRIGADE_* variables that stand in for three options OUTSIDE a
@@ -136,6 +141,10 @@ const (
 	// WarnStatusInvalid: the status option is neither on nor off (card
 	// 162); the session's Stop hook asks nothing and says so once.
 	WarnStatusInvalid = `Brigade: status must be "on" or "off"; the value set is neither, so this session is not asked for its state at the end of a turn.`
+	// WarnAntigravityWakeInvalid: the antigravity_wake option is neither on
+	// nor off (work item 533); an unexpected spelling switches the wake
+	// request off rather than starting turns with no person present.
+	WarnAntigravityWakeInvalid = `Brigade: antigravity_wake must be "on" or "off"; the value set is neither, so this session does not ask to start the idle waker.`
 )
 
 // The two words the sync option takes (folder-sync plan §4.3).
@@ -195,6 +204,24 @@ func ParseGrokStrict(raw string) (bool, string) {
 		return true, ""
 	default:
 		return true, WarnGrokStrictInvalid
+	}
+}
+
+// ParseAntigravityWake maps an antigravity_wake value to whether an
+// Antigravity CLI session asks the agent to start `brigade inbox wake` so
+// team messages wake the session when idle (work item 533): "" (unset: the
+// default is on) or "on" → true; "off" → false; anything else → false with
+// WarnAntigravityWakeInvalid. The grammar is ParseSync's, and an unexpected
+// spelling fails closed to off so a typo never asks to wake turns with no
+// person present.
+func ParseAntigravityWake(raw string) (bool, string) {
+	switch strings.TrimSpace(raw) {
+	case "", SyncOn:
+		return true, ""
+	case SyncOff:
+		return false, ""
+	default:
+		return false, WarnAntigravityWakeInvalid
 	}
 }
 
@@ -491,6 +518,13 @@ type Options struct {
 	// carries WarnGrokStrictInvalid when the option was neither word.
 	GrokStrict        bool
 	GrokStrictWarning string
+	// AntigravityWake is on unless Antigravity CLI's option antigravity_wake
+	// says off (work item 533): when on, SessionStart and the resumed-session
+	// PreInvocation nudge ask the agent to start `brigade inbox wake`.
+	// AntigravityWakeWarning carries WarnAntigravityWakeInvalid when the
+	// option was neither word.
+	AntigravityWake        bool
+	AntigravityWakeWarning string
 	// TeamMoveInSession is on unless the option says off (work item 328,
 	// ADR 0007): `brigade team move` may then move a team, record where one
 	// went and clear that record from inside this member's sessions. The
@@ -600,6 +634,7 @@ func ParseOptions(environ []string) (Options, error) {
 	o.Status, o.StatusWarning = ParseStatus(opt(OptionStatus))
 	o.FollowTeamMove, o.FollowTeamMoveWarning = ParseFollowTeamMove(opt(OptionFollowTeamMove))
 	o.GrokStrict, o.GrokStrictWarning = ParseGrokStrict(opt(OptionGrokStrict))
+	o.AntigravityWake, o.AntigravityWakeWarning = ParseAntigravityWake(opt(OptionAntigravityWake))
 	o.TeamMoveInSession, o.TeamMoveInSessionWarning = ParseTeamMoveInSession(opt(OptionTeamMoveInSession))
 	return o, nil
 }

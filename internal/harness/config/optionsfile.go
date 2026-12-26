@@ -2,6 +2,8 @@ package config
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"io/fs"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -74,6 +76,9 @@ var optionsFileKeys = map[string]string{
 	// Grok Build's own (work item 377, ADR 0021): no userConfig option of
 	// the Claude Code plugin has this name, and no other host reads it.
 	"grok_strict": OptionGrokStrict,
+	// Antigravity CLI's own (work item 533): no userConfig option of the
+	// Claude Code plugin has this name, and no other host reads it.
+	"antigravity_wake": OptionAntigravityWake,
 }
 
 // OptionsPath is the options file's path for environ: the host's file
@@ -136,6 +141,44 @@ func OptionsEnviron(environ []string, path string, readFile func(string) ([]byte
 		out = append(out, variable+"="+text)
 	}
 	return out, ""
+}
+
+// AntigravityWakeEnabled resolves whether an Antigravity CLI session may
+// request or run `brigade inbox wake` from antigravity-options.json (work
+// item 533). A missing file or a valid JSON object without the key (or with
+// "on") returns (true, ""). "off" returns (false, ""). Any other value of
+// `antigravity_wake` (including non-scalar JSON values such as null, arrays,
+// or objects), an unreadable existing file, an oversized file, or invalid
+// JSON (such as unquoted `off`) fails closed to false with a fixed warning
+// that never echoes the file's content.
+func AntigravityWakeEnabled(environ []string, readFile func(string) ([]byte, error)) (bool, string) {
+	path, err := OptionsPath(environ)
+	if err != nil || path == "" || readFile == nil {
+		return false, "Brigade: the Antigravity options file could not be resolved; idle wake is off for this session."
+	}
+	data, err := readFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return true, ""
+		}
+		return false, "Brigade: " + filepath.Base(path) + " could not be read; idle wake is off for this session."
+	}
+	if len(data) > MaxOptionsFileBytes {
+		return false, WarnOptionsUnusable(path)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
+		return false, WarnOptionsUnusable(path)
+	}
+	v, ok := raw["antigravity_wake"]
+	if !ok {
+		return true, ""
+	}
+	text, ok := optionText(v)
+	if !ok {
+		return false, WarnAntigravityWakeInvalid
+	}
+	return ParseAntigravityWake(text)
 }
 
 // optionText renders a JSON value as an option's text: a string as itself
