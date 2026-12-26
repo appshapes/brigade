@@ -125,8 +125,8 @@ type Text struct {
 }
 
 type following struct {
-	version string
-	from    *DecisionRef
+	version, text string
+	from          *DecisionRef
 }
 
 // Record is what a project and a requirement both have: who made it and
@@ -297,22 +297,32 @@ func (t *Text) write(c *Change, by, byID string, text *string, named *[]string, 
 	}
 	t.Text, t.Decided = *text, c.Decided
 	if c.Decided == nil && c.Requirement != nil && c.Requirement.Wording {
-		t.Decided = t.followed(named)
+		t.Decided = t.followed(*text, named)
 	}
-	t.follows = append(t.follows, following{version: c.version(), from: t.Decided})
+	t.follows = append(t.follows, following{version: c.version(), text: *text, from: t.Decided})
 	t.Version, t.Beside = t.all.shown()
 	return what
 }
 
-// followed is the decision that the latest of the named versions follows from,
-// or the latest of all of them when named is nil.
-func (t *Text) followed(named *[]string) *DecisionRef {
-	for _, f := range slices.Backward(t.follows) {
-		if named == nil || slices.Contains(*named, f.version) {
+// followed is the decision that other words, written over the named versions or
+// over all of them when named is nil, follow from: that of the version with the
+// very same words, which who settles two texts may keep, or of the latest.
+func (t *Text) followed(text string, named *[]string) *DecisionRef {
+	var latest *following
+	for i := range slices.Backward(t.follows) {
+		f := &t.follows[i]
+		if named != nil && !slices.Contains(*named, f.version) {
+			continue
+		}
+		if f.text == text {
 			return f.from
 		}
+		latest = cmp.Or(latest, f)
 	}
-	return nil
+	if latest == nil {
+		return nil
+	}
+	return latest.from
 }
 
 // over names the version shown, for a change that sets the text.

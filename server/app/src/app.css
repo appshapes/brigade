@@ -839,7 +839,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 /* What takes more than one line goes on under its own words, and not under the face. */
 .meanwhile .by { flex-wrap: nowrap; align-items: start; margin: 0 0 4px; }
 .meanwhile .by > :last-child { min-width: 0; }
-.meanwhile .by .at { margin-inline-start: 3px; white-space: nowrap; }
+.meanwhile .by .at { white-space: nowrap; }
 .meanwhile p + .by { margin: 6px 0 0; }
 .needed { margin-top: -4px; color: var(--quiet); }
 .needed.is-due { color: var(--warn); font-weight: var(--strong); }

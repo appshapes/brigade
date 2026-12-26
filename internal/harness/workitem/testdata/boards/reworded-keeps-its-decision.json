@@ -1,5 +1,5 @@
 {
-  "rule": "Other words for the same demand follow from the decision that the version they were written over follows from, unless they name one; a change of the demand follows from the one it names, or from none.",
+  "rule": "Other words for the same demand follow from the decision that the version they were written over follows from, unless they name one; where they settle several, from that of the version with the very same words, or else of the latest. A change of the demand follows from the one it names, or from none.",
   "files": [
     {
       "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
@@ -72,6 +72,38 @@
     {
       "path": "requirements/00000000000000e5/000000002-1767290400000-00000012.json",
       "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":2,\"at\":\"2026-01-01T18:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests are told\",\"wording\":true,\"over\":{\"title\":[\"00000011\"]}},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000001-1767294000000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":1,\"at\":\"2026-01-01T19:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R6\",\"title\":\"A guest pays\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000002-1767297600000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T20:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests pay\",\"wording\":true,\"over\":{\"title\":[\"00000013\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000002-1767301200000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":2,\"at\":\"2026-01-01T21:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000013\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e6/000000003-1767304800000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e6\",\"seq\":3,\"at\":\"2026-01-01T22:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests pay\",\"wording\":true,\"over\":{\"title\":[\"00000015\",\"00000014\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000001-1767308400000-00000017.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":1,\"at\":\"2026-01-01T23:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R7\",\"title\":\"A guest pays\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000002-1767312000000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":2,\"at\":\"2026-01-02T00:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"over\":{\"title\":[\"00000017\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000002-1767315600000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":2,\"at\":\"2026-01-02T01:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests pay\",\"wording\":true,\"over\":{\"title\":[\"00000017\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e7/000000003-1767319200000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e7\",\"seq\":3,\"at\":\"2026-01-02T02:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest pays later\",\"wording\":true,\"over\":{\"title\":[\"00000019\",\"00000018\"]}}}"
     }
   ],
   "board": {
@@ -405,13 +437,135 @@
         "text": {
           "text": ""
         }
+      },
+      {
+        "id": "00000000000000e6",
+        "created_at": "2026-01-01T19:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T22:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T19:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-01T20:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-01T21:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-01T22:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed; demand settled"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R6",
+        "title": {
+          "text": "Guests pay",
+          "version": "00000016",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          }
+        },
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000e7",
+        "created_at": "2026-01-01T23:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T02:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T23:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-02T00:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-02T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-02T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed; demand settled"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R7",
+        "title": {
+          "text": "A guest pays later",
+          "version": "0000001a"
+        },
+        "text": {
+          "text": ""
+        }
       }
     ],
     "next_labels": {
-      "00000000000000d1": "R6"
+      "00000000000000d1": "R8"
     },
     "changed": {
       "00000000000000d1": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e7",
+          "at": "2026-01-02T00:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e7",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T23:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e6",
+          "at": "2026-01-01T21:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e6",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T19:00:00Z",
+          "by": "dana@example.com"
+        },
         {
           "what": "demanded",
           "requirement": "00000000000000e5",

@@ -352,14 +352,21 @@ impl Text {
     }
 }
 
+/// A version of a text, and the decision it follows from.
+struct Following {
+    version: String,
+    text: String,
+    from: Option<DecisionRef>,
+}
+
 /// A text while its changes are read.
 #[derive(Default)]
 struct Written {
     text: String,
     decided: Option<DecisionRef>,
     versions: Versions,
-    /// Each version there has been, oldest first, and the decision it follows from.
-    follows: Vec<(String, Option<DecisionRef>)>,
+    /// Each version there has been, oldest first.
+    follows: Vec<Following>,
 }
 
 impl Written {
@@ -376,12 +383,15 @@ impl Written {
         let Some(is) = text else { return };
         let is_wording = change.requirement.as_ref().is_some_and(|set| set.wording);
         self.decided = if change.decided.is_none() && is_wording {
-            self.followed(over)
+            self.followed(is, over)
         } else {
             change.decided.clone()
         };
-        self.follows
-            .push((change.version().to_owned(), self.decided.clone()));
+        self.follows.push(Following {
+            version: change.version().to_owned(),
+            text: is.clone(),
+            from: self.decided.clone(),
+        });
         if *is != self.text {
             what.push(format!("{word} changed"));
             self.text.clone_from(is);
@@ -391,13 +401,16 @@ impl Written {
         }
     }
 
-    /// The decision that the latest of the named versions follows from, or the latest of all of them.
-    fn followed(&self, named: Option<&Vec<String>>) -> Option<DecisionRef> {
-        let is_meant = |version: &String| named.is_none_or(|named| named.contains(version));
-        let mut latest = self.follows.iter().rev();
-        latest
-            .find(|(version, _)| is_meant(version))
-            .and_then(|(_, from)| from.clone())
+    /// The decision that other words, written over the named versions or over all of them, follow from: that of the
+    /// version with the very same words, which who settles two texts may keep, or of the latest.
+    fn followed(&self, text: &str, named: Option<&Vec<String>>) -> Option<DecisionRef> {
+        let is_meant = |one: &&Following| named.is_none_or(|named| named.contains(&one.version));
+        let mut meant = self.follows.iter().rev().filter(is_meant).peekable();
+        let latest = meant.peek().copied();
+        meant
+            .find(|one| one.text == text)
+            .or(latest)
+            .and_then(|one| one.from.clone())
     }
 
     fn told(self) -> Text {
