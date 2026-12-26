@@ -8,7 +8,7 @@ behind (work item 385):
 - `entries.jsonl` is that log opened with that key, one entry to a line, so that the stored form of a record
   can be read here and seen in a diff. A test holds that the lines are the bytes the sealed log holds.
 - `feed-data/` is its data directory after it was killed on the Cavalry feed (work item 387): `record.key`,
-  `snapshots/` and `feed/`, which is Cavalry's own: the catalog, and an index and a file for each recording.
+  `snapshots/`, from 0.11.0 on `boards/`, and `feed/`, which is Cavalry's own: the catalog, and an index and a file for each recording.
   A recording's file is 128 MiB long whatever it holds, and all of it past the first kilobytes is zeros that
   the disk never stored. It is kept up to its last byte that is not zero, and `feed-lengths` has the length to
   give it back; the test does that, and the zeros return as a hole.
