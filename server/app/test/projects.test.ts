@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
-import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dialog, drag, hold, KINDS, panel, pick, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -256,7 +256,7 @@ for (const browser of BROWSERS) {
       assert.equal(await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).inputValue(), "The one.");
     };
     await says();
-    await dialog(page).getByRole("radio", { name: "In part" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "In part" }));
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
     session.server.switches.account = { id: "b2", provider: "google", name: "Robin", address: "robin@example.com" };
     await session.open("board", undefined, await session.context.newPage());
@@ -279,7 +279,7 @@ for (const browser of BROWSERS) {
     // One in which nothing was typed is forgotten.
     await row(page, 3).focus();
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: "Dropped" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "Dropped" }));
     await page.keyboard.press("Escape");
     await row(page, 3).focus();
     await page.keyboard.press("s");
@@ -305,18 +305,18 @@ for (const browser of BROWSERS) {
     await session.open(AT, undefined, other);
     await row(page, 4).focus();
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The summary.");
     assert.ok(await dialog(page).getByRole("button", { name: "Say so" }).isDisabled());
     await dialog(page).getByLabel("What it does not").fill("The figures.");
     // Any other day is one that was, and is a day.
-    await dialog(page).getByRole("radio", { name: "another day" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "another day" }));
     const day = dialog(page).getByLabel(/^The day/);
     for (const [typed, isTaken] of [["2026-02-30", false], ["2999-01-01", false], ["2026-1-1", false], ["2026-12-01", true]] as const) {
       await day.fill(typed);
       assert.equal(await dialog(page).getByRole("button", { name: "Say so" }).isEnabled(), isTaken, typed);
     }
-    await dialog(page).getByRole("radio", { name: "before all this" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "before all this" }));
     await page.keyboard.press("ControlOrMeta+Enter");
     await until(async () => /In part[\s\S]*The summary\.[\s\S]*The figures\.[\s\S]*Since before this was kept/.test(await row(other, 4).innerText()), "the mark on the other's page");
     const { mark } = there(session, 4);
@@ -660,7 +660,7 @@ for (const browser of BROWSERS) {
     await page.getByRole("button", { name: /not yet$/ }).click();
     await row(page, 7).focus();
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: /^It holds/ }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: /^It holds/ }));
     await page.keyboard.press("ControlOrMeta+Enter");
     await until(() => there(session, 7).reads === "holds", "the mark");
     assert.ok(await isIn(row(page, 7)), "after a mark");
@@ -716,7 +716,7 @@ for (const browser of BROWSERS) {
     session.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
     await row(page, 3).focus();
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
     await dialog(page).getByLabel("What it does not").fill("The other.");
     await dialog(page).getByRole("button", { name: "Say so" }).click();
@@ -816,9 +816,9 @@ for (const browser of BROWSERS) {
       await until(() => isAt(back(what)), "the focus on it");
       return go;
     };
-    const holds = () => dialog(page).getByRole("radio", { name: /^It holds/ }).check({ force: true });
+    const holds = () => pick(dialog(page).getByRole("radio", { name: /^It holds/ }));
     const inPart = async () => {
-      await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+      await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
       await dialog(page).getByLabel(/^What it does(?! not)/).fill("Other words.");
     };
     const refused = page.getByRole("alert").getByText("This was not done. Not like this.");
@@ -1094,13 +1094,13 @@ for (const browser of BROWSERS) {
     };
     await row(page, 3).focus();
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The one.");
     await dialog(page).getByLabel("What it does not").fill("The other.");
-    await dialog(page).getByRole("radio", { name: "another day" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "another day" }));
     assert.ok(await dialog(page).getByRole("button", { name: "Say so" }).isDisabled(), "no day yet");
     await dialog(page).getByLabel(/^The day/).fill("2026-12-01");
-    await dialog(page).getByRole("checkbox").check({ force: true });
+    await pick(dialog(page).getByRole("checkbox"));
     session.server.switches.refuse = no;
     await dialog(page).getByRole("button", { name: "Say so" }).click();
     await isRead();
@@ -1109,7 +1109,7 @@ for (const browser of BROWSERS) {
     assert.deepEqual(await dialog(page).locator("textarea").evaluateAll((boxes) => boxes.map((box) => (box as HTMLTextAreaElement).value)), ["The one.", "The other."]);
     assert.equal(await dialog(page).getByLabel(/^The day/).inputValue(), "2026-12-01");
     const version = there(session, 3).mark!.version;
-    await dialog(page).getByRole("checkbox").check({ force: true });
+    await pick(dialog(page).getByRole("checkbox"));
     await dialog(page).getByRole("button", { name: "Say so" }).click();
     await until(() => there(session, 3).reads === "in_part", "the mark");
     assert.deepEqual([there(session, 3).mark!.since, there(session, 3).mark!.corrects], [{ date: "2026-12-01" }, version]);
@@ -1358,7 +1358,7 @@ for (const browser of BROWSERS) {
       await dialog(page).waitFor();
     };
     const say = async (does: string) => {
-      await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+      await pick(dialog(page).getByRole("radio", { name: /^In part/ }));
       await dialog(page).getByRole("textbox", { name: "What it does", exact: true }).fill(does);
       await dialog(page).getByRole("textbox", { name: "What it does not", exact: true }).fill("The other.");
     };
@@ -1384,7 +1384,7 @@ for (const browser of BROWSERS) {
     await say("From the question.");
     // It grew by two boxes, and is whole on the page still.
     await until(() => dialog(page).evaluate((one) => one.getBoundingClientRect().bottom <= innerHeight), "all of it on the page");
-    await dialog(page).getByRole("radio", { name: "today" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "today" }));
     await isRefused();
     await answer.click();
     assert.deepEqual(await boxes(), ["From the question.", "The other."]);
@@ -1395,7 +1395,7 @@ for (const browser of BROWSERS) {
     await answer.waitFor({ state: "detached" });
     await byKey();
     assert.deepEqual(await boxes(), ["From the question.", "The other."]);
-    await dialog(page).getByRole("radio", { name: "today" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "today" }));
     await dialog(page).getByRole("button", { name: "Say so" }).click();
     await until(() => there(session, 4).mark?.does === "From the question.", "said");
     await until(() => page.evaluate(() => !/From the question/.test(JSON.stringify(localStorage))), "nothing of it left as not sent");

@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { Comment, Decision, DecisionAct } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, dialog, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dialog, hold, KINDS, panel, pick, Session, tabTo, until } from "./browser.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
 const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
@@ -114,7 +114,7 @@ for (const browser of BROWSERS) {
     await waits.getByText(`sam asks, by Dec 28: ${QUESTION}`).waitFor();
     await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
     await dialog(page).getByText("An answer is needed by December 28").waitFor();
-    await dialog(page).getByRole("radio", { name: "Something else" }).check({ force: true });
+    await pick(dialog(page).getByRole("radio", { name: "Something else" }));
     assert.ok(await dialog(page).getByRole("button", { name: /^Answer/ }).isDisabled(), "it has no words yet");
     await dialog(page).getByRole("textbox", { name: "Your answer in your own words" }).fill("At eight, for all of them.");
     await page.keyboard.press("Escape");

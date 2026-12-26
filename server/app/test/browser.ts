@@ -1,6 +1,7 @@
 // The app in a browser with no window, on the stand-in: what every test of the page needs.
 
 import assert from "node:assert/strict";
+import { hearsThePointer, steady } from "./pointer.ts";
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page, type Request } from "playwright-core";
 import { build, type Built } from "../build.ts";
 import type { Board, Whole } from "../standin/board.ts";
@@ -13,7 +14,6 @@ type Kind = keyof typeof KINDS;
 export const BROWSERS = (process.env.BROWSERS ? process.env.BROWSERS.split(",") : Object.keys(KINDS)).filter((name): name is Kind => name in KINDS);
 let built: Promise<Built> | undefined;
 
-/** One server and one browser session, with nothing left of any other test's. */
 /** Runs in the page: says when it asks for a lock, has it and lets it go. */
 function tellsOfLocks(): void {
   // An empty page has none.
@@ -36,6 +36,7 @@ function tellsOfLocks(): void {
   }) as typeof locks.request;
 }
 
+/** One server and one browser session, with nothing left of any other test's. */
 export class Session {
   server!: StandIn;
   browser!: Browser;
@@ -53,6 +54,7 @@ export class Session {
     session.context = await session.browser.newContext({ viewport: { width: 1440, height: 900 }, ...options.context });
     session.context.on("page", (page) => session.watch(page));
     await session.context.addInitScript(tellsOfLocks);
+    await session.context.addInitScript(hearsThePointer);
     session.page = await session.context.newPage();
     return session;
   }
@@ -62,6 +64,7 @@ export class Session {
     const other = await this.browser.newContext({ viewport: { width: 1440, height: 900 }, ...context });
     this.others.push(other);
     other.on("page", (page) => this.watch(page));
+    await other.addInitScript(hearsThePointer);
     return other.newPage();
   }
 
@@ -69,6 +72,7 @@ export class Session {
   private record: [at: number, what: string][] = [];
 
   private watch(page: Page): void {
+    steady(page);
     const nth = this.context.pages().length;
     const note = (what: string) => void this.record.push([Date.now(), `page ${nth} ${what}`]);
     const calledBy = (request: Request) => `${request.method()} ${new URL(request.url()).pathname.split("/").slice(-2).join("/")}`;
@@ -165,6 +169,14 @@ export async function choose(page: Page, chip: string, option: string | RegExp):
   await dialog(page).getByRole("button", { name: new RegExp(`^${chip}: `) }).click();
   await dialog(page).last().getByRole("option", { name: option }).first().click();
 }
+/**
+ * Chooses a radio button or a checkbox by the words beside it, as a person does: it is not seen itself, and takes no pointer. A press
+ * with `force` would go where the button stands and nobody would look whether it got there; this one Playwright holds against what it hits.
+ */
+export async function pick(one: Locator): Promise<void> {
+  if (!(await one.isChecked())) await one.locator("xpath=ancestor::label").click();
+  assert.ok(await one.isChecked(), "what was pressed is chosen");
+}
 export const chip = (page: Page, name: string): Locator => dialog(page).first().getByRole("button", { name: new RegExp(`^${name}: `) });
 
 /** How long a page has to load. It ends a test that hangs: a busy machine takes more than ten seconds for one in Firefox. */
@@ -223,7 +235,6 @@ export async function tabTo(page: Page, to: Locator, way: "Tab" | "Shift+Tab" = 
 }
 
 /** Where the page was told of the pointer last. */
-type Told = { told?: [x: number, y: number] | undefined };
 
 /** Waits until no card is on its way any more. What is in a list already begins to move with the next frame. */
 export const atRest = (page: Page): Promise<void> =>
@@ -233,52 +244,19 @@ export const atRest = (page: Page): Promise<void> =>
   }), "every card at rest");
 
 /**
- * Presses `from`, moves to `to` and lets go there, or not. No step is made again because the app did not do what it should:
- * that fails at once. But a WebKit with no window, on a Mac, has told the page of a pointer hundreds of points from where the
- * test had sent it, in the moment somebody at that Mac went to another desktop. So every step is held against what the page
- * was told, and one that arrived elsewhere is made again, at most three times, and said.
+ * Presses `from`, moves to `to` and lets go there, or not. No step is made again because the app did not do what it should: that fails
+ * at once. One that the Mac sent elsewhere is made again by the page's mouse itself (`pointer.ts`).
  */
 export async function drag(page: Page, from: Locator, to: Locator, drop: boolean | "above" | "below" = true): Promise<void> {
   // Nobody grips a card that is still on its way: its place is read once none is, and those that make room move as well.
   await atRest(page);
-  await page.evaluate(() => {
-    const here = window as Told;
-    if ("told" in here) return;
-    here.told = undefined;
-    for (const kind of ["pointermove", "pointerdown", "pointerup"] as const) addEventListener(kind, ({ clientX, clientY }) => (here.told = [clientX, clientY]), true);
-  });
-  let elsewhere = 0;
-  /** Whether the page was told of the place that the pointer was sent to. */
-  const arrives = async (x: number, y: number, send: () => Promise<void>): Promise<boolean> => {
-    await page.evaluate(() => void ((window as Told).told = undefined));
-    await send();
-    const told = await page.evaluate(async ([x, y]) => {
-      const here = window as Told;
-      const isThere = () => !!here.told && Math.hypot(here.told[0] - x!, here.told[1] - y!) < 2;
-      for (const end = performance.now() + 500; !isThere() && performance.now() < end;) await new Promise((over) => setTimeout(over, 10));
-      return isThere() ? undefined : here.told ?? null;
-    }, [x, y]);
-    if (told === undefined) return true;
-    assert.ok(told, `the page was told of no pointer at ${x}, ${y}`);
-    const said = `the Mac moved the pointer: sent to ${x}, ${y}, and the page was told of ${told.join(", ")}`;
-    assert.ok(++elsewhere <= 3, said);
-    console.log(said);
-    return false;
-  };
   const start = (await from.boundingBox())!;
   const [x, y] = [start.x + start.width / 2, start.y + 12];
-  for (let isPressed = false; !isPressed;) {
-    // A pointer that is there already would tell of nothing.
-    await page.mouse.move(x, y - 6);
-    if (!(await arrives(x, y, () => page.mouse.move(x, y)))) continue;
-    assert.ok(await from.evaluate((element) => element.matches(":hover")), "the pointer is on what is dragged");
-    isPressed = await arrives(x, y, () => page.mouse.down());
-    if (!isPressed) await page.mouse.up();
-  }
+  await page.mouse.move(x, y);
+  assert.ok(await from.evaluate((element) => element.matches(":hover")), "the pointer is on what is dragged");
+  await page.mouse.down();
   const end = (await to.boundingBox())!;
-  const [toX, toY] = [end.x + end.width / 2, end.y + (drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300))];
-  while (!(await arrives(toX, toY, () => page.mouse.move(toX, toY, { steps: 8 }))));
+  await page.mouse.move(end.x + end.width / 2, end.y + (drop === "above" ? 4 : drop === "below" ? end.height - 4 : Math.min(end.height / 2, 300)), { steps: 8 });
   assert.ok(await page.locator("html.dragging, .dragged").count(), "the drag has begun");
-  // What is let go elsewhere is let go: there is nothing to make again.
-  if (drop) assert.ok(await arrives(toX, toY, () => page.mouse.up()), "the pointer let go where it was sent");
+  if (drop) await page.mouse.up();
 }

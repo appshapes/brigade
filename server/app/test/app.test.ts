@@ -816,7 +816,7 @@ describe("the shell", () => {
     await on.open("board", undefined, other);
     await drag(page, rows.nth(0), rows.nth(2), false);
     await page.locator(".stars .dragged").waitFor();
-    await other.getByRole("list", { name: "Starred" }).getByRole("listitem").first().getByRole("button").click({ force: true });
+    await other.getByRole("list", { name: "Starred" }).getByRole("listitem").first().getByRole("button").click();
     await until(async () => (await rows.count()) === 2, "one less");
     await page.mouse.up();
     await page.waitForTimeout(100);
