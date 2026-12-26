@@ -103,3 +103,7 @@ directories stay as they are.
   file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
   It is the first with a team's board.
+- `0.11.1`: written on 2026-12-26 by the published `brigade-server_0.11.1_darwin_arm64` of the release `server-v0.11.1`
+  (commit `e9c987fb`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
