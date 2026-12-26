@@ -300,7 +300,9 @@ describe("a text that is edited where it stands, in every browser", () => {
         await edit(page, long);
         await page.reload();
         assert.deepEqual(asked, []);
-        await until(async () => on.there(id).description === long.trim() || (await panel(page).getByRole("textbox", { name: "Description" }).inputValue().catch(() => "")) === long, "the long text, on the board or in its box");
+        // Asked of the boxes that are there now: waiting for one would last as long as all of this, and the text may come to the board meanwhile.
+        const isInBox = () => panel(page).getByRole("textbox", { name: "Description" }).evaluateAll((boxes, long) => boxes.some((box) => (box as HTMLTextAreaElement).value === long), long).catch(() => false);
+        await until(async () => on.there(id).description === long.trim() || (await isInBox()), "the long text, on the board or in its box");
       } finally {
         await own.close();
       }
