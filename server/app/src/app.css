@@ -20,7 +20,7 @@ h1 { font-size: var(--title); line-height: 1.3; letter-spacing: -0.01em; }
 h2, h3, legend { font-size: var(--body); }
 a { color: var(--act); text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
-[tabindex="-1"]:focus-visible:not(.card, .line) { outline: none; }
+[tabindex="-1"]:focus-visible:not(.card, .line, .comment) { outline: none; }
 
 /* Controls */
 
@@ -615,6 +615,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .of-goal { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); text-decoration: none; }
 .of-goal .icon { width: 14px; height: 14px; color: var(--quiet); }
 .of-goal .quiet { flex: none; margin-left: 4px; }
+.ruled, button.ruled { display: flex; align-items: baseline; gap: 6px; max-width: 100%; height: auto; min-height: 24px; padding: 0; background: none; box-shadow: none; color: var(--text); font-weight: inherit; text-align: left; text-decoration: none; white-space: normal; }
+.ruled .icon { flex: none; width: 14px; height: 14px; color: var(--quiet); transform: translateY(2px); }
+.ruled b, .ruled .quiet { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ruled.over b { color: var(--quiet); text-decoration: line-through; }
+:is(a, button).ruled:hover b { text-decoration: underline; }
 .of-goal :is(.number, b) { flex: none; }
 .sign { flex: none; width: 16px; height: 16px; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--quiet); }
 .sign .ring, .sign .drawn { stroke: currentcolor; }

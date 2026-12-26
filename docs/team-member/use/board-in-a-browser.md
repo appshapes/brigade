@@ -51,10 +51,12 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   at the end of the page.
 - **A project's page**, under `Projects` in the side bar of a team that has one: what the project is for, what it is not to do,
   and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer` or `Not said`,
-  since when and who said it, and which work serves it. A number over the requirements shows those of one kind alone. Beside them stand
-  the project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
-- **What changed**, below them: what was said of its requirements, the comments on the project and which of its texts were changed,
-  which requirements came into doubt and why, which are new, which releases
+  since when and who said it, and which work serves it. What was decided on it, and what is asked there still, stand under it in a
+  line each: who decided and the day, and a click goes to where the decision stands in whole. What was decided in the work that serves
+  it is counted there, with a link to that work. A number over the requirements shows those of one kind alone. Beside them stand the
+  project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
+- **What changed**, below them: what was said of its requirements, what was decided on them and on the project, by whom, the comments
+  on both, which of the project's texts were changed, which requirements came into doubt and why, which are new, which releases
   came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
   seven days. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line under the project's name says how many changes there are, and goes to them.
@@ -98,6 +100,7 @@ there is dragged by all of it, and on a phone by its handle.
   options, or `Something else` for your own words; say why if you like, and what it waits on now. `q` goes to the question, 1 to 8 choose,
   and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
   answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
+  An answer that somebody else's session wrote in a person's name says who wrote it.
   A question to somebody else has `Answer it` among the comments: anybody in the team can.
 - **Write down a decision** that nobody had asked for on the board with `d`, or beside `Comment`: the question, what you decided, and
   what you turned down. It is written down as your word; what somebody else said, their own session or yours writes down

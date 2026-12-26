@@ -289,6 +289,31 @@ for (const browser of BROWSERS) {
     await until(() => session.server.asked.get("put-away") === 1, "the server told");
   });
 
+  each("whoever opens cards with Enter is not told of the keys", async (session, page) => {
+    await session.open("board");
+    for (let nth = 0; nth < 4; nth++) {
+      await page.locator("#main a[data-id]").nth(nth).focus();
+      await page.keyboard.press("Enter");
+      await panel(page).waitFor();
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+    }
+    await noHint(page);
+  });
+
+  each("somebody with no work of their own is told what comes there, and led to everybody's", async (session, page) => {
+    for (const { whole } of session.board().held.values()) {
+      delete whole.assignee_id;
+      delete whole.assignee;
+    }
+    await session.open("board");
+    await page.getByRole("link", { name: "My work" }).click();
+    await page.getByText("Nothing is assigned to you").waitFor();
+    await page.getByText("What somebody assigns to you stands here.").waitFor();
+    await page.getByRole("button", { name: "Show everybody’s work" }).click();
+    await page.locator("#main a[data-id]").first().waitFor();
+  });
+
   each("a star is told of beside a filter that somebody comes back to, and pressing it is enough", async (session, page) => {
     const tag = session.some(({ tags }) => tags.length > 0).tags[0]!;
     for (let nth = 0; nth < 3; nth++) {

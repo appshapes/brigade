@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, ty
 import { flushSync } from "react-dom";
 import type { Mark, Project } from "../shapes.ts";
 import { askedFor, byDay, changedWords, daysAgo, isDay, type Told } from "../core/changed.ts";
+import { lineWords } from "../core/lines.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
@@ -79,7 +80,7 @@ export function WhatChanged({ project }: { project: Project }): ReactNode {
           <section key={day} className="day" aria-label={dayWords(day)}>
             <h3>{dayWords(day)}</h3>
             <ul className="lines">
-              {some.map((one) => <li key={"says" in one ? [one.what, one.at, one.says].join() : [one.what, one.at, one.requirement, one.item?.id, one.release, one.is].join()}><Row project={project} one={one} /></li>)}
+              {some.map((one) => <li key={"says" in one ? [one.what, one.at, one.says].join() : [one.what, one.what === "commented" ? "" : one.at, one.requirement, one.item?.id, one.release, one.is, one.decision].join()}><Row project={project} one={one} /></li>)}
             </ul>
           </section>
         );
@@ -119,19 +120,26 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
   const { says, title } = changedWords(project, one)!;
-  const who = called(shown, one.by) || "Somebody";
+  const all = ("says" in one ? undefined : one.all_by) ?? [one.by];
+  const names = [...new Set(all.map((by) => called(shown, by) || "Somebody"))];
+  const who = names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
+  // Whose word a decision is, which is not always whoever wrote it down.
+  const line = "says" in one ? undefined : one.line;
+  const whose = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name) => called(shown, name) ?? "somebody");
   const words = (
     <>
       <Of one={one} />
       <span className="change">
-        <span className="title">{one.what === "commented" ? `“${inShort(says)}”` : says}</span>
-        <span className="quiet small">{one.what === "commented" ? `${who} commented on the project` : [who, title].filter(Boolean).join(" · ")}</span>
+        <span className="title">{"says" in one ? `“${inShort(says)}”` : says}</span>
+        <span className="quiet small">{"says" in one ? `${who} commented on the project` : [one.what === "decided" && whose ? whose : who, title, one.what !== "decided" && whose].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );
   // What was written on the project is at the foot of its page, whole.
   if ("says" in one) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
   const { item, requirement } = one;
+  // What was decided on the project, and what became of its texts, is at the foot of its page too.
+  if (one.what === "project" || (one.what === "decided" && !item && !requirement)) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
   // One in doubt asks for its answer where it stands.
   if (item && one.what !== "in_doubt") return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{words}</a>;
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;
@@ -141,5 +149,7 @@ function Of({ one }: { one: Told }) {
   if ("says" in one) return <Icon is={one.what === "commented" ? "comment" : "edit"} />;
   const { what, is } = one;
   if (what === "marked" && is !== "same" && is !== "taken_back") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
+  if (what === "decided") return <Icon is={is === "withdrawn" || is === "ended" || is === "taken_back" ? "back" : "ruled"} />;
+  if (what === "commented" || what === "project") return <Icon is={what === "commented" ? "comment" : "edit"} />;
   return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" || is === "taken_back" ? "close" : what === "ended" ? "goal" : "waits"} />;
 }

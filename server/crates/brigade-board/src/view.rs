@@ -12,8 +12,8 @@ use crate::change::{
 };
 use crate::changed::MAX_HAPPENED;
 use crate::decisions::{
-    APART, Decision, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN,
-    QUESTION, decisions,
+    ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS,
+    MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
 use crate::item::{Comment, Item};
 use crate::lists::List;
@@ -319,6 +319,82 @@ pub struct RequirementRow<'a> {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub broken_by: Vec<Work<'a>>,
     pub comments: usize,
+    /// What was decided on it and asked there, and then what its demand and its mark say they follow from.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<DecisionLine<'a>>,
+    /// The work that serves it on which something was decided or asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decided_in: Vec<DecidedIn<'a>>,
+}
+
+/// How much was decided or asked on a work item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DecidedIn<'a> {
+    pub item: &'a str,
+    pub count: usize,
+}
+
+/// A decision in a line of a page: an answer has the words of its question, and a question what came of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DecisionLine<'a> {
+    pub r#in: &'a str,
+    pub version: &'a str,
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub question: String,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of_id: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub answer: String,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given_by: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given_by_id: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_session: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given: &'a str,
+    /// Why it ended that nobody answered: `default` where what was to be done then was done.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub how: &'a str,
+    /// The kind of what a taking back took back: with an answer or a decision something is decided no longer, and with the
+    /// others a question asks again.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub took: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub reads: &'static str,
+    /// When what came of it was written, or else the question.
+    pub at: Instant,
+}
+
+/// The most characters that a line has of one text: the whole stands where the decision does.
+const IN_A_LINE: usize = 200;
+
+/// A text on one line, cut where it is too long for that.
+fn in_a_line(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match flat.char_indices().nth(IN_A_LINE) {
+        Some((end, _)) => format!("{}…", flat[..end].trim_end()),
+        None => flat,
+    }
+}
+
+/// The questions and the decisions that a page lists, which is not the answers: a question has those.
+fn listed(comments: &[Comment]) -> impl Iterator<Item = &Decision> {
+    decisions(comments).filter(|one| [QUESTION, MADE].contains(&one.kind) && one.reading.reads != TAKEN_BACK)
+}
+
+/// Whether something was decided with it that stands: a question that waits, was withdrawn or was closed has come to nothing.
+fn is_decided(one: &Decision) -> bool {
+    match one.kind {
+        QUESTION => one.reading.reads == ANSWERED,
+        MADE => [STANDS, APART].contains(&one.reading.reads),
+        _ => false,
+    }
 }
 
 /// Since when what was said of a requirement may not be so any more, and what happened, the oldest first.
@@ -352,6 +428,13 @@ pub struct ChangedRow<'a> {
     pub item: Option<Work<'a>>,
     #[serde(skip_serializing_if = "str::is_empty")]
     pub release: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub decision: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<&'a DecisionRef>,
+    /// What `decision` or `decided` names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<DecisionLine<'a>>,
     #[serde(flatten)]
     pub said: Said,
 }
@@ -430,6 +513,14 @@ fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
     let after: String = characters.take(AFTER).collect();
     let cut = if from > 0 { "…" } else { "" };
     [format!("{cut}{}", flat(before)), word, flat(after)]
+}
+
+/// The decisions that a requirement's demand and one mark of it say they follow from.
+fn named_by<'a>(one: &'a Requirement, mark: Option<&'a Mark>) -> impl Iterator<Item = &'a DecisionRef> {
+    let mark = mark.and_then(|mark| mark.decided.as_ref());
+    [one.title.decided.as_ref(), one.text.decided.as_ref(), mark]
+        .into_iter()
+        .flatten()
 }
 
 impl Board {
@@ -530,6 +621,12 @@ impl Board {
     fn requirement_row<'a>(&'a self, one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
         let id = one.record.id.as_str();
         let reading = self.reading(one, &links.behind);
+        let served_by = links.serving.remove(id).unwrap_or_default();
+        let decided_in = served_by.iter().filter_map(|work| {
+            let all = decisions(&self.item(work.id)?.comments);
+            let count = all.filter(|one| is_decided(one)).count();
+            (count > 0).then_some(DecidedIn { item: work.id, count })
+        });
         RequirementRow {
             id,
             project: &one.project,
@@ -549,9 +646,72 @@ impl Board {
             }),
             replaced_by: reading.replaced_by,
             replaces: &one.replaces,
-            served_by: links.serving.remove(id).unwrap_or_default(),
+            decided_in: decided_in.collect(),
+            decisions: self.decisions_of(one, reading.mark),
+            served_by,
             broken_by: links.breaking.remove(id).unwrap_or_default(),
             comments: one.record.comments.len(),
+        }
+    }
+
+    /// Those on a requirement, and then those elsewhere that its demand and its mark name and the board has.
+    fn decisions_of<'a>(&'a self, one: &'a Requirement, mark: Option<&'a Mark>) -> Vec<DecisionLine<'a>> {
+        let mut named: Vec<&DecisionRef> = Vec::new();
+        for by in named_by(one, mark) {
+            let own = by.r#in.strip_prefix("requirements/") == Some(one.record.id.as_str());
+            if !own && !named.contains(&by) {
+                named.push(by);
+            }
+        }
+        listed(&one.record.comments)
+            .chain(named.into_iter().filter_map(|by| self.decision(by)))
+            .map(|one| self.line(one))
+            .collect()
+    }
+
+    /// A decision in a line.
+    fn line<'a>(&'a self, one: &'a Decision) -> DecisionLine<'a> {
+        // What takes an answer back is of the answer, and that of the question.
+        let at = |version: &str| {
+            let mut all = decisions(self.comments_at(&one.r#in));
+            all.find(|had| !version.is_empty() && had.version == version)
+        };
+        let mut of = Some(one);
+        for _ in 0..2 {
+            of = of.and_then(|of| {
+                if of.question.is_empty() {
+                    at(&of.to)
+                } else {
+                    Some(of)
+                }
+            });
+        }
+        let question = of.map_or("", |of| &of.question);
+        let took = Some(one).filter(|one| one.kind == TAKEN_BACK);
+        let last = one.reading.settled.last().and_then(|by| self.decision(by));
+        let last = last.unwrap_or(one);
+        DecisionLine {
+            r#in: &one.r#in,
+            version: &one.version,
+            kind: one.kind,
+            question: in_a_line(question),
+            of: &one.of,
+            of_id: &one.of_id,
+            chosen: last
+                .options
+                .iter()
+                .filter(|option| option.chosen)
+                .map(|option| in_a_line(&option.text))
+                .collect(),
+            answer: in_a_line(&last.answer),
+            given_by: &last.given_by,
+            given_by_id: &last.given_by_id,
+            by_session: last.by_session,
+            given: &last.given,
+            how: &last.how,
+            took: took.and_then(|one| at(&one.to)).map_or("", |of| of.kind),
+            reads: one.reading.reads,
+            at: last.said.at,
         }
     }
 
@@ -689,17 +849,31 @@ impl Board {
     /// What changed for a project from a moment on, the latest first and at most [`MAX_HAPPENED`], and how much more
     /// there is.
     #[must_use]
-    pub fn changed_rows(&self, project: &Project, from: Instant) -> (Vec<ChangedRow<'_>>, usize) {
+    pub fn changed_rows<'a>(&'a self, project: &Project, from: Instant) -> (Vec<ChangedRow<'a>>, usize) {
         let mut all = self.changed(project, from);
         let more = all.len().saturating_sub(MAX_HAPPENED);
         all.truncate(MAX_HAPPENED);
-        let rows = all.into_iter().map(|one| ChangedRow {
-            what: one.what,
-            requirement: one.requirement,
-            is: one.is,
-            item: self.item(one.item).map(|item| self.work(item)),
-            release: one.release,
-            said: one.said,
+        let rows = all.into_iter().map(|one| {
+            let own = DecisionRef {
+                r#in: match (one.requirement, one.item) {
+                    ("", "") => format!("projects/{}", project.record.id),
+                    ("", item) => format!("items/{item}"),
+                    (requirement, _) => format!("requirements/{requirement}"),
+                },
+                version: one.decision.to_owned(),
+            };
+            let named = one.decided.or_else(|| (!one.decision.is_empty()).then_some(&own));
+            ChangedRow {
+                what: one.what,
+                requirement: one.requirement,
+                is: one.is,
+                item: self.item(one.item).map(|item| self.work(item)),
+                release: one.release,
+                decision: one.decision,
+                decided: one.decided,
+                line: named.and_then(|by| self.decision(by)).map(|one| self.line(one)),
+                said: one.said,
+            }
         });
         (rows.collect(), more)
     }

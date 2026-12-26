@@ -25,7 +25,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   neither word, keeps the decision that was named, and those that were edited before have theirs back, since nothing on the board was
   lost. An edit with `--demand` names the decision that you give it, or none, as before. Until a teammate updates, their Brigade shows
   none for one that was edited; the board is the same.
-  In the browser it is right once the team's server has the release after 0.11.0.
+  A project's page in the browser shows these decisions from the server's release after 0.11.0 on, by the same rule.
 
 ## [0.66.0] — 2026-12-25
 

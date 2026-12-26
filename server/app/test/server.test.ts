@@ -244,6 +244,48 @@ for (const name of BROWSERS) {
       }
     });
 
+    test("a requirement that is edited in place, and an edit that is put back, keep the line of the decision it names", async () => {
+      const shared = real;
+      const change = (path: string, body: object) => ({ path, text: JSON.stringify({ v: 1, item: path.split("/")[1], seq: Number(path.split("/")[2]!.slice(0, 9)), at: "2026-12-08T09:00:00Z", by: "dana@example.com", ...body }) });
+      const [decision, demand] = ["000000a1", "000000a2"];
+      const item = "items/00000000000000b2";
+      real = await Real.start([...files.files.slice(0, files.board), ...files.projects,
+        change(`${item}/000000090-1796720400000-${decision}.json`, { decision: { question: "Which names do we take?", options: [{ text: "Any that is written", chosen: true }], given_by: "dana@example.com", next: [] } }),
+        change(`requirements/00000000000000e8/000000001-1796720400001-${demand}.json`, { requirement: { project: "00000000000000d1", label: "R8", title: "A naem is taken" }, decided: { in: item, version: decision } })]);
+      try {
+        const { context, page } = await invited("Kim");
+        await page.locator(".side").getByText("Sign-up").click();
+        const one = page.locator('[id="00000000000000e8"]');
+        const isAs = async (title: string) => {
+          await one.getByRole("heading", { name: title, exact: true }).waitFor();
+          await one.locator(".ruled").getByText("Any that is written").waitFor({ timeout: 5000 });
+        };
+        await isAs("A naem is taken");
+        await one.focus();
+        await page.keyboard.press("e");
+        await one.getByRole("textbox", { name: "Title of R8" }).fill("A name is taken");
+        await page.keyboard.press("Enter");
+        await isAs("A name is taken");
+        // As the server says it, and not as this page did meanwhile.
+        await page.reload();
+        await isAs("A name is taken");
+        await one.focus();
+        await page.keyboard.press("e");
+        await one.getByRole("textbox", { name: "Title of R8" }).fill("Any name is taken");
+        await page.keyboard.press("Enter");
+        await isAs("Any name is taken");
+        await one.focus();
+        await page.keyboard.press("z");
+        await isAs("A name is taken");
+        await page.reload();
+        await isAs("A name is taken");
+        await context.close();
+      } finally {
+        await real.close();
+        real = shared;
+      }
+    });
+
     test("what changed since a day is on a project's page, and one answer confirms what was said for a release", async () => {
       const shared = real;
       const by = { by: "dana@example.com", by_id: "0123456789abcdef", session: "lead" };

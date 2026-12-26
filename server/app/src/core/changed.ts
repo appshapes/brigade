@@ -2,7 +2,8 @@
 
 import type { Cause, Changed, Comment, Mark, Project } from "../shapes.ts";
 import { textOf } from "./decided.ts";
-import { causeWords, labelOf, releaseName } from "./project.ts";
+import { outcomeOf } from "./lines.ts";
+import { causeWords, labelOf, listed, releaseName } from "./project.ts";
 
 const two = (number: number): string => String(number).padStart(2, "0");
 const asDay = (date: Date): string => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
@@ -30,24 +31,35 @@ export const askedFor = (day: string): string => new Date(startOf(day).getTime()
 const MARKED: Record<Mark["is"] | "same" | "taken_back", string> = { same: "was said to be still so", holds: "was said to hold", in_part: "was said to hold in part", does_not_hold: "was said not to hold", dropped: "was dropped", taken_back: "had an answer taken back" };
 const ENDED: Record<string, string> = { done: "is done", dropped: "was dropped" };
 
-/** What somebody wrote on the project itself, which its page has: a comment, or another text. */
+/** What somebody wrote on the project itself, which its page has in whole. */
 interface Own extends Pick<Comment, "at" | "by" | "by_id" | "session"> {
-  what: "commented" | "written";
+  what: "commented";
   says: string;
 }
-/** One line of what changed. */
-export type Told = Changed | Own;
+/**
+ * One line of what changed. Work that was put off or dropped can have left releases by that, which `leaves` names. The comments of
+ * one day on a requirement are one line: `count` of them, and `all_by` whoever wrote them, the last one first.
+ */
+export type Told = (Changed & { leaves?: string[]; count?: number; all_by?: string[] }) | Own;
 
-/** What the history of a project says of its texts, and what a reader is told. */
-const WRITTEN: Record<string, string> = {
-  created: "The project was added", renamed: "It has another name", "text changed": "What it is for was changed", "what is out of scope changed": "What it is not to do was changed",
-  dropped: "The project was dropped", "taken back": "The project was taken up again",
+const PROJECT: Record<string, string> = {
+  new: "The project was added", renamed: "It has another name", text: "What it is for was changed", out_of_scope: "What it is not to do was changed",
+  dropped: "The project was dropped", taken_back: "The project was taken up again",
 };
+/** What of the decisions the server tells of: the others are told by their words, with the comments. */
+const TOLD: readonly string[] = ["answer", "decision", "withdrawn", "ended", "taken_back"];
 
-function ownOf({ comments, history }: Project): Own[] {
-  const said = comments.map(({ text, decision, ...by }): Own => ({ ...by, what: "commented", says: textOf({ ...by, text, ...(decision && { decision }) }, comments) }));
-  const written = history.flatMap(({ what, ...by }) => what.split("; ").flatMap((one): Own[] => (WRITTEN[one] ? [{ ...by, what: "written", says: WRITTEN[one] }] : [])));
-  return [...said, ...written];
+const ownOf = ({ comments }: Project): Own[] =>
+  comments.filter(({ decision }) => !decision || !TOLD.includes(decision.kind))
+    .map(({ text, decision, ...by }) => ({ ...by, what: "commented", says: textOf({ ...by, text, ...(decision && { decision }) }, comments) }));
+
+function decidedWords({ is, line }: Changed, on: string): string {
+  const of = line && outcomeOf(line);
+  if (is === "withdrawn") return `A question on ${on} was withdrawn`;
+  if (is === "ended") return line?.how === "default" ? `Nobody answered a question on ${on}, and what was recommended was done` : `A question on ${on} was closed without an answer`;
+  if (is === "taken_back") return line?.took === "withdrawn" || line?.took === "ended" ? `A question on ${on} is asked again` : `What was decided on ${on} was taken back`;
+  const what = is === "answer" ? "answered" : "decided";
+  return of ? `“${of}” was ${what} on ${on}` : is === "answer" ? `A question on ${on} was answered` : `Something was decided on ${on}`;
 }
 
 /** One thing that changed, in words, with the title of what it is about. Nothing for one that this app does not know. */
@@ -60,17 +72,52 @@ export function changedWords(project: Project, change: Told): { says: string; ti
   const name = out ? releaseName(out) : "a release";
   const number = item ? String(item.number) : "a work item";
   const title = item?.title ?? one?.title.text ?? "";
+  const leaves = change.leaves ? `, and is not to go out in ${listed(change.leaves)}` : "";
   switch (what) {
     case "marked": return { says: `${label} ${MARKED[is as keyof typeof MARKED] ?? "was marked"}`, title };
     case "in_doubt": return { says: `${label} is in doubt`, title: `after ${causeWords(project, { ...change, cause: is as Cause["cause"] })}` };
-    case "demanded": return { says: is === "new" ? `${label} is new` : `${label} asks for something else`, title };
-    case "ended": return { says: `${number} ${ENDED[item?.stands ?? ""] ?? "ended"}`, title };
-    case "put_off": return { says: `${number} was put off`, title };
+    case "demanded": {
+      const before = is === "new" ? project.requirements.find(({ id }) => id === one?.replaces) : undefined;
+      return { says: is === "new" ? `${label} is new${before ? `, in the place of ${labelOf(before)}` : ""}` : `${label} asks for something else`, title };
+    }
+    case "ended": return { says: `${number} ${ENDED[item?.stands ?? ""] ?? "ended"}${leaves}`, title };
+    case "put_off": return { says: `${number} was put off${leaves}`, title };
     case "slipped": return { says: out?.published ? `${number} did not go out in ${name}` : `${number} is not to go out in ${name} any more`, title };
     case "published": return { says: `${name} came out`, title: "" };
     case "broken": return { says: `${number} breaks ${label}`, title };
+    case "commented": return { says: change.count ? `${label} has ${change.count} new comments` : `${label} has a new comment`, title };
+    case "decided": return { says: decidedWords(change, requirement ? label : item ? number : "the project"), title: change.line?.question ?? title };
+    case "project": return PROJECT[is ?? ""] ? { says: PROJECT[is!]!, title: "" } : undefined;
     default: return undefined;
   }
+}
+
+/** Work that was put off or dropped leaves the release it was to go out in, and of one day that is one thing and not two. */
+function withWhatLeft(project: Project, changed: Told[]): Told[] {
+  const left = new Map<string, Set<string>>();
+  const isWhy = (one: Told): one is Changed => !("says" in one) && (one.what === "put_off" || (one.what === "ended" && one.item?.stands === "dropped"));
+  const why = new Set(changed.filter(isWhy).map(({ item }) => item?.id));
+  const rest = changed.filter((one) => {
+    if ("says" in one || one.what !== "slipped" || !one.item || !why.has(one.item.id)) return true;
+    const release = project.releases.find(({ id }) => id === one.release);
+    if (!release || release.published) return true;
+    left.set(one.item.id, (left.get(one.item.id) ?? new Set()).add(release.id));
+    return false;
+  });
+  // As the page has them, and not as they came.
+  const names = (item: string) => project.releases.filter(({ id }) => left.get(item)!.has(id)).map(releaseName);
+  return rest.map((one) => (isWhy(one) && one.item && left.has(one.item.id) ? { ...one, leaves: names(one.item.id) } : one));
+}
+
+/** The comments of one day on a requirement in one line, where the last of them is: a talk leaves room for the rest. */
+function withTalks(changed: Told[]): Told[] {
+  const talks = new Map<string, Changed[]>();
+  for (const one of changed) if (!("says" in one) && one.what === "commented") talks.set(one.requirement!, [...(talks.get(one.requirement!) ?? []), one]);
+  return changed.flatMap((one) => {
+    const talk = "says" in one || one.what !== "commented" ? [] : talks.get(one.requirement!)!;
+    if (talk.length < 2) return [one];
+    return one === talk[0] ? [{ ...(one as Changed), count: talk.length, all_by: [...new Set(talk.map(({ by }) => by ?? ""))] }] : [];
+  });
 }
 
 /** What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told that is older than what it did send. */
@@ -80,7 +127,12 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
   const isTold = (one: Changed) => one.what === "demanded" && changed.some(({ what, is, requirement, at }) => what === "in_doubt" && is === "demand" && requirement === one.requirement && at === one.at);
   const last = more > 0 ? Math.min(...changed.map(({ at }) => Date.parse(at))) : -Infinity;
   const own = ownOf(project).filter(({ at }) => Date.parse(at) >= last);
-  const all: Told[] = [...changed.filter((one) => !isTold(one)), ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  // It goes on to say what that demand follows from.
+  const withDemand = (one: Changed): Changed => {
+    const demand = one.what === "in_doubt" && one.is === "demand" ? changed.find(({ what, requirement, at, line }) => line && what === "demanded" && requirement === one.requirement && at === one.at) : undefined;
+    return demand?.line ? { ...one, line: demand.line } : one;
+  };
+  const all: Told[] = [...changed.filter((one) => !isTold(one)).map(withDemand), ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const one of all) {
     // A release that says a day alone came out on that day everywhere.
     const published = !("says" in one) && one.what === "published" ? project.releases.find(({ id }) => id === one.release)?.published : undefined;
@@ -90,5 +142,5 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
     if (had) had.push(one);
     else days.set(day, [one]);
   }
-  return [...days].sort(([a], [b]) => (a < b ? 1 : -1)).map(([day, changed]) => ({ day, changed }));
+  return [...days].sort(([a], [b]) => (a < b ? 1 : -1)).map(([day, changed]) => ({ day, changed: withTalks(withWhatLeft(project, changed)) }));
 }

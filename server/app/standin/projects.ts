@@ -2,7 +2,7 @@
 
 import { randomBytes } from "node:crypto";
 import type {
-  ActAnswer, Cause, Changed, Comment, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
+  ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
 } from "../src/shapes.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
@@ -29,10 +29,14 @@ type Links = Record<"serves" | "breaks", Map<string, Work[]>>;
 export class Projects {
   private all = new Map<string, One>();
   private readonly items: () => Iterable<Whole>;
+  /** How many decisions the board had when its pages were last read. */
+  private decided = 0;
   /** How each requirement that somebody answered stood before the first line, its lines, and the versions that were taken back. */
   private lines = new Map<string, { from: Pick<Kept, "held" | "coming">; all: Line[]; gone: Set<string> }>();
-  constructor(items: () => Iterable<Whole>) {
+  private readonly line: (place: string, version: string) => DecisionLine | undefined;
+  constructor(items: () => Iterable<Whole>, line: (place: string, version: string) => DecisionLine | undefined) {
     this.items = items;
+    this.line = line;
   }
 
   /** Puts one there that was made up, as the server would hand it out. */
@@ -48,9 +52,14 @@ export class Projects {
   rows(position: number): ProjectRow[] | undefined {
     if (this.all.size === 0) return undefined;
     const links = this.links();
+    // What a page tells of changed since a day has decisions from all of its work, so each is another one when there is one more.
+    const all = [...[...this.all.values()].flatMap(({ project, requirements }) => [project, ...requirements]), ...this.items()];
+    const decided = all.reduce((sum, { comments }) => sum + comments.filter(({ decision }) => decision).length, 0);
+    const isDecided = decided !== this.decided;
+    this.decided = decided;
     for (const one of this.all.values()) {
       const said = JSON.stringify(this.pageOf(one, links));
-      if (said !== one.said) Object.assign(one, { said, at: position });
+      if (isDecided || said !== one.said) Object.assign(one, { said, at: position });
     }
     return [...this.all.values()].filter(({ project }) => !project.dropped).map((one) => {
       const { id, name, requirements } = this.pageOf(one, links);
@@ -89,10 +98,27 @@ export class Projects {
       // A break that put it in doubt is told once, as that.
       ...items.filter(({ id, breaks }) => breaks?.includes(one.id) && !one.doubt?.after.some(({ cause, item }) => cause === "breaks" && item?.id === id)).map((item): Changed => ({ what: "broken", requirement: one.id, item: workOf(item), ...last(item) })),
     ]);
+    const decided = (place: string, comments: readonly Comment[], on: Pick<Changed, "requirement" | "item">) => {
+      for (const { decision: one, text: _, ...by } of comments) {
+        if (!one || one.kind === "question" || one.reads === "taken_back") continue;
+        const line = this.line(place, one.version);
+        all.push({ what: "decided", is: one.kind, decision: one.version, ...on, ...(line && { line }), ...saidOf(by) });
+      }
+    };
+    decided(`projects/${id}`, project.comments, {});
+    for (const one of requirements) {
+      decided(`requirements/${one.id}`, one.comments, { requirement: one.id });
+      for (const by of one.comments) if (!by.decision) all.push({ what: "commented", requirement: one.id, ...saidOf(by) });
+    }
+    const TOLD = { created: "new", renamed: "renamed", "text changed": "text", "what is out of scope changed": "out_of_scope", dropped: "dropped", "taken back": "taken_back" } as const;
+    for (const by of project.history) {
+      for (const one of by.what.split("; ")) if (one in TOLD) all.push({ what: "project", is: TOLD[one as keyof typeof TOLD], ...saidOf(by) });
+    }
     for (const { id, published, dropped } of project.releases) {
       if (published && !dropped) all.push({ what: "published", release: id, ...saidOf({ ...project.history[0]!, at: published.length === 10 ? `${published}T23:59:59Z` : published }) });
     }
     for (const item of items) {
+      if (item.in_project === id) decided(`items/${item.id}`, item.comments, { item: workOf(item) });
       if (item.kind && item.project === id && item.stands !== "lists") all.push({ what: item.stands === "later" ? "put_off" : "ended", item: workOf(item), ...last(item) });
     }
     return all.filter(({ at }) => at >= `${since}T00:00:00`).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -197,10 +223,20 @@ export class Projects {
     return { ...one.project, releases: one.project.releases.filter(({ dropped }) => !dropped), requirements: one.requirements.map((kept) => this.rowOf(one, kept, links)) };
   }
 
+  /** What was decided there, and asked. */
+  private decidedAt = (place: string, comments: readonly Comment[]): DecisionLine[] =>
+    comments.flatMap(({ decision: one }) => (one && ["question", "decision"].includes(one.kind) && one.reads !== "taken_back" ? this.line(place, one.version) ?? [] : []));
+
   private rowOf(project: One, kept: Kept, links = this.links()): Requirement {
     const { held: _, hadHeld: __, history: ___, marks: ____, demands: _____, comments, ...one } = kept;
+    // One that was put there can say what it follows from.
+    const decisions = [...this.decidedAt(`requirements/${one.id}`, comments), ...(one.decisions ?? [])];
+    // A question that waits, was withdrawn or was closed has come to nothing.
+    const stands = ({ decision: one }: Comment) => (one?.kind === "question" ? one.reads === "answered" : one?.kind === "decision" && (one.reads === "stands" || one.reads === "apart"));
+    const under = new Map([...this.items()].map((item) => [item.id, item.comments.filter(stands).length]));
+    const decided_in = (links.serves.get(one.id) ?? []).flatMap(({ id }) => (under.get(id) ? [{ item: id, count: under.get(id)! }] : []));
     const [served_by, broken_by] = [links.serves.get(one.id) ?? [], links.breaks.get(one.id) ?? []];
-    return { ...one, reads: this.reads(project, kept), comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }) };
+    return { ...one, reads: this.reads(project, kept), comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }), ...(decisions.length > 0 && { decisions }), ...(decided_in.length > 0 && { decided_in }) };
   }
 
   private reads({ requirements }: One, { mark, replaced_by, held }: Kept): Requirement["reads"] {

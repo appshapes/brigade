@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import type { Project, Requirement } from "../src/shapes.ts";
+import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -845,6 +845,138 @@ for (const browser of BROWSERS) {
     assert.equal(count("requirement"), 0);
   });
 
+  each("what was decided stands under what it is about, and a press goes to where it stands in whole", async (session, page) => {
+    const kim = session.board().people[0]!;
+    await session.open(AT);
+    const work = [...session.board().held.values()].map(({ whole }) => whole).find(({ in_project, kind, stands }) => in_project === LANTERN && !kind && stands === "lists")!;
+    const decide = (place: string, question: string, more: { answer?: string; given?: string; of?: { person_id: string } }) => theirs(session, { do: "add-decision", in: place, question, ...more }).decision!;
+    theirs(session, { do: "serves", id: work.id, add: [requirement(4)], remove: [] });
+    decide(`requirements/${requirement(4)}`, "Who may book?", { answer: "Anybody.", given: "2026-12-01" });
+    decide(`items/${work.id}`, "Which day first?", { answer: "Arrival." });
+    decide(`projects/${LANTERN}`, "Do we take payments?", { answer: "Not this year." });
+    const four = row(page, 4);
+    const line = four.getByRole("button", { name: /^Anybody\. Decided by dana on .*1.* · Who may book\?$/ });
+    await line.waitFor();
+    // It opens where it is, with the focus on the whole of it.
+    await line.click();
+    await until(() => page.evaluate(() => !!document.activeElement?.matches("[data-version]") && document.activeElement.textContent!.includes("Who may book?")), "the focus on the decision");
+    // One that comes while the page is open is there, and a question that is asked says of whom.
+    const asked = decide(`requirements/${requirement(4)}`, "Is it kept?", { of: { person_id: kim.id } });
+    await four.getByRole("button", { name: `Is it kept? Asked of ${kim.name}` }).waitFor();
+    theirs(session, { do: "answer-decision", in: `requirements/${requirement(4)}`, version: asked, answer: "For an hour." });
+    await four.getByRole("button", { name: /^For an hour\. Decided by dana on .* · Is it kept\?$/ }).waitFor();
+    // What was decided in the work is counted, and led to. A question that waits there is none of it.
+    decide(`items/${work.id}`, "Which day last?", { of: { person_id: kim.id } });
+    await four.getByRole("link", { name: new RegExp(`^1 decision on ${work.number}$`) }).waitFor();
+    // What changed tells each with whose word it is, and a decision is no comment.
+    const changed = page.getByRole("region", { name: "What changed", exact: true });
+    const all = changed.getByRole("button", { name: /^Show all/ });
+    if (await all.count()) await all.click();
+    await changed.getByRole("link", { name: /“Not this year\.” was decided on the project Decided by dana on/ }).waitFor();
+    assert.equal(await changed.getByText("commented on the project").filter({ hasText: "payments" }).count(), 0);
+    await changed.getByRole("link", { name: /“For an hour\.” was answered on R4 Decided by dana/ }).click();
+    await until(() => isIn(four), "the focus on what it is about");
+    // One on work that serves nothing is told of as well.
+    const idle = [...session.board().held.values()].map(({ whole }) => whole).find(({ id, in_project, kind, serves }) => id !== work.id && in_project === LANTERN && !kind && !serves?.length)!;
+    decide(`items/${idle.id}`, "In which hall?", { answer: "The small one." });
+    await changed.getByRole("link", { name: new RegExp(`“The small one\\.” was decided on ${idle.number}`) }).waitFor();
+    assert.equal(await four.getByRole("link", { name: new RegExp(`^1 decision on ${work.number}$`) }).count(), 1, "the page has heard of the question by now");
+    // A comment on a requirement leads there.
+    theirs(session, { do: "comment-requirement", id: requirement(2), text: "Read this again." });
+    await changed.getByRole("link", { name: /^R2 has a new comment dana/ }).click();
+    await until(() => isIn(row(page, 2)), "the focus on what the comment is on");
+    // The next ones are in that line, which keeps the focus.
+    await changed.getByRole("link", { name: /^R2 has a new comment dana/ }).focus();
+    for (const text of ["And this.", "And that."]) theirs(session, { do: "comment-requirement", id: requirement(2), text });
+    await changed.getByRole("link", { name: /^R2 has 3 new comments dana/ }).waitFor();
+    assert.match(await page.evaluate(() => document.activeElement!.textContent!), /^R2 has 3 new comments/);
+    // One that was taken back is a line no more.
+    const { version } = there(session, 4).decisions![0]!;
+    theirs(session, { do: "take-back-decision", in: `requirements/${requirement(4)}`, version });
+    await four.getByRole("button", { name: /^Anybody/ }).waitFor({ state: "detached" });
+  });
+
+  each("a decision that was pressed gets the focus however late or far up it is, and takes it from nobody who went on", async (session, page) => {
+    const on = `requirements/${requirement(4)}`;
+    theirs(session, { do: "add-decision", in: on, question: "Who may book?", answer: "Anybody." });
+    for (let nth = 0; nth < 45; nth++) theirs(session, { do: "comment-requirement", id: requirement(4), text: `Word ${nth}` });
+    await session.open(AT);
+    const four = row(page, 4);
+    const onIt = () => page.evaluate(() => !!document.activeElement?.matches("[data-version]") && document.activeElement.textContent!.includes("Who may book?"));
+    let go = () => {};
+    const held = new Promise<void>((done) => (go = done));
+    await page.route(/\/requirement$/, async (route) => (await held, await route.continue()));
+    await four.getByRole("button", { name: /^Anybody/ }).click();
+    const box = four.getByRole("textbox");
+    await box.click();
+    await page.keyboard.type("I am wri");
+    go();
+    await four.getByRole("button", { name: /before these$/ }).waitFor();
+    await page.keyboard.type("ting");
+    assert.equal(await box.inputValue(), "I am writing");
+    // Pressed again, it is there among those that were not shown, and can be seen to have the focus.
+    await four.getByRole("button", { name: /^Anybody/ }).focus();
+    await page.keyboard.press("Enter");
+    await until(onIt, "the focus on the decision");
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none");
+  });
+
+  each("a decision that stands elsewhere on the page is shown there, also when that was filtered", async (session, page) => {
+    // A demand that follows from two, which stand on another requirement and on the project.
+    const named: DecisionLine[] = [];
+    const whole = project(session);
+    session.board().projects.put({ ...whole, requirements: whole.requirements.map((one) => (one.id === requirement(4) ? { ...one, decisions: named } : one)) });
+    for (const [place, question, answer] of [[`requirements/${requirement(2)}`, "Who may book?", "Anybody."], [`projects/${LANTERN}`, "Do we take payments?", "Not this year."]] as const) {
+      named.push(session.board().decisions.line(place, theirs(session, { do: "add-decision", in: place, question, answer }).decision!)!);
+    }
+    assert.deepEqual([there(session, 4).reads, there(session, 2).reads === "unsaid"], ["unsaid", false]);
+    await session.open(AT);
+    const isOn = (words: string) => until(() => page.evaluate((words) => !!document.activeElement?.matches("[data-version]") && document.activeElement.textContent!.includes(words), words), "the focus on the decision");
+    await page.getByRole("group", { name: "Show only" }).getByRole("button", { name: /not said/ }).click();
+    await row(page, 2).waitFor({ state: "detached" });
+    await row(page, 4).getByRole("button", { name: /^Anybody\. Decided by dana/ }).click();
+    await isOn("Who may book?");
+    assert.ok(await isIn(row(page, 2)));
+    await row(page, 4).getByRole("button", { name: /^Not this year\. Decided by dana/ }).click();
+    await isOn("Do we take payments?");
+  });
+
+  each("a letter that is held opens a box and is not written in it", async (session, page) => {
+    await session.open(AT);
+    await page.keyboard.down("c");
+    const title = dialog(page).getByLabel("Title");
+    await until(() => title.evaluate((box) => box === document.activeElement), "the focus in the title");
+    for (let nth = 0; nth < 3; nth++) await page.keyboard.down("c");
+    await page.keyboard.up("c");
+    assert.equal(await title.inputValue(), "");
+    // One that is held where it went down is written.
+    for (let nth = 0; nth < 3; nth++) await page.keyboard.down("o");
+    await page.keyboard.up("o");
+    assert.equal(await title.inputValue(), "ooo");
+  });
+
+  each("an answer that comes while a question has the focus leaves the focus there", async (session, page) => {
+    const on = `requirements/${requirement(4)}`;
+    const ask = (question: string) => {
+      theirs(session, { do: "add-decision", in: on, question, of: { person_id: session.board().people[1]!.id } });
+      return there(session, 4).decisions!.find((one) => one.question === question)!.version;
+    };
+    const [one, two] = [ask("Who may book?"), ask("Who may cancel?")];
+    const answer = (version: string, text: string) => theirs(session, { do: "answer-decision", in: on, version, answer: text });
+    await session.open(AT);
+    const line = row(page, 4).getByRole("button", { name: /Who may book/ });
+    await line.focus();
+    answer(one, "Anybody.");
+    await row(page, 4).getByRole("button", { name: /^Anybody/ }).waitFor();
+    assert.match(await page.evaluate(() => document.activeElement!.textContent!), /^Anybody\..*Who may book\?$/);
+    await row(page, 4).getByRole("button", { name: /Who may cancel/ }).click();
+    const at = () => page.evaluate(() => document.activeElement?.getAttribute("data-version"));
+    await until(async () => (await at()) === two, "the focus on the question");
+    answer(two, "Whoever booked.");
+    await row(page, 4).locator("[data-version]").getByText("Whoever booked.").first().waitFor();
+    assert.equal(await at(), two);
+  });
+
   each("a key that is held presses nothing behind the dialog that it closed, and writes nothing in the one that it opened", async (session, page) => {
     const hold = async () => {
       for (let nth = 0; nth < 5; nth++) await page.keyboard.down("Enter");
@@ -1355,6 +1487,21 @@ for (const browser of BROWSERS) {
     await until(() => !there(session, 1).coming, "confirmed");
     assert.match(await row(page, 1).innerText(), /^No longer/);
     assert.equal(there(session, 1).reads, "no_longer");
+  });
+
+  each("what changed says how many older ones it does not show", async (session, page) => {
+    await page.route("**/project-since", async (route) => {
+      const response = await route.fetch();
+      const answer = (await response.json()) as { result: object };
+      await route.fulfill({ response, json: { ...answer, result: { ...answer.result, more: 3 } } });
+    });
+    await session.open(AT);
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    await part.locator(".lines li").first().waitFor();
+    // While some of those that came are folded away too, the button speaks of them.
+    const all = part.getByRole("button", { name: /^Show all/ });
+    if (await all.count()) await all.click();
+    await part.getByText("And 3 older ones, which are not shown.").waitFor();
   });
 
   each("what changed since a day is on the project's page, and the day is in its address", async (session, page) => {

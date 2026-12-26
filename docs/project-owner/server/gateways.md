@@ -127,6 +127,20 @@ It is the manifest of the Slack gateway of a Supabase project with the server's 
 serves a Supabase project is moved by changing the two `url` lines in its manifest; its token and signing secret
 stay the same.
 
+### The bot's reaction
+
+When the bot has sent a person's message on, it puts a reaction on it: the Brigade mark where the workspace has it as
+a custom emoji named `brigade`, and Slack's robot head (`:robot_face:`) where it has not. Nothing has to be done for
+the robot head. To have the mark, in Slack on a computer:
+
+1. Open the emoji menu in the message field, then Add Emoji, then Upload Image, and take
+   [`brand/slack/slack-emoji-128.png`](../../../brand/slack/slack-emoji-128.png) of this repository.
+2. Name it `brigade` and save.
+
+A workspace's owners can restrict who may add an emoji. The app needs no new scope and no reinstall, and the server no
+restart: a server that found no such emoji looks for it again after ten minutes. Whatever picture has the name
+`brigade` in the workspace is the one the bot uses.
+
 ## Mail
 
 - **Resend.** Add a webhook for the event `email.received` with the address `https://<host>/gateway/mail/resend`.

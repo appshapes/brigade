@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import { answeredWith, isOpen } from "../src/core/decisions.ts";
-import type { Assignee, Comment, Decision, DecisionAct, DecisionOption, DecisionRef, Item, OpenQuestion, Wait } from "../src/shapes.ts";
+import type { Assignee, Comment, Decision, DecisionAct, DecisionLine, DecisionOption, DecisionRef, Item, OpenQuestion, Wait } from "../src/shapes.ts";
 import { block, checked, LIMITS, now, oneLine, refuse, said, type Author } from "./board.ts";
 
 type Reads = NonNullable<Decision["reads"]>;
@@ -20,6 +20,11 @@ interface Around {
 }
 
 const DAY = /^\d{4}-\d\d-\d\d$/;
+/** `in_a_line` of the crate. */
+const inALine = (text: string): string => {
+  const flat = [...text.trim().split(/\s+/).join(" ")];
+  return flat.length > 200 ? `${flat.slice(0, 200).join("").trimEnd()}…` : flat.join("");
+};
 const chose = ({ options = [] }: Decision): string[] => options.filter(({ chosen }) => chosen).map(({ text }) => oneLine(text).toLowerCase()).sort();
 
 export class Decisions {
@@ -58,6 +63,27 @@ export class Decisions {
     return [...asked, ...out];
   }
   has = (place: string): boolean => this.places.has(place);
+
+  /** One in a line: an answer has the words of its question, and a question what came of it. */
+  line(place: string, version: string): DecisionLine | undefined {
+    const find = (version: string | undefined) => this.places.get(place)?.comments.find(({ decision }) => decision && decision.version === version);
+    const had = find(version);
+    if (!had?.decision) return undefined;
+    // What settles a question can stand elsewhere.
+    const by = had.decision.settled?.at(-1);
+    const last = by && this.places.get(by.in)?.comments.find(({ decision }) => decision && decision.version === by.version);
+    const { kind, reads, of, of_id, to } = had.decision;
+    const { at, decision: { options, answer, given_by, given_by_id, by_session, given, how } } = (last ?? had) as One;
+    // What takes an answer back is of the answer, and that of the question.
+    const of_it = find(to)?.decision;
+    const question = had.decision.question ?? of_it?.question ?? find(of_it?.to)?.decision?.question;
+    const chosen = options?.filter(({ chosen }) => chosen).map(({ text }) => inALine(text));
+    const took = kind === "taken_back" ? of_it?.kind : undefined;
+    return {
+      in: place, version, kind, at, ...(question && { question: inALine(question) }), ...(of && { of }), ...(of_id && { of_id }), ...(chosen?.length && { chosen }), ...(answer && { answer: inALine(answer) }),
+      ...(given_by && { given_by }), ...(given_by_id && { given_by_id }), ...(by_session && { by_session }), ...(given && { given }), ...(how && { how }), ...(took && { took }), ...(reads && { reads }),
+    };
+  }
 
   /** Writes what an act says, and hands back its version and the words of the history; nothing where it was so already. */
   act(act: DecisionAct, comments: Comment[], by: Author, { who, next }: Around): { version: string; what: string } | undefined {

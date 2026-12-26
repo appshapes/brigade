@@ -342,7 +342,19 @@
             "text": "The confirmation mail is there within a minute",
             "version": "00000024"
           },
-          "updated_at": "2026-12-07T10:00:00Z"
+          "updated_at": "2026-12-07T10:00:00Z",
+          "decisions": [
+            {
+              "at": "2026-12-07T10:00:00Z",
+              "in": "requirements/00000000000000e3",
+              "kind": "question",
+              "of": "sam@example.com",
+              "of_id": "fedcba9876543210",
+              "question": "Is a minute long enough for every provider?",
+              "reads": "open",
+              "version": "00000034"
+            }
+          ]
         }
       }
     }
@@ -415,7 +427,7 @@
         "position": 39,
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",
@@ -501,7 +513,7 @@
         "position": 39,
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",
@@ -602,7 +614,7 @@
         "position": 39,
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",
@@ -695,7 +707,7 @@
         "project": "00000000000000d1",
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",
@@ -795,7 +807,22 @@
             "text": "The confirmation mail is there within a minute",
             "version": "00000024"
           },
-          "updated_at": "2026-12-08T09:00:00Z"
+          "updated_at": "2026-12-08T09:00:00Z",
+          "decisions": [
+            {
+              "answer": "No: two of them take five.",
+              "at": "2026-12-25T21:55:16.678552Z",
+              "given_by": "Kim Ortiz",
+              "given_by_id": "00000000000000c1",
+              "in": "requirements/00000000000000e3",
+              "kind": "question",
+              "of": "sam@example.com",
+              "of_id": "fedcba9876543210",
+              "question": "Is a minute long enough for every provider?",
+              "reads": "answered",
+              "version": "00000034"
+            }
+          ]
         }
       }
     }
@@ -953,7 +980,31 @@
             }
           ]
         },
-        "position": 39
+        "position": 39,
+        "projects": [
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 0,
+            "id": "00000000000000d2",
+            "in_doubt": 0,
+            "in_part": 0,
+            "name": "Invoices",
+            "requirements": 0,
+            "unsaid": 0
+          },
+          {
+            "changed": 39,
+            "does_not_hold": 0,
+            "holds": 1,
+            "id": "00000000000000d1",
+            "in_doubt": 1,
+            "in_part": 1,
+            "name": "Sign-up",
+            "requirements": 4,
+            "unsaid": 2
+          }
+        ]
       }
     }
   },
@@ -1020,7 +1071,7 @@
         "project": "00000000000000d1",
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",
@@ -1113,7 +1164,19 @@
             "text": "The confirmation mail is there within a minute",
             "version": "00000024"
           },
-          "updated_at": "2026-12-08T09:00:00Z"
+          "updated_at": "2026-12-08T09:00:00Z",
+          "decisions": [
+            {
+              "at": "2026-12-25T21:55:16.683671Z",
+              "in": "requirements/00000000000000e3",
+              "kind": "question",
+              "of": "sam@example.com",
+              "of_id": "fedcba9876543210",
+              "question": "Is a minute long enough for every provider?",
+              "reads": "withdrawn",
+              "version": "00000034"
+            }
+          ]
         }
       }
     }
@@ -1205,7 +1268,7 @@
         "position": 39,
         "projects": [
           {
-            "changed": 38,
+            "changed": 39,
             "does_not_hold": 0,
             "holds": 0,
             "id": "00000000000000d2",

@@ -14,6 +14,7 @@ import { Icon, Mark, type IconName } from "./icons.tsx";
 import { Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useLongWay } from "./once.ts";
+import { isByKey } from "./pressed.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -104,7 +105,7 @@ function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {
   const list = useRef<HTMLUListElement>(null);
   /** Whoever takes one away by a key goes on at the next one. */
   const takeAway = (event: MouseEvent, one: string, at: number) => {
-    if (event.detail === 0) {
+    if (isByKey(event)) {
       const next = list.current?.children[at + 1] ?? list.current?.children[at - 1] ?? list.current?.parentElement;
       next?.querySelector("a")?.focus();
     }
