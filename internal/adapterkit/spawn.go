@@ -406,14 +406,36 @@ type QuietSpec struct {
 // same SIGTERM-then-SIGKILL cancel. The error is the raw one, for the
 // caller's redacting logger; nothing here parses, keeps or echoes output.
 func RunQuiet(ctx context.Context, spec QuietSpec) error {
+	return runQuiet(ctx, spec, io.Discard)
+}
+
+// RunOutput is RunQuiet for a program of the platform that answers a
+// question on stdout, in at most limit bytes (work item 629). A program
+// that writes more is ended, and that is an error, as an exit that is not
+// 0 is: a part of an answer is never returned.
+func RunOutput(ctx context.Context, spec QuietSpec, limit int) ([]byte, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	out := &cappedStdout{limit: limit, cancel: cancel}
+	err := runQuiet(ctx, spec, out)
+	if out.truncated {
+		return nil, errors.New("adapterkit: the program wrote more than its caller takes")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.buf.Bytes(), nil
+}
+
+func runQuiet(ctx context.Context, spec QuietSpec, stdout io.Writer) error {
 	if len(spec.Argv) == 0 {
-		return errors.New("adapterkit: RunQuiet called with an empty argv")
+		return errors.New("adapterkit: a program is run with an empty argv")
 	}
 	//nolint:forbidigo // adapterkit/spawn.go IS the spawn seam the 7.3 forbidigo rule points callers at.
 	cmd := exec.CommandContext(ctx, spec.Argv[0], spec.Argv[1:]...)
 	// Never nil: a nil cmd.Env would inherit this process's environment.
 	cmd.Env = append(make([]string, 0, len(spec.Env)), spec.Env...)
-	cmd.Stdout = io.Discard
+	cmd.Stdout = stdout
 	cmd.Stderr = io.Discard
 	cmd.Cancel = func() error { return cancelProcess(cmd.Process) }
 	cmd.WaitDelay = spec.WaitDelay

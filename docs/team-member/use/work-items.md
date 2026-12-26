@@ -316,11 +316,12 @@ under no roadmap item: 7 on the lists (brigade work-item list shows the board)
 ```
 $ brigade work-item page
 wrote: file:///Users/you/.local/state/brigade/pages/board-6f0f2b41a3c5d7e9f1a2b3c4d5e6f708.html
-the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; the command asked your default browser to open it; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself
+the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 lists; the command asked your default browser to open it, and where no tab shows, copy the address above into the browser you use; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself
 ```
 
 - **It opens in your browser.** The command writes the page and gives it to the default browser of your
-  machine. `--no-open` writes the page and opens nothing: use it in a script and on a machine with no desktop.
+  machine. The command cannot know whether a tab shows: when you see none, copy the `wrote:` address into the browser you use.
+  `--no-open` writes the page and opens nothing: use it in a script and on a machine with no desktop.
   With `--out <file>` the command opens nothing. When no browser can be started, the command says so in one
   line on stderr and the page is written: open the `wrote:` address yourself.
 - **One file, read-only.** Each list is a column. Each open work item is a card with its number, its whole

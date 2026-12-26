@@ -44,7 +44,8 @@ Details: [Transfer the team](transfer-the-team.md).
 ## Move the team to a server
 
 1. In a checkout of the team: `brigade team move --to <url> --secret-file <path>`, with the server's URL and
-   the file `team create` wrote. In a session, `/brigade:move` asks you for both and runs it.
+   the file `team create` wrote. In a session, `/brigade:move` asks you for the URL and
+   whether the file it found is the right one, and runs it.
 2. Add `--certificate sha256:<fingerprint>` for a server that made its own certificate, and
    `--create-token-file <path>` for one that asks for a creation token. Answer `y`.
 3. Commit and push `.brigade.json` in every repository of the team. Your members run nothing: each one's next

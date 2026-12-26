@@ -6,7 +6,7 @@ import { test } from "node:test";
 import type { BrowserContextOptions, Locator, Page } from "playwright-core";
 import { LANTERN, PEOPLE, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, column, dialog, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, column, dialog, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const welcome = (page: Page): Locator => page.getByRole("region", { name: /^Welcome to / });
@@ -27,7 +27,7 @@ for (const browser of BROWSERS) {
         session.server.switches.isFirst = true;
         await run(session, session.page);
       } catch (error) {
-        await session.end().catch((faults: Error) => ((error as Error).message += `\n${faults.message}`));
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
         await opened.close();
         throw error;
       }

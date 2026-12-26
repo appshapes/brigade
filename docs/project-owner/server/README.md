@@ -96,7 +96,8 @@ Details: [Open the gateways](gateways.md).
 
 1. The server needs a public name with a certificate that browsers trust, and to reach the provider over HTTPS.
 2. Make a client at Google, at Microsoft or at both, each with its one redirect address:
-   `https://<server>/app/signed-in/google` and `https://<server>/app/signed-in/microsoft`.
+   `https://<server>/app/signed-in/google` and `https://<server>/app/signed-in/microsoft`. For people outside your own
+   organization Google wants a home page and a privacy page on the server's domain first.
 3. Put each client secret in a file of its own, name them in one JSON file with the server's address, and start the
    server with `--app-config <file>`.
 4. Check it: sign in at `https://<server>/app/` once with each provider. "No team here knows this account yet" is the right

@@ -1,6 +1,6 @@
 # 0042. Open the board's page in the member's browser, and show a work item in a dialog
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0082
 - **Date:** 2026-11-29
 - **Supersedes:** none
 

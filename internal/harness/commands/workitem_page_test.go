@@ -186,7 +186,7 @@ func TestWorkItemPageDefaultPathAndJSON(t *testing.T) {
 	want := filepath.Join(f.stateDir, PagesDir, "board-"+filepath.Base(folder)+".html")
 	res := env.Result
 	if res.Path != want || res.URL != fileURL(want) || res.Open != 1 || res.Closed != 0 || res.Lists != 3 ||
-		res.Verb != "page" || res.SelfSessionID != selfSessionID || res.Note != WorkItemPageNote {
+		res.Verb != "page" || res.SelfSessionID != selfSessionID || res.Note != WorkItemPageNote+PageOpenedNote {
 		t.Fatalf("result = %+v\nwant the path %s", res, want)
 	}
 	raw, err := os.ReadFile(want)

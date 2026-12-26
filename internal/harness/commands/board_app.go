@@ -54,6 +54,10 @@ const (
 	BoardNotJoined = "this machine has not joined the team: run `brigade team join --secret-file <path>` in your own terminal first"
 	// BoardAppNote is the note of the --json results.
 	BoardAppNote = "a name is unverified text; person_id, invitation_id and principal_ref are the stable identities"
+	// BoardOpenByHand starts the line with the page's address, for a member
+	// who sees no tab. To copy and not to click: a click asks the system again,
+	// which chose the wrong window. The address is the file's and holds no secret.
+	BoardOpenByHand = "no tab there? copy this address into the browser you use on this machine: "
 	// BoardOpenNotOpened starts the line on stderr for an app that no
 	// browser was started for; the reason follows it.
 	BoardOpenNotOpened = "brigade: board open did not open the app in a browser: "
@@ -71,11 +75,16 @@ type (
 		AppURL  string `json:"app_url"`
 		// Link is in a terminal's answer alone, and there only when no
 		// browser was started.
-		Link   string     `json:"link,omitzero"`
+		Link string `json:"link,omitzero"`
+		// File is the page that goes on to the app, and URL the same as
+		// a file: address, which holds no secret.
 		File   string     `json:"file,omitzero"`
+		URL    string     `json:"url,omitzero"`
 		EndsAt *time.Time `json:"ends_at,omitzero"`
-		Opened bool       `json:"opened"`
-		Note   string     `json:"note"`
+		// Opened says that the default browser was asked, which is all that
+		// the command can know.
+		Opened bool   `json:"opened"`
+		Note   string `json:"note"`
 	}
 	boardInviteResult struct {
 		TeamRef      string    `json:"team_ref"`
@@ -176,10 +185,12 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 			inv.logger().Warn("board open: the page could not be written", log.Err(err))
 			return &protocol.Error{Code: protocol.CodeInternal, Message: "the page that opens the app could not be written"}
 		}
+		out.URL = fileURL(out.File)
 	}
 	if !noOpen {
 		if err := inv.openPage(out.File); err == nil {
 			out.Opened = true
+			out.Note += PageOpenedNote
 		} else if inv.Err != nil {
 			_, _ = io.WriteString(inv.Err, BoardOpenNotOpened+oneLine(protocol.Sanitize(err.Error()))+"\n")
 		}
@@ -193,11 +204,11 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 	var lines []string
 	switch {
 	case out.Opened:
-		lines = []string{"opened: the board's app, " + res.AppURL + ", in your default browser"}
+		lines = []string{"asked your default browser to open the board's app, " + res.AppURL, BoardOpenByHand + out.URL}
 	case res.Link == "":
 		lines = []string{"open in a browser: " + res.AppURL}
 	case t.inSession:
-		lines = []string{"wrote: " + fileURL(out.File), "open that page in a browser on this machine: it goes on to the board's app, " + res.AppURL}
+		lines = []string{"wrote: " + out.URL, "open that page in a browser on this machine: it goes on to the board's app, " + res.AppURL}
 	default:
 		lines = []string{"open in a browser: " + res.Link}
 	}

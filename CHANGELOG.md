@@ -7,6 +7,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Five steps that take your team's board into a browser** (work item 628). One short page for a Team Admin,
+  [Get the board into a browser](docs/team-admin/configure/board-in-a-browser.md), says what to say to your session at each step,
+  and what only you can do. Three skills changed so that it holds together:
+  - the skill that moves a team asks, before the move, whether to turn on the team's board as well, and afterwards whether to save
+    it for everyone. The session that moved the team then has the board at once;
+  - it also looks in your home folder for the team's secret file, by its name and without reading it, and asks "Is it this one?"
+    You no longer have to find the path. It uses no file you did not name or say yes to
+    ([Security, section 21](docs/security.md));
+  - "Turn on our board" is something you can ask for: the session adds the line to `.brigade.json` and tells you what to type;
+  - "Open our board" on a board with nothing on it asks what the first thing is that has to be done, adds it and opens the board.
+
+### Changed
+
+- **The operator's page says what publishing a sign-in takes** (work item 628): the home page and the privacy page that Google asks
+  for, where they can stand, and why Microsoft says "unverified"
+  ([Let people sign in to the board](docs/project-owner/server/sign-in.md)).
+
+### Fixed
+
+- **The board opens in the window you use, and Brigade no longer says "opened" for a page it cannot see** (work item 629, ADR 0082).
+  On a Mac, `brigade board open` and `brigade work-item page` could give their page to a Chrome or an Edge that a test tool had
+  left running with no window: the command said "opened", and no tab appeared. Both browsers now open it in your own window.
+  On every system the two commands say that they asked your default browser, and print the page's address, to copy
+  into your browser when you see no tab. The address is that of a file of yours on your machine, never the link itself. In a `--json` result
+  `opened` still says that a browser was asked, and the note beside it now says that this is all it means;
+  `board open --json` has the address too, as `url`.
+
 ## [0.66.1] — 2026-12-26
 
 **Who must act**

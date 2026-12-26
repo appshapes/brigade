@@ -7,12 +7,31 @@ of every checkout reads it at start, and a member can only switch things off on 
 
 | If you want to | Go to |
 | --- | --- |
+| have your people open the team's board in a browser | [Get the board into a browser](#get-the-board-into-a-browser) |
 | keep folders in step between teammates' checkouts | [Set the folders to sync](#set-the-folders-to-sync) |
 | have the team's sessions keep state for the digests members subscribe to | [Set up the digests](#set-up-the-digests) |
 | have the team keep its work items in Brigade, on one board for all its repositories | [Turn on the Brigade Board](#turn-on-the-brigade-board) |
 | slow the timers for a backend plan with a request cap, or change when an idle VS Code session closes | [Set the timers](#set-the-timers) |
 | tell people without a session how to reach the team | [Name the gateways](#name-the-gateways) |
 | know what the file carries, and what every member's plugin must be first | [Know the team file](#know-the-team-file) |
+
+## Get the board into a browser
+
+Say what is in quotes to a session in your project, on the computer where you made the team.
+
+1. Ask whoever runs your Brigade server for its address, and for the file that lets a team in, if there is one. Open
+   the address in your browser with `/app/` after it. A page where you can sign in means that it is ready.
+2. "Update Brigade, and ask my team to update too." Then type `/reload-plugins`. Tell the people who have
+   no session open yourself.
+3. "Move our team to *the address*, and turn on our board." When it asks whether to save this for everyone, say yes.
+   Is your team on that server already? Then: "Turn on our board."
+4. "Open our board." In the browser, say that it is you, and sign in.
+5. In the browser, under **People**:
+   - say who each one is, if it asks;
+   - write a name, press **Make a link**, and send the link to that person;
+   - when your whole team is there, press **Everyone has arrived**, if you see it.
+
+Details: [Get the board into a browser](board-in-a-browser.md).
 
 ## Set the folders to sync
 

@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { Comment, Decision, DecisionAct } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, dialog, hold, KINDS, panel, pick, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 
 const person = (name: string) => PEOPLE.find((one) => one.name.startsWith(name))!;
 const [KIM, SAM, NOOR] = [person("Kim"), person("sam"), person("Noor")];
@@ -25,7 +25,7 @@ for (const browser of BROWSERS) {
         const { id } = session.some(({ stands, comments, waits_on, list }) => stands === "lists" && list === "todo" && comments.length === 0 && !waits_on);
         await run(session, session.page, id);
       } catch (error) {
-        await session.end().catch((faults: Error) => ((error as Error).message += `\n${faults.message}`));
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
         await opened.close();
         throw error;
       }

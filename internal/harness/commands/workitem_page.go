@@ -55,7 +55,7 @@ const (
 	// command writes (ADR 0047).
 	WorkItemPageOutIt  = "open it in a browser, and run brigade work-item page again for later changes"
 	WorkItemPageOpenIt = "open it in a browser; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
-	WorkItemPageOpened = "the command asked your default browser to open it; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
+	WorkItemPageOpened = "the command asked your default browser to open it, and where no tab shows, copy the address above into the browser you use; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
 	// WorkItemPageNoTeamFile is the `config` message of a terminal outside
 	// a checkout whose team file could name the board.
 	WorkItemPageNoTeamFile = "no " + teamfile.FileName + " here: outside a session, brigade work-item page reads the board of the team whose file is in this checkout"
@@ -185,6 +185,7 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 			}
 		} else {
 			res.Opened = true
+			res.Note += PageOpenedNote
 		}
 	}
 	if inv.JSON {

@@ -62,6 +62,48 @@ func TestRunQuiet(t *testing.T) {
 	}
 }
 
+// TestRunOutput holds the form that answers: the whole of stdout with an
+// exit of 0, and nothing of it with another exit, or when it is longer than
+// the caller takes.
+func TestRunOutput(t *testing.T) {
+	t.Parallel()
+	echoPath, err := exec.LookPath("echo")
+	if err != nil {
+		t.Skip("no `echo` on PATH")
+	}
+	lsPath, err := exec.LookPath("ls")
+	if err != nil {
+		t.Skip("no `ls` on PATH")
+	}
+	yesPath, err := exec.LookPath("yes")
+	if err != nil {
+		t.Skip("no `yes` on PATH")
+	}
+	// The deadline is a hang catcher: a program that writes for ever has to
+	// be ended by its first byte too many.
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	run := func(limit int, argv ...string) (string, error) {
+		out, err := adapterkit.RunOutput(ctx, adapterkit.QuietSpec{Argv: argv}, limit)
+		return string(out), err
+	}
+	if out, err := run(6, echoPath, "hello"); err != nil || out != "hello\n" {
+		t.Errorf("echo: %q, %v", out, err)
+	}
+	if out, err := run(5, echoPath, "hello"); err == nil || out != "" {
+		t.Errorf("one byte too many: %q, %v, want an error alone", out, err)
+	}
+	if out, err := run(4096, yesPath); err == nil || out != "" || ctx.Err() != nil {
+		t.Errorf("a program with no end: %d bytes, %v, the deadline %v; want an error alone, at once", len(out), err, ctx.Err())
+	}
+	if out, err := run(4096, lsPath, "/", "/nonexistent/brigade-output-test"); err == nil || out != "" {
+		t.Errorf("an exit that is not 0: %q, %v, want an error alone", out, err)
+	}
+	if _, err := run(1); err == nil {
+		t.Error("an empty argv: nil error")
+	}
+}
+
 // TestStartDetached holds the detached start (work item 548): a program
 // that starts is a nil error and it runs with no wait from the caller, a
 // missing program is an error, and an empty argv is refused before

@@ -49,8 +49,17 @@ and the paths are those inside it.
 4. Copy the **client ID**, and the **client secret** into its file. Google shows the whole secret this once. A
    lost one is replaced with **Add secret** on the client's page.
 
-Add no logo and no further permission. The server asks for the name, the address and nothing else, which Google counts
-as neither sensitive nor restricted. A logo sends the app through Google's review first.
+Add no further permission. The server asks for the name, the address and nothing else, which Google counts as neither
+sensitive nor restricted.
+
+**What publishing takes**, as we met it on our own server on 2026-12-26:
+
+- An external app is published only with a home page and a privacy page on the server's own domain, named under
+  **Branding**. The words are yours: say who runs the server and what it keeps, which
+  [Security, section 23](../../security.md#23-the-board-in-a-browser) lists. Where the pages can stand is under
+  [Start it](#start-it).
+- Google then checks the name and the logo, and shows both to whoever signs in. Ours took about a minute. An app with no logo
+  works as well.
 
 ## Microsoft
 
@@ -69,6 +78,13 @@ as neither sensitive nor restricted. A logo sends the app through Google's revie
 5. Under **Certificates & secrets**, **Client secrets**, **New client secret**: choose how long it lasts, 24 months at
    most. Copy its **Value** into its file: it is shown this once. The *Secret ID* beside it is not the secret.
    Note the day it ends.
+
+**What Microsoft shows meanwhile.** Its page says "unverified" under your app's name until Microsoft has verified who publishes
+it. People can sign in all the same. For the word to go, your organization joins Microsoft's partner program, which checks
+the business, and the app is then marked with that membership, from a work account of the directory it is registered in. What
+else it asks for is in Microsoft's list
+([Publisher verification](https://learn.microsoft.com/en-us/entra/identity-platform/publisher-verification-overview)).
+**Branding & properties** takes a logo and the addresses of your two pages at once.
 
 An organization may allow no application that its administrator has not approved. Its people then see Microsoft's own page
 that says so, and their administrator approves yours there.
@@ -125,13 +141,16 @@ brigade-server: the board's app is at https://brigade.example.com/app/, and peop
 A file that is wrong stops the start, and the line on stderr names the member that is, or for a name the server does not
 know or one that is missing, the line and the column.
 
-**Check it.** Open `https://brigade.example.com/app/` in a browser and sign in, once with each provider. "This account is in no
-team here" is the right answer: it means that the redirect address and the secret are good. Then a member of a team whose
+**Check it.** Open `https://brigade.example.com/app/` in a browser and sign in, once with each provider. "No team here knows
+this account yet" is the right answer: it means that the redirect address and the secret are good. Then a member of a team whose
 board is on runs `brigade board open` and signs in. When that says that the board is not on the server yet, a session of the
 team adds a work item first.
 
 A proxy passes `/app/` on as it passes the rest, with its answers as they are. It must keep the `Origin` header of a
-request and add no page of its own. The app's answers tell a browser to use HTTPS alone for this host name for a year, on
+request and change no answer of the server's. The home page and the privacy page that Google asks for can stand on the proxy,
+under addresses of their own such as `/about` and `/privacy`, but with no script and a policy that allows none
+(`Content-Security-Policy: default-src 'none'`): a script under this name could read what the browser keeps for the app, and
+act in it. The app's answers tell a browser to use HTTPS alone for this host name for a year, on
 every port, so serve nothing over plain HTTP under the same name.
 
 ## Keep it

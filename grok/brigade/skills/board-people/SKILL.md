@@ -83,9 +83,26 @@ can read, and the command prints the file's path.
 
 - **Give your user the path.** Never read the file, never copy or send what is in it, and never put it in a message, on the
   board or in a commit. To send it, use `--email` or `--slack`, with the address your user gave you.
-- `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. It opens in their browser. When it
-  says `wrote:` instead, nothing was opened: give them that address to open on this machine, and nobody else.
+- `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. The command asks their default
+  browser to open it, and cannot know whether a tab shows: say that the browser was asked, never that the app is open.
+- **When your user sees no tab**, give them the `file:` address that the command printed, to copy into the browser they use on
+  this machine (a click can go to the wrong window again), and nobody else. A Brigade of 0.66.1 or older printed `opened:` and no address: run
+  `brigade board open --no-open` for one. When the 5 minutes are over, or the page says that the link has been used, run the
+  command again for a new link, once your user is ready. When it says `wrote:`, nothing was opened: give them that address too.
 - For somebody else it is always an invitation, never your user's own link.
+
+## When the board does not open yet
+
+Two refusals of `open` have a way on. Every other one is final, as above.
+
+- **`the team's board is not on the server yet`** (`conflict`, `no_board`): nothing is on the board, and it opens once
+  something is. When this session began before the board was turned on, the next point comes first: nothing can be added
+  yet. Otherwise ask your user "What is the first thing that has to be done?" and add their answer, in their words, with
+  `brigade work-item add`, its text on stdin in a quoted heredoc. Then run `brigade board open` once more. Never make up
+  a work item.
+- **`this session has no Brigade Board`** from that `add` (`config`, `no_board`), while the project's `.brigade.json` has
+  `"board": true`: the board was turned on after this session began. Tell your user to start a new session and to ask again.
+  Where the file does not have it, the team's board is off: turning it on is the `work-item` skill's, when your user asks.
 
 The two procedures are `docs/team-admin/members/people.md` and `docs/team-admin/members/app.md` in the Brigade
 repository.
