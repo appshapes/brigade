@@ -94,7 +94,7 @@ func TestBoardOpen(t *testing.T) {
 			address := fileURL(opened[0])
 			says := []string{BoardOpenByHand + address + "\n"}
 			if asJSON {
-				says = []string{`"file_url":"` + address + `"`, PageOpenedNote}
+				says = []string{`"url":"` + address + `"`, PageOpenedNote}
 			} else if strings.Contains(out, "opened") {
 				t.Errorf("%s: says that a page was opened:\n%s", name, out)
 			}

@@ -23,7 +23,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   On every system the two commands say that they asked your default browser, and print the page's address, to copy
   into your browser when you see no tab. The address is that of a file of yours on your machine, never the link itself. In a `--json` result
   `opened` still says that a browser was asked, and the note beside it now says that this is all it means;
-  `board open --json` has the address too, as `file_url`.
+  `board open --json` has the address too, as `url`.
 
 ## [0.66.1] — 2026-12-26
 
