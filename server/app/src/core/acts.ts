@@ -606,7 +606,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
 }
 
 /** What a project or a requirement is called. */
-export function nameOn({ pages }: Seen, act: Act): string {
+function nameOn({ pages }: Seen, act: Act): string {
   const id = "id" in act ? act.id : "";
   const { project, requirement } = onProject(id) ?? {};
   return requirement ? requirementOf(pages, id)?.one.label || "The requirement" : (pages?.get(project ?? "")?.name ?? "The project");

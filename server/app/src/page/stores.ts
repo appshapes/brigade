@@ -3,7 +3,7 @@
 
 import { requirementOf } from "../core/project.ts";
 import { useSyncExternalStore } from "react";
-import { nameOn, TEXTS, type ActOn } from "../core/acts.ts";
+import { TEXTS, type ActOn } from "../core/acts.ts";
 import { standing, wordsOf, type KeptAct } from "../core/kept.ts";
 import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
@@ -144,7 +144,10 @@ export function goesOn(store: Store): void {
   for (const { act } of new Map(alone.map((one) => [one.undoes, one])).values()) {
     const id = "id" in act ? act.id : undefined;
     const item = store.shown.byId.get(id ?? "");
-    const what = item ? `${numbered(item)}, "${item.title}"` : id && onProject(id) ? nameOn(store.shown, act) : undefined;
+    // No project's page is read yet, and the board has the name of each.
+    const on = onProject(id ?? "");
+    const project = on && store.shown.projects?.find((one) => one.id === on.project)?.name;
+    const what = item ? `${numbered(item)}, "${item.title}"` : project && `${on.requirement ? "a requirement of" : "the project"} "${project}"`;
     shows(`You took back what you did, and the page was closed before the server answered. Look whether it is still on the board${what ? `: ${what}` : ""}.`, [], { store, id });
   }
   goOn(store);

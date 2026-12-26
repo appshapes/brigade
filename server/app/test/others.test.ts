@@ -8,6 +8,7 @@ import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
@@ -319,6 +320,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const second = await on.open("board", TEAMS.ours, await on.context.newPage());
     await nothingStored(second);
     assert.deepEqual(added(), ["dropped"]);
+    assert.equal(await second.locator(".refused").count(), 0, "it was sent, so nothing is told of");
   });
 
   test("what was put back longer ago than a day, and only the undo went unheard, is told of by its number, and not sent", async () => {
@@ -367,6 +369,29 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.notEqual(state, "dropped");
   });
 
+  test("an undo on a requirement or a project that went unheard a day ago is told of with the project's name and the way there", async () => {
+    withProjects(on.board());
+    const { name } = on.board().projects.page(LANTERN);
+    await on.open("board");
+    const other = await on.context.newPage();
+    await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
+    await on.page.close();
+    await other.evaluate(([team_ref, project, requirement]) => {
+      const at = Date.now() - 21 * 60 * 60 * 1000;
+      const acts = [`requirement:${project}:${requirement}`, `project:${project}`].map((id, nth) => (
+        { team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was: "After" } }, at, undoes: `one ${nth}` }));
+      localStorage.setItem(`brigade-drafts ${crypto.randomUUID()}`, JSON.stringify({ writer: "a1", acts, left: [], drafts: [], choices: [] }));
+    }, [TEAMS.ours, LANTERN, requirement(11)] as const);
+    const page = await on.open("board", TEAMS.ours, other);
+    const says = (what: string) => page.locator(".refused", { hasText: `Look whether it is still on the board: ${what} "${name}".` });
+    await says("the project").getByRole("button", { name: "Open it" }).waitFor();
+    await says("a requirement of").getByRole("button", { name: "Open it" }).click();
+    await page.waitForURL(new RegExp(`projects/${LANTERN}#${requirement(11)}$`));
+    await until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(11)), "the focus on the requirement");
+    await nothingStored(page);
+    assert.notEqual(on.board().projects.page(LANTERN).name, "Before", "nothing is sent");
+  });
+
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
     const first = await on.open("board");
     on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });
@@ -393,6 +418,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const second = await on.open("board", TEAMS.ours, other);
     const card = second.locator(".refused", { hasText: says });
     await card.waitFor();
+    assert.equal(await second.locator(".refused").count(), 1, "told of once, with its text");
     assert.deepEqual(await card.locator("pre").allInnerTexts(), [`Long ago, ${what}`, "Said on it"]);
     assert.ok(![...on.board().held.values()].some(({ whole }) => whole.title.startsWith("Long ago")), "nothing of it sent");
   });

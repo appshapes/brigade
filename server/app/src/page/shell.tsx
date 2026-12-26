@@ -204,6 +204,8 @@ function Told() {
   }, [done, still]);
   const to = (id: string | undefined) => {
     const now = id && store.now(id);
+    const on = now ? onProject(now) : undefined;
+    if (on && (on.project !== project || on.requirement)) return <OpenProject id={on.project} requirement={on.requirement} />;
     const known = now && store.shown?.byId.has(now) && now !== item ? now : undefined;
     return known && <button type="button" className="plain" onClick={() => open.go(known)}>Open it</button>;
   };
@@ -249,12 +251,18 @@ function Told() {
   );
 }
 
-/** The way to a project that was added just now. No two of a team have one name. */
-function OpenProject({ name }: { name: string }) {
+/** The way to a project, or to a requirement on its page. One that was added just now is known by its name: no two of a team have one. */
+function OpenProject({ name, id, requirement }: { name?: string; id?: string; requirement?: string | undefined }) {
   const { team } = useWhere();
   const navigate = useNavigate();
-  const project = useShown().projects?.find((one) => one.name === name)?.id;
-  return project && <button type="button" className="plain" onClick={() => (read.done(), void navigate({ to: "/$team/projects/$project", params: { team, project } }))}>Open it</button>;
+  const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
+  const go = () => {
+    read.done();
+    const row = requirement && document.getElementById(requirement);
+    if (row) return row.focus();
+    void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
+  };
+  return project && <button type="button" className="plain" onClick={go}>Open it</button>;
 }
 
 /** Which work item was put back as it was, or was not changed, and where that is: nobody has to have it before them. */

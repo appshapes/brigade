@@ -78,6 +78,8 @@ kbd {
 .small { font-size: var(--small); }
 .space { flex: 1; }
 .warn { color: var(--warn); }
+.no-such { align-items: start; display: flex; gap: 8px; justify-content: space-between; margin-bottom: 16px; }
+.no-such p { margin: 0; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .number { color: var(--quiet); font-size: var(--small); font-weight: var(--plain); font-variant-numeric: tabular-nums; }
 /* Words for those who hear the page. */

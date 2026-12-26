@@ -17,7 +17,8 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The app says when what somebody took back may still be on the board** (work item 620). Somebody added a work item and took it
   back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
   later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of
-  now, by its number and title, with a way to open it.
+  now, by its number and title, with a way to open it; of a requirement or a project, by the project's name.
+- **A link to a requirement that is not there says so** (work item 620). It opened its project's page at the top with no word.
 
 ## [0.11.0] — 2026-12-25
 

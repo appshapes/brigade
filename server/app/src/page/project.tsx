@@ -107,9 +107,12 @@ function Whole({ project }: { project: Project }) {
     row?.focus({ preventScroll: true });
     seek(undefined);
   }, [sought, only]);
-  // An address can name a requirement: the browser looked for it before it was here.
+  // An address can name a requirement: the browser looked for it before it was here. One that is not here is said.
+  const [isLost, setLost] = useState(false);
   useEffect(() => {
-    if (location.hash) document.getElementById(location.hash.slice(1))?.focus();
+    const named = location.hash && document.getElementById(location.hash.slice(1));
+    if (named) named.focus();
+    else if (location.hash) setLost(true);
   }, []);
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
@@ -140,6 +143,12 @@ function Whole({ project }: { project: Project }) {
       }}
     >
       <div>
+        {isLost && (
+          <div role="alert" className="no-such">
+            <p className="warn">This project has no such requirement. The link may have lost its end on the way.</p>
+            <button type="button" className="plain" aria-label="I have read this" onClick={() => setLost(false)}><Icon is="close" /></button>
+          </div>
+        )}
         <header className="of-project" data-texts tabIndex={-1}>
           <Text id={id} field="title" text={project.name} at={at} setAt={setAt} label="Name of the project" limit={limits?.name}>{(name) => <h1>{name}</h1>}</Text>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}

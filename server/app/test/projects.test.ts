@@ -506,7 +506,20 @@ for (const browser of BROWSERS) {
     await until(() => row(page, 11).evaluate((row) => row === document.activeElement), "the focus on the requirement");
     await page.keyboard.press("k");
     await until(() => row(page, 10).evaluate((row) => row === document.activeElement), "the one before");
+    assert.equal(await page.getByText("This project has no such requirement").count(), 0);
     await tabTo(page, row(page, 10).getByRole("button", { name: "Say how true it is" }).or(row(page, 10).locator(".how-true")).first());
+  });
+
+  each("an address of a requirement that is not there says so, until that is read", async (session, page) => {
+    await session.open(`${AT}#00000000000000ff`);
+    const says = page.getByRole("alert").filter({ hasText: "This project has no such requirement" });
+    await says.waitFor();
+    await row(page, 1).waitFor();
+    await says.getByRole("button", { name: "I have read this" }).click();
+    await says.waitFor({ state: "detached" });
+    await session.open(AT);
+    await row(page, 1).waitFor();
+    assert.equal(await says.count(), 0, "an address that names none");
   });
 
   // Beside somebody else
