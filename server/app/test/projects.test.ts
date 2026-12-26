@@ -323,6 +323,21 @@ for (const browser of BROWSERS) {
     assert.deepEqual([mark!.is, mark!.does, mark!.does_not, mark!.since], ["in_part", "The summary.", "The figures.", { before: true }]);
   });
 
+  // `pick` waits until the box stands still, so it cannot tell. In WebKit such a press was once not taken, and nobody knows why (2026-12-26).
+  each("a choice is taken the moment its box is there", async (session, page) => {
+    await session.open(AT);
+    for (const name of [/^In part/, /^It holds/, /^In part/, /^It holds/]) {
+      await row(page, 4).focus();
+      await page.keyboard.press("s");
+      const one = dialog(page).getByRole("radio", { name });
+      const { x, y, height } = (await one.locator("xpath=ancestor::label").boundingBox())!;
+      await page.mouse.click(x + 40, y + height / 2);
+      assert.ok(await one.isChecked(), String(name));
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+    }
+  });
+
   each("a doubt is answered with one press", async (session, page) => {
     await session.open(AT);
     await page.getByRole("button", { name: "1 to answer" }).click();

@@ -1,0 +1,109 @@
+// What the mouse of `pointer.ts` has to hold, on a page of its own, so that what an app is told can be counted. No desktop is touched.
+
+import assert from "node:assert/strict";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import type { Browser, BrowserContext, Page } from "playwright-core";
+import { BROWSERS, KINDS } from "./browser.ts";
+import { hearsThePointer, ownMouse, steady } from "./pointer.ts";
+
+const BARE = `<!doctype html><body style="margin:0"><button style="position:absolute;left:300px;top:200px;width:200px;height:60px">On or off</button>
+<a href="/second" style="position:absolute;left:300px;top:500px">The second page</a>
+<script>window.app = []; window.isOn = false; document.querySelector("button").onclick = () => (isOn = !isOn);
+for (const kind of ["pointermove", "pointerdown", "pointerup"]) addEventListener(kind, (event) => app.push(kind + " " + event.clientX + "," + event.clientY), true);</script>`;
+
+for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () => {
+  let [browser, context, page] = [] as unknown as [Browser, BrowserContext, Page];
+  before(async () => void (browser = await KINDS[name].launch()));
+  after(() => browser.close());
+  beforeEach(async () => {
+    context = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+    await context.addInitScript(hearsThePointer);
+    context.on("page", steady);
+    await context.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: BARE }));
+    page = await context.newPage();
+    await page.goto("http://bare.test/first");
+  });
+  afterEach(() => context.close());
+  const app = (kind: string) => page.evaluate((kind) => (window as unknown as { app: string[] }).app.filter((one) => one.startsWith(kind)), kind);
+  const isOn = () => page.evaluate(() => (window as unknown as { isOn: boolean }).isOn);
+  /** Does something else in place of a step, or after it, the first time alone. */
+  const once = <Step extends "move" | "down" | "up">(step: Step, does: (own: ReturnType<typeof ownMouse>, ...args: any[]) => Promise<void>) => {
+    const mouse = ownMouse(page);
+    const own = { ...mouse };
+    let isDone = false;
+    mouse[step] = ((...args: any[]) => (isDone ? (own[step] as any)(...args) : ((isDone = true), does(own, ...args)))) as never;
+  };
+  const strays = async ({ move }: ReturnType<typeof ownMouse>) => (await move(700, 230), await move(400, 230));
+
+  test("a press that arrived is not made again because the pointer was elsewhere after it", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    once("down", async (own) => (await own.down(), await strays(own)));
+    await page.mouse.down();
+    assert.deepEqual(await app("pointerdown"), ["pointerdown 400,230"]);
+  });
+  test("and neither is a letting go: what is pressed once is pressed once", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    once("up", async (own) => (await own.up(), await strays(own)));
+    await page.mouse.down();
+    await page.mouse.up();
+    assert.deepEqual([await app("pointerup"), await isOn()], [["pointerup 400,230"], true]);
+  });
+  test("a move that ends on its way has not arrived", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.mouse.move(100, 100);
+    once("move", (own) => own.move(300, 200, { steps: 4 }));
+    await page.mouse.move(500, 300, { steps: 8 });
+    assert.deepEqual([(await app("pointermove")).at(-1), mock.callCount()], ["pointermove 500,300", 1]);
+  });
+  test("a press of which the page heard nothing but a move there is made again", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    once("down", (own) => own.move(401, 230));
+    await page.mouse.down();
+    assert.equal((await app("pointerdown")).length, 1);
+  });
+  test("a step that is lost while the page's clock stands is made again, and nothing hangs", { timeout: 20_000 }, async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    once("move", async () => {});
+    const over = await Promise.race([page.mouse.move(400, 230).then(() => "arrived"), new Promise((then) => setTimeout(then, 8000, "hangs"))]);
+    assert.equal(over, "arrived");
+  });
+  test("a move on the page that a locator's press went to is an honest one", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.mouse.move(5, 5);
+    await page.getByRole("link").click();
+    await page.waitForURL("**/second");
+    await page.mouse.move(700, 100, { steps: 8 });
+    assert.deepEqual([(await app("pointermove")).at(-1), mock.callCount()], ["pointermove 700,100", 0]);
+  });
+  test("a pointer that is moved while it rests comes back before the press, and that is said", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    await ownMouse(page).move(700, 230);
+    await page.mouse.down();
+    await page.mouse.up();
+    assert.deepEqual([await app("pointerdown"), await isOn(), mock.callCount()], [["pointerdown 400,230"], true, 1]);
+  });
+  test("a press after a locator's own step is where that was, and nothing is said", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.mouse.move(5, 5);
+    await page.getByRole("button").hover();
+    await page.mouse.down();
+    await page.mouse.up();
+    assert.deepEqual([await app("pointerdown"), await isOn(), mock.callCount()], [["pointerdown 400,230"], true, 0]);
+  });
+  test("two presses in a row are two, and a press that is held is held", async (t) => {
+    const { mock } = t.mock.method(console, "log", () => {});
+    await page.evaluate(() => addEventListener("dblclick", () => (window as unknown as { app: string[] }).app.push("twice")));
+    await page.mouse.dblclick(400, 230);
+    assert.deepEqual([(await app("pointerdown")).length, await app("twice"), await isOn()], [2, ["twice"], false]);
+    const begun = Date.now();
+    await page.mouse.click(400, 230, { delay: 300 });
+    assert.ok(Date.now() - begun >= 300);
+    assert.deepEqual([await isOn(), mock.callCount()], [true, 0]);
+  });
+});

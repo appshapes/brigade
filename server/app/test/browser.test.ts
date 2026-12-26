@@ -44,6 +44,7 @@ for (const name of BROWSERS) {
         const { x, width } = (await card(page, id).boundingBox())!;
         const { x: toX, width: toWidth } = (await column(page, "doing").boundingBox())!;
         const { mock } = t.mock.method(console, "log", () => {});
+        await page.mouse.move(5, 5);
         goesOff(step, (now) => now === nth);
         await drag(page, card(page, id), column(page, "doing"));
         await column(page, "doing").locator(`[data-id="${id}"]`).waitFor();
@@ -57,6 +58,7 @@ for (const name of BROWSERS) {
     test("a pointer that arrives elsewhere every time fails, and says why", async (t) => {
       const page = await on.open("board");
       const { mock } = t.mock.method(console, "log", () => {});
+      await page.mouse.move(5, 5);
       goesOff("move", () => true);
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the Mac moved the pointer: sent to .* told of/);
       assert.equal(mock.callCount(), 3, "it was sent four times");
@@ -66,24 +68,10 @@ for (const name of BROWSERS) {
       const page = await on.open("board");
       const { mock } = t.mock.method(console, "log", () => {});
       await page.evaluate(() => document.addEventListener("pointerdown", (event) => event.stopPropagation(), true));
+      await page.mouse.move(5, 5);
       const done = goesOff("move", () => false);
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the drag has begun/);
       assert.deepEqual([done, mock.callCount()], [{ move: 2, down: 1, up: 0 }, 0]);
-    });
-
-    test("a press after a locator's own step is where that was, and nothing is made again", async (t) => {
-      const page = await on.open("board");
-      const { mock } = t.mock.method(console, "log", () => {});
-      await page.mouse.move(5, 5);
-      await card(page, todo()).hover();
-      await heard(page);
-      const done = goesOff("move", () => false);
-      await page.mouse.down();
-      await page.mouse.up();
-      const { x, width } = (await card(page, todo()).boundingBox())!;
-      const [press] = await page.evaluate(() => (window as unknown as { heard: string[] }).heard);
-      assert.ok(Math.abs(Number(press!.split(" ")[1]) - x - width / 2) < 2, press);
-      assert.deepEqual([done, mock.callCount()], [{ move: 0, down: 1, up: 1 }, 0]);
     });
   });
 }
