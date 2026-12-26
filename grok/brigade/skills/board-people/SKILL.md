@@ -83,8 +83,12 @@ can read, and the command prints the file's path.
 
 - **Give your user the path.** Never read the file, never copy or send what is in it, and never put it in a message, on the
   board or in a commit. To send it, use `--email` or `--slack`, with the address your user gave you.
-- `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. It opens in their browser. When it
-  says `wrote:` instead, nothing was opened: give them that address to open on this machine, and nobody else.
+- `open` makes a link of your user's own, which is worth their place in the app for 5 minutes. The command asks their default
+  browser to open it, and cannot know whether a tab shows: say that the browser was asked, never that the app is open.
+- **When your user sees no tab**, give them the `file:` address that the command printed, to open by hand in the browser they
+  use on this machine, and nobody else. A Brigade of 0.66.1 or older printed `opened:` and no address: run
+  `brigade board open --no-open` for one. When the 5 minutes are over, or the page says that the link has been used, run the
+  command again for a new link, once your user is ready. When it says `wrote:`, nothing was opened: give them that address too.
 - For somebody else it is always an invitation, never your user's own link.
 
 The two procedures are `docs/team-admin/members/people.md` and `docs/team-admin/members/app.md` in the Brigade

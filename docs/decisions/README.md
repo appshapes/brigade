@@ -89,6 +89,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0079. Keep what is not sent in the browser, and say what went wrong by a reference](0079-keep-what-is-not-sent-in-the-browser-and-say-what-went-wrong-by-a-reference.md)
 - [0080. Make every form of the logo from seven masters](0080-make-every-form-of-the-logo-from-seven-masters.md)
 - [0081. React on Slack with the workspace's own Brigade emoji, and with Slack's where it has none](0081-react-on-slack-with-the-workspaces-own-brigade-emoji.md)
+- [0082. Start Chrome and Edge themselves for the member's page on macOS, and never say that a page is open](0082-start-chrome-and-edge-themselves-on-macos-and-never-say-that-a-page-is-open.md)
 
 ## Record a decision
 

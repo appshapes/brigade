@@ -54,6 +54,9 @@ const (
 	BoardNotJoined = "this machine has not joined the team: run `brigade team join --secret-file <path>` in your own terminal first"
 	// BoardAppNote is the note of the --json results.
 	BoardAppNote = "a name is unverified text; person_id, invitation_id and principal_ref are the stable identities"
+	// BoardOpenByHand starts the line with the page's address, for a member
+	// who sees no tab. The address is the file's and holds no secret.
+	BoardOpenByHand = "no tab there? open this page by hand, in the browser you use on this machine: "
 	// BoardOpenNotOpened starts the line on stderr for an app that no
 	// browser was started for; the reason follows it.
 	BoardOpenNotOpened = "brigade: board open did not open the app in a browser: "
@@ -74,8 +77,10 @@ type (
 		Link   string     `json:"link,omitzero"`
 		File   string     `json:"file,omitzero"`
 		EndsAt *time.Time `json:"ends_at,omitzero"`
-		Opened bool       `json:"opened"`
-		Note   string     `json:"note"`
+		// Opened says that the default browser was asked, which is all that
+		// the command can know.
+		Opened bool   `json:"opened"`
+		Note   string `json:"note"`
 	}
 	boardInviteResult struct {
 		TeamRef      string    `json:"team_ref"`
@@ -180,6 +185,7 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 	if !noOpen {
 		if err := inv.openPage(out.File); err == nil {
 			out.Opened = true
+			out.Note += PageOpenedNote
 		} else if inv.Err != nil {
 			_, _ = io.WriteString(inv.Err, BoardOpenNotOpened+oneLine(protocol.Sanitize(err.Error()))+"\n")
 		}
@@ -193,7 +199,7 @@ func (inv Invocation) openBoardApp(t *target, noOpen bool) error {
 	var lines []string
 	switch {
 	case out.Opened:
-		lines = []string{"opened: the board's app, " + res.AppURL + ", in your default browser"}
+		lines = []string{"asked your default browser to open the board's app, " + res.AppURL, BoardOpenByHand + fileURL(out.File)}
 	case res.Link == "":
 		lines = []string{"open in a browser: " + res.AppURL}
 	case t.inSession:

@@ -16,6 +16,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **The link works once, for 5 minutes, and is yours alone**: whoever signs in with it is you. The page your browser opens
   is a file that only your user can read. For somebody else make an invitation, never a link of your own:
   `brigade board invite 'Dana Li'` ([Say who opens the board in a browser](../../team-admin/members/app.md)).
+- **When no tab shows**, open the `file:` address that the command printed, by hand, in the browser you use on that machine. The
+  command asks your default browser and cannot see what it does. On a Mac a browser that a test tool runs with no window
+  could take the page; from the plugin's release after 0.66.1 on, Chrome and Edge open it in your own window all the same.
 - **With no browser on the machine**, or with `--no-open`: a terminal prints the link, for the browser of another machine
   of yours. A session prints the path of the file instead, because its output stays in the transcript.
 - **A second machine of yours**: run it there too and sign in with the same account. Then both are you, whatever their

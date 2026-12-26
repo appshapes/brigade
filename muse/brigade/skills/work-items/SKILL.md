@@ -69,8 +69,9 @@ showing the board.
    never changes, beside the name the team calls it by. `page` writes the board as one page and opens it in
    the user's default browser. It prints two lines: `wrote:` and the page's `file:` URL, and a line that
    counts the work items and says what was done. When that line says that the command asked the browser
-   to open the page, the page is open. When it says `open it in a browser`, nothing was opened, and the
-   user opens the `file:` URL themselves: a Brigade from before the command opened the page says that
+   to open the page, say that it was asked, not that the page is open: whether a tab shows, the command
+   cannot know. A user who sees none opens the `file:` URL in the browser they use. When the line says
+   `open it in a browser`, nothing was opened, and the user opens the `file:` URL themselves: a Brigade from before the command opened the page says that
    every time. A line that begins `brigade: work-item page wrote the page and did not open it` is part of
    the output too: no browser could be started. The same command again always brings the page up to date;
    when the line says that a session writes it again and it reloads itself, it also keeps up by itself.

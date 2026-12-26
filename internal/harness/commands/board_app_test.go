@@ -89,6 +89,11 @@ func TestBoardOpen(t *testing.T) {
 			if err != nil || len(opened) != 1 || strings.Contains(out+errs, linkSecret) || !strings.Contains(out, appURL) {
 				t.Fatalf("%s, json %v: %v, %d opened\n%s%s", name, asJSON, err, len(opened), out, errs)
 			}
+			// Whether a tab was shown is not known, so no form says it was, and
+			// each has the page to open by hand.
+			if byHand := BoardOpenByHand + fileURL(opened[0]) + "\n"; !asJSON && (strings.Contains(out, "opened") || !strings.Contains(out, byHand)) || asJSON && !strings.Contains(out, PageOpenedNote) {
+				t.Errorf("%s, json %v:\n%s", name, asJSON, out)
+			}
 			if page := wantPrivate(t, opened[0]); strings.Count(page, appLink) != 2 || !strings.HasPrefix(opened[0], f.dirs.Root) {
 				t.Errorf("%s: the page %s:\n%s", name, opened[0], page)
 			}
@@ -119,7 +124,7 @@ func TestBoardOpen(t *testing.T) {
 	// A member who signs in with an account needs no link.
 	f.rec.on("board open", okAnswer(`{"team_ref":"team-ref-1","app_url":"`+appURL+`"}`))
 	out, _, opened, err = f.boardRun(f.terminalEnv(), false, nil, BoardOptions{}, "open")
-	if err != nil || out != "opened: the board's app, "+appURL+", in your default browser\n" || !strings.Contains(wantPrivate(t, opened[0]), `url=`+appURL+`"`) {
+	if err != nil || out != "asked your default browser to open the board's app, "+appURL+"\n"+BoardOpenByHand+fileURL(opened[0])+"\n" || !strings.Contains(wantPrivate(t, opened[0]), `url=`+appURL+`"`) {
 		t.Errorf("a member with an account: %v\n%s", err, out)
 	}
 }

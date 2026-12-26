@@ -7,6 +7,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **The board opens in the window you use, and Brigade no longer says "opened" for a page it cannot see** (work item 629, ADR 0082).
+  On a Mac, `brigade board open` and `brigade work-item page` could give their page to a Chrome or an Edge that a test tool had
+  left running with no window: the command said "opened", and no tab appeared. Both browsers now open it in your own window.
+  On every system the two commands say that they asked your default browser, and print the page's address, to open by hand
+  when you see no tab. The address is that of a file of yours on your machine, never the link itself. In a `--json` result
+  `opened` still says that a browser was asked, and the note beside it now says that this is all it means.
+
 ## [0.66.1] — 2026-12-26
 
 **Who must act**
