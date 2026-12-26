@@ -6,9 +6,10 @@ import type { Item, Project, Reads, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
-import { countsOf, inWords, roadmapOf, waitsOf } from "../core/view.ts";
+import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
+import { asksYou } from "./decision.tsx";
 import { Dialog } from "./dialog.tsx";
 import { useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
@@ -266,22 +267,36 @@ function Goals({ project }: { project: string }) {
 function Waits({ project }: { project: Project }) {
   const shown = useShown();
   const open = useOpenItem();
-  const waits = useMemo(
-    () => shown.items.filter(({ in_project }) => in_project === project.id).flatMap((item: Item) =>
-      waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || wait.member_id !== shown.you ? [] : [{ item, words: wait.for }]))),
-    [shown, project.id],
-  );
+  const waits = useMemo(() => {
+    const work = shown.items.filter(({ in_project }) => in_project === project.id);
+    const needed = work.flatMap((item: Item) => waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || isAsked(wait) || wait.member_id !== shown.you ? [] : [{ item, key: `${item.id} ${wait.for}`, name: "for:", words: wait.for }])));
+    const asked = (shown.asked ?? []).filter((one) => asksYou(shown, one)).flatMap(({ in: place, version, question }) => {
+      const [kind, id] = place.split("/");
+      const item = kind === "items" ? work.find((item) => item.id === id) : undefined;
+      const requirement = kind === "requirements" ? project.requirements.find((one) => one.id === id) : undefined;
+      return item || requirement || id === project.id ? [{ item, requirement, key: `${place} ${version}`, name: "asks:", words: question }] : [];
+    });
+    return [...asked, ...needed] as { item?: Item; requirement?: Requirement; key: string; name: string; words?: string }[];
+  }, [shown, project]);
   if (waits.length === 0) return null;
   return (
     <Part name="Waits on you" icon="waits" count={waits.length}>
       <ul className="lines">
-        {waits.map(({ item, words }) => (
-          <li key={`${item.id} ${words}`}>
-            <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>
-              <span className="change"><span className="title"><span className="number">{numbered(item)}</span> {item.title}</span><span className="small"><span className="quiet">for:</span> {words}</span></span>
-            </a>
-          </li>
-        ))}
+        {waits.map(({ item, requirement, key, name, words }) => {
+          const says = (
+            <span className="change">
+              <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : requirement ? <>{requirement.label && <><span className="number">{requirement.label}</span> </>}{requirement.title.text}</> : project.name}</span>
+              {words && <span className="small"><span className="quiet">{name}</span> {words}</span>}
+            </span>
+          );
+          return (
+            <li key={key}>
+              {item ? <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{says}</a>
+                : requirement ? <a href={`#${requirement.id}`}>{says}</a>
+                : <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{says}</a>}
+            </li>
+          );
+        })}
       </ul>
     </Part>
   );
