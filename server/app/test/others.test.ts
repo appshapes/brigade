@@ -7,6 +7,7 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
+import { ofProject, ofRequirement } from "../src/core/named.ts";
 import { hasEnded } from "../src/core/view.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 
@@ -369,27 +370,46 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.notEqual(state, "dropped");
   });
 
-  test("an undo on a requirement or a project that went unheard a day ago is told of with the project's name and the way there", async () => {
+  /** Opens a page on which edits of these were taken back a day ago, and nobody heard of that. */
+  const afterADay = async (path: string, ids: string[]): Promise<Page> => {
     withProjects(on.board());
-    const { name } = on.board().projects.page(LANTERN);
-    await on.open("board");
     const other = await on.context.newPage();
     await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
-    await on.page.close();
-    await other.evaluate(([team_ref, project, requirement]) => {
+    await other.evaluate(([team_ref, ids]) => {
       const at = Date.now() - 21 * 60 * 60 * 1000;
-      const acts = [`requirement:${project}:${requirement}`, `project:${project}`].map((id, nth) => (
-        { team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was: "After" } }, at, undoes: `one ${nth}` }));
+      const acts = ids.map((id, nth) => ({ team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was: "After" } }, at, undoes: `one ${nth}` }));
       localStorage.setItem(`brigade-drafts ${crypto.randomUUID()}`, JSON.stringify({ writer: "a1", acts, left: [], drafts: [], choices: [] }));
-    }, [TEAMS.ours, LANTERN, requirement(11)] as const);
-    const page = await on.open("board", TEAMS.ours, other);
+    }, [TEAMS.ours, ids] as const);
+    return on.open(path, TEAMS.ours, other);
+  };
+  const isAt = (page: Page, nth: number) => until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(nth)), "the focus on the requirement");
+
+  test("an undo on a requirement or a project that went unheard a day ago is told of with the project's name and the way there", async () => {
+    const page = await afterADay("board", [ofRequirement(LANTERN, requirement(11)), ofProject(LANTERN)]);
+    const { name } = on.board().projects.page(LANTERN);
     const says = (what: string) => page.locator(".refused", { hasText: `Look whether it is still on the board: ${what} "${name}".` });
     await says("the project").getByRole("button", { name: "Open it" }).waitFor();
     await says("a requirement of").getByRole("button", { name: "Open it" }).click();
     await page.waitForURL(new RegExp(`projects/${LANTERN}#${requirement(11)}$`));
-    await until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(11)), "the focus on the requirement");
+    await isAt(page, 11);
     await nothingStored(page);
     assert.notEqual(on.board().projects.page(LANTERN).name, "Before", "nothing is sent");
+  });
+
+  test("the way to a requirement from its project's own page shows it again when the filter leaves it out, and says when it is not there", async () => {
+    const page = await afterADay(`projects/${LANTERN}`, [ofRequirement(LANTERN, requirement(1)), ofRequirement(LANTERN, "00000000000000ff")]);
+    await page.getByRole("button", { name: /not yet$/ }).click();
+    await page.locator(`[id="${requirement(1)}"]`).waitFor({ state: "detached" });
+    const open = page.locator(".refused").getByRole("button", { name: "Open it" });
+    await open.first().click();
+    await isAt(page, 1);
+    const isNone = page.getByRole("alert").filter({ hasText: "This project has no such requirement" });
+    assert.equal(await isNone.count(), 0);
+    await open.last().click();
+    await isNone.waitFor();
+    await open.first().click();
+    await isNone.waitFor({ state: "detached" });
+    await isAt(page, 1);
   });
 
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {

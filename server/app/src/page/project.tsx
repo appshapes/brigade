@@ -53,6 +53,9 @@ function overRows(line: HTMLElement | null): (() => void) | undefined {
   return () => looks.disconnect();
 }
 
+/** Whoever pressed a link further down sees what is said at the top. */
+const isSeen = (says: HTMLElement | null): void => says?.scrollIntoView({ block: "nearest" });
+
 function Whole({ project }: { project: Project }) {
   const { store, act } = useTeam();
   const ui = useUi();
@@ -99,22 +102,22 @@ function Whole({ project }: { project: Project }) {
     const link = at.closest<HTMLElement>("a[data-id]");
     opened.current = link ? { link, id: link.dataset.id!, row: link.closest("[data-requirement]")?.id } : undefined;
   };
-  // A link to one that the filter leaves out shows them all again, and goes to it then.
-  const [sought, seek] = useState<string>();
+  // A way to one that the filter leaves out shows them all again, and goes to it then. One that is not here is said.
+  const { sought, seek } = ui;
+  const [isLost, setLost] = useState(false);
   useLayoutEffect(() => {
-    if (!sought || only) return;
+    if (!sought) return;
     const row = document.getElementById(sought);
+    if (!row && only && requirements.some(({ id }) => id === sought)) return setOnly(undefined);
     row?.scrollIntoView();
     row?.focus({ preventScroll: true });
+    setLost(!row);
     seek(undefined);
-  }, [sought, only]);
-  // An address can name a requirement: the browser looked for it before it was here. One that is not here is said.
-  const [isLost, setLost] = useState(false);
+  }, [sought, seek, only, requirements]);
+  // An address can name one: the browser looked for it before it was here.
   useEffect(() => {
-    const named = location.hash && document.getElementById(location.hash.slice(1));
-    if (named) named.focus();
-    else if (location.hash) setLost(true);
-  }, []);
+    if (location.hash) seek(location.hash.slice(1));
+  }, [seek]);
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
@@ -137,15 +140,12 @@ function Whole({ project }: { project: Project }) {
         // Safari gives a link that is clicked no focus.
         if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
-        if (to && !document.getElementById(to) && requirements.some(({ id }) => id === to)) {
-          setOnly(undefined);
-          seek(to);
-        }
+        if (to && !document.getElementById(to)) seek(to);
       }}
     >
       <div>
         {isLost && (
-          <div role="alert" className="no-such">
+          <div ref={isSeen} role="alert" className="no-such">
             <p className="warn">This project has no such requirement. The link may have lost its end on the way.</p>
             <button type="button" className="plain" aria-label="I have read this" onClick={() => setLost(false)}><Icon is="close" /></button>
           </div>

@@ -24,7 +24,8 @@ import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over
 export function Shell() {
   const [over, setOver] = useState<Open>();
   const [writing, write] = useState<Writing>();
-  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write }), [over, writing]);
+  const [sought, seek] = useState<string>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek }), [over, writing, sought]);
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 
@@ -253,13 +254,13 @@ function Told() {
 
 /** The way to a project, or to a requirement on its page. One that was added just now is known by its name: no two of a team have one. */
 function OpenProject({ name, id, requirement }: { name?: string; id?: string; requirement?: string | undefined }) {
-  const { team } = useWhere();
+  const { team, project: here } = useWhere();
+  const { seek } = useUi();
   const navigate = useNavigate();
   const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
   const go = () => {
     read.done();
-    const row = requirement && document.getElementById(requirement);
-    if (row) return row.focus();
+    if (requirement && project === here) return seek(requirement);
     void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
   };
   return project && <button type="button" className="plain" onClick={go}>Open it</button>;
