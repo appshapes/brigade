@@ -178,6 +178,22 @@ func findAll(s, sub string) []int {
 	}
 }
 
+// The demo card and README.md show one video. A new one is put into both in the same change, or one of them
+// goes on sending its readers to the old one (work item 129).
+func TestDemoCardIsTheReadmesVideo(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimPrefix(demoURL, "https://youtu.be/")
+	if want := "https://img.youtube.com/vi/" + id + "/mqdefault.jpg"; demoThumb != want {
+		t.Errorf("the card links to %s and shows the picture %s, want %s", demoURL, demoThumb, want)
+	}
+	if want := "(https://img.youtube.com/vi/" + id + "/maxresdefault.jpg)](" + demoURL + ")"; !strings.Contains(string(readme), want) {
+		t.Errorf("README.md does not show the card's video: no %s in it", want)
+	}
+}
+
 func TestRenderOneReleaseAndAVersionOutsideTheWindow(t *testing.T) {
 	t.Parallel()
 	o := options()
