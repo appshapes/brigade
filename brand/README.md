@@ -46,6 +46,10 @@ own: a mark 20 wide on a screen of twice the pixels has 40.
 Slack, a plugin's listing and an avatar take one large picture and make it small themselves. Their files here have the
 drawing for 32 pixels at any size, with larger points and wider gaps, and hold where those places show them.
 
+The emoji is what the bot of a Brigade server's Slack gateway puts on a message that it has sent on, in a workspace that
+has the picture as a custom emoji named `brigade`
+([The bot's reaction](../docs/project-owner/server/gateways.md#the-bots-reaction)).
+
 ## Colours
 
 | Colour | Hex | RGB | Where |

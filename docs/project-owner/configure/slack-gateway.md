@@ -7,6 +7,8 @@ verified identity. You run one command twice, with a step at Slack in between.
 **Fixes only.** This is the Slack gateway of a team in a Supabase project. A new team starts on a Brigade server,
 whose gateway is the one that gains what is new ([Open the gateways](../server/gateways.md)); this one stays
 supported for the teams that use it and takes fixes, not features ([ADR 0023](../../decisions/0023-start-a-new-team-on-a-brigade-server.md)).
+So its bot marks a message that it has sent on with Slack's robot head; the server's marks it with the Brigade mark, once the
+workspace has that as an emoji ([The bot's reaction](../server/gateways.md#the-bots-reaction)).
 
 ## What you need
 

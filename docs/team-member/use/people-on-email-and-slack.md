@@ -38,7 +38,8 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
   characters of a principal reference) reaches that member's best session instead. A `summary:` line under the
   first, then a blank line, gives the message a summary. In Slack, `/brigade send 3f9a2 <text>` does the same. A
   label that is on two of the bot's teams is answered with that member's sessions on each team, by their five
-  characters; send again to one of those.
+  characters; send again to one of those. In Slack, the bot's reaction on their message, the Brigade mark or a robot
+  head, says that it was sent on.
 - **Answer a session:** reply to its email above the quoted text, or in the Slack thread under its message. The
   `[brigade]` block at the end of a mail helps the gateway thread the reply; leave it as it is.
 - **What they should know:** the session treats their words as another person's, never as its own user's

@@ -24,8 +24,14 @@ use crate::text::excerpt;
 pub const DEFAULT_BOT_HANDLE: &str = "brigade";
 /// The workspace's name where the gateway's configuration names none.
 pub const DEFAULT_WORKSPACE: &str = "slack";
-/// The reaction the bot puts on a person's message once it is sent on.
-pub const REACTION: &str = "robot_face";
+/// The reaction the bot puts on a person's message once it is sent on: the Brigade mark, which a workspace has
+/// once one of its people adds the picture as a custom emoji under this name.
+pub const REACTION: &str = "brigade";
+/// The reaction in a workspace that has no emoji [`REACTION`]: one of Slack's own, which every workspace has.
+pub const REACTION_WITHOUT_EMOJI: &str = "robot_face";
+/// For how many seconds a workspace that had no emoji [`REACTION`] is not asked for it again. Whoever adds it
+/// sees it on the first message after this at the latest.
+pub const EMOJI_ASKED_AGAIN_AFTER_SECONDS: i64 = 600;
 /// The scope under which Slack delivers a channel thread's replies to the gateway without a mention.
 pub const CHANNEL_HISTORY_SCOPE: &str = "channels:history";
 /// The summary of the note that tells a session its message was not delivered.

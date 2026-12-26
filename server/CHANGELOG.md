@@ -12,6 +12,15 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Changed
+
+- **The Slack gateway reacts with the Brigade mark** (work item 624, ADR 0081). When it has sent a person's Slack message on
+  to a session, the bot's reaction on that message is the workspace's custom emoji `brigade`, where the workspace has one.
+  Where it has none, the reaction is the robot head, as before. Whoever wants the mark adds the picture
+  `brand/slack/slack-emoji-128.png` to the workspace under that name; the server sees it within ten minutes, with no restart,
+  no new scope and no reinstall of the app
+  ([The bot's reaction](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#the-bots-reaction)).
+
 ### Fixed
 
 - **A key that is held down is one press** (work item 612). In the board's app, Enter or Space held a little too long went on to
