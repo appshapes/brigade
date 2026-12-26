@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { flushSync } from "react-dom";
 import type { Item, Project, Reads, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
-import { bareId, ofProject, ofRequirement } from "../core/named.ts";
+import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
@@ -33,6 +33,8 @@ export function useProject(id: string | undefined): Project | null | undefined {
 export function ProjectPage(): ReactNode {
   const { project: id } = useWhere();
   const project = useProject(id);
+  const { seek } = useUi();
+  useEffect(() => () => seek(undefined), [id, seek]);
   if (project === null) return <div className="page"><h1 className="said">No such project</h1><Empty icon="page" title="The board has no such project"><p className="quiet">The link may have lost its end on the way, or it leads to another team. Nothing is gone from this board.</p></Empty></div>;
   if (!project) return <div className="page"><h1 className="said">Project</h1><p className="quiet" role="status">Reading the project…</p></div>;
   return <Whole key={project.id} project={project} />;
@@ -106,18 +108,19 @@ function Whole({ project }: { project: Project }) {
   const { sought, seek } = ui;
   const [isLost, setLost] = useState(false);
   useLayoutEffect(() => {
-    if (!sought) return;
-    const row = document.getElementById(sought);
-    if (!row && only && requirements.some(({ id }) => id === sought)) return setOnly(undefined);
+    const to = sought ? onProject(sought) : undefined;
+    if (!to?.requirement || to.project !== project.id) return;
+    const row = document.getElementById(to.requirement);
+    if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
     row?.scrollIntoView();
     row?.focus({ preventScroll: true });
     setLost(!row);
     seek(undefined);
-  }, [sought, seek, only, requirements]);
+  }, [sought, seek, only, requirements, project.id]);
   // An address can name one: the browser looked for it before it was here.
   useEffect(() => {
-    if (location.hash) seek(location.hash.slice(1));
-  }, [seek]);
+    if (location.hash) seek(ofRequirement(project.id, location.hash.slice(1)));
+  }, [seek, project.id]);
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
@@ -140,7 +143,7 @@ function Whole({ project }: { project: Project }) {
         // Safari gives a link that is clicked no focus.
         if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
-        if (to && !document.getElementById(to)) seek(to);
+        if (to && !document.getElementById(to)) seek(ofRequirement(project.id, to));
       }}
     >
       <div>

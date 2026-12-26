@@ -412,6 +412,28 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await isAt(page, 1);
   });
 
+  test("a way to a requirement goes with its project's page, and is no fault of the next one's", async () => {
+    let lets = () => {};
+    const held = new Promise<void>((let_) => (lets = let_));
+    await on.context.route("**/app/api/project", async (route) => {
+      if (JSON.parse(route.request().postData()!).id === LANTERN) await held;
+      await route.continue().catch(() => {});
+    });
+    const page = await afterADay(`projects/${LANTERN}`, [ofRequirement(LANTERN, requirement(1))]);
+    await page.locator(".refused").getByRole("button", { name: "Open it" }).click();
+    await page.getByText("Reading the project…").waitFor();
+    await page.getByRole("link", { name: "Harbour", exact: true }).click();
+    await page.getByText("What will be true when it is done?").waitFor();
+    const isNone = page.getByText("This project has no such requirement");
+    assert.equal(await isNone.count(), 0);
+    lets();
+    await page.getByRole("link", { name: "Lantern", exact: true }).first().click();
+    await page.locator(`[id="${requirement(1)}"]`).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await isNone.count(), 0);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), requirement(1), "nobody is brought there later");
+  });
+
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
     const first = await on.open("board");
     on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });

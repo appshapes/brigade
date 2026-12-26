@@ -4,7 +4,7 @@ import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
-import { ofProject, onProject } from "../core/named.ts";
+import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
@@ -260,7 +260,7 @@ function OpenProject({ name, id, requirement }: { name?: string; id?: string; re
   const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
   const go = () => {
     read.done();
-    if (requirement && project === here) return seek(requirement);
+    if (requirement && here && project === here) return seek(ofRequirement(here, requirement));
     void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
   };
   return project && <button type="button" className="plain" onClick={go}>Open it</button>;

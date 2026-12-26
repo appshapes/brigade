@@ -49,9 +49,9 @@ export interface Ui {
   /** What is to be written on a work item, until the part of the page that has it takes it up. */
   writing: Writing | undefined;
   write(writing: Writing | undefined): void;
-  /** The requirement that somebody is to be brought to, until its project's page takes it up. */
+  /** The requirement that somebody is to be brought to, by the id that names its project too, until that one's page takes it up or is left. */
   sought: string | undefined;
-  seek(requirement: string | undefined): void;
+  seek(id: string | undefined): void;
 }
 
 export const UiContext = createContext<Ui | undefined>(undefined);
