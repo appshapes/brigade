@@ -121,7 +121,8 @@ leave it: the page keeps the question. Never answer it yourself to make it go aw
   whole team's and they have not seen what the headings make. Import when they say yes. The same document again adds only what
   is missing and changes nothing that is there.
 - **An edit of a demand that holds needs to know which it is**: other words for the same (`--wording`), or something else
-  (`--demand`). It is refused `wording_or_demand` until you say. Ask your user when their words do not tell.
+  (`--demand`). It is refused `wording_or_demand` until you say. Ask your user when their words do not tell. Say `--wording` of one that
+  does not hold yet too: without it the demand names no longer the decision it follows from.
 - **`project edit` and `project scope` replace the whole text.** Read it first (`show`), and send `--over <version>`, the version
   it prints, so that nobody else's words are lost; `requirement edit` takes it too. `show … --beside` and `--settle` are for two
   texts that were written at once, as for a work item's description: neither is yours to throw away.

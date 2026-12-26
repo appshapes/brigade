@@ -836,7 +836,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .waited { height: auto; max-width: 100%; min-height: var(--control); white-space: normal; text-align: start; overflow-wrap: anywhere; font-weight: var(--plain); }
 :is(.answering, .decides) footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .meanwhile { padding: 10px 12px; border-radius: var(--round); background: var(--sunk); overflow-wrap: anywhere; }
-.meanwhile .by { margin: 0 0 4px; }
+/* What takes more than one line goes on under its own words, and not under the face. */
+.meanwhile .by { flex-wrap: nowrap; align-items: start; margin: 0 0 4px; }
+.meanwhile .by > :last-child { min-width: 0; }
+.meanwhile .by .at { margin-inline-start: 3px; white-space: nowrap; }
 .meanwhile p + .by { margin: 6px 0 0; }
 .needed { margin-top: -4px; color: var(--quiet); }
 .needed.is-due { color: var(--warn); font-weight: var(--strong); }

@@ -1,0 +1,495 @@
+{
+  "rule": "Other words for the same demand follow from the decision that the version they were written over follows from, unless they name one; a change of the demand follows from the one it names, or from none.",
+  "files": [
+    {
+      "path": "projects/00000000000000d1/000000001-1767229200000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d1\",\"seq\":1,\"at\":\"2026-01-01T01:00:00Z\",\"by\":\"dana@example.com\",\"project\":{\"name\":\"Brigade\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000001-1767232800000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":1,\"at\":\"2026-01-01T02:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000002-1767236400000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-01T03:00:00Z\",\"by\":\"dana@example.com\",\"decision\":{\"question\":\"Does a guest get in?\",\"options\":[{\"text\":\"Yes\",\"chosen\":true}],\"given_by\":\"dana@example.com\",\"next\":[]}}"
+    },
+    {
+      "path": "items/00000000000000b1/000000003-1767240000000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":3,\"at\":\"2026-01-01T04:00:00Z\",\"by\":\"dana@example.com\",\"decision\":{\"question\":\"By a link alone?\",\"options\":[{\"text\":\"Yes\",\"chosen\":true}],\"given_by\":\"dana@example.com\",\"next\":[]}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000001-1767243600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":1,\"at\":\"2026-01-01T05:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R1\",\"title\":\"A guest gets in\",\"text\":\"With a link.\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000002-1767247200000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":2,\"at\":\"2026-01-01T06:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests get in\",\"wording\":true,\"over\":{\"title\":[\"00000005\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e1/000000003-1767250800000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e1\",\"seq\":3,\"at\":\"2026-01-01T07:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests can get in\",\"text\":\"By a link.\",\"wording\":true,\"over\":{\"title\":[\"00000006\"],\"text\":[\"00000005\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000001-1767254400000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":1,\"at\":\"2026-01-01T08:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R2\",\"title\":\"A guest stays a day\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000002-1767258000000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":2,\"at\":\"2026-01-01T09:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest may stay a day\",\"wording\":true,\"over\":{\"title\":[\"00000008\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000003-1767261600000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":3,\"at\":\"2026-01-01T10:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest stays a week\",\"over\":{\"title\":[\"00000009\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e2/000000004-1767265200000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e2\",\"seq\":4,\"at\":\"2026-01-01T11:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest may stay a week\",\"wording\":true,\"over\":{\"title\":[\"0000000a\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000001-1767268800000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":1,\"at\":\"2026-01-01T12:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R3\",\"title\":\"A guest writes\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000002-1767272400000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-01-01T13:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"A guest reads\",\"over\":{\"title\":[\"0000000c\"]}},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e3/000000002-1767276000000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e3\",\"seq\":2,\"at\":\"2026-01-01T14:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests write\",\"wording\":true,\"over\":{\"title\":[\"0000000c\"]}}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000001-1767279600000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":1,\"at\":\"2026-01-01T15:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R4\",\"title\":\"A guest leaves\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e4/000000002-1767283200000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e4\",\"seq\":2,\"at\":\"2026-01-01T16:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests leave\",\"wording\":true}}"
+    },
+    {
+      "path": "requirements/00000000000000e5/000000001-1767286800000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":1,\"at\":\"2026-01-01T17:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"project\":\"00000000000000d1\",\"label\":\"R5\",\"title\":\"A guest is told\"},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000003\"}}"
+    },
+    {
+      "path": "requirements/00000000000000e5/000000002-1767290400000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":2,\"at\":\"2026-01-01T18:00:00Z\",\"by\":\"dana@example.com\",\"requirement\":{\"title\":\"Guests are told\",\"wording\":true,\"over\":{\"title\":[\"00000011\"]}},\"decided\":{\"in\":\"items/00000000000000b1\",\"version\":\"00000004\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000b1",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000002",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T02:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T04:00:00Z",
+        "comments": [
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "text": "",
+            "decision": {
+              "version": "00000003",
+              "kind": "decision",
+              "question": "Does a guest get in?",
+              "options": [
+                {
+                  "text": "Yes",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "next": [],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "text": "",
+            "decision": {
+              "version": "00000004",
+              "kind": "decision",
+              "question": "By a link alone?",
+              "options": [
+                {
+                  "text": "Yes",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "next": [],
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-01-01T02:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T03:00:00Z",
+            "by": "dana@example.com",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-01-01T04:00:00Z",
+            "by": "dana@example.com",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "projects": [
+      {
+        "id": "00000000000000d1",
+        "created_at": "2026-01-01T01:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T01:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T01:00:00Z",
+            "by": "dana@example.com",
+            "what": "created"
+          }
+        ],
+        "name": "Brigade",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "requirements": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-01-01T05:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T07:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T05:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-01T06:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-01T07:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed; text changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R1",
+        "title": {
+          "text": "Guests can get in",
+          "version": "00000007",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          }
+        },
+        "text": {
+          "text": "By a link.",
+          "version": "00000007",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          }
+        }
+      },
+      {
+        "id": "00000000000000e2",
+        "created_at": "2026-01-01T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T11:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-01T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-01T10:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          },
+          {
+            "at": "2026-01-01T11:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R2",
+        "title": {
+          "text": "A guest may stay a week",
+          "version": "0000000b"
+        },
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000e3",
+        "created_at": "2026-01-01T12:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T14:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T12:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-01T13:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000004"
+            }
+          },
+          {
+            "at": "2026-01-01T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R3",
+        "title": {
+          "text": "Guests write",
+          "version": "0000000e",
+          "beside": [
+            {
+              "version": "0000000d",
+              "at": "2026-01-01T13:00:00Z",
+              "by": "dana@example.com",
+              "text": "A guest reads"
+            }
+          ],
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          }
+        },
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000e4",
+        "created_at": "2026-01-01T15:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T16:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T15:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000004"
+            }
+          },
+          {
+            "at": "2026-01-01T16:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed"
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R4",
+        "title": {
+          "text": "Guests leave",
+          "version": "00000010",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          }
+        },
+        "text": {
+          "text": ""
+        }
+      },
+      {
+        "id": "00000000000000e5",
+        "created_at": "2026-01-01T17:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T18:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T17:00:00Z",
+            "by": "dana@example.com",
+            "what": "created",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000003"
+            }
+          },
+          {
+            "at": "2026-01-01T18:00:00Z",
+            "by": "dana@example.com",
+            "what": "demand changed",
+            "decided": {
+              "in": "items/00000000000000b1",
+              "version": "00000004"
+            }
+          }
+        ],
+        "project": "00000000000000d1",
+        "label": "R5",
+        "title": {
+          "text": "Guests are told",
+          "version": "00000012",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          }
+        },
+        "text": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000d1": "R6"
+    },
+    "changed": {
+      "00000000000000d1": [
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e5",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T17:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e4",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          },
+          "at": "2026-01-01T15:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e3",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000004"
+          },
+          "at": "2026-01-01T13:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e3",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T12:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "at": "2026-01-01T10:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e2",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T08:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "demanded",
+          "requirement": "00000000000000e1",
+          "is": "new",
+          "decided": {
+            "in": "items/00000000000000b1",
+            "version": "00000003"
+          },
+          "at": "2026-01-01T05:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-01-01T01:00:00Z",
+          "by": "dana@example.com"
+        }
+      ]
+    }
+  }
+}

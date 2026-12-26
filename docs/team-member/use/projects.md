@@ -172,7 +172,7 @@ given it, and what it had settled is asked again. `requirement show` goes on sho
 `brigade requirement edit <project> <label>` changes the demand and its text. Of one that holds, wholly or in part, it wants to
 know which it is:
 
-- `--wording`: other words for the same thing. The mark stands, and nothing is in doubt.
+- `--wording`: other words for the same thing. The mark stands, nothing is in doubt, and the decision that the demand names stays named.
 - `--demand`: something else is asked now. That makes a new requirement with a label of its own, which replaces the old one once
   somebody says that it holds. Until then the page shows both.
 

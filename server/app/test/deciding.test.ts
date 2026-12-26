@@ -216,6 +216,30 @@ for (const browser of BROWSERS) {
     assert.deepEqual(there(session, id).map(({ reads }) => reads), ["answered", "settled", "settled", "stands"]);
   });
 
+  each("answers that sessions wrote in one person's name say who wrote each, before the answer to them and when one comes meanwhile", async (session, page, id) => {
+    const to = asks(session, `items/${id}`);
+    const inKimsName = (by: typeof KIM, version: string, option: string) => {
+      session.there(id).comments.push({ at: new Date().toISOString(), by: by.name, by_id: by.id, session: "ledger", text: "", decision: { version, kind: "answer", to, given_by: KIM.name, given_by_id: KIM.id, options: [{ text: option, chosen: true }], next: [], reads: "stands" } });
+      session.board().decisions.read();
+      elsewhere(session.board(), { do: "comment", id, text: "It is written down." });
+    };
+    await session.open(`board/${id}`);
+    const card = asked(page);
+    await card.getByText("At midnight").click();
+    inKimsName(SAM, "0a0b0c01", "At noon");
+    // She said nothing of the kind, and who did stands where she reads it.
+    await until(async () => /Kim Ortiz answered it, written by sam in the coding session ledger, meanwhile/.test(await card.locator(".meanwhile").innerText()), "who wrote the one that came meanwhile");
+    inKimsName(NOOR, "0a0b0c02", "At the hour they give");
+    await card.getByText("It has two answers that are not alike.").waitFor();
+    const lines = async () => (await card.locator(".meanwhile .by").allInnerTexts()).map((line) => line.replace(/\s+/g, " "));
+    assert.match((await lines())[0]!, /Kim Ortiz answered: At noon, written by sam in the coding session ledger /);
+    assert.match((await lines())[1]!, /Kim Ortiz answered: At the hour they give, written by Noor Haddad in ledger /);
+    // What her own session wrote is not told as somebody else's.
+    inKimsName(KIM, "0a0b0c03", "At six");
+    await until(async () => (await lines()).length === 3, "all three");
+    assert.match((await lines())[2]!, /Kim Ortiz answered: At six [^,]*$/);
+  });
+
   each("who asked withdraws it with why, and a third answers it from among the comments", async (session, page, id) => {
     const place = `items/${id}`;
     await session.open(`board/${id}`);

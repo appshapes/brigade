@@ -57,12 +57,16 @@ function Needed({ by }: { by: string | undefined }) {
 /** What is waited on now, in the words of a sentence. */
 const waitsWords = (shown: Shown, next: Wait[]): string => next.map((wait) => waitName(shown, wait)).join("; ");
 
+/** Whether who wrote it is whose word it is. What somebody else wrote down for them is told as theirs. */
+function isOwnWord(shown: Shown, { by, by_id }: Comment, { given_by, given_by_id }: Said): boolean {
+  return given_by === undefined || given_by === by || (given_by_id !== undefined && by_id !== undefined && personNow(shown, given_by_id) === personNow(shown, by_id));
+}
+
 /** What was chosen, what was turned down and why, whose word it is and what comes next. */
 function Outcome({ by, one, isOver }: { by: Comment; one: Said; isOver: boolean }) {
   const shown = useShown();
   const options = one.options ?? [];
-  // What somebody else wrote down for them is told as theirs.
-  const isOwn = one.given_by === undefined || one.given_by === by.by || (one.given_by_id !== undefined && by.by_id !== undefined && personNow(shown, one.given_by_id) === personNow(shown, by.by_id));
+  const isOwn = isOwnWord(shown, by, one);
   const row = (name: string, is: ReactNode, quiet = false) => <div><dt>{name}</dt><dd className={quiet ? "quiet" : undefined}>{is}</dd></div>;
   return (
     <>
@@ -203,12 +207,24 @@ function useIsBegun({ is, own, why }: ReturnType<typeof answerKeys>): boolean {
 /** Who said it: a session that wrote it down for somebody did not. */
 const giverOf = ({ by, decision }: Decided): string | undefined => (decision.by_session ? by : (decision.given_by ?? by));
 
+/** Whose word it is and what they did, and who wrote it where that is somebody else. `isFirst`: nothing before it has said what a session is. */
+function Giver({ one, does, isFirst, children }: { one: Decided; does: ReactNode; isFirst: boolean; children?: ReactNode }) {
+  const shown = useShown();
+  const isOwn = isOwnWord(shown, one, one.decision);
+  return (
+    <p className="by">
+      <Face name={giverOf(one)} /><span><b>{called(shown, giverOf(one)) ?? "Somebody"}</b> {does}{!isOwn && <span className="quiet">, written by {called(shown, one.by) ?? "somebody else"}{one.session && <> in {isFirst && "the coding session "}{one.session}</>}{children && ","}</span>}{children} <span className="quiet at"><When at={one.at} /></span></span>
+    </p>
+  );
+}
+
 /**
  * The answers that were given apart and are not alike, for whoever is to say which it is. `isGone`: some of them are decisions, and
  * the board takes no answer over those. `isBegun`: there is an answer that was not sent, because one of these came meanwhile.
  */
 function Apart({ settled, isGone, isBegun, at }: { settled: Decided[]; isGone: boolean; isBegun: boolean; at?: Ref<HTMLDivElement> }) {
   const shown = useShown();
+  const first = settled.find((one) => one.session && !isOwnWord(shown, one, one.decision));
   const [several, all] = settled.length === 2 ? ["two", "both"] : ["several", "all"];
   const hasOwn = settled.some(({ by_id, decision }) => isYou(shown, decision.given_by_id ?? by_id));
   return (
@@ -216,9 +232,10 @@ function Apart({ settled, isGone, isBegun, at }: { settled: Decided[]; isGone: b
       {isGone ? <p>What was decided since does not agree, and no answer takes the place of a decision. Take back the one that does not hold, or have a session write down one in their place.</p>
         : <p>It has {several} answers that are not alike. {hasOwn ? "Your next answer" : "Yours"} takes the place of {all}.</p>}
       {settled.map((one) => (
-        <p key={one.decision.version} className="by">
-          <Face name={giverOf(one)} /><span><b>{called(shown, giverOf(one)) ?? "Somebody"}</b> {one.decision.kind === "withdrawn" ? "withdrew it" : one.decision.kind === "ended" ? "closed it" : <>{one.decision.kind === "decision" ? "decided" : "answered"}: <b>{outcomeOf(one.decision)}</b></>}</span> <span className="quiet"><When at={one.at} /></span>
-        </p>
+        <Giver
+          key={one.decision.version} one={one} isFirst={one === first}
+          does={one.decision.kind === "withdrawn" ? "withdrew it" : one.decision.kind === "ended" ? "closed it" : <>{one.decision.kind === "decision" ? "decided" : "answered"}: <b>{outcomeOf(one.decision)}</b></>}
+        />
       ))}
       {isBegun && <p className="quiet">What you wrote is still here. {isGone ? "Copy what you need of it." : "Send it again if yours takes their place."}</p>}
     </div>
@@ -236,7 +253,7 @@ function Meanwhile({ question, settled, at }: { question: Decided; settled: Deci
   const next = last?.decision.next;
   return (
     <div ref={at} className="meanwhile" role="status" tabIndex={-1}>
-      {last && <p className="by"><Face name={giverOf(last)} /><span><b>{called(shown, giverOf(last)) ?? "Somebody"}</b> {kind === "withdrawn" ? "withdrew it" : kind === "ended" ? "closed it" : "answered it"} meanwhile</span> <span className="quiet"><When at={last.at} /></span></p>}
+      {last && <Giver one={last} isFirst does={kind === "withdrawn" ? "withdrew it" : kind === "ended" ? "closed it" : "answered it"}> meanwhile</Giver>}
       {kind === "answer" && <p><b>{outcomeOf(last!.decision)}</b>{next && (next.length > 0 ? `, and it waits on ${waitsWords(shown, next)}` : ", and nothing is waited on")}.</p>}
       {kind === "withdrawn" && <p>{last!.decision.why}</p>}
       <p className="quiet">What you wrote is still here. Send it again if {kind === "answer" ? "yours takes its place" : "it is to be answered all the same"}.</p>

@@ -107,7 +107,8 @@ pub struct Text {
     pub version: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub beside: Vec<TextVersion>,
-    /// The decision that the version shown follows from.
+    /// The decision that the version shown follows from. Other words for the same demand follow from what the ones
+    /// before followed from.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decided: Option<DecisionRef>,
 }
@@ -357,6 +358,8 @@ struct Written {
     text: String,
     decided: Option<DecisionRef>,
     versions: Versions,
+    /// Each version there has been, oldest first, and the decision it follows from.
+    follows: Vec<(String, Option<DecisionRef>)>,
 }
 
 impl Written {
@@ -371,7 +374,14 @@ impl Written {
         what: &mut Vec<String>,
     ) {
         let Some(is) = text else { return };
-        self.decided.clone_from(&change.decided);
+        let is_wording = change.requirement.as_ref().is_some_and(|set| set.wording);
+        self.decided = if change.decided.is_none() && is_wording {
+            self.followed(over)
+        } else {
+            change.decided.clone()
+        };
+        self.follows
+            .push((change.version().to_owned(), self.decided.clone()));
         if *is != self.text {
             what.push(format!("{word} changed"));
             self.text.clone_from(is);
@@ -379,6 +389,15 @@ impl Written {
         if self.versions.write(text, over, change, by) {
             what.push(format!("{word} settled"));
         }
+    }
+
+    /// The decision that the latest of the named versions follows from, or the latest of all of them.
+    fn followed(&self, named: Option<&Vec<String>>) -> Option<DecisionRef> {
+        let is_meant = |version: &String| named.is_none_or(|named| named.contains(version));
+        let mut latest = self.follows.iter().rev();
+        latest
+            .find(|(version, _)| is_meant(version))
+            .and_then(|(_, from)| from.clone())
     }
 
     fn told(self) -> Text {

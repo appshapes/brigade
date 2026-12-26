@@ -115,10 +115,18 @@ type Text struct {
 	// Version names the version shown; empty for a text nobody wrote.
 	Version string        `json:"version,omitzero"`
 	Beside  []TextVersion `json:"beside,omitzero"`
-	// Decided names the decision that the version shown follows from.
+	// Decided names the decision that the version shown follows from. Other
+	// words for the same demand follow from what the ones before followed from.
 	Decided *DecisionRef `json:"decided,omitzero"`
 
 	all versions
+	// follows is each version there has been, oldest first, and its decision.
+	follows []following
+}
+
+type following struct {
+	version string
+	from    *DecisionRef
 }
 
 // Record is what a project and a requirement both have: who made it and
@@ -288,8 +296,23 @@ func (t *Text) write(c *Change, by, byID string, text *string, named *[]string, 
 		what = append(what, word+" settled")
 	}
 	t.Text, t.Decided = *text, c.Decided
+	if c.Decided == nil && c.Requirement != nil && c.Requirement.Wording {
+		t.Decided = t.followed(named)
+	}
+	t.follows = append(t.follows, following{version: c.version(), from: t.Decided})
 	t.Version, t.Beside = t.all.shown()
 	return what
+}
+
+// followed is the decision that the latest of the named versions follows from,
+// or the latest of all of them when named is nil.
+func (t *Text) followed(named *[]string) *DecisionRef {
+	for _, f := range slices.Backward(t.follows) {
+		if named == nil || slices.Contains(*named, f.version) {
+			return f.from
+		}
+	}
+	return nil
 }
 
 // over names the version shown, for a change that sets the text.

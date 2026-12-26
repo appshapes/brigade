@@ -28,6 +28,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   its place. They are now welcomed without a name.
 - **A box for text fits its text when the window changes** (work item 610). When a window got narrower after you had written, as on
   a phone that is turned upright, a line of what you wrote was hidden until the next key.
+- **An answer that somebody else wrote in your name says who wrote it** (work item 610). Above a work item's description, two answers that
+  are not alike, and one that came while you wrote yours, were told as the answers of whom they name, also when a teammate's session had
+  written them down. It now reads "Kim answered: At noon, written by dana in the coding session booking".
+- **A requirement in other words keeps the decision it names** (work item 610), as the plugin's next release has it.
 
 ## [0.11.0] — 2026-12-25
 

@@ -424,6 +424,9 @@ func TestWhatFollowsFromADecisionNamesIt(t *testing.T) {
 	demand.Demand = true
 	f.say(t, Requirement, demand, "A note is on every machine within a minute", "edit", "Lantern", "R1")
 	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R2"), "decision "+by)
+	// Other words for it follow from the same decision.
+	f.say(t, Requirement, ProjectOptions{Wording: true}, "Within a minute a note is on every machine", "edit", "Lantern", "R2")
+	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R2"), "Within a minute a note is on every machine", "decision "+by)
 
 	second := written(t, f.decision(t, DecisionOptions{GivenBy: "me", Replaces: []string{"1 " + v}}, "question: And now?\nanswer: On the server.\n", "record", "Lantern", "R2"))
 	hasAll(t, f.say(t, Requirement, ProjectOptions{}, "", "show", "Lantern", "R1"), "decision "+by+" (replaced by Lantern R2 "+second+")")
