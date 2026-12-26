@@ -11,6 +11,7 @@ import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay, Wait } from "../shapes.ts";
 import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
 import { goOn, onKept, undone } from "./keeping.ts";
+import { numbered } from "./looks.tsx";
 
 /** What is chosen for a new work item, beside its texts. */
 export interface Choice {
@@ -138,9 +139,21 @@ export function goesOn(store: Store): void {
   const back = textsOf(old.filter((one) => !stands.has(one)));
   if (sent.length > 0) shows("You sent this, and the page was closed before the server answered. Look whether it is on the board before you write it again.", sent);
   if (back.length > 0) shows("You sent this and took it back, and the page was closed before the server answered. Look whether it is on the board all the same.", back);
+  // What was put back is on the board when only what puts it back went unheard: its writer believes it gone.
+  const alone = acts.filter((one) => !isNew(one) && one.undoes !== undefined && !acts.some(({ act_id }) => act_id === one.undoes));
+  for (const { act } of new Map(alone.map((one) => [one.undoes, one])).values()) {
+    const id = "id" in act ? act.id : undefined;
+    const item = store.shown.byId.get(id ?? "");
+    // No project's page is read yet, and the board has the name of each.
+    const on = onProject(id ?? "");
+    const project = on && store.shown.projects?.find((one) => one.id === on.project)?.name;
+    const what = item ? `${numbered(item)}, "${item.title}"` : project && `${on.requirement ? "a requirement of" : "the project"} "${project}"`;
+    shows(`You took back what you did, and the page was closed before the server answered. Look whether it is still on the board${what ? `: ${what}` : ""}.`, [], { store, id });
+  }
   goOn(store);
 }
-const shows = (text: string, written: string[]): void => tell({ refused: [...telling.refused, { key: count++, notice: { kind: "not undone", text }, written }] });
+const shows = (text: string, written: string[], { store, id }: { store?: Store; id?: string | undefined } = {}): void =>
+  tell({ refused: [...telling.refused, { key: count++, ...(store && { store }), notice: { kind: "not undone", text, id }, written, unseen: !isTelling }] });
 onTaken(() => {
   // What has no box in this page is shown, once.
   const left = takeLeft();

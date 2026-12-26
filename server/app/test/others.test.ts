@@ -7,7 +7,9 @@ import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
+import { ofProject, ofRequirement } from "../src/core/named.ts";
 import { hasEnded } from "../src/core/view.ts";
+import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 
 describe("what somebody else does, or this person did a moment ago, is not lost", () => {
   const refusal: Refusal = { code: "invalid_input", message: "This has the shape of a credential.", retryable: false };
@@ -319,6 +321,123 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const second = await on.open("board", TEAMS.ours, await on.context.newPage());
     await nothingStored(second);
     assert.deepEqual(added(), ["dropped"]);
+    assert.equal(await second.locator(".refused").count(), 0, "it was sent, so nothing is told of");
+  });
+
+  test("what was put back longer ago than a day, and only the undo went unheard, is told of by its number, and not sent", async () => {
+    const first = await on.open("board");
+    await on.context.route("**/app/api/act", async (route) => {
+      const { act } = JSON.parse(route.request().postData()!);
+      if (act.do === "add") return void (await route.continue());
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ protocol_version: "1", error: { code: "unavailable", message: "The server is moving.", retryable: true } }) });
+    });
+    await first.keyboard.press("c");
+    await first.getByRole("dialog").getByRole("textbox").first().fill("Believed gone");
+    await first.keyboard.press(send);
+    const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Believed gone").map(({ whole }) => whole);
+    await until(() => added().length === 1, "it on the board");
+    await first.getByRole("dialog").waitFor({ state: "detached" });
+    await nothingStored(first);
+    await first.keyboard.press("z");
+    await first.getByText("Put back").waitFor();
+    const other = await on.context.newPage();
+    await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
+    await first.close();
+    const aged = await other.evaluate(() => {
+      let aged = 0;
+      for (const name of Object.keys(localStorage).filter((name) => name.startsWith("brigade-drafts "))) {
+        const entry = JSON.parse(localStorage[name]);
+        for (const act of entry.acts) (act.at -= 21 * 60 * 60 * 1000), aged++;
+        localStorage[name] = JSON.stringify(entry);
+      }
+      return aged;
+    });
+    assert.equal(aged, 1, "only what puts it back is left");
+    await on.context.unroute("**/app/api/act");
+    const second = await on.open("board", TEAMS.ours, other);
+    const { number, state } = added()[0]!;
+    const card = second.locator(".refused", { hasText: "You took back what you did" });
+    await card.getByText(`Look whether it is still on the board: ${number}, "Believed gone".`).waitFor();
+    assert.equal(await second.locator(".refused").count(), 1);
+    await card.getByRole("button", { name: "Open it" }).click();
+    await panel(second).getByText("Believed gone").first().waitFor();
+    await nothingStored(second);
+    await second.reload();
+    await panel(second).getByText("Believed gone").first().waitFor();
+    await second.waitForTimeout(500);
+    assert.equal(await second.locator(".refused").count(), 0, "it is told of once");
+    assert.equal(added()[0]!.state, state, "the undo is not sent");
+    assert.notEqual(state, "dropped");
+  });
+
+  /** Opens a page on which edits of these were taken back a day ago, and nobody heard of that. */
+  const afterADay = async (path: string, ids: string[]): Promise<Page> => {
+    withProjects(on.board());
+    const { name } = on.board().projects.page(LANTERN);
+    const other = await on.context.newPage();
+    await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
+    await other.evaluate(([team_ref, ids, was]) => {
+      const at = Date.now() - 21 * 60 * 60 * 1000;
+      const acts = ids.map((id, nth) => ({ team_ref, act_id: crypto.randomUUID(), act: { do: "edit", id, title: { is: "Before", was } }, at, undoes: `one ${nth}` }));
+      localStorage.setItem(`brigade-drafts ${crypto.randomUUID()}`, JSON.stringify({ writer: "a1", acts, left: [], drafts: [], choices: [] }));
+    }, [TEAMS.ours, ids, name] as const);
+    return on.open(path, TEAMS.ours, other);
+  };
+  const isAt = (page: Page, nth: number) => until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(nth)), "the focus on the requirement");
+
+  test("an undo on a requirement or a project that went unheard a day ago is told of with the project's name and the way there", async () => {
+    const page = await afterADay("board", [ofRequirement(LANTERN, requirement(11)), ofProject(LANTERN)]);
+    const { name } = on.board().projects.page(LANTERN);
+    const says = (what: string) => page.locator(".refused", { hasText: `Look whether it is still on the board: ${what} "${name}".` });
+    await says("the project").getByRole("button", { name: "Open it" }).waitFor();
+    await says("a requirement of").getByRole("button", { name: "Open it" }).click();
+    await page.waitForURL(new RegExp(`projects/${LANTERN}#${requirement(11)}$`));
+    await isAt(page, 11);
+    await nothingStored(page);
+    assert.notEqual(on.board().projects.page(LANTERN).name, "Before", "nothing is sent");
+  });
+
+  test("the way to a requirement from its project's own page shows it again when the filter leaves it out, and says when it is not there", async () => {
+    const page = await afterADay(`projects/${LANTERN}`, [ofRequirement(LANTERN, requirement(1)), ofRequirement(LANTERN, "00000000000000ff")]);
+    await page.getByRole("button", { name: /not yet$/ }).click();
+    await page.locator(`[id="${requirement(1)}"]`).waitFor({ state: "detached" });
+    const open = page.locator(".refused").getByRole("button", { name: "Open it" });
+    await open.first().click();
+    await isAt(page, 1);
+    const isNone = page.getByRole("alert").filter({ hasText: "This project has no such requirement" });
+    assert.equal(await isNone.count(), 0);
+    await open.last().click();
+    await isNone.waitFor();
+    // It is said again to whoever is further down by now.
+    await page.locator("#comments").evaluate((at) => at.scrollIntoView());
+    await until(async () => !(await isNone.evaluate((says) => says.getBoundingClientRect().bottom > 0)), "it out of sight");
+    await open.last().click();
+    await until(() => isNone.evaluate((says) => says.getBoundingClientRect().top >= 0), "it in sight");
+    await open.first().click();
+    await isNone.waitFor({ state: "detached" });
+    await isAt(page, 1);
+  });
+
+  test("a way to a requirement goes with its project's page, and is no fault of the next one's", async () => {
+    let lets = () => {};
+    const held = new Promise<void>((let_) => (lets = let_));
+    await on.context.route("**/app/api/project", async (route) => {
+      if (JSON.parse(route.request().postData()!).id === LANTERN) await held;
+      await route.continue().catch(() => {});
+    });
+    const page = await afterADay(`projects/${LANTERN}`, [ofRequirement(LANTERN, requirement(1))]);
+    await page.locator(".refused").getByRole("button", { name: "Open it" }).click();
+    await page.getByText("Reading the project…").waitFor();
+    await page.getByRole("link", { name: "Harbour", exact: true }).click();
+    await page.getByText("What will be true when it is done?").waitFor();
+    const isNone = page.getByText("This project has no such requirement");
+    assert.equal(await isNone.count(), 0);
+    lets();
+    await page.getByRole("link", { name: "Lantern", exact: true }).first().click();
+    await page.locator(`[id="${requirement(1)}"]`).waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await isNone.count(), 0);
+    assert.notEqual(await page.evaluate(() => document.activeElement?.id), requirement(1), "nobody is brought there later");
   });
 
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
@@ -347,6 +466,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const second = await on.open("board", TEAMS.ours, other);
     const card = second.locator(".refused", { hasText: says });
     await card.waitFor();
+    assert.equal(await second.locator(".refused").count(), 1, "told of once, with its text");
     assert.deepEqual(await card.locator("pre").allInnerTexts(), [`Long ago, ${what}`, "Said on it"]);
     assert.ok(![...on.board().held.values()].some(({ whole }) => whole.title.startsWith("Long ago")), "nothing of it sent");
   });

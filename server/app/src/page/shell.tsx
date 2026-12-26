@@ -4,7 +4,7 @@ import { Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
-import { ofProject, onProject } from "../core/named.ts";
+import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
@@ -24,7 +24,8 @@ import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over
 export function Shell() {
   const [over, setOver] = useState<Open>();
   const [writing, write] = useState<Writing>();
-  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write }), [over, writing]);
+  const [sought, seek] = useState<string>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek }), [over, writing, sought]);
   return <UiContext value={ui}><Frame over={over} /></UiContext>;
 }
 
@@ -204,6 +205,10 @@ function Told() {
   }, [done, still]);
   const to = (id: string | undefined) => {
     const now = id && store.now(id);
+    const on = now ? onProject(now) : undefined;
+    // One that was not added is nowhere, but its project is.
+    const requirement = on?.requirement?.startsWith("new-") ? undefined : on?.requirement;
+    if (on && (on.project !== project || requirement)) return <OpenProject id={on.project} requirement={requirement} />;
     const known = now && store.shown?.byId.has(now) && now !== item ? now : undefined;
     return known && <button type="button" className="plain" onClick={() => open.go(known)}>Open it</button>;
   };
@@ -249,12 +254,18 @@ function Told() {
   );
 }
 
-/** The way to a project that was added just now. No two of a team have one name. */
-function OpenProject({ name }: { name: string }) {
-  const { team } = useWhere();
+/** The way to a project, or to a requirement on its page. One that was added just now is known by its name: no two of a team have one. */
+function OpenProject({ name, id, requirement }: { name?: string; id?: string; requirement?: string | undefined }) {
+  const { team, project: here } = useWhere();
+  const { seek } = useUi();
   const navigate = useNavigate();
-  const project = useShown().projects?.find((one) => one.name === name)?.id;
-  return project && <button type="button" className="plain" onClick={() => (read.done(), void navigate({ to: "/$team/projects/$project", params: { team, project } }))}>Open it</button>;
+  const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
+  const go = () => {
+    read.done();
+    if (requirement && here && project === here) return seek(ofRequirement(here, requirement));
+    void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
+  };
+  return project && <button type="button" className="plain" onClick={go}>Open it</button>;
 }
 
 /** Which work item was put back as it was, or was not changed, and where that is: nobody has to have it before them. */

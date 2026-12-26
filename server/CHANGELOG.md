@@ -16,8 +16,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **A project's page says what was decided** (work item 610, ADR 0071). Under each requirement stand the decisions on it, and those that its
   demand and its mark name, in a line each: what was decided, who decided and on which day, or whom an open question asks. One that
-  was replaced or withdrawn says so. A demand that is edited keeps its decision, unless it is said to ask for something else. A click goes to where the decision stands in whole, with the reasons. What was decided in the
-  work that serves the requirement is counted, with a link to that work.
+  was replaced or withdrawn says so. A demand that is edited keeps its decision, unless it is said to ask for something else.
+  A click goes to where the decision stands in whole, with the reasons. What was decided in the work that serves the requirement
+  is counted, with a link to that work.
 - **"What changed" on a project's page tells decisions apart from wording** (work item 610, ADR 0071). It lists what was decided on
   the project and on its requirements with who decided, a decision that was taken back, and the comments on a requirement, those of
   one day in one line. A roadmap item that was put off or dropped, and so left the releases it was to go out in, is one line.
@@ -51,6 +52,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   its place. They are now welcomed without a name.
 - **A box for text fits its text when the window changes** (work item 610). When a window got narrower after you had written, as on
   a phone that is turned upright, a line of what you wrote was hidden until the next key.
+- **The app says when what somebody took back may still be on the board** (work item 620). Somebody added a work item and took it
+  back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
+  later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of
+  now, by its number and title, with a way to open it; of a requirement or a project, by the project's name.
+- **A link to a requirement that is not there says so** (work item 620). It opened its project's page at the top with no word.
 - **An answer that somebody else wrote in your name says who wrote it** (work item 610). Above a work item's description, two answers that
   are not alike, and one that came while you wrote yours, were told as the answers of whom they name, also when a teammate's session had
   written them down. It now reads "Kim answered: At noon, written by dana in the coding session booking".

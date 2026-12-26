@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { flushSync } from "react-dom";
 import type { DecisionLine, Item, Project, Reads, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
-import { bareId, ofProject, ofRequirement } from "../core/named.ts";
+import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { Empty } from "./bar.tsx";
@@ -33,6 +33,8 @@ export function useProject(id: string | undefined): Project | null | undefined {
 export function ProjectPage(): ReactNode {
   const { project: id } = useWhere();
   const project = useProject(id);
+  const { seek } = useUi();
+  useEffect(() => () => seek(undefined), [id, seek]);
   if (project === null) return <div className="page"><h1 className="said">No such project</h1><Empty icon="page" title="The board has no such project"><p className="quiet">The link may have lost its end on the way, or it leads to another team. Nothing is gone from this board.</p></Empty></div>;
   if (!project) return <div className="page"><h1 className="said">Project</h1><p className="quiet" role="status">Reading the project…</p></div>;
   return <Whole key={project.id} project={project} />;
@@ -52,6 +54,9 @@ function overRows(line: HTMLElement | null): (() => void) | undefined {
   looks.observe(line);
   return () => looks.disconnect();
 }
+
+/** Whoever pressed a link further down sees what is said at the top. */
+const isSeen = (says: HTMLElement | null): void => says?.scrollIntoView({ block: "nearest" });
 
 function Whole({ project }: { project: Project }) {
   const { store, act } = useTeam();
@@ -99,15 +104,19 @@ function Whole({ project }: { project: Project }) {
     const link = at.closest<HTMLElement>("a[data-id]");
     opened.current = link ? { link, id: link.dataset.id!, row: link.closest("[data-requirement]")?.id } : undefined;
   };
-  // A link to one that the filter leaves out shows them all again, and goes to it then.
-  const [sought, seek] = useState<string>();
+  // A way to one that the filter leaves out shows them all again, and goes to it then. One that is not here is said.
+  const { sought, seek } = ui;
+  const [lost, setLost] = useState<{ id: string; nth: number }>();
   useLayoutEffect(() => {
-    if (!sought || only) return;
-    const row = document.getElementById(sought);
+    const to = sought ? onProject(sought) : undefined;
+    if (!to?.requirement || to.project !== project.id) return;
+    const row = document.getElementById(to.requirement);
+    if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
     row?.scrollIntoView();
     row?.focus({ preventScroll: true });
+    setLost((had) => (row ? undefined : { id: to.requirement!, nth: (had?.nth ?? 0) + 1 }));
     seek(undefined);
-  }, [sought, only]);
+  }, [sought, seek, only, requirements, project.id]);
   // A decision that was pressed is shown where it stands on this page, whatever was filtered.
   const [wanted, setWanted] = useState<Wanted>();
   const got = useCallback(() => setWanted(undefined), []);
@@ -118,8 +127,18 @@ function Whole({ project }: { project: Project }) {
   }, []);
   // An address can name a requirement: the browser looked for it before it was here.
   useEffect(() => {
-    if (location.hash) document.getElementById(location.hash.slice(1))?.focus();
-  }, []);
+    const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));
+    goes();
+    // Or it is typed over the one of this page. To what is there the browser went itself, and this is told later: whoever is elsewhere
+    // by now stays there.
+    const changes = ({ oldURL, newURL }: HashChangeEvent) => {
+      if (oldURL.split("#")[0] !== newURL.split("#")[0]) return;
+      if (document.getElementById(location.hash.slice(1))) setLost(undefined);
+      else goes();
+    };
+    addEventListener("hashchange", changes);
+    return () => removeEventListener("hashchange", changes);
+  }, [seek, project.id]);
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
@@ -142,13 +161,17 @@ function Whole({ project }: { project: Project }) {
         // Safari gives a link that is clicked no focus.
         if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
-        if (to && !document.getElementById(to) && requirements.some(({ id }) => id === to)) {
-          setOnly(undefined);
-          seek(to);
-        }
+        if (to && !document.getElementById(to)) seek(ofRequirement(project.id, to));
       }}
     >
       <div>
+        {/* What this tab has can be older than the requirement, which is no longer lost when it comes. Each is said anew. */}
+        {lost && !requirements.some(({ id }) => id === lost.id) && (
+          <div key={lost.nth} ref={isSeen} role="alert" className="no-such">
+            <p className="warn">This project has no such requirement. The link may have lost its end on the way.</p>
+            <button type="button" className="plain" aria-label="I have read this" onClick={() => setLost(undefined)}><Icon is="close" /></button>
+          </div>
+        )}
         <header className="of-project" data-texts tabIndex={-1}>
           <Text id={id} field="title" text={project.name} at={at} setAt={setAt} label="Name of the project" limit={limits?.name}>{(name) => <h1>{name}</h1>}</Text>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
