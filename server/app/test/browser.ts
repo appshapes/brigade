@@ -13,7 +13,12 @@ type Kind = keyof typeof KINDS;
 export const BROWSERS = (process.env.BROWSERS ? process.env.BROWSERS.split(",") : Object.keys(KINDS)).filter((name): name is Kind => name in KINDS);
 let built: Promise<Built> | undefined;
 
-/** One server and one browser session, with nothing left of any other test's. */
+/** Has an error say more. Node prints of a failed test the stack alone, which was written with the message as it was at first. */
+export function saysToo(error: Error, more: string): void {
+  error.message += `\n${more}`;
+  error.stack += `\n${more}`;
+}
+
 /** Runs in the page: says when it asks for a lock, has it and lets it go. */
 function tellsOfLocks(): void {
   // An empty page has none.
@@ -36,6 +41,7 @@ function tellsOfLocks(): void {
   }) as typeof locks.request;
 }
 
+/** One server and one browser session, with nothing left of any other test's. */
 export class Session {
   server!: StandIn;
   browser!: Browser;
@@ -126,7 +132,7 @@ export class Session {
     // Now and then a page in WebKit never ends loading, and nobody knows yet what it waits for (work item 616).
     await page.goto(`${this.server.address}/app/${team}/${path}`).catch((error: Error) => {
       const said = this.record.slice(-120).map(([at, what]) => `  ${at - from} ms: ${what}`);
-      error.message += [`\nIn all the pages of the test, before it and since:`, ...said, `At the server and not answered: ${this.server.open().join(", ") || "nothing"}`].join("\n");
+      saysToo(error, [`In all the pages of the test, before it and since:`, ...said, `At the server and not answered: ${this.server.open().join(", ") || "nothing"}`].join("\n"));
       throw error;
     });
     await page.locator("#main").waitFor({ timeout: LOADS });

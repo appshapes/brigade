@@ -5,12 +5,52 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
-import { BROWSERS, dialog, drag, hold, KINDS, panel, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dialog, drag, hold, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 const AT = `projects/${LANTERN}`;
 const row = (page: Page, nth: number): Locator => page.locator(`[id="${requirement(nth)}"]`);
+
+/**
+ * Keeps what a page is told by key and pointer from now on, and in which frame a choice of its open box moved, was chosen or
+ * was drawn anew. What this gives ends a press that failed with all of it: once, in WebKit, the first press in a box that had
+ * just opened chose nothing, and what Playwright says does not tell a press that never came from one that was undone.
+ */
+async function recorded(page: Page, choice: string): Promise<(error: Error) => Promise<never>> {
+  await page.evaluate((choice) => {
+    const from = performance.now();
+    const record: string[] = ((window as { record?: string[] }).record = []);
+    const say = (what: string) => void record.push(`${Math.round(performance.now() - from)} ms: ${what}`);
+    const nameOf = (target: EventTarget | null) =>
+      target instanceof Element ? `${target.localName} "${(target.closest("label") ?? target).textContent?.trim().slice(0, 20)}"` : "the window";
+    const radio = () => [...document.querySelectorAll<HTMLInputElement>("dialog[open] input[type=radio]")].find((one) => one.closest("label")?.textContent?.startsWith(choice));
+    for (const kind of ["keydown", "pointerdown", "pointerup", "pointercancel", "click", "change", "focusin", "blur"])
+      addEventListener(kind, (event) => say([kind, "on", nameOf(event.target), event instanceof MouseEvent ? `at ${event.clientX},${event.clientY}` : ""].join(" ").trim()), true);
+    // The last to hear of a click: what the app made of it is known here.
+    addEventListener("click", (event) => say(`the click is over, ${event.defaultPrevented ? "refused" : "not refused"}, ${radio()?.checked ? "chosen" : "not chosen"}`));
+    let last = "";
+    let drawn: Element | undefined;
+    let times = 0;
+    const look = () => {
+      const now = radio();
+      if (now && now !== drawn) times++;
+      drawn = now;
+      const at = now?.closest("label")!.getBoundingClientRect();
+      const seen = now && at ? `"${choice}" at ${[at.left, at.top, at.right, at.bottom].map(Math.round).join(",")}, ${now.checked ? "chosen" : "not chosen"}, drawn ${times} times` : `no "${choice}"`;
+      if (seen !== last) say((last = seen));
+      requestAnimationFrame(look);
+    };
+    look();
+  }, choice);
+  return async (error) => {
+    // What comes late is worth knowing as well. A page that is gone does not take the place of what failed.
+    await page.waitForTimeout(500).catch(() => {});
+    const said = await page.evaluate(() => (window as { record?: string[] }).record ?? ["the page is another one"]).catch((gone: Error) => [`the page does not answer: ${gone.message}`]);
+    saysToo(error, ["What the page was told and showed, from before the key:", ...said].join("\n  "));
+    throw error;
+  };
+}
 
 for (const browser of BROWSERS) {
   const each = (name: string, run: (session: Session, page: Page) => Promise<void>, with_ = true) =>
@@ -22,7 +62,7 @@ for (const browser of BROWSERS) {
         await run(session, session.page);
       } catch (error) {
         // The page's own faults say more of why than a wait that ran out.
-        await session.end().catch((faults: Error) => ((error as Error).message += `\n${faults.message}`));
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
         await opened.close();
         throw error;
       }
@@ -304,8 +344,9 @@ for (const browser of BROWSERS) {
     const other = await session.another();
     await session.open(AT, undefined, other);
     await row(page, 4).focus();
+    const tells = await recorded(page, "In part");
     await page.keyboard.press("s");
-    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true });
+    await dialog(page).getByRole("radio", { name: /^In part/ }).check({ force: true }).catch(tells);
     await dialog(page).getByLabel("What it does", { exact: true }).fill("The summary.");
     assert.ok(await dialog(page).getByRole("button", { name: "Say so" }).isDisabled());
     await dialog(page).getByLabel("What it does not").fill("The figures.");
