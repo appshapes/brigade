@@ -58,8 +58,8 @@ export class Board {
   past: List[] = [];
   order: string[] = [];
   held = new Map<string, Held>();
-  projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole));
   decisions = new Decisions();
+  projects = new Projects(() => [...this.held.values()].map(({ whole }) => whole), (place, version) => this.decisions.line(place, version));
   position = 0;
   /** What makes this board's cursors its own: another after `forget`. */
   era = randomBytes(8).toString("hex");

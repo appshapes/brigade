@@ -1,6 +1,6 @@
 // What was said of something and what happened to it, in the order of time, and the box for the next word.
 
-import { useMemo, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event } from "../shapes.ts";
@@ -23,8 +23,14 @@ const THERE: ReadonlySet<string> = new Set([
   "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
 ]);
 
+/** The version of a decision that somebody pressed elsewhere on the page, and what had the focus then. */
+export interface Sought {
+  version: string;
+  from: Element | null;
+}
+
 /** The comments, with what else happened between them. `on` is what they are of, and `isAsked` whether its questions to whoever reads are open there already. */
-export function Story({ on, comments, history, isAsked }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean }) {
+export function Story({ on, comments, history, isAsked, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean; sought?: Sought; found?: () => void }) {
   const shown = useShown();
   const [everything, setEverything] = useState(false);
   const all = useMemo(() => {
@@ -48,6 +54,15 @@ export function Story({ on, comments, history, isAsked }: { on: string; comments
   }, [all]);
   const short = !everything && parts.length > 40;
   const seen = short ? parts.slice(-30) : parts;
+  const list = useRef<HTMLOListElement>(null);
+  // It gets the focus once it is there, unless whoever pressed has gone on to something else meanwhile.
+  useLayoutEffect(() => {
+    if (!sought) return;
+    if (document.activeElement !== sought.from) return found?.();
+    const at = list.current!.querySelector<HTMLElement>(`[data-version="${CSS.escape(sought.version)}"]`);
+    if (at) at.focus(), found?.();
+    else if (short && comments.some(({ decision }) => decision?.version === sought.version)) setEverything(true);
+  }, [sought, found, comments, short]);
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
   // The first that a session wrote says what a session is.
   const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
@@ -55,9 +70,9 @@ export function Story({ on, comments, history, isAsked }: { on: string; comments
   return (
     <>
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
-      <ol className="story">
+      <ol className="story" ref={list}>
         {seen.map(({ comment, events }, at) => comment ? (
-          <li key={parts.length - seen.length + at} className="comment">
+          <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
                 <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>

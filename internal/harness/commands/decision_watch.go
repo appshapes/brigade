@@ -89,12 +89,15 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 		}
 	}
 	out.Reopens = !ask.Open() && ask.ClosedOn != "" && out.Closes == ""
-	leaves := func(version string) frame.AskStands {
+	// of is what d takes back, or d itself.
+	leaves := func(d, of *workitem.Decision) frame.AskStands {
 		switch {
-		case version == out.Closes:
+		case d.Version == out.Closes:
 			return frame.AskCloses
 		case out.Reopens:
 			return frame.AskReopens
+		case out.Closes == "" && ask.Open() && d != of && c.closesAsk(q, of):
+			return frame.AskTakenBack
 		case out.Closes == "" && ask.Open():
 			return frame.AskOpen
 		case out.Closes != "" && out.Closes != ask.ClosedOn && ask.Told(out.Closes):
@@ -108,7 +111,7 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 	add := func(d, of *workitem.Decision, head, summary string) {
 		on := c.spotAt(d.Ref().In)
 		lines := append([]string{asked, head}, c.decisionLines(of)...)
-		if leaves(d.Version) == frame.AskStandsAgain {
+		if leaves(d, of) == frame.AskStandsAgain {
 			if i := slices.IndexFunc(stand, func(s *workitem.Decision) bool { return s.Version == out.Closes }); i >= 0 {
 				lines = append(append(lines, "stands again: "+c.decisionHead(stand[i], decisionWhose)), c.decisionLines(stand[i])...)
 				summary += "; what stands again: " + out.Outcome
@@ -120,7 +123,7 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 		}
 		out.Answers = append(out.Answers, AskAnswer{Place: on.name, Version: d.Version, Frame: frame.BoardAnswer{
 			Ask: ask.ID, Version: d.Version, SessionName: d.Said().Session, HumanLabel: d.Said().By, At: d.Said().At,
-			Summary: "to your question " + ask.ID + ", on the board: " + summary, Body: text, Leaves: leaves(d.Version),
+			Summary: "to your question " + ask.ID + ", on the board: " + summary, Body: text, Leaves: leaves(d, of),
 		}})
 	}
 	for _, d := range c.takenBackOf(ask) {

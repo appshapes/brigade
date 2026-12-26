@@ -34,6 +34,9 @@ const (
 	AskClosed
 	// AskReopens is one that was closed by what does not stand any more.
 	AskReopens
+	// AskTakenBack is one that is open, because what closes it was taken back
+	// before it was closed. The session may have been told that it closes.
+	AskTakenBack
 	// AskStandsAgain is one that is closed by an answer from before, which
 	// stands again and is in the body too.
 	AskStandsAgain
@@ -59,6 +62,7 @@ var answerLeaves = map[AskStands]string{
 	AskCloses:      "The ask closes with it. ",
 	AskClosed:      "The ask is closed, and this changes nothing of that. ",
 	AskReopens:     "The answer that closed the ask does not settle the question any more, so the ask is open again: do not go on from it, ask them. ",
+	AskTakenBack:   "What closes the ask was taken back, so the ask is open: do not go on from that, ask them. ",
 	AskStandsAgain: "An answer from before stands again, and the ask is closed with that one, which is below as well. ",
 	AskClosesNext:  "The ask is closed with another answer, which follows. ",
 }

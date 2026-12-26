@@ -1,8 +1,8 @@
 // A project's page, which is its PRD: what it must do and which of it is true, with the order in which the rest is made.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import type { Item, Project, Reads, Requirement } from "../shapes.ts";
+import type { DecisionLine, Item, Project, Reads, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
@@ -16,7 +16,7 @@ import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
 import { numbered } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
-import { Question, READS, RequirementRow, Sign } from "./requirement.tsx";
+import { Question, READS, RequirementRow, Sign, type Wanted } from "./requirement.tsx";
 import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
@@ -117,7 +117,15 @@ function Whole({ project }: { project: Project }) {
     setLost(!row);
     seek(undefined);
   }, [sought, seek, only, requirements, project.id]);
-  // An address can name one: the browser looked for it before it was here.
+  // A decision that was pressed is shown where it stands on this page, whatever was filtered.
+  const [wanted, setWanted] = useState<Wanted>();
+  const got = useCallback(() => setWanted(undefined), []);
+  const want = useCallback((line: DecisionLine) => {
+    const [kind, on = ""] = line.in.split("/");
+    if (kind === "requirements" && !document.getElementById(on)) setOnly(undefined);
+    setWanted({ in: line.in, version: line.version, from: document.activeElement });
+  }, []);
+  // An address can name a requirement: the browser looked for it before it was here.
   useEffect(() => {
     if (location.hash) seek(ofRequirement(project.id, location.hash.slice(1)));
   }, [seek, project.id]);
@@ -190,13 +198,13 @@ function Whole({ project }: { project: Project }) {
         <ul className="needs">
           {underHeadings(some).flatMap(({ heading, requirements }, group) =>
             requirements.map((one, nth) => (
-              <RequirementRow key={store.keyOf(ofRequirement(project.id, one.id))} project={project} one={one} heading={nth === 0 && (heading || group > 0) ? heading || "Under no heading" : undefined} />
+              <RequirementRow key={store.keyOf(ofRequirement(project.id, one.id))} project={project} one={one} want={want} got={got} {...(wanted?.in === `requirements/${one.id}` && { wanted })} heading={nth === 0 && (heading || group > 0) ? heading || "Under no heading" : undefined} />
             )))}
         </ul>
         {requirements.length > 0 && <button type="button" className="plain add-need" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "add-requirement", project: project.id })}><Icon is="add" />Add a requirement</button>}
         <section id="comments" aria-label="Comments and history of the project" data-texts tabIndex={-1}>
           <h2>Comments and history <span className="quiet">{project.comments.length}</span></h2>
-          <Story on={id} comments={project.comments} history={project.history} />
+          <Story on={id} comments={project.comments} history={project.history} {...(wanted?.in === `projects/${project.id}` && { sought: wanted })} found={got} />
           <Write on={id} label="Comment on the project" draft={`${store.team_ref} ${id} comment`} most={limits?.comment} send={(text) => act({ do: "comment-project", id, text })} />
         </section>
       </div>
