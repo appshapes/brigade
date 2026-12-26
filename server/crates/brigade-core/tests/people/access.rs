@@ -828,6 +828,9 @@ fn a_team_forgets_after_thirty_days_who_was_in_it() {
     assert_eq!(reason(&rig.sign_in("kim", None).unwrap_err()), "left_team");
     rig.clock += 1;
     assert_eq!(reason(&rig.sign_in("kim", None).unwrap_err()), "unknown_account");
+    // The hash is gone from what the server keeps, and not only from what it says.
+    rig.open(&dana).unwrap();
+    assert!(rig.state.teams[&rig.team].access.left.is_empty());
     rig.done();
 }
 

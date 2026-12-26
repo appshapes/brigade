@@ -435,7 +435,7 @@ off until `--app-config` names whom they sign in with.
   checks their tokens, `mod.rs` answers `/app/` and holds nothing about a sign-in that has begun, and `pages/` is built into
   the binary. The app's requests are under `/app/api/` and outside the contract.
 - **A provider is one entry of `Kind`** in `provider.rs`: its addresses, its issuer and what an account's key is made of.
-- **The tests' provider is a stand-in** on this machine (`tests/app.rs`, `testdata/app/`), which a configuration names with
+- **The tests' provider is a stand-in** on this machine (`tests/common/door.rs`, `testdata/app/`), which a configuration names with
   `stand_in`. A real sign-in is by hand: change `provider.rs`, and make one with each provider before a release.
 
 ## The gateways

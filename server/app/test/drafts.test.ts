@@ -91,6 +91,19 @@ test("nobody gets what somebody else wrote, and it is there when that one is bac
   assert.equal(draftOf(key)?.text, "Kim's");
 });
 
+test("what was sent, chosen and left goes after 30 days as a text does", async () => {
+  assert.equal(KEPT_FOR, 30 * 24 * hour, "the days that docs/security.md promises");
+  const act = { team_ref: team, act_id: "0b5c1a52-7d0e-4c55-9b1e-000000000001", act: { do: "add", title: "New", list: "todo" } as const };
+  const key = `${team} ${item} comment`;
+  const aged = (at: number): Partial<Entry<Draft>> => ({ drafts: [[key, { text: "Written", of: "" }, at]], choices: [[key, { is: "holds" }, at]], acts: [{ ...act, at }], left: [["Left", at]] });
+  leaves("old", "sam", aged(Date.now() - KEPT_FOR - 1));
+  leaves("new", "sam", aged(Date.now() - KEPT_FOR + hour));
+  // Whoever opens the board next lets go of it, whoever wrote it.
+  writes("kim");
+  await taken();
+  assert.deepEqual(entries().map(({ writer, drafts, choices, acts, left }) => [writer, drafts.length, choices.length, acts.length, left.length]), [["sam", 1, 1, 1, 1]]);
+});
+
 test("a text goes 30 days after it was written, however often the board was opened since", async () => {
   const [old, young] = [`${team} ${item} comment`, `${team} ${item} description`];
   const at = Date.now() - KEPT_FOR + hour;

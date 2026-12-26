@@ -308,9 +308,12 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Heard, and taken back").map(({ whole }) => whole.state);
     await until(() => added().length === 1, "it on the board");
     await first.getByRole("dialog").waitFor({ state: "detached" });
+    // The page has heard so: nothing is left of the new work item but what puts it back.
+    await nothingStored(first);
     await first.keyboard.press("z");
     await first.getByText("Put back").waitFor();
     await until(() => first.evaluate(() => Object.entries(localStorage).some(([name, value]) => name.startsWith("brigade-drafts ") && value.includes('"undoes"'))), "the undo kept");
+    await first.waitForTimeout(300);
     await first.close();
     await on.context.unroute("**/app/api/act");
     const second = await on.open("board", TEAMS.ours, await on.context.newPage());

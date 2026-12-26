@@ -40,26 +40,7 @@ fn releases() -> Vec<String> {
 /// release is named here until a release has written it; the two of a recorded move hold a move ticket
 /// whole, which is the shape of a join secret, and no file of the repository holds one. `record.rs` has
 /// their bytes, written by hand.
-const HELD_BY_NO_RELEASE: [&str; 18] = [
-    "account.let_in",
-    "board.changed",
-    "board.opened",
-    "board.piece",
-    "browser.signed_in",
-    "browser.signed_out",
-    "link.ended",
-    "link.made",
-    "people.made",
-    "people.settled",
-    "person.tied",
-    "person.numbered",
-    "person.put_away",
-    "person.removed",
-    "person.starred",
-    "person.written",
-    "team.move_cleared",
-    "team.move_recorded",
-];
+const HELD_BY_NO_RELEASE: [&str; 2] = ["team.move_cleared", "team.move_recorded"];
 
 fn kept(release: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

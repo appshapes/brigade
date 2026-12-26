@@ -296,6 +296,18 @@ for (const name of BROWSERS) {
       await page.locator("#main [data-id]").first().waitFor();
     });
 
+    test("a text that the browser could not keep is said to be on this page only", async () => {
+      const page = await on.another();
+      await page.addInitScript(() => (Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); }));
+      await on.open(`board/${on.some(() => true).id}`, TEAMS.ours, page);
+      await page.locator(".beside").getByPlaceholder("Comment").fill("Nowhere else");
+      on.server.switches.letGo.add(TEAMS.ours);
+      for (const board of on.server.boards.values()) board.wake();
+      const card = page.locator(".kept-card");
+      await card.getByText("Nowhere else").waitFor();
+      assert.equal(await card.getByRole("heading").innerText(), "On this page only");
+    });
+
     test("a work item and a project that the board does not have say so, beside a board that is there", async () => {
       const page = await on.another();
       await on.open(`board/${"0".repeat(16)}`, TEAMS.ours, page);
