@@ -188,7 +188,8 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .no-cards button { display: inline; min-height: 0; padding: 0; color: var(--act); font-weight: var(--strong); }
 .app:has(.first-time) .top .first { display: none; }
 .first-card { display: grid; gap: 10px; justify-items: start; margin: 0 2px; padding: 14px; border: 1.5px dashed var(--amber); border-radius: var(--round-card); font-size: var(--read); }
-.page.first-time { display: grid; align-content: center; padding-bottom: 14vh; font-size: var(--in-a-box); }
+.page.first-time { position: relative; display: grid; align-content: center; padding-bottom: 14vh; font-size: var(--in-a-box); }
+.page.first-time > .late { position: absolute; top: 14px; right: 24px; left: 24px; font-size: var(--body); }
 .page.first-time > section { width: min(100%, 34rem); }
 .first-time h1 { font-size: var(--first); line-height: 1.2; letter-spacing: -0.02em; }
 .first-time section > p { color: var(--quiet); line-height: 1.55; }
