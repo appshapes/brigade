@@ -90,6 +90,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0080. Make every form of the logo from seven masters](0080-make-every-form-of-the-logo-from-seven-masters.md)
 - [0081. React on Slack with the workspace's own Brigade emoji, and with Slack's where it has none](0081-react-on-slack-with-the-workspaces-own-brigade-emoji.md)
 - [0082. Start Chrome and Edge themselves for the member's page on macOS, and never say that a page is open](0082-start-chrome-and-edge-themselves-on-macos-and-never-say-that-a-page-is-open.md)
+- [0083. Let the session that moves a team propose the secret file by its name](0083-let-the-session-that-moves-a-team-propose-the-secret-file.md)
 
 ## Record a decision
 

@@ -6,7 +6,8 @@ and delivery wording.
 
 One of the skills, `move`, moves a team to a Brigade server, from a Supabase project or from another server,
 when the team's administrator asks for it. It is one command, `brigade team move --to <url> --secret-file <path>`:
-you ask for the server's URL and the path of the join secret file, never for a secret, and the team's members run
+you ask for the server's URL, propose the join secret's file by its name and use it once the user says yes, never ask for a
+secret, and the team's members run
 nothing.
 
 ## If you want to

@@ -5,7 +5,7 @@ description: >-
   <title>` adds one, and `brigade:work-item <number> move <list>`, `place top`, `assign me | nobody | <member>`, `comment <text>`,
   `tag <tags>`, `edit`, `close done | dropped`, `later`, `waits` and `reopen` change it. Each is one `brigade work-item` command, its text on
   stdin. Use when the user asks to put something on the board (or "the brigade board"), to see a work item, or to move, assign, comment
-  on, tag, edit, close, put off or reopen one or say what it waits on, to name, rename, hide or unhide the board's lists, or to add a roadmap item, put a work item under one or order the roadmap, in any words; and when work you are doing for
+  on, tag, edit, close, put off or reopen one or say what it waits on, to turn on the team's board, to name, rename or hide its lists, or to add a roadmap item, put a work item under one or order the roadmap, in any words; and when work you are doing for
   your user is a work item's and its state changed. Showing the whole board is `brigade:work-items`; working one
   through is `brigade:work-item-start`. A team whose `.brigade.json` does not turn the
   board on has none.
@@ -243,6 +243,20 @@ what to do with it. Never guess a number.
   sync, two machines exchange work items only while both run a session at the same time.
   `brigade sync status` shows the `team board` folder and the peers.
 
+## Turning the team's board on
+
+Only when your user asks for it: a team has a board only where its team file says so. It is the team administrator's to
+decide, and everybody on the team has the board from then on.
+
+1. Say what it means, in one line: on a Brigade server the server keeps the board, and whoever runs it can read it; on any
+   other backend each machine needs `syncthing`.
+2. In the project's `.brigade.json` add `"board": true` to the `sync` member, or `"sync": { "board": true }` where there is
+   none, and change nothing else in the file.
+3. Ask "Shall I save this for everyone?" and commit and push the file when your user says yes, by the project's own commit
+   rule. The team's other repositories need the same line: name them as your user's to do, or to direct you to.
+4. This session began without the board. Tell your user to start a new session, and then to ask for what they want
+   of it: "open our board", on a Brigade server, or a first work item.
+
 ## Refusals
 
 Print a refusal once and stop; never retry with another form, nor at all but where the table says so.
@@ -250,7 +264,7 @@ Print a refusal once and stop; never retry with another form, nor at all but whe
 | The refusal | What it means |
 | --- | --- |
 | `unavailable`, `board_arriving` | this machine has nothing of the board yet: nothing was read or changed. The one refusal to run again: once, a moment later |
-| `config`, `no_board` | this team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board: `"board": true` in the `sync` member of the project's `.brigade.json` turns it on, the team administrator's to add |
+| `config`, `no_board` | this team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board: `"board": true` in the `sync` member of the project's `.brigade.json` turns it on, when your user asks for it ("Turning the team's board on", above). Where the file has it already, this session began before it did: a new session brings the board |
 | `not_found`, `no_such_work_item` | no work item carries that number: `brigade work-item list` shows the open ones, `--closed` the closed |
 | `not_found`, `no_earlier_description` | the work item has not had that many descriptions before the one it has; the message says how many it has had |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |

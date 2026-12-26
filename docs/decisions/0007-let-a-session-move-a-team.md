@@ -1,6 +1,6 @@
 # 0007. Let a session move a team, behind an option that is on by default
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0083
 - **Date:** 2026-11-14
 - **Supersedes:** ADR 0003, in part: in its Decision point 2, the words "refuses inside a session"; and, for the
   one command `brigade team move --to` alone, that the destination "is never typed" (the same point, and its

@@ -24,8 +24,9 @@ the team is:
 ## 1. Run the one command
 
 In a session, ask it to move the team (`/brigade:move` in Claude Code, Grok Build and Antigravity CLI,
-`$brigade:move` in Codex CLI, the `move` skill in Muse Code). It asks you for the values above, one at a time, and runs the command. It
-never asks for the secret itself: it asks for the path of its file. Or run the command yourself, in a terminal
+`$brigade:move` in Codex CLI, the `move` skill in Muse Code). It asks you for what it needs of the values above, one
+at a time, and runs the command. It never asks for the secret itself: it looks for the file by its name and asks whether it
+is this one. Or run the command yourself, in a terminal
 or with `!` in a session, in the checkout:
 
 ```sh
@@ -189,8 +190,9 @@ members`, in the checkout after the first move, lists who has arrived on the new
 ## From a session, and how to turn that off
 
 `brigade team move` runs inside a session, so the session you work in can make the move: you give it the server's
-URL and the paths, and it runs the command and prints what the command printed. The skill never asks for a
-secret's content, never chooses a path and never writes a secret file.
+URL, and it runs the command and prints what the command printed. It looks in your home folder, or in a folder you name, for files named like a
+Brigade secret file, reads none of them, and asks whether it is this one. It uses no file that you did not name or say yes
+to. The skill never asks for a secret's content and never writes a secret file.
 
 To keep it out of your sessions, set the option `team_move_in_session` to `off`
 ([Know the options](../../team-member/configure/options.md)). The command then refuses inside a session when it

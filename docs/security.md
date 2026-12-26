@@ -1657,7 +1657,7 @@ for it, with that server where it says the old backend or the project.
   until the next run of the same move, which writes over it and removes it.
 - **A session can move a team.** Until 0.56.0 `brigade team move` refused inside a session when it recorded or
   cleared a move, so the administrator ran it in a terminal. From 0.56.0 it runs inside a session, and a skill
-  there asks the administrator for the server's address and the path of the join secret's file and runs the one
+  there asks the administrator for the server's address and which file holds the join secret, and runs the one
   command; set the option `team_move_in_session` to `off` and it refuses in your sessions as before. A value that
   is neither `on` nor `off` is read as off, and the session says so. What this costs, stated plainly: whatever
   steers the administrator's session, a teammate's message or a file or a page the session read, can send every
@@ -1665,7 +1665,10 @@ for it, with that server where it says the old backend or the project.
   things. Only the team's creator on the old backend can record a move there, and the command asks that
   before the server it was given is asked anything, whether or not a record is there already: the join secret
   of a team its caller did not create is sent nowhere. The command needs the path of the join secret's file,
-  which is outside the repository and which the skill is told and never chooses. The
+  which is outside the repository. The skill proposes a file and the user confirms it: it lists the names of the
+  files in the home folder, or in a folder its user names, that are named like a Brigade secret file, reads none of them, and uses only one that its
+  user named or said yes to. That is an instruction to a model as well: a session that is misled can find the file
+  without asking, so this keeps a move from the wrong file and is no boundary. The
   harness's own permission prompt asks before the command runs, in a mode that asks and where nothing has
   allowed `brigade` commands already. The `move` skill allows nothing that writes, and tells the model to move
   a team only on its user's own ask, which is an instruction to a model and no boundary. But the team-messaging

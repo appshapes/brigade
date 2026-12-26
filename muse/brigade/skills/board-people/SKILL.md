@@ -93,5 +93,18 @@ can read, and the command prints the file's path.
   command again for a new link, once your user is ready. When it says `wrote:`, nothing was opened: give them that address too.
 - For somebody else it is always an invitation, never your user's own link.
 
+## When the board does not open yet
+
+Two refusals of `open` have a way on. Every other one is final, as above.
+
+- **`the team's board is not on the server yet`** (`conflict`, `no_board`): nothing is on the board, and it opens once
+  something is. When this session began before the board was turned on, the next point comes first: nothing can be added
+  yet. Otherwise ask your user "What is the first thing that has to be done?" and add their answer, in their words, with
+  `brigade work-item add`, its text on stdin in a quoted heredoc. Then run `brigade board open` once more. Never make up
+  a work item.
+- **`this session has no Brigade Board`** from that `add` (`config`, `no_board`), while the project's `.brigade.json` has
+  `"board": true`: the board was turned on after this session began. Tell your user to start a new session and to ask again.
+  Where the file does not have it, the team's board is off: turning it on is `brigade:work-item`'s, when your user asks.
+
 The two procedures are `docs/team-admin/members/people.md` and `docs/team-admin/members/app.md` in the Brigade
 repository.
