@@ -4,6 +4,21 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **The app says when what somebody took back may still be on the board** (work item 620). Somebody added a work item and took it
+  back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
+  later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of
+  now, by its number and title, with a way to open it.
+
 ## [0.11.0] — 2026-12-25
 
 **Who must act**

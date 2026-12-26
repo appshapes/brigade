@@ -321,6 +321,52 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.deepEqual(added(), ["dropped"]);
   });
 
+  test("what was put back longer ago than a day, and only the undo went unheard, is told of by its number, and not sent", async () => {
+    const first = await on.open("board");
+    await on.context.route("**/app/api/act", async (route) => {
+      const { act } = JSON.parse(route.request().postData()!);
+      if (act.do === "add") return void (await route.continue());
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ protocol_version: "1", error: { code: "unavailable", message: "The server is moving.", retryable: true } }) });
+    });
+    await first.keyboard.press("c");
+    await first.getByRole("dialog").getByRole("textbox").first().fill("Believed gone");
+    await first.keyboard.press(send);
+    const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Believed gone").map(({ whole }) => whole);
+    await until(() => added().length === 1, "it on the board");
+    await first.getByRole("dialog").waitFor({ state: "detached" });
+    await nothingStored(first);
+    await first.keyboard.press("z");
+    await first.getByText("Put back").waitFor();
+    const other = await on.context.newPage();
+    await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
+    await first.close();
+    const aged = await other.evaluate(() => {
+      let aged = 0;
+      for (const name of Object.keys(localStorage).filter((name) => name.startsWith("brigade-drafts "))) {
+        const entry = JSON.parse(localStorage[name]);
+        for (const act of entry.acts) (act.at -= 21 * 60 * 60 * 1000), aged++;
+        localStorage[name] = JSON.stringify(entry);
+      }
+      return aged;
+    });
+    assert.equal(aged, 1, "only what puts it back is left");
+    await on.context.unroute("**/app/api/act");
+    const second = await on.open("board", TEAMS.ours, other);
+    const { number, state } = added()[0]!;
+    const card = second.locator(".refused", { hasText: "You took back what you did" });
+    await card.getByText(`Look whether it is still on the board: ${number}, "Believed gone".`).waitFor();
+    assert.equal(await second.locator(".refused").count(), 1);
+    await card.getByRole("button", { name: "Open it" }).click();
+    await panel(second).getByText("Believed gone").first().waitFor();
+    await nothingStored(second);
+    await second.reload();
+    await panel(second).getByText("Believed gone").first().waitFor();
+    await second.waitForTimeout(500);
+    assert.equal(await second.locator(".refused").count(), 0, "it is told of once");
+    assert.equal(added()[0]!.state, state, "the undo is not sent");
+    assert.notEqual(state, "dropped");
+  });
+
   for (const [what, says] of [["sent", "You sent this, and the page was closed"], ["put back", "You sent this and took it back, and the page was closed"]] as const) test(`what was ${what} longer ago than a day is told of, with what was written on it, and not sent`, async () => {
     const first = await on.open("board");
     on.server.switches.failing.set("act", { code: "unavailable", message: "The server is moving.", retryable: true });

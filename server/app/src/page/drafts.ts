@@ -146,16 +146,20 @@ function take(entry: Entry<Draft>): void {
   for (const [text, written] of entry.left) leaves(text, written);
 }
 
+/** Whether acts were taken up since the storage was last written: it has those still. */
+let isTaken = false;
 /** What was sent on a board and not answered, for the page that sends it again. */
 export function takeActs(team_ref: string): KeptAct[] {
   const all = waiting.filter((one) => one.team_ref === team_ref);
   waiting = waiting.filter((one) => one.team_ref !== team_ref);
+  isTaken ||= all.length > 0;
   return all;
 }
 /** What is on its way now, and what is shown because it has no place: each is kept until it is answered, or read. */
 export function keepsAlso(acts: KeptAct[], texts: string[]): void {
   const next = texts.map((text): [string, number] => [text, left.find(([had]) => had === text)?.[1] ?? Date.now()]);
-  if (JSON.stringify([acts, next]) === JSON.stringify([sending, left])) return;
+  if (!isTaken && JSON.stringify([acts, next]) === JSON.stringify([sending, left])) return;
+  isTaken = false;
   [sending, left] = [acts, next];
   store();
 }
