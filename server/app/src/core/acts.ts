@@ -1,6 +1,6 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act as Sent, Assignee, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Act as Sent, Assignee, Comment, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
 import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, releaseOf, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
@@ -157,7 +157,11 @@ function leaves<Of extends Item | ItemWhole>(item: Of, is: State, seen: Seen): O
 }
 
 const commentedBy = (item: Item, you: string | undefined): Item =>
-  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you }) });
+  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you, ...(item.notes?.[you] && { notes: { ...item.notes, [you]: item.notes[you].filter(({ by_id }) => by_id === you) } }) }) });
+
+/** The comments with one more by the person's own hand: it answers what is for them there, unless they wrote that themselves. */
+export const answeredBy = (comments: Comment[], you: string | undefined): Comment[] =>
+  comments.map((one) => (you && one.version && one.for_id === you && one.by_id !== you && !one.answered ? { ...one, answered: true } : one));
 
 /** What an item waits on after an act on a decision, whose version stands for it until the server gives it one. */
 function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
@@ -569,7 +573,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (act.add.length === 0) return `${act.remove.join(", ")} taken off ${name}`;
       return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
     case "comment":
-      return `Commented on ${name}`;
+      return `Commented on ${name}${act.for === undefined ? "" : act.for === seen.you ? ", for yourself" : `, for ${assigned({ person_id: act.for }, seen).assignee}`}`;
     case "state":
       if (act.is === "open") {
         const is = then.byId.get(act.id);

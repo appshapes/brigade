@@ -45,7 +45,10 @@
               "at": "2026-12-05T08:15:00Z",
               "by": "Kim Ortiz",
               "by_id": "00000000000000c1",
-              "text": "A phone number with spaces should be right, too."
+              "text": "A phone number with spaces should be right, too.",
+              "version": "0000000e",
+              "for": "sam@example.com",
+              "for_id": "fedcba9876543210"
             }
           ],
           "history": [

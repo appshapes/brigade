@@ -527,7 +527,14 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 	c := &boardCall{board: board, res: &projectResult{}}
 	var out []string
 	for _, one := range comments {
-		head := "  " + one.At.UTC().Format(workItemStamp) + workItemBy(one.By, one.Session) + ":"
+		head := "  " + one.At.UTC().Format(workItemStamp) + workItemBy(one.By, one.Session)
+		if one.IsNote() {
+			head += ", for " + labelLine(cmp.Or(one.For, one.ForID))
+			if one.Answered {
+				head += ", who has answered"
+			}
+		}
+		head += ":"
 		if d := one.Decision; d != nil {
 			out = append(append(out, head+" "+c.decisionHead(d, decisionBy)), c.decisionLines(d)...)
 			if one.Text == "" {

@@ -516,6 +516,15 @@ fn a_board(server: &Server, providers: &Providers) -> WithABoard {
         json!({"team_ref": team, "star": "board", "gone": true}),
     );
     kims.ok(&site, "put-away", json!({"team_ref": team, "what": "welcome"}));
+    // Two comments for them, one of them taken back.
+    for (note, back) in [("00000001", false), ("00000002", false), ("00000001", true)] {
+        let note = format!("00000000000000aa {note}");
+        kims.ok(
+            &site,
+            "note-away",
+            json!({"team_ref": team, "note": note, "back": back}),
+        );
+    }
     // An act, the owner's word on who is who, and somebody the owner removes.
     let add = json!({"do": "add", "title": "Order the new lines", "list": "todo"});
     kims.ok(&site, "act", act(&dana.team_ref, 1, add));

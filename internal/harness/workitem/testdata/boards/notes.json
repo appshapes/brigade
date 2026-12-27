@@ -1,0 +1,912 @@
+{
+  "rule": "A comment can be for a person (work item 639). It is answered by a comment of that person's that names it, and by nothing else: not by one that was written without it, whichever comes first, not by a decision, and not by somebody else's that names it.",
+  "files": [
+    {
+      "path": "people/00000000000000d1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000d1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000d2/000000001-1796083200000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000d2\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Kim\", \"labels\": [{\"label\": \"kim@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000d3/000000001-1796083200000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000d3\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"D\", \"labels\": [], \"into\": \"00000000000000d1\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083201000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:00:01Z\", \"set\": {\"number\": 1, \"title\": \"Item 1\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083220000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"session\": \"worker\", \"comment\": \"Open.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796083230000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"session\": \"worker\", \"comment\": \"A report, and no answer.\"}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796083202000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T00:00:02Z\", \"set\": {\"number\": 2, \"title\": \"Item 2\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796083220000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Answered by hand.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1796083230000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"Done there.\", \"answers\": [\"00000008\"]}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796083203000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T00:00:03Z\", \"set\": {\"number\": 3, \"title\": \"Item 3\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1796083220000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Answered by a session.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1796083230000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"session\": \"worker\", \"comment\": \"Dana says: done.\", \"answers\": [\"0000000b\"]}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1796083204000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 1, \"at\": \"2026-12-01T00:00:04Z\", \"set\": {\"number\": 4, \"title\": \"Item 4\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1796083220000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"To myself.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000004/000000003-1796083230000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"And one more thing.\"}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1796083205000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 1, \"at\": \"2026-12-01T00:00:05Z\", \"set\": {\"number\": 5, \"title\": \"Item 5\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000005/000000002-1796083220000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"To myself, and done.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000005/000000003-1796083230000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"session\": \"worker\", \"comment\": \"Done.\", \"answers\": [\"00000011\"]}"
+    },
+    {
+      "path": "items/0000000000000006/000000001-1796083206000-00000013.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 1, \"at\": \"2026-12-01T00:00:06Z\", \"set\": {\"number\": 6, \"title\": \"Item 6\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000006/000000002-1796083220000-00000014.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Before.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000006/000000003-1796083230000-00000015.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"An answer.\", \"answers\": [\"00000014\"]}"
+    },
+    {
+      "path": "items/0000000000000006/000000004-1796083240000-00000016.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 4, \"at\": \"2026-12-01T00:00:40Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"After it.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/0000000000000006/000000005-1796083250000-00000017.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000006\", \"seq\": 5, \"at\": \"2026-12-01T00:00:50Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Somebody else's.\", \"answers\": [\"00000014\", \"00000016\"]}"
+    },
+    {
+      "path": "items/0000000000000007/000000001-1796083207000-00000018.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000007\", \"seq\": 1, \"at\": \"2026-12-01T00:00:07Z\", \"set\": {\"number\": 7, \"title\": \"Item 7\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000007/000000002-1796083220000-00000019.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000007\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"By the label alone.\", \"for\": \" dana@example.com \"}"
+    },
+    {
+      "path": "items/0000000000000007/000000003-1796083230000-0000001a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000007\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Turned out to be Dana.\", \"for\": \"D\", \"for_id\": \"00000000000000d3\"}"
+    },
+    {
+      "path": "items/0000000000000008/000000001-1796083208000-0000001b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000008\", \"seq\": 1, \"at\": \"2026-12-01T00:00:08Z\", \"set\": {\"number\": 8, \"title\": \"Item 8\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000008/000000002-1796083220000-0000001c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000008\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Nobody the board knows.\", \"for\": \"sam@example.com\"}"
+    },
+    {
+      "path": "items/0000000000000008/000000003-1796083230000-0000001d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000008\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"Sam@example.com\", \"comment\": \"An answer by the label.\", \"answers\": [\"0000001c\", \"nope\", \"0000001c\"]}"
+    },
+    {
+      "path": "items/0000000000000009/000000001-1796083209000-0000001e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000009\", \"seq\": 1, \"at\": \"2026-12-01T00:00:09Z\", \"set\": {\"number\": 9, \"title\": \"Item 9\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000009/000000002-1796083220000-0000001f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000009\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"An id that is none.\", \"for\": \"dana@example.com\", \"for_id\": \"nope\"}"
+    },
+    {
+      "path": "items/0000000000000009/000000003-1796083230000-00000020.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000009\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"set\": {\"title\": \"No comment\"}, \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\", \"answers\": [\"0000001f\"]}"
+    },
+    {
+      "path": "items/000000000000000a/000000001-1796083210000-00000021.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000a\", \"seq\": 1, \"at\": \"2026-12-01T00:00:10Z\", \"set\": {\"number\": 10, \"title\": \"Item 10\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000a/000000002-1796083220000-00000022.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000a\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Answered with a decision.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/000000000000000a/000000003-1796083230000-00000023.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000a\", \"seq\": 3, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"decision\": {\"question\": \"Which one?\", \"options\": [{\"text\": \"This\", \"chosen\": true}], \"answer\": \"This.\", \"given_by\": \"dana@example.com\", \"given_by_id\": \"00000000000000d1\"}}"
+    },
+    {
+      "path": "items/000000000000000b/000000001-1796083211000-00000026.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000b\", \"seq\": 1, \"at\": \"2026-12-01T00:00:11Z\", \"set\": {\"number\": 11, \"title\": \"Item 11\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000b/000000002-1796083220000-00000027.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000b\", \"seq\": 2, \"at\": \"2026-12-01T00:00:20Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"Written offline, and here late.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/000000000000000b/000000002-1796083230000-00000028.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000b\", \"seq\": 2, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"Written without it.\"}"
+    },
+    {
+      "path": "items/000000000000000c/000000001-1796083212000-00000029.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000c\", \"seq\": 1, \"at\": \"2026-12-01T00:00:12Z\", \"set\": {\"number\": 12, \"title\": \"Item 12\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/000000000000000c/000000002-1796083230000-0000002a.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000c\", \"seq\": 2, \"at\": \"2026-12-01T00:00:30Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"By a clock that is ahead.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    },
+    {
+      "path": "items/000000000000000c/000000003-1796083225000-0000002b.json",
+      "text": "{\"v\": 1, \"item\": \"000000000000000c\", \"seq\": 3, \"at\": \"2026-12-01T00:00:25Z\", \"by\": \"dana@example.com\", \"by_id\": \"00000000000000d1\", \"comment\": \"An answer that names it.\", \"answers\": [\"0000002a\"]}"
+    },
+    {
+      "path": "projects/00000000000000e1/000000001-1796083201000-00000024.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000e1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:01Z\", \"project\": {\"name\": \"Lantern\"}}"
+    },
+    {
+      "path": "projects/00000000000000e1/000000002-1796083202000-00000025.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000e1\", \"seq\": 2, \"at\": \"2026-12-01T00:00:02Z\", \"by\": \"kim@example.com\", \"by_id\": \"00000000000000d2\", \"comment\": \"A project's comment is for nobody.\", \"for\": \"dana@example.com\", \"for_id\": \"00000000000000d1\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "00000004",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:01Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "session": "worker",
+            "text": "Open.",
+            "version": "00000005",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "text": "A report, and no answer."
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:01Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "session": "worker",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Item 2",
+        "title_version": "00000007",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:02Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Answered by hand.",
+            "version": "00000008",
+            "for": "Dana",
+            "for_id": "00000000000000d1",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "Done there.",
+            "answers": [
+              "00000008"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:02Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Item 3",
+        "title_version": "0000000a",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:03Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Answered by a session.",
+            "version": "0000000b",
+            "for": "Dana",
+            "for_id": "00000000000000d1",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "text": "Dana says: done.",
+            "answers": [
+              "0000000b"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:03Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "Item 4",
+        "title_version": "0000000d",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:04Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "To myself.",
+            "version": "0000000e",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "And one more thing."
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:04Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000005",
+        "number": 5,
+        "title": "Item 5",
+        "title_version": "00000010",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:05Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "To myself, and done.",
+            "version": "00000011",
+            "for": "Dana",
+            "for_id": "00000000000000d1",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "text": "Done.",
+            "answers": [
+              "00000011"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:05Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "session": "worker",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000006",
+        "number": 6,
+        "title": "Item 6",
+        "title_version": "00000013",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:06Z",
+        "updated_at": "2026-12-01T00:00:50Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Before.",
+            "version": "00000014",
+            "for": "Dana",
+            "for_id": "00000000000000d1",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "An answer.",
+            "answers": [
+              "00000014"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:00:40Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "After it.",
+            "version": "00000016",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:50Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Somebody else's.",
+            "answers": [
+              "00000014",
+              "00000016"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:06Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:40Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:50Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000007",
+        "number": 7,
+        "title": "Item 7",
+        "title_version": "00000018",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:07Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "By the label alone.",
+            "version": "00000019",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Turned out to be Dana.",
+            "version": "0000001a",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:07Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000008",
+        "number": 8,
+        "title": "Item 8",
+        "title_version": "0000001b",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:08Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Nobody the board knows.",
+            "version": "0000001c",
+            "for": "sam@example.com",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Sam@example.com",
+            "text": "An answer by the label.",
+            "answers": [
+              "0000001c"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:08Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Sam@example.com",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000009",
+        "number": 9,
+        "title": "No comment",
+        "title_version": "00000020",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:09Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "An id that is none.",
+            "version": "0000001f",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:09Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "retitled"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "000000000000000a",
+        "number": 10,
+        "title": "Item 10",
+        "title_version": "00000021",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:10Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Answered with a decision.",
+            "version": "00000022",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "",
+            "decision": {
+              "version": "00000023",
+              "kind": "decision",
+              "question": "Which one?",
+              "options": [
+                {
+                  "text": "This",
+                  "chosen": true
+                }
+              ],
+              "answer": "This.",
+              "given_by": "Dana",
+              "given_by_id": "00000000000000d1",
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:10Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "000000000000000b",
+        "number": 11,
+        "title": "Item 11",
+        "title_version": "00000026",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:11Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "Written offline, and here late.",
+            "version": "00000027",
+            "for": "Dana",
+            "for_id": "00000000000000d1"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "Written without it."
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:11Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:20Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "000000000000000c",
+        "number": 12,
+        "title": "Item 12",
+        "title_version": "00000029",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T00:00:12Z",
+        "updated_at": "2026-12-01T00:00:30Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "By a clock that is ahead.",
+            "version": "0000002a",
+            "for": "Dana",
+            "for_id": "00000000000000d1",
+            "answered": true
+          },
+          {
+            "at": "2026-12-01T00:00:25Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "text": "An answer that names it.",
+            "answers": [
+              "0000002a"
+            ]
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:12Z",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T00:00:30Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          },
+          {
+            "at": "2026-12-01T00:00:25Z",
+            "by": "Dana",
+            "by_id": "00000000000000d1",
+            "what": "commented"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 13,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000d1",
+        "name": "Dana",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000d2",
+        "name": "Kim",
+        "labels": [
+          {
+            "label": "kim@example.com"
+          }
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "id": "00000000000000e1",
+        "created_at": "2026-12-01T00:00:01Z",
+        "updated_at": "2026-12-01T00:00:02Z",
+        "comments": [
+          {
+            "at": "2026-12-01T00:00:02Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "text": "A project's comment is for nobody."
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:01Z",
+            "what": "created"
+          },
+          {
+            "at": "2026-12-01T00:00:02Z",
+            "by": "Kim",
+            "by_id": "00000000000000d2",
+            "what": "commented"
+          }
+        ],
+        "name": "Lantern",
+        "text": {
+          "text": ""
+        },
+        "out_of_scope": {
+          "text": ""
+        }
+      }
+    ],
+    "next_labels": {
+      "00000000000000e1": "R1"
+    },
+    "changed": {
+      "00000000000000e1": [
+        {
+          "what": "project",
+          "is": "new",
+          "at": "2026-12-01T00:00:01Z"
+        }
+      ]
+    }
+  }
+}

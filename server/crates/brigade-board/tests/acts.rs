@@ -218,6 +218,45 @@ fn what_only_the_app_can_ask() {
     }
 }
 
+/// A comment by a person's own hand names the comments for them that stand there, but for what they wrote to themselves.
+#[test]
+fn a_comment_answers_what_stands_there_for_its_writer() {
+    let (id, kim) = ("00000000000000a1", "00000000000000c5");
+    let path = |seq: usize| format!("items/{id}/{seq:09}-1796115600000-0000000{seq}.json");
+    let change = |seq: usize, more: Value| {
+        let mut all = json!({"v": 1, "item": id, "seq": seq, "at": format!("2026-09-07T09:0{seq}:00Z")});
+        all.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        (path(seq), all.to_string())
+    };
+    let says = |by: &str, text: &str| json!({"by": by, "by_id": by, "comment": text, "for": "Kim Ortiz", "for_id": kim});
+    let files = [
+        change(1, json!({"set": {"number": 1, "title": "One", "list": "todo"}})),
+        change(2, says("00000000000000c1", "For Kim.")),
+        change(3, says(kim, "For Kim, by Kim.")),
+        change(4, json!({"by_id": "00000000000000c1", "comment": "For nobody."})),
+    ];
+    let board = Board::of(files.iter().map(|(path, text)| (path.as_str(), text.as_bytes())));
+    let answers = |session| {
+        let act: Act = serde_json::from_value(json!({"do": "comment", "id": id, "text": "Yes."})).unwrap();
+        let mut who = Author {
+            member: "Kim Ortiz",
+            person: kim,
+            session,
+            at: Instant::parse("2026-09-07T10:00:00Z").unwrap(),
+            random: &mut |out| out.fill(7),
+        };
+        let file = act.make(&board, &mut who).unwrap().file.unwrap();
+        serde_json::from_slice::<Value>(&file.bytes)
+            .unwrap()
+            .get("answers")
+            .cloned()
+    };
+    assert_eq!(answers(""), Some(json!(["00000002"])));
+    assert_eq!(answers("worker"), None);
+}
+
 /// Whoever renames says the name they read: another name by now is somebody else's, and the same name is no conflict.
 #[test]
 fn a_name_is_changed_only_from_the_one_that_was_read() {

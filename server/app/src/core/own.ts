@@ -83,9 +83,14 @@ export function shortOf(text: string): string {
 
 /** A comment written on a slow clock leaves the time as it was, and is one more. */
 export const stateOf = (item: Pick<Item, "updated_at">, comments: number): string => `${comments} ${item.updated_at}`;
-/** Whether others have written more in a work item than was seen of theirs, and the person has not answered, as far as its row says. */
-export const hasOthers = ({ comments, commented, answered_by }: Pick<Item, "comments" | "commented" | "answered_by">, seen: Seen | undefined, you: string): boolean =>
-  answered_by !== you && comments - (commented?.[you] ?? 0) > (seen?.others ?? 0);
+/**
+ * Whether others have written more in a work item than was seen of theirs, and the person has not answered, as far as its row says.
+ * What is for the person has a line of its own, and is not counted.
+ */
+export const hasOthers = ({ comments, commented, answered_by, notes }: Pick<Item, "comments" | "commented" | "answered_by" | "notes">, seen: Seen | undefined, you: string): boolean =>
+  answered_by !== you && comments - (commented?.[you] ?? 0) - (notes?.[you] ?? []).filter(({ version, by_id }) => by_id !== you && !isNoteSeen(seen, version)).length > (seen?.others ?? 0);
+/** Whether the person has opened the work item since this note is on it. */
+export const isNoteSeen = (seen: Seen | undefined, version: string): boolean => !!seen?.comments.includes(version);
 /** Whether everything in a work item was seen as it now is. */
 export const isSeen = (item: Item, seen: Seen | undefined): boolean => !!seen?.states.includes(stateOf(item, item.comments));
 
@@ -98,7 +103,8 @@ export const isBy = ({ by_id, session }: { by_id?: string; session?: string }, i
  */
 export function waitsIn(comments: readonly Comment[], seen: Seen | undefined, you: string): Comment | undefined {
   const fresh = comments.filter((comment) => !seen?.comments.includes(markOf(comment)));
-  const last = fresh.findLast(({ by_id }) => by_id !== you);
+  // What is for them stands on Home itself.
+  const last = fresh.findLast(({ by_id, version, for_id }) => by_id !== you && !(version && for_id === you));
   return last && fresh.slice(fresh.indexOf(last)).some((one) => isBy(one, you)) ? undefined : last;
 }
 
@@ -133,11 +139,12 @@ function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
 
 /**
  * Everything in these was seen. Nothing that was seen is ever taken back, so a tab that is behind does no harm. One
- * with an act laid over it that the server has not made is no state of the board's: `isAsRead` says which is one.
+ * with an act laid over it that the server has not made is no state of the board's: `isAsRead` says which is one. `areOpened`: the
+ * person has opened them, and so what is for them there; else that is new still.
  */
-export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean): void {
+export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean, areOpened = true): void {
   const had = seenOf(whose);
-  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.map(markOf), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter(({ by_id }) => by_id !== you).length }] as const);
+  const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter(({ by_id }) => by_id !== you).length }] as const);
   const isIn = (one: Seen, other: Seen | undefined) => !!other && one.comments.every((mark) => other.comments.includes(mark)) && one.states.every((state) => other.states.includes(state)) && (one.others ?? 0) <= (other.others ?? 0);
   const fresh = all.filter(([id, one]) => !isIn(one, had[id]));
   if (fresh.length === 0) return;

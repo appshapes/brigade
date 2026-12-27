@@ -8,6 +8,7 @@ use crate::decisions::{DecisionFields, DecisionRef};
 use crate::json::{Malformed, Members};
 use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
+use crate::notes::answered;
 use crate::people::Person;
 use crate::place::{Place, valid_point};
 use crate::projects::{Links, MAX_LINKS, ProjectFields, RequirementFields};
@@ -120,6 +121,13 @@ pub struct Change {
     pub set: Option<Fields>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
+    /// Whom the comment is for, and the versions of the notes for its member that it answers.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub r#for: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub for_id: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lists: Option<Vec<ListName>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -336,6 +344,9 @@ impl Change {
             by_id: members.text("by_id")?,
             set: one("set")?.map(|set| Fields::read(&set)).transpose()?,
             comment: members.text("comment")?,
+            r#for: members.text("for")?,
+            for_id: members.text("for_id")?,
+            answers: members.texts("answers")?.unwrap_or_default(),
             lists: members
                 .objects("lists")?
                 .iter()
@@ -389,6 +400,15 @@ impl Change {
         self.mark = self.mark.take().and_then(MarkFields::sanitize);
         self.decision = self.decision.take().and_then(DecisionFields::clean);
         self.comment = cut(block(&self.comment), MAX_COMMENT);
+        self.r#for = clean_label(&self.r#for);
+        if !valid_id(&self.for_id) {
+            self.for_id.clear();
+        }
+        self.answers = answered(std::mem::take(&mut self.answers));
+        // Without a comment there is nothing to be for anybody.
+        if self.comment.is_empty() {
+            (self.r#for, self.for_id, self.answers) = (String::new(), String::new(), Vec::new());
+        }
         let mut lists: Vec<ListName> = Vec::new();
         for list in self.lists.take().unwrap_or_default() {
             let name = cut(line(&list.name), MAX_LIST_NAME);

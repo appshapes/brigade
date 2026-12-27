@@ -103,7 +103,10 @@ const HTML: &str = "text/html; charset=utf-8";
 /// The app's requests that a browser may make twice, when its connection ended under one, and nothing is done twice:
 /// their connection is kept. Every other one closes it with its answer.
 fn may_be_repeated(name: &str) -> bool {
-    matches!(name, "providers" | "me" | "people" | "star" | "put-away") || of_a_board(name)
+    matches!(
+        name,
+        "providers" | "me" | "people" | "star" | "put-away" | "note-away"
+    ) || of_a_board(name)
 }
 
 /// The requests about what a board says, and the one that changes it: an act that is sent again is done once. Nothing secret is in their answers, so these are compressed, and no other
@@ -727,6 +730,7 @@ impl App {
                 | "people"
                 | "star"
                 | "put-away"
+                | "note-away"
                 | "join-persons"
                 | "part-installation"
                 | "confirm-list"
@@ -919,6 +923,7 @@ impl App {
             "remove" => Act::Remove(asked.must("team_ref")?, asked.must("person_id")?),
             "people" => Act::People(asked.must("team_ref")?),
             "put-away" => Act::PutAway(asked.must("team_ref")?, asked.must("what")?),
+            "note-away" => Act::NoteAway(asked.must("team_ref")?, asked.must("note")?, asked.says("back")?),
             "star" => {
                 // Two who were joined can have more than one person may star, and a place behind the last is the last.
                 let place = asked.0.named_integer("place", 0, 0, i64::from(u16::MAX))?;

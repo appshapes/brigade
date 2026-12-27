@@ -103,13 +103,33 @@ func (s Store) newID() (string, error) {
 // of it this machine holds: the fields set gives it, the comment, or
 // both.
 func (s Store) Change(it *Item, set *Fields, comment string, who Author) error {
+	return s.ChangeNote(it, set, Note{Text: comment}, who)
+}
+
+// A Note is a comment with whom it is for, and the notes for its member that
+// it answers.
+type Note struct {
+	Text    string
+	For     Member
+	Answers []Comment
+}
+
+// ChangeNote is Change with a comment that is for somebody, or an answer.
+func (s Store) ChangeNote(it *Item, set *Fields, note Note, who Author) error {
 	if it.seq >= MaxSeq || it.changes >= MaxChanges {
 		return ErrFull
 	}
 	if set != nil && set.Over == nil {
 		set.Over = it.over(set, false)
 	}
-	c := &Change{Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: set, Comment: comment}
+	var answers []string
+	for i := range note.Answers {
+		answers = append(answers, note.Answers[i].Version)
+	}
+	c := &Change{
+		Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: set,
+		Comment: note.Text, For: note.For.Label, ForID: note.For.ID, Answers: named(answers, maxNotesAnswered),
+	}
 	return s.write(c, ItemsDir, it.ID)
 }
 

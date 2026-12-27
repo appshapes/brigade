@@ -16,6 +16,7 @@ import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { useDraft } from "./drafts.ts";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
+import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
 import { called, Face, inShort, ListMark, listName, numbered, waitWords } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
@@ -239,9 +240,23 @@ function Question({ shown, line: { id: place, words, is }, version }: { shown: S
   );
 }
 
+/** One that waits: the last comment on a work item of theirs, or one that is for them, wherever it is. */
+interface Line {
+  /** The work item's id, or for a note its own name. */
+  key: string;
+  item: Item;
+  /** By when it stands among the others of its kind. */
+  at: string;
+  isNew: boolean;
+  last?: Comment;
+  note?: Note;
+}
+/** What is new stands first, and the newest of each first. */
+const inTurn = (a: Pick<Line, "isNew" | "at">, b: Pick<Line, "isNew" | "at">): number => Number(b.isNew) - Number(a.isNew) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+
 interface Waiting {
   asks: number;
-  said: { item: Item; last: Comment }[];
+  said: Line[];
   /** How many lines the page has room for, whatever comes of them, so that nothing under them moves. */
   room: number;
   isLooking: boolean;
@@ -277,17 +292,23 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
     const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!hasEnded(item) || !!seen[item.id]) && !item.id.startsWith("new-");
     return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastChanged);
   }, [shown, you, seen, beside]);
+  // What is for them stands on the board's rows, with everything but its words.
+  const away = useNotesAway();
+  const notes = useMemo(() => notesOn(shown.items, you, away, seen), [shown, you, away, seen]);
   // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
   const [atOnce, setAtOnce] = useState(READS);
   const unread = own.filter(({ id }) => !store.whole(id) && !store.isMissing(id));
   const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, atOnce).includes(item));
   // What was there when the page was opened is no news, however late it is read.
   const [atFirst] = useState(() => new Map(own.map((item) => [item.id, stateOf(item, item.comments)])));
-  const isOld = (item: Item) => atFirst.get(item.id) === stateOf(item, item.comments);
+  const [notesAtFirst] = useState(() => new Set(notes.map(({ key }) => key)));
+  const isOld = ({ item, note }: Line) => (note ? notesAtFirst.has(note.key) : atFirst.get(item.id) === stateOf(item, item.comments));
 
   const before = useRef(new Map<string, Comment>());
   const nothing: ItemWhole[] = [];
-  const said = own.flatMap((item) => {
+  // Where a line was that the person put away, for when they take that back.
+  const were = useRef(new Map<string, number>());
+  const comments = own.flatMap((item): Line[] => {
     const whole = store.whole(item.id);
     if (!whole) return [];
     const last = waitsIn(whole.comments, seen[item.id], you);
@@ -296,29 +317,34 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
     if (item.id === beside) {
       const had = isTaken(item.id) ? (last ?? before.current.get(item.id)) : undefined;
       const at = whole.comments.findIndex((one) => one.at === had?.at && one.text === had.text);
-      return had && at >= 0 && !whole.comments.slice(at).some((one) => isBy(one, you)) ? [{ item, last: had }] : [];
+      return had && at >= 0 && !whole.comments.slice(at).some((one) => isBy(one, you)) ? [{ key: item.id, item, at: item.updated_at, last: had, isNew: !!last }] : [];
     }
-    if (last) return [{ item, last }];
+    if (last) return [{ key: item.id, item, at: item.updated_at, last, isNew: true }];
     nothing.push(whole);
     return [];
   });
+  // One that came to the work item that is open is before their eyes, and gets its line when that is left.
+  const forYou = notes.filter(({ key, item }) => item.id !== beside || isTaken(key) || notesAtFirst.has(key) || were.current.has(key)).map((note): Line => ({ key: note.key, item: note.item, at: note.at, note, isNew: note.isNew }));
+  const said = [...comments, ...forYou].sort(inTurn);
 
   // The questions of the owner have a line when there were some the last time.
   const [isAsker] = useState(() => asks === undefined && hadAsks(whose));
   const areAsksOut = isAsker && asks === undefined;
   // The lines in sight are certain before everything is read: whatever is read later is older, and goes to those folded away.
   const [next] = unread;
-  const certain = areAsksOut ? [] : next ? said.filter(({ item }) => own.indexOf(item) < own.indexOf(next)) : said;
+  const certain = areAsksOut ? [] : next ? said.filter((line) => (line.note ? inTurn(line, { isNew: true, at: next.updated_at }) < 0 : own.indexOf(line.item) < own.indexOf(next))) : said;
   const isKnown = !areAsksOut && (!next || certain.length > WAITING);
   const isAllRead = !areAsksOut && !next;
-  const all = [...(asks ? ["asks"] : []), ...said.map(({ item }) => item.id)];
+  const all = [...(asks ? ["asks"] : []), ...said.map(({ key }) => key)];
   // How many lines there is room for while something is still read: only where others have written more than was seen can one
   // wait. And whether the lines are filled in their order.
-  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you)).length, WAITING) + (isAsker ? 1 : 0));
+  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you)).length + notes.length, WAITING) + (isAsker ? 1 : 0));
   const [isFilling, setFilling] = useState(true);
-  const lines = taken.flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
-  const older = said.filter(({ item }) => !isTaken(item.id) && isOld(item)).map(({ item }) => item.id);
-  const ready = isFilling ? older.filter((id) => certain.some(({ item }) => item.id === id)) : older;
+  const lines = taken.flatMap((id) => said.find(({ key }) => key === id) ?? []);
+  // One that is put back stands where it stood, and one that they have opened already is no news: neither is announced.
+  const quiet = said.filter(({ key, note, isNew }) => note && !isTaken(key) && (were.current.has(key) || (!isNew && !notesAtFirst.has(key)))).map(({ key }) => key);
+  const older = said.filter((line) => !isTaken(line.key) && !quiet.includes(line.key) && isOld(line)).map(({ key }) => key);
+  const ready = isFilling ? older.filter((id) => certain.some(({ key }) => key === id)) : older;
   // They go where there is room for them, or to those folded away under a line that is there already.
   const places = room - (isAsker ? 1 : 0);
   const joining: string[] = [];
@@ -328,22 +354,28 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   }
   const wereAsksOut = useRef(areAsksOut);
   if (asks && wereAsksOut.current && !isTaken("asks") && lines.length === 0) joining.unshift("asks");
-  const news = all.filter((id) => !isTaken(id) && !joining.includes(id) && (ready.includes(id) || !older.includes(id)));
+  const news = all.filter((id) => !isTaken(id) && !joining.includes(id) && !quiet.includes(id) && (ready.includes(id) || !older.includes(id)));
   const isFirst = useRef(true);
   useLayoutEffect(() => {
     // What is gone is no more on the page, and is announced when it comes back. So is what came to a line that is folded away.
     const isNews = (id: string) => {
-      const at = lines.findIndex(({ item }) => item.id === id);
-      return at >= most && before.current.get(id)?.at !== lines[at]!.last.at;
+      const at = lines.findIndex(({ key }) => key === id);
+      const last = lines[at]?.last;
+      return at >= most && !!last && before.current.get(id)?.at !== last.at;
     };
     const isAway = document.visibilityState !== "visible";
     // What is known already is there from the first moment on, and needs no room.
     const isThere = isFirst.current && isKnown;
     isFirst.current = false;
     const to = isThere || isAway ? all : [...taken.filter((id) => all.includes(id) && !isNews(id)), ...joining];
+    if (to !== all) {
+      taken.forEach((id, at) => id.includes(" ") && !all.includes(id) && were.current.set(id, at));
+      for (const id of quiet) to.splice(were.current.get(id) ?? to.length, 0, id);
+    }
+    for (const id of to) were.current.delete(id);
     wereAsksOut.current = areAsksOut;
-    before.current = new Map(said.map(({ item, last }) => [item.id, last]));
-    see(whose, nothing, you, store.isAsRead);
+    before.current = new Map(comments.map(({ key, last }) => [key, last!]));
+    see(whose, nothing, you, store.isAsRead, false);
     if (to.join() !== taken.join()) setTaken(to);
     if (isFilling && isKnown) setFilling(false);
     if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);
@@ -372,7 +404,8 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   }, [beside]);
 
   return {
-    reads: reads.map(({ id }) => id),
+    // A line is there before its words are.
+    reads: [...reads.map(({ id }) => id), ...said.filter(({ note }) => note).slice(0, Math.max(most, READS)).map(({ item }) => item.id)],
     room,
     isLooking: room > 0 && !isAllRead,
     asks: isTaken("asks") ? asks! : 0,
@@ -393,11 +426,11 @@ function useWaiting(): Waiting & { reads: string[]; late: number; take: () => vo
   };
 }
 
-function Part({ name, icon, count, to, all, children }: { name: string; icon: IconName; count?: ReactNode; to?: string; all?: string; children: ReactNode }) {
+function Part({ name, icon, count, to, all, className, children }: { name: string; icon: IconName; className?: string; count?: ReactNode; to?: string; all?: string; children: ReactNode }) {
   const { team } = useWhere();
   const navigate = useNavigate();
   return (
-    <section className="part" aria-label={name}>
+    <section className={className ? `part ${className}` : "part"} aria-label={name}>
       <header>
         <Icon is={icon} />
         <h2>{name} {count !== undefined && <span className="quiet">{count}</span>}</h2>
@@ -425,25 +458,36 @@ function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   if (count === 0 && room === 0) return null;
   const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
   return (
-    <Part name="Waits for you" icon="empty" count={isLooking || count === 0 ? undefined : count}>
+    <Part name="Waits for you" icon="empty" className="waits-for" count={isLooking || count === 0 ? undefined : withNew(count, said.filter(({ isNew }) => isNew).length)}>
       <ul className="lines">
         {asks > 0 && <Ask asks={asks} />}
-        {said.slice(0, most).map(({ item, last }) => (
-          <Row key={item.id} item={item}>
-            <Face name={last.by} />
-            <span className="change">
-              <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-              <span className="quiet small cut"><b>{called(shown, last.by) ?? "Somebody"}</b> “{inShort(textOf(last, store.whole(item.id)?.comments ?? []))}”</span>
-            </span>
-            <span className="quiet small end"><When at={last.at} /></span>
-          </Row>
-        ))}
+        {said.slice(0, most).map((line) => <Said key={line.key} shown={shown} line={line} all={store.whole(line.item.id)?.comments} />)}
         {said.length > most ? (
           <li className="last"><button type="button" className="plain more" onClick={unfold}>Show {said.length - most} more<Icon is="open" /></button></li>
         ) : room > 0 && <li className="last quiet small">{isLooking ? "Looking for what waits for you…" : count > 0 ? "Nothing else waits for you." : "Nothing waits for you."}</li>}
         {Array.from({ length: Math.max(0, room - inSight) }, (_, nth) => <li key={nth} className="room" aria-hidden="true" />)}
       </ul>
     </Part>
+  );
+}
+
+const withNew = (count: number, fresh: number): string => (fresh > 0 ? `${count}, ${fresh} new` : `${count}`);
+
+function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown; line: Line; all: readonly Comment[] | undefined }) {
+  const one = last ?? all?.find(({ version }) => version === note?.version);
+  const by = one ? one.by : shown.people.find(({ id }) => id === note?.by_id)?.name;
+  const isOwn = !!note && note.by_id === shown.you;
+  const who = called(shown, by) ?? "Somebody";
+  return (
+    <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
+      <Face name={by} />
+      <span className="change">
+        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <span className="quiet small cut">{isOwn ? <b>Your note:</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
+      </span>
+      {isNew && <span className="fresh-dot"><span className="said">new</span></span>}
+      <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>
+    </Row>
   );
 }
 
@@ -492,13 +536,13 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   );
 }
 
-/** `act`: a button of its own beside the way to the item. */
-function Row({ item, children, fresh, act }: { item: Item; children: ReactNode; fresh?: boolean; act?: ReactNode }) {
+/** `act`: a button of its own beside the way to the item. `note`: the comment that the line is of. */
+function Row({ item, children, fresh, act, note, isRead }: { item: Item; children: ReactNode; fresh?: boolean; act?: ReactNode; note?: string | undefined; isRead?: boolean }) {
   const open = useOpenItem();
   const { store } = useTeam();
   const { item: beside } = useWhere();
   return (
-    <li className={act ? "has-act" : undefined}>
+    <li className={[act && "has-act", isRead && "is-read"].filter(Boolean).join(" ") || undefined} data-row={note && item.id} data-note={note}>
       <a
         href={open.address(item.id)} data-id={item.id} className={fresh ? "fresh" : undefined} aria-current={beside === item.id || undefined}
         onClick={(event) => open.click(event, item.id)} onPointerEnter={() => store.ahead(item.id)}

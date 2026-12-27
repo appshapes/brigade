@@ -1,15 +1,16 @@
 // What was said of something and what happened to it, in the order of time, and the box for the next word.
 
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { Decision, isDrawn } from "./decision.tsx";
 import type { Comment, Event } from "../shapes.ts";
-import { isSend } from "./dialog.tsx";
-import { useDraft } from "./drafts.ts";
+import { atOf, isSend, type At } from "./dialog.tsx";
+import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
+import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
 import { useUi } from "./ui.tsx";
 
@@ -29,9 +30,10 @@ export interface Sought {
   from: Element | null;
 }
 
-/** The comments, with what else happened between them. `on` is what they are of, and `isAsked` whether its questions to whoever reads are open there already. */
-export function Story({ on, comments, history, isAsked, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean; sought?: Sought; found?: () => void }) {
+/** The comments, with what else happened between them. `on` is what they are of, `isAsked` whether its questions to whoever reads are open there already, and `hasNotes` whether a comment there can be for somebody. */
+export function Story({ on, comments, history, isAsked, hasNotes, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean; hasNotes?: boolean; sought?: Sought; found?: () => void }) {
   const shown = useShown();
+  const away = useNotesAway();
   const [everything, setEverything] = useState(false);
   const all = useMemo(() => {
     // A comment is there itself, so the history need not say that there was one.
@@ -67,20 +69,26 @@ export function Story({ on, comments, history, isAsked, sought, found }: { on: s
   // The first that a session wrote says what a session is.
   const first = seen.flatMap(({ comment, events }): (Comment | Event)[] => comment ? [comment] : (events!.length > IN_A_ROW ? events!.slice(-1) : events!)).find(({ session }) => session);
   const byOf = (one: Comment | Event) => <><b>{called(shown, one.by) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {one === first && "the coding session "}{one.session}</span>}</>;
+  const forOf = ({ for_id, for: label }: Comment) => <span className="quiet"> for {for_id === shown.you ? "you" : called(shown, label) ?? "somebody"}</span>;
   return (
     <>
       {short && <button type="button" onClick={() => setEverything(true)}>Show the {before} before these</button>}
       <ol className="story" ref={list}>
-        {seen.map(({ comment, events }, at) => comment ? (
-          <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version}>
+        {seen.map(({ comment, events }, at) => {
+          if (!comment) return <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />;
+          const isFor = !!hasNotes && !!(comment.for || comment.for_id);
+          const note = isFor ? waitingKey(on, comment, shown.you, away) : undefined;
+          return (
+          <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-note={note}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
-                <p className="by"><Face name={comment.by} />{byOf(comment)} <span className="quiet"><When at={comment.at} /></span></p>
+                <div className="by"><Face name={comment.by} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
                 <Marks text={textOf(comment, comments)} level={3} />
               </>
             )}
           </li>
-        ) : <Changes key={parts.length - seen.length + at} events={events} byOf={byOf} />)}
+          );
+        })}
       </ol>
     </>
   );
@@ -106,18 +114,47 @@ function Changes({ events, byOf }: { events: Event[]; byOf: (event: Event) => Re
   );
 }
 
-/** The box for a comment on `on`, and the way to write down what was decided there. */
-export function Write({ on, label = "Comment", draft, most, box, send: sent }: { on: string; label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; send: (text: string) => void }) {
+/** The box for a comment on `on`, and the way to write down what was decided there. `isForSomebody`: a comment there can be for one person. */
+export function Write({ on, label = "Comment", draft, most, box, isForSomebody, send: sent }: { on: string; label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; isForSomebody?: boolean; send: (text: string, person?: string) => void }) {
   const [text, setText] = useDraft(draft);
+  const [choice, choose] = useChoice<ForWhom>(draft);
   const ui = useUi();
+  const shown = useShown();
+  const form = useRef<HTMLFormElement>(null);
+  const says = useId();
+  const person = isForSomebody ? shown.people.find(({ id }) => id === choice?.person) : undefined;
+  const isYou = person?.id === shown.you;
+  const name = person && called(shown, person.name);
+  // With the page that shows the choice, and not after it: what had the focus is gone by then, and the next letter would be a key of the page's.
+  const toText = useRef(false);
+  useLayoutEffect(() => {
+    if (!toText.current) return;
+    toText.current = false;
+    form.current?.querySelector("textarea")?.focus();
+  });
+  const ask = (at?: At) => ui.setOver({
+    is: "for", id: on, at, person: person?.id,
+    pick: (person) => {
+      toText.current = true;
+      choose({ person });
+      // The letter that opened it is no word of the comment.
+      if (form.current?.querySelector("textarea")?.value === "@") setText(undefined);
+    },
+  });
+  const write = (next: string) => {
+    setText(next);
+    if (isForSomebody && next === "@" && !text) ask(atOf({ currentTarget: form.current!.querySelector("textarea")! }));
+  };
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (!text?.trim()) return;
-    sent(text.trim());
+    sent(text.trim(), person?.id);
     setText(undefined);
+    choose(undefined);
   };
   return (
     <form
+      ref={form}
       className="write"
       onSubmit={send}
       onKeyDown={(event) => {
@@ -128,8 +165,21 @@ export function Write({ on, label = "Comment", draft, most, box, send: sent }: {
         }
       }}
     >
-      <label><span className="said">{label}</span><Grows {...(box && { box })} rows={2} placeholder="Comment" maxLength={most} value={text ?? ""} set={setText} /></label>
+      <label><span className="said">{label}</span><Grows {...(box && { box })} rows={2} placeholder="Comment" maxLength={most} value={text ?? ""} set={write} aria-describedby={person ? says : undefined} /></label>
+      {person && (
+        <div className="for-whom">
+          <span className="pill">
+            <span className="kind"><Icon is="mine" />For</span>
+            <button type="button" aria-haspopup="dialog" onClick={(event) => ask(atOf(event))}><span className="said">For </span><b>{isYou ? "yourself" : name}</b></button>
+            <button type="button" aria-label={`Not for ${isYou ? "yourself" : name}`} onClick={() => (toText.current = true, choose(undefined))}><Icon is="close" /></button>
+          </span>
+          <p id={says} className="quiet small">
+            {isYou ? "It stands on your own Home until you put it away. Nothing is sent. The whole team can read it." : `It stands on ${name}’s Home until they put it away or answer. It is not sent to Slack or mail. The whole team can read it.`}
+          </p>
+        </div>
+      )}
       <div className="beside-write">
+        {isForSomebody && !person && <button type="button" className="plain for" aria-haspopup="dialog" onClick={(event) => ask(atOf(event))}><Icon is="mine" />For…</button>}
         <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "decide", id: on })}><Icon is="check" />Write down a decision</button>
         <button type="submit" disabled={!text?.trim()}>Comment</button>
       </div>

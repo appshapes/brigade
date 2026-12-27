@@ -19,6 +19,7 @@ use crate::marks::{
     DOES_NOT_HOLD, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, MarkFields, SAME, Since, TAKEN_BACK,
     has_come, valid_day,
 };
+use crate::notes::answered_by_hand;
 use crate::people::{Person, same_member};
 use crate::place::{Misplaced, Spot};
 use crate::projects::{
@@ -28,7 +29,7 @@ use crate::projects::{
 use crate::releases::{CARRIED, Dropped, MAX_RELEASE, MAX_SAID, Release, ReleaseFields, WITHOUT};
 use crate::stands::{DONE, DROPPED, LATER, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, OPEN, Wait};
 use crate::text::{block, carries_credential, line, same_without_case};
-use crate::write::{Author, File, Refused, clean_block, clean_line, hexadecimal};
+use crate::write::{Author, File, Note, Refused, clean_block, clean_line, hexadecimal};
 
 pub use deciding::{AddDecision, AnswerDecision, Decides};
 
@@ -116,9 +117,11 @@ pub enum Act {
         add: Vec<String>,
         remove: Vec<String>,
     },
+    /// A comment, and the id of the person it is for: written in the app it is on their Home alone.
     Comment {
         id: String,
         text: String,
+        r#for: Option<String>,
     },
     /// How it is said to stand: open, put off, done or dropped.
     State {
@@ -1640,7 +1643,7 @@ impl Act {
     /// One change of one work item.
     fn change(&self, board: &Board, who: &mut Author<'_>) -> Result<Made, Refusal> {
         let mut set = Fields::default();
-        let mut comment = String::new();
+        let mut note = Note::default();
         let item = match self {
             Self::Edit {
                 id,
@@ -1714,9 +1717,22 @@ impl Act {
                 set.tags = (next != item.tags).then_some(next);
                 item
             }
-            Self::Comment { id, text } => {
-                comment = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
-                board.item_of(id)?
+            Self::Comment { id, text, r#for } => {
+                note.text = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
+                let item = board.item_of(id)?;
+                if let Some(person) = r#for {
+                    let to = board.assignee(&To::PersonId(person.clone()));
+                    let (name, person) = to.map_err(|refused| Refusal {
+                        field: "for",
+                        ..refused
+                    })?;
+                    (note.r#for, note.for_id) = (name, person.unwrap_or_default());
+                }
+                if who.session.is_empty() {
+                    let hand = board.people.who(who.member, who.person, who.at);
+                    note.answers = answered_by_hand(&item.comments, &hand);
+                }
+                item
             }
             Self::State { id, is } => {
                 let item = board.item_of(id)?;
@@ -1785,8 +1801,8 @@ impl Act {
             _ => return no(Reason::NoSuchWorkItem, "do"),
         };
         let set = (set != Fields::default()).then_some(set);
-        let changes = set.is_some() || !comment.is_empty();
-        let file = changes.then(|| who.change(item, set, &comment)).transpose();
+        let changes = set.is_some() || !note.text.is_empty();
+        let file = changes.then(|| who.change_note(item, set, note)).transpose();
         Ok(Made {
             file: file.map_err(of("id"))?,
             item: Some(item.id.clone()),

@@ -4,6 +4,27 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A comment can be for somebody, and stands on their Home until they put it away** (work item 639, ADR 0086). `For…` under the box of a
+  comment, or `@` in the empty box, says whom it is for: a teammate, or yourself. It stands on that person's Home, whoever has the work item, until they write a comment there or
+  put it away with `Put away` or the key `h`; `z` brings it back, and it is away in each of their browsers. What a session writes for somebody with a Brigade plugin newer than 0.67.0
+  stands there too. The app sends nothing to Slack or mail, and says so before you send
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
+### Changed
+
+- **"Waits for you" on Home says what is new** (work item 639): a dot stands at what you have not opened yet, that stands first, and the
+  heading counts it, as in "4, 2 new".
+
 ## [0.13.0] — 2026-12-27
 
 **Who must act**

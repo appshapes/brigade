@@ -819,6 +819,15 @@ func (g *generator) board() error {
 					c["comment"] = g.long(workitem.MaxCommentChars)
 				}
 			}
+			if g.one(0.3) {
+				c["for"] = pick(g, "dana@example.com", g.text(3), g.long(128))
+			}
+			if g.one(0.3) {
+				c["for_id"] = g.who()
+			}
+			if g.one(0.2) {
+				c["answers"] = []any{pick(g, g.versions...), pick(g, g.versions...), pick[any](g, "nope", nil, g.versions[0])}
+			}
 			if i > 0 {
 				g.decides(c, "items/"+id, ids, decisions)
 			}

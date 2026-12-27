@@ -409,6 +409,7 @@ type boardPageComment struct {
 	At      string `json:"at"`
 	By      string `json:"by"`
 	Session string `json:"session"`
+	For     string `json:"for,omitzero"`
 	Text    string `json:"text"`
 }
 
@@ -500,7 +501,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		}
 		for _, c := range it.Comments {
 			card.Comments = append(card.Comments, boardPageComment{
-				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), Text: commentText(board, c),
+				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), For: labelLine(c.For), Text: commentText(board, c),
 			})
 		}
 		data.Items = append(data.Items, card)
@@ -648,7 +649,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 6
+const pageFormat = 7
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -918,7 +919,7 @@ const pageScript = `
       body.appendChild(el("h3", "d-section", "Comments"));
       it.comments.forEach(function (cm) {
         var w = el("div", "comment");
-        w.appendChild(el("div", "by", cm.at + (cm.by ? " by " + cm.by : "") + (cm.session ? " (session " + cm.session + ")" : "")));
+        w.appendChild(el("div", "by", cm.at + (cm.by ? " by " + cm.by : "") + (cm.session ? " (session " + cm.session + ")" : "") + (cm["for"] ? ", for " + cm["for"] : "")));
         w.appendChild(el("p", "text", cm.text));
         body.appendChild(w);
       });

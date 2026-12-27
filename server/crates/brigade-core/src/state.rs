@@ -1124,6 +1124,16 @@ impl State {
                     team.put_one_away(person_id, what);
                 }
             }
+            Event::PersonPutNoteAway {
+                team_ref,
+                person_id,
+                note,
+                back,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.put_note_away(person_id, note, *back);
+                }
+            }
             Event::PersonStarred {
                 team_ref,
                 person_id,

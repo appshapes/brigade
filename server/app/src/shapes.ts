@@ -280,6 +280,15 @@ export interface Item {
   shipped?: true;
   /** Who wrote the last of them with their own hand. Absent when a session wrote it. */
   answered_by?: PersonId;
+  /** The comments that are for somebody and that they have not answered, by whom each is for, the oldest first. */
+  notes?: Record<PersonId, NoteWaiting[]>;
+}
+
+/** One comment that is for somebody: its version, when it was written, and who wrote it, where the board knows them. */
+export interface NoteWaiting {
+  version: string;
+  at: Time;
+  by_id?: PersonId;
 }
 
 export interface Comment {
@@ -291,6 +300,14 @@ export interface Comment {
   /** Empty for a decision, which says itself in `decision`. */
   text: string;
   decision?: Decision;
+  /** Whom it is for, and with that its version. The id is absent for a label that is no one person's. */
+  for?: string;
+  for_id?: PersonId;
+  version?: string;
+  /** Whom it is for has answered it, by their own hand or in a session that says so. */
+  answered?: true;
+  /** The versions of the comments for its member that it answers. */
+  answers?: string[];
 }
 
 /** One change, said in the fold's own words. */
@@ -315,7 +332,7 @@ export interface TextVersion {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by"> {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes"> {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;
@@ -715,7 +732,8 @@ export type Act =
   | { do: "assign"; id: ItemId; to: Assignee }
   /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
   | { do: "tag"; id: ItemId; add: string[]; remove: string[] }
-  | { do: "comment"; id: ItemId; text: string }
+  /** `for`: whose Home it stands on, until they put it away or answer. */
+  | { do: "comment"; id: ItemId; text: string; for?: PersonId }
   /** How it is said to stand: work, put off, or ended and how. */
   | { do: "state"; id: ItemId; is: Exclude<State, "ended"> }
   /**
@@ -833,8 +851,8 @@ export interface MeAnswer {
     /** The server's own name for it. A page says it with everything it asks, and is refused once another account is signed in. */
     id: string;
   };
-  /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. Nobody else is told. */
-  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[] }[];
+  /** `stars` is what the person starred there, in their own order, and `put_away` what they put away of what is said once. `notes_away` is which comments that are for them they put away, each as a work item's id and the comment's version. Nobody else is told. */
+  teams: { team_ref: string; team_name: string; person_id: PersonId; name: string; owner: boolean; stars: string[]; put_away: Once[]; notes_away: string[] }[];
   /** The teams that let this account go. */
   left?: { team_ref: string; team_name: string }[];
 }
@@ -849,6 +867,17 @@ export interface PutAwayAsk {
 export interface PutAwayAnswer {
   team_ref: string;
   put_away: Once[];
+}
+
+/** `note-away`: a comment that is for the person leaves their Home, or with `back` is there again. */
+export interface NoteAwayAsk {
+  team_ref: string;
+  note: string;
+  back?: boolean;
+}
+export interface NoteAwayAnswer {
+  team_ref: string;
+  notes_away: string[];
 }
 
 /** `star`: puts one at a place among the person's others, or takes it away. A conflict `too_many_stars` when there are 50. */
@@ -1012,6 +1041,7 @@ export interface Requests {
   me: { asks: Record<string, never>; answers: MeAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
+  "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };
   "sign-out": { asks: SignOutAsk; answers: SignOutAnswer };
   /** A page that stopped: the kind of the error and its place in the script. The server's log has it, by the reference. */
   fault: { asks: { kind: string; place: string; app: string }; answers: { reference?: string } };

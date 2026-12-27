@@ -127,7 +127,9 @@ function take(entry: Entry<Draft>): void {
     since.set(key, { of: draft.text, at: written });
   };
   for (const [key, choice, written] of entry.choices) {
-    if (choices.has(key)) continue;
+    // What goes with a text that is not put in its box does not go with the other one that is there.
+    const had = drafts.get(key);
+    if (choices.has(key) || (had && isWritten(had) && !entry.drafts.some(([its, { text }]) => its === key && text === had.text))) continue;
     choices.set(key, choice);
     since.set(`choice ${key}`, { of: JSON.stringify(choice), at: written });
   }
@@ -250,6 +252,10 @@ export function useUnanswered(): string[] {
     if (now.length !== unanswered.length || now.some((text, at) => text !== unanswered[at])) unanswered = now;
     return unanswered;
   });
+}
+/** Whom a comment is for that is not sent, beside its text. */
+export interface ForWhom {
+  person?: string;
 }
 export const chosen = <Of extends object>(key: string): Partial<Of> => (choices.get(key) as Partial<Of>) ?? {};
 export function choose(key: string, choice: object | undefined): void {

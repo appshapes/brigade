@@ -507,6 +507,19 @@ pub enum Event {
         /// Which of them.
         what: String,
     },
+    /// A person put away a comment that is for them, or took it back. Nobody else is shown it.
+    #[serde(rename = "person.put_note_away")]
+    PersonPutNoteAway {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// The work item's id and the comment's version.
+        note: String,
+        /// Whether it stands on their Home again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        back: bool,
+    },
     /// A browser is signed in.
     #[serde(rename = "browser.signed_in")]
     BrowserSignedIn {

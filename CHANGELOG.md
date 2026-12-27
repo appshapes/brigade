@@ -28,6 +28,13 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   runs, it wakes the session with a short fixed notice, and the message follows as it does on any turn. The waker
   ends with its `agy` process. `"antigravity_wake": "off"` turns it off
   ([Security, section 22](docs/security.md)).
+- **A comment on a work item can be for one person** (work item 639, ADR 0086). `brigade work-item comment <number> --for <label>`, or
+  "tell Dana on 41 that the link works" to your session, writes a comment that stands on that person's Home of the board's app until
+  they put it away or answer it, whoever has the work item. It also goes out to them, by Slack or mail where they subscribed to the digest, or else to a
+  session of theirs, and the command says which, or that nobody was told. `--for me` leaves one for yourself, and sends nothing. The whole team can read it, like any
+  comment. When you have told your session what you answer, it writes that with `--answers`, and the comment leaves your Home.
+  Home needs a Brigade server newer than 0.13.0; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
+  without the name ([Work items](docs/team-member/use/work-items.md)).
 
 ## [0.67.0] — 2026-12-26
 

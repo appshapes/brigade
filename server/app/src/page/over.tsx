@@ -67,6 +67,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <DecideDialog {...over} close={close} />;
     case "several":
       return <OfSeveral key={over.what} what={over.what} at={over.at} close={close} />;
+    case "for":
+      return <For {...over} close={close} />;
     case "waits-for":
       return <WaitsFor {...over} instead={now(over.instead)} close={close} />;
     default:
@@ -88,6 +90,19 @@ function useOptions() {
       roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <Icon is="goal" /> })),
     };
   }, [shown]);
+}
+
+function For({ id: asked, person, pick, at, close }: { id: string; person?: string | undefined; pick(person: string): void; at?: At | undefined; close: () => void }) {
+  const { store } = useTeam();
+  const shown = useShown();
+  const item = shown.byId.get(store.now(asked));
+  // Somebody else is who it is mostly for.
+  const [you, ...others] = peopleOf(shown);
+  return (
+    <Pick
+      label="Whom the comment is for" about={item && `${numbered(item)}  ${item.title}`} hint="For whom?" keys={<Keys keys="@" />} at={at} close={close} digits options={[...others, ...(you ? [you] : [])]} chosen={person} pick={pick}
+    />
+  );
 }
 
 function Change({ what, id: asked, instead, at, close }: { what: ChangeOf; id: string; instead?: Wait | undefined; at?: At | undefined; close: () => void }) {

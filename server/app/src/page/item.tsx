@@ -115,7 +115,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} />
-        <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} send={(text) => act({ do: "comment", id: item.id, text })} />
+        <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} isForSomebody send={(text, person) => act({ do: "comment", id: item.id, text, ...(person && { for: person }) })} />
       </div>
     </>
   );
@@ -254,7 +254,7 @@ function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined
   return (
     <section aria-labelledby="said">
       <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} />
+      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} hasNotes />
     </section>
   );
 }

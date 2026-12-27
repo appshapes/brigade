@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { hasOthers, isSeen, onOwn, see, seenOf, waitsIn } from "../src/core/own.ts";
+import { hasOthers, isNoteSeen, isSeen, onOwn, see, seenOf, waitsIn } from "../src/core/own.ts";
 import type { Comment, Item, ItemWhole } from "../src/shapes.ts";
 
 const [you, sam] = ["00000000000000aa", "00000000000000bb"];
@@ -128,4 +128,21 @@ test("two decisions of one moment, which have no text of their own, are two", ()
   see(whose, [whole([made("0000000a")])], you, isAsRead);
   assert.equal(waitsIn([made("0000000a")], seenOf(whose)["b0a2000000000001"], you), undefined);
   assert.equal(waitsIn([made("0000000a"), made("0000000b")], seenOf(whose)["b0a2000000000001"], you)?.decision?.version, "0000000b");
+});
+
+test("a comment that is for the person is no comment that waits, and is new until its work item was opened", () => {
+  const note: Comment = { ...said(sam, "For you", 10), version: "0000001f", for_id: you };
+  const one = whole([note]);
+  const row = { ...as(one), notes: { [you]: [{ version: "0000001f", at: note.at, by_id: sam }] } };
+  const seen = () => seenOf(whose)[one.id];
+  assert.deepEqual([waits(one), hasOthers(row, seen(), you), isNoteSeen(seen(), "0000001f")], [undefined, false, false]);
+  // Home looked through its comments, and nobody opened it.
+  see(whose, [one], you, isAsRead, false);
+  assert.deepEqual([isSeen(row, seen()), isNoteSeen(seen(), "0000001f")], [true, false]);
+  see(whose, [one], you, isAsRead);
+  assert.equal(isNoteSeen(seen(), "0000001f"), true);
+  // What they write to themselves is their word all the same, and answers what stood before it.
+  assert.equal(waits(whole([said(sam, "Which one?", 13), { ...said(you, "Look on Monday", 14), version: "00000021", for_id: you }])), undefined);
+  // One for somebody else is a comment like any other.
+  assert.equal(waits(whole([{ ...note, version: "00000020", for_id: sam }, said(sam, "Two", 12)])), "Two");
 });

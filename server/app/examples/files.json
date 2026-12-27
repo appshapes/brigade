@@ -56,7 +56,7 @@
     },
     {
       "path": "items/00000000000000b2/000000004-1796458500000-0000000e.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":4,\"at\":\"2026-12-05T08:15:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"comment\":\"A phone number with spaces should be right, too.\"}"
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":4,\"at\":\"2026-12-05T08:15:00Z\",\"by\":\"Kim Ortiz\",\"by_id\":\"00000000000000c1\",\"comment\":\"A phone number with spaces should be right, too.\",\"for\":\"sam@example.com\",\"for_id\":\"fedcba9876543210\"}"
     },
     {
       "path": "items/00000000000000b2/000000005-1796458560000-0000000f.json",

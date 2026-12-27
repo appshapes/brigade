@@ -569,6 +569,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .lines a:hover { background: var(--over); }
 .lines a[aria-current] { background: var(--chosen); }
 .lines .title { flex: 1; min-width: 0; font-weight: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines .is-read .title { font-weight: var(--plain); }
 .lines .end { flex: none; margin-left: auto; padding-left: 8px; }
 .lines .more { padding: 6px 9px; }
 .change { display: grid; flex: 1; min-width: 0; }
@@ -936,7 +937,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .stands.no-more { margin: 0 0 8px; color: var(--text); font-weight: var(--strong); }
 .stands.apart { margin: 0 0 8px; }
 .decision.over :is(.became, .the-question) { opacity: .7; }
-.beside-write { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.beside-write { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
+.beside-write .for { margin-right: auto; }
+.for-whom { display: grid; justify-self: stretch; justify-items: start; gap: 5px; }
+.for-whom .pill button b { font-weight: var(--strong); }
+.by .put-away { margin-left: auto; min-height: 0; padding-block: 0; }
 .decides .more { justify-self: start; margin-left: -8px; }
 .decides .its-one { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .decides .its-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 10px; align-items: start; }
@@ -949,5 +954,6 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 @media (max-width: 760px) {
   .decides .its-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .decides .its-name { min-height: 0; }
+  .waits-for .has-act a .end { display: none; }
   .cut.the-asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }

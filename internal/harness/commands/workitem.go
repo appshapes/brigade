@@ -81,6 +81,10 @@ type WorkItemOptions struct {
 	// Decided is the decision that a close or a later follows from, as
 	// '580 5c1f09ab'.
 	Decided string
+	// For is whom a comment is for, and Answers says that a comment is the
+	// answer of this session's user (workitem_notes.go).
+	For     *string
+	Answers bool
 }
 
 // workItemResult is the --json result of `brigade work-item`.
@@ -130,6 +134,8 @@ type workItemResult struct {
 	// Changed is false when the verb found nothing to change: the work
 	// item was already as asked.
 	Changed bool `json:"changed"`
+	// NoteFor is whom a comment is for and how they were told.
+	NoteFor *workItemNoteResult `json:"note_for,omitzero"`
 	// Renumbered is the work items this call gave another number, because
 	// two machines had taken one number at the same moment.
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
@@ -254,7 +260,7 @@ const (
 	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
-		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> (the comment on stdin), " +
+		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
 		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
@@ -361,6 +367,9 @@ type workItemAsk struct {
 	earlier      int
 	project      string
 	decided      string
+	// noteFor is comment's --for, and answers its --answers.
+	noteFor string
+	answers bool
 }
 
 // WorkItem implements `brigade work-item <verb> …` (card 263): the
@@ -423,6 +432,12 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 			return err
 		}
 		res.ToAnswer, lines = asked, append(lines, said...)
+	}
+	if n := res.NoteFor; n != nil && res.Changed {
+		if !n.Own {
+			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, who, ask.comment, m.BoardExchange)
+		}
+		lines = append(lines, noteLines(n, m.BoardExchange)...)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
@@ -682,6 +697,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	var (
 		set     *workitem.Fields
 		comment string
+		note    workitem.Note
 		done    string   // the line when something changed
 		same    string   // the line when nothing did
 		more    []string // the lines after either
@@ -829,6 +845,28 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	case workItemComment:
 		comment = ask.comment
 		done = "commented: " + name
+		self := selfOn(board, who)
+		if ask.answers {
+			if note.Answers = it.NotesFor(self); len(note.Answers) == 0 {
+				more = append(more, "no comment for you stood here that is not answered, so this one is a comment like any other")
+			}
+		}
+		if ask.noteFor != "" {
+			to, own, err := inv.noteFor(ask, board, who)
+			if err != nil {
+				return nil, err
+			}
+			name := to.Label
+			if p := board.Person(to.ID); p != nil {
+				name = p.Name
+			}
+			note.For, res.NoteFor = to, &workItemNoteResult{For: name, ForID: to.ID, Own: own}
+		}
+		if !ask.answers {
+			if line := noteStanding(it, self); line != "" {
+				more = append(more, line)
+			}
+		}
 	case workItemClose, workItemLater, workItemReopen:
 		set, done, same = workItemEndAsked(ask, board, it, name)
 		if comment = ask.comment; comment != "" && set == nil {
@@ -896,7 +934,8 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		store = c.store
 	}
 	before := workItemStandings(board)
-	if err := store.Change(it, set, comment, who); err != nil {
+	note.Text = comment
+	if err := store.ChangeNote(it, set, note, who); err != nil {
 		return nil, workItemWriteError(err)
 	}
 	res.Changed, res.Shorter = true, shorter
@@ -1727,6 +1766,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"project", opts.Project != ""}, {"not", opts.Not}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
 			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"decided", opts.Decided != ""}, {"drop", len(opts.Drops) > 0},
+			{"for", opts.For != nil}, {"answers", opts.Answers},
 		}
 		for _, g := range given {
 			if g.on && !slices.Contains(flags, g.name) {
@@ -1975,8 +2015,16 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			ask.out = filepath.Clean(out)
 		}
 	case workItemComment:
-		if err := cmp.Or(uses(), numbered(false)); err != nil {
+		if err := cmp.Or(uses("for", "answers"), numbered(false)); err != nil {
 			return nil, err
+		}
+		ask.answers = opts.Answers
+		if opts.For != nil {
+			to, reason := workitem.CleanLine(*opts.For, protocol.MaxHumanLabelChars, secret)
+			if reason != "" {
+				return nil, workItemWordError("for", reason, protocol.MaxHumanLabelChars)
+			}
+			ask.noteFor = protocol.SanitizeLabel(to)
 		}
 		var err error
 		if ask.comment, err = inv.readWorkItemComment(secret); err != nil {

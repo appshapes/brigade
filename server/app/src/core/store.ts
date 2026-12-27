@@ -1,7 +1,7 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { actOf, added, after, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { actOf, added, after, answeredBy, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
@@ -137,6 +137,14 @@ interface Waiting {
   drop(): void;
 }
 
+/** What was done with what the server keeps for the person, and is no act on the board. */
+interface Own {
+  edit: string;
+  /** What is told once it is put back. */
+  back: string;
+  drop(): void;
+}
+
 /** What would be on the page twice, if what is read while it waits for its answer has it already. */
 const isTwice = ({ act, done }: Sent): boolean =>
   done === undefined && (isDeciding(act) || ["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
@@ -174,7 +182,7 @@ export class Store {
   private named = new Map<string, string>();
   /** The other way round, for the requirements it made. */
   private firstNamed = new Map<string, string>();
-  private undoable: (Undoable | Several | Waiting)[] = [];
+  private undoable: (Undoable | Several | Waiting | Own)[] = [];
   /** How many work items this tab has added. */
   private made = 0;
 
@@ -557,7 +565,9 @@ export class Store {
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);
         const comment: Comment = { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) };
-        whole = { ...whole, comments: [...whole.comments, comment] };
+        const whom = this.frame.people.find((person) => person.id === act.for);
+        if (whom) Object.assign(comment, { for: whom.name, for_id: whom.id });
+        whole = { ...whole, comments: [...answeredBy(whole.comments, you?.id), comment] };
       }
     }
     this.laid.set(id, { of: had.one, sent: key, whole });
@@ -733,13 +743,19 @@ export class Store {
     void this.send();
   }
 
-  private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one): one is Undoable | Waiting => !("several" in one) && nameOf(one) === edit);
+  private editOf = (edit: string): Undoable | Waiting | Own | undefined => this.undoable.find((one): one is Undoable | Waiting | Own => !("several" in one) && nameOf(one) === edit);
 
   /** Tells of an edit that is over and that nothing was written of yet. It can be put back like any other. */
   waitsWith(edit: string, act: ActOn<"edit">, drop: () => void): void {
     if (this.editOf(edit) || !this.shown) return;
     this.undoable = [...this.undoable.slice(1 - UNDOABLE), { edit, act, drop }];
     this.tell({ kind: "done", text: said(act, this.shown, this.shown), undo: edit, id: act.id });
+  }
+  /** Tells of something that was done and is no act, with what puts it back. */
+  did(text: string, back: string, drop: () => void): void {
+    const edit = crypto.randomUUID();
+    this.undoable = [...this.undoable.slice(1 - UNDOABLE), { edit, back, drop }];
+    this.tell({ kind: "done", text, undo: edit });
   }
   waitsNoMore(edit: string): void {
     this.undoable = this.undoable.filter((one) => !("drop" in one) || one.edit !== edit);
@@ -764,6 +780,7 @@ export class Store {
     if ("several" in last) return this.undoAll(last);
     if (!("sent" in last)) {
       last.drop();
+      if ("back" in last) return this.tell({ kind: "done", text: last.back });
       const { act } = last;
       return this.tell({ kind: "done", text: `Put back: ${said(withIds(act, this.now), this.shown, this.shown)}`, id: act.id, back: true });
     }
@@ -1029,7 +1046,7 @@ const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";
 
 /** The name by which something is put back. */
-const nameOf = (one: Undoable | Several | Waiting): string => ("several" in one ? one.several : "sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
+const nameOf = (one: Undoable | Several | Waiting | Own): string => ("several" in one ? one.several : "sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
 
 /** Has several acts heard of as one: once each is answered, `over` hears of those that were refused, if any were. */
 function heardAsOne(count: number, over: (refused: Notice[]) => void): NonNullable<How["heard"]> {
