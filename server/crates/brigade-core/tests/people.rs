@@ -701,7 +701,7 @@ fn listed(rig: &mut Rig, owner: &Member, id: &str) -> Value {
 }
 
 #[test]
-fn anybody_of_the_team_gives_a_person_the_name_they_are_shown_with() {
+fn a_person_or_the_teams_owner_gives_the_name_they_are_shown_with() {
     let (mut rig, owner) = Rig::new("rjae@example.com");
     let (dana, sam) = (rig.join("dana@example.com"), rig.join("sam@example.com"));
     rig.push(
@@ -717,33 +717,39 @@ fn anybody_of_the_team_gives_a_person_the_name_they_are_shown_with() {
         )
     };
     rig.clock = 200;
-    let given = name(&mut rig, &sam, &owner_id, " Rjae ").unwrap();
+    let given = name(&mut rig, &owner, &owner_id, " Rjae ").unwrap();
     assert_eq!(
         (&given["name"], &given["changed"]),
         (&json!("Rjae"), &json!(true))
     );
-    name(&mut rig, &dana, &dana_id, "Dana").unwrap();
-    let board = rig.board();
-    let one = found(&board, 1);
-    assert_eq!((one.created_by.as_str(), one.assignee.as_str()), ("Rjae", "Dana"));
+    name(&mut rig, &owner, &dana_id, "Dana").unwrap();
     // The record names whose request it was, as every one that a member makes does.
     let records = rig.log.iter().rev().flat_map(|entry| &entry.records);
     let by = records.clone().find_map(|record| match &record.event {
         brigade_core::record::Event::BoardChanged { principal_ref, .. } => Some(principal_ref.clone()),
         _ => None,
     });
-    assert_eq!(by, Some(dana.principal.clone()));
+    assert_eq!(by, Some(owner.principal.clone()));
+    // Nobody else does, and an installation that waits for the owner is nobody yet.
+    let waits = rig.join("dana@example.com");
+    for (who, whom) in [(&dana, &sam_id), (&waits, &sam_id), (&waits, &dana_id)] {
+        let error = name(&mut rig, who, whom, "Kim").unwrap_err();
+        assert_eq!(error.details.get("reason").map(String::as_str), Some("not_yours"));
+    }
+    let board = rig.board();
+    let one = found(&board, 1);
+    assert_eq!((one.created_by.as_str(), one.assignee.as_str()), ("Rjae", "Dana"));
     // Who did it is with the person, and the label is still theirs.
-    let shown = listed(&mut rig, &owner, &owner_id);
+    let shown = listed(&mut rig, &owner, &dana_id);
     assert_eq!(
         shown["named"],
-        json!({"by_id": sam_id, "at": rig.now().rfc3339()})
+        json!({"by_id": owner_id, "at": rig.now().rfc3339()})
     );
-    assert_eq!(shown["labels"], json!(["rjae@example.com"]));
+    assert_eq!(shown["labels"], json!(["dana@example.com"]));
     // The same again is no change, and writes nothing.
     let files = rig.files().len();
     assert_eq!(
-        name(&mut rig, &dana, &owner_id, "Rjae").unwrap()["changed"],
+        name(&mut rig, &owner, &owner_id, "Rjae").unwrap()["changed"],
         json!(false)
     );
     assert_eq!(rig.files().len(), files);
@@ -758,7 +764,7 @@ fn anybody_of_the_team_gives_a_person_the_name_they_are_shown_with() {
     }
     let nothing = name(&mut rig, &dana, &dana_id, "\u{200b}").unwrap_err();
     assert_eq!(refused(&nothing), (Code::InvalidInput, "name"));
-    let nobody = name(&mut rig, &dana, "ffffffffffffffff", "Kim").unwrap_err();
+    let nobody = name(&mut rig, &owner, "ffffffffffffffff", "Kim").unwrap_err();
     assert_eq!(refused(&nobody), (Code::InvalidInput, "person_id"));
     // Joining again under another label leaves the name; without the name that label is shown.
     rig.join_again(&dana, "dana.reed@example.com");
@@ -777,7 +783,7 @@ fn anybody_of_the_team_gives_a_person_the_name_they_are_shown_with() {
     // Whoever has left the team names nobody.
     rig.leave(&dana);
     assert_eq!(
-        name(&mut rig, &dana, &sam_id, "Kim").unwrap_err().code,
+        name(&mut rig, &dana, &dana_id, "Kim").unwrap_err().code,
         Code::Unauthorized
     );
     rig.done();
@@ -793,7 +799,7 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
     );
     let [owner_id, dana_id] = [&owner, &dana].map(|who| old.person(who).unwrap());
     for (id, name) in [(&owner_id, "Rjae"), (&dana_id, "Dana")] {
-        old.owner(&dana, "/v1/board/name", json!({"person_id": id, "name": name}))
+        old.owner(&owner, "/v1/board/name", json!({"person_id": id, "name": name}))
             .unwrap();
     }
     let mut rig = Rig::moving();
@@ -812,7 +818,7 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
     let theirs = listed(&mut rig, &owner, &dana_id);
     assert_eq!(
         (&theirs["name"], &theirs["named"]["by_id"]),
-        (&json!("Dana"), &json!(dana_id))
+        (&json!("Dana"), &json!(owner_id))
     );
     let board = rig.board();
     assert_eq!(

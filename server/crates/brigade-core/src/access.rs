@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::pack;
 use crate::error::Error;
-use crate::execute::{Outcome, confirm_people, join_people, name_person, part_people};
+use crate::execute::{Outcome, confirm_people, join_people, part_people, settled};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
@@ -977,6 +977,38 @@ pub fn invite(
     Ok(outcome(state, vec![made], result, now))
 }
 
+/// Gives a person the name they are shown with: the person themselves, or the team's owner (ADR 0089).
+///
+/// # Errors
+/// `unauthorized` when it is neither; what [`people::name`] refuses.
+pub fn name(
+    state: &mut State,
+    team_ref: &str,
+    by: &Maker,
+    asked: &people::Naming,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let team = team(state, team_ref)?;
+    let by_person = team.person_of_maker(by).unwrap_or_default().to_owned();
+    let is_own = !by_person.is_empty() && team.people.now(&asked.person_id) == by_person;
+    if !is_own && !team.is_owner(by) {
+        return Err(Error::not_yours());
+    }
+    let installation = match by {
+        Maker::Installation(principal_ref) => principal_ref,
+        Maker::Account(_) => "",
+    };
+    let events = people::name(team, (installation, &by_person), asked, now, entropy)?;
+    let changed = !events.is_empty();
+    let mut outcome = settled(state, events, Value::Null, now);
+    let people = &state.teams[team_ref].people;
+    let person_id = people.now(&asked.person_id);
+    let shown = people.persons[person_id].shown_name();
+    outcome.result = json!({"team_ref": team_ref, "person_id": person_id, "name": shown, "changed": changed});
+    Ok(outcome)
+}
+
 /// Withdraws an invitation that nobody has opened: its maker, or the team's owner.
 ///
 /// # Errors
@@ -1480,9 +1512,7 @@ pub fn act(
         }
         Act::Name(team_ref, asked) => {
             of_team(state, team_ref)?;
-            let by_person = state.teams[team_ref].person_of_account(&account);
-            let by_person = by_person.unwrap_or_default().to_owned();
-            name_person(state, team_ref, ("", &by_person), asked, now, entropy)
+            name(state, team_ref, &maker, asked, now, entropy)
         }
         Act::Confirm(team_ref, asked) => {
             of_owner(state, team_ref)?;

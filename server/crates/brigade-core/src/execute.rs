@@ -238,9 +238,14 @@ pub fn execute(
         } => board_part(state, caller, team_ref, principal_ref, now, entropy),
         Command::BoardName(team_ref, asked) => {
             let principal_ref = member_of(state, caller, team_ref)?;
-            let by_person = state.teams[team_ref].people.person_of(&principal_ref);
-            let by_person = by_person.unwrap_or_default().to_owned();
-            name_person(state, team_ref, (&principal_ref, &by_person), asked, now, entropy)
+            access::name(
+                state,
+                team_ref,
+                &Maker::Installation(principal_ref),
+                asked,
+                now,
+                entropy,
+            )
         }
         Command::BoardOpen(team_ref) => {
             let principal_ref = member_of(state, caller, team_ref)?;
@@ -1681,9 +1686,9 @@ fn board_part(
     part_people(state, (team_ref, &owner), principal_ref, now, entropy)
 }
 
-/// Commits what the owner said of the team's people. The three acts after this one are the owner's alone, and whoever
+/// Commits what was said of the team's people. The three acts after this one are the owner's alone, and whoever
 /// calls them has asked whether it is the owner: `by` is the installation that asks, and nobody for the app.
-fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
+pub(crate) fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
     let mut more = pack(state, events, now).into_iter();
     Outcome {
         result,
@@ -1715,26 +1720,6 @@ pub(crate) fn join_people(
     let mut outcome = settled(state, events, Value::Null, now);
     let person_id = state.teams[team_ref].people.now(into);
     outcome.result = json!({"team_ref": team_ref, "person_id": person_id});
-    Ok(outcome)
-}
-
-/// Gives a person the name they are shown with. Anybody of the team does. `by` is the installation that asks, and nobody
-/// for the app; `by_person` is who asks, and empty for an installation that nobody has said the person of.
-pub(crate) fn name_person(
-    state: &mut State,
-    team_ref: &str,
-    (by, by_person): (&str, &str),
-    asked: &people::Naming,
-    now: Timestamp,
-    entropy: &mut dyn Entropy,
-) -> Result<Outcome, Error> {
-    let events = people::name(&state.teams[team_ref], (by, by_person), asked, now, entropy)?;
-    let changed = !events.is_empty();
-    let mut outcome = settled(state, events, Value::Null, now);
-    let people = &state.teams[team_ref].people;
-    let person_id = people.now(&asked.person_id);
-    let name = people.persons[person_id].shown_name();
-    outcome.result = json!({"team_ref": team_ref, "person_id": person_id, "name": name, "changed": changed});
     Ok(outcome)
 }
 
