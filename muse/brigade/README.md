@@ -15,7 +15,7 @@ whole [Team Member](../../docs/team-member/README.md) tree; what the model reads
 
 ## What this package ships
 
-- **`.muse-plugin/plugin.json`**, the native manifest: three hooks (session-start, prompt, session-end) as argument
+- **`.muse-plugin/plugin.json`**, the native manifest: four hooks (session-start, prompt, stop, session-end) as argument
   vectors with no shell, each its own one-line wrapper under `hooks/` that execs the bootstrap, because Muse refuses
   two hooks that share one source file; and the eighteen skills.
 - **`bin/`**: copies of `plugin/bin`'s bootstrap, `VERSION` and `checksums.txt`, kept equal by the release sequence

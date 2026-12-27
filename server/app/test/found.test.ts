@@ -202,8 +202,12 @@ for (const browser of BROWSERS) {
       await page.setViewportSize({ width, height: 900 });
       await session.open("search?words=r7");
       await found(page, 7).waitFor();
-      const [is, whole] = await found(page, 7).locator(".cut").evaluate((cut) => [cut.clientWidth, cut.scrollWidth]);
-      assert.ok(is! >= whole!, `${width}: ${is} of ${whole}`);
+      // Where the title is long as well, which is a matter of the fonts, the two have half of the room each.
+      const [is, whole, end, title] = await found(page, 7).evaluate((row) => {
+        const [cut, end, title] = [".cut", ".in", ".title"].map((part) => row.querySelector(part)!);
+        return [cut!.clientWidth, cut!.scrollWidth, end!.getBoundingClientRect().width, title!.getBoundingClientRect().width];
+      });
+      assert.ok(is! >= whole! || end! >= title! - 1, `${width}: ${is} of ${whole}, ${end} beside ${title}`);
       // In the menu as well, and what it asks for keeps the most of the row.
       await page.keyboard.press("Escape");
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

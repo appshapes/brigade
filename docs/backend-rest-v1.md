@@ -411,7 +411,7 @@ it leaves out too. A team has at most 1,000
 persons; a `part` over that is `conflict` with `reason` `people`.
 
 **`/v1/board/name`** is BAP/1's 4.4.12 too, for every member of the team. Added on 2026-12-27 (work item 674,
-[ADR 0089](decisions/0089-show-a-person-by-a-name-of-their-own.md)): a server from before it answers `not_found`, as to
+[ADR 0090](decisions/0090-show-a-person-by-a-name-of-their-own.md)): a server from before it answers `not_found`, as to
 every path it does not know. The name is cleaned and cut as a label is, and one with nothing left of it is
 `invalid_input` with `details.reason = "nothing_to_read"`. A person's file then has the given name as its `name`, and beside it
 `"named": {"label", "by_id", "at"}`: the label they go by now, who gave the name and when. A reader that does not know `named`

@@ -177,3 +177,6 @@ func StopRequests() (<-chan struct{}, func()) {
 		_ = windows.CloseHandle(h)
 	}
 }
+
+// queryArgs is not written for Windows: nothing there asks for it.
+func queryArgs(int) ([]string, error) { return nil, errArgs }

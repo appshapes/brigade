@@ -1134,10 +1134,14 @@ Claude Code one, with these differences in what stands between a teammate's mess
   tool on `brigade inbox follow`, which prints the file's records. Whoever can write that file can put text in
   front of the model, exactly as whoever can write the by-pid map can choose the session's team: the state
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
-- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor; a model
-  that does not leaves the session a mailbox until the next prompt (the prompt hook's poll still delivers
-  then, if `poll_on_prompt` is on). A monitor the model stops is the same. Nothing outside the session can arm
-  or re-arm it.
+- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
+  asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
+  message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
+  next prompt (the prompt hook's poll still delivers then, if `poll_on_prompt` is on). A monitor the model stops is the
+  same. Nothing outside the session can arm or re-arm it.
+- **The Stop hook reads the arguments of the Muse process that runs it**, to leave a headless run (`muse exec`) alone.
+  They can hold a prompt. They are compared in memory, and never logged, kept or sent. macOS hands over the process's
+  environment in the same read, and nothing looks at it.
 - **Identity.** `MUSE_SESSION_ID` is a UUID Muse sets in hooks, in the shell tool and in monitors; Brigade keys
   the session's map by the hook's parent pid and points the UUID at it. It is as strong as `CLAUDE_PID` and no
   stronger — an environment variable a model can unset or set — and section 4's rule holds unchanged: the
@@ -1384,7 +1388,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   (`brigade decision --to` with `--card`); a comment that is for a person (`brigade work-item comment --for`), with the work item's number
   and title and up to 3,000 characters of the comment; and, when a session assigns work items to a person or makes one wait on them, who did it, the
   numbers and titles, and what is waited for
-  ([ADR 0088](decisions/0088-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack or mail gateway where they
+  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack or mail gateway where they
   subscribed, so that text is then with Slack or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
   nor is what a member's session gives that member, nor anything that is done in the board's app.
 - **On a Brigade server all of it goes to the server** (work item 584,
@@ -1428,7 +1432,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
   The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
   shown with them, and such a line is confirmed only by itself.
-- **A person can be shown by a name in place of their label** ([ADR 0089](decisions/0089-show-a-person-by-a-name-of-their-own.md)).
+- **A person can be shown by a name in place of their label** ([ADR 0090](decisions/0090-show-a-person-by-a-name-of-their-own.md)).
   On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
   free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
   goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner

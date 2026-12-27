@@ -1,4 +1,4 @@
-# 0089. Show a person by a name of their own, which they or the team's owner give
+# 0090. Show a person by a name of their own, which they or the team's owner give
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
