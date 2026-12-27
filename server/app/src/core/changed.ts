@@ -49,9 +49,12 @@ const PROJECT: Record<string, string> = {
 /** What of the decisions the server tells of: the others are told by their words, with the comments. */
 const TOLD: readonly string[] = ["answer", "decision", "withdrawn", "ended", "taken_back"];
 
-const ownOf = ({ comments }: Project): Own[] =>
+/** How the page calls somebody whose word it is. */
+export type NameOf = (who: string, id: string | undefined) => string;
+
+const ownOf = ({ comments }: Project, name?: NameOf): Own[] =>
   comments.filter(({ decision }) => !decision || !TOLD.includes(decision.kind))
-    .map(({ text, decision, ...by }) => ({ ...by, what: "commented", says: textOf({ ...by, text, ...(decision && { decision }) }, comments) }));
+    .map(({ text, decision, ...by }) => ({ ...by, what: "commented", says: textOf({ ...by, text, ...(decision && { decision }) }, comments, name) }));
 
 function decidedWords({ is, line }: Changed, on: string): string {
   const of = line && outcomeOf(line);
@@ -121,12 +124,12 @@ function withTalks(changed: Told[]): Told[] {
 }
 
 /** What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told that is older than what it did send. */
-export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0): { day: string; changed: Told[] }[] {
+export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0, name?: NameOf): { day: string; changed: Told[] }[] {
   const days = new Map<string, Told[]>();
   // Another demand that put a mark in doubt is told once, as that.
   const isTold = (one: Changed) => one.what === "demanded" && changed.some(({ what, is, requirement, at }) => what === "in_doubt" && is === "demand" && requirement === one.requirement && at === one.at);
   const last = more > 0 ? Math.min(...changed.map(({ at }) => Date.parse(at))) : -Infinity;
-  const own = ownOf(project).filter(({ at }) => Date.parse(at) >= last);
+  const own = ownOf(project, name).filter(({ at }) => Date.parse(at) >= last);
   // It goes on to say what that demand follows from.
   const withDemand = (one: Changed): Changed => {
     const demand = one.what === "in_doubt" && one.is === "demand" ? changed.find(({ what, requirement, at, line }) => line && what === "demanded" && requirement === one.requirement && at === one.at) : undefined;

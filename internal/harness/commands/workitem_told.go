@@ -140,16 +140,19 @@ func (r *teller) tell(to workitem.Member, named string, message func(digest.Deli
 }
 
 // names is what a person's subscription and sessions may go by: each label that
-// is theirs alone, and the names they were given here where nobody else on the
-// board goes by those. Or why nobody can be picked.
+// is theirs alone, and the words the command named them with where nobody else on
+// the board goes by those. The name they are shown by, where they were given one, is
+// none of these: whoever has it as a label is somebody else. Or why nobody can
+// be picked.
 func (r *teller) names(to workitem.Member, named string) (names []string, why string) {
-	if n := len(r.board.Called(to.Label)); to.ID == "" && n > 1 {
+	if n := len(r.board.GoBy(to.Label)); to.ID == "" && n > 1 {
 		return nil, itoa(n) + " people go by " + labelLine(to.Label) + ", and nobody was picked"
 	}
 	names = r.board.LabelsOf(to.ID)
 	for _, name := range []string{named, to.Label} {
-		others := slices.DeleteFunc(r.board.Called(name), func(id string) bool { return id == to.ID })
-		if len(others) == 0 {
+		is := r.board.GoBy(name)
+		others := slices.DeleteFunc(slices.Clone(is), func(id string) bool { return id == to.ID })
+		if len(others) == 0 && (len(is) > 0 || len(r.board.Called(name)) == 0) {
 			names = append(names, name)
 		}
 	}
@@ -166,7 +169,7 @@ func giveWaits(res *workItemResult, board *workitem.Board, it *workitem.Item, wa
 		named := w.Member
 		for _, a := range asked {
 			// As it was typed: a session goes by its label and not by a name.
-			if one := workItemMember(&workItemAsk{to: a.Member}, board); a.For == w.For && one.ID == w.MemberID && workitem.SameMember(one.Label, w.Member) {
+			if one := workItemMember(&workItemAsk{to: a.Member}, board); a.For == w.For && one.ID == w.MemberID && (one.ID != "" || workitem.SameMember(one.Label, w.Member)) {
 				named = a.Member
 			}
 		}
@@ -181,9 +184,9 @@ func (inv Invocation) tellGiven(all []given, board *workitem.Board, who workitem
 	self := selfOn(board, who)
 	all = slices.DeleteFunc(together(all), func(g given) bool { return isMember(board, g.to, self) || isMember(board, g.to, g.by) })
 	for _, g := range all {
-		told := workItemTold{Member: g.to.Label, MemberID: g.to.ID}
+		told, label := workItemTold{Member: g.to.Label, MemberID: g.to.ID}, g.to.Label
 		if p := board.Person(g.to.ID); p != nil {
-			told.Member = p.Name
+			told.Member, label = p.Name, p.Label()
 		}
 		var open []*workitem.Item
 		for _, it := range g.items {
@@ -198,7 +201,7 @@ func (inv Invocation) tellGiven(all []given, board *workitem.Board, who workitem
 		} else {
 			g.items = open
 			onHome := home && !slices.ContainsFunc(open, func(it *workitem.Item) bool { return it.IsRoadmap() || board.Stands(it) == workitem.StateLater })
-			told.Sent, told.NotSent = reach.tell(workitem.Member{ID: g.to.ID, Label: told.Member}, g.named, func(route digest.Delivery) (string, string) {
+			told.Sent, told.NotSent = reach.tell(workitem.Member{ID: g.to.ID, Label: label}, g.named, func(route digest.Delivery) (string, string) {
 				return givenMessage(g, who, route, onHome)
 			})
 		}
@@ -250,9 +253,9 @@ func isMember(board *workitem.Board, to, other workitem.Member) bool {
 	case other.Label == "":
 		return false
 	case to.ID != "":
-		return slices.Contains(board.Called(other.Label), to.ID)
+		return slices.Contains(board.GoBy(other.Label), to.ID)
 	}
-	return len(board.Called(to.Label)) < 2 && workitem.SameMember(to.Label, other.Label)
+	return len(board.GoBy(to.Label)) < 2 && workitem.SameMember(to.Label, other.Label)
 }
 
 // givenMessage is what a person hears of what they were given; home is whether
@@ -315,7 +318,8 @@ func (inv Invocation) assignment(ask *workItemAsk, board *workitem.Board, it *wo
 	if ask.to == "" {
 		return set, "unassigned: " + name, "unchanged: " + name + " is assigned to nobody"
 	}
-	return set, "assigned: " + name + " to " + labelLine(to.Label), "unchanged: " + name + " is already assigned to " + labelLine(to.Label)
+	whose := labelLine(shownName(board, to))
+	return set, "assigned: " + name + " to " + whose, "unchanged: " + name + " is already assigned to " + whose
 }
 
 // assignSeveral is `assign` of more than one work item: each is a change of its

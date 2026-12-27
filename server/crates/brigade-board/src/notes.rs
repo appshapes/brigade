@@ -13,7 +13,7 @@ use crate::text::same_without_case;
 use crate::time::Instant;
 use crate::versions::valid_version;
 
-/// Whether a name and an id of the board are that person's: by the ids where both have one, and by the names otherwise.
+/// Whether a label and an id of the board are that person's: by the ids where both have one, and by the labels otherwise.
 fn is_member(label: &str, id: &str, who: (&str, &str)) -> bool {
     if !id.is_empty() && !who.1.is_empty() {
         return id == who.1;
@@ -26,6 +26,7 @@ impl Comment {
     pub(crate) fn of(change: &Change, by: Who, people: &People) -> Self {
         let mut comment = Self {
             at: change.at,
+            by_label: people.label_now(&by),
             by: by.name,
             by_id: by.id,
             session: change.session.clone(),
@@ -35,6 +36,7 @@ impl Comment {
         };
         if !change.r#for.is_empty() || !change.for_id.is_empty() {
             let who = people.who(&change.r#for, &change.for_id, change.at);
+            comment.for_label = people.label_now(&who);
             (comment.r#for, comment.for_id) = (who.name, who.id);
             change.version().clone_into(&mut comment.version);
         }
@@ -72,24 +74,23 @@ pub(crate) fn read_notes(comments: &mut [Comment]) {
         if !note.is_note() {
             continue;
         }
-        let who = (note.r#for.as_str(), note.for_id.as_str());
+        let who = (note.for_label.as_str(), note.for_id.as_str());
         let answered = comments
             .iter()
-            .any(|one| one.answers.contains(&note.version) && is_member(&one.by, &one.by_id, who));
+            .any(|one| one.answers.contains(&note.version) && is_member(&one.by_label, &one.by_id, who));
         comments[index].answered = answered;
     }
 }
 
-/// The notes that a comment by the person's own hand answers: of those that their page `showed` them the ones for them that
+/// The notes that a comment by the person's own hand answers, `who` being their label and their id: of those that their page `showed` them the ones for them that
 /// wait, but for what they wrote to themselves. They are the one who comments there next, and those would be gone without a word.
-pub(crate) fn answered_by_hand(comments: &[Comment], who: &Who, showed: &[String]) -> Vec<String> {
-    let who = (who.name.as_str(), who.id.as_str());
+pub(crate) fn answered_by_hand(comments: &[Comment], who: (&str, &str), showed: &[String]) -> Vec<String> {
     let theirs = comments.iter().filter(|one| {
         one.is_note()
             && !one.answered
             && showed.contains(&one.version)
-            && is_member(&one.r#for, &one.for_id, who)
-            && !is_member(&one.by, &one.by_id, who)
+            && is_member(&one.for_label, &one.for_id, who)
+            && !is_member(&one.by_label, &one.by_id, who)
     });
     answered(theirs.map(|one| one.version.clone()).collect())
 }

@@ -25,6 +25,10 @@
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"item\":\"00000000000000c6\",\"person\":{\"name\":\"Al\",\"labels\":[{\"label\":\"al@example.com\"}],\"into\":\"00000000000000c1\"}}"
     },
     {
+      "path": "people/00000000000000c7/000000001-1767225606000-0000000f.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:06Z\",\"item\":\"00000000000000c7\",\"person\":{\"name\":\"Franka\",\"labels\":[{\"label\":\"franka@example.com\"},{\"label\":\"fm@old.example\"}],\"named\":{\"label\":\"franka@example.com\",\"by_id\":\"00000000000000c1\",\"at\":\"2026-01-01T00:00:06Z\"}}}"
+    },
+    {
       "path": "lists/000000001-1767225607000-00000007.json",
       "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:07Z\",\"lists\":[{\"key\":\"later\",\"name\":\"Later\"},{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"},{\"key\":\"ideas\",\"name\":\"Ideas\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
     },
@@ -1223,6 +1227,64 @@
           "set": {
             "assignee": "bob@example.com",
             "assignee_id": "00000000000000c2"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Assigned to a person who was given a name: the change says the label they go by now.",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b2",
+        "to": {
+          "person_id": "00000000000000c7"
+        }
+      },
+      "command": [
+        "work-item",
+        "assign",
+        "5"
+      ],
+      "flags": {
+        "to": "Franka"
+      },
+      "gives": {
+        "in": "items/00000000000000b2",
+        "change": {
+          "item": "00000000000000b2",
+          "seq": 2,
+          "set": {
+            "assignee": "franka@example.com",
+            "assignee_id": "00000000000000c7"
+          }
+        }
+      }
+    },
+    {
+      "rule": "Assigned by a name that a person was given: the change says their label.",
+      "act": {
+        "do": "assign",
+        "id": "00000000000000b2",
+        "to": {
+          "label": "Franka"
+        }
+      },
+      "command": [
+        "work-item",
+        "assign",
+        "5"
+      ],
+      "flags": {
+        "to": "Franka"
+      },
+      "gives": {
+        "in": "items/00000000000000b2",
+        "change": {
+          "item": "00000000000000b2",
+          "seq": 2,
+          "set": {
+            "assignee": "franka@example.com",
+            "assignee_id": "00000000000000c7"
           }
         }
       }

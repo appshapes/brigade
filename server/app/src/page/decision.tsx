@@ -14,7 +14,7 @@ import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, numbered, waitName } from "./looks.tsx";
+import { called, Face, numbered, waitName, whose } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { answerKeys, decideKeys, withdrawKey, type Answering, type Deciding, type NextOf } from "./stores.ts";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -38,7 +38,7 @@ function By({ one, does, whom, isFirst = false }: { one: Comment; does: string; 
   const shown = useShown();
   return (
     <p className="by">
-      <Face name={one.by} /><span><b>{called(shown, one.by) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {isFirst && "the coding session "}{one.session}</span>} {does}{whom && <> <b>{whom}</b></>}</span> <span className="quiet"><When at={one.at} /></span>
+      <Face name={one.by} id={one.by_id} /><span><b>{whose(shown, one.by, one.by_id) ?? "Somebody"}</b>{one.session && <span className="quiet"> in {isFirst && "the coding session "}{one.session}</span>} {does}{whom && <> <b>{whom}</b></>}</span> <span className="quiet"><When at={one.at} /></span>
     </p>
   );
 }
@@ -78,7 +78,7 @@ function Outcome({ by, one, isOver }: { by: Comment; one: Said; isOver: boolean 
       )}
       {one.answer && <blockquote><Marks text={one.answer} level={3} /></blockquote>}
       <dl className="after">
-        {one.by_session ? row("Decided by", "the session itself; no person said it") : !isOwn && row("Decided by", called(shown, one.given_by))}
+        {one.by_session ? row("Decided by", "the session itself; no person said it") : !isOwn && row("Decided by", whose(shown, one.given_by, one.given_by_id))}
         {one.given && row("Decided on", dayOf(one.given))}
         {!!one.links?.length && row("See", one.links.map((link) => <Marks key={link} text={link} level={3} />))}
         {!isOver && row("Next", one.next?.length ? waitsWords(shown, one.next) : one.next ? "Nothing is waited on" : "Nobody said what is waited on", !one.next)}
@@ -114,7 +114,7 @@ export function Decision({ one, all, on, isAsked = false, isFirst }: { one: Deci
     const can = (waits || isBegun) && !(isAsked && asksYou(shown, decision));
     return (
       <div className="decision">
-        <By one={one} does="asked" whom={called(shown, decision.of)} isFirst={isFirst} />
+        <By one={one} does="asked" whom={whose(shown, decision.of, decision.of_id)} isFirst={isFirst} />
         <p className="the-question">{decision.question}</p>
         <div className={waits ? "stands waits" : "stands"}>
           <Icon is={waits ? "waits" : reads === "withdrawn" ? "back" : "check"} />{words}<span className="space" />
@@ -163,7 +163,7 @@ function Next({ next, set, pick }: { next: NextOf | undefined; set: (next: NextO
       </div>
       {wait && next.is !== "nothing" && (
         <button type="button" className="waited" aria-haspopup="dialog" onClick={(event) => pick({ is: next.is as "person", at: atOf(event) })}>
-          {"member" in wait ? <><Face name={wait.member} />{called(shown, wait.member)} <span className="quiet">for: {wait.for}</span></> : waitName(shown, wait)}
+          {"member" in wait ? <><Face name={wait.member} id={wait.member_id} />{called(shown, wait.member)} <span className="quiet">for: {wait.for}</span></> : waitName(shown, wait)}
         </button>
       )}
     </div>
@@ -205,15 +205,17 @@ function useIsBegun({ is, own, why }: ReturnType<typeof answerKeys>): boolean {
 }
 
 /** Who said it: a session that wrote it down for somebody did not. */
-const giverOf = ({ by, decision }: Decided): string | undefined => (decision.by_session ? by : (decision.given_by ?? by));
+const giverOf = ({ by, by_id, decision }: Decided): { name: string | undefined; id: string | undefined } =>
+  decision.by_session || decision.given_by === undefined ? { name: by, id: by_id } : { name: decision.given_by, id: decision.given_by_id };
 
 /** Whose word it is and what they did, and who wrote it where that is somebody else. `isFirst`: nothing before it has said what a session is. */
 function Giver({ one, does, isFirst, children }: { one: Decided; does: ReactNode; isFirst: boolean; children?: ReactNode }) {
   const shown = useShown();
   const isOwn = isOwnWord(shown, one, one.decision);
+  const { name, id } = giverOf(one);
   return (
     <p className="by">
-      <Face name={giverOf(one)} /><span><b>{called(shown, giverOf(one)) ?? "Somebody"}</b> {does}{!isOwn && <span className="quiet">, written by {called(shown, one.by) ?? "somebody else"}{one.session && <> in {isFirst && "the coding session "}{one.session}</>}{children && ","}</span>}{children} <span className="quiet at"><When at={one.at} /></span></span>
+      <Face name={name} id={id} /><span><b>{whose(shown, name, id) ?? "Somebody"}</b> {does}{!isOwn && <span className="quiet">, written by {whose(shown, one.by, one.by_id) ?? "somebody else"}{one.session && <> in {isFirst && "the coding session "}{one.session}</>}{children && ","}</span>}{children} <span className="quiet at"><When at={one.at} /></span></span>
     </p>
   );
 }
@@ -437,7 +439,7 @@ export function AnswerDialog({ id: asked, version, close }: Opened & { version: 
       <p className="quiet">{aboutOf(shown, id)}</p>
       {!one ? <p role="status">{all ? "The board has no such question any more." : "Reading the question…"}</p> : (
         <div className="asks-in">
-          <By one={one} does={one.decision.of ? "asks" : "asks for a decision"} whom={asksYou(shown, one.decision) ? "you" : called(shown, one.decision.of)} />
+          <By one={one} does={one.decision.of ? "asks" : "asks for a decision"} whom={asksYou(shown, one.decision) ? "you" : whose(shown, one.decision.of, one.decision.of_id)} />
           <h2 className="the-question">{one.decision.question}</h2>
           {isOpen(one.decision) && <Needed by={one.decision.by} />}
           <AnswerForm question={one} all={all} on={id} sent={close} opener={opener} />

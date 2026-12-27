@@ -174,6 +174,13 @@ impl Error {
         Self::new(Code::Unauthorized, "only the team's owner may do this").with("reason", "not_owner")
     }
 
+    /// Somebody of the team gives a name to a person who is not them. Everybody of the team can read who is on its board.
+    #[must_use]
+    pub fn not_yours() -> Self {
+        let message = "a person's name is set by that person, or by the team's owner";
+        Self::new(Code::Unauthorized, message).with("reason", "not_yours")
+    }
+
     /// An act of the board's app that is not done, in a sentence for its reader.
     #[must_use]
     pub fn act_refused(code: Code, message: &str, reason: &str, field: &str) -> Self {

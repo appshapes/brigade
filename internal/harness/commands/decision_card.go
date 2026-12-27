@@ -190,7 +190,7 @@ func (inv Invocation) closeAt(c *boardCall, at *decisionSpot, d *state.Decision,
 		for _, had := range workitem.Decisions(at.comments) {
 			if had.Kind == workitem.DecisionMade && had.Reads == workitem.ReadsStands && c.sameWords(had, f) {
 				on = &decisionOnBoard{Place: at.name, Version: had.Version}
-				return on, outcomeOf(on, had), []string{"on the board already: " + at.name + ", " + c.decisionHead(had, decisionWhose)}, nil
+				return on, outcomeOf(on, had), []string{"on the board already: " + at.name + ", " + c.decisionHead(had, c.decisionWhose)}, nil
 			}
 		}
 	}
@@ -206,7 +206,10 @@ func (inv Invocation) closeAt(c *boardCall, at *decisionSpot, d *state.Decision,
 // session.
 func (c *boardCall) sameWords(d *workitem.Decision, f workitem.DecisionFields) bool {
 	by := d.Said()
-	return by.Session == c.who.Session && (by.ByID != "" && by.ByID == c.who.ID || strings.EqualFold(by.By, c.who.Member)) && d.GivenBy == f.GivenBy && d.Question == f.Question && d.Answer == f.Answer && slices.Equal(d.Options, f.Options)
+	// A person is the same by the id: the board may show another name than the
+	// label that is written.
+	given := d.GivenByID != "" && d.GivenByID == f.GivenByID || d.GivenBy == f.GivenBy
+	return by.Session == c.who.Session && (by.ByID != "" && by.ByID == c.who.ID || strings.EqualFold(by.By, c.who.Member)) && given && d.Question == f.Question && d.Answer == f.Answer && slices.Equal(d.Options, f.Options)
 }
 
 // closeForm is the outcome of a close as the lines of a decision: those
@@ -284,7 +287,7 @@ func (c *boardCall) closeUnanswered(at *decisionSpot, q *workitem.Decision, opts
 // there, and says which words it did not write.
 func (c *boardCall) closeAsSettled(at *decisionSpot, q *workitem.Decision, opts DecisionOptions, raw string) (*decisionOnBoard, string, []string, error) {
 	if q.Reads == workitem.ReadsApart {
-		return nil, "", nil, &protocol.Error{Code: protocol.CodeConflict, Message: q.Version + " on " + at.name + " was answered apart, and not alike: ask " + labelLine(q.Of) + " which it is, and close with that and --over " + strings.Join(versionsOf(q.Settled), ",") + "; nothing was written", Details: map[string]string{"field": "close", "reason": ReasonAnsweredApart}}
+		return nil, "", nil, &protocol.Error{Code: protocol.CodeConflict, Message: q.Version + " on " + at.name + " was answered apart, and not alike: ask " + c.whom(q.Of, q.OfID) + " which it is, and close with that and --over " + strings.Join(versionsOf(q.Settled), ",") + "; nothing was written", Details: map[string]string{"field": "close", "reason": ReasonAnsweredApart}}
 	}
 	d := c.board.Decision(q.Settled[len(q.Settled)-1])
 	if q.Reads == workitem.ReadsAnswered {
@@ -311,7 +314,7 @@ func (c *boardCall) closeAsSettled(at *decisionSpot, q *workitem.Decision, opts 
 		if !theirs {
 			return nil, "", nil, &protocol.Error{
 				Code: protocol.CodeConflict,
-				Message: at.name + " has an answer to " + q.Version + " that is not the word of " + labelLine(q.Of) + ", whom it was put to: " + c.decisionHead(d, decisionWhose) + ": " + decisionSays(d) +
+				Message: at.name + " has an answer to " + q.Version + " that is not the word of " + c.whom(q.Of, q.OfID) + ", whom it was put to: " + c.decisionHead(d, c.decisionWhose) + ": " + decisionSays(d) +
 					". Their own answer takes its place with --given-by and --over " + strings.Join(versionsOf(q.Settled), ",") + "; nothing was written",
 				Details: map[string]string{"field": "close", "reason": ReasonAnsweredByAnother},
 			}
@@ -319,7 +322,7 @@ func (c *boardCall) closeAsSettled(at *decisionSpot, q *workitem.Decision, opts 
 	}
 	on := &decisionOnBoard{Place: c.spotAt(d.Ref().In).name, Version: d.Version}
 	outcome := outcomeOf(on, d)
-	lines := []string{"on the board already: " + on.Place + ", " + c.decisionHead(d, decisionWhose)}
+	lines := []string{"on the board already: " + on.Place + ", " + c.decisionHead(d, c.decisionWhose)}
 	if says := decisionSays(d); says != "" {
 		lines[0] += ": " + says
 	}

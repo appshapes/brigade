@@ -236,6 +236,17 @@ pub fn execute(
             team_ref,
             principal_ref,
         } => board_part(state, caller, team_ref, principal_ref, now, entropy),
+        Command::BoardName(team_ref, asked) => {
+            let principal_ref = member_of(state, caller, team_ref)?;
+            access::name(
+                state,
+                team_ref,
+                &Maker::Installation(principal_ref),
+                asked,
+                now,
+                entropy,
+            )
+        }
         Command::BoardOpen(team_ref) => {
             let principal_ref = member_of(state, caller, team_ref)?;
             access::open(state, team_ref, &principal_ref, now, entropy)
@@ -1675,9 +1686,9 @@ fn board_part(
     part_people(state, (team_ref, &owner), principal_ref, now, entropy)
 }
 
-/// Commits what the owner said of the team's people. The three acts after this one are the owner's alone, and whoever
+/// Commits what was said of the team's people. The three acts after this one are the owner's alone, and whoever
 /// calls them has asked whether it is the owner: `by` is the installation that asks, and nobody for the app.
-fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
+pub(crate) fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
     let mut more = pack(state, events, now).into_iter();
     Outcome {
         result,

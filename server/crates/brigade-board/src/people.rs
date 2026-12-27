@@ -27,6 +27,18 @@ pub struct PersonLabel {
     pub shared_from: Option<Instant>,
 }
 
+/// That the name of a person was given to them: the label it stands in front of, who gave it, by the person's id, and
+/// when.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Named {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<Instant>,
+}
+
 /// One person as its latest change states it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Person {
@@ -40,6 +52,8 @@ pub struct Person {
     /// The person this one turned out to be.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub into: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named: Option<Named>,
 }
 
 /// Whether two labels name one member: the same without case, and not empty.
@@ -65,6 +79,16 @@ impl Person {
                 })
                 .collect::<Result<_, _>>()?,
             into: members.text("into")?,
+            named: members
+                .get::<Members<'_>>("named")?
+                .map(|named| {
+                    Ok(Named {
+                        label: named.text("label")?,
+                        by_id: named.text("by_id")?,
+                        at: named.time("at")?,
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -79,6 +103,21 @@ impl Person {
         }
         if !valid_id(&self.into) {
             self.into.clear();
+        }
+        if let Some(named) = &mut self.named {
+            named.label = clean_label(&named.label);
+            if !valid_id(&named.by_id) {
+                named.by_id.clear();
+            }
+        }
+    }
+
+    /// The label they go by now, which is their name for one who was given none.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        match &self.named {
+            Some(named) if !named.label.is_empty() => &named.label,
+            _ => &self.name,
         }
     }
 
@@ -184,6 +223,17 @@ impl People {
         found.sort_by(|a, b| a.id.cmp(&b.id));
         found.dedup_by(|a, b| a.id == b.id);
         found
+    }
+
+    /// The label that somebody goes by now, who is shown by that name and has that id: the name itself for one who was given
+    /// none.
+    #[must_use]
+    pub fn label_now(&self, who: &Who) -> String {
+        match self.now(&who.id) {
+            Some(person) if person.named.is_some() && same_member(&person.name, &who.name) => person.label(),
+            _ => &who.name,
+        }
+        .to_owned()
     }
 
     /// Each id whose person is somebody else by now, and who that is.

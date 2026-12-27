@@ -14,7 +14,7 @@ import (
 // The board of 4.4.11: `board push` and `board changes`, one request each
 // of the contract's section 3d, and what `message watch` does once it is
 // told to follow the board. And its people (4.4.12): `board people`,
-// `board confirm`, `board join` and `board part`, one request each of
+// `board confirm`, `board join`, `board part` and `board name`, one request each of
 // section 3e, which the server answers the team's owner alone. And who
 // opens it in a browser (4.4.13): `board open`, `board invite`, `board
 // withdraw` and `board remove`, one request each of section 3f.
@@ -66,6 +66,17 @@ func (c *command) boardCommand() (any, error) {
 			return nil, err
 		}
 		return c.boardAsk(protocol.CapabilityBoardPeople, pathBoardPart, &boardPartBody{TeamRef: c.profile.TeamRef, BoardPart: *in}, &protocol.BoardPartResult{})
+	case "name":
+		in := &protocol.BoardName{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		out := &protocol.BoardNameResult{}
+		err := boardRefusal(protocol.CapabilityBoardPeople, c.call(pathBoardName, &boardNameBody{TeamRef: c.profile.TeamRef, BoardName: *in}, out))
+		if err != nil {
+			return nil, lacksNames(err)
+		}
+		return out, nil
 	case "open":
 		if err := c.parse(newFlags()); err != nil {
 			return nil, err
@@ -103,6 +114,17 @@ func (c *command) boardAsk(capability, path string, body any, out protocol.Valid
 		return nil, err
 	}
 	return out, nil
+}
+
+// lacksNames reads the refusal of a server that leaves `/v1/board/name` out.
+// It may well know the people of the board: the request is younger than the
+// four beside it.
+func lacksNames(err error) error {
+	var perr *protocol.Error
+	if errors.As(err, &perr) && perr.Details["reason"] == protocol.ReasonServerLacksPeople {
+		return errConfig("the team's server gives nobody a name to be shown with; it needs brigade-server 0.15.0 or later", protocol.ReasonServerLacksNames)
+	}
+	return err
 }
 
 // readBoardInput is the order every command that takes a document keeps:

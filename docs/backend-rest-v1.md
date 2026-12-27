@@ -92,6 +92,7 @@ unless this table adds a member.
 | `board confirm` | `/v1/board/confirm` | `{"team_ref": <team>, "lines"?, "all"?, "move_done"?}` | 4.4.12 (§3e) |
 | `board join` | `/v1/board/join` | `{"team_ref": <team>, "into", "person_id"}` | 4.4.12 (§3e) |
 | `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` | 4.4.12 (§3e) |
+| `board name` | `/v1/board/name` | `{"team_ref": <team>, "person_id"?, "name"?}` | 4.4.12 (§3e) |
 | `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
@@ -408,6 +409,13 @@ too. `lines` that name one installation twice, or give one label's past to two p
 has at most 2,000 lines, those that are not `apart` first, and `"more": true` when there are others. `all` confirms the ones
 it leaves out too. A team has at most 1,000
 persons; a `part` over that is `conflict` with `reason` `people`.
+
+**`/v1/board/name`** is BAP/1's 4.4.12 too, for every member of the team. Added on 2026-12-27 (work item 674,
+[ADR 0091](decisions/0091-show-a-person-by-a-name-of-their-own.md)): a server from before it answers `not_found`, as to
+every path it does not know. The name is cleaned and cut as a label is, and one with nothing left of it is
+`invalid_input` with `details.reason = "nothing_to_read"`. A person's file then has the given name as its `name`, and beside it
+`"named": {"label", "by_id", "at"}`: the label they go by now, who gave the name and when. A reader that does not know `named`
+shows the name. A server that takes in a team with its board takes the names in too.
 
 **`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
 tied to nobody and while the team has no persons.

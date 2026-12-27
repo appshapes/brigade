@@ -1428,11 +1428,23 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   are for display, as the rest of the folder is: a member can forge one, and so change the name that is shown for
   somebody. Which installation is which person is the server's own record, and no file changes it, nor
   makes one person another: that a file of a team that moved in says so is a line for the owner, confirmed only by itself. A label makes that
-  record only while nobody else has, or ever had, the label; anyone else who joins with it waits for the team's owner and
+  record only while nobody else has, or ever had, the label or shows it as a given name; anyone else who joins with it waits for the team's owner and
   gets nothing of the first person's. One gap is left: a member who already had someone's label when the server made
   the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
   The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
   shown with them, and such a line is confirmed only by itself.
+- **A person can be shown by a name in place of their label** ([ADR 0091](decisions/0091-show-a-person-by-a-name-of-their-own.md)).
+  On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
+  free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
+  goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
+  settles who is who, the label stands beside a given name. No other person is shown on the board by a name that a colleague was given, nor
+  by that name with one of the colleague's labels beside it: whoever joins with such a label waits for the owner, a member who takes it later is still shown by the
+  label they had before, the server refuses it for an invitation, and the app does not cut an address down to it. A colleague who takes a label with which they would
+  read as somebody who is there already is shown with the label before, too. Where the owner says that two persons are one, only the labels of the one that stays count for this. **Whoever
+  waits is no person yet, and can write meanwhile**: until the owner has spoken, what they write stands under the label they joined with, and that can read as
+  the colleague's name, or as their label. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
+  Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the
+  owner's session into it changes what a person is shown as and nothing that they are, and another `name` takes it back.
 - **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
   `brigade board confirm`, `join`, `part` and `remove`, and `invite --person`, run inside a session as in a terminal. What
   this costs, stated plainly: a member can take the owner's label, which puts a line for them beside the owner's person,
@@ -1811,7 +1823,8 @@ page, no request and no command that lets anyone in.
   is here too: of two members who had one label already when the server made the persons, the one who signs in first is
   that person, until the owner parts the two. `brigade board people` marks such an installation `by its label`, so an owner
   looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
-  of somebody who is let in, was invited or was removed, in a team that is moving in too.
+  of somebody who is let in, was invited or was removed, in a team that is moving in too. What does change the name they are shown by is
+  their own word and the owner's (section 19).
 - **Every command of this section runs inside a session**, `brigade board remove` and `brigade board invite --person` for the
   owner among them (section 19 says what that costs). So a message can talk a session into making an
   invitation, and the owner's into one that gives a person's past, but the link stays on this machine or goes to the
@@ -1832,14 +1845,14 @@ page, no request and no command that lets anyone in.
   the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
   Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
 - **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
-  member's machine has it; and who is in the team, who owns it, and with which accounts those came whom they invited
+  member's machine has it; and who is in the team, who owns it, who has a given name with the label they go by and who gave it, and with which accounts those came whom they invited
   themselves. The rest of the accounts, the installations and what waits for the owner are the owner's alone. Each request
   asks who may read in the same step that says what there is to read, and one that waited asks again before it is
   answered, so a removal ends it with nothing in it.
 - **What somebody who is let in writes**: whatever `brigade work-item` and `brigade roadmap` write, under the same limits and
   with the same refusal of what looks like a credential (work item 588,
   [ADR 0066](decisions/0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)). The server signs it
-  with the person's name and id, so nobody writes as somebody else in the app. **So somebody who was invited, and
+  with the person's label and id, so nobody writes as somebody else in the app, whatever name they are shown by. **So somebody who was invited, and
   never had the join secret, writes texts that the team's sessions read.** To a session such a text is what a teammate's is: a work item to do when its own user says
   so, and no approval of anything (section 19). Invite whom you would let write on the board. The person must be let in at
   the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and

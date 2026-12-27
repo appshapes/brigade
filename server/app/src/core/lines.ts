@@ -8,14 +8,14 @@ export const outcomeOf = ({ chosen, answer }: DecisionLine): string => (chosen?.
 
 const SINCE: Partial<Record<string, string>> = { replaced: "Replaced since; decided", settled: "Answered again since; decided", taken_back: "Taken back; decided" };
 
-/** Whose word it is and of which day, or what it waits for. `name` is how the page calls somebody. */
-export function lineWords(line: DecisionLine, name: (who: string) => string): string {
-  const { kind, reads, of, given_by, by_session, given, at } = line;
+/** Whose word it is and of which day, or what it waits for. `name` is how the page calls somebody, by the name and the id. */
+export function lineWords(line: DecisionLine, name: (who: string, id: string | undefined) => string): string {
+  const { kind, reads, of, of_id, given_by, given_by_id, by_session, given, at } = line;
   if (reads === "withdrawn") return "The question was withdrawn";
   if (reads === "ended") return isDoneAnyway(line) ? `Nobody answered; what was recommended was done on ${dayOf(at)}` : "Closed without an answer";
   if (kind === "question" && reads === "apart") return "Settled in ways that are not alike: it is asked again";
-  if (kind === "question" && reads === "open") return of ? `Asked of ${name(of)}` : "Waits for an answer";
-  const who = by_session ? "a session" : given_by ? name(given_by) : "somebody";
+  if (kind === "question" && reads === "open") return of ? `Asked of ${name(of, of_id)}` : "Waits for an answer";
+  const who = by_session ? "a session" : given_by ? name(given_by, given_by_id) : "somebody";
   const since = SINCE[reads ?? ""] ?? "Decided";
   return `${since} by ${who} on ${dayOf(given ?? at)}${reads === "apart" ? ", and something else apart from it" : ""}`;
 }

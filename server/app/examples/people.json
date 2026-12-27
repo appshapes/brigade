@@ -32,6 +32,10 @@
           {
             "person_id": "00000000000000c2",
             "name": "pat",
+            "named": {
+              "by_id": "0123456789abcdef",
+              "at": "2026-12-27T08:00:00Z"
+            },
             "labels": [
               "pat"
             ],
@@ -202,6 +206,65 @@
             "human_label": "sam@example.com"
           }
         ]
+      }
+    }
+  },
+  {
+    "shows": "A name of one's own.",
+    "request": "name-person",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "00000000000000c1",
+      "name": "Kim"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "00000000000000c1",
+        "name": "Kim",
+        "changed": true
+      }
+    }
+  },
+  {
+    "shows": "Somebody is shown by their label again.",
+    "request": "name-person",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "fedcba9876543210"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "fedcba9876543210",
+        "name": "sam@example.com",
+        "changed": true
+      }
+    }
+  },
+  {
+    "shows": "A name that somebody else has.",
+    "request": "name-person",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "fedcba9876543210",
+      "name": "pat"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "conflict",
+        "message": "Somebody else in the team has that name, or had it.",
+        "retryable": false,
+        "details": {
+          "reason": "name_taken",
+          "field": "name"
+        }
       }
     }
   },

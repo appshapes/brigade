@@ -48,6 +48,12 @@ export class Projects {
     this.all.set(project.id, { project, requirements: kept, said: "", at: 0 });
   }
 
+  /** All that says somebody's name, for whoever changes one. */
+  *saying(): Iterable<unknown> {
+    yield* this.all.values();
+    yield* this.lines.values();
+  }
+
   /** The rows of the frame, or nothing where nobody ever made one. */
   rows(position: number): ProjectRow[] | undefined {
     if (this.all.size === 0) return undefined;
