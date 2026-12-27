@@ -20,6 +20,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   stands there too. The app sends nothing to Slack or mail, and says so before you send
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
 
+- **What somebody gave you is marked as new on Home** (work item 640, ADR 0088). A dot stands at a work item that somebody else, or a session of theirs, assigned to
+  you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands first, and both headings count it, as in "4, 1 new".
+  What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+
 ### Changed
 
 - **"Waits for you" on Home says what is new** (work item 639): a dot stands at what you have not opened yet, that stands first, and the

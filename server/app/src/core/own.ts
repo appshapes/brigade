@@ -145,6 +145,15 @@ function together(had: SeenOfAll | undefined, other: SeenOfAll): SeenOfAll {
 export function see(whose: string, wholes: readonly ItemWhole[], you: string, isAsRead: (whole: ItemWhole) => boolean, areOpened = true): void {
   const had = seenOf(whose);
   const all = wholes.map((whole) => [whole.id, { comments: whole.comments.flatMap((comment) => (areOpened && comment.version ? [markOf(comment), comment.version] : [markOf(comment)])), states: isAsRead(whole) ? [stateOf(whole, whole.comments.length)] : [], others: whole.comments.filter(({ by_id }) => by_id !== you).length }] as const);
+  keep(whose, had, all);
+}
+
+/** The person has opened what these are, on that work item or at that place: what they were given with it, or a question. */
+export function opened(whose: string, on: string, versions: readonly string[]): void {
+  if (versions.length > 0) keep(whose, seenOf(whose), [[on, { comments: versions, states: [] }]]);
+}
+
+function keep(whose: string, had: SeenOfAll, all: readonly (readonly [string, Seen])[]): void {
   const isIn = (one: Seen, other: Seen | undefined) => !!other && one.comments.every((mark) => other.comments.includes(mark)) && one.states.every((state) => other.states.includes(state)) && (one.others ?? 0) <= (other.others ?? 0);
   const fresh = all.filter(([id, one]) => !isIn(one, had[id]));
   if (fresh.length === 0) return;
@@ -164,6 +173,21 @@ export function see(whose: string, wholes: readonly ItemWhole[], you: string, is
 /** Whether questions waited for the owner the last time that this browser heard of it, and yes when it never did. */
 export const hadAsks = (whose: string): boolean => get(`brigade-asked ${whose}`) !== "no";
 export const keepAsks = (whose: string, has: boolean): void => set(`brigade-asked ${whose}`, has ? "yes" : "no");
+
+const WEEK = 7 * 24 * 3600 * 1000;
+/**
+ * From when on what they were given is new to them, for good: from the last look of a browser that knew Home before it marked this, and
+ * else a week back, or all their work of years would be new in every browser they first use.
+ */
+export function newSince(whose: string): string {
+  const key = `brigade-given ${whose}`;
+  const had = own(key);
+  if (typeof had === "string") return had;
+  const since = lookedAt(whose) ?? new Date(Date.now() - WEEK).toISOString();
+  small.set(key, since);
+  set(key, JSON.stringify(since));
+  return since;
+}
 
 export const lookedAt = (whose: string): string | undefined => get(`brigade-looked ${whose}`) ?? undefined;
 export const looked = (whose: string, at: string): void => set(`brigade-looked ${whose}`, at);

@@ -425,7 +425,16 @@
             "mail"
           ],
           "title": "Send the confirmation mail from our own domain",
-          "updated_at": "2026-12-08T09:00:00Z"
+          "updated_at": "2026-12-08T09:00:00Z",
+          "given": {
+            "fedcba9876543210": [
+              {
+                "version": "00000008",
+                "at": "2026-12-01T09:10:00Z",
+                "by_id": "0123456789abcdef"
+              }
+            ]
+          }
         },
         "position": 39,
         "projects": [
@@ -511,7 +520,16 @@
             "mail"
           ],
           "title": "Send the confirmation mail from our own domain",
-          "updated_at": "2026-12-08T09:00:00Z"
+          "updated_at": "2026-12-08T09:00:00Z",
+          "given": {
+            "fedcba9876543210": [
+              {
+                "version": "00000008",
+                "at": "2026-12-01T09:10:00Z",
+                "by_id": "0123456789abcdef"
+              }
+            ]
+          }
         },
         "position": 39,
         "projects": [
@@ -990,7 +1008,16 @@
               "member_id": "fedcba9876543210",
               "question": "0a21e476"
             }
-          ]
+          ],
+          "given": {
+            "00000000000000c2": [
+              {
+                "version": "00000010",
+                "at": "2026-12-02T11:00:00Z",
+                "by_id": "fedcba9876543210"
+              }
+            ]
+          }
         },
         "position": 39,
         "projects": [

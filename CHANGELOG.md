@@ -39,6 +39,11 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   comment. When you have told your session what you answer, it writes that with `--answers`, and the comment leaves your Home.
   Home needs a Brigade server newer than 0.13.0; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
   without the name ([Work items](docs/team-member/use/work-items.md)).
+- **Whoever is given a work item is told** (work item 640, ADR 0088). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
+  a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
+  waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
+  one message. Nobody is told of what they did themselves
+  ([Work items](docs/team-member/use/work-items.md)).
 
 ## [0.67.0] — 2026-12-26
 

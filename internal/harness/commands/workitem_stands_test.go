@@ -131,7 +131,7 @@ func TestWorkItemWaits(t *testing.T) {
 	f.steps(t, []stoodStep{
 		{args: "waits 1 2 #3 2", want: "waits: 1 \"One\" waits on 2; 3\n"},
 		{args: "waits 1 2 3", want: "unchanged: 1 \"One\" waits on 2; 3\n"},
-		{opts: bob, stdin: "a yes to the design\n", args: "waits 1 2 3", want: "waits: 1 \"One\" waits on 2; 3; bob@example.com for: a yes to the design\n"},
+		{opts: bob, stdin: "a yes to the design\n", args: "waits 1 2 3", want: "waits: 1 \"One\" waits on 2; 3; bob@example.com for: a yes to the design\nnobody was told: the roster could not be read (internal)\n"},
 		{args: "close 2 done", want: "done: 2 \"Two\"\n1 waited on 2 and waits on 3; bob@example.com for: a yes to the design still\n"},
 		{args: "later 3", want: "put off: 3 \"Three\"\n1 waits on 3, which was put off\n"},
 		{args: "reopen 3", want: "reopened: 3 \"Three\" in Todo\n"},
@@ -171,7 +171,7 @@ func TestWorkItemWaitsOnSeveralMembersAndNotOnceDone(t *testing.T) {
 	}
 	both := WorkItemOptions{To: "eve@example.com", Each: []string{"bob@example.com", "eve@example.com"}}
 	f.steps(t, []stoodStep{
-		{opts: both, stdin: "a yes\n\na picture\n", args: "waits 1 2", want: "waits: 1 \"One\" waits on 2; bob@example.com for: a yes; eve@example.com for: a picture\n"},
+		{opts: both, stdin: "a yes\n\na picture\n", args: "waits 1 2", want: "waits: 1 \"One\" waits on 2; bob@example.com for: a yes; eve@example.com for: a picture\nnot told: bob@example.com: the roster could not be read (internal)\nnot told: eve@example.com: the roster could not be read (internal)\n"},
 		{opts: both, stdin: "a yes\na picture\n", args: "waits 1 2", want: "unchanged: 1 \"One\" waits on 2; bob@example.com for: a yes; eve@example.com for: a picture\n"},
 	})
 	refused := func(opts WorkItemOptions, stdin, reason string, args ...string) {

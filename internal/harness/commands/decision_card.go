@@ -29,6 +29,11 @@ type decisionOnBoard struct {
 	Version string `json:"version"`
 	// Wrote is false for an answer that was there already.
 	Wrote bool `json:"wrote"`
+	// Told is whom the work item waits on by this answer and did not before,
+	// and how they were told; given is what they are told of, and board where.
+	Told  []workItemTold `json:"told,omitzero"`
+	given []given
+	board *workitem.Board
 }
 
 // cardCall reads the board for an ask, and finds the work item its question
@@ -193,7 +198,7 @@ func (inv Invocation) closeAt(c *boardCall, at *decisionSpot, d *state.Decision,
 	if lines, err = c.decide(at, f, line, res); err != nil {
 		return nil, "", nil, err
 	}
-	on = &decisionOnBoard{Place: at.name, Version: res.Version, Wrote: true}
+	on = &decisionOnBoard{Place: at.name, Version: res.Version, Wrote: true, given: res.given, board: c.board}
 	return on, outcomeOf(on, res.Decisions[0].Decision), lines, nil
 }
 

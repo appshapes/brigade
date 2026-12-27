@@ -1280,14 +1280,18 @@ mod tests {
             let new = answer["item"]["id"].clone();
             if let Some(item) = answer["item"].as_object_mut() {
                 item.remove("updated_at");
-                for note in item
-                    .get_mut("notes")
-                    .and_then(Value::as_object_mut)
-                    .into_iter()
-                    .flat_map(|of| of.values_mut())
-                {
-                    for note in note.as_array_mut().unwrap() {
-                        *note = json!({"by_id": note["by_id"]});
+                for of in ["notes", "given"] {
+                    for all in item
+                        .get_mut(of)
+                        .and_then(Value::as_object_mut)
+                        .into_iter()
+                        .flat_map(|of| of.values_mut())
+                    {
+                        for one in all.as_array_mut().unwrap() {
+                            let one = one.as_object_mut().unwrap();
+                            one.remove("version");
+                            one.remove("at");
+                        }
                     }
                 }
                 if *id == Value::Null {

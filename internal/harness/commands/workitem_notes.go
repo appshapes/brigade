@@ -1,15 +1,10 @@
 package commands
 
 import (
-	"context"
-	"errors"
-	"io/fs"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/appshapes/brigade/internal/adapterkit/log"
-	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/digest"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/workitem"
@@ -126,56 +121,11 @@ func noteStanding(it *workitem.Item, self workitem.Member) string {
 }
 
 // tellNote sends a comment to the person it is for, whom the command was
-// given by that name, the way a question is
-// sent (sendDecision), and says how, or why nobody was told. The comment is
-// on the board already, so a send that fails is no error of the command.
-func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, given string, who workitem.Author, text string, home bool) (*decisionSent, string) {
-	t, err := inv.resolveSession("")
-	if err != nil {
-		inv.logger().Warn("work-item: the comment was not sent", log.Err(err))
-		return nil, "the send failed (" + string(codeOf(err)) + ")"
-	}
-	list, err := callWithin(RosterTimeout, func(ctx context.Context) (*adapterclient.ListResult, error) { return t.client.ListSessions(ctx, false) })
-	if err != nil {
-		inv.logger().Warn("work-item: the roster could not be read", log.Err(err))
-		return nil, "the roster could not be read (" + string(codeOf(err)) + ")"
-	}
-	// The person by the name that was given, by the one the board shows, and by
-	// each label of theirs.
-	names := append([]string{given, to.Label}, board.LabelsOf(to.ID)...)
-	var recipients []string
-	if t.session.StateFolder != "" {
-		reports, err := state.ReadReports(t.session.StateFolder)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			inv.logger().Warn("work-item: reports.json unreadable; the comment goes to the person's session", log.Err(err))
-		}
-		for _, name := range names {
-			if reports == nil || recipients != nil {
-				break
-			}
-			if sub := reports.Subscriber(name); sub != nil {
-				recipients = sub.Recipients
-			}
-		}
-	}
-	route, ok := digest.PickRoute(recipients, "", list.Sessions)
-	why := "they have not subscribed, and have no session that can receive a message"
-	for _, name := range names {
-		if ok {
-			break
-		}
-		pick, err := resolveMember(name, list.Sessions)
-		if err == nil {
-			route, ok = digest.PickRoute(nil, pick.session.SessionID, list.Sessions)
-		} else if isReason(err, "ambiguous") {
-			why = "the label names more than one member, and nobody was picked"
-		}
-	}
-	if !ok {
-		return nil, why
-	}
-	body, summary := noteMessage(it, who, text, route, home)
-	return inv.sendAlong(t, route, body, summary)
+// given by that name, the way a question is sent (sendDecision), and says how,
+// or why nobody was told. The comment is on the board already, so a send that
+// fails is no error of the command.
+func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, named string, who workitem.Author, text string, home bool) (*decisionSent, string) {
+	return inv.teller(board).tell(to, named, func(route digest.Delivery) (string, string) { return noteMessage(it, who, text, route, home) })
 }
 
 // noteMessage is a comment as it travels; home is whether the team's board has
@@ -212,11 +162,5 @@ func noteLines(n *workItemNoteResult, home bool) []string {
 	if !home {
 		line = "for: " + name + ", as the work item says"
 	}
-	switch {
-	case n.Sent != nil && n.Sent.How == state.SentSession:
-		return []string{line, "told: " + name + " at their session " + shortSession(n.Sent.SessionID) + " as a team message (not subscribed, or no gateway of their recipients on the roster), message " + idLine(n.Sent.MessageID), workItemNoteRead}
-	case n.Sent != nil:
-		return []string{line, "told: " + name + " at " + n.Sent.To + " through the " + n.Sent.How + " gateway, message " + idLine(n.Sent.MessageID), workItemNoteRead}
-	}
-	return []string{line, "nobody was told: " + n.NotSent, workItemNoteRead}
+	return []string{line, toldLine(name, n.Sent, n.NotSent), workItemNoteRead}
 }

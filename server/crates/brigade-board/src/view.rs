@@ -15,6 +15,7 @@ use crate::decisions::{
     ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS,
     MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
+use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
 use crate::marks::{
@@ -162,6 +163,9 @@ pub struct Row<'a> {
     /// The comments that are for somebody and that they have not answered, by their versions.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub notes: BTreeMap<&'a str, Vec<Waiting<'a>>>,
+    /// What people were given with it by somebody else, by the id of the person.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub given: BTreeMap<String, Vec<Given>>,
 }
 
 /// Somebody a work item can be assigned to.
@@ -568,6 +572,7 @@ impl Board {
                 .filter(|last| last.session.is_empty())
                 .map_or("", |last| &last.by_id),
             notes: waiting(&item.comments),
+            given: self.given(item),
         }
     }
 

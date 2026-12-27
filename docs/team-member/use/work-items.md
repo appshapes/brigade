@@ -95,7 +95,7 @@ Signing in from the invite link loops between the invite and the sign-in page.
 EOF
 brigade work-item move 41 Doing
 brigade work-item place 41 top               # where it stands in its list: top, bottom, before 43, after 43, or none
-brigade work-item assign 41 --mine           # or --to <label>, or --nobody
+brigade work-item assign 41 --mine           # or --to <label>, or --nobody; several at once: assign 41 42 43 --to <label>
 brigade work-item tag 41 bug web             # exactly these (bug,web is the same two); with none, no tags
 brigade work-item comment 41 <<'EOF'
 Reproduced on staging with a fresh invite.
@@ -127,6 +127,10 @@ out to them: to Slack or mail where they subscribed to the digest, or else to a 
 One for yourself is sent to nobody. The whole team can read it, like any comment. A day has room for ten to one person. When you
 have told your session your answer, it writes it with `--answers`, and the comment leaves your Home; without that it stays, and the
 command says so. A Brigade from before this shows the comment without saying whom it is for.
+
+When your session assigns a work item to a teammate, or makes one wait on them, they are told the same way: at Slack or mail where they subscribed, or else at a session of
+theirs. The message has who did it, the numbers and titles, and what is waited for. The command says how they were told, or that nobody was. Several work items in one
+`assign`, up to 100, are one message; so say them together: "assign 41, 42 and 43 to Dana". Nobody is told of what they did themselves, nor of a work item that has ended.
 
 An `edit` changes what it is sent. A title alone changes the title and keeps the description; a description
 after the title replaces the whole description; `--no-description`, with the title alone, removes it. To change
