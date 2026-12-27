@@ -42,6 +42,11 @@ pub struct Comment {
     /// The versions of the notes that it answers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub answers: Vec<String>,
+    /// The labels of `by` and `for`, which are the names to show: who somebody is goes by the label where no id says it.
+    #[serde(skip)]
+    pub(crate) by_label: String,
+    #[serde(skip)]
+    pub(crate) for_label: String,
 }
 
 /// One change, said in a few fixed words.

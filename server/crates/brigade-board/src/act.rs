@@ -1740,7 +1740,8 @@ impl Act {
                 }
                 if who.session.is_empty() {
                     let hand = board.people.who(who.member, who.person, who.at);
-                    note.answers = answered_by_hand(&item.comments, &hand, answers);
+                    let label = board.people.label_now(&hand);
+                    note.answers = answered_by_hand(&item.comments, (&label, &hand.id), answers);
                 }
                 item
             }

@@ -287,7 +287,7 @@ func (c *boardCall) closeUnanswered(at *decisionSpot, q *workitem.Decision, opts
 // there, and says which words it did not write.
 func (c *boardCall) closeAsSettled(at *decisionSpot, q *workitem.Decision, opts DecisionOptions, raw string) (*decisionOnBoard, string, []string, error) {
 	if q.Reads == workitem.ReadsApart {
-		return nil, "", nil, &protocol.Error{Code: protocol.CodeConflict, Message: q.Version + " on " + at.name + " was answered apart, and not alike: ask " + labelLine(q.Of) + " which it is, and close with that and --over " + strings.Join(versionsOf(q.Settled), ",") + "; nothing was written", Details: map[string]string{"field": "close", "reason": ReasonAnsweredApart}}
+		return nil, "", nil, &protocol.Error{Code: protocol.CodeConflict, Message: q.Version + " on " + at.name + " was answered apart, and not alike: ask " + c.whom(q.Of, q.OfID) + " which it is, and close with that and --over " + strings.Join(versionsOf(q.Settled), ",") + "; nothing was written", Details: map[string]string{"field": "close", "reason": ReasonAnsweredApart}}
 	}
 	d := c.board.Decision(q.Settled[len(q.Settled)-1])
 	if q.Reads == workitem.ReadsAnswered {

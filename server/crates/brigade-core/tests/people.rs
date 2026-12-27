@@ -822,12 +822,112 @@ fn a_person_or_the_teams_owner_gives_the_name_they_are_shown_with() {
         shown["labels"].as_array().unwrap().contains(&json!("kim")),
         "{shown}"
     );
+    // The label is theirs from when it came, and nobody else has it.
+    let kims = |rig: &Rig| {
+        let person = &rig.state.teams[&rig.team].people.persons[&dana_id];
+        let label = person.labels.iter().find(|label| label.label == "kim").unwrap();
+        (label.from.is_some(), label.shared_from.is_some())
+    };
+    assert_eq!(kims(&rig), (true, false));
     // Whoever has left the team names nobody.
     rig.leave(&dana);
     assert_eq!(
         name(&mut rig, &dana, &dana_id, "Kim").unwrap_err().code,
         Code::Unauthorized
     );
+    rig.done();
+}
+
+#[test]
+fn a_name_that_is_given_is_no_label() {
+    let (mut rig, owner) = Rig::new("rjae@example.com");
+    let dana = rig.join("dana@example.com");
+    rig.push(&owner, vec![item(1, 150, "rjae@example.com", None, None)]);
+    let dana_id = rig.person(&dana).unwrap();
+    let name = |rig: &mut Rig, name: &str| {
+        let body = json!({"person_id": dana_id, "name": name});
+        rig.owner(&owner, "/v1/board/name", body).unwrap();
+    };
+    let label = |rig: &Rig, id: &str, label: &str| {
+        let person = &rig.state.teams[&rig.team].people.persons[id];
+        let mut labels = person.labels.iter();
+        labels.find(|had| had.label == label).cloned()
+    };
+    // Who joins again under the very name they were given has it as a label, alone.
+    rig.clock = 200;
+    name(&mut rig, "Dana");
+    rig.join_again(&dana, "Dana");
+    let hers = label(&rig, &dana_id, "Dana").unwrap();
+    assert_eq!((hers.from, hers.shared_from), (Some(rig.now()), None));
+    // Where somebody waits with it already it is nobody's in particular.
+    rig.clock = 300;
+    name(&mut rig, "Reed");
+    let waits = [rig.join("reed"), rig.join("REED")];
+    rig.clock = 400;
+    rig.join_again(&dana, "Reed");
+    assert!(label(&rig, &dana_id, "Reed").unwrap().shared_from.is_some());
+    assert_eq!(waits.each_ref().map(|who| rig.person(who)), [None, None]);
+    // So it is when the owner says that one of two is her.
+    rig.clock = 500;
+    name(&mut rig, "Kim");
+    let (kim, other) = (rig.join("kim"), rig.join("Kim"));
+    let line = line_of(&mut rig, &owner, &kim);
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert_eq!(rig.person(&kim), Some(dana_id.clone()));
+    assert!(label(&rig, &dana_id, "kim").unwrap().shared_from.is_some());
+    let line = line_of(&mut rig, &owner, &other);
+    rig.confirm(&owner, json!({"lines": [line]}));
+    assert_eq!(label(&rig, &dana_id, "kim").unwrap().shared_from, None);
+    // Whoever waited with a name that is taken back waits for nobody: the first is a person, the next waits for them.
+    rig.clock = 600;
+    name(&mut rig, "Lee");
+    let first = rig.join("lee");
+    rig.clock = 700;
+    let second = rig.join("LEE");
+    let since = rig.now();
+    rig.clock = 800;
+    name(&mut rig, "");
+    let theirs = rig.person(&first).unwrap();
+    assert_ne!(theirs, dana_id);
+    let lees = label(&rig, &theirs, "lee").unwrap();
+    assert!(
+        lees.from.unwrap() < since && lees.shared_from == Some(since),
+        "{lees:?}"
+    );
+    assert_eq!(rig.person(&second), None);
+    line_of(&mut rig, &owner, &second);
+    // And so with the one of two names that a join leaves nobody.
+    name(&mut rig, "Ada");
+    let sam = rig.join("sam@example.com");
+    let sam_id = rig.person(&sam).unwrap();
+    let body = json!({"person_id": sam_id, "name": "Sam"});
+    rig.owner(&owner, "/v1/board/name", body).unwrap();
+    let waited = rig.join("Sam");
+    assert_eq!(rig.person(&waited), None);
+    let both = json!({"into": dana_id, "person_id": sam_id});
+    rig.owner(&owner, "/v1/board/join", both).unwrap();
+    assert!(
+        rig.person(&waited)
+            .is_some_and(|id| id != dana_id && id != sam_id)
+    );
+    // A sign-in from an installation that has the name as its label brings the label too.
+    let signs = rig.join("ada");
+    let team = &rig.state.teams[&rig.team];
+    let events = brigade_core::people::signed_in(
+        team,
+        &signs.principal,
+        &dana_id,
+        None,
+        rig.now(),
+        &mut rig.entropy,
+    );
+    let brought = events.iter().any(|event| match event {
+        brigade_core::record::Event::PersonWritten { person, .. } => {
+            person.labels.iter().any(|had| had.label == "ada")
+        }
+        _ => false,
+    });
+    assert!(brought, "{events:?}");
     rig.done();
 }
 

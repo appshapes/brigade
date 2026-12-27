@@ -199,6 +199,12 @@ impl People {
         id
     }
 
+    /// The label that a person goes by now, which is their name for one who was given none.
+    #[must_use]
+    pub fn label_of(&self, id: &str) -> &str {
+        self.persons.get(self.now(id)).map_or("", |person| &person.name)
+    }
+
     /// The person an installation is, when it is tied to one.
     #[must_use]
     pub fn person_of(&self, principal_ref: &str) -> Option<&str> {
@@ -360,6 +366,61 @@ impl<'a> Work<'a> {
         holders.map(|id| self.people.now(id).to_owned()).collect()
     }
 
+    /// Whether somebody else than that person goes by the label, or an installation that is nobody yet has it.
+    fn is_shared(&self, id: &str, key: &str) -> bool {
+        self.called(key).iter().any(|of| of != id) || self.waits(key)
+    }
+
+    /// Whether an installation with that label waits for the owner, or did when it left.
+    fn waits(&self, key: &str) -> bool {
+        let mut installations = self.installations.iter();
+        installations
+            .any(|(principal_ref, of)| of.key == key && !self.people.ties.contains_key(principal_ref))
+    }
+
+    /// Gives a person a name, or takes the one they have from them.
+    fn call(&mut self, id: &str, called: Option<Called>) {
+        let Some(person) = self.people.persons.get_mut(id) else {
+            return;
+        };
+        let given = called.as_ref().map(|called| called.name.clone());
+        let had = std::mem::replace(&mut person.called, called);
+        if let Some(key) = had.map(|had| without_case(&had.name))
+            && person.label(&key).is_none()
+            && let Some(holders) = self.holders.get_mut(&key)
+        {
+            holders.remove(id);
+            if holders.is_empty() {
+                self.holders.remove(&key);
+            }
+        }
+        if let Some(name) = given {
+            self.holds(id, &name);
+        }
+    }
+
+    /// Has each installation arrive again that waited with a name nobody has any more: it waits for nobody.
+    fn wait_for_nobody(&mut self, entropy: &mut dyn Entropy) {
+        let of_nobody = |(principal_ref, of): &(&String, &Installation)| {
+            let waits = of.active && !of.key.is_empty() && !self.people.ties.contains_key(*principal_ref);
+            waits && !self.holders.contains_key(&of.key)
+        };
+        let waiting = self.installations.iter().filter(of_nobody);
+        let mut waiting: Vec<_> = waiting
+            .map(|(principal_ref, of)| (of.joined_at, principal_ref.clone(), of.label.clone()))
+            .collect();
+        waiting.sort();
+        for (joined_at, principal_ref, label) in waiting {
+            let who = Arrival {
+                principal_ref: &principal_ref,
+                label: &label,
+                relabelled: false,
+                owner: self.team.owner() == Some(&principal_ref),
+            };
+            self.arrive(who, joined_at, entropy);
+        }
+    }
+
     fn holds(&mut self, id: &str, label: &str) {
         let holders = self.holders.entry(without_case(label)).or_default();
         holders.insert(id.to_owned());
@@ -430,10 +491,7 @@ impl<'a> Work<'a> {
 
     /// The label is one person's again when only one goes by it and every installation that has it is tied.
     fn settle(&mut self, key: &str) {
-        let waits = |(principal_ref, installation): (&String, &Installation)| {
-            installation.key == key && !self.people.ties.contains_key(principal_ref)
-        };
-        if self.called(key).len() == 1 && !self.installations.iter().any(waits) {
+        if self.called(key).len() == 1 && !self.waits(key) {
             self.each_label(key, &|label| label.shared_from = None);
         }
     }
@@ -444,15 +502,15 @@ impl<'a> Work<'a> {
         let key = without_case(&label);
         let called = self.called(&key);
         if let Some(id) = self.people.person_of(who.principal_ref).map(str::to_owned) {
-            let known = called.contains(&id);
+            let known = self.goes_by(&id, &key);
             if label.is_empty() || known && !who.relabelled {
                 return;
             }
             if !known {
-                if !called.is_empty() {
+                let shared_from = self.is_shared(&id, &key).then_some(since);
+                if shared_from.is_some() {
                     self.share(&key, since);
                 }
-                let shared_from = (!called.is_empty()).then_some(since);
                 if let Some(person) = self.people.persons.get_mut(&id)
                     && person.labels.len() < board::MAX_PERSON_LABELS
                 {
@@ -559,13 +617,17 @@ impl<'a> Work<'a> {
             return;
         }
         if later || person.name.is_empty() {
-            person.called = brought.named.as_ref().map(|named| Called {
+            brought.label().clone_into(&mut person.name);
+            let called = brought.named.as_ref().map(|named| Called {
                 name: brought.name.clone(),
                 by: named.by_id.clone(),
                 at: named.at.map_or(self.now, timestamp),
             });
-            brought.label().clone_into(&mut person.name);
+            self.call(id, called);
         }
+        let Some(person) = self.people.persons.get_mut(id) else {
+            return;
+        };
         for theirs in &brought.labels {
             let room = person.labels.len() < board::MAX_PERSON_LABELS;
             let (from, shared_from) = (theirs.from.map(timestamp), theirs.shared_from.map(timestamp));
@@ -806,10 +868,16 @@ impl<'a> Work<'a> {
         if let Some(person) = self.people.persons.get_mut(person_id) {
             into.clone_into(&mut person.into);
             person.said.clear();
-            called = person.called.take();
+            called.clone_from(&person.called);
         }
-        if let Some(person) = self.people.persons.get_mut(into) {
-            person.called = person.called.take().or(called);
+        self.call(person_id, None);
+        if self
+            .people
+            .persons
+            .get(into)
+            .is_some_and(|person| person.called.is_none())
+        {
+            self.call(into, called);
         }
         // A file of either could keep the board's readers from taking the two for one.
         self.again.extend([into.to_owned(), person_id.to_owned()]);
@@ -1008,6 +1076,7 @@ pub fn push(team: &Team, seen: &Seen, now: Timestamp, entropy: &mut dyn Entropy)
     let mut work = Work::new(team, now);
     if team.people.made {
         work.see(seen, entropy);
+        work.wait_for_nobody(entropy);
         work.wait();
     } else {
         work.make(seen, entropy);
@@ -1053,10 +1122,8 @@ impl Naming {
         let asked = document.named_text("name")?.unwrap_or_default();
         let name = clean_label(&asked);
         if name.is_empty() && !asked.is_empty() {
-            return Err(Error::invalid_value(
-                "name",
-                "a name with something to read in it",
-            ));
+            let refused = Error::refused_value("name", "a name with something to read in it");
+            return Err(refused.with("reason", "nothing_to_read"));
         }
         Ok(Self { person_id, name })
     }
@@ -1098,15 +1165,16 @@ pub fn name(
             "name_taken",
         ));
     }
-    if let Some(person) = work.people.persons.get_mut(person_id)
-        && person.shown_name() != name
-    {
+    let person = &team.people.persons[person_id];
+    if person.shown_name() != name {
         // Their own label is no given name.
-        person.called = (!name.is_empty() && person.name != name).then(|| Called {
+        let called = (!name.is_empty() && person.name != name).then(|| Called {
             name: name.to_owned(),
             by: by_person.to_owned(),
             at: now,
         });
+        work.call(person_id, called);
+        work.wait_for_nobody(entropy);
     }
     Ok(work.events(by, entropy))
 }
@@ -1135,9 +1203,8 @@ pub fn signed_in(
     }
     // What the label did until now stays that one's, whatever the owner says.
     let since = if alone.is_some() { now } else { joined_at };
-    let called = work.called(&key);
-    if !key.is_empty() && !called.contains(person_id) {
-        let shared_from = (!called.is_empty()).then_some(since);
+    if !key.is_empty() && !work.goes_by(person_id, &key) {
+        let shared_from = work.is_shared(person_id, &key).then_some(since);
         if shared_from.is_some() {
             work.share(&key, since);
         }
@@ -1298,10 +1365,12 @@ pub fn confirm(
                 && let Some(person) = work.people.persons.get_mut(&person_id)
                 && person.labels.len() < board::MAX_PERSON_LABELS
             {
+                // It is theirs alone when it is settled so, below.
                 person.labels.push(Label {
                     label: line.label.clone(),
                     from: Some(line.at),
-                    ..Label::default()
+                    shared_from: Some(line.at),
+                    first: None,
                 });
                 person.name.clone_from(&line.label);
             }
@@ -1347,6 +1416,7 @@ pub fn join(
     for label in labels.into_iter().flatten() {
         work.settle(&without_case(&label.label));
     }
+    work.wait_for_nobody(entropy);
     let mut events = vec![acted(team, by, false)];
     events.extend(work.events(by, entropy));
     Ok(events)

@@ -364,6 +364,11 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		for i, l := range person.Labels {
 			person.Labels[i].From, person.Labels[i].SharedFrom = l.From.UTC(), l.SharedFrom.UTC()
 		}
+		if who.Named != nil {
+			named := *who.Named
+			named.At = named.At.UTC()
+			person.Named = &named
+		}
 		out.People = append(out.People, person)
 	}
 	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })

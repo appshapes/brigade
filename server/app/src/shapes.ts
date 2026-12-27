@@ -952,7 +952,7 @@ export interface PeopleAnswer {
 export interface TeamPerson {
   person_id: PersonId;
   name: string;
-  /** Who gave them their name, which everyone is told; one who goes by their label has none. */
+  /** The owner's: who gave them their name, for one who has one. The board's own {@link Person} says it to everyone. */
   named?: { by_id: PersonId; at: Time };
   /** The team's owner, which everyone is told. */
   owner?: true;

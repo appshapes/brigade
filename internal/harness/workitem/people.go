@@ -261,12 +261,34 @@ func (p *people) list() []*Person {
 	return p.all
 }
 
-// Called is the ids of the people a name or a label stands for now: those
-// shown by it, and those who go by it.
-func (b *Board) Called(name string) []string {
+// Called is the ids of the people whom a word that somebody typed stands for
+// now: those shown by it, a name they were given included, and those who go by
+// it.
+func (b *Board) Called(word string) []string {
+	return b.which(func(who *Person) bool {
+		return SameMember(who.Name, word) || SameMember(who.Label(), word) || who.goesBy(word)
+	})
+}
+
+// GoBy is the ids of the people who go by that label now. A name that somebody
+// was given is none: whoever joins with it as a label is not that person.
+func (b *Board) GoBy(label string) []string {
+	return b.which(func(who *Person) bool { return SameMember(who.Label(), label) || who.goesBy(label) })
+}
+
+// LabelFor is the label of the one person who was given that name, where
+// nobody goes by it as a label, and else the word itself.
+func (b *Board) LabelFor(word string) string {
+	if ids := b.Called(word); len(ids) == 1 && len(b.GoBy(word)) == 0 {
+		return b.Person(ids[0]).Label()
+	}
+	return word
+}
+
+func (b *Board) which(is func(*Person) bool) []string {
 	var out []string
 	for _, who := range b.people.list() {
-		if SameMember(who.Name, name) || who.goesBy(name) {
+		if is(who) {
 			out = append(out, b.people.now(who).ID)
 		}
 	}
@@ -305,15 +327,21 @@ func (b *Board) Means(label string, now time.Time) string {
 type Member struct {
 	ID    string
 	Label string
+	// Typed says that Label is a word somebody asked with, which can be a name
+	// that a person was given, and not what a member goes by.
+	Typed bool
 }
 
 // AssignedTo reports whether the item is assigned to m, or may be: a label
 // alone is found by everyone it may stand for. With no id, a label stands
-// for everyone it is a name of.
+// for everyone who goes by it, and a word that was typed for everyone it is a
+// name of too.
 func (b *Board) AssignedTo(it *Item, m Member) bool {
 	ids := []string{m.ID}
-	if m.ID == "" {
+	if m.ID == "" && m.Typed {
 		ids = b.Called(m.Label)
+	} else if m.ID == "" {
+		ids = b.GoBy(m.Label)
 	} else if who := b.people.find(m.ID); who != nil {
 		ids[0] = who.ID
 	}
@@ -322,8 +350,11 @@ func (b *Board) AssignedTo(it *Item, m Member) bool {
 	}) {
 		return true
 	}
-	// A label the board has nobody for, and a name asked for as such.
-	return SameMember(m.Label, it.Assignee) && (m.ID == "" || it.AssigneeID == "" && len(it.AssigneeMayBe) == 0)
+	// A label the board has nobody for.
+	if m.ID != "" && len(it.AssigneeMayBe) > 0 || b.people.find(it.AssigneeID) != nil || m.ID != "" && it.AssigneeID != "" {
+		return false
+	}
+	return SameMember(m.Label, it.Assignee)
 }
 
 // find is who the person with that id is by now, or nil.

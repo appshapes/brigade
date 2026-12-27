@@ -225,6 +225,17 @@ impl People {
         found
     }
 
+    /// The label that somebody goes by now, who is shown by that name and has that id: the name itself for one who was given
+    /// none.
+    #[must_use]
+    pub fn label_now(&self, who: &Who) -> String {
+        match self.now(&who.id) {
+            Some(person) if person.named.is_some() && same_member(&person.name, &who.name) => person.label(),
+            _ => &who.name,
+        }
+        .to_owned()
+    }
+
     /// Each id whose person is somebody else by now, and who that is.
     pub fn former(&self) -> impl Iterator<Item = (&str, &str)> {
         let ids = self.all.keys();

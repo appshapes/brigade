@@ -26,6 +26,15 @@ func writePerson(t *testing.T, folder, id, name string, labels ...string) {
 	}
 }
 
+// namePerson has the board show somebody by a name in place of their label.
+func namePerson(t *testing.T, folder, id, name, label string) {
+	t.Helper()
+	doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"` + name + `","labels":[{"label":"` + label + `"}],"named":{"label":"` + label + `","by_id":"` + id + `"}}}`
+	if err := os.WriteFile(filepath.Join(folder, workitem.PeopleDir, id, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestWorkItemPeople (work item 585): alice and somebody else go by the
 // same label. A session that knows its person writes and finds by the id;
 // --to with the label writes it alone and says so in one more line; a label
@@ -238,13 +247,8 @@ func TestAGivenName(t *testing.T) {
 	folder := f.withBoard(t)
 	writePerson(t, folder, alice, "alice@example.com", "alice@example.com")
 	writePerson(t, folder, frank, "frank@example.com", "frank@example.com")
-	for id, name := range map[string]string{alice: "Alice", frank: "Frank"} {
-		label := strings.ToLower(name) + "@example.com"
-		doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"` + name + `","labels":[{"label":"` + label + `"}],"named":{"label":"` + label + `","by_id":"` + alice + `"}}}`
-		if err := os.WriteFile(filepath.Join(folder, workitem.PeopleDir, id, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	namePerson(t, folder, alice, "Alice", "alice@example.com")
+	namePerson(t, folder, frank, "Frank", "frank@example.com")
 	m := f.byPID()
 	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
 	m.BoardFolder, m.LabelOption, m.PersonID = folder, "alice@example.com", alice
@@ -287,4 +291,47 @@ func TestAGivenName(t *testing.T) {
 		t.Errorf("a name in passing has the label beside it:\n%s", got)
 	}
 	hasAll(t, f.decision(t, DecisionOptions{By: "frank"}, "", "list"), "MIT [decided by Frank (frank@example.com)")
+}
+
+// TestAGivenNameIsNoLabel: a newcomer whose label is a name that a colleague was
+// given is not that colleague, to nothing that asks who somebody is.
+func TestAGivenNameIsNoLabel(t *testing.T) {
+	t.Parallel()
+	f, folder := withGiver(t, false)
+	writeReports(t, f.noteStateFolder(), `{"version":2,"subscribers":[{"label":"Bobby","recipients":["@stranger"]},{"label":"bob@example.com","recipients":["@bob"]}]}`)
+	f.rec.on("session list", okAnswer(rosterWith(true, false)))
+	namePerson(t, folder, noteBob, "Bobby", "bob@example.com")
+
+	// Whoever is given work by that name is told as who they are.
+	if got := f.workItem(t, WorkItemOptions{To: "bobby"}, "", "assign", "1"); !strings.Contains(got, "told: Bobby at @bob through") {
+		t.Errorf("assign printed %q", got)
+	}
+	sendDoc(t, f)
+	out := f.decision(t, DecisionOptions{To: "Bobby", Card: 1}, "Which colour?\n")
+	hasAll(t, out, "sent: to bob@example.com at @bob through", "1 waits on Bobby")
+	asked := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)[0].Ref()
+	f.workItem(t, WorkItemOptions{For: new("Bobby")}, "Please look.", "comment", "2")
+
+	f.asNoter(t, folder, "Bobby", "")
+	if got := f.workItem(t, WorkItemOptions{Mine: true}, "", "list"); strings.Contains(got, "Export") {
+		t.Errorf("the newcomer's own:\n%s", got)
+	}
+	if got := f.workItem(t, WorkItemOptions{To: "Bobby"}, "", "list"); !strings.Contains(got, "Export") {
+		t.Errorf("asked for by the name:\n%s", got)
+	}
+	f.workItem(t, WorkItemOptions{}, "Done.", "comment", "2")
+	board := readBoard(t, folder)
+	bob := workitem.Member{ID: noteBob, Label: "bob@example.com"}
+	stranger := workitem.Member{Label: "Bobby"}
+	item := board.ByNumber(2)[0]
+	if len(item.NotesFor(bob)) != 1 || len(item.NotesFor(stranger)) != 0 {
+		t.Errorf("the note is for %d and %d", len(item.NotesFor(bob)), len(item.NotesFor(stranger)))
+	}
+	if q := board.Decision(asked); q == nil || !board.Asked(q, bob) || board.Asked(q, stranger) {
+		t.Errorf("the question %+v is not Bob's alone", q)
+	}
+	// What the newcomer gives Bob is told to him: it is not his own doing.
+	if got := f.workItem(t, WorkItemOptions{To: "bob@example.com"}, "", "assign", "3"); !strings.Contains(got, "told: Bobby at @bob through") {
+		t.Errorf("the newcomer's assign printed %q", got)
+	}
 }

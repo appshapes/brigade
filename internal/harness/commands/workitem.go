@@ -1199,7 +1199,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		// passes is whether the listing's own filters take the item.
 		passes := (only == "" || it.List == only) &&
 			(!ask.nobody || it.Unassigned()) &&
-			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to})) &&
+			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to, Typed: !ask.mine})) &&
 			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) }))
 		if it.IsRoadmap() {
 			// A work item of another kind: the roadmap shows it, whatever

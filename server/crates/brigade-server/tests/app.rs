@@ -1496,6 +1496,15 @@ fn a_name_that_is_given_shows_on_an_open_project_page() {
         (&named["name"], &named["changed"]),
         (&json!("Kim Lee"), &json!(true))
     );
+    // What they write from now on is signed with their label, as every change is.
+    let made = act(&world, 4, json!({"do": "add-project", "name": "Harbour"}));
+    kim.ok(&world, "act", made);
+    let taken = world.member("changes", json!({}));
+    let files = taken["changes"].as_array().unwrap().iter();
+    let content = files.map(|file| file["content"].as_str().unwrap());
+    let signed: Value =
+        serde_json::from_str(content.clone().find(|text| text.contains("Harbour")).unwrap()).unwrap();
+    assert_eq!((&signed["by"], &signed["by_id"]), (&json!("kim"), &json!(id)));
     // A page that waits for what changes is told that the project's page is another one.
     let after = dana.ok(
         &world,
@@ -1521,6 +1530,9 @@ fn a_name_that_is_given_shows_on_an_open_project_page() {
     let (status, error) = kim.ask(&world, "name-person", name(&owner, "Boss"));
     let said = "Only they themselves or the team's owner can say what the board shows somebody as.";
     assert_eq!((status, &error["message"]), (403, &json!(said)));
+    let (status, error) = dana.ask(&world, "name-person", name(&owner, "\u{200b}"));
+    let said = "There is nothing to read in that name.";
+    assert_eq!((status, &error["message"]), (400, &json!(said)));
     let (status, error) = dana.ask(&world, "name-person", name(&owner, "kim lee"));
     assert_eq!(
         (status, &error["details"]["reason"]),

@@ -545,7 +545,11 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 	c := &boardCall{board: board, res: &projectResult{}}
 	var out []string
 	for _, one := range comments {
-		head := "  " + one.At.UTC().Format(workItemStamp) + workItemBy(one.By, one.Session)
+		by := labelLine(one.By)
+		if one.Decision != nil {
+			by = c.whom(one.By, one.ByID)
+		}
+		head := "  " + one.At.UTC().Format(workItemStamp) + byLine(by, one.Session)
 		if one.IsNote() {
 			head += ", for " + labelLine(cmp.Or(one.For, one.ForID))
 			if one.Answered {
@@ -646,7 +650,7 @@ func (c *boardCall) showDecision(at *decisionSpot, d *workitem.Decision, res *de
 	for _, one := range thread(at, d) {
 		res.Decisions = append(res.Decisions, c.decisionShown(one))
 		s := one.Said()
-		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+workItemBy(s.By, s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
+		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+byLine(c.whom(s.By, s.ByID), s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
 	}
 	return out
 }

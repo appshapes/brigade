@@ -123,11 +123,7 @@
           },
           {
             "person_id": "00000000000000c2",
-            "name": "pat",
-            "named": {
-              "by_id": "0123456789abcdef",
-              "at": "2026-12-27T08:00:00Z"
-            }
+            "name": "pat"
           },
           {
             "person_id": "0123456789abcdef",

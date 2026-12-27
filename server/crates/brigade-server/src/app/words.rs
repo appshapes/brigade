@@ -64,6 +64,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "This page was opened under another address than the server's own. Open the board at the address that its \
              operator gave you."
         }
+        (Code::InvalidInput, "nothing_to_read", _) => "There is nothing to read in that name.",
         (Code::InvalidInput, _, "name") => "Say who it is for.",
         (Code::InvalidInput, _, "person_id") => {
             "That person cannot be chosen: they are not in the team, or they own it."

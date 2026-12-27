@@ -1555,8 +1555,9 @@ pub fn act(
 pub struct Reader {
     /// The person of the board they are.
     pub person_id: String,
-    /// The person's name of now.
-    pub name: String,
+    /// The label they go by now, which is what a change of theirs is signed with: a name they were given is shown, and
+    /// written into the person's own file alone.
+    pub label: String,
     /// The account they signed in with.
     pub account: String,
     /// The team's name.
@@ -1573,7 +1574,7 @@ pub fn reader(state: &State, browser: Option<&str>, team_ref: &str, now: Timesta
         let person_id = team.person_of_account(account)?;
         Some(Reader {
             person_id: person_id.to_owned(),
-            name: team.person_name(person_id).to_owned(),
+            label: team.people.label_of(person_id).to_owned(),
             account: account.to_owned(),
             team_name: team.team_name.clone(),
         })
