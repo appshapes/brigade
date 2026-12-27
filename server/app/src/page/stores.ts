@@ -40,7 +40,7 @@ export interface Refused {
 export interface Telling {
   done: { store: Store; notice: Notice } | undefined;
   /** What this person's acts leave to be said of requirements. */
-  toSay: { store: Store; id: string; asks: ToSay }[];
+  toSay: { store: Store; id: string; asks: ToSay; isOfSeveral?: boolean }[];
   refused: Refused[];
   /** Edits that somebody else's came before. One is shown after the other, because each holds what somebody wrote. */
   conflicts: { key: number; store: Store; edit: ActOn<"edit"> }[];
@@ -94,9 +94,11 @@ export function storeOf(team_ref: string): Store {
 }
 
 function heard(store: Store, notice: Notice): void {
-  if (notice.kind === "done") return tell({ done: { store, notice } });
+  const { done } = telling;
+  const isCorrected = !!notice.corrects && done?.store === store && done.notice.undo === notice.undo;
+  if (notice.kind === "done") return !notice.corrects || isCorrected ? tell({ done: { store, notice } }) : undefined;
   if (notice.kind === "to say") {
-    const now = (notice.to_say ?? []).map((one) => ({ store, ...one }));
+    const now = (notice.to_say ?? []).map((one) => ({ store, ...one, isOfSeveral: notice.several !== undefined }));
     const others = telling.toSay.filter((one) => one.store !== store || !now.some(({ id }) => id === one.id));
     return tell({ toSay: [...others, ...now] });
   }
@@ -113,7 +115,9 @@ function heard(store: Store, notice: Notice): void {
   const { kept, written } = keepText(store, notice);
   // What was being written on a new work item goes with it when that is refused.
   const on = (notice.act?.do === "add" || notice.act?.do === "add-requirement") ? takeDrafts(`${store.team_ref} ${notice.id} `) : [];
-  tell({ done: undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on], unseen: !isTelling || isOut(notice.code) }] });
+  // Of several some may have been done all the same, and what says so has their undo.
+  const stays = notice.kind === "refused" && notice.several !== undefined && !isCorrected;
+  tell({ done: stays ? done : undefined, refused: [...telling.refused, { key, store, notice, kept, written: [...written, ...on], unseen: !isTelling || isOut(notice.code) }] });
 }
 
 onKept.add((store, id, field) => {
@@ -304,7 +308,7 @@ let isTelling = false;
 export const goneFrom = (): void => void (isTelling = false);
 
 export const read = {
-  toSay: (id: string): void => tell({ toSay: telling.toSay.filter((one) => one.id !== id) }),
+  toSay: (...ids: string[]): void => tell({ toSay: telling.toSay.filter((one) => !ids.includes(one.id)) }),
   done: (): void => tell({ done: undefined }),
   refused: (key: number): void => tell({ refused: telling.refused.filter((one) => one.key !== key) }),
   conflict: (key: number): void => tell({ conflicts: telling.conflicts.filter((one) => one.key !== key) }),

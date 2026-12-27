@@ -99,6 +99,12 @@ there is dragged by all of it, and on a phone by its handle.
   next one.
 - **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
   reads any other.
+- **Do one thing to several work items** (a Brigade server from 0.13.0). Point at a card and tick the box beside its face, or press Space on it; Shift with a click or
+  an arrow takes all on the way. The box at the head of a list, or Cmd+A or Ctrl+A, takes all of that list that your filters leave. The
+  bar at the foot says how many are chosen, and closes them, moves them, assigns them or puts them under a roadmap item, as `x`, `s`, `a` and
+  `p` do. One `z` puts them back. What cannot go back, for instance because somebody has changed it since, stays,
+  and the page says how many and why. What the board does not take is still chosen, and
+  the page says why. Escape lets go. On a tablet the boxes are always seen; a phone has none.
 - **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is

@@ -16,12 +16,13 @@ import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
 import { AddProject, useProject } from "./project.tsx";
+import { Several, useWide } from "./several.tsx";
 import { AddRequirement, MarkDialog, READS, RequirementOver, Sign } from "./requirement.tsx";
 import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type Over as Open } from "./ui.tsx";
+import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
 import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
@@ -64,6 +65,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <WithdrawDialog key={over.version} {...over} close={close} />;
     case "decide":
       return <DecideDialog {...over} close={close} />;
+    case "several":
+      return <OfSeveral key={over.what} what={over.what} at={over.at} close={close} />;
     case "waits-for":
       return <WaitsFor {...over} instead={now(over.instead)} close={close} />;
     default:
@@ -151,6 +154,11 @@ function Change({ what, id: asked, instead, at, close }: { what: ChangeOf; id: s
         />
       );
   }
+}
+
+function OfSeveral(of: { what: DeedOf; at?: At | undefined; close: () => void }) {
+  const options = useOptions();
+  return <Several {...of} options={{ ...options, ends: [...ENDS, LATER], none: { key: NONE, name: "Nobody", mark: <Face name={undefined} /> }, open: { key: "open", name: "Open again", also: "reopen take up", mark: <Icon is="board" />, hint: "it is work now" } }} />;
 }
 
 /** The project that an item is in, or the requirements that it serves or breaks. */
@@ -332,7 +340,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   const shown = useShown();
   const open = useOpenItem();
   // What two keys do stands here once.
-  const [all] = useState(() => commands().filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
+  const [all] = useState(() => commands().filter(({ isNot }) => !isNot).filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
   const [words, setWords] = useState("");
   const { found } = useSearch(words);
   const options = useMemo(() => {
@@ -404,8 +412,9 @@ export function useSearch(words: string): { found: Found[]; more: boolean; state
 function AllKeys({ commands, close }: { commands: () => Command[]; close: () => void }) {
   const { projects } = useShown();
   const side = useSide();
-  const [all] = useState(() => commands().filter(({ keys }) => keys));
+  const [all] = useState(() => commands().filter(({ keys, isNot }) => keys && !isNot));
   const groups = [...new Set(all.map(({ group }) => group))];
+  const canChoose = useWide();
   const here = all.some(({ group }) => group === "This work item");
   return (
     <Dialog label="The keys" close={close} wide>
@@ -429,7 +438,7 @@ function AllKeys({ commands, close }: { commands: () => Command[]; close: () => 
         <li><Icon is="keys" /><span>Point at a card and press a key, and it is done to that card.</span></li>
         <li><Icon is="star" /><span>Star a work item or a filter that you come back to, and it stands {whereStars(side)}.</span></li>
       </ul>
-      <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first.{!!projects?.length && " On a project’s page J and K go from requirement to requirement."} A key acts on the card with the focus, else on the one under the pointer. {isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
+      <p className="quiet">Arrows, J and K go from card to card, and from row to row on the roadmap and in what a search found, where ↓ goes from the words to the first.{!!projects?.length && " On a project’s page J and K go from requirement to requirement."} A key acts on the card with the focus, else on the one under the pointer. {canChoose && "On the board Space chooses a card, and to close, move, assign or put under is then for all that are chosen; a card that you drag goes alone. "}{isMac ? "⌘" : "Ctrl"}+Enter sends what you write.</p>
       <div className="acts"><button type="button" autoFocus onClick={close}>Back</button></div>
     </Dialog>
   );

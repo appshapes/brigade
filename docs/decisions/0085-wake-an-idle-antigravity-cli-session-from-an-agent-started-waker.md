@@ -37,6 +37,7 @@ notice carrying no teammate text — subject to measuring `auto` mode and `/new`
 message starts a turn with no person present, naming the executable handed `ANTIGRAVITY_CSRF_TOKEN`, wording the
 notice as a notice rather than an instruction, and offering an opt-out option. The measurements asked for were made on 2026-12-27 on `agy` 1.6.4
 ([the live test, section 8](../experiments/antigravity-participation.md#8-the-measurements-the-owner-asked-for-work-item-533-2026-12-27)).
+On 2026-12-27 the owner approved the behaviour as described, on by default (work item 564).
 
 ## Decision
 

@@ -8,6 +8,7 @@ import { leaveStars, onOthers, withStars } from "../core/stars.ts";
 import { Line, type State } from "../core/line.ts";
 import type { How, Store, Shown } from "../core/store.ts";
 import { anotherIsHere, notThere, removed, signedOut } from "../door/wrong.ts";
+import type { Deed } from "../core/several.ts";
 import { writes } from "./drafts.ts";
 
 import { goesOn, pageNow, storeOf, useTelling } from "./stores.ts";
@@ -24,6 +25,8 @@ export interface Team {
    * id of what it is about: a new one has one of its own until the server has answered.
    */
   act(act: Act, how?: Pick<How, "draft" | "moved" | "project" | "together" | "view">): string | undefined;
+  /** Does one thing to several work items. */
+  actOnAll(deed: Deed, ids: string[]): void;
   /** Reads the board again from the beginning, as after a time signed out. */
   again(): void;
 }
@@ -145,7 +148,7 @@ export function Open({ team_ref, children }: { team_ref: string; children: React
         } catch {
           // A full or a forbidden store: the board opens all the same.
         }
-        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), again });
+        setTeam({ store, line, me, act: (act, how) => store.act(act, { page: pageNow(), ...how }), actOnAll: (deed, ids) => store.actOnAll(deed, ids, pageNow()), again });
         goesOn(store);
       },
       (error) => {

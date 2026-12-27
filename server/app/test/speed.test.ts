@@ -186,6 +186,91 @@ test("a project of 40 requirements opens, changes and follows at the same speeds
   }
 });
 
+test("a hundred of 5,000 are chosen, closed, moved and put back at the same speeds", { skip }, async (t) => {
+  const on = await Session.start();
+  try {
+    const { page } = on;
+    const board = on.board(TEAMS.large);
+    const list = board.lists.find(({ hidden }) => !hidden)!.key;
+    const other = board.lists.filter(({ hidden, key }) => !hidden && key !== list)[0]!.key;
+    const ids = [...board.held.values()].map(({ whole }) => whole).filter((whole) => !whole.kind && whole.state === "open" && whole.list === list).slice(0, 100).map(({ id }) => id);
+    assert.equal(ids.length, 100);
+    for (const id of ids) board.held.get(id)!.whole.tags.push("batch");
+    const whole = [...board.held.values()].map(({ whole }) => whole).filter(({ kind, state, list: its }) => !kind && state === "open" && its === list).length;
+    await on.open("board?tag=batch", TEAMS.large);
+    await page.locator(`[data-list="${list}"] [data-id]`).first().focus();
+    /** From a key to the page as it is to be, painted, and the longest time without a frame until every act is answered. */
+    const press = async (key: string, is: string): Promise<void> => {
+      await page.evaluate(([is]) => {
+        const isSo = new Function(`return ${is}`) as () => boolean;
+        const time = new Promise((done) => addEventListener("keydown", ({ timeStamp }) => {
+          let [last, longest, took] = [timeStamp, 0, 0];
+          const look = () => {
+            const now = performance.now();
+            if (took > 0) longest = Math.max(longest, now - last);
+            if (took === 0 && isSo()) setTimeout(() => (took = performance.now() - timeStamp));
+            last = now;
+            if ((took > 0 && (window as never as { over: boolean }).over) || now - timeStamp > 60_000) done({ took, longest });
+            else requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }, { once: true, capture: true }));
+        Object.assign(window, { time, over: false });
+      }, [is]);
+      await page.keyboard.press(key);
+    };
+    const over = async (): Promise<{ took: number; longest: number }> => {
+      await page.evaluate(() => void Object.assign(window, { over: true }));
+      return page.evaluate(() => (window as never as { time: Promise<{ took: number; longest: number }> }).time);
+    };
+    const count = `Number(document.querySelector('[data-list="${list}"] h2 .quiet').textContent)`;
+    await press(process.platform === "darwin" ? "Meta+a" : "Control+a", "document.querySelector('.several b')?.textContent === '100 chosen'");
+    await page.locator(".several").waitFor();
+    const all: Record<string, { took: number; longest: number }> = { choose: await over() };
+    const choose = async () => {
+      await page.evaluate(() => (history.pushState({}, "", "?tag=batch"), dispatchEvent(new PopStateEvent("popstate"))));
+      await until(async () => (await page.evaluate(count)) === 100, "the hundred alone");
+      await page.locator(`[data-list="${list}"] [data-id]`).first().focus();
+      if ((await page.locator(".several").count()) === 0) await page.keyboard.press(process.platform === "darwin" ? "Meta+a" : "Control+a");
+      await page.evaluate(() => (history.pushState({}, "", "?"), dispatchEvent(new PopStateEvent("popstate"))));
+      await until(async () => ((await page.evaluate(count)) as number) > 100, "all of the board");
+      await page.locator(".several b", { hasText: "100 chosen" }).waitFor();
+      return (await page.evaluate(count)) as number;
+    };
+    for (const [name, key, words, done] of [["close", "x", "Done", (id: string) => on.there(id, TEAMS.large).state === "done"], ["move", "s", other, (id: string) => on.there(id, TEAMS.large).list === other]] as const) {
+      const had = await choose();
+      await page.keyboard.press(key);
+      await dialog(page).getByRole("combobox").fill(words);
+      await press("Enter", `${count} === ${had - 100}`);
+      await until(() => ids.every(done), `${name} at the server`);
+      all[name] = await over();
+      await press("z", `${count} === ${had}`);
+      await until(() => ids.every((id) => !done(id)), `${name} put back at the server`);
+      all[`${name} undone`] = await over();
+    }
+    // And all of the longest list there is to choose, which the promise is not for.
+    await page.keyboard.press("Escape");
+    await page.locator(`[data-list="${list}"] [data-id]`).first().focus();
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+a" : "Control+a");
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("combobox").fill(other);
+    await press("Enter", `document.querySelector('.told [role=status]').textContent.includes('moved to')`);
+    await until(async () => ids.every((id) => on.there(id, TEAMS.large).list === other), "all of it at the server");
+    const { took, longest } = await over();
+    t.diagnostic(`all ${whole} of a list: ${took.toFixed(0)} ms, then no frame for ${longest.toFixed(0)} ms at most`);
+    t.diagnostic(Object.entries(all).map(([name, { took, longest }]) => `${name} ${took.toFixed(0)} ms, then no frame for ${longest.toFixed(0)} ms at most`).join("; "));
+    assert.ok(Object.values(all).every(({ took }) => took > 0), "every key did what it does");
+    if (process.env.CI) return;
+    for (const [name, { took, longest }] of Object.entries(all)) {
+      assert.ok(took < 100, `${name}: a hundred acts of one's own within 100 ms, and it took ${took}`);
+      assert.ok(longest < 100, `${name}: the page goes on while they are answered, and stood for ${longest}`);
+    }
+  } finally {
+    await on.end();
+    await on.browser.close();
+  }
+});
+
 test("a board at the cap of 20,000", { skip: skip || !process.env.CAP }, async (t) => {
   const on = await Session.start({ cap: true });
   try {

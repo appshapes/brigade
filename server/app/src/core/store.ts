@@ -1,13 +1,14 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { actOf, added, after, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { actOf, added, after, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
 import { bareId, onProject, ofRequirement, short } from "./named.ts";
 import { causeWords, dayOf, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
+import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
 import { columns, hasEnded, standsOf, type View } from "./view.ts";
 
 /** A board as the page shows it. Another object whenever anything of it is another. */
@@ -22,8 +23,8 @@ export interface Shown extends Seen {
   pages: ReadonlyMap<string, Project>;
   /** How many acts the server has not answered. */
   unsent: number;
-  /** The work item that an act of this tab's, or its answer, has just changed. None when somebody else's change came. */
-  mine?: string;
+  /** The work items that acts of this tab's, or their answer, have just changed. None when somebody else's change came. */
+  mine?: ReadonlySet<string>;
 }
 
 /** Something to be told: an act that was refused, or an undo that could not be. */
@@ -49,6 +50,10 @@ export interface Notice {
   order?: boolean;
   /** What the act leaves for somebody to say of requirements, by what this tab calls them. */
   to_say?: { id: string; asks: ToSay }[];
+  /** It is of several work items at once. Of a refusal: how many it was, and what was not done to them. */
+  several?: string;
+  /** It takes the place of what was told with the same undo, if that is there still: fewer were done, or none. */
+  corrects?: boolean;
 }
 
 /** How an act is done that is more than said and done. */
@@ -66,12 +71,16 @@ export interface How {
   draft?: string | undefined;
   /** What the page shows of the board: a place is told of among that. */
   view?: View;
+  /** What is told with it. */
+  also?: string | undefined;
   /** It is one of several that are told of together, by whoever does them. */
   together?: boolean;
   /** The roadmap item that somebody moved: the order alone does not say which of two changed places. */
   moved?: string;
   /** The project whose part of the roadmap alone the page showed then. */
   project?: string | undefined;
+  /** It is part of a deed on several work items, or of its undo, which is told of as one. */
+  isOfSeveral?: true;
   /** Hears what became of it: nothing when it was done, else why not. True says that a refusal needs no telling any more. */
   heard?(refusal?: Notice): boolean;
 }
@@ -108,6 +117,16 @@ interface Undoable {
   /** What the same edit wrote after it. */
   more: Sent[];
   told?: boolean;
+}
+
+/** One deed on several work items, which is put back as one. */
+interface Several {
+  several: string;
+  all: Sent[];
+  before: Seen;
+  /** It was put back, and what the server refused of it, by what each is on. */
+  isBack?: true;
+  refused: string[];
 }
 
 /** An edit that was left, and that waits for the answer to the one before it. */
@@ -155,7 +174,7 @@ export class Store {
   private named = new Map<string, string>();
   /** The other way round, for the requirements it made. */
   private firstNamed = new Map<string, string>();
-  private undoable: (Undoable | Waiting)[] = [];
+  private undoable: (Undoable | Several | Waiting)[] = [];
   /** How many work items this tab has added. */
   private made = 0;
 
@@ -230,10 +249,10 @@ export class Store {
     for (const listener of this.told) listener(notice);
   }
 
-  /** `mine` is the work item of the act of this tab's that this is of, or of its answer. */
-  private changed(mine?: string): void {
+  /** `mine` are the work items of the acts of this tab's that this is of, or of their answer. */
+  private changed(...mine: (string | undefined)[]): void {
     this.lay();
-    if (this.shown && mine !== undefined) this.shown.mine = this.now(mine);
+    if (this.shown) this.shown.mine = new Set(mine.flatMap((id) => (id === undefined ? [] : this.now(id))));
     for (const listener of this.listeners) listener();
   }
 
@@ -324,9 +343,12 @@ export class Store {
     let frame = this.frame;
     const byId = new Map<string, Item>();
     for (const [id, { item }] of this.rows) byId.set(id, item);
+    // Where each list ends, for as long as one act after the other goes there.
+    const ends = new Map<string, string>();
     for (const sent of this.sent) {
       const { act, id, at, done } = sent;
       if (done !== undefined) continue;
+      if (act.do !== "move" || act.place !== "bottom") ends.clear();
       if (act.do === "add") {
         const item = added(act, id!, { ...frame, byId }, at, sent.place!);
         byId.set(item.id, item);
@@ -338,7 +360,7 @@ export class Store {
         const now = withIds(act, this.now);
         const next = after(item, now, { ...frame, byId, you: this.team?.you }, this.now(saidOf(sent.act_id)));
         // Made anew each time: the places beside it are others once the server has answered for those.
-        if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id) ?? sent.place;
+        if (now.do === "move") sent.place = placeFor(now, { byId }, sent.act_id, ends) ?? sent.place;
         if (sent.place !== undefined) next.place = this.now(sent.place);
         if (at > next.updated_at) next.updated_at = at;
         byId.set(item.id, next);
@@ -426,6 +448,9 @@ export class Store {
 
   /** The id a work item has at the server, for one that this tab named itself; and so for a place it made. */
   now = (id: string): string => this.named.get(id) ?? this.named.get(markIn(id) ?? id) ?? id;
+
+  /** The work items that somebody chose on the board, to do one thing to all of them. */
+  readonly choice = new Choice(this.now);
 
   // One work item whole
 
@@ -548,11 +573,9 @@ export class Store {
   /** Hands back what the act is on, which for something new is the name that this tab gave it. */
   act(act: Act, how: How = {}): string | undefined {
     if (!this.shown) return undefined;
-    const act_id = crypto.randomUUID();
-    const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
     if (act.do === "answer-decision" || act.do === "withdraw-decision") this.back.delete(this.now(act.version));
-    const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
-    const sent: Sent = { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how, page: pageOf(act) };
+    const sent = this.toSend(act, how);
+    const { id } = sent;
     const before = this.shown;
     if (act.do === "same-requirement" || act.do === "mark-requirement") sent.saw = requirementOf(before.pages, act.id)?.one.doubt?.after ?? [];
     const { edit } = how;
@@ -566,13 +589,101 @@ export class Store {
     if (edit === undefined && !how.together) {
       const { view } = how;
       const among = view && act.do === "move" ? columns(this.shown, view).find(({ list }) => list.key === act.list)?.items : undefined;
-      const text = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
+      const is = said(withIds(act, this.now), before, this.shown, { among, moved: how.moved && this.now(how.moved), project: how.project });
+      const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
       this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : sent.act_id, id: id ?? how.moved, act, back: undoes });
     }
     void this.send();
     return id;
+  }
+
+  private toSend(act: Act, how: How): Sent {
+    const act_id = crypto.randomUUID();
+    const id = act.do === "add" ? `new-${act_id}` : act.do === "add-requirement" ? ofRequirement(bareId(act.project), `new-${act_id}`) : idOf(act);
+    const place = act.do === "add" ? placeOfNew(++this.made, act_id) : undefined;
+    return { act_id, act, id, at: new Date().toISOString(), since: Date.now(), place, how, page: pageOf(act) };
+  }
+
+  /**
+   * Does one thing to several work items, each by an act of its own. All of them are on the page at once, are told of in one message
+   * and are put back by one undo. `page`: where it was done.
+   */
+  actOnAll(deed: Deed, ids: string[], page?: string): void {
+    const before = this.shown;
+    if (!before) return;
+    const { acts, out } = actsOf(deed, ids.flatMap((id) => before.byId.get(this.now(id)) ?? []), before);
+    if (acts.length === 0) return this.tell({ kind: "done", several: "", text: sentences(["Nothing was changed", ...out]) });
+    this.choice.letGo();
+    const several = crypto.randomUUID();
+    const is = doneTo(deed, before);
+    const text = (count: number, more: string[]) => sentences([`${manyItems(count)} ${is}`, ...more, ...out]);
+    const heard = heardAsOne(acts.length, (refused) => {
+      deedOf.refused = refused.flatMap(({ id }) => id ?? []);
+      // Who took it back before it was refused has what they want.
+      if (deedOf.isBack) return;
+      const left = acts.length - refused.length;
+      if (left > 0) this.tell({ kind: "done", several: "", corrects: true, text: text(left, []), undo: several });
+      else this.undoable = this.undoable.filter((one) => nameOf(one) !== several);
+      const { code, reason } = refused[0]!;
+      const isNone = left === 0 && { corrects: true, undo: several };
+      const were = `${left > 0 ? `${refused.length} of ${acts.length}` : manyItems(refused.length)} ${refused.length === 1 ? "was" : "were"} not ${is}`;
+      this.tell({ kind: "refused", several: were, text: reasonsOf(refused), page, code, reason, ...isNone });
+      this.choice.again(deedOf.refused);
+    });
+    const all = acts.map((act) => this.toSend(act, { page, isOfSeveral: true, heard }));
+    const deedOf: Several = { several, all, before, refused: [] };
+    this.undoable = [...this.undoable.slice(1 - UNDOABLE), deedOf];
+    this.sent.push(...all);
+    this.changed(...all.map(({ id }) => id));
+    this.tell({ kind: "done", several: "", text: text(acts.length, staysOff(deed, all.map(({ id }) => id!), this.shown!)), undo: several });
+    void this.send();
+  }
+
+  /** Puts back what a deed on several did, of each that nobody has had to do with since. */
+  private undoAll(deed: Several): void {
+    const { all, before } = deed;
+    deed.isBack = true;
+    const byId = new Map(before.byId);
+    for (const { id, was } of all) {
+      const had = was ?? byId.get(id!) ?? byId.get(this.now(id!));
+      if (had) byId.set(this.now(id!), had);
+    }
+    const back: Sent[] = [];
+    const not = new Map<string, number>();
+    let [count, but] = [0, 0];
+    let heard: How["heard"];
+    // The last one first, as somebody would who put them back one by one.
+    for (const { act, act_id, id } of all.toReversed()) {
+      const made = undo(withIds(act, this.now), { ...before, byId }, this.shown!, this.now(id!));
+      if ("not" in made) not.set(made.not, (not.get(made.not) ?? 0) + 1);
+      else {
+        count++;
+        if (made.but) but++;
+        back.push(...made.acts.map((one) => this.toSend(one, { undoes: act_id, isOfSeveral: true, heard: (refusal) => heard!(refusal) })));
+      }
+    }
+    const text = [
+      sentences([count > 0 ? `${count} put back` : "Nothing was put back", ...(but > 0 ? [`${but} of them ${but === 1 ? "is" : "are"} no longer to go out in the releases to come, because what is put off goes out in none`] : [])]),
+      ...[...not].map(([why, some]) => {
+        const [stays, were] = some === 1 ? ["stays as it is", "was"] : ["stay as they are", "were"];
+        return why === SINCE ? `${some} ${were} changed since, and ${stays}.` : `${some} ${stays}. ${why}`;
+      }),
+    ].join(" ");
+    if (back.length === 0) return this.tell({ kind: "not undone", text });
+    heard = heardAsOne(back.length, (all) => {
+      // What was never done needs no putting back.
+      const refused = all.filter(({ id }) => id === undefined || !deed.refused.includes(id));
+      if (refused.length === 0) return;
+      const ids = new Set(refused.map(({ id }) => id)).size;
+      const { code, reason } = refused[0]!;
+      this.tell({ kind: "not undone", several: "", text: `${ids} of ${count} could not be put back. ${reasonsOf(refused)}`, code, reason });
+    });
+    this.sent.push(...back);
+    this.changed(...back.map(({ id }) => id));
+    this.tell({ kind: "done", several: "", text, back: true });
+    void this.send();
   }
 
   /**
@@ -622,7 +733,7 @@ export class Store {
     void this.send();
   }
 
-  private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one) => nameOf(one) === edit);
+  private editOf = (edit: string): Undoable | Waiting | undefined => this.undoable.find((one): one is Undoable | Waiting => !("several" in one) && nameOf(one) === edit);
 
   /** Tells of an edit that is over and that nothing was written of yet. It can be put back like any other. */
   waitsWith(edit: string, act: ActOn<"edit">, drop: () => void): void {
@@ -631,7 +742,7 @@ export class Store {
     this.tell({ kind: "done", text: said(act, this.shown, this.shown), undo: edit, id: act.id });
   }
   waitsNoMore(edit: string): void {
-    this.undoable = this.undoable.filter((one) => "sent" in one || one.edit !== edit);
+    this.undoable = this.undoable.filter((one) => !("drop" in one) || one.edit !== edit);
   }
 
   /** Tells of an edit that is over, once, when it has written anything. */
@@ -650,6 +761,7 @@ export class Store {
     const last = name === undefined ? this.undoable.at(-1) : this.undoable.find((one) => nameOf(one) === name);
     if (!last || !this.shown) return this.tell({ kind: "not undone", text: "There is nothing to undo." });
     this.undoable = this.undoable.filter((one) => one !== last);
+    if ("several" in last) return this.undoAll(last);
     if (!("sent" in last)) {
       last.drop();
       const { act } = last;
@@ -675,7 +787,11 @@ export class Store {
     const back = undo(withIds(act, this.now), before, this.shown, id && this.now(id), this.now(saidOf(last.sent.act_id)));
     if ("not" in back) return this.tell({ kind: "not undone", text: back.not, id });
     const { edit, moved, project } = last.sent.how;
-    for (const one of back.acts) this.act(one, { undoes: last.sent.act_id, isOfText: isOfWords(last.sent.act), undoesEdit: edit, ...(moved && { moved, project }) });
+    for (const one of back.acts) {
+      // That it is open again says more than which releases it is in again.
+      const how: How = { undoes: last.sent.act_id, isOfText: isOfWords(last.sent.act), undoesEdit: edit, also: back.but, ...(one.do === "releases" && back.acts.length > 1 && { together: true }), ...(moved && { moved, project }) };
+      this.act(one, how);
+    }
     if (edit !== undefined && act.do === "edit") this.onUndone?.(withIds(act, this.now) as ActOn<"edit">, edit);
   }
 
@@ -791,7 +907,7 @@ export class Store {
     this.changed(sent.id);
     if (answer.changed && answer.item) this.items.changed([answer.item.id], answer.position);
     sent.how.heard?.();
-    this.ask(answer);
+    this.ask(answer, sent.how);
     this.alsoAnswered(sent, answer);
     this.alsoGone(sent, answer);
   }
@@ -813,14 +929,14 @@ export class Store {
     this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${short(by || "somebody")} on ${dayOf(at)}`))}.`, false);
   }
 
-  private ask({ to_say = [], item }: ActAnswer): void {
+  private ask({ to_say = [], item }: ActAnswer, { isOfSeveral }: How): void {
     const asks = to_say.flatMap((asks) => {
       const { id } = asks.requirement;
       const has = (project: Project) => project.requirements.some((one) => one.id === id);
       const project = [...(this.shown?.pages.values() ?? [])].find(has)?.id ?? item?.in_project;
       return project ? [{ id: ofRequirement(project, id), asks }] : [];
     });
-    if (asks.length > 0) this.tell({ kind: "to say", text: "", to_say: asks });
+    if (asks.length > 0) this.tell({ kind: "to say", text: "", to_say: asks, ...(isOfSeveral && { several: "" }) });
   }
 
   private refused(sent: Sent, why: string, failed?: Failed): void {
@@ -836,18 +952,22 @@ export class Store {
     const others = this.sent.filter((one) => one !== sent && gone(one));
     this.sent = this.sent.filter((one) => !gone(one));
     this.undoable = this.undoable.filter((one) => !("sent" in one) || !gone(one.sent));
-    for (const one of this.undoable) if ("sent" in one) one.more = one.more.filter((one) => !gone(one));
+    for (const one of this.undoable) {
+      if ("sent" in one) one.more = one.more.filter((one) => !gone(one));
+      else if ("several" in one) one.all = one.all.filter((one) => !gone(one));
+    }
     this.unaside();
     this.changed(sent.id);
     // An undo wrote nothing that anybody has to choose about: what somebody else has changed since is theirs.
     const undoes = sent.how.undoes !== undefined;
     const isConflict = failed?.reason === "text_changed" && sent.act.do === "edit" && !undoes;
     const conflict = isConflict ? (withIds(sent.act, this.now) as ActOn<"edit">) : undefined;
-    const text = undoes ? `This could not be put back. ${why}` : why;
+    const text = undoes && !sent.how.isOfSeveral ? `This could not be put back. ${why}` : why;
     const act = undoes ? undefined : withIds(sent.act, this.now);
     const notice: Notice = { kind: undoes ? "not undone" : "refused", text, conflict, act, page: sent.how.page, draft: sent.how.draft, code: failed?.code, reason: failed?.reason, id: sent.id && this.now(sent.id) };
     if (!sent.how.heard?.(notice)) this.tell(notice);
     for (const { act, how } of others) {
+      if (how.isOfSeveral) how.heard?.({ kind: "refused", text: "It was not added." });
       // The text of an edit that keeps itself is its draft's until it is on the board, and is told of with that.
       const isText = act.do === "comment" || act.do === "comment-requirement" || act.do === "add-decision" || (act.do === "mark-requirement" && !!act.does) || (act.do === "edit" && !how.heard);
       if (isText) this.tell({ kind: "refused", text: `Its ${sent.act.do === "add" ? "work item" : "requirement"} was not added.`, act });
@@ -864,6 +984,7 @@ export class Store {
   drop(): void {
     this.sent = [];
     this.undoable = [];
+    this.choice.letGo();
     this.unaside();
     this.changed();
     this.hurry();
@@ -908,7 +1029,20 @@ const putsBack = ({ act, how }: Sent): string | undefined => how.undoes ?? (act.
 const isOfAll = ({ do: is }: Act): boolean => is === "state" || is === "move";
 
 /** The name by which something is put back. */
-const nameOf = (one: Undoable | Waiting): string => ("sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
+const nameOf = (one: Undoable | Several | Waiting): string => ("several" in one ? one.several : "sent" in one ? (one.sent.how.edit ?? one.sent.act_id) : one.edit);
+
+/** Has several acts heard of as one: once each is answered, `over` hears of those that were refused, if any were. */
+function heardAsOne(count: number, over: (refused: Notice[]) => void): NonNullable<How["heard"]> {
+  const refused: Notice[] = [];
+  let left = count;
+  return (refusal) => {
+    if (refusal) refused.push(refusal);
+    if (--left === 0 && refused.length > 0) over(refused);
+    return true;
+  };
+}
+const distinct = (all: string[]): string[] => [...new Set(all)];
+const reasonsOf = (refused: Notice[]): string => distinct(refused.map(({ text }) => text)).join(" ");
 
 /** What the acts of one edit did, as one act: from what was there before the first to what the last one wrote. */
 function asOne(acts: Act[]): Act {

@@ -11,6 +11,9 @@ import { isByKey } from "./pressed.ts";
 /** What of a work item is picked: `end` takes it off the lists, and `state` can say as well that it is on them. */
 export type ChangeOf = "move" | "assign" | "tag" | "put" | "end" | "state" | "waits";
 
+/** What is done to several at once: each is a choice of its own, made once for all of them. */
+export type DeedOf = "end" | "move" | "assign" | "put";
+
 /** `at`: beside what was clicked. What a key opens stands in the middle. */
 export type Over = { at?: At | undefined } & (
   | { is: "menu"; items: boolean }
@@ -19,6 +22,8 @@ export type Over = { at?: At | undefined } & (
   | { is: "add"; roadmap?: boolean; list?: string; under?: string; serves?: string; usually?: { kind: boolean; list?: string } }
   /** `instead`: what is picked takes the place of this one. */
   | { is: ChangeOf; id: string; instead?: Wait | undefined }
+  /** To all that are chosen on the board. */
+  | { is: "several"; what: DeedOf }
   /** What it waits for from somebody. */
   | { is: "waits-for"; id: string; person: string; instead?: Wait | undefined }
   /** Without `by`, all that can be filtered by. */
