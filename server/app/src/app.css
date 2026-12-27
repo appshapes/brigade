@@ -560,6 +560,17 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .page > .late + * { margin-top: 0; }
 .home-parts { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; gap: 28px; max-width: 76rem; margin: 0 auto; }
 .page .home-parts section.part + section.part { margin-top: 28px; }
+/* Beside an open work item it has one column, and where that has no room for a title the work item stands alone, as on a phone. It goes
+   by the room of the two, since the side bar can be away. Home alone makes this container: the board and the roadmap place by the window
+   what is dragged, and a container may be what that is placed by. */
+.stage:has(> .home) { container: stage / inline-size; }
+@container stage (max-width: 1000px) {
+  .has-beside > .home .home-parts { grid-template-columns: minmax(0, 1fr); }
+}
+@container stage (max-width: 720px) {
+  .has-beside > .home { display: none; }
+  .has-beside > .home + .beside { flex: 1; min-width: 0; border: 0; }
+}
 .part > header { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 10px; }
 .part > header > .icon { color: var(--quiet); }
 .part h2 { flex: 1; font-size: var(--body); }

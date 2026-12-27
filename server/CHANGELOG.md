@@ -19,6 +19,12 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
   ([Mark work as urgent](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#mark-work-as-urgent)).
 
+### Fixed
+
+- **Home shows its titles beside an open work item in a narrow window** (work item 684). In a window of about 900 pixels, as with two windows side by side,
+  its lines had no room for a title. Home now has one column there, and where that has no room either the open work item stands alone, as on a phone, until
+  you close it. Closing one gives the focus back to its line on Home, as every other page did already.
+
 ## [0.14.0] — 2026-12-27
 
 **Who must act**

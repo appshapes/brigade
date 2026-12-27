@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useS
 import { useNavigate } from "@tanstack/react-router";
 import type { Comment, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
+import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
@@ -74,12 +75,20 @@ export function HomePage(): ReactNode {
   const asked = useAskedOfYou();
   const late = waiting.late + asked.late;
   const take = () => (waiting.take(), asked.take());
+  const opens = useFocusBack();
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
   // A question on a project asks somebody before there is any work. Of what else waits, that page shows nothing.
   if (last.items.length === 0 && asked.all.length === 0) return <First shown={last}><News late={asked.late} take={asked.take} /></First>;
   return (
-    <div className="page home">
+    <div
+      className="page home"
+      onFocus={({ target }) => opens(target)}
+      onClickCapture={({ target, metaKey, ctrlKey, shiftKey }) => {
+        // Safari gives a link that is pressed no focus.
+        if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
+      }}
+    >
       <h1 className="said">Home</h1>
       <Welcome shown={shown} />
       <News late={late} take={take} />
