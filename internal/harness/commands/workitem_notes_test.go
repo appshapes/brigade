@@ -153,17 +153,25 @@ func TestWorkItemCommentForRefusals(t *testing.T) {
 	if err := WorkItem(f.inv(f.sessionEnv(), "Text.", "edit", "1"), WorkItemOptions{For: new("Bob Berg")}); err == nil {
 		t.Fatal("edit took --for")
 	}
-	for range notesInADay {
+	// What a person leaves for themselves is not counted, in neither direction.
+	for range notesInADay + 1 {
 		f.workItem(t, WorkItemOptions{For: new("me")}, "Text.", "comment", "1")
 	}
-	refused("me", ReasonNotesInADay)
-	if n := len(readBoard(t, folder).Items[0].Comments); n != notesInADay {
+	f.asNoter(t, folder, "bob@example.com", noteBob)
+	for range notesInADay {
+		f.workItem(t, WorkItemOptions{For: new("Alice")}, "Text.", "comment", "1")
+	}
+	refused("Alice", ReasonNotesInADay)
+	f.asNoter(t, folder, "alice@example.com", noteAlice)
+	f.workItem(t, WorkItemOptions{For: new("me")}, "Text.", "comment", "1")
+	if n := len(readBoard(t, folder).Items[0].Comments); n != 2*notesInADay+2 {
 		t.Fatalf("%d comments", n)
 	}
 	// A day later they are as many as nobody's.
+	f.asNoter(t, folder, "bob@example.com", noteBob)
 	inv := f.inv(f.sessionEnv(), "Text.", "comment", "1")
 	inv.Deps.Now = func() time.Time { return fixtureNow.Add(25 * time.Hour) }
-	if err := WorkItem(inv, WorkItemOptions{For: new("me")}); err != nil {
+	if err := WorkItem(inv, WorkItemOptions{For: new("Alice")}); err != nil {
 		t.Fatal(err)
 	}
 }

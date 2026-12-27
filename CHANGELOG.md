@@ -45,6 +45,11 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   one message. Nobody is told of what they did themselves
   ([Work items](docs/team-member/use/work-items.md)).
 
+### Changed
+
+- **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
+  and your own keep nobody from writing to you.
+
 ## [0.67.0] — 2026-12-26
 
 **Who must act**

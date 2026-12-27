@@ -205,7 +205,7 @@ what to do with it. Never guess a number.
   theirs. Print what the command says of it: whom it reached, or that nobody was told, and that the whole team can read it. When nobody was
   told it stands on their Home all the same: never write it a second time. One for
   `me` is sent to nobody. It is for what one person should see: a question that needs an answer is
-  `brigade decision --to`, and what a session should do is a message. At most ten in a day for one person.
+  `brigade decision --to`, and what a session should do is a message. At most ten in a day for one person, not counting `--for me`.
   When a comment here is for your user, `show` says so. Add `--answers` to your comment only when your user has answered
   it in words, and the comment says what they said; it then leaves their Home. Otherwise leave it out: the command
   says that a note for them still stands there, and you tell them so. You never mark one as seen or answered for them.

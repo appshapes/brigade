@@ -87,18 +87,20 @@ func (inv Invocation) noteFor(ask *workItemAsk, board *workitem.Board, who worki
 		to = workItemMember(&workItemAsk{to: ask.noteFor, toID: ids[0]}, board)
 	}
 	own := to.ID != "" && to.ID == self.ID || (to.ID == "" || self.ID == "") && workitem.SameMember(to.Label, self.Label)
-	if notesSince(board, to, inv.Deps.now().Add(-24*time.Hour)) >= notesInADay {
-		return refuse(ReasonNotesInADay, labelLine(to.Label)+" was given "+itoa(notesInADay)+" comments in the last 24 hours, which is as many as a person is given in a day: say it in a comment that is for nobody, or tell your user")
+	// What they leave for themselves is no flood, and counts for nothing.
+	if !own && notesSince(board, to, inv.Deps.now().Add(-24*time.Hour)) >= notesInADay {
+		return refuse(ReasonNotesInADay, labelLine(to.Label)+" was given "+itoa(notesInADay)+" comments by others in the last 24 hours, which is as many as a person is given in a day: say it in a comment that is for nobody, or tell your user")
 	}
 	return to, own, nil
 }
 
-// notesSince is how many comments for a person the board has since a time.
+// notesSince is how many comments that others wrote for a person the board has
+// since a time.
 func notesSince(board *workitem.Board, to workitem.Member, since time.Time) int {
 	count := 0
 	for _, it := range board.Items {
 		for i := range it.Comments {
-			if c := &it.Comments[i]; c.IsFor(to) && c.At.After(since) {
+			if c := &it.Comments[i]; c.IsFor(to) && !c.IsOwn() && c.At.After(since) {
 				count++
 			}
 		}

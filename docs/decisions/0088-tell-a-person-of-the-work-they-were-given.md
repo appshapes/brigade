@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
-- **Supersedes:** none
+- **Supersedes:** [0087](0087-let-a-comment-be-for-somebody.md) in part: what counts toward the ten comments a day
 
 ## Context
 
@@ -25,6 +25,8 @@ the board of their own machine, until they looked. By the owner's decision of 20
 - **New until it is opened.** The server's row of a work item on the lists says what somebody else gave each person with it, and by which change. Home shows a dot
   there, puts what is new in "Your work" first, and counts it. What was opened is kept by the browser, as for comments. A browser that never
   marked this before begins at its last look at Home, and one that is new to the person a week back. For as long as anything on the work item makes it wait on them for the same, they were asked once.
+- **The ten comments a day** that a person is given (ADR 0087) are those that others write for them. What a person leaves for themselves counts for nothing: others' ten
+  do not refuse it, and it keeps nobody from writing. The limit is there against a flood from others, and the owner uses notes to himself for his own follow-ups.
 
 There is no switch. A session does this when its user asks for it, the person who is told can say how with their own subscription, and one who neither subscribed
 nor has a session gets nothing.
