@@ -69,8 +69,8 @@ Status: In trial. It may not work for you yet: [what is not proven](antigravity.
 1. In a terminal: `agy plugin install https://github.com/appshapes/brigade/tree/v<version>/antigravity/brigade`,
    with a release number from the repository's Releases page.
 2. Join in a terminal, then start a new `agy` session from a plain terminal in the checkout and type one prompt.
-3. Approve `brigade inbox wake` outside the command sandbox (once via an allow rule in `settings.json`) so team
-   messages wake the session when it is idle.
+3. When `agy` asks to run `brigade inbox wake`, allow it: that is what lets a team message wake the session when it is
+   idle.
 
 Details: [Install in Antigravity CLI](antigravity.md).
 

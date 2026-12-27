@@ -346,6 +346,24 @@ func TestUnreadFingerprintTracksCompleteNewLines(t *testing.T) {
 	}
 }
 
+// TestUnreadFingerprintChangesWhenADrainTakesAPart: when one drain cannot
+// take all that waits (DrainMaxBytes), the rest has a fingerprint of its own,
+// so the waker wakes the session for it (work item 533).
+func TestUnreadFingerprintChangesWhenADrainTakesAPart(t *testing.T) {
+	t.Parallel()
+	state, session := t.TempDir(), "s12"
+	sink := NewSinkPath(state, session, time.Unix(100, 0))
+	appendRecord(t, sink, "m1", strings.Repeat("a", DrainMaxBytes))
+	appendRecord(t, sink, "m2", strings.Repeat("b", DrainMaxBytes))
+	before := UnreadFingerprint(state, session)
+	if got := drain(t, state, session); !strings.Contains(got, "m1") || strings.Contains(got, "m2") {
+		t.Fatalf("the first drain took %d bytes, not m1 alone", len(got))
+	}
+	if after := UnreadFingerprint(state, session); after == "" || after == before {
+		t.Fatalf("after a part was taken: %q, before: %q", after, before)
+	}
+}
+
 // TestTurnActiveMarkerAndExpiry: MarkTurnActive sets turn-active, ClearTurnActive
 // removes it, and a marker older than maxAge reads as expired (work item 533).
 func TestTurnActiveMarkerAndExpiry(t *testing.T) {

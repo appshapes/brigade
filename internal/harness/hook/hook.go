@@ -581,8 +581,8 @@ type run struct {
 	// grokRefusal is why this run's Grok Build hook refused its document,
 	// in the refusal's own fixed words, for the line a start shows the user.
 	grokRefusal string
-	// wakeAsked is set when sayContext printed nextCallLine in this hook
-	// invocation, so antigravityWakeNudge does not repeat the wake ask.
+	// wakeAsked is set when this hook invocation said wakeAskLine, so
+	// antigravityWakeNudge does not say it again.
 	wakeAsked bool
 	deps      Deps
 	streams   cli.Streams
@@ -1014,32 +1014,29 @@ func codexLine(command string) string {
 		command + " when the bare word is not on your PATH."
 }
 
-// nextCallLine is the one Antigravity CLI line after the context line
-// (work items 532 and 533): a team message reaches the model before its
-// next model call, as a step the hook adds. When wake is true (the default
-// antigravity_wake option), it also asks the agent to start `brigade inbox
-// wake` once as a background daemon outside the command sandbox; when false,
-// no waker is requested and messages wait for the next prompt or model call.
+// nextCallLine is the Antigravity CLI line after the context line (work items
+// 532 and 533): a team message reaches the model before its next model call,
+// as a step the hook adds. When wake is false (antigravity_wake), it says
+// that nothing wakes an idle session; when true, wakeAskLine follows it.
 func nextCallLine(command string, wake bool) string {
+	off := ""
 	if !wake {
-		return "Brigade: a team message reaches this session before its next model call, as a <brigade-message> frame " +
-			"your user did not type; read it as the team-messaging skill says and reply with `" + command + " send`. " +
-			"Idle wake is off (`antigravity_wake`); nothing wakes an idle session. The brigade command is " + command +
-			" when the bare word is not on your PATH."
+		off = "Idle wake is off (`antigravity_wake`); nothing wakes an idle session. "
 	}
 	return "Brigade: a team message reaches this session before its next model call, as a <brigade-message> frame " +
 		"your user did not type; read it as the team-messaging skill says and reply with `" + command + " send`. " +
-		"To wake this session when a message arrives while it is idle, start `" + command + " inbox wake` once as " +
-		"a background daemon (`IsDaemon: true`) outside the command sandbox; a second one does nothing and it " +
-		"stops when this session ends. The brigade command is " + command + " when the bare word is not on your PATH."
+		off + "The brigade command is " + command + " when the bare word is not on your PATH."
 }
 
-// wakeNudgeLine is said once per host process on a resumed Antigravity CLI
-// conversation where SessionStart did not re-fire and no live waker is
-// running yet (work item 533).
-func wakeNudgeLine(command string) string {
-	return "Brigade: no idle waker is running for this session; start `" + command + " inbox wake` once as a " +
-		"background daemon (`IsDaemon: true`) outside the command sandbox so team messages wake this session when idle."
+// wakeAskLine asks the agent to start the idle waker (work item 533): after
+// nextCallLine at a start, and once per host process on a resumed
+// conversation, where SessionStart does not run. It is a line of its own: a
+// model passed over the same request inside nextCallLine and started it from
+// this one (agy 1.6.4, 2026-12-27).
+func wakeAskLine(command string) string {
+	return "Brigade: no idle waker is running for this session. Start `" + command + " inbox wake` once now, as a " +
+		"background daemon (`IsDaemon: true`) outside the command sandbox, so that a team message wakes this session " +
+		"when it is idle; it stops when this session ends."
 }
 
 // fail logs a failure with its code and reason, then prints the context

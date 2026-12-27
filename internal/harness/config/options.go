@@ -518,13 +518,6 @@ type Options struct {
 	// carries WarnGrokStrictInvalid when the option was neither word.
 	GrokStrict        bool
 	GrokStrictWarning string
-	// AntigravityWake is on unless Antigravity CLI's option antigravity_wake
-	// says off (work item 533): when on, SessionStart and the resumed-session
-	// PreInvocation nudge ask the agent to start `brigade inbox wake`.
-	// AntigravityWakeWarning carries WarnAntigravityWakeInvalid when the
-	// option was neither word.
-	AntigravityWake        bool
-	AntigravityWakeWarning string
 	// TeamMoveInSession is on unless the option says off (work item 328,
 	// ADR 0007): `brigade team move` may then move a team, record where one
 	// went and clear that record from inside this member's sessions. The
@@ -634,7 +627,6 @@ func ParseOptions(environ []string) (Options, error) {
 	o.Status, o.StatusWarning = ParseStatus(opt(OptionStatus))
 	o.FollowTeamMove, o.FollowTeamMoveWarning = ParseFollowTeamMove(opt(OptionFollowTeamMove))
 	o.GrokStrict, o.GrokStrictWarning = ParseGrokStrict(opt(OptionGrokStrict))
-	o.AntigravityWake, o.AntigravityWakeWarning = ParseAntigravityWake(opt(OptionAntigravityWake))
 	o.TeamMoveInSession, o.TeamMoveInSessionWarning = ParseTeamMoveInSession(opt(OptionTeamMoveInSession))
 	return o, nil
 }

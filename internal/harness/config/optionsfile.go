@@ -48,6 +48,13 @@ func WarnOptionsUnusable(path string) string {
 	return "Brigade: " + filepath.Base(path) + " is not a JSON object of option names to values; the defaults apply for this session."
 }
 
+// WarnAntigravityWakeUnusable says what an options file that cannot be used
+// means for idle wake, whose default (on) does not apply then: it is off
+// (work item 533).
+func WarnAntigravityWakeUnusable(path string) string {
+	return "Brigade: " + filepath.Base(path) + " is not a JSON object of option names to values; idle wake is off for this session."
+}
+
 // optionsFileKeys are the userConfig option names the file may set, each
 // mapped to the environment variable ParseOptions reads for it. A key not
 // listed is ignored, so a typo costs nothing but its effect.
@@ -164,18 +171,18 @@ func AntigravityWakeEnabled(environ []string, readFile func(string) ([]byte, err
 		return false, "Brigade: " + filepath.Base(path) + " could not be read; idle wake is off for this session."
 	}
 	if len(data) > MaxOptionsFileBytes {
-		return false, WarnOptionsUnusable(path)
+		return false, WarnAntigravityWakeUnusable(path)
 	}
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
-		return false, WarnOptionsUnusable(path)
+		return false, WarnAntigravityWakeUnusable(path)
 	}
 	v, ok := raw["antigravity_wake"]
 	if !ok {
 		return true, ""
 	}
 	text, ok := optionText(v)
-	if !ok {
+	if !ok || text == "" {
 		return false, WarnAntigravityWakeInvalid
 	}
 	return ParseAntigravityWake(text)

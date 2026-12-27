@@ -1,7 +1,7 @@
 # 0085. Wake an idle Antigravity CLI session from an agent-started waker
 
 - **Status:** Accepted
-- **Date:** 2026-12-13
+- **Date:** 2026-12-27
 - **Supersedes:** ADR 0039, in part: in its Decision point 2, that nothing Brigade adds to an Antigravity CLI conversation is a system message beyond the Stop continue reason; and in its Decision point 3, that nothing wakes an idle session.
 
 ## Context
@@ -27,34 +27,39 @@ further established:
 
 - `agy agentapi send-message` delivers its text to the model inside a `<SYSTEM_MESSAGE>` block, whereas
   `PreInvocation` delivers `injectSteps` as `userMessage` steps.
-- Inside Antigravity's default `auto` command sandbox, macOS Seatbelt blocks reading `~/.local/state/brigade`
-  (`Operation not permitted`), so `brigade inbox wake` (like `brigade send`) ends at once with exit code 11 before
-  reaching the API; `agy agentapi get-conversation-metadata` run directly inside the sandbox fails fast with
-  `connect: operation not permitted`.
+- Inside Antigravity's `auto` command sandbox neither `brigade inbox wake` nor `agentapi` can run: Brigade's
+  directories and the loopback connection are both closed to it.
 - `SessionStart` fires only on a new conversation, not when a conversation is resumed with `agy --conversation <id>`
   (fixed for watcher liveness in work item 559).
 
 On 2026-12-13 (work item 564), the owner accepted the direction of a second fixed system text — a factual wake
 notice carrying no teammate text — subject to measuring `auto` mode and `/new`, stating plainly that a teammate's
 message starts a turn with no person present, naming the executable handed `ANTIGRAVITY_CSRF_TOKEN`, wording the
-notice as a notice rather than an instruction, and offering an opt-out option.
+notice as a notice rather than an instruction, and offering an opt-out option. The measurements asked for were made on 2026-12-27 on `agy` 1.6.4
+([the live test, section 8](../experiments/antigravity-participation.md#8-the-measurements-the-owner-asked-for-work-item-533-2026-12-27)).
 
 ## Decision
 
 1. **Agent-started waker (`brigade inbox wake`).** Add `brigade inbox wake` for Antigravity CLI sessions. The agent
-   starts it once per `agy` process as a background daemon (`IsDaemon: true`) outside Antigravity's command sandbox.
-   - `SessionStart` includes the request in `nextCallLine`.
-   - On a resumed conversation (`agy --conversation <id>`) where `SessionStart` does not re-fire, `PreInvocation`
-     (`invocationNum == 0`) emits a one-time wake nudge per host process if no live `waker.json` pidfile exists.
-   - A per-session exclusive file lock (`wake.lock`) makes `brigade inbox wake` idempotent: a second instance prints
-     `Brigade: waker already running for this session.` and exits `0` without spawning anything.
-   - On startup (after verifying `antigravity_wake` is enabled, reading the session map, and acquiring `wake.lock`),
+   starts it once per session and `agy` process as a background daemon (`IsDaemon: true`) outside Antigravity's command sandbox.
+   - `SessionStart` asks for it in a line of its own (`wakeAskLine`). Inside the longer line on how a message
+     arrives, the model passed over the same request.
+   - On a resumed conversation (`agy --conversation <id>`), where `SessionStart` does not run, `PreInvocation`
+     (`invocationNum == 0`) says the same line once per host process. It does not look for a running waker: one that
+     is there belongs to the process before and stands aside.
+   - A per-session exclusive file lock (`wake.lock`) lets one waker wake the session. A second one of the same `agy`
+     process prints `Brigade: waker already running for this session.` and exits `0`.
+   - It serves the `agy` process that started it, whose address and token it has. When the session's map names a process
+     that is not an ancestor of the command, the start is refused (`waker_other_process`).
+   - A waker stands aside, without the lock and without a wake, while `antigravity_wake` is off, while the session's
+     map names another `agy` process or is gone, and while another waker holds the lock. It does not end then, because
+     `agy` starts a model turn to report a background command that ended: with one conversation open in two
+     processes, each process's turn took the session back, ended the other's waker and so started the other's turn.
+   - On startup (after verifying `antigravity_wake` is enabled and reading the session map),
      the waker probes `agentapi get-conversation-metadata <conversation_id>` so an environment that can read Brigade's
-     state but cannot reach `agy`'s local loopback API fails immediately (`waker_unreachable`, releasing `wake.lock`)
+     state but cannot reach `agy`'s local loopback API fails immediately (`waker_unreachable`)
      rather than staying resident unable to wake.
-   - The waker writes `waker.json` (PID, start token, session id, version — never any secret) and exits cleanly on
-     `SIGTERM`/`SIGINT`, `antigravity_wake` being switched off, host `agy` process exit, or session-map
-     removal/rebind (including work item 559's resume rebind).
+   - It exits on `SIGTERM`/`SIGINT` and when its host `agy` process ends.
 
 2. **Enforced opt-out option (`antigravity_wake`, default `"on"`).** Add an Antigravity-only option `antigravity_wake`
    in `~/.config/brigade/antigravity-options.json` (same pattern as Grok Build's `grok_strict`, ADR 0021).
@@ -62,7 +67,7 @@ notice as a notice rather than an instruction, and offering an opt-out option.
      Brigade's other four harnesses once set up.
    - Setting `"antigravity_wake": "off"` suppresses Brigade's request at `SessionStart`, on resumed-session
      `PreInvocation`, and after a team move; **and** `brigade inbox wake` itself reads `antigravity-options.json`,
-     refusing at startup (`waker_disabled`) and stopping at its liveness check (and before any wake call) when
+     refusing at startup (`waker_disabled`) and standing aside at its liveness check (and before any wake call) when
      `antigravity_wake` is `"off"` or invalid. Thus no running waker keeps waking and neither the agent nor a
      teammate's message can start one while the option is off: messages wait for the member's next prompt and no turn
      starts with no person present.
@@ -91,13 +96,15 @@ notice as a notice rather than an instruction, and offering an opt-out option.
    - `PreInvocation` writes a private `turn-active` marker beside the session's sink before returning; `Stop`
      removes it only on paths that end the turn (leaving it set when `Stop` answers `continue` for a waiting
      message).
-   - `brigade inbox wake` polls `inbound.UnreadFingerprint` (byte offset past the last complete unread record beyond
-     the `PreInvocation` cursor) with a 350 ms settle window and exponential backoff on send errors, and holds off
+   - `brigade inbox wake` polls `inbound.UnreadFingerprint` (the `PreInvocation` cursor and the
+     byte offset past the last complete unread record, so that a partial delivery wakes again for the rest) with a 350 ms settle window and exponential backoff on send errors, and holds off
      while `turn-active` is present (with a 10-minute safety expiry in case a turn terminates without running `Stop`).
+   - A message is announced once. When `agy` took the notice and no turn followed, the message waits for the next
+     message or prompt: a second notice for the same message could start turns without end. Brigade's own notice of messages it held back or dropped is announced as a message is.
 
 ## Alternatives considered
 
-- **Default `antigravity_wake` to `"off"` (opt-in).** Would avoid prompting members in `auto` mode after the update
+- **Default `antigravity_wake` to `"off"` (opt-in).** Would avoid a request at each start
   and avoid starting idle turns unless a member edits `antigravity-options.json`. Rejected in favour of `"on"` by
   default with an enforced `"off"` switch so Antigravity CLI works as a responsive peer out of the box like the other
   harnesses, while members who want prompt-only delivery (or who do not want unattended turns) can set
@@ -128,11 +135,12 @@ notice as a notice rather than an instruction, and offering an opt-out option.
   round-trip idle wakes with the factual `WakeNotice` (`c2bee` at `19:21:20Z` and `4b618` at `19:22:05Z`,
   `20:18:18Z`, `20:18:45Z`, `21:05:23Z`, `21:07:24Z`, `21:11:17Z`).
 - **Unit tests:** `internal/harness/config/options_test.go`, `internal/harness/inbound/drain_test.go`,
-  `internal/harness/commands/inbox_wake_test.go` (including startup refusal and running-waker stop when
-  `antigravity_wake` is `"off"` or invalid), and `internal/harness/hook/antigravity_test.go`.
-- **Not measured yet:** fresh unapproved `auto`-mode approval prompt, exact rule written by "always allow",
-  second-session match under that written rule, `/new` in one `agy` process, business/enterprise `unsandboxed(...)`
-  rules, `request-review` mode, Linux, and Windows.
+  `internal/harness/commands/inbox_wake_test.go` (including startup refusal, a running waker that wakes nothing when
+  `antigravity_wake` is `"off"`, and two processes on one conversation), and `internal/harness/hook/antigravity_test.go`.
+- **Approval, sandbox, `/new`, resume and a woken turn's own limits (`agy` 1.6.4, macOS, personal account, 2026-12-27):**
+  section 8 of the same report.
+- **Not measured:** business and enterprise accounts and their `unsandboxed(...)` rules, `agy`'s shared server
+  (`agy server`), Linux, and Windows.
 
 ## Consequences
 
@@ -140,15 +148,14 @@ notice as a notice rather than an instruction, and offering an opt-out option.
   harnesses whose install pages document idle waking (Claude Code and Codex CLI wake automatically; Muse Code and
   Grok Build wake once the agent arms their monitor).
 - A teammate's message now starts a model turn in an idle `agy` session with no person at the prompt, governed by
-  Antigravity's permission mode (in `auto` mode, a woken session cannot run `brigade send` to reply without an
-  approval or an allow rule); members who want messages to wait for their next prompt can set
-  `"antigravity_wake": "off"` in `antigravity-options.json`, which both omits the request and prevents `brigade
-  inbox wake` from running.
-- A member in `auto` mode who already allowed the installed `bin/brigade` with a prefix rule gets `brigade inbox
-  wake` outside the sandbox without a new prompt; other `auto`/`request-review` members approve it once or configure
-  an allow rule.
-- If an `agy` turn terminates abruptly without running `Stop`, idle wake waits up to 10 minutes for `turn-active`
-  to expire.
+  Antigravity's permission mode and the member's allow rules. Members who want messages to wait for their next
+  prompt set `"antigravity_wake": "off"`.
+- In `auto` mode Antigravity's safety review lets the waker start with no prompt, so most members on personal
+  accounts are never asked. In `request-review` mode `agy` asks, and its "always allow" covers every `brigade`
+  command; the install page gives the rule for the waker alone.
+- After `/new` the old conversation keeps its waker, and a message to it starts a turn that is not shown in front.
+- `agy` does not run `Stop` when the person cancels a turn with Escape (measured), so a message then waits up to 10
+  minutes, until `turn-active` expires, or for the next prompt.
 - Revisit if Antigravity gives hooks access to `agentapi` (eliminating the agent-started waker) or adds a native
   idle-wake / session-end hook.
 

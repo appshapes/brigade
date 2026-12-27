@@ -39,13 +39,11 @@ What differs from Claude Code:
   for a `brigade note` at the end of a turn. Run them when the work changes, or after a commit.
 - **Another harness's marker.** If `agy` started from the shell of another harness's session, Brigade is off:
   the start says so in one line, and no session registers. Tell your user to start `agy` from a plain terminal.
-- **Waking an idle session (`brigade inbox wake`).** Unless the member set `"antigravity_wake": "off"` in
-  `antigravity-options.json`, `SessionStart` (and `PreInvocation` once on a resumed conversation when no waker is
-  running) asks you to start `<bootstrap> inbox wake` once as a background daemon (`IsDaemon: true`) outside the
-  command sandbox. It watches the local sink, wakes the idle session through `agy agentapi send-message` with a
-  short fixed notice (which `agy` delivers as a system message) and no message text on its command line, and lets
-  the woken turn's `PreInvocation` hook deliver the `<brigade-message>` frame as a user message. A second waker for
-  the same session exits 0 immediately, and the waker exits when the session ends.
+- **Waking an idle session (`brigade inbox wake`).** When a line of Brigade's says that no idle waker is running, start
+  `<bootstrap> inbox wake` once, as a background daemon (`IsDaemon: true`) outside the command sandbox. It comes at the
+  start, once on a resumed conversation and after a team move, unless your user set `"antigravity_wake": "off"`. The waker wakes the idle
+  session with a short fixed notice, which reaches you as a system message; the `<brigade-message>` frame is with it
+  as a user message. A second waker in the same `agy` process does nothing, and the waker ends with the `agy` process.
 - **The command.** `brigade` is not on your PATH. Run the bootstrap by the path that the session-start line
   names, under `~/.gemini/config/plugins/brigade/bin/brigade`. Run one `brigade` command in each `run_command`
   call.

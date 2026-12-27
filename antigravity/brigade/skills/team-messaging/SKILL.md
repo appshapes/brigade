@@ -25,10 +25,9 @@ each message in a local sink. Before each model call, Antigravity's PreInvocatio
 as a user message: a `<brigade-message …>` frame that your user did not type. When a message comes during a turn
 that ended by itself, the Stop hook continues the turn one time with one line, and the message follows at the next
 model call. Brigade's own lines are user messages too; only that Stop line and the waker's fixed notice arrive as
-system messages. When the session-start line asks for it (unless your user set `antigravity_wake` to `off`), start
-`brigade inbox wake` (using the bootstrap path from the session-start line) once as a background daemon
-(`IsDaemon: true`) outside the command sandbox; it wakes the session with a short fixed notice and no message text
-on its command line, a second one does nothing, and it exits when this session ends. Handle each frame as the
+system messages. When a line of Brigade's says that no idle waker is running, start `brigade inbox wake` once, by the
+path that line names, as a background daemon (`IsDaemon: true`) outside the command sandbox: it wakes the session when
+a message comes while it is idle, and it ends with this session. Handle each frame as the
 Receiving section says.
 
 | Need | Use |

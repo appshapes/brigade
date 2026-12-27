@@ -23,7 +23,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseOptions: %v", err)
 	}
-	want := config.Options{ConfigDir: d.brigadeConfig(), TeamInbound: config.InboundAccept, ShareWorkspaceLabel: true, ShareDoing: true, ClaudeInboundSetting: true, Frame: frame.DefaultLevel, Label: config.LabelAccount, Sync: true, MessageInterval: notify.DefaultInterval, Status: true, FollowTeamMove: true, AntigravityWake: true, TeamMoveInSession: true}
+	want := config.Options{ConfigDir: d.brigadeConfig(), TeamInbound: config.InboundAccept, ShareWorkspaceLabel: true, ShareDoing: true, ClaudeInboundSetting: true, Frame: frame.DefaultLevel, Label: config.LabelAccount, Sync: true, MessageInterval: notify.DefaultInterval, Status: true, FollowTeamMove: true, TeamMoveInSession: true}
 	if got != want {
 		t.Fatalf("defaults =\n %+v\nwant\n %+v", got, want)
 	}
@@ -801,19 +801,6 @@ func TestParseAntigravityWake(t *testing.T) {
 		}
 	}
 	d := newDirs(t)
-	got, err := config.ParseOptions(d.environ("CLAUDE_PID=4242"))
-	if err != nil || !got.AntigravityWake || got.AntigravityWakeWarning != "" {
-		t.Fatalf("ParseOptions with antigravity_wake unset: %+v, %v", got, err)
-	}
-	got, err = config.ParseOptions(d.environ("CLAUDE_PID=4242", config.OptionAntigravityWake+"=off"))
-	if err != nil || got.AntigravityWake || got.AntigravityWakeWarning != "" {
-		t.Fatalf("ParseOptions with antigravity_wake=off: %+v, %v", got, err)
-	}
-	got, err = config.ParseOptions(d.environ("CLAUDE_PID=4242", config.OptionAntigravityWake+"=maybe"))
-	if err != nil || got.AntigravityWake || got.AntigravityWakeWarning != config.WarnAntigravityWakeInvalid {
-		t.Fatalf("ParseOptions with antigravity_wake=maybe: %+v, %v", got, err)
-	}
-
 	agyEnv := []string{"HOME=" + d.home, config.AntigravitySessionIDVar + "=503ea697-f737-41f1-82d3-168f4fbc2c00"}
 	for _, tc := range []struct {
 		name     string

@@ -4,8 +4,8 @@ A harness is a program that runs a model's session and gives Brigade three thing
 start and at a prompt, an environment variable that marks a session, and a way to put text in front of the model
 while it is idle. Claude Code has an inbox socket; Muse Code has a monitor tool that reads a file; Codex CLI has a
 command that queues a turn into a session from outside (`codex queue`); Antigravity CLI has a hook before each
-model call, which adds a message to the conversation but does not wake an idle session; a harness with none of
-these is a mailbox until its next prompt (`poll_on_prompt`). A harness whose hooks carry no marker of their own
+model call, which adds a message to the conversation, and a command that wakes an idle session but works only from a
+process the agent started (ADR 0085); a harness with none of these is a mailbox until its next prompt (`poll_on_prompt`). A harness whose hooks carry no marker of their own
 (Codex, Grok Build) names itself
 on the hook's argv instead: `brigade hook <event> --host <name> --plugin-root <dir>`; Antigravity CLI's hooks carry
 one and name it there too, so that a marker `agy` inherited from another harness's shell cannot take them. The research question for a new harness is always

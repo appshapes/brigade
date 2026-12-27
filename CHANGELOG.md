@@ -11,32 +11,23 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** on Antigravity CLI, in `auto` or `request-review` mode: after the update, each new `agy`
-  session asks to start `brigade inbox wake` outside the command sandbox; approve it once with an allow rule in
-  `~/.gemini/antigravity-cli/settings.json` so you are not prompted in every session, or set
-  `"antigravity_wake": "off"` in `~/.config/brigade/antigravity-options.json` to turn the request off so messages
-  wait for your next prompt. The entry "An idle Antigravity CLI session wakes when a team message arrives",
-  [Approve the waker once](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/antigravity.md#approve-the-waker-once)
-  and [Idle wake: `antigravity_wake`](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/antigravity.md#idle-wake-antigravity_wake)
-  have the detail. Every other member: nothing.
+- **Team Member:** on Antigravity CLI: after the update, a team message starts a turn in your idle `agy` session with
+  nobody at the prompt. To keep messages waiting for your next prompt, set `"antigravity_wake": "off"` in
+  `~/.config/brigade/antigravity-options.json`
+  ([Idle wake](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/antigravity.md#idle-wake-antigravity_wake)).
+  When `agy` asks to run `brigade inbox wake`, allow it; "always allow" there allows every `brigade` command
+  ([Approve the waker once](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/antigravity.md#approve-the-waker-once)).
+  The entry is "An idle Antigravity CLI session wakes when a team message arrives". Every other member: nothing.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
 ### Added
 
-- **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0085). A new
-  `brigade inbox wake` command runs once per `agy` session as an agent-started background daemon outside the
-  command sandbox. It checks `antigravity_wake` (refusing to start and stopping if running when set to `"off"` or
-  invalid), holds a per-session lock (a second waker exits `0` immediately and does nothing), probes `agy agentapi`
-  on startup, watches the session's local sink against the `PreInvocation` drain cursor, holds off while a turn is
-  open (`turn-active`, 10-minute expiry), and invokes `agy agentapi send-message` with a short fixed factual notice
-  and no message text, sender name or message id on its command line. The woken turn's `PreInvocation` hook
-  delivers the `<brigade-message>` frame as a user message, and the waker stops when the `agy` process or session
-  ends. `SessionStart` (and `PreInvocation` once on a resumed conversation when no waker is running) asks the agent
-  to start it unless `"antigravity_wake": "off"` is set in `~/.config/brigade/antigravity-options.json`
-  ([Configure in Antigravity CLI](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/antigravity.md#idle-wake-antigravity_wake));
-  [Install in Antigravity CLI](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/antigravity.md#approve-the-waker-once)
-  documents how to approve it once.
+- **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0085). The agent starts
+  `brigade inbox wake` in the background when Brigade's line at the start asks for it. When a message comes and no turn
+  runs, it wakes the session with a short fixed notice, and the message follows as it does on any turn. The waker
+  ends with its `agy` process. `"antigravity_wake": "off"` turns it off
+  ([Security, section 22](docs/security.md)).
 
 ## [0.67.0] — 2026-12-26
 

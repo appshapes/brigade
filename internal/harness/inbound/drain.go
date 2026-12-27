@@ -45,12 +45,10 @@ const (
 	// and drainLockName the file its lock is taken on.
 	drainCursorName = "next-call.json"
 	drainLockName   = "next-call.lock"
-	// wakeLockName and wakePidName are the single-instance lock and pidfile
-	// of the Antigravity CLI waker (`brigade inbox wake`, work item 533);
-	// turnActiveName marks an open turn so the waker waits while PreInvocation
+	// wakeLockName is the single-instance lock of the Antigravity CLI waker
+	// (`brigade inbox wake`, work item 533); turnActiveName marks an open turn so the waker waits while PreInvocation
 	// and Stop handle mid-turn arrivals.
 	wakeLockName   = "wake.lock"
-	wakePidName    = "waker.json"
 	turnActiveName = "turn-active"
 	// drainLockWait is how long a drain waits for another hook's.
 	drainLockWait = 2 * time.Second
@@ -190,12 +188,6 @@ func WakeLockPath(stateDir, sessionID string) string {
 	return filepath.Join(SinkDir(stateDir, sessionID), wakeLockName)
 }
 
-// WakePidPath is the pidfile of `brigade inbox wake` for sessionID, which
-// hooks inspect read-only to tell whether a waker is alive (work item 533).
-func WakePidPath(stateDir, sessionID string) string {
-	return filepath.Join(SinkDir(stateDir, sessionID), wakePidName)
-}
-
 // TurnActivePath is the marker file PreInvocation writes and Stop removes
 // so `brigade inbox wake` does not send redundant notices during a busy
 // turn (work item 533).
@@ -237,13 +229,12 @@ func TurnActive(stateDir, sessionID string, now time.Time, maxAge time.Duration)
 	return now.Sub(info.ModTime()) < maxAge
 }
 
-// UnreadFingerprint returns a stable string naming each sink that holds at
-// least one complete non-empty line beyond the drain cursor and the byte
-// offset right after the last such line, or "" when nothing unread waits.
-// The Antigravity CLI waker compares consecutive fingerprints so one
-// arrival wakes the idle session once (even while PreInvocation has not yet
-// drained it) and a later arrival before drain advances the fingerprint and
-// wakes again (work item 533).
+// UnreadFingerprint names each sink that holds at least one complete
+// non-empty line beyond the drain cursor, with the cursor and the offset
+// right after the last such line, or is "" when nothing unread waits. The
+// Antigravity CLI waker wakes once per fingerprint (work item 533): it
+// changes when a message arrives, and when a drain took a part only
+// (DrainMaxBytes) and left the rest.
 func UnreadFingerprint(stateDir, sessionID string) string {
 	dir := SinkDir(stateDir, sessionID)
 	cur := readDrainCursor(dir)
@@ -254,6 +245,8 @@ func UnreadFingerprint(stateDir, sessionID string) string {
 			continue
 		}
 		b.WriteString(name)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(cur.Offsets[name], 10))
 		b.WriteByte(':')
 		b.WriteString(strconv.FormatInt(end, 10))
 		b.WriteByte('\n')

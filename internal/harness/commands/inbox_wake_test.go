@@ -16,7 +16,6 @@ import (
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
-	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -99,9 +98,8 @@ func (wf *wakeFixture) appendMessage(id, secretBody string) {
 // TestInboxWakeWakesWithFixedNoticeAndNoMessageTextOnArgv: each unread
 // arrival wakes the session once with the fixed notice (never message text
 // or sender names on argv), forwards allow-listed Antigravity vars without
-// BRIGADE_*, writes a live waker pidfile, does not repeat while unread,
-// wakes again after drain or on a later arrival, and stops when the session
-// ends (work item 533).
+// BRIGADE_*, does not repeat while unread, and wakes again after drain or on
+// a later arrival (work item 533).
 func TestInboxWakeWakesWithFixedNoticeAndNoMessageTextOnArgv(t *testing.T) {
 	t.Parallel()
 	wf := newWakeFixture(t)
@@ -134,6 +132,7 @@ func TestInboxWakeWakesWithFixedNoticeAndNoMessageTextOnArgv(t *testing.T) {
 		done <- Inbox(Invocation{
 			Args: []string{"wake"}, Environ: wf.env, Out: out, Err: errBuf, LogLevel: "info",
 			Deps: Deps{
+				Getppid:      func() int { return wf.hostPID },
 				WakeRun:      runWake,
 				WakePoll:     15 * time.Millisecond,
 				WakeSettle:   25 * time.Millisecond,
@@ -150,12 +149,6 @@ func TestInboxWakeWakesWithFixedNoticeAndNoMessageTextOnArgv(t *testing.T) {
 			t.Fatalf("waker did not start; out=%q err=%q", out.String(), errBuf.String())
 		}
 		time.Sleep(10 * time.Millisecond)
-	}
-
-	// Verify waker pidfile exists and is alive while running.
-	v, err := pidfile.Check(inbound.WakePidPath(wf.stateDir, wf.sessionID), procutil.Lookup)
-	if err != nil || !v.Found || !v.Alive || v.Entry.BrigadeSessionID != wf.sessionID {
-		t.Fatalf("waker pidfile verdict = %+v, err = %v", v, err)
 	}
 
 	// Verify startup probe ran get-conversation-metadata.
@@ -229,24 +222,14 @@ func TestInboxWakeWakesWithFixedNoticeAndNoMessageTextOnArgv(t *testing.T) {
 		t.Fatal("waker did not wake for msg-2")
 	}
 
-	// Remove the session map: the waker ends cleanly and removes its pidfile.
-	if err := (sessionmap.Store{StateDir: wf.stateDir}).DeleteByPID(wf.key); err != nil {
-		t.Fatal(err)
-	}
+	close(stop)
 	select {
 	case err := <-done:
 		if err != nil {
-			t.Fatalf("waker returned error on session end: %v", err)
+			t.Fatalf("waker returned error on stop: %v", err)
 		}
 	case <-time.After(followHangCatcher):
-		close(stop)
-		t.Fatal("waker did not stop after session map was removed")
-	}
-	if !strings.Contains(out.String(), WakeEndedLine) {
-		t.Fatalf("missing ended line in %q", out.String())
-	}
-	if v, err := pidfile.Check(inbound.WakePidPath(wf.stateDir, wf.sessionID), procutil.Lookup); err != nil || v.Found {
-		t.Fatalf("waker pidfile remained after exit: %+v %v", v, err)
+		t.Fatal("waker did not stop")
 	}
 }
 
@@ -263,6 +246,7 @@ func TestInboxWakeSecondInstanceDoesNothing(t *testing.T) {
 		done <- Inbox(Invocation{
 			Args: []string{"wake"}, Environ: wf.env, Out: out1,
 			Deps: Deps{
+				Getppid:      func() int { return wf.hostPID },
 				WakeRun:      func(_ context.Context, _, _ []string) error { return nil },
 				WakePoll:     20 * time.Millisecond,
 				WakeSettle:   10 * time.Millisecond,
@@ -285,10 +269,12 @@ func TestInboxWakeSecondInstanceDoesNothing(t *testing.T) {
 	err := Inbox(Invocation{
 		Args: []string{"wake"}, Environ: wf.env, Out: out2,
 		Deps: Deps{
+			Getppid: func() int { return wf.hostPID },
 			WakeRun: func(_ context.Context, _, _ []string) error {
 				secondCalls.Add(1)
 				return nil
 			},
+			WakeLiveness: 50 * time.Millisecond,
 		},
 	}, InboxOptions{})
 	if err != nil {
@@ -309,6 +295,116 @@ func TestInboxWakeSecondInstanceDoesNothing(t *testing.T) {
 		}
 	case <-time.After(followHangCatcher):
 		t.Fatal("first waker did not stop on WakeStop")
+	}
+}
+
+// TestInboxWakeStandsAsideForAnotherProcess: a conversation open in two agy
+// processes is woken by the waker of the process its map names, and only by
+// that one. The other neither ends (agy would start a turn to report it) nor
+// wakes, and wakes again when the map comes back to it (work item 533).
+func TestInboxWakeStandsAsideForAnotherProcess(t *testing.T) {
+	t.Parallel()
+	wf := newWakeFixture(t)
+	store := sessionmap.Store{StateDir: wf.stateDir}
+	m, err := store.ReadByPID(wf.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostA, hostB := wf.hostPID, testutil.NewSleeper(t)
+	nameHost := func(pid int) {
+		t.Helper()
+		m.HostProcessPID = pid
+		if err := store.WriteByPID(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	woken := make(chan string, 8)
+	stop := make(chan struct{})
+	done := make(chan error, 2)
+	start := func(name string, host int) *syncBuffer {
+		out := &syncBuffer{}
+		go func() {
+			done <- Inbox(Invocation{
+				Args: []string{"wake"}, Environ: wf.env, Out: out,
+				Deps: Deps{
+					Getppid: func() int { return host },
+					WakeRun: func(_ context.Context, argv, _ []string) error {
+						if argv[2] == "send-message" {
+							woken <- name
+						}
+						return nil
+					},
+					WakePoll: 10 * time.Millisecond, WakeSettle: time.Millisecond,
+					WakeLiveness: 20 * time.Millisecond, WakeStop: stop,
+				},
+			}, InboxOptions{})
+		}()
+		testutil.Eventually(t, followHangCatcher, 10*time.Millisecond, func() bool { return strings.Contains(out.String(), WakeStartedLine) })
+		return out
+	}
+	wantWake := func(name, id string) {
+		t.Helper()
+		// Longer than a liveness check, so that the lock has changed hands.
+		time.Sleep(200 * time.Millisecond)
+		wf.appendMessage(id, "body")
+		select {
+		case got := <-woken:
+			if got != name {
+				t.Fatalf("%s was woken by the waker of %s, want %s", id, got, name)
+			}
+		case <-time.After(followHangCatcher):
+			t.Fatalf("%s woke nobody", id)
+		}
+		select {
+		case got := <-woken:
+			t.Fatalf("%s was woken a second time, by the waker of %s", id, got)
+		case <-time.After(150 * time.Millisecond):
+		}
+		if _, err := inbound.DrainNew(wf.stateDir, wf.sessionID); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	outA := start("A", hostA)
+	wantWake("A", "m1")
+	nameHost(hostB)
+	// A waker that A's agent starts only now is refused: it would take the
+	// lock in B's name and wake through A's address.
+	err = Inbox(Invocation{Args: []string{"wake"}, Environ: wf.env, Deps: Deps{
+		Getppid: func() int { return hostA },
+		WakeRun: func(context.Context, []string, []string) error { t.Error("a late waker called agy"); return nil },
+	}}, InboxOptions{})
+	var perr *protocol.Error
+	if !errors.As(err, &perr) || perr.Details["reason"] != "waker_other_process" {
+		t.Fatalf("a waker started late in the other process: %v", err)
+	}
+	outB := start("B", hostB)
+	wantWake("B", "m2")
+	nameHost(hostA)
+	wantWake("A", "m3")
+	for _, out := range []*syncBuffer{outA, outB} {
+		if strings.TrimSpace(out.String()) != WakeStartedLine {
+			t.Fatalf("a waker ended or said more than its first line: %q", out.String())
+		}
+	}
+	// With no map at all, both stand aside.
+	if err := store.DeleteByPID(wf.key); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	wf.appendMessage("m4", "body")
+	select {
+	case got := <-woken:
+		t.Fatalf("the waker of %s woke a session that is gone", got)
+	case err := <-done:
+		t.Fatalf("a waker ended with the session's map: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(stop)
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -333,6 +429,7 @@ func TestInboxWakeStopsWhenHostProcessExits(t *testing.T) {
 		done <- Inbox(Invocation{
 			Args: []string{"wake"}, Environ: wf.env, Out: out,
 			Deps: Deps{
+				Getppid:      func() int { return wf.hostPID },
 				Lookup:       lookup,
 				WakeRun:      func(_ context.Context, _, _ []string) error { return nil },
 				WakePoll:     20 * time.Millisecond,
@@ -376,6 +473,7 @@ func TestInboxWakeProbeFailureAndValidation(t *testing.T) {
 	err := Inbox(Invocation{
 		Args: []string{"wake"}, Environ: wf.env, Err: errBuf,
 		Deps: Deps{
+			Getppid: func() int { return wf.hostPID },
 			WakeRun: func(_ context.Context, _, _ []string) error {
 				return errors.New("dial tcp [::1]:43210: operation not permitted token=secret-csrf-token-value")
 			},
@@ -397,6 +495,7 @@ func TestInboxWakeProbeFailureAndValidation(t *testing.T) {
 		done <- Inbox(Invocation{
 			Args: []string{"wake"}, Environ: wf.env, Out: out,
 			Deps: Deps{
+				Getppid:      func() int { return wf.hostPID },
 				WakeRun:      func(_ context.Context, _, _ []string) error { return nil },
 				WakePoll:     20 * time.Millisecond,
 				WakeSettle:   10 * time.Millisecond,
@@ -446,6 +545,7 @@ func TestInboxWakeHoldsOffWhileTurnIsActive(t *testing.T) {
 		done <- Inbox(Invocation{
 			Args: []string{"wake"}, Environ: wf.env, Out: out,
 			Deps: Deps{
+				Getppid: func() int { return wf.hostPID },
 				WakeRun: func(_ context.Context, argv, env []string) error {
 					if len(argv) >= 3 && argv[1] == "agentapi" && argv[2] == "send-message" {
 						sentCh <- wakeCall{argv: slices.Clone(argv), env: slices.Clone(env)}
@@ -533,6 +633,7 @@ func TestInboxWakeRespectsAntigravityWakeOption(t *testing.T) {
 			err := Inbox(Invocation{
 				Args: []string{"wake"}, Environ: wf.env,
 				Deps: Deps{
+					Getppid: func() int { return wf.hostPID },
 					WakeRun: func(_ context.Context, _, _ []string) error {
 						called.Store(true)
 						return nil
@@ -552,16 +653,18 @@ func TestInboxWakeRespectsAntigravityWakeOption(t *testing.T) {
 		})
 	}
 
-	t.Run("running_stops_when_switched_off", func(t *testing.T) {
+	t.Run("running_obeys_the_switch", func(t *testing.T) {
 		t.Parallel()
 		wf := newWakeFixture(t)
 		out := &syncBuffer{}
 		var wakes atomic.Int32
 		done := make(chan error, 1)
+		stop := make(chan struct{})
 		go func() {
 			done <- Inbox(Invocation{
 				Args: []string{"wake"}, Environ: wf.env, Out: out,
 				Deps: Deps{
+					Getppid: func() int { return wf.hostPID },
 					WakeRun: func(_ context.Context, argv, _ []string) error {
 						if len(argv) >= 3 && argv[1] == "agentapi" && argv[2] == "send-message" {
 							wakes.Add(1)
@@ -571,7 +674,7 @@ func TestInboxWakeRespectsAntigravityWakeOption(t *testing.T) {
 					WakePoll:     15 * time.Millisecond,
 					WakeSettle:   25 * time.Millisecond,
 					WakeLiveness: 30 * time.Millisecond,
-					WakeStop:     make(chan struct{}),
+					WakeStop:     stop,
 				},
 			}, InboxOptions{})
 		}()
@@ -584,21 +687,23 @@ func TestInboxWakeRespectsAntigravityWakeOption(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 
-		// Flip antigravity_wake to off while running; the waker must stop cleanly.
+		// Off while it runs: it wakes nothing, and does not end, because agy
+		// would start a turn to report that. On again: it wakes.
 		writeOpt(t, wf.root, `{"antigravity_wake":"off"}`)
+		wf.appendMessage("m1", "body")
 		select {
 		case err := <-done:
-			if err != nil {
-				t.Fatalf("waker exit: %v", err)
-			}
-		case <-time.After(followHangCatcher):
-			t.Fatal("running waker did not stop after antigravity_wake was set to off")
-		}
-		if !strings.Contains(out.String(), WakeDisabledLine) {
-			t.Fatalf("missing disabled line in output: %q", out.String())
+			t.Fatalf("the waker ended when it was switched off: %v", err)
+		case <-time.After(300 * time.Millisecond):
 		}
 		if wakes.Load() != 0 {
-			t.Fatalf("unexpected wake calls: %d", wakes.Load())
+			t.Fatalf("%d wakes while switched off", wakes.Load())
+		}
+		writeOpt(t, wf.root, `{"antigravity_wake":"on"}`)
+		testutil.Eventually(t, followHangCatcher, 10*time.Millisecond, func() bool { return wakes.Load() == 1 })
+		close(stop)
+		if err := <-done; err != nil {
+			t.Fatalf("waker exit: %v", err)
 		}
 	})
 }

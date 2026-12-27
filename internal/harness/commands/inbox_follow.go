@@ -14,6 +14,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
+	"github.com/appshapes/brigade/internal/harness/pidfile"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -232,13 +233,19 @@ func (f *follower) receiverValid() bool {
 	if life, _ := current.GrokLiveness(lookup); life == sessionmap.GrokDead {
 		return false
 	}
+	return descendsFrom(f.inv.Deps, lookup, current.ClaudePID)
+}
+
+// descendsFrom reports whether this command was started by the process pid,
+// itself or through others.
+func descendsFrom(deps Deps, lookup pidfile.LookupFunc, pid int) bool {
 	ppid := os.Getppid()
-	if f.inv.Deps.Getppid != nil {
-		ppid = f.inv.Deps.Getppid()
+	if deps.Getppid != nil {
+		ppid = deps.Getppid()
 	}
 	seen := map[int]bool{}
 	for range 32 {
-		if ppid == current.ClaudePID {
+		if ppid == pid {
 			return true
 		}
 		if ppid <= 1 || seen[ppid] {

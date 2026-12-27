@@ -137,11 +137,31 @@ actual `<brigade-message>` frame as a `userMessage` step.
   with the same factual notice. Subsequent idle wakes on `4b618` with the factual notice succeeded in ~1 s at
   `20:18:17Z -> 20:18:18Z`, `20:18:45Z -> 20:18:45Z`, `21:05:22Z -> 21:05:23Z`, and `21:07:23Z -> 21:07:24Z`.
 
-### Still not measured yet (open for work item 564)
+## 8. The measurements the owner asked for (work item 533, 2026-12-27)
 
-- The interactive approval prompt in default `auto` mode for an unapproved waker command, the exact "always allow"
-  rule written by `agy`, and whether a second `agy` session runs with no prompt under that written rule.
-- `/new` in one `agy` process: what happens to the old conversation's waker and what `agy` does with a
-  `send-message` notice for a conversation that is not in front.
-- Business/enterprise `unsandboxed(...)` allow rules (documented in Antigravity's terminal sandbox docs only),
-  `request-review` mode, Linux, and Windows.
+Client: Antigravity CLI **1.6.4** on macOS, a personal account, model Gemini Neon (High). The sessions ran in tmux with
+every other harness's variables taken out. Brigade was a build of `master` with work item 533 merged. Times are UTC.
+
+| Question | What happened |
+| --- | --- |
+| Does `auto` mode ask before the waker starts? | No. With an empty allow list the agent ran `brigade inbox wake` with `BypassSandbox: true`; after about 6 s, with no prompt, the waker listened. Antigravity's page says that `auto` mode checks such a command itself and lets "safe, reversible" ones run. |
+| Does `request-review` mode (`agentMode: ""`) ask? | Yes: "Requesting permission for: `<path>/brigade inbox wake`. Run this command?" with four choices: yes; "always allow in this conversation for commands that start with `<path>/brigade`"; "always allow for commands that start with `<path>/brigade` (Persist to settings.json)"; no. |
+| What does "always allow" write? | `command(<path>/brigade)`: a rule for the whole binary, not for `inbox wake`. |
+| Does that rule match in a second session? | Yes. The waker started with no prompt in `request-review` mode. |
+| What happens inside the sandbox? | The installed command ends with exit 11 (`mkdir: ~/.local/share/brigade: Operation not permitted`), before the waker's own probe. The probe's command, run alone, ends with exit 1 (`connect: operation not permitted`). |
+| Does an idle session wake? | Yes: sent 13:15:20, turn at 13:15:21, in `auto` mode. |
+| What happens at `/new`? | The old conversation's waker keeps running. A message to the old conversation started a turn there within 2 s (13:16:52), and the conversation in front showed nothing. |
+| What ends a waker? | The end of its `agy` process, each time (4 of 4). |
+| Does the agent start the waker when only Brigade asks? | With the request inside the long line on how a message arrives: no (1 of 1; the model called it extraneous). As a line of its own: yes, 4 of 4 with unrelated first prompts, and 2 of 2 on a resumed conversation. |
+| Two `agy` processes on one conversation, first build? | A fault. The first process's waker ended, `agy` reported that to its model, and that turn took the session back; the second process's waker then ended too (13:26:18), 36 s after it started. |
+| The same, after the change that a waker stands aside? | Both wakers stayed, `agy` reported nothing in 35 s, and one message started one turn (13:44:36). A prompt in the first process gave the session back to its waker, which was not asked for again and woke it (13:45:40). |
+| Does `agy` run the `Stop` hook when the person cancels a turn (Escape)? | No. The marker of an open turn stayed, so the message waited. The waker drops the marker after 10 minutes. |
+| A notice while an approval prompt is open? | The marker holds the waker off. With the marker removed by hand, as after 10 minutes, the notice was sent; the prompt stayed as it was and nothing was chosen. After "No" no turn started within 10 s: the message waited for the next prompt. |
+| A message during a turn? | It came at the next model call, with no notice from the waker. |
+| What can a woken turn do in `auto` mode with no allow rule? | Asked to answer through Brigade, it tried `brigade send` in the sandbox (exit 11), then outside it. Antigravity's safety review stopped it with an approval prompt: the message "delivers a communication that cannot be undone". The turn waited there. |
+
+- `agy` reports a background command that ended to the model in a `<SYSTEM_MESSAGE>`, with the command's output, here the
+  waker's own lines (13:25:31 and 13:26:18). In an idle session the report starts a turn.
+- One run for each row, except where a count is given.
+- Not measured: business and enterprise accounts and their `unsandboxed(...)` rules, `agy`'s shared server
+  (`agy server`), the injection test set, Linux, and Windows.

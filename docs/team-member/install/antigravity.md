@@ -57,75 +57,51 @@ Build's own rule. A Codex CLI session that an `agy` agent's command starts joins
 
 ## Wake an idle session
 
-Antigravity CLI hooks do not receive `ANTIGRAVITY_LS_ADDRESS` or `ANTIGRAVITY_CSRF_TOKEN`, so the hook-spawned
-watcher cannot wake an idle `agy` session directly. Instead, unless you set `"antigravity_wake": "off"` in
-`~/.config/brigade/antigravity-options.json`
-([Configure in Antigravity CLI](../configure/antigravity.md#idle-wake-antigravity_wake)), `SessionStart` (and
-`PreInvocation` once on a resumed conversation if no waker is running) asks the agent to start
-`~/.gemini/config/plugins/brigade/bin/brigade inbox wake` as a background daemon outside the command sandbox.
+A team message starts a turn in an idle `agy` session, with nobody at the prompt. What that turn can do is decided by
+Antigravity's permission mode and your allow rules. To have messages wait for your next prompt instead, set
+`"antigravity_wake": "off"` ([Configure in Antigravity CLI](../configure/antigravity.md#idle-wake-antigravity_wake)).
 
-- Inside Antigravity's default `auto` command sandbox, reading `~/.local/state/brigade` fails with `Operation not
-  permitted` (so `brigade inbox wake`, like `brigade send`, exits immediately rather than staying resident). When
-  run outside the sandbox, the waker holds a per-session lock (a second waker exits 0 immediately and does
-  nothing) and probes `agy agentapi get-conversation-metadata` on startup (guarding against an environment that can
-  read Brigade's state but cannot reach `agy`'s local loopback API).
-- When a new message lands in the session's sink while no turn is open, the waker runs the program named by
-  `ANTIGRAVITY_AGENTAPI_EXE` (or `agy` from `PATH`) with `agentapi send-message` and a short fixed factual notice
-  (`Brigade: a team message arrived. It follows as a message your user did not type, if not already delivered.`),
-  with **no message text, sender name or message id on its command line**. The woken turn starts with no person at
-  the prompt (what that turn can do is governed by Antigravity's permission mode), and its `PreInvocation` hook
-  injects the actual `<brigade-message>` frame as a user message. While a turn is open (`PreInvocation` to `Stop`),
-  the waker holds off so `PreInvocation` and `Stop` deliver mid-turn arrivals without redundant wake notices. If a
-  turn ends abruptly without firing `Stop`, the `turn-active` marker expires after 10 minutes, so a message
-  arriving while the session is idle waits at most 10 minutes before waking it.
-- The waker stops cleanly when the `agy` process exits, the session ends, or `antigravity_wake` is switched off.
-  Brigade asks to start it once per `agy` process; if you declined the prompt or stopped the waker, ask the agent
-  to run `~/.gemini/config/plugins/brigade/bin/brigade inbox wake` as a background daemon outside the sandbox. To
-  turn idle wake off so messages wait for your next prompt instead, set `"antigravity_wake": "off"` in
-  `~/.config/brigade/antigravity-options.json` (which both omits the request and causes `brigade inbox wake` to
-  refuse to run).
+- **The agent starts a small background process**, `brigade inbox wake`, outside the command sandbox: Brigade asks for
+  it at the start of a session, and once when you resume a conversation in a new `agy`. Inside the sandbox it cannot
+  run. `agy` lists it below the prompt as a running task.
+- **It wakes the session with a short fixed notice**, which has no message text and no sender's name. The message
+  itself follows as a user message. While a turn runs the waker holds off, because the message comes at the next model
+  call anyway.
+- **It ends with the `agy` process.** A second one in the same `agy` changes nothing. If you stopped it or declined
+  it, ask the agent to run `~/.gemini/config/plugins/brigade/bin/brigade inbox wake` as a background daemon outside
+  the sandbox.
+- **After `/new`, the old conversation still wakes.** Its turn runs in the background and the conversation in front
+  does not show it.
+- **After you cancel a turn with Escape**, a message can wait up to 10 minutes before it wakes the session. The same is
+  true when one command or approval prompt stays open for more than 10 minutes: the message can then wait for your next
+  prompt.
 
 ### Approve the waker once
 
-In `auto` or `request-review` mode, running the waker outside the command sandbox asks for approval unless an allow
-rule in `~/.gemini/antigravity-cli/settings.json` covers it:
+In `auto` mode, the default on a personal account, Antigravity checks the command itself and started the waker with no
+prompt (agy 1.6.4). In `request-review` mode `agy` asks. Its choice "always allow" writes a rule for **every**
+`brigade` command, `brigade send` included, so a woken turn can then send messages with no prompt.
 
-- A **prefix rule for the Brigade binary** — `"command(/Users/<you>/.gemini/config/plugins/brigade/bin/brigade)"`
-  (which you may already have from allowing `brigade send` outside the sandbox) — covers `brigade inbox wake` too
-  and lets the waker start outside the sandbox with no new prompt (measured on `agy` 1.5.30 in `auto` mode).
-- To allow only the waker without allowing other `brigade` subcommands, use a narrow rule (from Antigravity's
-  terminal sandbox documentation; the interactive unapproved prompt and the exact rule `agy` writes on "always
-  allow" are not yet measured, nor are business/enterprise `unsandboxed(...)` rules):
+To allow the waker alone, choose "Yes" there and put this rule (Antigravity's documented form; only the rule for the
+whole binary was measured) in `~/.gemini/antigravity-cli/settings.json`, with
+your home directory for `/Users/<you>`:
 
-  - **Personal accounts (`command(...)`):**
+```json
+{
+  "permissions": {
+    "allow": [
+      "command(/Users/<you>/.gemini/config/plugins/brigade/bin/brigade inbox wake)"
+    ]
+  }
+}
+```
 
-    ```json
-    {
-      "permissions": {
-        "allow": [
-          "command(/Users/<you>/.gemini/config/plugins/brigade/bin/brigade inbox wake)"
-        ]
-      }
-    }
-    ```
-
-  - **Business and enterprise accounts (`unsandboxed(...)`):**
-
-    ```json
-    {
-      "permissions": {
-        "allow": [
-          "unsandboxed(/Users/<you>/.gemini/config/plugins/brigade/bin/brigade inbox wake)"
-        ]
-      }
-    }
-    ```
-
-Replace `/Users/<you>` with your home directory (the exact path shown by `brigade whoami` on its `terminal:` line).
+On a business or enterprise account, Antigravity's documentation has `unsandboxed(...)` in the place of
+`command(...)`. That form was not measured.
 
 ## In trial
 
-The measurements are on agy 1.5.18 and 1.5.30 on macOS
+The measurements are on agy 1.5.18, 1.5.30 and 1.6.4 on macOS
 ([the live test](../../experiments/antigravity-participation.md)). These parts are not proven or not done:
 
 - **The roster shows no context yet** (work item 534). It shows the model, which the hook gives.
@@ -133,8 +109,8 @@ The measurements are on agy 1.5.18 and 1.5.30 on macOS
 - **One platform.** Only macOS was measured. The package does not run on Windows.
 - **The injection test set was not run** against Antigravity's models.
 - **The sandbox can ask for approval.** In `auto` mode, Antigravity's command sandbox applies to the commands
-  of the agent. A `brigade send` that the agent runs may need to run outside the sandbox, which asks for your
-  approval.
+  of the agent. A `brigade send` that the agent runs has to run outside the sandbox, which can ask for your
+  approval. A turn that a message started waits at that prompt until you come back.
 - **The roster shows the conversation's title.** That is the title that `agy` makes after the first turn, or the
   name that you give with `/rename` in `agy`. Until a title exists, the roster shows the name of the folder.
   `brigade rename` does not work in an `agy` session: use `/rename`.
