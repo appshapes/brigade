@@ -61,6 +61,7 @@ func TestValidatePeople(t *testing.T) {
 		"a name taken away":                  {"", &BoardName{PersonID: id}},
 		"named":                              {"", &BoardNameResult{TeamRef: "t", PersonID: id, Name: "Dana", Changed: true}},
 		"named in no team":                   {"team_ref", &BoardNameResult{PersonID: id, Name: "Dana"}},
+		"named nothing":                      {"name", &BoardNameResult{TeamRef: "t", PersonID: id}},
 		"named nobody":                       {"person_id", &BoardNameResult{TeamRef: "t", Name: "Dana"}},
 		"named with no text":                 {"name", &BoardNameResult{TeamRef: "t", PersonID: id, Name: "\xff"}},
 		"a person named by nobody's id":      {"people", &BoardPeopleResult{TeamRef: "t", People: []BoardPerson{{PersonID: id, Named: &BoardNamed{ByID: "x"}}}}},

@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -351,12 +352,73 @@ func TestBoardPart(t *testing.T) {
 	}
 }
 
+// TestBoardName: any member names themselves without a list, which only the
+// owner is given; the owner names anybody; and a name says who gave it.
+func TestBoardName(t *testing.T) {
+	t.Parallel()
+	const refusal = "only the team's owner gives somebody else a name; your own is `brigade board name me <name>`"
+	named := func(name string, changed bool) answer {
+		return okAnswer(`{"team_ref":"t","person_id":"` + aliceID + `","name":"` + name + `","changed":` + strconv.FormatBool(changed) + `}`)
+	}
+	for _, c := range []struct {
+		args    []string
+		sent    map[string]any
+		name    string
+		changed bool
+		want    string
+	}{
+		{[]string{"name", "me", " Alice "}, map[string]any{"name": "Alice"}, "Alice", true, "the board shows Alice (a11ce000) from now on, in everything they did too"},
+		{[]string{"name", "Me", "Alice"}, map[string]any{"name": "Alice"}, "Alice", false, "the board shows Alice (a11ce000) already"},
+		{[]string{"name", "me", ""}, map[string]any{}, "alice", true, "the board shows alice (a11ce000) again, which is their label"},
+		{[]string{"name", "alice@old", "Alice Li"}, map[string]any{"person_id": aliceID, "name": "Alice Li"}, "Alice Li", true, "the board shows Alice Li (a11ce000) from now on, in everything they did too"},
+	} {
+		f := boardFixture(t)
+		f.rec.on("board name", named(c.name, c.changed))
+		got, err := f.board(BoardOptions{}, c.args...)
+		if want := c.want + "; teammates are still messaged by their label\n"; err != nil || got != want {
+			t.Errorf("%q: %v\n%s\nwant\n%s", c.args, err, got, want)
+		}
+		sent := f.rec.specsOf("board name")
+		if len(sent) != 1 {
+			t.Fatalf("%q: %d were sent", c.args, len(sent))
+		}
+		wantDoc(t, sent[0].Stdin, c.sent)
+		if n := len(f.rec.specsOf("board people")); (n != 0) != (c.sent["person_id"] != nil) {
+			t.Errorf("%q: the list was asked for %d times", c.args, n)
+		}
+	}
+	f := boardFixture(t)
+	_, err := f.board(BoardOptions{}, "name", "me", "\u200b")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "nothing in it")
+	_, err = f.board(BoardOptions{}, "name", "nobody", "Kim")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
+	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team"))
+	_, err = f.board(BoardOptions{}, "name", "bob", "Bob")
+	wantBoardError(t, err, protocol.CodeUnauthorized, refusal)
+	if n := len(f.rec.specsOf("board name")); n != 0 {
+		t.Errorf("%d were sent of those that are refused here", n)
+	}
+
+	list := strings.Replace(people, `"name":"alice",`, `"name":"Alice Li","named":{"by_id":"`+bobID+`","at":"2026-12-27T09:00:00Z"},`, 1)
+	list = strings.Replace(list, `"name":"bob",`, `"name":"Bob","named":{"by_id":"`+bobID+`","at":"2026-12-27T10:00:00Z"},`, 1)
+	f.rec.on("board people", okAnswer(`{`+list+`,"waiting":[]}`)).on("board join", okAnswer(`{"team_ref":"t","person_id":"`+aliceID+`"}`))
+	got, err := f.board(BoardOptions{}, "people")
+	const who = "Alice Li (a11ce000) was named by Bob (b0b00000), 2026-12-27 09:00 UTC\nBob (b0b00000) was named by themselves, 2026-12-27 10:00 UTC\n"
+	if err != nil || !strings.Contains(got, who) || !strings.Contains(got, "a11ce000  Alice Li  alice, alice@old  ") {
+		t.Errorf("who named them: %v\n%s", err, got)
+	}
+	got, err = f.board(BoardOptions{}, "join", "bob", "alice")
+	if err != nil || !strings.HasPrefix(got, "joined: Bob (b0b00000) is Alice Li (a11ce000), who goes by alice, alice@old, with all") {
+		t.Errorf("a join of those who were given a name: %v\n%s", err, got)
+	}
+}
+
 // TestBoardRefusals: words that are none cost no child, a backend without
 // the people is told apart, and a server's refusal is kept.
 func TestBoardRefusals(t *testing.T) {
 	t.Parallel()
 	f := boardFixture(t)
-	for _, args := range [][]string{nil, {"persons"}, {"people", "x"}, {"join", "a"}, {"join", "a", "b", "c"}, {"part"}, {"open", "x"}, {"invite"}, {"invite", "a", "b"}, {"withdraw"}, {"remove"}} {
+	for _, args := range [][]string{nil, {"persons"}, {"people", "x"}, {"join", "a"}, {"join", "a", "b", "c"}, {"part"}, {"name"}, {"name", "me"}, {"name", "me", "a", "b"}, {"open", "x"}, {"invite"}, {"invite", "a", "b"}, {"withdraw"}, {"remove"}} {
 		_, err := f.board(BoardOptions{}, args...)
 		wantBoardError(t, err, protocol.CodeUsage, BoardUsage)
 	}

@@ -264,11 +264,11 @@ func (r *BoardPartResult) Validate() error {
 }
 
 // BoardName is the stdin of `board name`: the name a person is shown with
-// from now on. An empty one gives their label back, and no PersonID is
-// whoever asks.
+// from now on. None gives their label back, and no PersonID is whoever
+// asks.
 type BoardName struct {
 	PersonID string `json:"person_id,omitzero"`
-	Name     string `json:"name"`
+	Name     string `json:"name,omitzero"`
 }
 
 // Validate implements Validator.
@@ -297,8 +297,8 @@ func (r *BoardNameResult) Validate() error {
 	if err := requireString("team_ref", r.TeamRef); err != nil {
 		return err
 	}
-	if !utf8.ValidString(r.Name) {
-		return errNotUTF8("name")
+	if err := requireString("name", r.Name); err != nil {
+		return err
 	}
 	return requirePersonID("person_id", r.PersonID)
 }

@@ -169,6 +169,7 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board confirm` | `{lines?, all?, move_done?}` | `{team_ref, move_done, people, waiting, confirmed}` | convention, capability `board.people`; the team's owner only; confirms what waits (4.4.12, C-58) |
 | `board join` | `{into, person_id}` | `{team_ref, person_id}` | convention, capability `board.people`; the team's owner only; two persons are one, which cannot be undone (4.4.12, C-58) |
 | `board part` | `{principal_ref}` | `{team_ref, principal_ref, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on (4.4.12, C-58) |
+| `board name` | `{person_id?, name?}` | `{team_ref, person_id, name, changed}` | convention, capability `board.people`; a member for themselves, the team's owner for anybody; the name a person is shown with in place of their label (4.4.12, C-58) |
 | `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
 | `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
 | `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
@@ -989,12 +990,13 @@ Both answer every active member, and `unauthorized` to anyone else (4.5.7, C-56)
 A label is free text, and two members can have the same one. So a backend with the capability `board.people` gives each
 **person** of the team an id, 16 characters of `0-9a-f`, that never changes. It makes the persons once the team's board
 is there, and writes each into the board as change files under `people/<id>/`, so every member reads their names and
-labels as they read the rest of the board (4.4.11). What these four commands answer is what no file says: which
+labels as they read the rest of the board (4.4.11). What the first four commands answer is what no file says: which
 **installation** (a principal: one member on one machine) is which person. That is the backend's own record. No file of
 the board changes it, and neither does any member but the team's owner. A member's own id comes with the answer to
 `session register` (4.4.2).
 
-The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7).
+The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7). The fifth, `board name`,
+answers every member.
 
 **`board people`** lists the persons, and what waits for the owner. No stdin. Result (C-58):
 
@@ -1049,7 +1051,8 @@ The four answer the team's owner, and `unauthorized` to anyone else, a member in
 `move_done` is `false` while the team is moving in from another backend: until then a label says nothing about who an
 installation is, and every one waits. A person's `labels` are those they go by or went by. `installations` are the
 principals that are this person: `active` for one that is a member now, `confirmed` for one that the owner, or a
-sign-in, said is this person, where a label did otherwise.
+sign-in, said is this person, where a label did otherwise. A person who was given their `name` by `board name` has
+`named` too, `{"by_id": …, "at": …}`: which person did it, absent where that is not known, and when.
 
 `waiting` has one line for each thing the owner has to say, and `line` names it, the same for as long as it waits with that
 person. What a confirmation of the whole list takes comes first. A server may leave lines out of a long list, and says so
@@ -1138,8 +1141,37 @@ Result, with the new person (C-58):
 }
 ```
 
+**`board name`** says what a person is shown with, in place of their label, wherever the board names them, in what they did
+before too. A member names themselves, and leaves `person_id` out for that; the team's owner names anybody. Without a
+`name`, or with an empty one, the person is shown with their label again.
+
+```json
+{
+  "person_id": "0123456789abcdef",
+  "name": "Dana"
+}
+```
+
+Result, with what the person is shown with now, and whether that is another than before (C-58):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "person_id": "0123456789abcdef",
+  "name": "Dana",
+  "changed": true
+}
+```
+
+A name that somebody else on the board has, or goes or went by, without regard to case, is `conflict` with
+`details.reason = "name_taken"`; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
+one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
+labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label waits for
+the owner as one with their label does.
+
 A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
-`board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`.
+`board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`, and to
+`board name` alone, for one that is older than that command, `"server_lacks_board_name"`.
 
 ### 4.4.13 Who opens a board in a browser
 
@@ -1385,7 +1417,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `team.move` | `team move`, `team moved` | the team's owner records where the team went and its move ticket; every active member reads the record (4.4.10) |
 | `team.take_in` | `team take-in`, `team open-move`, `team close-move` | the holder of a team's join secret takes the team in at this backend and owns it; the owner opens and closes the move whose ticket admits a `team join` (4.4.10) |
 | `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
-| `board.people` | `board people`, `board confirm`, `board join`, `board part`, and `person_id` in a registration's result | which person each installation is (4.4.12); the team's owner only. Advertised as `board.exchange` is |
+| `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
 | `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |
@@ -1511,7 +1543,7 @@ once.
 | C-55 | 4.4.10 team close-move (cap `team.take_in`) | 4.2 `team close-move`; 4.4.10 `team close-move` |
 | C-56 | 4.4.11 board push and board changes (cap `board.exchange`) | 4.2 `board push`, `board changes`; 4.4.2 result; 4.4.11 |
 | C-57 | 4.4.9 board events (caps `board.exchange`, `message.watch.stdin_commands`) | 4.4.9 `board`, `board_follow` |
-| C-58 | 4.4.12 the people of a board (caps `board.people`, `board.exchange`) | 4.2 `board people`, `board confirm`, `board join`, `board part`; 4.4.2 result; 4.4.12 |
+| C-58 | 4.4.12 the people of a board (caps `board.people`, `board.exchange`) | 4.2 `board people`, `board confirm`, `board join`, `board part`, `board name`; 4.4.2 result; 4.4.12 |
 | C-59 | 4.4.13 who opens a board in a browser (caps `board.app`, `board.people`) | 4.2 `board open`, `board invite`, `board withdraw`, `board remove`; 4.4.10 `team revoke-member`; 4.4.12; 4.4.13 |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)

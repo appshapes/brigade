@@ -424,6 +424,55 @@
         "apart"
       ]
     },
+    "BoardName": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardNameResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "person_id",
+        "name",
+        "changed"
+      ]
+    },
+    "BoardNamed": {
+      "properties": {
+        "by_id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "at"
+      ]
+    },
     "BoardOpenResult": {
       "properties": {
         "team_ref": {
@@ -534,6 +583,16 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "named": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardNamed"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "installations": {
           "items": {

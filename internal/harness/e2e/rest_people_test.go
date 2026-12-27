@@ -27,7 +27,9 @@ import (
 //     an older plugin reads, the labels, is in every change.
 //  4. bob joins again under another label: he is the same person, and what he
 //     did shows the new name.
-//  5. alice's session says that he is her, and his next session has her id.
+//  5. He names himself, he cannot name her, and she names him: her machine
+//     shows the name, and what is written still says his label.
+//  6. alice's session says that he is her, and his next session has her id.
 //
 // The stand-in server does not know the people, so this runs where a built
 // server is named (`make server-test`).
@@ -154,6 +156,28 @@ func TestThePeopleOfABoardThroughTheRealBinary(t *testing.T) {
 	})
 
 	// --- 5 ---
+	if res := b.run(b.restEnv(last), "", "board", "name", "me", "Bob"); res.exit != 0 || !strings.Contains(res.stdout, "the board shows Bob ("+bobID[:8]+")") {
+		t.Fatalf("bob's own name: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	if res := b.run(b.restEnv(last), "", "board", "name", aliceID[:8], "Kim"); res.exit != 5 || !strings.Contains(res.stdout+res.stderr, "only the team's owner gives somebody else a name") {
+		t.Errorf("a name for alice by bob: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	if res := b.run(b.restEnv(alice), "", "board", "name", bobLabel, "Bob Berg"); res.exit != 0 {
+		t.Fatalf("a name for bob by the owner: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+	testutil.Await(t, waitLong, pollEvery, "bob's name on alice's machine", func() bool {
+		return b.workItem(alice, "", "show", itoa(number)).Item.Assignee == "Bob Berg"
+	}, b.boardState)
+	// He is still found by the label and by the name, and each writes the label.
+	b.changes(alice, "For him\n", "add", "--to", "Bob Berg")
+	if content := b.changeOf(b.mustMap(alice).BoardFolder, "For him"); !strings.Contains(content, `"assignee":"`+bobLabel+`"`) || !strings.Contains(content, `"assignee_id":"`+bobID+`"`) {
+		t.Errorf("what alice assigned to him by the name: %s", content)
+	}
+	if res := b.run(b.restEnv(alice), "", "board", "people"); !strings.Contains(res.stdout, "Bob Berg ("+bobID[:8]+") was named by "+aliceLabel) || !strings.Contains(res.stdout, bobLabel) {
+		t.Errorf("who named bob:\n%s\n%s", res.stdout, res.stderr)
+	}
+
+	// --- 6 ---
 	if res := b.run(b.restEnv(alice), "", "board", "join", bobID[:8], aliceID[:8]); res.exit != 0 || !strings.Contains(res.stdout, "this cannot be undone") {
 		t.Fatalf("board join in a session: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}

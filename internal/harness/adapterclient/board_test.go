@@ -105,6 +105,13 @@ func TestThePeoplesCommands(t *testing.T) {
 			}
 			return r.PersonID, nil
 		}},
+		"name": {`{"person_id":"` + id + `","name":"n"}`, `{"team_ref":"t","person_id":"` + id + `","name":"n","changed":true}`, func() (string, error) {
+			r, err := c.BoardName(t.Context(), &protocol.BoardName{PersonID: id, Name: "n"})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
 		"invite": {`{"person_id":"` + id + `"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"n","person_id":"` + id + `","link":"https://b.example/#s","ends_at":"2026-12-31T09:00:00Z"}`, func() (string, error) {
 			r, err := c.BoardInvite(t.Context(), &protocol.BoardInvite{PersonID: id})
 			if err != nil {
