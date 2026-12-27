@@ -747,6 +747,7 @@ func TestAntigravityWakeOption(t *testing.T) {
 				t.Fatalf("missing warning %q in %q", tc.wantWarn, text)
 			}
 
+			firstHost := f.deps.Getppid
 			// Resumed in a new host process without a live waker: still no nudge.
 			secondHost := testutil.NewSleeper(t)
 			f.deps.Getppid = func() int { return secondHost }
@@ -754,6 +755,19 @@ func TestAntigravityWakeOption(t *testing.T) {
 			_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
 			if strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
 				t.Fatalf("resumed prompt nudged when antigravity_wake=%v: %q", tc.value, out)
+			}
+
+			// Switched on while the first process still runs: that process was
+			// not asked before, so it is asked now, once.
+			f.deps.Getppid = firstHost
+			if err := os.WriteFile(filepath.Join(f.configDir, config.AntigravityOptionsFile), []byte(`{"antigravity_wake":"on"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for i, want := range []bool{true, false} {
+				_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+				if got := strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake"); got != want {
+					t.Fatalf("prompt %d after the switch to on: asked %v, want %v", i+1, got, want)
+				}
 			}
 		})
 	}

@@ -348,7 +348,6 @@ func (w *waker) loop() error {
 			w.inCharge()
 		case <-pollTick.C:
 			if !w.held {
-				lastWoken = ""
 				pendingSince = time.Time{}
 				continue
 			}

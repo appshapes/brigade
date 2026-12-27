@@ -206,7 +206,9 @@ func (r *run) antigravityAnswer(out io.Writer) ([]byte, *inbound.Batch) {
 	switch r.args.sub {
 	case SubSessionStart:
 		r.sessionStart()
-		r.stampWakeNudge()
+		if r.wakeAsked {
+			r.stampWakeNudge()
+		}
 	case SubPrompt:
 		if probe.InvocationNum == nil || *probe.InvocationNum == 0 {
 			// Before the prompt's own work, which can take seconds: the
@@ -350,14 +352,11 @@ func (r *run) antigravityWakeNudge(alreadySaid bool) {
 	if slices.Contains(wakeNudgeStamps(stampPath), stamp) {
 		return
 	}
-	if !writeWakeNudgeStamp(stampPath, stamp) {
-		return
-	}
-	if alreadySaid {
-		return
-	}
 	line := wakeAskLine(r.commandName(f))
-	if r.fits(line) {
+	if !alreadySaid && !r.fits(line) {
+		return
+	}
+	if writeWakeNudgeStamp(stampPath, stamp) && !alreadySaid {
 		r.say(line)
 	}
 }

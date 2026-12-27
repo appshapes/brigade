@@ -701,6 +701,14 @@ func TestInboxWakeRespectsAntigravityWakeOption(t *testing.T) {
 		}
 		writeOpt(t, wf.root, `{"antigravity_wake":"on"}`)
 		testutil.Eventually(t, followHangCatcher, 10*time.Millisecond, func() bool { return wakes.Load() == 1 })
+		// Off and on again: the same message is not announced twice.
+		writeOpt(t, wf.root, `{"antigravity_wake":"off"}`)
+		time.Sleep(150 * time.Millisecond)
+		writeOpt(t, wf.root, `{"antigravity_wake":"on"}`)
+		time.Sleep(300 * time.Millisecond)
+		if wakes.Load() != 1 {
+			t.Fatalf("one message was announced %d times", wakes.Load())
+		}
 		close(stop)
 		if err := <-done; err != nil {
 			t.Fatalf("waker exit: %v", err)

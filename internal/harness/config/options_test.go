@@ -802,6 +802,27 @@ func TestParseAntigravityWake(t *testing.T) {
 	}
 	d := newDirs(t)
 	agyEnv := []string{"HOME=" + d.home, config.AntigravitySessionIDVar + "=503ea697-f737-41f1-82d3-168f4fbc2c00"}
+	// A link whose target is gone is not a missing file: the target may say
+	// off.
+	path, err := config.OptionsPath(agyEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if on, warn := config.AntigravityWakeEnabled(agyEnv, os.ReadFile); !on || warn != "" {
+		t.Fatalf("no options file: (%v, %q)", on, warn)
+	}
+	if err := os.Symlink(filepath.Join(d.home, "gone.json"), path); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	if on, warn := config.AntigravityWakeEnabled(agyEnv, os.ReadFile); on || warn == "" {
+		t.Fatalf("a link to a missing options file: (%v, %q), want off with a warning", on, warn)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name     string
 		readFile func(string) ([]byte, error)

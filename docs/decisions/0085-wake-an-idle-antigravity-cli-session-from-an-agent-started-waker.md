@@ -99,7 +99,7 @@ notice as a notice rather than an instruction, and offering an opt-out option. T
    - `brigade inbox wake` polls `inbound.UnreadFingerprint` (the `PreInvocation` cursor and the
      byte offset past the last complete unread record, so that a partial delivery wakes again for the rest) with a 350 ms settle window and exponential backoff on send errors, and holds off
      while `turn-active` is present (with a 10-minute safety expiry in case a turn terminates without running `Stop`).
-   - A message is announced once. When `agy` took the notice and no turn followed, the message waits for the next
+   - A waker announces a message once, also after `antigravity_wake` was off and on again. When `agy` took the notice and no turn followed, the message waits for the next
      message or prompt: a second notice for the same message could start turns without end. Brigade's own notice of messages it held back or dropped is announced as a message is.
 
 ## Alternatives considered

@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -165,7 +166,9 @@ func AntigravityWakeEnabled(environ []string, readFile func(string) ([]byte, err
 	}
 	data, err := readFile(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		// A link whose target is gone reads as "not there" too, and the
+		// file behind it may say off.
+		if _, lerr := os.Lstat(path); errors.Is(err, fs.ErrNotExist) && errors.Is(lerr, fs.ErrNotExist) {
 			return true, ""
 		}
 		return false, "Brigade: " + filepath.Base(path) + " could not be read; idle wake is off for this session."
