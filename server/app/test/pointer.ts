@@ -1,8 +1,9 @@
 // The mouse of the tests' pages. A WebKit with no window, on a Mac, has told its page of a pointer hundreds of points from where the test had
 // sent it, in the moment somebody at that Mac went to another desktop (work items 607 and 630). A press or a hover by a locator is held
 // against what it hits by Playwright itself, and made again. What goes through `page.mouse` is held here: what the page is told of another
-// place is kept from the app, and the step is made again, at most three times, and said. A step that arrives is never made again,
-// whatever the app does of it. It arrives when the page hears its own event (a press is no move) at the place it was sent to.
+// place is kept from the app, and the step is made again, and that is said. It is made again once the pointer is steady, because two changes
+// of desktop in a row take about two seconds (work item 637), and it fails when it has not arrived after `patience`. A step that arrives
+// is never made again, whatever the app does of it. It arrives when the page hears its own event (a press is no move) at the place it was sent to.
 
 import assert from "node:assert/strict";
 import type { Locator, Mouse, Page } from "playwright-core";
@@ -18,6 +19,8 @@ interface Heard {
   elsewhere?: Point | undefined;
   /** Where the app was last told of, by whatever sent it there. */
   last?: Point | undefined;
+  /** Where the page was last told of while everything is kept from the app. */
+  kept?: Point | undefined;
 }
 type Hears = Window & { pointerHeard?: Heard };
 
@@ -48,14 +51,16 @@ export function hearsThePointer(): void {
         heard.elsewhere = at;
         // A pointer that went on elsewhere is not there any more; a press that arrived was one.
         if (heard.by === "pointermove") heard.told = undefined;
-      }
+      } else if (kind === "pointermove") heard.kept = at;
       event.preventDefault();
       event.stopImmediatePropagation();
     }, true);
 }
 
-/** How often a step is made again. */
-const AGAIN = 3;
+/** How long a step is made again and again until it arrives, in milliseconds. A test of a pointer that never does may have less of it. */
+export const patience = { is: 8000 };
+/** How long the page is told of the right places, one after the other, before the pointer counts as steady. */
+const STEADY = 300;
 /** The mouse as Playwright has it, under the one that is held against the page. */
 const own = new WeakMap<Page, Pick<Mouse, "move" | "down" | "up">>();
 export const ownMouse = (page: Page): Pick<Mouse, "move" | "down" | "up"> => own.get(page)!;
@@ -106,22 +111,41 @@ export function steady(page: Page): void {
     }).catch(() => undefined);
   };
   const saying = (to: Point, told: Point | undefined) => `the Mac moved the pointer: sent to ${to.join(", ")}, and the page was told of ${told?.join(", ") ?? "none"}`;
+  /**
+   * Sends the pointer to and fro at a place, with nothing of it for the app, until the page has been told of nothing else for a while, or
+   * until `end`. Leaves it at the place itself, or beside it, from where a move to that place can be heard.
+   */
+  const steadies = (to: Point, end: number, isAt: boolean): Promise<unknown> => {
+    const near: Point = [to[0], beside(to[1])];
+    return heardOf("nothing", undefined, async () => {
+      /** Whether the page is told of just this place soon. A page that has gone tells nothing any more, and is not waited for. */
+      const isHeard = async (at: Point): Promise<boolean> => {
+        await page.evaluate(() => void ((window as Hears).pointerHeard!.kept = undefined)).catch(() => {});
+        await raw.move(...at);
+        for (const until = Date.now() + 250; Date.now() < until; await new Promise((over) => setTimeout(over, 10))) {
+          const kept = await page.evaluate(() => (window as Hears).pointerHeard?.kept).catch(() => at);
+          if (kept) return isSame(kept, at);
+        }
+        return false;
+      };
+      for (let since = Date.now(); Date.now() - since < STEADY && Date.now() < end; )
+        if (!(await isHeard(near)) || !(await isHeard(to))) since = Date.now();
+      if (!isAt) await raw.move(...near);
+    }, 0);
+  };
   /** Makes a step until it arrives. `back` takes back a press, or a letting go, that went elsewhere: the app hears of neither. */
   const arrives = async (from: Point, to: Point, by: string, send: () => Promise<void>, back?: () => Promise<void>): Promise<void> => {
     let begins = from;
-    for (let nth = 0; ; nth++) {
+    for (const end = Date.now() + patience.is; ; ) {
       const heard = await heardOf([begins, to], by, send, 500);
       if (!heard || heard.told) return;
       const said = saying(to, heard.elsewhere);
-      assert.ok(nth < AGAIN, said);
+      assert.ok(Date.now() < end, said);
       console.log(said);
       // A pointer that is there already tells of nothing, so it comes from beside.
       begins = back ? to : [to[0], beside(to[1])];
-      await heardOf("nothing", undefined, async () => {
-        await back?.();
-        await raw.move(to[0], beside(to[1]));
-        if (back) await raw.move(...to);
-      }, 0);
+      if (back) await heardOf("nothing", undefined, back, 0);
+      await steadies(to, end, !!back);
     }
   };
   const beside = (y: number) => (y < 6 ? y + 6 : y - 6);

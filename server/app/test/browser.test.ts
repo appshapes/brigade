@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { BROWSERS, card, column, drag, KINDS, Session } from "./browser.ts";
-import { ownMouse } from "./pointer.ts";
+import { ownMouse, patience } from "./pointer.ts";
 
 for (const name of BROWSERS) {
   describe(`a drag in ${name}`, () => {
@@ -60,8 +60,11 @@ for (const name of BROWSERS) {
       const { mock } = t.mock.method(console, "log", () => {});
       await page.mouse.move(5, 5);
       goesOff("move", () => true);
+      const { is } = patience;
+      t.after(() => void (patience.is = is));
+      patience.is = 1000;
       await assert.rejects(drag(page, card(page, todo()), column(page, "doing")), /the Mac moved the pointer: sent to .* told of/);
-      assert.equal(mock.callCount(), 3, "it was sent four times");
+      assert.equal(mock.callCount(), 1, "it was sent again, once in all that time, because the pointer was never steady");
     });
 
     test("a drag that the page ignores fails the first time", async (t) => {

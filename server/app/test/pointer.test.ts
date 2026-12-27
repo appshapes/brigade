@@ -64,6 +64,25 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.mouse.down();
     assert.equal((await app("pointerdown")).length, 1);
   });
+  // As the Mac's log had it on 2026-12-27: two changes of desktop, 1.2 seconds from the end of one to the end of the other. What lies between
+  // them here is too short to count as steady.
+  for (const [what, step] of [["elsewhere", "move"], ["of nothing", "down"]] as const)
+    test(`a ${step} during two changes of desktop in a row, when the page is told ${what}, arrives once they are over`, async (t) => {
+      const { mock } = t.mock.method(console, "log", () => {});
+      await page.mouse.move(step === "move" ? 100 : 400, 230);
+      const own = ownMouse(page);
+      const { move, down, up } = own;
+      const begun = Date.now();
+      const changes = () => [[0, 700], [900, 1900]].some(([from, to]) => Date.now() - begun >= from! && Date.now() - begun < to!);
+      own.move = async (x, y, options) => (changes() ? step === "move" ? move(x + 300, y, options) : undefined : move(x, y, options));
+      own.down = async (options) => (changes() ? undefined : down(options));
+      own.up = up;
+      await (step === "move" ? page.mouse.move(400, 230) : page.mouse.down());
+      const arrived = await app(`pointer${step}`);
+      assert.deepEqual([arrived.at(-1), arrived.filter((one) => one.endsWith(" 400,230")).length], [`pointer${step} 400,230`, 1]);
+      assert.ok(Date.now() - begun >= 1900, "both were waited for");
+      assert.equal(mock.callCount(), 1, "it was sent again once, and said");
+    });
   test("a step that is lost while the page's clock stands is made again, and nothing hangs", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
     await page.clock.install();
