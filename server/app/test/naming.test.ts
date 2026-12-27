@@ -1,0 +1,170 @@
+// What the board shows a person as (work item 674): everybody names themselves, the team's owner names anybody, and a name says
+// nothing of who somebody is where that matters: there the label stands beside it.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { BrowserContextOptions, Locator, Page } from "playwright-core";
+import { LANTERN, withProjects } from "../standin/made.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+
+const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
+const team = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
+const field = (page: Page): Locator => dialog(page).getByRole("textbox");
+const save = (page: Page): Promise<void> => dialog(page).getByRole("button", { name: "Save", exact: true }).click();
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>, context: BrowserContextOptions = {}) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened, context });
+      try {
+        await run(session, session.page);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+
+  each("somebody gives themselves a name, and is called so everywhere at once", async (session, page) => {
+    const board = session.board();
+    const you = board.people[0]!;
+    const label = you.name;
+    const mine = session.some(({ assignee_id, stands, kind }) => assignee_id === you.id && stands === "lists" && !kind);
+    await session.open("board");
+    const card = page.locator(`#main [data-id="${mine.id}"]`);
+    const colour = () => card.locator(".face").evaluate((face) => (face as HTMLElement).style.getPropertyValue("--hue"));
+    const before = await colour();
+    await page.locator(".side .account").click();
+    await dialog(page).getByRole("button", { name: `Your name in ${board.name}…` }).click();
+    assert.equal(await field(page).inputValue(), "");
+    await dialog(page).getByText(`Without a name the board shows ${label.split("@")[0]}.`).waitFor();
+    await field(page).fill("Robin Vale");
+    await dialog(page).getByText(`Everybody in ${board.name} sees this name. ${label.includes("@") ? "Your address" : `“${label}”`} stays on the page People.`).waitFor();
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await page.locator(".side .account").getByText("Robin Vale").waitFor();
+    await card.getByText("Assigned to Robin Vale").waitFor({ state: "attached" });
+    assert.equal(await colour(), before, "the face keeps its colour");
+    // The menu says the address under it, and the name is there to change.
+    await page.locator(".side .account").click();
+    await dialog(page).locator(".who-it-is").getByText("kim@example.com").waitFor();
+    await dialog(page).getByRole("button", { name: `Your name in ${board.name}…` }).click();
+    assert.equal(await field(page).inputValue(), "Robin Vale");
+    // An empty one gives the label back.
+    await field(page).fill("");
+    await save(page);
+    await until(() => board.people[0]!.name === label && !board.people[0]!.named, "the label again");
+    await page.locator(".side .account").getByText(label.split("@")[0]!, { exact: true }).waitFor();
+  });
+
+  each("who does not own the team names nobody else, and People says who named whom", async (session, page) => {
+    const board = session.board();
+    const [you, sam] = board.people;
+    board.call(sam!, "Samira", sam!.id);
+    await session.open("people", TEAMS.ours);
+    await team(page).first().waitFor();
+    assert.equal(await team(page).getByRole("button", { name: /^Name…/ }).count(), 1);
+    await team(page).filter({ hasText: "Samira" }).getByText(`${sam!.named!.label}, chose this name on`).waitFor();
+    await team(page).getByRole("button", { name: /^Name…/ }).click();
+    await field(page).fill("samira");
+    await save(page);
+    await dialog(page).getByRole("alert").getByText("Somebody else in the team has that name, or had it.").waitFor();
+    assert.equal(await field(page).inputValue(), "samira");
+    assert.ok(await field(page).evaluate((input) => input === document.activeElement), "the focus is in the field");
+    await field(page).fill("Robin");
+    await save(page);
+    await dialog(page).waitFor({ state: "detached" });
+    assert.equal(you!.name, "Robin");
+  });
+
+  each("the owner names somebody, who is known by the label where it is settled who they are", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    const sam = board.people.find(({ name }) => name === "sam@example.com")!;
+    await session.open("people", TEAMS.large);
+    const line = team(page).filter({ hasText: "sam@example.com" });
+    await line.getByRole("button", { name: /^Name…/ }).click();
+    await field(page).fill("Samira");
+    await dialog(page).getByText(`Everybody in ${board.name} sees this name for sam@example.com.`).waitFor();
+    await save(page);
+    await line.getByText("sam@example.com, named by you on").waitFor();
+    assert.equal(sam.name, "Samira");
+    await page.getByText("Did Samira (sam@example.com) in the list below do it?").waitFor();
+    await line.getByRole("button", { name: /^Remove/ }).click();
+    await dialog(page).getByText("Samira (sam@example.com) cannot open the board").waitFor();
+  });
+
+  each("a decision says whose word it is with the label, and what is said in passing the name alone", async (session, page) => {
+    const board = session.board();
+    const [you, sam] = board.people;
+    const label = sam!.name;
+    const item = board.held.get(session.some(({ stands, kind }) => stands === "lists" && !kind).id)!.whole;
+    item.assignee_id = sam!.id;
+    item.assignee = sam!.name;
+    item.comments = [
+      { at: "2026-11-02T08:00:00Z", by: you!.name, by_id: you!.id, text: "", version: "a1", decision: { version: "a1", kind: "decision", question: "Which licence?", answer: "MIT", given_by: sam!.name, given_by_id: sam!.id, reads: "stands", how: "apart" } as never },
+      { at: "2026-11-03T08:00:00Z", by: sam!.name, by_id: sam!.id, text: "Thank you", version: "a2" },
+    ];
+    board.call(sam!, "Samira", sam!.id);
+    await session.open(`board/${item.id}`);
+    await panel(page).locator(".story .comment").first().waitFor();
+    await panel(page).getByText(`Samira (${label})`).first().waitFor();
+    const said = panel(page).locator(".story .comment", { hasText: "Thank you" });
+    await said.getByText("Samira", { exact: true }).waitFor();
+    assert.equal(await said.getByText(label).count(), 0);
+  });
+
+  each("a project's page that is open says the new name in its marks and decisions, with the label", async (session, page) => {
+    const board = session.board();
+    withProjects(board);
+    const [, dana] = board.people;
+    const label = dana!.name;
+    const { requirements } = (board.projects as unknown as { all: Map<string, { requirements: { id: string; marks: { by: string; by_id?: string }[]; mark?: object; decisions?: unknown[] }[] }> }).all.get(LANTERN)!;
+    const one = requirements[0]!;
+    for (const mark of one.marks) (mark.by = label), (mark.by_id = dana!.id);
+    one.decisions = [{ in: `requirements/${one.id}`, version: "a1b2c3d4", kind: "decision", question: "Where do notes live?", answer: "On every machine", given_by: label, given_by_id: dana!.id, reads: "stands", how: "apart", at: "2026-11-02T08:00:00Z" }];
+    await session.open(`projects/${LANTERN}`);
+    const first = page.locator("#main li", { hasText: "Where do notes live?" }).last();
+    await first.getByText(/Decided by dana on/).waitFor();
+    await page.getByText(/said by dana$/).first().waitFor();
+    board.call(dana!, "Dana Field", dana!.id);
+    await page.getByText(`Decided by Dana Field (${label}) on`).waitFor();
+    await page.getByText(`said by Dana Field (${label})`).first().waitFor();
+  });
+
+  each("a team with a long name fits in the menu and in the dialog of the narrowest phone", async (session, page) => {
+    session.board().name = "The harbour office of the northern and the western islands, second floor";
+    await page.setViewportSize({ width: 320, height: 640 });
+    await session.open("board");
+    await page.getByRole("button", { name: /Where to go|side bar/ }).first().click();
+    await page.locator(".side .account").click();
+    const fits = async (what: string) => {
+      const over = await dialog(page).evaluate((one) => [one, ...one.querySelectorAll<HTMLElement>("*")].filter((each) => { const { left, right } = each.getBoundingClientRect(); return right > innerWidth + 0.5 || left < -0.5; }).map((each) => each.outerHTML.slice(0, 80)));
+      assert.deepEqual(over, [], what);
+    };
+    await dialog(page).getByRole("button", { name: /^Your name in/ }).waitFor();
+    await page.waitForTimeout(400);
+    await fits("the menu");
+    await dialog(page).getByRole("button", { name: /^Your name in/ }).click();
+    await field(page).fill("Robin");
+    await page.waitForTimeout(400);
+    await fits("the dialog");
+  }, PHONE);
+
+  each("on a phone the three buttons of somebody's line stay inside it", async (session, page) => {
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await session.open("people", TEAMS.large);
+      await team(page).getByRole("button", { name: /^The same as/ }).first().waitFor();
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      assert.ok(wide[0]! <= wide[1]!, `${wide.join(" of ")} at ${width}`);
+      const out = await team(page).locator("button").evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().right > innerWidth).length);
+      assert.equal(out, 0);
+      const rows = await team(page).evaluateAll((all) => all.map((line) => new Set([...line.querySelectorAll("button")].map((one) => Math.round(one.getBoundingClientRect().top))).size));
+      assert.ok(rows.every((lines) => lines === 1), `the buttons of each stand on one line: ${rows.join()} at ${width}`);
+    }
+  }, PHONE);
+}

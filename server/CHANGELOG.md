@@ -14,7 +14,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0091). The server has a third gateway, off until its operator turns it on
+- **A session can write to a person on Microsoft Teams** (work item 686, ADR 0092). The server has a third gateway, off until its operator turns it on
   with a bot in their own Microsoft directory. Whoever adds the app Brigade in Teams can then be written to by their email address, and reads the message in
   their chat with it. This is the first step: an answer there does not reach the session yet, and Brigade is in no channel. A server taken
   back to an earlier version needs `msteams` taken out of the gateways' file first
@@ -39,6 +39,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands before the rest, after what is urgent, and both headings count it, as in "4, 1 new".
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **A person has a name on the board** (work item 674, ADR 0091). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
+  everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
+  A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
+  `/v1/board/name`, and a listed person may have `named`
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
+### Changed
+
+- **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
+  stays when the name changes.
 
 ### Fixed
 

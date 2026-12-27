@@ -8,7 +8,7 @@ use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
 use crate::limits;
-use crate::people::Confirmation;
+use crate::people::{Confirmation, Naming};
 
 /// The fixed, case-sensitive prefix of a join secret (BAP/1 4.4.10).
 pub const JOIN_SECRET_PREFIX: &str = "brg1.";
@@ -483,6 +483,8 @@ pub enum Command {
         /// The person that turns out to be that one.
         person_id: String,
     },
+    /// `/v1/board/name`, with the team.
+    BoardName(String, Naming),
     /// `/v1/board/open`, with the team.
     BoardOpen(String),
     /// `/v1/board/invite`, with the team.
@@ -576,6 +578,10 @@ impl Command {
                 into: document.named_required_text("into")?,
                 person_id: document.named_required_text("person_id")?,
             }),
+            "/v1/board/name" => Ok(Self::BoardName(
+                document.named_required_text("team_ref")?,
+                Naming::read(document)?,
+            )),
             "/v1/board/open" => Ok(Self::BoardOpen(document.named_required_text("team_ref")?)),
             "/v1/board/invite" => Ok(Self::BoardInvite(
                 document.named_required_text("team_ref")?,
@@ -626,6 +632,7 @@ impl Command {
                 | "/v1/board/confirm"
                 | "/v1/board/join"
                 | "/v1/board/part"
+                | "/v1/board/name"
                 | "/v1/board/open"
                 | "/v1/board/invite"
                 | "/v1/board/withdraw"

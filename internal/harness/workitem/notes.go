@@ -1,6 +1,7 @@
 package workitem
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/appshapes/brigade/internal/protocol"
@@ -16,14 +17,22 @@ func (c *Comment) IsNote() bool { return c.For != "" || c.ForID != "" }
 
 // IsFor reports whether the note is for m, by the person's id where both have
 // one and by the label otherwise.
-func (c *Comment) IsFor(m Member) bool { return c.IsNote() && isMember(c.For, c.ForID, m) }
+func (c *Comment) IsFor(m Member) bool {
+	return c.IsNote() && isMember(cmp.Or(c.forLabel, c.For), c.ForID, m)
+}
 
 // IsOwn reports whether the note is for whoever wrote it.
 func (c *Comment) IsOwn() bool {
-	return c.IsNote() && isMember(c.By, c.ByID, Member{ID: c.ForID, Label: c.For})
+	return c.IsNote() && c.isBy(c.isFor())
 }
 
-// isMember reports whether a name and an id of the board are m's.
+// isFor is whom the note is for, by the label they go by.
+func (c *Comment) isFor() Member { return Member{ID: c.ForID, Label: cmp.Or(c.forLabel, c.For)} }
+
+// isBy reports whether m wrote the comment.
+func (c *Comment) isBy(m Member) bool { return isMember(cmp.Or(c.byLabel, c.By), c.ByID, m) }
+
+// isMember reports whether a label and an id of the board are m's.
 func isMember(label, id string, m Member) bool {
 	if id != "" && m.ID != "" {
 		return id == m.ID
@@ -48,9 +57,9 @@ func readNotes(comments []Comment) {
 		if !n.IsNote() {
 			continue
 		}
-		who := Member{ID: n.ForID, Label: n.For}
+		who := n.isFor()
 		n.Answered = slices.ContainsFunc(comments, func(c Comment) bool {
-			return slices.Contains(c.Answers, n.Version) && isMember(c.By, c.ByID, who)
+			return slices.Contains(c.Answers, n.Version) && c.isBy(who)
 		})
 	}
 }
@@ -78,13 +87,14 @@ func (c *Change) sanitizeNote() {
 
 // comment is the comment that a change of a work item carries.
 func (b *Board) comment(c *Change, by, byID string) Comment {
-	said := Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment, For: c.For, ForID: c.ForID, Answers: c.Answers}
+	said := Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment, For: c.For, ForID: c.ForID, Answers: c.Answers, byLabel: b.LabelNow(by, byID)}
 	if !said.IsNote() {
 		return said
 	}
 	said.Version = c.version()
 	if b.people != nil {
 		said.For, said.ForID, _ = b.people.who(c.For, c.ForID, c.At)
+		said.forLabel = b.LabelNow(said.For, said.ForID)
 	}
 	return said
 }

@@ -101,12 +101,13 @@ On a business or enterprise account, Antigravity's documentation has `unsandboxe
 
 ## In trial
 
-The measurements are on agy 1.5.18, 1.5.30 and 1.6.4 on macOS
+The measurements are on agy 1.5.18, 1.5.30 and 1.6.4 on macOS, and on 1.6.4 on Linux
 ([the live test](../../experiments/antigravity-participation.md)). These parts are not proven or not done:
 
 - **The roster shows no context yet** (work item 534). It shows the model, which the hook gives.
 - **Only the CLI was tested.** The Antigravity App and the Antigravity IDE were not tested.
-- **One platform.** Only macOS was measured. The package does not run on Windows.
+- **Linux is measured in part.** On Ubuntu 24.04 (x86_64, agy 1.6.4, 2026-12-27) the install and the wake of an idle session
+  worked, with a `brigade` built from `master` ([the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). The package does not run on Windows.
 - **The injection test set was not run** against Antigravity's models.
 - **The sandbox can ask for approval.** In `auto` mode, Antigravity's command sandbox applies to the commands
   of the agent. A `brigade send` that the agent runs has to run outside the sandbox, which can ask for your

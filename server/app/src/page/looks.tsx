@@ -1,13 +1,15 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
 import type { ReactNode } from "react";
-import { short } from "../core/named.ts";
+import { called } from "../core/called.ts";
 import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isAsked, isLost, isUrgent, PART_NAMES, partOf, releaseOf, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isAsked, isLost, isUrgent, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
+
+export { called };
 
 /** A colour that is always the same for one text. */
 export function hue(text: string): number {
@@ -32,27 +34,21 @@ export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finish
   );
 }
 
-const shorts = new WeakMap<Shown["people"], Map<string, number>>();
-
 /**
- * What a person is called where they are named in passing: whoever has no name but an address, by what is before the at sign,
- * unless that is somebody else's too.
+ * Somebody where a line says whose word something is. A name can be anything, so for one who was given theirs the label they go by
+ * stands beside it.
  */
-export function called<Name extends string | undefined>({ people }: Shown, name: Name): Name {
-  if (name === undefined) return name;
-  let times = shorts.get(people);
-  if (!times) {
-    shorts.set(people, (times = new Map()));
-    for (const one of new Set(people.map(({ name }) => name))) times.set(short(one), (times.get(short(one)) ?? 0) + 1);
-  }
-  return ((times.get(short(name)) ?? 0) > 1 ? name : short(name)) as Name;
+export function whose(shown: Shown, name: string | undefined, id: string | undefined): string | undefined {
+  const label = id === undefined ? undefined : shown.people.find((person) => person.id === personNow(shown, id) && person.name === name)?.named?.label;
+  return name && label && label.toLowerCase() !== name.toLowerCase() ? `${name} (${label})` : called(shown, name);
 }
 
-export function Face({ name }: { name: string | undefined }) {
+/** `id`: whose it is, by which the colour is the same whatever they are called. */
+export function Face({ name, id }: { name: string | undefined; id?: string | undefined }) {
   if (!name) return <span className="face nobody" aria-hidden="true" />;
   const letters = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   const said = letters.length > 1 ? `${letters[0]![0]}${letters.at(-1)![0]}` : name.slice(0, 2);
-  return <span className="face" aria-hidden="true" style={{ "--hue": hue(name) } as React.CSSProperties}>{said.toUpperCase()}</span>;
+  return <span className="face" aria-hidden="true" style={{ "--hue": hue(id ?? name) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
 export function Dot({ tag }: { tag: string }) {

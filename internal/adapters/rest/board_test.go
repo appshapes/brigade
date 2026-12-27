@@ -117,6 +117,11 @@ func TestThePeopleOfABoard(t *testing.T) {
 		{"join", pathBoardJoin, `{"into":"` + id + `","person_id":"fedcba9876543210"}`, `{"team_ref":"t","person_id":"` + id + `"}`, `{"into":"` + id + `","person_id":"x"}`},
 		{"part", pathBoardPart, `{"principal_ref":"p"}`, `{"team_ref":"t","principal_ref":"p","person_id":"` + id + `"}`, `{}`},
 	})
+	// A server can have the four and not this one, so its refusal says which.
+	oneBoardRequestEach(t, protocol.ReasonServerLacksNames, []boardRequest{
+		{"name", pathBoardName, `{"person_id":"` + id + `","name":"Dana"}`, `{"team_ref":"t","person_id":"` + id + `","name":"Dana","changed":true}`, `{"person_id":"x","name":"Dana"}`},
+		{"name", pathBoardName, `{}`, `{"team_ref":"t","person_id":"` + id + `","name":"dana@example.com","changed":true}`, ""},
+	})
 }
 
 // TestWhoOpensABoard: the same of the four commands of 4.4.13 and the

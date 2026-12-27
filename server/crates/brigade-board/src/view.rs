@@ -22,6 +22,7 @@ use crate::marks::{
     Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
 };
 use crate::notes::{Waiting, waiting};
+use crate::people::Named;
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -176,6 +177,9 @@ pub struct Row<'a> {
 pub struct Somebody<'a> {
     pub id: &'a str,
     pub name: &'a str,
+    /// For one who was given that name: the label they go by, and who gave it, and when.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named: Option<&'a Named>,
     /// The ids of those who turned out to be this person.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_ids: Vec<&'a str>,
@@ -1038,6 +1042,7 @@ impl Board {
                         .chain(who.labels.iter().map(|had| had.label.as_str()))
                         .find(|name| !name.is_empty())
                         .unwrap_or(&who.id),
+                    named: who.named.as_ref().filter(|_| !who.name.is_empty()),
                     former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
                 })
                 .collect(),

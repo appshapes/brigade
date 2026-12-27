@@ -469,6 +469,9 @@ func (inv Invocation) removePerson(t *target, word, team string) error {
 		return "  " + installationLine(in.HumanLabel, in.PrincipalRef) + "  brigade team revoke-member" + team + " --principal " + neutralizeCell(in.PrincipalRef)
 	}
 	who := boardWord(res.Name) + " (" + res.PersonID[:8] + ")"
+	if p := personOf(list.People, id); p != nil && p.Named != nil {
+		who = knownLine(list.People, id)
+	}
 	// revoke-member refuses in a session.
 	each, end := "Each of these ends one installation", "End each that is"
 	if t.inSession {

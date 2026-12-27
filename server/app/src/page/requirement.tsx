@@ -15,7 +15,7 @@ import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./draf
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
-import { called, ItemMark, numbered, standWord, Urgent } from "./looks.tsx";
+import { called, ItemMark, numbered, standWord, Urgent, whose } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
@@ -197,7 +197,7 @@ function Since({ project, mark, same }: { project: Project; mark: Mark; same: Re
   const words = sinceWords(project, mark);
   return (
     <span className="quiet small">
-      {words[0]!.toUpperCase() + words.slice(1)}{mark.by && `, said by ${called(shown, mark.by)}`}{same && `; still so on ${dayOf(same.at)}, said ${same.by === mark.by ? "again" : `by ${called(shown, same.by)}`}`}
+      {words[0]!.toUpperCase() + words.slice(1)}{mark.by && `, said by ${whose(shown, mark.by, mark.by_id)}`}{same && `; still so on ${dayOf(same.at)}, said ${same.by === mark.by ? "again" : `by ${whose(shown, same.by, same.by_id)}`}`}
     </span>
   );
 }
@@ -232,7 +232,7 @@ function Line({ project, line, want }: { project: Project; line: DecisionLine; w
       <Icon is={waits ? "waits" : isGone ? "back" : "ruled"} />
       <span>
         <b>{outcome && !isNone ? outcome : line.question}</b>
-        <span className="quiet small">{[lineWords(line, (name) => called(shown, name) ?? "somebody"), !waits && (isNone ? outcome : outcome && line.question)].filter(Boolean).join(" · ")}</span>
+        <span className="quiet small">{[lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody"), !waits && (isNone ? outcome : outcome && line.question)].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );
@@ -350,7 +350,7 @@ function sayWhoTook(store: Store, shown: Shown, one: Requirement, from: number):
 function TakeBack({ id, one, project, close }: { id: string; one: Requirement; project: Project; close: () => void }) {
   const { store, act } = useTeam();
   const shown = useShown();
-  const by = (said: Still | Mark) => `${called(shown, said.by) || "somebody"} on ${dayOf(said.at)}`;
+  const by = (said: Still | Mark) => `${whose(shown, said.by, said.by_id) || "somebody"} on ${dayOf(said.at)}`;
   const words = (said: Still | Mark) => {
     if (!("is" in said)) return "that it is still so";
     const releases = releasesOf(project, said.since);

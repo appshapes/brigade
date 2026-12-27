@@ -367,7 +367,7 @@ func (c *boardCall) aheadLines(r *workitem.Release, ahead []markAhead) []string 
 	for i := range ahead {
 		m := &ahead[i].Mark
 		of := c.board.Requirement(ahead[i].Requirement)
-		out = append(out, "  "+ahead[i].Named+" "+strconv.Quote(protocol.TruncateRunes(workItemText(of.Title.Text), workItemTitleCell))+": "+markSays[m.Is]+" (said "+saidBy(m.Said)+")")
+		out = append(out, "  "+ahead[i].Named+" "+strconv.Quote(protocol.TruncateRunes(workItemText(of.Title.Text), workItemTitleCell))+": "+markSays[m.Is]+" (said "+c.saidBy(m.Said)+")")
 		for _, l := range inPartLines(m) {
 			out = append(out, "  "+l)
 		}

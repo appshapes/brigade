@@ -10,9 +10,12 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// renameRetryFor bounds how long a rename waits out another process's
-// open handle on the destination.
-const renameRetryFor = 2 * time.Second
+// heldFor bounds how long a rename or an open waits out another process's
+// handle on the file, and heldStep is how often it looks.
+const (
+	heldFor  = 2 * time.Second
+	heldStep = 5 * time.Millisecond
+)
 
 // renameInto is MoveFileEx with replace. Windows refuses to replace a file
 // another process holds open without FILE_SHARE_DELETE, which Go's opens
@@ -20,7 +23,7 @@ const renameRetryFor = 2 * time.Second
 // rename fail for the few milliseconds its handle lives; the rename is
 // retried through that window and reports the last error after it.
 func renameInto(tmp, path string) error {
-	deadline := time.Now().Add(renameRetryFor)
+	deadline := time.Now().Add(heldFor)
 	for {
 		err := os.Rename(tmp, path)
 		if err == nil {
@@ -32,6 +35,6 @@ func renameInto(tmp, path string) error {
 		if time.Now().After(deadline) {
 			return err
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(heldStep)
 	}
 }

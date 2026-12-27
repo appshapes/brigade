@@ -184,6 +184,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       removed.add(`${board.ref} ${person_id}`);
       return { team_ref: board.ref, person_id, name, changed, installations: [] };
     },
+    "name-person": ({ person_id, name = "" }, board) => {
+      const one = person(board, person_id);
+      if (one !== you(board)) owners(board);
+      const same = (other: string | undefined): boolean => other?.toLowerCase() === name.toLowerCase();
+      if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
+        refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
+      }
+      const changed = (one.named ? one.name : "") !== name;
+      if (changed) board.call(one, name, you(board).id);
+      return { team_ref: board.ref, person_id, name: one.name, changed };
+    },
     "join-persons": ({ person_id, into }, board) => {
       owners(board);
       return join(board, person_id, into);
@@ -243,18 +254,20 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ...["77e0d1aa", "77e0d1ab"].slice(0, switches.moving ?? 0).map((line) => ({ line, person_id: "00000000000000c1", human_label: "kim", principal_ref: `7d0c1c39-6b0e-4f1e-9a43-55d0${line}`, joined_at: "2026-03-02T12:00:00Z", apart: false })),
       { line: "90ab12cd", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000c2", apart: true },
     ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
+  const labelOf = (one: Person): string => one.named?.label ?? one.name;
   const people = (board: Board): PeopleAnswer => {
     const mine = owner(board) === you(board);
     const all = board.people.map((one) => ({
       person_id: one.id,
       name: one.name,
+      ...(one.named?.by_id && one.named.at && { named: { by_id: one.named.by_id, at: one.named.at } }),
       ...(one === owner(board) ? { owner: true as const } : {}),
       ...(mine && {
-        labels: one.name.includes("@") ? [one.name] : [],
-        installations: one.name.includes("@")
-          ? [{ principal_ref: `5b0f7c52-6f0e-4d43-8f1c-${one.id.slice(4)}`, human_label: one.name, active: true, confirmed: true }]
+        labels: labelOf(one).includes("@") ? [labelOf(one)] : [],
+        installations: labelOf(one).includes("@")
+          ? [{ principal_ref: `5b0f7c52-6f0e-4d43-8f1c-${one.id.slice(4)}`, human_label: labelOf(one), active: true, confirmed: true }]
           : [],
-        ...(one.name.includes("@") || removed.has(`${board.ref} ${one.id}`)
+        ...(labelOf(one).includes("@") || removed.has(`${board.ref} ${one.id}`)
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z" }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),

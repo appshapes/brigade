@@ -2,11 +2,13 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -22,6 +24,7 @@ const (
 	boardConfirm = "confirm"
 	boardJoin    = "join"
 	boardPart    = "part"
+	boardName    = "name"
 	// Who opens the board in a browser (board_app.go).
 	boardOpen     = "open"
 	boardInvite   = "invite"
@@ -30,13 +33,13 @@ const (
 )
 
 var (
-	boardVerbs    = []string{boardPeople, boardConfirm, boardJoin, boardPart, boardOpen, boardInvite, boardWithdraw, boardRemove}
-	boardAppVerbs = boardVerbs[4:]
+	boardVerbs    = []string{boardPeople, boardConfirm, boardJoin, boardPart, boardName, boardOpen, boardInvite, boardWithdraw, boardRemove}
+	boardAppVerbs = boardVerbs[5:]
 )
 
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
-	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>; " +
+	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation>; name me <name>; name <person> <name>; " +
 		"open [--no-open]; invite <name> [--email <address> | --slack <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
 	// BoardPeopleNote is the note of every --json result. In a session that
@@ -55,6 +58,9 @@ const (
 	// boardMoving is its line for a team whose owner has not said that the
 	// move is done.
 	boardMoving = "the team is still moving in: a label ties nobody until you run `brigade board confirm --move-done`"
+	// boardNameOwn is the refusal of a name for somebody else by anyone but
+	// the team's owner, who alone is told who the people are.
+	boardNameOwn = "only the team's owner gives somebody else a name; your own is `brigade board name me <name>`"
 	// boardLater says when a running session has its new id.
 	boardLater = "a session that runs now goes on as it began; one that starts from now on writes with the new id"
 )
@@ -88,6 +94,10 @@ type (
 		protocol.BoardConfirmResult
 		Note string `json:"note"`
 	}
+	boardNameResult struct {
+		protocol.BoardNameResult
+		Note string `json:"note"`
+	}
 	boardPersonResult struct {
 		TeamRef      string `json:"team_ref"`
 		PrincipalRef string `json:"principal_ref,omitzero"`
@@ -104,7 +114,7 @@ func boardWordsFit(verb string, args []string, opts BoardOptions) bool {
 		words, most = 0, 0
 	case boardConfirm:
 		words, most = 0, len(args)
-	case boardJoin:
+	case boardJoin, boardName:
 		words, most = 2, 2
 	case boardInvite:
 		if opts.Person != "" {
@@ -156,8 +166,19 @@ func Board(inv Invocation, opts BoardOptions) error {
 			Details: map[string]string{"reason": protocol.ReasonServerLacksPeople},
 		}
 	}
+	if verb == boardName && strings.EqualFold(args[0], givenByMe) {
+		return inv.namePerson(t.client, "", args[1])
+	}
 	list, err := call(func(ctx context.Context) (*protocol.BoardPeopleResult, error) { return t.client.BoardPeople(ctx) })
 	if err != nil {
+		var perr *protocol.Error
+		if verb == boardName && errors.As(err, &perr) && perr.Code == protocol.CodeUnauthorized {
+			// The list, which would say whose word it is, is the owner's.
+			if inv.isOwnWord(t.session, args[0]) {
+				return inv.namePerson(t.client, "", args[1])
+			}
+			return &protocol.Error{Code: protocol.CodeUnauthorized, Message: boardNameOwn, Details: map[string]string{"reason": "not_yours"}}
+		}
 		return adminRefused(err)
 	}
 	list.TeamRef = sanitizeID(list.TeamRef)
@@ -170,6 +191,12 @@ func Board(inv Invocation, opts BoardOptions) error {
 		return inv.joinPeople(t.client, list, args[0], args[1])
 	case boardPart:
 		return inv.partInstallation(t.client, list, args[0])
+	case boardName:
+		id, err := onePerson(list, args[0])
+		if err != nil {
+			return err
+		}
+		return inv.namePerson(t.client, id, args[1])
 	}
 	asks := inv.inSession() && len(list.Waiting) > 0
 	if inv.JSON {
@@ -240,6 +267,18 @@ func personLine(people []protocol.BoardPerson, id string) string {
 	return name + " (" + neutralizeCell(id[:min(8, len(id))]) + ")"
 }
 
+// knownLine is personLine with the labels of one who was given a name,
+// where the line settles who somebody is.
+func knownLine(people []protocol.BoardPerson, id string) string {
+	line := personLine(people, id)
+	if p := personOf(people, id); p != nil && p.Named != nil {
+		if also := alsoCalled(p, p.Name); len(also) > 0 {
+			line += ", who goes by " + strings.Join(also, ", ")
+		}
+	}
+	return line
+}
+
 func personOf(people []protocol.BoardPerson, id string) *protocol.BoardPerson {
 	i := slices.IndexFunc(people, func(p protocol.BoardPerson) bool { return p.PersonID == id })
 	if i < 0 {
@@ -291,7 +330,7 @@ func boardLine(people []protocol.BoardPerson, l *protocol.BoardLine) string {
 		return installationLine(l.HumanLabel, l.PrincipalRef) + ", joined " + boardDay(l.JoinedAt) + ", is " + who
 	}
 	if l.Into != "" {
-		return personLine(people, l.PersonID) + " is " + personLine(people, l.Into) + ", by their label, by a sign-in or by the board that moved in; it cannot be undone"
+		return knownLine(people, l.PersonID) + " is " + knownLine(people, l.Into) + ", by their label, by a sign-in or by the board that moved in; it cannot be undone"
 	}
 	return "what " + boardWord(l.HumanLabel) + " did on the board before " + boardDay(l.Before) + " was " + who
 }
@@ -320,6 +359,18 @@ func peopleLines(list *protocol.BoardPeopleResult) []string {
 	var out []string
 	for _, row := range padTable(rows) {
 		out = append(out, tableRow(row))
+	}
+	for i := range list.People {
+		if p := &list.People[i]; p.Named != nil {
+			by := "somebody the board does not know"
+			switch {
+			case p.Named.ByID == p.PersonID:
+				by = "themselves"
+			case p.Named.ByID != "":
+				by = personLine(list.People, p.Named.ByID)
+			}
+			out = append(out, personLine(list.People, p.PersonID)+" was named by "+by+", "+boardDay(&p.Named.At))
+		}
 	}
 	return append(append(out, appLines(list)...), waitingLines(list)...)
 }
@@ -435,7 +486,7 @@ func (inv Invocation) joinPeople(c *adapterclient.Client, list *protocol.BoardPe
 		return writeJSON(inv.Out, boardPersonResult{TeamRef: sanitizeID(res.TeamRef), PersonID: res.PersonID, Note: BoardPeopleNote})
 	}
 	return writeLines(inv.Out,
-		"joined: "+personLine(list.People, from)+" is "+personLine(list.People, to)+", with all they did and every installation of theirs; this cannot be undone",
+		"joined: "+knownLine(list.People, from)+" is "+knownLine(list.People, to)+", with all they did and every installation of theirs; this cannot be undone",
 		boardLater)
 }
 
@@ -479,6 +530,44 @@ func (inv Invocation) partInstallation(c *adapterclient.Client, list *protocol.B
 	return writeLines(inv.Out,
 		"parted: "+installationLine(labels[found], found)+" is a person of its own now ("+res.PersonID[:8]+"), with none of what was done before",
 		boardLater)
+}
+
+// namePerson gives a person the name they are shown with, or with an empty
+// one their label back. No id is whoever runs the command: the server knows
+// who that is, and a member who is not the owner is told nobody's.
+func (inv Invocation) namePerson(c *adapterclient.Client, id, name string) error {
+	req := &protocol.BoardName{PersonID: id, Name: protocol.SanitizeLabel(oneLine(protocol.Sanitize(name)))}
+	if req.Name == "" && name != "" {
+		return boardNotOne("name", "the name has nothing in it that can be shown")
+	}
+	res, err := call(func(ctx context.Context) (*protocol.BoardNameResult, error) { return c.BoardName(ctx, req) })
+	if err != nil {
+		return err
+	}
+	res.TeamRef, res.Name = sanitizeID(res.TeamRef), protocol.SanitizeLabel(res.Name)
+	if inv.JSON {
+		return writeJSON(inv.Out, boardNameResult{BoardNameResult: *res, Note: BoardPeopleNote})
+	}
+	line := "the board shows " + boardWord(res.Name) + " (" + res.PersonID[:8] + ")"
+	switch {
+	case !res.Changed:
+		line += " already"
+	case req.Name == "":
+		line += " again, which is their label"
+	default:
+		line += " from now on, in everything they did too"
+	}
+	return writeLines(inv.Out, line+"; teammates are still messaged by their label")
+}
+
+// isOwnWord reports whether a word is this session's own member: their label,
+// or their person's id.
+func (inv Invocation) isOwnWord(m *sessionmap.ByPID, word string) bool {
+	if m == nil {
+		return false
+	}
+	who := inv.workItemAuthor(m)
+	return workitem.SameMember(labelLine(word), who.Member) || who.ID != "" && named(who.ID, word)
 }
 
 // named reports whether a word is an id, or enough of its beginning.

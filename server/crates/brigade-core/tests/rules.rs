@@ -4446,6 +4446,7 @@ enum Asks {
     BoardConfirm,
     BoardJoin,
     BoardPart,
+    BoardName,
     BoardOpen,
     BoardInvite,
     BoardWithdraw,
@@ -4480,6 +4481,7 @@ fn asks(command: &Command) -> Asks {
         Command::BoardConfirm(..) => Asks::BoardConfirm,
         Command::BoardJoin { .. } => Asks::BoardJoin,
         Command::BoardPart { .. } => Asks::BoardPart,
+        Command::BoardName(..) => Asks::BoardName,
         Command::BoardOpen(_) => Asks::BoardOpen,
         Command::BoardInvite(..) => Asks::BoardInvite,
         Command::BoardWithdraw { .. } => Asks::BoardWithdraw,
@@ -4531,7 +4533,7 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
     // and is refused.
     use Leaves::{ARecord, ARefusal, Nothing};
     let secret = secret_of(ELSEWHERE, "kept-from-the-other-backend");
-    let requests: [OwnersAsk; 42] = [
+    let requests: [OwnersAsk; 43] = [
         (
             "/v1/team/create",
             |_, _, _, _| json!({"team_name": "second"}),
@@ -4715,6 +4717,12 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
         (
             "/v1/board/part",
             |_, _, _, _| json!({"team_ref": ELSEWHERE, "principal_ref": "nobody"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/name",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb", "name": "Dana"}),
             ARefusal,
             false,
         ),

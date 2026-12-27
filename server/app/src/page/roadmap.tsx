@@ -206,7 +206,7 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
           {shared.of(item) && <span className="quiet small whose">{shared.of(item)}</span>}
           {!start && item.stands !== "later" && <span className="quiet small how">{standWord(item) ?? whereWord(shown, item)}</span>}
         </a>
-        <Face name={item.assignee} /><Whose item={item} />
+        <Face name={item.assignee} id={item.assignee_id} /><Whose item={item} />
         <span className="far">
           <progress max={Math.max(1, all)} value={counts.done} aria-label={words} />
           {rest.length > 0 ? (
@@ -242,7 +242,7 @@ function Short({ name, items }: { name: string; items: Item[] }) {
           <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
             <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <Title item={one}>{one.title}</Title>
             {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
-            <span className="space" /><Face name={one.assignee} /><Whose item={one} />
+            <span className="space" /><Face name={one.assignee} id={one.assignee_id} /><Whose item={one} />
           </a>
         </li>
       ))}

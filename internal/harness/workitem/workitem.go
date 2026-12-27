@@ -347,6 +347,9 @@ type Comment struct {
 	ForID    string   `json:"for_id,omitzero"`
 	Answered bool     `json:"answered,omitzero"`
 	Answers  []string `json:"answers,omitempty"`
+	// byLabel and forLabel are the labels of By and For, which are the names
+	// to show: who somebody is goes by the label where no id says it.
+	byLabel, forLabel string
 }
 
 // An Event is one change of a work item, said in a few fixed words.

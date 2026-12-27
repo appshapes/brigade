@@ -44,6 +44,8 @@ export type Over = { at?: At | undefined } & (
   /** Whom the comment is for that somebody writes on this one. */
   | { is: "for"; id: string; person?: string | undefined; pick(person: string): void }
   | { is: "account" }
+  /** What the board shows somebody as. */
+  | { is: "name"; person: string }
 );
 
 export interface Writing {

@@ -98,7 +98,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0088. Ask Muse Code for its monitor at the end of the first turn](0088-ask-muse-code-for-its-monitor-at-the-end-of-the-first-turn.md)
 - [0089. Tell a person of the work they were given, once for each command](0089-tell-a-person-of-the-work-they-were-given.md)
 - [0090. Mark urgent work with one mark, and no scale](0090-mark-urgent-work-with-one-mark-and-no-scale.md)
-- [0091. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server](0091-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)
+- [0091. Show a person by a name of their own, which they or the team's owner give](0091-show-a-person-by-a-name-of-their-own.md)
+- [0092. Give Microsoft Teams a bot in each organization's own directory, and speak its protocol in the server](0092-give-microsoft-teams-a-bot-in-each-organizations-own-directory.md)
 
 ## Record a decision
 

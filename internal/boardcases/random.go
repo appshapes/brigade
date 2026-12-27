@@ -699,6 +699,11 @@ func (g *generator) person() any {
 	if g.one(0.3) {
 		p["into"] = g.who()
 	}
+	if g.one(0.3) {
+		p["named"] = pick[any](g, map[string]any{
+			"label": pick[any](g, "dana@example.com", "sam", g.text(3), "", nil), "by_id": g.who(), "at": g.at(),
+		}, map[string]any{}, nil)
+	}
 	return pick[any](g, p, p, p, p, p, p, p, p, p, p, nil)
 }
 
