@@ -16,6 +16,8 @@ import (
 // The PID lock serializes a new/load replacement; the UUID lock also excludes
 // simultaneous claims of one UUID by different TUIs. Neither lock is per-hook.
 // Descriptors release on process death; stable sidecars are never unlinked.
+// Each is let go of by name: a hook that starts a receiver at that moment
+// would keep a lock that is only closed.
 func (r *run) lockGrokHook() (func(), error) {
 	id, err := config.NativeID(r.spokenHost(), r.environ)
 	if err != nil {
@@ -46,7 +48,7 @@ func (r *run) lockGrokHook() (func(), error) {
 	var files []*os.File
 	release := func() {
 		for i := len(files) - 1; i >= 0; i-- {
-			_ = files[i].Close()
+			adapterkit.UnlockFile(files[i])
 		}
 	}
 	for _, name := range []string{"grok-pid-" + strconv.Itoa(r.deps.Getppid()), "grok-native-" + id} {

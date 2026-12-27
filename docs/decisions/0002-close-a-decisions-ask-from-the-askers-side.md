@@ -1,6 +1,6 @@
 # 0002. Close a decision's ask from the asker's side, with the ruling as its outcome
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0071
 - **Date:** 2026-11-13
 - **Supersedes:** ADR 0001, in part: the one sentence of its point 2 that says who records a ruling and who closes
   the ask. The rest of ADR 0001 stands.

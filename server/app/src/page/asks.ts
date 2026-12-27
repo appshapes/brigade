@@ -1,0 +1,51 @@
+// What the team's owner is asked, and how many there are of it.
+
+import { useEffect, useState } from "react";
+import { ask, inTurn } from "../core/ask.ts";
+import { keepAsks } from "../core/own.ts";
+import { useWhose } from "./bar.tsx";
+import { useShown, useTeam } from "./team.tsx";
+import { useWhere } from "./ui.tsx";
+
+/** How many questions wait for this person: none for anybody but the owner, and `undefined` until that is known. */
+export function useAsks(): number | undefined {
+  const { me } = useTeam();
+  const { people } = useShown();
+  const { team, page } = useWhere();
+  const [asks, setAsks] = useState<number>();
+  const whose = useWhose();
+  const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  const there = page === "people";
+  useEffect(() => {
+    if (!own || there) return;
+    let left = false;
+    const next = inTurn();
+    const look = () => {
+      if (document.visibilityState !== "visible") return;
+      const isNews = next();
+      ask("people", { team_ref: team }).then(
+        ({ waiting = [], move_done }) => {
+          if (left || !isNews()) return;
+          const all = waiting.length + (move_done === false ? 1 : 0);
+          keepAsks(whose, all > 0);
+          setAsks(all);
+        },
+        // The page of the people says what is wrong, when there is something.
+        () => left || setAsks((had) => had ?? 0),
+      );
+    };
+    look();
+    // A computer that joins can wait for the owner and change nothing that the board shows.
+    const often = setInterval(look, 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      left = true;
+      clearInterval(often);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [own, team, there, people, whose]);
+  return own ? asks : 0;
+}
+
+export const asked = (asks: number): string =>
+  `${asks === 1 ? "One question about who is who waits" : `${asks} questions about who is who wait`} for you, the team's owner.`;

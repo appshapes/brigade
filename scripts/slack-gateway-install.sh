@@ -85,7 +85,9 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 printf 'Authorization: Bearer %s\n' "$SUPABASE_ACCESS_TOKEN" > "$work/sb.h"
-mapi() { curl -sS -H @"$work/sb.h" -H 'Content-Type: application/json' "$@"; }
+# Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+# would print a credential (work item 550); curl takes -q only as its first argument.
+mapi() { curl -q -sS -H @"$work/sb.h" -H 'Content-Type: application/json' "$@"; }
 sql() {
   jq -n --arg q "$1" '{query: $q}' | mapi -X POST "https://api.supabase.com/v1/projects/$ref/database/query" -d @-
 }
@@ -101,7 +103,7 @@ manifest_scopes='app_mentions:read channels:history channels:join channels:read 
 # behind is sent to Slack first and nothing half-new is left running.
 if [ -n "$bot_token" ] && [ -n "$signing_secret" ]; then
   printf 'Authorization: Bearer %s\n' "$bot_token" > "$work/slack.h"
-  auth=$(curl -sS -D "$work/auth.headers" -H @"$work/slack.h" -X POST https://slack.com/api/auth.test)
+  auth=$(curl -q -sS -D "$work/auth.headers" -H @"$work/slack.h" -X POST https://slack.com/api/auth.test)
   if ! printf '%s' "$auth" | jq -e '.ok == true' >/dev/null 2>&1; then
     echo "slack-gateway-install: the bot token was refused by Slack ($(printf '%s' "$auth" | jq -r '.error // "no answer"'))" >&2
     exit 1
@@ -130,7 +132,7 @@ MISSING
   fi
   bot_user=$(printf '%s' "$auth" | jq -r '.user_id')
   workspace=$(printf '%s' "$auth" | jq -r '.url' | sed 's#^https\{0,1\}://##; s#/$##')
-  bot_handle=$(curl -sS -H @"$work/slack.h" "https://slack.com/api/users.info?user=$bot_user" | jq -r '.user.name // "brigade"')
+  bot_handle=$(curl -q -sS -H @"$work/slack.h" "https://slack.com/api/users.info?user=$bot_user" | jq -r '.user.name // "brigade"')
   say "the app is @$bot_handle in $workspace"
 fi
 
@@ -222,7 +224,7 @@ if [ -n "$existing" ]; then
 elif [ -n "$dry" ]; then
   say "would sign up one anonymous principal for the slack gateway and join it to team $team_name"
 else
-  uid=$(curl -sS -X POST "$url/auth/v1/signup" -H "apikey: $key" -H 'Content-Type: application/json' \
+  uid=$(curl -q -sS -X POST "$url/auth/v1/signup" -H "apikey: $key" -H 'Content-Type: application/json' \
     -d '{"data":{},"gotrue_meta_security":{}}' | jq -r '.user.id // empty')
   if [ -z "$uid" ]; then
     echo "slack-gateway-install: the anonymous sign-up for the gateway principal failed (anonymous sign-ins must be on; make backend-install sets them)" >&2
@@ -300,7 +302,7 @@ slack_line="$workspace: @$bot_handle"
 if [ -z "$dry" ]; then
   jq --arg s "$slack_line" '.gateway = ((.gateway // {}) + {slack: $s})' "$team_file" > "$work/team.json" && cat "$work/team.json" > "$team_file"
   printf 'x-brigade-tick: %s\n' "$tick" > "$work/tick.h"
-  first=$(curl -sS -X POST "$fn_base/slack-out" -H @"$work/tick.h" -H 'Content-Type: application/json' -d '{}' || true)
+  first=$(curl -q -sS -X POST "$fn_base/slack-out" -H @"$work/tick.h" -H 'Content-Type: application/json' -d '{}' || true)
   say "first tick: $(printf '%s' "$first" | jq -c '{heartbeat, delivered, undeliverable, retry, error}' 2>/dev/null || printf '%s' "$first" | head -c 200)"
 fi
 

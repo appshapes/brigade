@@ -148,6 +148,10 @@ type resolved struct {
 	// line, "" when there is nothing to say.
 	sync     frozenSync
 	syncLine string
+	// boardPath is this machine's folder for the team's board, whatever
+	// the member's `sync` option says, "" for a team whose file does not
+	// turn the board on (work item 584).
+	boardPath string
 	// polling is the team file's `polling` member as the map freezes it
 	// (card 53), zero for the defaults.
 	polling frozenPolling
@@ -316,6 +320,10 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		// the doing line is decided HERE, where the document and the
 		// existing map are both in view, and handed to heartbeat.
 		res.doingMode = continuedDoingMode(existing.DoingMode, res.opts, res.doingRules)
+		// The same for the board (work item 584): whether the server keeps
+		// it is what the registration was answered, and this start makes
+		// none.
+		res.exchangeBoard(existing.BoardExchange, r.commandName(f))
 		blank := blankDoingLine(in, existing, res.doingMode)
 		reason := respawnReason(verdict.Entry, f)
 		if !watcherLive {
@@ -467,7 +475,9 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		failed("session-start: register", err, r.joinIn(f, notConnectedFor(err)))
 		return
 	}
+	res.exchangeBoard(result.KeepsBoards(), r.commandName(f))
 	m := r.buildMap(f, in, res, result.SessionID, desc.Profile.TeamRef, desc.Profile.TeamName, now, now)
+	m.PersonID = result.PersonID
 	if existing != nil && existing.BrigadeSessionID == m.BrigadeSessionID && !existing.RegisteredAt.IsZero() {
 		m.RegisteredAt = existing.RegisteredAt
 	}
@@ -510,6 +520,8 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 
 func (r *run) continueMap(f facts, in input, res resolved, existing *sessionmap.ByPID, now time.Time) *sessionmap.ByPID {
 	m := r.buildMap(f, in, res, existing.BrigadeSessionID, existing.TeamRef, existing.TeamName, existing.RegisteredAt, now)
+	// Who the member is on the board is what the registration answered.
+	m.PersonID = existing.PersonID
 	// The session continues, so the runtime request `brigade inbound`
 	// recorded in it continues too (card 126): /clear keeps a quiet
 	// session quiet. The decision is this SessionStart's; the effective
@@ -683,6 +695,7 @@ func (r *run) resolve(ctx context.Context, f facts, in input) (resolved, bool) {
 	return resolved{
 		sync:                sync,
 		syncLine:            syncLine,
+		boardPath:           boardPathOf(tf, foldersync.BoardPath(f.stateDir, tf.TeamRef)),
 		polling:             polling,
 		messageSound:        messageSound,
 		soundLine:           soundLine,
@@ -900,6 +913,10 @@ type frozenSync struct {
 	// machine (card 263), "" when the team file's `sync.board` is not
 	// true.
 	boardFolder string
+	// boardExchange says that the board is exchanged with the team's
+	// Brigade server (work item 584): settled by exchangeBoard once the
+	// session's registration has said whether the server keeps boards.
+	boardExchange bool
 }
 
 // frozenIn reports whether m already carries exactly this configuration:
@@ -907,7 +924,7 @@ type frozenSync struct {
 // watcher reads these members once, when it starts its sync goroutine.
 func (s frozenSync) frozenIn(m *sessionmap.ByPID) bool {
 	return m.SyncAdapter == s.adapter && m.SyncRoot == s.root && m.SyncScope == s.scope &&
-		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && slices.Equal(m.SyncFolders, s.folders)
+		m.StateFolder == s.stateFolder && m.BoardFolder == s.boardFolder && m.BoardExchange == s.boardExchange && slices.Equal(m.SyncFolders, s.folders)
 }
 
 // frozenPolling is the team file's `polling` member as SessionStart
@@ -1023,6 +1040,40 @@ func (r *run) resolveSync(opts config.Options, tf *teamfile.File, cwd, boardPath
 	return sync, syncOnLine(len(tf.Sync.Folders), sync.boardFolder != "", tf.Sync.Adapter, command)
 }
 
+// boardPathOf is the path of a board the team file turns on, "" for a team
+// without one and for a path the map would refuse.
+func boardPathOf(tf *teamfile.File, path string) string {
+	if tf == nil || tf.Sync == nil || !tf.Sync.Board || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return ""
+	}
+	return path
+}
+
+// exchangeBoard settles whether the session exchanges the team's board with
+// the team's server: the team file turns the board on and the server keeps
+// boards (plan 1.5). Then the session has the board's folder with the `sync`
+// option off and with no folder that could be resolved as well, because no
+// sync engine is what brings it, and the sync line says so.
+func (res *resolved) exchangeBoard(serverKeepsBoards bool, command string) {
+	if !serverKeepsBoards || res.boardPath == "" {
+		return
+	}
+	res.sync.boardFolder, res.sync.boardExchange = res.boardPath, true
+	res.syncLine = servedBoardLine(res.syncLine, command)
+}
+
+// servedBoardLine is the sync line of a session whose board comes through
+// the team's server: a line that says file sync is on names the board
+// already, and one that says it is off names it here, with the command that
+// lists its work items.
+func servedBoardLine(line, command string) string {
+	line = strings.TrimSuffix(line, ".")
+	if strings.HasPrefix(line, syncOnWords) {
+		return line + "; the board comes through the team's Brigade server too."
+	}
+	return line + "; " + syncBoardWords(command) + " comes through the team's Brigade server."
+}
+
 // syncScope is the repository's name for the folder ids (card 42):
 // teamfile.RepoName of the toplevel cwd is in, the value the roster's
 // REPO column shows by default. It is derived, never the
@@ -1073,8 +1124,11 @@ func syncOnLine(folders int, board bool, adapter, command string) string {
 	case board:
 		what += " and " + syncBoardWords(command)
 	}
-	return "Brigade: file sync on: " + what + " through " + attr(adapter) + "."
+	return syncOnWords + what + " through " + attr(adapter) + "."
 }
+
+// syncOnWords is how the line of a session that syncs begins.
+const syncOnWords = "Brigade: file sync on: "
 
 // syncBoardWords is how the sync line names the team's board: by the
 // feature's name, Brigade Board (work item 268), so a session whose user
@@ -1203,6 +1257,11 @@ func (r *run) resolveTeam(ctx context.Context, f facts, opts config.Options, in 
 		// file in front of us is unconsented input until a human reviews
 		// the change in a terminal, or until the backend the member joined
 		// says the team went where the file says (followMove).
+		// A prompt that finds a follow at work says nothing here: the file may
+		// be vouched for before the next one (work item 594).
+		if r.followAtWork {
+			return nil, "", "", false
+		}
 		// Two answers of the follow have a line of their own: the two
 		// backends each record that the team moved to the other, and the one
 		// the team moved to did not answer. Where a line names a command it
@@ -1240,10 +1299,9 @@ func (r *run) resolveTeam(ctx context.Context, f facts, opts config.Options, in 
 // own: a session that does has one adapter for everything, and a follow
 // asks two. A session's start follows here, in its own run. The prompt
 // hook's registration retry, which runs the same resolution in a few
-// seconds, does not: it starts the follow as a child (startFollow, work
-// item 327, ADR 0008), says once that the backend the member joined is
-// being asked, reports the pin as it is, and a later prompt finds the pin
-// the child wrote. Every other outcome is silence here and the
+// seconds, does not: it starts the follow as a child (followAtPrompt, work
+// item 327, ADR 0008), and a later prompt finds the pin the child wrote.
+// Every other outcome is silence here and the
 // drift line in the caller, with the reason in the log and never in a
 // line: the file is unconsented input, and why it was not followed is the
 // member's to read in their own terminal.
@@ -1266,32 +1324,14 @@ func (r *run) followMove(ctx context.Context, f facts, in input, opts config.Opt
 			// starts.
 			return false
 		}
-		// The session is attached to nothing, and the child may join the
-		// new backend before its next prompt: it is told that the old one
-		// is being asked, once in a conversation, as a session that is
-		// attached is (moveSession).
-		if last := r.lastNotFollowed(f, opts, canon, tf); last == teammove.ReasonEachOther {
-			// The last follow of the checkout, this session's start or a
-			// child, found the two backends naming each other: the prompt
-			// says that in place of the drift line, as a start does.
-			r.notFollowed = last
-		} else if r.refusalUntold(f, opts, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef)) {
-			// A follow found that the backend the file names refuses this
-			// machine's membership and the join made under it, and the
-			// member has not been told: this prompt says so, once.
-			r.notFollowed = teammove.ReasonRejoinRefused
-		} else if last != "" {
-			// The last follow of the checkout, this session's start or a
-			// child, found the backend the team moved to silent, or
-			// refusing the membership this machine holds there: the prompt
-			// says the line a start says of it, not that the file does not
-			// match. The follow started below finds what is so now.
-			r.notFollowed = last
-		}
-		if r.startFollow(ctx, f, opts, canon) {
-			r.tell(f, in, toldAsked, movedRetryLine)
-		}
-		return false
+		return r.followAtPrompt(ctx, f, in, opts, tf, canon)
+	}
+	// What a child left for the prompts, that nothing vouched for the file, is
+	// taken away before this start asks again: nothing but the store's lock
+	// shows a start's follow to a prompt, and it asks its adapter who it is
+	// before it takes that (work item 594).
+	if mark, marked := readFollowedMark(config.MoveNotFollowedMark(f.stateDir, opts.ConfigDir, canon), teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef)); marked && mark.Reason == unvouched {
+		r.dropNotFollowedMark(f.stateDir, opts.ConfigDir, canon)
 	}
 	out, err := teammove.Follow(ctx, teammove.Inputs{
 		ConfigDir: opts.ConfigDir, Checkout: canon, File: tf, Pin: pin,
@@ -1302,7 +1342,7 @@ func (r *run) followMove(ctx context.Context, f facts, in input, opts config.Opt
 	// prompt has the same line to say, the two backends naming each other
 	// included, and taken back by any other outcome that learned something:
 	// a start that follows leaves nothing of what an earlier follow said.
-	r.markNotFollowed(f.stateDir, opts.ConfigDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out.Reason)
+	r.markNotFollowed(f.stateDir, opts.ConfigDir, canon, teamstore.Key(tf.Adapter, tf.URL, tf.TeamRef), out, false)
 	if !out.Followed {
 		attrs := []any{slog.String("reason", out.Reason)}
 		if err != nil {
@@ -1621,6 +1661,7 @@ func (r *run) buildMap(f facts, in input, res resolved, sessionID, teamRef, team
 		SyncScope:              res.sync.scope,
 		StateFolder:            res.sync.stateFolder,
 		BoardFolder:            res.sync.boardFolder,
+		BoardExchange:          res.sync.boardExchange,
 		MessageSound:           res.messageSound,
 		MessageNotification:    res.messageNotification,
 		MessageIntervalSeconds: int(res.opts.MessageInterval / time.Second),
@@ -1677,6 +1718,9 @@ func (r *run) finish(ctx context.Context, f facts, in input, res resolved, m *se
 			line = syncOffLine(syncOffNoWatcher)
 			if !r.canInject(f) {
 				line = syncOffLine(syncOffNoSocket)
+			}
+			if res.sync.boardExchange {
+				line = servedBoardLine(line, r.commandName(f))
 			}
 		}
 		r.say(line)

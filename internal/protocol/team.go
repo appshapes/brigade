@@ -226,6 +226,8 @@ type TeamRevokeMemberResult struct {
 	Status         string `json:"status"`
 	Changed        bool   `json:"changed"`
 	SessionsClosed int    `json:"sessions_closed"`
+	// LetOut is whom it let out of the board's app (4.4.13).
+	LetOut []BoardLetOut `json:"let_out,omitzero"`
 }
 
 // Validate implements Validator.
@@ -250,6 +252,9 @@ type TeamRevokeByVersionResult struct {
 	MaxVersion     int    `json:"max_version"`
 	Revoked        int    `json:"revoked"`
 	SessionsClosed int    `json:"sessions_closed"`
+	// LetOut is whom it let out of the board's app, those included whom
+	// somebody it ended had invited (4.4.13).
+	LetOut []BoardLetOut `json:"let_out,omitzero"`
 }
 
 // Validate implements Validator.

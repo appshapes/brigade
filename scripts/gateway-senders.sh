@@ -72,7 +72,9 @@ printf 'Authorization: Bearer %s\n' "$SUPABASE_ACCESS_TOKEN" > "$work/sb.h"
 # sql runs one statement through the Management API as postgres and prints its JSON rows; anything else is fatal.
 sql() {
   out=$(jq -n --arg q "$1" '{query: $q}' |
-    curl -sS -H @"$work/sb.h" -H 'Content-Type: application/json' -X POST \
+    # Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+    # would print a credential (work item 550); curl takes -q only as its first argument.
+    curl -q -sS -H @"$work/sb.h" -H 'Content-Type: application/json' -X POST \
       "https://api.supabase.com/v1/projects/$ref/database/query" -d @-)
   if ! printf '%s' "$out" | jq -e 'type == "array"' >/dev/null 2>&1; then
     echo "gateway-senders: the query failed: $(printf '%s' "$out" | jq -r '.message // .error // .' 2>/dev/null | head -c 300)" >&2

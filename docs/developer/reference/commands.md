@@ -24,14 +24,22 @@ Commands:
   doing [--clear]                             publish one sentence about what this session is working on (on stdin)
   rename [--clear]                            name this Claude Code session (the name on stdin): the prompt hook applies it at the user's next prompt, and the team roster follows
   note                                        record one line about the work for the digest — Done:, Next: or Blocked: — in this session's state entry (on stdin)
-  decision --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id>
-                                              ask a person for a decision (the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome
+  decision record <place> --given-by <member> | --by-this-session [--given <day>] [--replaces '<place> <version>']… | list [<place>] [--open] [--since <day>] [--by <member>] | show <place> <version> | answer <place> <version> --given-by <member> | --by-this-session [--given <day>] [--over <versions>] | withdraw <place> <version> | take-back <place> <version> | --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id> [--given-by <member> | --default-taken | --not-needed] [--over <versions>]
+                                              read and write down decisions on the board, on a work item, a project or a requirement: list them, show one with what was chosen, what was turned down and why, record one that was made or answer a question that waits, in the words of whoever decided (writing it down decides nothing, and it says whose word it is), withdraw a question, or take back what was written in error; and ask a person for a decision (--to, the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome (--close). An ask that names a work item (--card) is written on it too, where every teammate's machine has it
   report subscribe [--recipients <@name | #channel | address>] [--every <duration>] [--at <HH:MM>] [--tz <zone>] [--only mine] [--wait <duration>] | unsubscribe | show [--to <label>] | send [--to <label>]
                                               subscribe this session's member to the digest (reports.json in the state folder) or unsubscribe, print the digest a subscriber would get now, or send one now
-  work-item list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> | reopen <number> | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]
-                                              read and change the Brigade Board, the team's board of work items, which file sync shares with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag, comment on, close or reopen one, and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout
-  roadmap [add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…]
-                                              read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are finished and the ones that are not; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item
+  work-item list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] [--decided '<place> <version>'] | later <number> [--comment] [--decided '<place> <version>'] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]
+                                              read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout
+  roadmap [--project <project>] | add [--project <project>] [--serves '<project> <label>']… | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…
+                                              read and change the roadmap of the Brigade Board: alone it prints what is to settle (nothing of it is left on the lists, and nobody said that it ended), now (work on it is in progress), next (in order) and later, each roadmap item with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind, in no list: show, edit, comment on, put off and close it with brigade work-item
+  project [show <project> [--since <day> | --beside] | add <name> | rename <project> <new name> | edit <project> [--over <version> | --settle <versions>] [--none] [--decided '<place> <version>'] | scope <project> [--over <version> | --settle <versions>] [--none] | comment <project> | drop <project> [--back] | import <project> [--dry-run]]
+                                              read and change what a product is to do, kept on the Brigade Board: alone it prints the team's projects, each with how many of its requirements hold; show prints a project's page, its opening text, what is out of scope, its requirements with what is true of each, and its part of the roadmap (--since <day>: what changed from that day on, in place of the page); add makes a project, edit and scope change its two texts (on stdin), and import takes a Markdown document on stdin, each heading a requirement. One requirement is brigade requirement: its page, its words, and what is said of it, which is written, corrected and taken back there. A <project> is its name or its id
+  requirement add <project> [--label <label>] [--heading <heading>] | show <project> <label> [--beside] | edit <project> <label> [--wording | --demand [--decided '<place> <version>']] [--over <version> | --settle <versions>] [--none] | mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] [--decided '<place> <version>'] | mark <project> <label> --take-back <version> | place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>] | comment <project> <label>
+                                              read and change one thing that a project must do, named by the project and its label: add one or edit its words (the demand on one line, a blank line and the text on stdin), write down whether it holds, as your user or whoever knows said it (mark, which checks nothing: still-so is that nothing changed since the last mark, and in-part takes what it does and what it does not on stdin), correct a mark that was wrong when the right one is known (mark --correct), take back the one answer that was given in error when it is not (mark --take-back, which leaves the answers before it as they were), give it its place on the page, or comment on it. Work names what it serves with brigade work-item serves
+  release <project> | show <project> <release> | add <project> <release> [--line <line>] [--published <day>] | rename <project> <release> <new name> | publish <project> <release> [--published <day>] [--unfinished <release> | none] | confirm <project> <release> <label>… | --all | carried <project> <release> <number>… [--not] | drop <project> <release> [--back]
+                                              read and change the releases of a project: with a project alone it prints them, each with the work it carried or is to carry; add makes one, publish says that it is out and names the finished work it carries, which leaves the lists; confirm writes down, of what was said ahead of it, what your user or whoever knows has told you is so now, never your own reading; and carried says afterwards what it came out with, or with --not without. Work is planned for a release with brigade work-item release. It releases nothing: it says on the board what was released
+  board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>
+                                              for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway
   inbound [accept|hold|refuse]                show this session's inbound policy, or hold or refuse team messages for this session alone (accept returns to its own policy)
   sync status                                 show the folders this project syncs, the sync engine and the teammates' peers
   team create|join|leave|members|status|reset|revoke-credentials|list|rotate-secret|revoke-member|transfer|move [--team <ref-or-name>] [--on <url-or-host>] [adapter flags]
@@ -146,18 +154,27 @@ record one line about the work for the digest — Done:, Next: or Blocked: — i
 ## brigade decision
 
 ```text
-Usage: brigade decision --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id> [--json] [--log-level debug|info|warn|error]
+Usage: brigade decision record <place> --given-by <member> | --by-this-session [--given <day>] [--replaces '<place> <version>']… | list [<place>] [--open] [--since <day>] [--by <member>] | show <place> <version> | answer <place> <version> --given-by <member> | --by-this-session [--given <day>] [--over <versions>] | withdraw <place> <version> | take-back <place> <version> | --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id> [--given-by <member> | --default-taken | --not-needed] [--over <versions>] [--json] [--log-level debug|info|warn|error]
 
-ask a person for a decision (the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome
+read and write down decisions on the board, on a work item, a project or a requirement: list them, show one with what was chosen, what was turned down and why, record one that was made or answer a question that waits, in the words of whoever decided (writing it down decides nothing, and it says whose word it is), withdraw a question, or take back what was written in error; and ask a person for a decision (--to, the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome (--close). An ask that names a work item (--card) is written on it too, where every teammate's machine has it
 ```
 
 | Flag | What it does |
 | --- | --- |
-| `--by <value>` | the date an answer is needed by, YYYY-MM-DD |
-| `--card <value>` | the card the question belongs to (default `0`) |
+| `--by <value>` | with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided |
+| `--by-this-session` | record and answer: this session decided it, and no person said it |
+| `--card <value>` | the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer (default `0`) |
 | `--close <value>` | close the decision with this id; the outcome travels on stdin |
 | `--default <value>` | the option taken when the person says nothing (one of --options) |
+| `--default-taken` | --close: nobody answered, and what was to be done then was done |
+| `--given <value>` | record, answer and --close: the `day` it was decided, as 2026-12-24, when that is not today |
+| `--given-by <value>` | record, answer and --close: the `member` who said it (me is this session's own) |
+| `--not-needed` | --close: nobody answered, and it is needed no longer |
+| `--open` | list: only the questions that wait for an answer |
 | `--options <value>` | the answers offered, separated by \| |
+| `--over <value>` | answer and --close: the `versions` of the answers that are there and that you read, which this one takes the place of |
+| `--replaces <value>` | record: a `decision` that this one takes the place of, as '580 5c1f09ab', once for each of several |
+| `--since <value>` | list: only what was asked or decided from this `day` on |
 | `--to <value>` | the person the decision is for, by their label as the roster shows it (required) |
 
 ## brigade report
@@ -181,37 +198,126 @@ subscribe this session's member to the digest (reports.json in the state folder)
 ## brigade work-item
 
 ```text
-Usage: brigade work-item list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> | reopen <number> | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open] [--json] [--log-level debug|info|warn|error]
+Usage: brigade work-item list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] [--decided '<place> <version>'] | later <number> [--comment] [--decided '<place> <version>'] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open] [--json] [--log-level debug|info|warn|error]
 
-read and change the Brigade Board, the team's board of work items, which file sync shares with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag, comment on, close or reopen one, and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout
+read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout
 ```
 
 | Flag | What it does |
 | --- | --- |
-| `--all` | list: the open work items of every list, those of a hidden list too (a listing of open work items leaves a hidden list out and says so in its line of counts) |
-| `--closed` | list: the closed work items instead of the open ones |
+| `--all` | list: the open work items of every list, those of a hidden list and those put off too (a listing of open work items leaves both out and says so in its line of counts) |
+| `--beside` | show: the title and the description, those written at the same time as the ones shown, and the command that settles which one stands |
+| `--closed` | list: the work items that ended instead of the open ones, each with how it ended |
+| `--comment` | close and later: take a comment on stdin and write it in the same change |
+| `--decided <value>` | close and later: the `decision` it follows from, by where it stands and its version in one word, as '580 5c1f09ab' |
 | `--description` | show: the title, a blank line and the description alone, as written: the form edit reads |
+| `--drop <value>` | set-lists: a `list` that may go though it holds open work items, once for each; without it such a list is refused |
 | `--earlier <value>` | show: as --description, with the description as it was this many changes of it ago: 1 is the one before the one it has now (default `0`) |
+| `--later` | list: the work items that are put off, which a listing leaves out and counts |
 | `--list <value>` | one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too |
 | `--mine` | this session's own member, in place of --to |
 | `--no-description` | edit: remove the description; stdin carries the title alone (without this flag a title alone keeps the description) |
 | `--no-open` | page: write the page and do not open it in the browser |
 | `--nobody` | assign: assign the work item to nobody; list: only the work items assigned to nobody |
+| `--not` | serves, breaks and release: it does not |
 | `--out <value>` | page: the file to write, in place of the one under Brigade's state directory; the command does not open a page it writes there |
+| `--over <value>` | edit: the `version` the text was made from, as show --description prints it on stderr; the edit is refused when another stands there now |
+| `--project <value>` | add: the `project` the new work item is in, by its name or its id |
+| `--release <value>` | waits: a `release` the work item waits on until it is out, once for each of several |
+| `--settle <value>` | edit: the text on stdin stands alone from now on, in place of the `versions` named, as show --beside prints them; refused when another was written since |
 | `--tag <value>` | add: the new work item's tags, separated by commas; list: only the work items carrying this tag |
-| `--to <value>` | a member, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them |
+| `--to <value>` | a `member`, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them; waits: the member the work item waits on, once for each of several |
+| `--waiting` | list: the open work items that wait, each with what it waits on |
 
 ## brigade roadmap
 
 ```text
-Usage: brigade roadmap [add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…] [--json] [--log-level debug|info|warn|error]
+Usage: brigade roadmap [--project <project>] | add [--project <project>] [--serves '<project> <label>']… | put <work item> <roadmap item> | put <work item> none | order <roadmap item>… [--json] [--log-level debug|info|warn|error]
 
-read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are finished and the ones that are not; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item
+read and change the roadmap of the Brigade Board: alone it prints what is to settle (nothing of it is left on the lists, and nobody said that it ended), now (work on it is in progress), next (in order) and later, each roadmap item with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind, in no list: show, edit, comment on, put off and close it with brigade work-item
 ```
 
 | Flag | What it does |
 | --- | --- |
-| `--list <value>` | add: the list the new roadmap item goes into, by its key or its name (the board's first shown list when unset) |
+| `--list <value>` | refused: a roadmap item is in no list |
+| `--project <value>` | the `project`, by its name or its id: alone, only its roadmap items; add: the one the new roadmap item is in |
+| `--serves <value>` | add: a `requirement` the new roadmap item serves, its project and its label in one word, once for each of several |
+
+## brigade project
+
+```text
+Usage: brigade project [show <project> [--since <day> | --beside] | add <name> | rename <project> <new name> | edit <project> [--over <version> | --settle <versions>] [--none] [--decided '<place> <version>'] | scope <project> [--over <version> | --settle <versions>] [--none] | comment <project> | drop <project> [--back] | import <project> [--dry-run]] [--json] [--log-level debug|info|warn|error]
+
+read and change what a product is to do, kept on the Brigade Board: alone it prints the team's projects, each with how many of its requirements hold; show prints a project's page, its opening text, what is out of scope, its requirements with what is true of each, and its part of the roadmap (--since <day>: what changed from that day on, in place of the page); add makes a project, edit and scope change its two texts (on stdin), and import takes a Markdown document on stdin, each heading a requirement. One requirement is brigade requirement: its page, its words, and what is said of it, which is written, corrected and taken back there. A <project> is its name or its id
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--back` | drop: take a dropped project back |
+| `--beside` | show: the texts written at the same time as the ones shown, and the command that settles them |
+| `--decided <value>` | edit: the `decision` the text follows from, by where it stands and its version in one word, as '580 5c1f09ab' |
+| `--dry-run` | import: print what the document would add, and write nothing |
+| `--none` | edit: remove the text |
+| `--over <value>` | edit: the `version` the text was made from; refused when another stands there now |
+| `--settle <value>` | edit: the text on stdin stands alone, in place of the `versions` named, as show --beside prints them |
+| `--since <value>` | show: what changed from a `day` on, as 2026-12-24, in place of the page |
+
+## brigade requirement
+
+```text
+Usage: brigade requirement add <project> [--label <label>] [--heading <heading>] | show <project> <label> [--beside] | edit <project> <label> [--wording | --demand [--decided '<place> <version>']] [--over <version> | --settle <versions>] [--none] | mark <project> <label> still-so | holds | in-part | does-not-hold | dropped [--since <day> | <release>,… | before] [--correct <version>] [--decided '<place> <version>'] | mark <project> <label> --take-back <version> | place <project> <label> [top | bottom | before <label> | after <label>] [--heading <heading>] | comment <project> <label> [--json] [--log-level debug|info|warn|error]
+
+read and change one thing that a project must do, named by the project and its label: add one or edit its words (the demand on one line, a blank line and the text on stdin), write down whether it holds, as your user or whoever knows said it (mark, which checks nothing: still-so is that nothing changed since the last mark, and in-part takes what it does and what it does not on stdin), correct a mark that was wrong when the right one is known (mark --correct), take back the one answer that was given in error when it is not (mark --take-back, which leaves the answers before it as they were), give it its place on the page, or comment on it. Work names what it serves with brigade work-item serves
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--beside` | show: the texts written at the same time as the ones shown, and the command that settles them |
+| `--correct <value>` | mark: the `version` of the mark that was wrong and counts for nothing from now on |
+| `--decided <value>` | mark, and edit --demand: the `decision` it follows from, by where it stands and its version in one word, as '580 5c1f09ab' |
+| `--demand` | edit: it asks for something else, and becomes a requirement of its own that takes this one's place once it holds |
+| `--heading <value>` | add and place: the heading of the page it stands under, empty for none |
+| `--label <value>` | add: the label people cite it by, in place of the project's next |
+| `--none` | edit: remove the text |
+| `--over <value>` | edit: the `version` the text was made from; refused when another stands there now |
+| `--settle <value>` | edit: the text on stdin stands alone, in place of the `versions` named, as show --beside prints them |
+| `--since <value>` | mark: from when it is so, a `day` as 2026-12-24, one or more releases with commas between them, or before for since before this was kept |
+| `--take-back <value>` | mark: the `version` of an answer that was given in error: it alone counts for nothing from now on, with none in its place; the answers before it stay as they were, and what it had answered is asked again |
+| `--wording` | edit: it asks for what it asked for before, in other words |
+
+## brigade release
+
+```text
+Usage: brigade release <project> | show <project> <release> | add <project> <release> [--line <line>] [--published <day>] | rename <project> <release> <new name> | publish <project> <release> [--published <day>] [--unfinished <release> | none] | confirm <project> <release> <label>… | --all | carried <project> <release> <number>… [--not] | drop <project> <release> [--back] [--json] [--log-level debug|info|warn|error]
+
+read and change the releases of a project: with a project alone it prints them, each with the work it carried or is to carry; add makes one, publish says that it is out and names the finished work it carries, which leaves the lists; confirm writes down, of what was said ahead of it, what your user or whoever knows has told you is so now, never your own reading; and carried says afterwards what it came out with, or with --not without. Work is planned for a release with brigade work-item release. It releases nothing: it says on the board what was released
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--all` | confirm: your user, or whoever knows, has said that everything said ahead of it is so now |
+| `--back` | drop: take a dropped release back |
+| `--line <value>` | add: the `line` of releases it is on, for a project that has more than one |
+| `--not` | carried: it came out without them |
+| `--published <value>` | add: the `day` it came out, for one that is out; publish: the day, in place of now |
+| `--unfinished <value>` | publish: where what is not done goes, another `release` or none |
+
+## brigade board
+
+```text
+Usage: brigade board people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person> [--json] [--log-level debug|info|warn|error]
+
+for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway
+```
+
+| Flag | What it does |
+| --- | --- |
+| `--email <value>` | invite: have the team's mail gateway send the link to this address (in a session only) |
+| `--move-done` | confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once |
+| `--no-open` | open: do not start the browser; a terminal prints the address, a session the file that leads to it |
+| `--person <value>` | invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past |
+| `--slack <value>` | invite: have the team's Slack gateway send the link to this person (in a session only) |
+| `--team <value>` | the team, by its reference or its name (terminal only; the team of this checkout when unset) |
 
 ## brigade inbound
 

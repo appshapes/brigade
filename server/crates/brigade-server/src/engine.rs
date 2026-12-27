@@ -14,7 +14,7 @@
 //! owner, taking a team back and removing a team are the operator's alone.
 //!
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
-//! answered from it.
+//! answered from it. So does a board's file that could not be written ([`Boards`]).
 
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -22,11 +22,15 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_core::access::{self, Act, Reader, SignIn};
+use brigade_core::board::{BoardRequest, Change};
 use brigade_core::hash::hex;
+use brigade_core::people::{self, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
+use brigade_core::state::Team;
 use brigade_core::{
-    Entropy, Entry, Error, JoinFailures, Request, State, Timestamp, answer, close_move, import_team,
-    open_move, remove_team, set_owner, take_back,
+    Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
+    import_team, open_move, remove_team, set_owner, take_back,
 };
 use brigade_log::{FileLog, KEY_BYTES, Log, LogError, Position, Sealer};
 use hyper::body::Bytes;
@@ -34,6 +38,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::boards::{Boards, Stand, Unread};
 use crate::note::{self, note};
 use crate::options::LogKind;
 use crate::said;
@@ -44,6 +49,10 @@ const QUEUE: usize = 1024;
 
 /// How many jobs share one sync at most.
 const BATCH: usize = 256;
+
+/// After how many bytes of requests no further job joins them. The log has a time for one append, and pushes of a
+/// board's changes could give it hundreds of megabytes.
+const BATCH_BYTES: usize = 4 << 20;
 
 /// What the engine is started with.
 // A build without the Cavalry feed reads none of the feed's settings.
@@ -63,6 +72,64 @@ pub struct Settings {
     pub snapshot_every: u64,
     /// How many bytes a recording of the feed holds before it is rolled.
     pub feed_roll_bytes: u64,
+    /// The address of the server's app, where people sign in to one.
+    pub app: Option<String>,
+}
+
+/// What the app asks for a browser: `brigade_core::access` has the rules.
+pub enum AppAsk {
+    /// What a link's page says, by the hash of its secret.
+    Look(String),
+    /// To spend a link that its reader says is not theirs.
+    Refuse(String),
+    /// To sign in whom a provider vouched for.
+    SignIn(Box<SignIn>),
+    /// What somebody who is signed in asks for.
+    Act {
+        /// The hash of the browser's cookie.
+        browser: Option<String>,
+        /// What.
+        act: Act,
+    },
+}
+
+/// What the app asks of a team's board for a browser.
+#[derive(Clone)]
+pub struct BoardAsk {
+    /// The hash of the browser's cookie.
+    pub browser: Option<String>,
+    pub team_ref: String,
+    /// The cursor the browser goes on from, when it has one.
+    pub after: Option<String>,
+    /// The board that is folded already, by its name, and up to which position: the answer then has the changes
+    /// after it. None when only the board's stand is asked for.
+    pub folded: Option<(String, u64)>,
+}
+
+/// A change that somebody's act in the app came to, made of the board as it stood at one position.
+pub struct Put {
+    /// The hash of the browser's cookie.
+    pub browser: Option<String>,
+    pub team_ref: String,
+    /// The person the change says it is by.
+    pub person_id: String,
+    /// The board it was made of, by its name, and the position it stood at.
+    pub made_of: (String, u64),
+    pub change: Change,
+}
+
+/// What a browser that is let in is told of a team's board, all of it as of one moment.
+pub struct Board {
+    pub reader: Reader,
+    /// None while no member has pushed one.
+    pub stand: Option<Stand>,
+    pub unread: Option<Unread>,
+}
+
+/// What a piece of work comes to.
+enum Done {
+    Result(Value),
+    Board(Box<Board>),
 }
 
 /// What the engine is asked to do.
@@ -79,6 +146,12 @@ enum Work {
         path: String,
         body: Bytes,
     },
+    /// To answer the app.
+    App(AppAsk),
+    /// To answer the app about a team's board.
+    Board(BoardAsk),
+    /// To put the change of an act on it.
+    Put(Put),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -127,7 +200,17 @@ enum Work {
 /// One piece of work for the engine, and where its answer goes.
 struct Job {
     work: Work,
-    reply: oneshot::Sender<Result<Value, Error>>,
+    reply: oneshot::Sender<Result<Done, Error>>,
+}
+
+impl Job {
+    /// How long its request is, which is about what it can add to the log.
+    fn bytes(&self) -> usize {
+        match &self.work {
+            Work::Request { body, .. } => body.len(),
+            _ => 0,
+        }
+    }
 }
 
 /// The way to the engine: from the HTTP side, from the gateways, and from the operator's commands.
@@ -169,6 +252,38 @@ impl Client {
             body,
         };
         self.hand(request).await
+    }
+
+    /// Has the engine answer the app.
+    ///
+    /// # Errors
+    /// The failure the rules answer with; `unavailable` when the server is stopping.
+    pub async fn app(&self, ask: AppAsk) -> Result<Value, Error> {
+        self.hand(Work::App(ask)).await
+    }
+
+    /// Asks for a team's board as a browser may read it. The engine reads nothing of the board for it: what is to be
+    /// read and folded is the caller's to read, on a thread of its own.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for a browser that is not let in, and `unavailable` when the server is
+    /// stopping.
+    pub async fn board(&self, ask: BoardAsk) -> Result<Board, Error> {
+        match self.done(Work::Board(ask)).await? {
+            Done::Board(board) => Ok(*board),
+            Done::Result(_) => Err(Error::internal("the server could not read the team's board")),
+        }
+    }
+
+    /// Puts the change of an act on a team's board, if the board still stands where the change was made of it and the
+    /// person is still let in: both are asked, and the change taken, in one step of the engine. False when the board
+    /// went on meanwhile, and nothing was written then. The answer comes once the log holds the change.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for a browser that is not let in any more, `rate_limited` for an account
+    /// that has pushed its bytes of the hour, and `unavailable` when the server is stopping.
+    pub async fn put(&self, put: Put) -> Result<bool, Error> {
+        Ok(self.hand(Work::Put(put)).await? == true)
     }
 
     /// Has the engine take in a team that exists elsewhere, under `team_name`, keeping `join_secret`. The
@@ -258,6 +373,13 @@ impl Client {
 
     /// Puts one piece of work on the engine's queue and waits for its answer.
     async fn hand(&self, work: Work) -> Result<Value, Error> {
+        match self.done(work).await? {
+            Done::Result(result) => Ok(result),
+            Done::Board(_) => Err(Error::internal("the server answered another question")),
+        }
+    }
+
+    async fn done(&self, work: Work) -> Result<Done, Error> {
         let stopping = || Error::unavailable("the server is stopping");
         let (reply, answered) = oneshot::channel();
         self.jobs
@@ -273,6 +395,41 @@ impl Client {
     pub fn changes(&self) -> watch::Receiver<u64> {
         self.changes.clone()
     }
+}
+
+/// A stand-in for an engine whose board goes on under every change that is made of it: it takes none. Its thread ends
+/// with the last client, and says how many it was offered.
+#[cfg(test)]
+pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, JoinHandle<usize>) {
+    let (jobs, mut asked) = mpsc::channel::<Job>(1);
+    let (_, changes) = watch::channel(0);
+    let thread = std::thread::spawn(move || {
+        let mut offered = 0;
+        // An act that tries for ever is told that the server stops, and does not hang its test.
+        while offered < 1000
+            && let Some(Job { work, reply }) = asked.blocking_recv()
+        {
+            let done = if matches!(work, Work::Put(_)) {
+                offered += 1;
+                Done::Result(Value::Bool(false))
+            } else {
+                let stand = Stand {
+                    board: "1".into(),
+                    position: 1 + offered as u64,
+                    cursor: format!("c{offered}"),
+                    from: None,
+                };
+                Done::Board(Box::new(Board {
+                    reader: reader(),
+                    stand: Some(stand),
+                    unread: None,
+                }))
+            };
+            let _ = reply.send(Ok(done));
+        }
+        offered
+    });
+    (Client { jobs, changes }, thread)
 }
 
 /// A running engine.
@@ -330,13 +487,29 @@ impl Entropy for SystemEntropy {
     }
 }
 
+/// Ends the process, because what it holds in memory is no longer what a file holds: a start reads both again.
+fn stop(why: &str) -> ! {
+    note(&format!("{why}; the server stops"));
+    std::process::exit(1);
+}
+
+/// A place between two steps of the engine's work. A test looks at the directory there, as a kill would leave it.
+#[cfg(not(test))]
+fn step(_: &str) {}
+#[cfg(test)]
+use tests::step;
+
 struct Engine {
     state: State,
+    /// The changes of the teams' boards, of which the state holds only how far they go.
+    boards: Boards,
     log: Box<dyn Log>,
     sealer: Sealer,
     entropy: SystemEntropy,
     /// The joins each principal failed lately: counted in memory, because a refusal makes no record.
     join_failures: JoinFailures,
+    /// The address of the server's app.
+    app: Option<String>,
     snapshots: PathBuf,
     snapshot_every: u64,
     /// The position after the last record applied.
@@ -395,7 +568,7 @@ fn record_key(data: &Path) -> Result<[u8; KEY_BYTES], String> {
             Ok(key)
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            if ["snapshots", "feed", "log"]
+            if ["snapshots", "feed", "log", "boards"]
                 .iter()
                 .any(|name| data.join(name).exists())
             {
@@ -490,44 +663,97 @@ impl Engine {
             note(&format!("the snapshot {} is passed over: {why}", path.display()));
         })?;
         let (from, mut state) = found.unwrap_or_default();
+        let dir = settings.data.join("boards");
+        private_dir(&dir)?;
+        let mut boards = Boards::open(&dir, &state)?;
         let mut replayed = 0_u64;
         let end = log
             .read_from(from, &mut |sealed, _| {
                 let entry = Entry::decode(&sealer.open(sealed)?).map_err(LogError::new)?;
                 // An entry that is not the next one is a log read wrongly: refused here, never believed.
                 state.replay(&entry).map_err(LogError::new)?;
+                boards.follow(&entry).map_err(LogError::new)?;
                 replayed += 1;
                 Ok(())
             })
             .map_err(|error| {
                 format!("the log could not be read from the snapshot's position, {from}: {error}")
             })?;
+        boards.find_the_gone()?;
         let mut engine = Self {
             state,
+            boards,
             log,
             sealer,
             entropy: SystemEntropy(SystemRandom::new()),
             join_failures: JoinFailures::new(),
+            app: settings.app.clone(),
             snapshots,
             snapshot_every: settings.snapshot_every,
             position: end,
             since_snapshot: replayed,
             replayed,
         };
+        engine.make_people()?;
         // The next start then reads only what comes after this one.
-        if replayed > 0 {
+        if engine.since_snapshot > 0 {
             engine.snapshot();
             engine.release();
+        } else {
+            engine.let_boards_go();
         }
         Ok(engine)
+    }
+
+    /// Makes the persons of each team whose board came here before the server knew people, or while it ended in
+    /// the middle of making them: what a push does for any other team, from the whole board.
+    fn make_people(&mut self) -> Result<(), String> {
+        let unmade = |team: &&Team| team.board.is_some() && !team.people.made;
+        let teams = self.state.teams.values().filter(unmade);
+        for team_ref in teams.map(|team| team.team_ref.clone()).collect::<Vec<_>>() {
+            let mut seen = Seen::default();
+            self.boards.each(&team_ref, &mut |change| seen.take(change))?;
+            let now = self.now();
+            let events = people::push(&self.state.teams[&team_ref], &seen, now, &mut self.entropy);
+            let entries = board::pack(&mut self.state, events, now);
+            let mut sealed = Vec::with_capacity(entries.len());
+            for entry in &entries {
+                self.boards.follow(entry)?;
+                sealed.push(
+                    self.sealer
+                        .seal(&entry.encode())
+                        .map_err(|error| error.to_string())?,
+                );
+            }
+            self.position = self.log.append(&sealed).map_err(|error| error.to_string())?;
+            self.since_snapshot += sealed.len() as u64;
+        }
+        Ok(())
     }
 
     fn snapshot(&mut self) {
         // Whether or not it was written, the next one is due after as many entries again: a disk with no
         // room is not helped by a snapshot after every request.
         self.since_snapshot = 0;
+        // The log lets go of what a snapshot covers, and the boards are not in it: their files are on the disk
+        // first. A sync that failed leaves nobody knowing what is, and the next start writes it again.
+        if let Err(why) = self.boards.sync() {
+            stop(&why);
+        }
+        step("the boards are synced");
         if let Err(why) = snapshot::write(&self.snapshots, self.position, &self.state) {
             // The log is the record of truth; a snapshot that was not written costs the next start time.
+            note(&why);
+        }
+        step("the snapshot is written");
+        self.let_boards_go();
+        step("the boards nobody has are gone");
+    }
+
+    /// Removes the files of the boards that neither a team nor a kept snapshot has.
+    fn let_boards_go(&mut self) {
+        let named = |name: &str| snapshot::any_names(&self.snapshots, name);
+        if let Err(why) = self.boards.let_go(&named) {
             note(&why);
         }
     }
@@ -553,6 +779,83 @@ impl Engine {
         for sentence in self.log.notes() {
             note(&sentence);
         }
+        step("the log is let go of");
+    }
+
+    /// Answers one of the two requests about a board. What a push adds comes back as entries for the log, a
+    /// change that is longer than an entry as several.
+    fn board(&mut self, request: Request<'_>, now: Timestamp) -> Result<(Value, Vec<Entry>), Error> {
+        match board::read(&self.state, request)? {
+            BoardRequest::Push {
+                team_ref,
+                principal_ref,
+                changes,
+            } => {
+                let pushed = self.boards.push(&team_ref, &principal_ref, changes, now)?;
+                let entries = self.commit(&team_ref, &principal_ref, pushed.fresh, now);
+                Ok((pushed.result, entries))
+            }
+            BoardRequest::Changes {
+                team_ref,
+                after,
+                limit,
+            } => Ok((
+                self.boards.changes(&team_ref, after.as_deref(), limit)?,
+                Vec::new(),
+            )),
+        }
+    }
+
+    fn commit(&mut self, team_ref: &str, by: &str, fresh: Vec<Change>, now: Timestamp) -> Vec<Entry> {
+        let mut name = [0_u8; 16];
+        self.entropy.fill(&mut name);
+        let (state, entropy) = (&mut self.state, &mut self.entropy);
+        board::commit(state, team_ref, by, &hex(&name), fresh, now, entropy)
+    }
+
+    /// Puts the change of an act on the board, or nothing when the board or the person is another than it was made of.
+    fn put(&mut self, put: &Put, now: Timestamp) -> Result<(bool, Vec<Entry>), Error> {
+        let reader = access::reader(&self.state, put.browser.as_deref(), &put.team_ref, now)?;
+        let stand = self
+            .boards
+            .stand(&put.team_ref, None)
+            .ok_or_else(Error::no_board)?;
+        if (stand.board, stand.position) != put.made_of || reader.person_id != put.person_id {
+            return Ok((false, Vec::new()));
+        }
+        // The bytes of an hour are the account's, as they are an installation's that pushes.
+        let changes = vec![put.change.clone()];
+        let pushed = self.boards.push(&put.team_ref, &reader.account, changes, now)?;
+        if pushed.fresh.is_empty() {
+            return Err(Error::internal("the server made a change that it does not take"));
+        }
+        Ok((true, self.commit(&put.team_ref, "", pushed.fresh, now)))
+    }
+
+    fn asked_by_app(&mut self, ask: &AppAsk, now: Timestamp) -> Result<Outcome, Error> {
+        let (state, entropy) = (&mut self.state, &mut self.entropy);
+        match ask {
+            AppAsk::Look(link) => access::look(state, link, now).map(Outcome::read),
+            AppAsk::Refuse(link) => access::refuse(state, link, now),
+            AppAsk::SignIn(who) => access::sign_in(state, who, now, entropy),
+            AppAsk::Act { browser, act } => {
+                let mut outcome = access::act(state, browser.as_deref(), act, now, entropy)?;
+                if let Some(address) = &self.app {
+                    access::say_link(&mut outcome.result, address);
+                }
+                Ok(outcome)
+            }
+        }
+    }
+
+    fn board_for_app(&self, ask: &BoardAsk, now: Timestamp) -> Result<Board, Error> {
+        let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
+        let folded = ask.folded.as_ref();
+        Ok(Board {
+            reader,
+            stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
+            unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),
+        })
     }
 
     /// The time to stamp a request with: the machine's clock, and never earlier than a record before it,
@@ -563,10 +866,13 @@ impl Engine {
 
     fn run(&mut self, mut queue: mpsc::Receiver<Job>, moved: &watch::Sender<u64>) {
         while let Some(first) = queue.blocking_recv() {
+            let mut bytes = first.bytes();
             let mut batch = vec![first];
             while batch.len() < BATCH
+                && bytes < BATCH_BYTES
                 && let Ok(job) = queue.try_recv()
             {
+                bytes += job.bytes();
                 batch.push(job);
             }
             let mut sealed = Vec::new();
@@ -574,6 +880,10 @@ impl Engine {
             let mut answers = Vec::with_capacity(batch.len());
             for job in &batch {
                 let now = self.now();
+                let one = |outcome: Outcome| {
+                    let entries: Vec<Entry> = outcome.entry.into_iter().chain(outcome.more).collect();
+                    (outcome.result, entries)
+                };
                 let outcome = match &job.work {
                     Work::Request {
                         caller,
@@ -586,48 +896,68 @@ impl Engine {
                             caller: caller.as_deref(),
                             may_create: *may_create,
                             may_own: *may_own,
+                            app: None,
                             path,
                             body,
                         };
-                        answer(
-                            &mut self.state,
-                            &mut self.join_failures,
-                            request,
-                            now,
-                            &mut self.entropy,
-                        )
+                        if board::known_path(path) {
+                            self.board(request, now)
+                        } else {
+                            let app = self.app.as_deref();
+                            answer(
+                                &mut self.state,
+                                &mut self.join_failures,
+                                Request { app, ..request },
+                                now,
+                                &mut self.entropy,
+                            )
+                            .map(one)
+                        }
+                    }
+                    Work::App(ask) => self.asked_by_app(ask, now).map(one),
+                    Work::Put(put) => self.put(put, now).map(|(put, entries)| (put.into(), entries)),
+                    Work::Board(ask) => {
+                        let board = self.board_for_app(ask, now);
+                        answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
                     }
                     Work::Import {
                         team_name,
                         join_secret,
-                    } => import_team(&mut self.state, team_name, join_secret, now),
+                    } => import_team(&mut self.state, team_name, join_secret, now).map(one),
                     Work::SetOwner {
                         team_ref,
                         principal_ref,
-                    } => set_owner(&mut self.state, team_ref, principal_ref, now),
+                    } => set_owner(&mut self.state, team_ref, principal_ref, now).map(one),
                     Work::TakeBack { team_ref } => {
-                        take_back(&mut self.state, team_ref, now, &mut self.entropy)
+                        take_back(&mut self.state, team_ref, now, &mut self.entropy).map(one)
                     }
-                    Work::RemoveTeam { team_ref } => remove_team(&mut self.state, team_ref, now),
+                    Work::RemoveTeam { team_ref } => remove_team(&mut self.state, team_ref, now).map(one),
                     Work::OpenMove { team_ref, days } => {
-                        open_move(&mut self.state, team_ref, *days, now, &mut self.entropy)
+                        open_move(&mut self.state, team_ref, *days, now, &mut self.entropy).map(one)
                     }
-                    Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now),
+                    Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now).map(one),
                 };
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
-                let members_own = matches!(&job.work, Work::Request { may_own: true, .. });
-                answers.push(outcome.map(|outcome| {
-                    // The records of one request are one entry: the log holds all of them or none.
-                    if let Some(entry) = &outcome.entry {
+                let members_own = matches!(&job.work, Work::Request { may_own: true, .. } | Work::App(_));
+                answers.push(outcome.map(|(result, entries)| {
+                    // The records of one request are one entry: the log holds all of them or none. A push of a
+                    // board's changes alone may be several, and each holds changes that stand by themselves,
+                    // or a piece of one that is none until its last.
+                    for entry in &entries {
+                        if let Err(why) = self.boards.follow(entry) {
+                            stop(&why);
+                        }
                         sealed.push(self.sealer.seal(&entry.encode()));
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
                         }
                     }
-                    outcome.result
+                    Done::Result(result)
                 }));
+                step("a request is run");
             }
             if !sealed.is_empty() {
                 let appended = sealed
@@ -654,6 +984,7 @@ impl Engine {
                 for line in &lines {
                     note(line);
                 }
+                step("the log holds it");
                 moved.send_modify(|version| *version += 1);
             }
             for (job, answer) in batch.into_iter().zip(answers) {
@@ -672,5 +1003,551 @@ impl Engine {
             self.snapshot();
         }
         note(&format!("stopped at position {}", self.position));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use brigade_core::access::{self, Identity, SignIn};
+    use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
+    use brigade_core::hash::sha256_hex;
+    use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
+    use brigade_core::record::{Event, Record};
+    use serde_json::{Value, json};
+    use tokio::sync::{mpsc, oneshot, watch};
+
+    use super::{AppAsk, Done, Engine, Job, Put, Settings, Work};
+    use crate::boards::tests::ON_DISK;
+    use crate::options::LogKind;
+
+    /// What a test does at each step of the engine's work.
+    type AtEachStep = Box<dyn FnMut(&str)>;
+
+    thread_local! {
+        static AT_EACH_STEP: RefCell<Option<AtEachStep>> = const { RefCell::new(None) };
+    }
+
+    pub fn step(name: &str) {
+        let taken = AT_EACH_STEP.take();
+        if let Some(mut at_each_step) = taken {
+            at_each_step(name);
+            AT_EACH_STEP.set(Some(at_each_step));
+        }
+    }
+
+    fn scratch(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("brigade-engine-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let to = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy(&entry.path(), &to);
+            } else {
+                fs::copy(entry.path(), to).unwrap();
+            }
+        }
+    }
+
+    fn open(data: &Path, snapshot_every: u64) -> Result<Engine, String> {
+        Engine::open(&Settings {
+            data: data.to_owned(),
+            log: LogKind::File,
+            feed_control: String::new(),
+            feed_self: String::new(),
+            driver_dir: None,
+            snapshot_every,
+            feed_roll_bytes: 0,
+            app: None,
+        })
+    }
+
+    fn request(credential: Option<&str>, path: &str, body: &Value) -> Work {
+        Work::Request {
+            caller: credential.map(sha256_hex),
+            may_create: true,
+            may_own: true,
+            path: path.to_owned(),
+            body: body.to_string().into(),
+        }
+    }
+
+    /// Has the engine do one piece of work.
+    fn ask(engine: &mut Engine, work: Work) -> Value {
+        let (jobs, queue) = mpsc::channel(1);
+        let (reply, mut answered) = oneshot::channel();
+        jobs.try_send(Job { work, reply }).ok().unwrap();
+        drop(jobs);
+        engine.run(queue, &watch::channel(0).0);
+        match answered.try_recv().unwrap() {
+            Ok(Done::Result(result)) => json!({"ok": result}),
+            Ok(Done::Board(_)) => panic!("a board, and nobody asked for one"),
+            Err(error) => error.object(),
+        }
+    }
+
+    fn change(directory: &str, n: usize, content: String) -> Change {
+        Change {
+            path: format!("{directory}/{n:09}-1767225600000-0000000a.json"),
+            content,
+        }
+    }
+
+    /// Everything a board has, as it is read in pages, and the cursor at its end.
+    fn all(engine: &mut Engine, credential: &str, team: &str, limit: usize) -> (Vec<Change>, String) {
+        let (mut changes, mut after) = (Vec::new(), BEGINNING.to_owned());
+        loop {
+            let body = json!({"team_ref": team, "after": after, "limit": limit});
+            let page = ask(engine, request(Some(credential), CHANGES_PATH, &body))["ok"].clone();
+            assert_eq!(page["reset"], false, "{page}");
+            changes.extend(serde_json::from_value::<Vec<Change>>(page["changes"].clone()).unwrap());
+            page["cursor"].as_str().unwrap().clone_into(&mut after);
+            if page["more"] == false {
+                return (changes, after);
+            }
+        }
+    }
+
+    fn create(engine: &mut Engine) -> (String, String) {
+        let made = ask(
+            engine,
+            request(None, "/v1/team/create", &json!({"team_name": "ops"})),
+        );
+        let text = |member: &str| made["ok"][member].as_str().unwrap().to_owned();
+        (text("credential"), text("team_ref"))
+    }
+
+    fn push(credential: &str, team: &str, changes: &[Change]) -> Work {
+        request(
+            Some(credential),
+            PUSH_PATH,
+            &json!({"team_ref": team, "changes": changes}),
+        )
+    }
+
+    /// Lets somebody in by an invitation, in a browser of their name, and says which person they are.
+    fn let_in(engine: &mut Engine, credential: &str, team: &str, name: &str) -> String {
+        let invite = request(
+            Some(credential),
+            "/v1/board/invite",
+            &json!({"team_ref": team, "name": name}),
+        );
+        engine.app = Some("https://board.example.com".to_owned());
+        let made = ask(engine, invite);
+        let link = made["ok"]["link"].as_str().unwrap_or_else(|| panic!("{made}"));
+        let secret = link.split_once('#').unwrap().1;
+        let who = SignIn {
+            identity: Identity::new("google", name, name, &format!("{name}@example.com")),
+            link: Some(sha256_hex(secret)),
+            added_to: None,
+            had: None,
+            browser: name.to_owned(),
+        };
+        let signed = ask(engine, Work::App(AppAsk::SignIn(Box::new(who))));
+        assert!(signed.get("ok").is_some(), "{signed}");
+        let now = engine.now();
+        access::reader(&engine.state, Some(name), team, now)
+            .unwrap()
+            .person_id
+    }
+
+    /// An act is judged beside the engine, so the board can go on meanwhile. Its change was made of a board that is not
+    /// there any more then, and could be written over a text that nobody read: the engine does not take it.
+    #[test]
+    fn a_change_made_of_a_board_that_went_on_is_not_taken() {
+        let data = scratch("put");
+        let mut engine = open(&data, 1000).unwrap();
+        let (credential, team) = create(&mut engine);
+        let written = |n: usize| change("items/00000000000000a1", n, format!("{{\"n\":{n}}}"));
+        ask(&mut engine, push(&credential, &team, &[written(1)]));
+        let person_id = let_in(&mut engine, &credential, &team, "Kim");
+        let stand = |engine: &Engine| {
+            let stand = engine.boards.stand(&team, None).unwrap();
+            (stand.board, stand.position)
+        };
+        let put = |made_of: (String, u64), n: usize| Put {
+            browser: Some("Kim".to_owned()),
+            team_ref: team.clone(),
+            person_id: person_id.clone(),
+            made_of,
+            change: written(n),
+        };
+        let judged = stand(&engine);
+        // A member's push comes between the judging and the engine.
+        ask(&mut engine, push(&credential, &team, &[written(2)]));
+        let moved = stand(&engine);
+        assert!(moved.1 > judged.1);
+        assert_eq!(
+            ask(&mut engine, Work::Put(put(judged.clone(), 3))),
+            json!({"ok": false})
+        );
+        let another = ("another".to_owned(), moved.1);
+        assert_eq!(ask(&mut engine, Work::Put(put(another, 3))), json!({"ok": false}));
+        // Nor is one by somebody the browser is not, or not any more.
+        let not_theirs = Put {
+            person_id: "00000000000000ff".to_owned(),
+            ..put(moved.clone(), 3)
+        };
+        assert_eq!(ask(&mut engine, Work::Put(not_theirs)), json!({"ok": false}));
+        assert_eq!(stand(&engine), moved, "nothing was written");
+        // Made of the board as it stands now, it is taken, and once: the board went on with it.
+        assert_eq!(
+            ask(&mut engine, Work::Put(put(moved.clone(), 3))),
+            json!({"ok": true})
+        );
+        assert_eq!(ask(&mut engine, Work::Put(put(moved, 4))), json!({"ok": false}));
+        let paths: Vec<String> = all(&mut engine, &credential, &team, 100)
+            .0
+            .into_iter()
+            .map(|change| change.path)
+            .filter(|path| path.starts_with("items/"))
+            .collect();
+        assert_eq!(paths, [1, 2, 3].map(|n| written(n).path));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    /// The bytes of an hour are each account's own: somebody who used theirs up keeps nobody else from writing.
+    #[test]
+    fn the_bytes_of_an_hour_are_each_accounts_own() {
+        let data = scratch("hour");
+        let mut engine = open(&data, 1000).unwrap();
+        let (credential, team) = create(&mut engine);
+        ask(
+            &mut engine,
+            push(&credential, &team, &[change("lists", 1, "{}".to_owned())]),
+        );
+        let [kim, lee] = ["Kim", "Lee"].map(|name| (name, let_in(&mut engine, &credential, &team, name)));
+        let mut writes = |(name, person_id): &(&str, String), n: usize, content: String| {
+            let stand = engine.boards.stand(&team, None).unwrap();
+            let put = Put {
+                browser: Some((*name).to_owned()),
+                team_ref: team.clone(),
+                person_id: person_id.clone(),
+                made_of: (stand.board, stand.position),
+                change: change("items/00000000000000a1", n, content),
+            };
+            ask(&mut engine, Work::Put(put))
+        };
+        let mebibyte = format!("\"{}\"", "x".repeat((1 << 20) - 200));
+        let most = PUSHED_BYTES_PER_HOUR >> 20;
+        for n in 1..=most {
+            assert_eq!(writes(&kim, n, mebibyte.clone()), json!({"ok": true}), "{n}");
+        }
+        let refused = writes(&kim, most + 1, mebibyte.clone());
+        assert!(refused.to_string().contains("board_bytes"), "{refused}");
+        assert_eq!(writes(&lee, most + 1, mebibyte), json!({"ok": true}));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    /// The directory as each step of the engine's work leaves it is what a kill there leaves. A start on every one
+    /// of them has every change that was answered for, each once and whole; so has a start on it with what the
+    /// disk may lose at a power cut: the end of a board's file that was not synced.
+    #[test]
+    fn a_server_killed_at_any_step_has_every_change_it_answered_for() {
+        let root = scratch("killed");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        // A snapshot after every third entry: a change in pieces has more entries than that.
+        let mut engine = open(&data, 3).unwrap();
+        let (credential, team) = create(&mut engine);
+
+        // A step's copy, the pushes answered by then, the pushes made by then, and how much of each board's file the
+        // disk was told to hold.
+        type Taken = (PathBuf, String, usize, usize, BTreeMap<PathBuf, u64>);
+        let taken: std::rc::Rc<RefCell<Vec<Taken>>> = std::rc::Rc::default();
+        let progress = std::rc::Rc::new(RefCell::new((0_usize, 0_usize)));
+        {
+            let (taken, progress, data, root) = (taken.clone(), progress.clone(), data.clone(), root.clone());
+            AT_EACH_STEP.set(Some(Box::new(move |name| {
+                let to = root.join(format!("copy-{}", taken.borrow().len()));
+                copy(&data, &to);
+                let (answered, made) = *progress.borrow();
+                taken.borrow_mut().push((
+                    to,
+                    name.to_owned(),
+                    answered,
+                    made,
+                    ON_DISK.with_borrow(Clone::clone),
+                ));
+            })));
+        }
+        let mut pushes: Vec<Vec<Change>> = Vec::new();
+        for n in 0..7 {
+            pushes.push(vec![
+                change("items/00000000000000aa", n * 2, format!("{{\"n\":{n}}}")),
+                change("lists", n * 2, "{}".to_owned()),
+            ]);
+            if n % 3 == 1 {
+                pushes.push(vec![
+                    change(
+                        "later/kind",
+                        n * 2 + 1,
+                        format!("\"{}\"", "\\u0001".repeat(60_000)),
+                    ),
+                    change("later/kind", n * 2 + 2, format!("\"{}\"", "é".repeat(100_000))),
+                ]);
+            }
+        }
+        for changes in &pushes {
+            progress.borrow_mut().1 += 1;
+            let answer = ask(&mut engine, push(&credential, &team, changes));
+            assert_eq!(answer["ok"]["accepted"].as_array().unwrap().len(), 2, "{answer}");
+            progress.borrow_mut().0 += 1;
+        }
+        AT_EACH_STEP.set(None);
+        drop(engine);
+
+        let taken = taken.take();
+        let names: std::collections::BTreeSet<&str> = taken.iter().map(|taken| taken.1.as_str()).collect();
+        assert_eq!(names.len(), 6, "a step was not reached: {names:?}");
+        for (dir, name, answered, made, synced) in &taken {
+            let cut = dir.with_extension("cut");
+            copy(dir, &cut);
+            for entry in fs::read_dir(cut.join("boards")).unwrap() {
+                let entry = entry.unwrap();
+                let file = fs::OpenOptions::new().write(true).open(entry.path()).unwrap();
+                let length = synced
+                    .get(&data.join("boards").join(entry.file_name()))
+                    .unwrap_or(&0);
+                // Not at a line's end, where there is more than was synced.
+                let more = (entry.metadata().unwrap().len() - length).min(7);
+                file.set_len(length + more).unwrap();
+            }
+            for dir in [dir, &cut] {
+                let mut engine =
+                    open(dir, 3).unwrap_or_else(|why| panic!("{}: {name}: {why}", dir.display()));
+                let (has, cursor) = all(&mut engine, &credential, &team, 500);
+                let (least, most) = (pushes[..*answered].concat(), pushes[..*made].concat());
+                assert!(has.len() >= least.len() && has[..] == most[..has.len()], "{name}");
+                // What was not answered for is pushed again, and it all ends as one board.
+                for changes in &pushes {
+                    ask(&mut engine, push(&credential, &team, changes));
+                }
+                assert!(
+                    all(&mut engine, &credential, &team, 3).0 == pushes.concat(),
+                    "{name}"
+                );
+                assert_ne!(all(&mut engine, &credential, &team, 500).1, BEGINNING);
+                drop(cursor);
+            }
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The boards of a server's last release have nobody made for them. The next start makes the persons from the
+    /// whole of each, once, and writes them into the board like any other change.
+    #[test]
+    fn a_board_from_before_there_were_people_has_its_persons_at_the_next_start() {
+        let data = scratch("before-people");
+        let mut engine = open(&data, 1000).unwrap();
+        let secret = ["brg1", "a-team-from-before", "a-secret-part-that-is-long-enough"].join(".");
+        let taken = Work::Import {
+            team_name: "ops".to_owned(),
+            join_secret: secret.clone(),
+        };
+        ask(&mut engine, taken);
+        let join = |label: &str| json!({"join_secret": secret, "human_label": label});
+        let joined = ask(&mut engine, request(None, "/v1/team/join", &join("Owner")));
+        ask(&mut engine, request(None, "/v1/team/join", &join("sam")));
+        let credential = joined["ok"]["credential"].as_str().unwrap().to_owned();
+        let team = "a-team-from-before".to_owned();
+        let item = |n: usize, by: &str, assignee: &str| {
+            let set = json!({"number": n, "title": "T", "list": "todo", "assignee": assignee});
+            let content = json!({
+                "v": 1, "item": "00000000000000aa", "seq": n, "at": "2026-01-01T00:00:00Z", "by": by, "set": set,
+            });
+            change("items/00000000000000aa", n, content.to_string())
+        };
+        // What the release before wrote for two pushes.
+        let changed = |changes: Vec<Change>| Event::BoardChanged {
+            team_ref: team.clone(),
+            principal_ref: "p".to_owned(),
+            changes,
+        };
+        let opened = Event::BoardOpened {
+            team_ref: team.clone(),
+            file: "0123456789abcdef0123456789abcdef".to_owned(),
+        };
+        for events in [
+            vec![opened, changed(vec![item(1, "dana", "owner")])],
+            vec![changed(vec![item(2, "DANA", "kim"), item(3, "", "sam")])],
+        ] {
+            let records = events
+                .into_iter()
+                .map(|event| Record::new(crate::note::now(), event));
+            let entry = engine.state.enter(records.collect());
+            engine.boards.follow(&entry).unwrap();
+            let sealed = engine.sealer.seal(&entry.encode()).unwrap();
+            engine.log.append(&[sealed]).unwrap();
+        }
+        assert!(engine.state.teams[&team].people.is_empty());
+        drop(engine);
+
+        let mut engine = open(&data, 1000).unwrap();
+        let people = engine.state.teams[&team].people.clone();
+        let names: Vec<&str> = people
+            .persons
+            .values()
+            .map(|person| person.name.as_str())
+            .collect();
+        assert!(people.made);
+        for name in ["dana", "Owner", "sam", "kim"] {
+            assert!(names.iter().any(|is| is.eq_ignore_ascii_case(name)), "{names:?}");
+        }
+        assert_eq!(names.len(), 4);
+        // Nobody is tied but the owner: a team that was here before is one that moved in.
+        assert_eq!(people.ties.len(), 1);
+        let (files, _) = all(&mut engine, &credential, &team, 500);
+        let written = files
+            .iter()
+            .filter(|file| file.path.starts_with("people/"))
+            .count();
+        assert!(written >= 4 && files.len() == written + 3, "{files:?}");
+        let entries = engine.state.entries;
+        drop(engine);
+        let engine = open(&data, 1000).unwrap();
+        assert_eq!(engine.state.entries, entries);
+        assert!(engine.state.teams[&team].people == people);
+        fs::remove_dir_all(&data).unwrap();
+    }
+
+    /// Boards with no key are what is left of a server: no new key is made beside them.
+    #[test]
+    fn boards_without_the_record_key_stop_the_start() {
+        let data = scratch("keyless");
+        fs::create_dir(data.join("boards")).unwrap();
+        assert!(open(&data, 1).err().unwrap().contains("no record.key"));
+        assert!(!data.join("record.key").exists());
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_board_that_is_not_what_the_snapshot_says_stops_the_start() {
+        let root = scratch("damaged");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let mut engine = open(&data, 1).unwrap();
+        let (credential, team) = create(&mut engine);
+        let changes: Vec<Change> = (0..5)
+            .map(|n| change("lists", n, format!("{{\"n\":{n}}}")))
+            .collect();
+        ask(&mut engine, push(&credential, &team, &changes));
+        drop(engine);
+        let file = fs::read_dir(data.join("boards"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        let whole = fs::read(&file).unwrap();
+        let mut other = whole.clone();
+        let at = other.iter().rposition(|byte| *byte == b'4').unwrap();
+        other[at] = b'5';
+        for damaged in [&whole[..whole.len() - 3], &other[..], &[][..]] {
+            fs::write(&file, damaged).unwrap();
+            let why = open(&data, 1).err().unwrap();
+            assert!(why.contains(file.to_str().unwrap()), "{why}");
+        }
+        fs::remove_file(&file).unwrap();
+        assert!(open(&data, 1).err().unwrap().contains(file.to_str().unwrap()));
+        // What follows the snapshot's position is not looked at.
+        fs::write(&file, [&whole[..], &b"{\"path\": \"x"[..]].concat()).unwrap();
+        let mut engine = open(&data, 1).unwrap();
+        assert!(all(&mut engine, &credential, &team, 500).0 == changes);
+        assert_eq!(fs::read(&file).unwrap(), whole);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A start from an older snapshot, which still names the board of a team that was removed since, finds the
+    /// file; and once no kept snapshot names it, the file is gone.
+    #[test]
+    fn a_removed_teams_board_stays_until_no_kept_snapshot_names_it() {
+        let root = scratch("removed");
+        let data = root.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let boards = |data: &Path| fs::read_dir(data.join("boards")).unwrap().count();
+        let stray = |data: &Path| data.join("boards").join("an-operators-note");
+        let snapshots = |data: &Path| {
+            let mut names: Vec<PathBuf> = fs::read_dir(data.join("snapshots"))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            names.sort();
+            names
+        };
+        let mut engine = open(&data, 1).unwrap();
+        let (credential, team) = create(&mut engine);
+        let (other_credential, other) = create(&mut engine);
+        ask(
+            &mut engine,
+            push(&credential, &team, &[change("lists", 1, "{}".into())]),
+        );
+        ask(
+            &mut engine,
+            push(&other_credential, &other, &[change("lists", 1, "{}".into())]),
+        );
+        let removed = ask(
+            &mut engine,
+            Work::RemoveTeam {
+                team_ref: team.clone(),
+            },
+        );
+        assert_eq!(removed["ok"]["team_ref"], json!(team));
+        assert_eq!(boards(&data), 2);
+
+        // The newest snapshot cannot be read: the start is from the one before, which names the board.
+        let older = root.join("older");
+        copy(&data, &older);
+        fs::write(snapshots(&older).last().unwrap(), "damaged").unwrap();
+        let mut from_older = open(&older, 1).unwrap();
+        assert_eq!(all(&mut from_older, &other_credential, &other, 500).0.len(), 1);
+        assert!(!from_older.state.teams.contains_key(&team));
+
+        // The server goes on, once without a restart and once with one, until every snapshot is of later.
+        for again in [false, true] {
+            let to = root.join(format!("on-{again}"));
+            copy(&data, &to);
+            let mut engine = open(&to, 1).unwrap();
+            for n in 2..9 {
+                if again {
+                    drop(engine);
+                    engine = open(&to, 1).unwrap();
+                }
+                let kept = snapshots(&to)
+                    .iter()
+                    .any(|path| fs::read_to_string(path).unwrap().contains(&team));
+                assert!(
+                    boards(&to) == 2 || !kept,
+                    "a kept snapshot names a file that is gone"
+                );
+                ask(
+                    &mut engine,
+                    push(&other_credential, &other, &[change("lists", n, "{}".into())]),
+                );
+            }
+            // A file that has no board's name is nobody's to remove.
+            fs::write(stray(&to), "").unwrap();
+            drop(engine);
+            engine = open(&to, 1).unwrap();
+            ask(
+                &mut engine,
+                push(&other_credential, &other, &[change("lists", 9, "{}".into())]),
+            );
+            assert!(stray(&to).exists());
+            assert_eq!(boards(&to), 2);
+            assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 9);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 }

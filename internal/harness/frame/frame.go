@@ -461,19 +461,7 @@ func Build(m protocol.MessageEnvelope, teamName string, in Instruction) string {
 // line, the clause, the ids and everything below the separator are the
 // same on every host.
 func BuildFor(host string, m protocol.MessageEnvelope, teamName string, in Instruction) string {
-	shared, tail, replyIntro := preambleShared, preambleTail, preambleReplyIntro
-	switch host {
-	case HostMuse:
-		shared, tail = neutralPreambleShared, musePreambleTail
-	case HostCodex:
-		shared, tail = neutralPreambleShared, codexPreambleTail
-	case HostGrok:
-		shared, tail = neutralPreambleShared, grokPreambleTail
-		replyIntro = "If a reply is appropriate, run in the terminal tool: brigade send "
-	case HostAntigravity:
-		shared, tail = neutralPreambleShared, antigravityPreambleTail
-		replyIntro = "If a reply is appropriate, run in the terminal tool: brigade send "
-	}
+	shared, tail, replyIntro := pieces(host)
 	messageID := sanitizeID(m.MessageID)
 	replyTo := sanitizeID(m.Sender.SessionID)
 	body := protocol.SanitizeBody(m.Body)
@@ -513,6 +501,24 @@ func BuildFor(host string, m protocol.MessageEnvelope, teamName string, in Instr
 	b.WriteByte('\n')
 	b.WriteString(CloseTag)
 	return b.String()
+}
+
+// pieces is the prose that differs by the receiving host.
+func pieces(host string) (shared, tail, replyIntro string) {
+	shared, tail, replyIntro = preambleShared, preambleTail, preambleReplyIntro
+	switch host {
+	case HostMuse:
+		shared, tail = neutralPreambleShared, musePreambleTail
+	case HostCodex:
+		shared, tail = neutralPreambleShared, codexPreambleTail
+	case HostGrok:
+		shared, tail = neutralPreambleShared, grokPreambleTail
+		replyIntro = "If a reply is appropriate, run in the terminal tool: brigade send "
+	case HostAntigravity:
+		shared, tail = neutralPreambleShared, antigravityPreambleTail
+		replyIntro = "If a reply is appropriate, run in the terminal tool: brigade send "
+	}
+	return shared, tail, replyIntro
 }
 
 // Wrap nests a frame inside the native wrapper of variant C (D19): only

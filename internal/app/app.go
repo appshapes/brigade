@@ -12,12 +12,15 @@ package app
 
 import (
 	"io"
+	"os"
 
 	restadapter "github.com/appshapes/brigade/internal/adapters/rest"
 	"github.com/appshapes/brigade/internal/adapters/supabase"
 	"github.com/appshapes/brigade/internal/cli"
+	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/hook"
 	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/procutil"
 )
 
 // Run executes one invocation and returns the process exit status.
@@ -68,7 +71,21 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 		return cli.ExitOK
 	}
 
-	return cli.Dispatch(args, streams, environ)
+	// A command whose environment carries two harnesses' markers belongs
+	// to the session whose host process is its nearest ancestor (work item
+	// 539, C3); where none is, the command is refused, help and version
+	// aside.
+	environ, refusal := config.CommandEnviron(environ, os.Getpid(), processOf)
+	return cli.DispatchIn(args, streams, environ, refusal)
+}
+
+// processOf is pid's kernel name and parent, for config.CommandEnviron.
+func processOf(pid int) (string, int, bool) {
+	info, err := procutil.Lookup(pid)
+	if err != nil || !info.Exists || info.ParentPID <= 0 {
+		return "", 0, false
+	}
+	return info.Command, info.ParentPID, true
 }
 
 // The multi-call words (6.4): the hidden entrypoints hooks.json, the

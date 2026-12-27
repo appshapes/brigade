@@ -42,7 +42,8 @@ import (
 //     in one that never gets the changed file.
 //  2. A session that starts while the file has no record behind it is
 //     attached to nothing. Its registration retry starts the follow as a
-//     child and says once that the backend bob joined is being asked.
+//     child and says once that the backend bob joined is being asked, and
+//     nothing of a file that does not match (work item 594).
 //  3. A follow that is stopped while it holds the follow's lock leaves the
 //     lock free: the next one is not kept waiting.
 //  4. Three checkouts follow in the same instant, each by a child, and a
@@ -212,7 +213,7 @@ func TestAMoveAcrossAMembersCheckoutsThroughTheRealBinary(t *testing.T) {
 		t.Fatalf("a start with no record behind the file: stdout %q", res.stdout)
 	}
 	res := r.restPrompt(orphan)
-	if !strings.Contains(res.stdout, retryWords) || !strings.Contains(res.stdout, driftWords) || !strings.Contains(res.stderr, followStarted) ||
+	if !strings.Contains(res.stdout, retryWords) || strings.Contains(res.stdout, driftWords) || !strings.Contains(res.stderr, followStarted) ||
 		strings.Contains(res.stdout, strings.TrimPrefix(backend.url, "https://")) || strings.Contains(res.stdout, backend.certificate) {
 		t.Fatalf("the retry of a session attached to nothing: stdout %q\nstderr %s", res.stdout, res.stderr)
 	}

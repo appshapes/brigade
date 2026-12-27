@@ -12,6 +12,7 @@ const (
 	EventAcked       = "acked"
 	EventHeartbeatOK = "heartbeat_ok"
 	EventError       = "error"
+	EventBoard       = "board"
 )
 
 // The `type` discriminator values of `message watch` stdin commands
@@ -21,6 +22,9 @@ const (
 	CommandAck       = "ack"
 	CommandHeartbeat = "heartbeat"
 	CommandClose     = "close"
+	// CommandBoardFollow asks for `board` events (4.4.9, capability
+	// board.exchange).
+	CommandBoardFollow = "board_follow"
 )
 
 // The `mode` values of the watch `ready` event (4.4.9, P1-4 decision 4).
@@ -168,7 +172,7 @@ func (w *WatchError) Validate() error {
 }
 
 // WatchCommand is one NDJSON command on `message watch` stdin (4.4.9). A
-// single struct covers all three types; the members beyond Type belong to
+// single struct covers all four types; the members beyond Type belong to
 // the type Validate switches on. The heartbeat members are those of
 // HeartbeatRequest (4.4.4) less session_description — model and
 // context_used_tokens (C-44), brigade_version (C-46) and sync_peer (C-47)
@@ -184,6 +188,9 @@ type WatchCommand struct {
 	ContextUsedTokens *int     `json:"context_used_tokens,omitzero"`
 	BrigadeVersion    *string  `json:"brigade_version,omitzero"`
 	SyncPeer          *string  `json:"sync_peer,omitzero"`
+	// After is board_follow's: the cursor to follow the board from, absent
+	// for the beginning.
+	After string `json:"after,omitzero"`
 }
 
 // Known reports whether the command type is one this protocol version
@@ -191,7 +198,7 @@ type WatchCommand struct {
 // after Validate and drop unknown commands with a log line.
 func (c *WatchCommand) Known() bool {
 	switch c.Type {
-	case CommandAck, CommandHeartbeat, CommandClose:
+	case CommandAck, CommandHeartbeat, CommandClose, CommandBoardFollow:
 		return true
 	default:
 		return false
@@ -249,6 +256,8 @@ func (c *WatchCommand) Validate() error {
 		return contextUsedTokensInRange(c.ContextUsedTokens)
 	case CommandClose:
 		return nil
+	case CommandBoardFollow:
+		return optionalText("after", c.After, MaxBoardCursorChars)
 	default:
 		return nil
 	}

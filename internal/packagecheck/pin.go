@@ -12,21 +12,25 @@ import (
 	"strings"
 )
 
-// The pin of the Codex CLI and Grok Build packages (work item 424, ADR
-// 0030). Both harnesses are given this repository as a plugin marketplace
-// and read its marketplace file from the default branch. Until the pin each
-// file named the package's directory, so a member had what `master` held
-// when their harness last looked. Now each names the package at one commit,
-// the commit of the last published release, and the release sequence is
-// what moves it (scripts/release-pin.sh). A push to `master` changes
-// nothing for a member; the commit that moves the pin does.
+// The pin of the Claude Code, Codex CLI and Grok Build packages (work items
+// 424 and 543, ADRs 0030 and 0048). The three harnesses are given this
+// repository as a plugin marketplace and read its marketplace file from the
+// default branch. Until the pin each file named the package's directory, so
+// a member had what `master` held when their harness last looked. Now each
+// names the package at one commit, the commit of the last published
+// release, and the release sequence is what moves it
+// (scripts/release-pin.sh). A push to `master` changes nothing for a member;
+// the commit that moves the pin does.
 const (
-	// CodexMarketplace and GrokMarketplace are the two files that carry
-	// the pin.
-	CodexMarketplace = ".agents/plugins/marketplace.json"
-	GrokMarketplace  = ".grok-plugin/marketplace.json"
-	// PinURL is the repository both entries fetch the package from.
+	// ClaudeMarketplace, CodexMarketplace and GrokMarketplace are the three
+	// files that carry the pin.
+	ClaudeMarketplace = ".claude-plugin/marketplace.json"
+	CodexMarketplace  = ".agents/plugins/marketplace.json"
+	GrokMarketplace   = ".grok-plugin/marketplace.json"
+	// PinURL is the repository the three entries fetch the package from.
 	PinURL = "https://github.com/appshapes/brigade.git"
+	// pinnedPackages names the packages the pin holds, for its messages.
+	pinnedPackages = "the Claude Code, Codex CLI and Grok Build packages"
 )
 
 // pinned is one marketplace file's entry: where it is, the source kind its
@@ -39,6 +43,18 @@ type pinned struct {
 var pins = []pinned{
 	{CodexMarketplace, "git-subdir", "codex/brigade", "codex/brigade/.codex-plugin/plugin.json"},
 	{GrokMarketplace, "url", "grok/brigade", "grok/brigade/.grok-plugin/plugin.json"},
+	{ClaudeMarketplace, "git-subdir", "plugin", "plugin/.claude-plugin/plugin.json"},
+}
+
+// pinOf is the entry of one marketplace file, found by its name: a caller
+// that holds one file never counts on the order of pins.
+func pinOf(file string) pinned {
+	for _, p := range pins {
+		if p.file == file {
+			return p
+		}
+	}
+	panic("packagecheck: no pinned marketplace file " + file)
 }
 
 var (
@@ -59,8 +75,11 @@ func (p pinned) commitIn(root string) (string, error) {
 	var market struct {
 		Name    string `json:"name"`
 		Plugins []struct {
-			Name   string         `json:"name"`
-			Source map[string]any `json:"source"`
+			Name string `json:"name"`
+			// Source is any value: a directory's string, as Claude Code's
+			// entry was before work item 543, is the form's refusal, not
+			// a file that does not parse.
+			Source any `json:"source"`
 		} `json:"plugins"`
 	}
 	if err := json.Unmarshal(data, &market); err != nil {
@@ -69,7 +88,7 @@ func (p pinned) commitIn(root string) (string, error) {
 	if market.Name != "brigade" || len(market.Plugins) != 1 || market.Plugins[0].Name != "brigade" {
 		return "", fmt.Errorf("%s does not name the one plugin brigade of the marketplace brigade", p.file)
 	}
-	src := market.Plugins[0].Source
+	src, _ := market.Plugins[0].Source.(map[string]any)
 	commit, _ := src["sha"].(string)
 	if len(src) != 4 || src["source"] != p.kind || src["url"] != PinURL || src["path"] != p.dir || !commitRE.MatchString(commit) {
 		return "", fmt.Errorf(`%s does not name the package at a release's commit: its "source" is exactly {"source": %q, "url": %q, "path": %q, "sha": "<the release's commit, 40 characters>"} (work item 424; the release sequence writes the commit, never a hand)`, p.file, p.kind, PinURL, p.dir)
@@ -77,16 +96,16 @@ func (p pinned) commitIn(root string) (string, error) {
 	return commit, nil
 }
 
-// Pin is where the two marketplace files stand.
+// Pin is where the three marketplace files stand.
 type Pin struct {
-	// Commit is the commit both files name.
+	// Commit is the commit the three files name.
 	Commit string
 	// Release is the release tag at that commit, "" where the tree cannot
 	// say: no git repository, or a clone whose release tags do not reach
 	// the release plugin/bin/VERSION pins.
 	Release string
 	// Ahead is the release plugin/bin/VERSION pins, when that release is
-	// tagged and the two files still name another: a release whose last
+	// tagged and the three files still name another: a release whose last
 	// step has not run yet, or did not run.
 	Ahead string
 }
@@ -95,18 +114,18 @@ type Pin struct {
 func (p Pin) String() string {
 	switch {
 	case p.Release == "":
-		return fmt.Sprintf("the Codex CLI and Grok Build packages are pinned to the commit %s (the release tags are not here to read it against: `git fetch --tags`)", p.Commit)
+		return fmt.Sprintf("%s are pinned to the commit %s (the release tags are not here to read it against: `git fetch --tags`)", pinnedPackages, p.Commit)
 	case p.Ahead != "":
-		return fmt.Sprintf("the Codex CLI and Grok Build packages are still at %s (%s), and %s is tagged: their members get %s when `make release-pin version=%s work_item=<n>` has moved the pin", p.Release, p.Commit, p.Ahead, p.Ahead, strings.TrimPrefix(p.Ahead, "v"))
+		return fmt.Sprintf("%s are still at %s (%s), and %s is tagged: their members get %s when `make release-pin version=%s work_item=<n>` has moved the pin", pinnedPackages, p.Release, p.Commit, p.Ahead, p.Ahead, strings.TrimPrefix(p.Ahead, "v"))
 	default:
-		return fmt.Sprintf("the Codex CLI and Grok Build packages are pinned to %s (%s)", p.Release, p.Commit)
+		return fmt.Sprintf("%s are pinned to %s (%s)", pinnedPackages, p.Release, p.Commit)
 	}
 }
 
 // ReadPin reads the pin of the tree at o.Root and holds it to its rules:
-// both files have the pinned form and name one commit, and, where the tree
-// has release tags, that commit is the commit of one and holds both
-// packages.
+// the three files have the pinned form and name one commit, and, where the
+// tree has release tags, that commit is the commit of one and holds the
+// three packages.
 func ReadPin(o Options) (Pin, error) {
 	if o.Stderr == nil {
 		o.Stderr = io.Discard
@@ -119,7 +138,7 @@ func ReadPin(o Options) (Pin, error) {
 			return Pin{}, err
 		}
 		if pin.Commit != "" && commit != pin.Commit {
-			return Pin{}, fmt.Errorf("%s names the commit %s and %s names %s: one release is one commit, and the release sequence writes both", pins[0].file, pin.Commit, p.file, commit)
+			return Pin{}, fmt.Errorf("%s names the commit %s and %s names %s: one release is one commit, and the release sequence writes them all", pins[0].file, pin.Commit, p.file, commit)
 		}
 		pin.Commit = commit
 	}
@@ -155,7 +174,7 @@ func ReadPin(o Options) (Pin, error) {
 		return pin, nil
 	}
 	if len(at) == 0 {
-		return Pin{}, fmt.Errorf("%s and %s name the commit %s, which is the commit of no release tag (v*): the pin is always a release's commit, and the release sequence writes it", pins[0].file, pins[1].file, pin.Commit)
+		return Pin{}, fmt.Errorf("%s name the commit %s, which is the commit of no release tag (v*): the pin is always a release's commit, and the release sequence writes it", pinFiles(), pin.Commit)
 	}
 	sort.Strings(at)
 	pin.Release = at[0]
@@ -172,9 +191,9 @@ func ReadPin(o Options) (Pin, error) {
 	return pin, nil
 }
 
-// MovePin writes the commit into both marketplace files and reads the pin
+// MovePin writes the commit into the three marketplace files and reads the pin
 // the tree then has. A commit that breaks the pin's rules is refused with
-// both files as they were.
+// the files as they were.
 func MovePin(o Options, commit string) (Pin, error) {
 	before := make([][]byte, len(pins))
 	for i, p := range pins {
@@ -200,7 +219,7 @@ func MovePin(o Options, commit string) (Pin, error) {
 	return pin, nil
 }
 
-// WritePin sets the commit of both marketplace files and changes nothing
+// WritePin sets the commit of the three marketplace files and changes nothing
 // else in them. What the commit has to be is ReadPin's to say, on the tree
 // it leaves: MovePin does both, and is the release sequence's
 // (scripts/release-pin.sh).
@@ -231,9 +250,9 @@ func WritePin(root, commit string) error {
 	return nil
 }
 
-// pin holds the two marketplace files to their rules and says where they
-// stand: the part of the Codex CLI and the Grok Build check that is about
-// both. A release whose pin has not moved is said and is no failure: until
+// pin holds the three marketplace files to their rules and says where they
+// stand: the part of the Claude Code, Codex CLI and Grok Build checks that
+// is about all three. A release whose pin has not moved is said and is no failure: until
 // its last step runs, the members are on the release before.
 func (c *checker) pin() {
 	pin, err := ReadPin(c.o)
@@ -245,4 +264,13 @@ func (c *checker) pin() {
 		return
 	}
 	c.ok("%s", pin)
+}
+
+// pinFiles names the marketplace files that carry the pin, for a message.
+func pinFiles() string {
+	names := make([]string, len(pins))
+	for i, p := range pins {
+		names[i] = p.file
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

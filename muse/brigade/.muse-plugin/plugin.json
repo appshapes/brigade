@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "brigade",
-  "version": "0.64.0",
+  "version": "0.67.0",
   "description": "Team messaging between the coding sessions of different people and machines: Muse Code sessions beside Claude Code ones, through a pluggable adapter CLI (Supabase adapter bundled).",
   "compat": {
     "manifestDir": ".muse-plugin"
@@ -42,6 +42,9 @@
       { "id": "work-item", "path": "skills/work-item/SKILL.md" },
       { "id": "work-item-start", "path": "skills/work-item-start/SKILL.md" },
       { "id": "work-item-next", "path": "skills/work-item-next/SKILL.md" },
+      { "id": "board-people", "path": "skills/board-people/SKILL.md" },
+      { "id": "project", "path": "skills/project/SKILL.md" },
+      { "id": "decision", "path": "skills/decision/SKILL.md" },
       { "id": "move", "path": "skills/move/SKILL.md" },
       { "id": "whoami", "path": "skills/whoami/SKILL.md" }
     ]

@@ -451,6 +451,8 @@ var keepaliveCaseTable = []keepaliveCase{
 			if !strings.Contains(run.shim, "\t-H\t@") {
 				r.Errorf("no `-H @<file>` reached curl at all, so the argv assertion above is vacuous:\n%s", run.shim)
 			}
+			// And no call read the runner's .curlrc (work item 550).
+			curlCallsStartWithQ(r, run.shim)
 			// The health rung, and only the health rung, retries. A fake that always answers at once cannot
 			// show this, so it is read off the shim's record of what curl was actually given: without the
 			// flags a transient 502/503 in front of the project turns the daily run red for nothing, and
@@ -873,6 +875,12 @@ var keepaliveMutations = []struct {
 	caught  string // the case above that must report
 	because string
 }{
+	{
+		"curl reads the runner's .curlrc",
+		replaceInFile(keepaliveScriptRel, "curl -q -sS", "curl -sS"),
+		"the full ladder",
+		"without -q first, a `verbose` or a trace line in the runner's .curlrc prints the bearer (work item 550)",
+	},
 	{
 		"the RPC name is misspelt",
 		replaceInFile(keepaliveScriptRel, "rpc_fn=my_team_ids", "rpc_fn=my_team_id"),

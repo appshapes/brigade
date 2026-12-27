@@ -133,6 +133,54 @@ type receiveBody struct {
 	Limit       int    `json:"limit,omitzero"`
 	After       string `json:"after,omitzero"`
 	WaitSeconds int    `json:"wait_seconds,omitzero"`
+	// BoardAfter is the board's cursor (section 3d), sent while the watch
+	// follows the board.
+	BoardAfter string `json:"board_after,omitzero"`
+}
+
+// boardPushBody and boardChangesBody are the bodies of section 3d.
+type boardPushBody struct {
+	TeamRef string                 `json:"team_ref"`
+	Changes []protocol.BoardChange `json:"changes"`
+}
+
+type boardChangesBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardChangesRequest
+}
+
+// The bodies of section 3e, but for the list of the people, which is a
+// teamRequest.
+type boardConfirmBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardConfirm
+}
+
+type boardJoinBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardJoin
+}
+
+type boardPartBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardPart
+}
+
+// The bodies of section 3f, but for a member's own link, which is a
+// teamRequest.
+type boardInviteBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardInvite
+}
+
+type boardWithdrawBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardWithdraw
+}
+
+type boardRemoveBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardRemove
 }
 
 // ackBody is the body of `message ack`.
@@ -323,17 +371,24 @@ func (i *serverInfo) Validate() error {
 }
 
 // sessionRegisterResult is the `session register` result: the 4.4.3
-// SessionRecord plus the three members 4.4.2 adds, one flat object.
+// SessionRecord plus the five members 4.4.2 adds, one flat object.
 type sessionRegisterResult struct {
 	protocol.SessionRecord
 	Resumed      bool      `json:"resumed"`
 	LeaseSeconds int       `json:"lease_seconds"`
 	ServerTime   time.Time `json:"server_time"`
+	// ServerCapabilities is what the server lists in `/v1/info`, absent from
+	// one that does not say it here.
+	ServerCapabilities []string `json:"server_capabilities,omitzero"`
+	// PersonID is who the member is on the team's board (section 3e), once
+	// the server knows it.
+	PersonID string `json:"person_id,omitzero"`
 }
 
 // Validate implements protocol.Validator.
 func (r *sessionRegisterResult) Validate() error {
-	if r.SessionRecord.Validate() != nil || r.LeaseSeconds < 1 || r.ServerTime.IsZero() {
+	if r.SessionRecord.Validate() != nil || r.LeaseSeconds < 1 || r.ServerTime.IsZero() ||
+		r.PersonID != "" && !protocol.ValidPersonID(r.PersonID) {
 		return errMalformed
 	}
 	return nil
@@ -387,6 +442,8 @@ const maxCursorChars = 256
 type receiveAnswer struct {
 	Messages []protocol.MessageEnvelope `json:"messages"`
 	Cursor   string                     `json:"cursor"`
+	// BoardMoved answers a board_after: the board has a change after it.
+	BoardMoved bool `json:"board_moved,omitzero"`
 }
 
 // Validate implements protocol.Validator.

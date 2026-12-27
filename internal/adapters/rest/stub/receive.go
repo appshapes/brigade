@@ -55,6 +55,8 @@ type inbox struct {
 type receiveResult struct {
 	Messages []jsontext.Value `json:"messages"`
 	Cursor   string           `json:"cursor"`
+	// BoardMoved answers board_after, and is absent without one.
+	BoardMoved *bool `json:"board_moved,omitempty"`
 }
 
 // messageReceive answers one receive, holding it while the answer would be
@@ -76,6 +78,11 @@ func (s *Server) messageReceive(c *call) (any, *protocol.Error) {
 	if perr != nil {
 		return nil, perr
 	}
+	boardAfter, perr := text(c.doc, "board_after", false)
+	if perr != nil {
+		return nil, perr
+	}
+	asksOfTheBoard := s.keepsBoards && string(orNull(c.doc["board_after"])) != "null"
 	deadline := s.clock().Add(time.Duration(wait) * time.Second)
 	for {
 		if s.lookup(c.key) != c.who {
@@ -95,7 +102,14 @@ func (s *Server) messageReceive(c *call) (any, *protocol.Error) {
 		if perr != nil {
 			return nil, perr
 		}
-		if len(answer.Messages) > 0 || !s.clock().Before(deadline) {
+		moved := false
+		if asksOfTheBoard {
+			if moved, perr = s.boardMoved(c.who, boardAfter); perr != nil {
+				return nil, perr
+			}
+			answer.BoardMoved = &moved
+		}
+		if len(answer.Messages) > 0 || moved || !s.clock().Before(deadline) {
 			return answer, nil
 		}
 		select {

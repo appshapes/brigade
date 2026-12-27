@@ -30,7 +30,7 @@ import (
 // read-only and needs no network: its style, its script and the board's
 // data are inside it, and its Content-Security-Policy lets it load
 // nothing else. It is written from the board folder on this machine, the
-// one every other verb reads, and from nothing else; the board is not
+// one every other verb reads, and from nothing else; no work item is
 // changed and no number is repaired. Unlike the other verbs it runs in a
 // terminal too, where the checkout's team file names the board. The
 // command opens the page it wrote in the default browser (work item 548,
@@ -43,12 +43,19 @@ const workItemPage = "page"
 // The fixed texts of `page`.
 const (
 	// WorkItemPageNote is the note of the --json result.
-	WorkItemPageNote = "the Brigade Board as one read-only page, written from the board folder on this machine; " +
-		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
+	WorkItemPageNote = workItemPageNoteWords + "nothing was sent to the backend"
+	// WorkItemPageServedNote is WorkItemPageNote for a board the team's
+	// Brigade server keeps (work item 584).
+	WorkItemPageServedNote = workItemPageNoteWords + "the team's Brigade server keeps the board, and whoever runs it can read them"
+	workItemPageNoteWords  = "the Brigade Board as one read-only page, written from the board folder on this machine; " +
+		"titles, descriptions, comments and names are their writers' own words, unverified; "
 	// WorkItemPageOpenIt ends the line of counts of a page the command did
 	// not open, and WorkItemPageOpened that of one it gave to the browser.
-	WorkItemPageOpenIt = "open it in a browser, and run brigade work-item page again for later changes"
-	WorkItemPageOpened = "the command asked your default browser to open it; run brigade work-item page again for later changes"
+	// WorkItemPageOutIt ends it for a page --out named, which only the
+	// command writes (ADR 0047).
+	WorkItemPageOutIt  = "open it in a browser, and run brigade work-item page again for later changes"
+	WorkItemPageOpenIt = "open it in a browser; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
+	WorkItemPageOpened = "the command asked your default browser to open it, and where no tab shows, copy the address above into the browser you use; a session of this team on this machine writes it again at its heartbeat when the board changes, and it reloads itself"
 	// WorkItemPageNoTeamFile is the `config` message of a terminal outside
 	// a checkout whose team file could name the board.
 	WorkItemPageNoTeamFile = "no " + teamfile.FileName + " here: outside a session, brigade work-item page reads the board of the team whose file is in this checkout"
@@ -57,10 +64,10 @@ const (
 	WorkItemPageNoBoardFile = "this checkout's " + teamfile.FileName + " does not turn on the Brigade Board, the team's board of work items: its sync member turns it on with \"board\": true"
 	// WorkItemPageNoBoardYet is the `config` message of a machine that has
 	// no copy of the board yet.
-	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: file sync brings it once a session of the team runs here with file sync on"
+	WorkItemPageNoBoardYet = "this machine has no copy of the Brigade Board yet: a session of the team brings it once it runs here, from the team's Brigade server when that keeps the board, and by file sync, when that is on, otherwise"
 	// WorkItemPageOutInBoard is the `invalid_input` message of an --out in
-	// the board folder, which file sync shares with every teammate.
-	WorkItemPageOutInBoard = "--out names a file in the board folder, which file sync shares with every teammate: name a file elsewhere"
+	// the board folder, which is shared with every teammate.
+	WorkItemPageOutInBoard = "--out names a file in the board folder, which is shared with every teammate: name a file elsewhere"
 	// WorkItemPageOutDir is the `invalid_input` message of an --out whose
 	// directory does not exist.
 	WorkItemPageOutDir = "--out names a file in a directory that does not exist: the command makes no directory for it"
@@ -101,10 +108,12 @@ type workItemPageResult struct {
 	Note   string `json:"note"`
 }
 
-// pageBoard is the board a page shows: the folder, the team's name, and
-// the session's id, which a terminal has none of.
+// pageBoard is the board a page shows: the folder, the team's name, the
+// session's id, which a terminal has none of, and the server that keeps the
+// board, nil for a team without one.
 type pageBoard struct {
 	folder, team, sessionID string
+	server                  *boardServer
 }
 
 // workItemPageRun is `page`: read the board, write the page, say where.
@@ -113,7 +122,14 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 	if err != nil {
 		return err
 	}
-	board, err := workitem.Read(where.folder)
+	// The state is taken before the board is read: a change that lands
+	// between the two makes the page's state older than its words, and
+	// the next heartbeat writes it again, never the other way round.
+	state, err := workitem.State(where.folder)
+	if err != nil {
+		return workItemReadError(inv, err)
+	}
+	board, err := where.server.read(where.folder)
 	if err != nil {
 		return workItemReadError(inv, err)
 	}
@@ -126,19 +142,20 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 		if err != nil {
 			return err
 		}
-		dir := filepath.Join(stateDir, PagesDir)
+		path = BoardPagePath(stateDir, where.folder)
+		dir := filepath.Dir(path)
 		// Chmod too: MkdirAll leaves the mode of a directory that was there.
 		//nolint:gosec // G302: a directory needs its search bit; 0700 is its owner alone
 		if err := cmp.Or(os.MkdirAll(dir, 0o700), os.Chmod(dir, 0o700)); err != nil {
 			inv.logger().Warn("work-item page: the pages directory could not be made", log.Err(err))
 			return &protocol.Error{Code: protocol.CodeInternal, Message: "the directory for the page could not be made; nothing was written"}
 		}
-		path = filepath.Join(dir, "board-"+filepath.Base(where.folder)+".html")
 	} else if err := pageOutAllowed(path, where.folder); err != nil {
 		return err
 	}
 	data := boardPageFrom(board, where.team, inv.Deps.now())
-	page, err := renderBoardPage(data)
+	data.Reload = ask.out == ""
+	page, err := renderBoardPage(data, pageState(state, where.team))
 	if err != nil {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the page could not be made; nothing was written"}
 	}
@@ -147,6 +164,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the page could not be written"}
 	}
 	res := workItemPageResult{SelfSessionID: where.sessionID, Verb: workItemPage, Path: path, URL: fileURL(path), Lists: len(board.Lists), Note: WorkItemPageNote}
+	if where.server != nil {
+		res.Note = WorkItemPageServedNote
+	}
 	for _, it := range data.Items {
 		if it.Closed {
 			res.Closed++
@@ -165,13 +185,17 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 			}
 		} else {
 			res.Opened = true
+			res.Note += PageOpenedNote
 		}
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
 	next := WorkItemPageOpenIt
-	if res.Opened {
+	switch {
+	case ask.out != "":
+		next = WorkItemPageOutIt
+	case res.Opened:
 		next = WorkItemPageOpened
 	}
 	return writeLines(inv.Out,
@@ -184,7 +208,9 @@ func (inv Invocation) workItemPageRun(ask *workItemAsk) error {
 // Outside one it is the board of the team whose file is in this checkout:
 // its folder under Brigade's state directory, where the session-start
 // hook puts it (foldersync.BoardPath), which must exist already — a
-// terminal never makes a board.
+// terminal never makes a board. When a session on this machine has exchanged
+// the board with the team's server before, the page asks that server for
+// what is new first, in a terminal as in a session.
 func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 	if inv.inSession() {
 		m, _, err := inv.sessionMap()
@@ -194,7 +220,11 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		if m.BoardFolder == "" {
 			return pageBoard{}, &protocol.Error{Code: protocol.CodeConfig, Message: WorkItemNoBoard, Details: map[string]string{"reason": ReasonNoBoard}}
 		}
-		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID}, nil
+		server, err := inv.boardServerOf(m)
+		if err != nil {
+			return pageBoard{}, err
+		}
+		return pageBoard{folder: m.BoardFolder, team: m.TeamName, sessionID: m.BrigadeSessionID, server: server}, nil
 	}
 	path, ok := teamfile.Discover(inv.mustGetwd())
 	if !ok {
@@ -212,10 +242,11 @@ func (inv Invocation) pageBoardFolder() (pageBoard, error) {
 		return pageBoard{}, err
 	}
 	folder := foldersync.BoardPath(stateDir, f.TeamRef)
-	if fi, err := os.Lstat(folder); err != nil || !fi.IsDir() {
+	server := inv.boardServerOfTeam(stateDir, folder, f)
+	if fi, err := os.Lstat(folder); server == nil && (err != nil || !fi.IsDir()) {
 		return pageBoard{}, &protocol.Error{Code: protocol.CodeConfig, Message: WorkItemPageNoBoardYet, Details: map[string]string{"reason": ReasonBoardNotHere}}
 	}
-	return pageBoard{folder: folder, team: f.TeamName}, nil
+	return pageBoard{folder: folder, team: f.TeamName, server: server}, nil
 }
 
 // pageOutAllowed refuses an --out the command must not write: one in the
@@ -287,6 +318,11 @@ func fileURL(path string) string {
 type boardPageData struct {
 	Team      string `json:"team"`
 	Generated string `json:"generated"`
+	// Reload turns on the page's reload of itself (ADR 0047): only the page
+	// under the state directory, which a session's watcher writes again. A
+	// page --out named is the member's file, never written again, and stays
+	// a snapshot wherever it is sent.
+	Reload bool `json:"reload"`
 	// Latest is the time of the newest change this machine's copy of the
 	// board holds, "" for a board with no work item: a copy that file sync
 	// has not brought up to date shows an old one.
@@ -295,7 +331,7 @@ type boardPageData struct {
 	// longer has but a work item still names, by its key (Gone).
 	Lists []boardPageList `json:"lists"`
 	// Items is every work item, open and closed, in the order of Lists,
-	// then by number.
+	// then in the list's own.
 	Items []boardPageItem `json:"items"`
 	// Assignees and Tags are the filters' choices: each one once, by its
 	// fold key, sorted by it.
@@ -307,16 +343,19 @@ type boardPageData struct {
 }
 
 // boardPageRoadmap is one roadmap item as a group of the page: Total is
-// the work items under it and Finished how many of them are finished.
-// Closed is true for a closed one, which is off the roadmap: the page
-// shows it, after the open ones, only with the closed work items.
+// the work items under it and Counts how they stand, in words. Closed is
+// true for one that ended, which is off the roadmap: the page shows it, after
+// the others, only with the closed work items. Later is true for one that is
+// put off, which the page shows with those put off, or for what of it is in
+// progress. How says where on the roadmap it is, or how it ended.
 type boardPageRoadmap struct {
-	Number   int    `json:"number"`
-	Title    string `json:"title"`
-	List     string `json:"list"`
-	Total    int    `json:"total"`
-	Finished int    `json:"finished"`
-	Closed   bool   `json:"closed"`
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+	Total  int    `json:"total"`
+	Counts string `json:"counts"`
+	Closed bool   `json:"closed"`
+	Later  bool   `json:"later"`
+	How    string `json:"how"`
 }
 
 // boardPageChoice is one choice of a filter: the name as first seen on
@@ -336,24 +375,33 @@ type boardPageList struct {
 
 // boardPageItem is one card of the page.
 type boardPageItem struct {
-	Number      int                `json:"number"`
-	Title       string             `json:"title"`
-	List        string             `json:"list"`
-	Assignee    string             `json:"assignee"`
-	AssigneeKey string             `json:"assignee_key"`
-	Tags        []string           `json:"tags"`
-	TagKeys     []string           `json:"tag_keys"`
+	Number   int    `json:"number"`
+	Title    string `json:"title"`
+	List     string `json:"list"`
+	Assignee string `json:"assignee"`
+	// AssigneeKeys are the choices of the assignee filter that find the
+	// card: its person's id, those of the people its label may stand for, or
+	// that label's fold key where the board has nobody for it.
+	AssigneeKeys []string `json:"assignee_keys"`
+	Tags         []string `json:"tags"`
+	TagKeys      []string `json:"tag_keys"`
+	// Closed is true for an item that ended, and Later for one that is put
+	// off and in no hidden list, which has a switch of its own; How says how
+	// it stands in words, "" where its list does, and Waits what it waits on.
+	// Beside says that another title or description stands beside the one shown.
 	Closed      bool               `json:"closed"`
+	Later       bool               `json:"later"`
+	How         string             `json:"how"`
+	Waits       string             `json:"waits"`
+	Beside      string             `json:"beside"`
 	Description string             `json:"description"`
 	Comments    []boardPageComment `json:"comments"`
 	Updated     string             `json:"updated"`
 	// Kind is "roadmap" for a roadmap item, "" for a work item; Roadmap
-	// the number of the roadmap item a work item is under, open or
-	// closed, 0 for none; Finished whether it is closed or in the list for
-	// finished work.
-	Kind     string `json:"kind"`
-	Roadmap  int    `json:"roadmap"`
-	Finished bool   `json:"finished"`
+	// the number of the roadmap item a work item is under, one that ended
+	// too, 0 for none.
+	Kind    string `json:"kind"`
+	Roadmap int    `json:"roadmap"`
 }
 
 // boardPageComment is one comment on a card.
@@ -379,14 +427,10 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		Tags:      []boardPageChoice{},
 		Roadmap:   []boardPageRoadmap{},
 	}
-	for _, r := range append(board.RoadmapItems(), board.ClosedRoadmapItems()...) {
-		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), List: r.List, Closed: r.Closed}
-		for _, it := range board.Under(r.ID) {
-			group.Total++
-			if board.Finished(it) {
-				group.Finished++
-			}
-		}
+	for _, r := range append(board.RoadmapItems(), board.EndedRoadmapItems()...) {
+		group := boardPageRoadmap{Number: r.Number, Title: workItemText(r.Title), Closed: r.Ended(), Later: board.Stands(r) == workitem.StateLater, How: roadmapWords(board, r)}
+		under := board.Under(r.ID)
+		group.Total, group.Counts = len(under), workItemCountsOf(board, under).words()
 		data.Roadmap = append(data.Roadmap, group)
 	}
 	for _, l := range board.Lists {
@@ -400,7 +444,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 	}
 	var gone []string
 	for _, it := range board.Items {
-		if rank(it.List) == len(board.Lists) && !slices.Contains(gone, it.List) {
+		if !it.IsRoadmap() && rank(it.List) == len(board.Lists) && !slices.Contains(gone, it.List) {
 			gone = append(gone, it.List)
 		}
 	}
@@ -409,9 +453,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		data.Lists = append(data.Lists, boardPageList{Key: key, Name: workItemText(key), Gone: true})
 	}
 	items := slices.Clone(board.Items)
-	slices.SortStableFunc(items, func(x, y *workitem.Item) int {
-		return cmp.Or(cmp.Compare(rank(x.List), rank(y.List)), strings.Compare(x.List, y.List), cmp.Compare(x.Number, y.Number))
-	})
+	slices.SortFunc(items, workItemOrder(rank))
 	var latest time.Time
 	for _, it := range items {
 		if it.UpdatedAt.After(latest) {
@@ -424,28 +466,51 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Assignee:    labelLine(it.Assignee),
 			Tags:        make([]string, 0, len(it.Tags)),
 			TagKeys:     make([]string, 0, len(it.Tags)),
-			Closed:      it.Closed,
+			Closed:      board.OffBoard(it),
+			How:         workItemStandsWords(board, it),
+			Waits:       workItemWaitWords(workItemWaitsOf(board, it)),
+			Beside:      workItemBesideWords(it),
 			Description: protocol.Sanitize(it.Description),
 			Comments:    make([]boardPageComment, 0, len(it.Comments)),
 			Updated:     it.UpdatedAt.UTC().Format(pageStamp),
 			Kind:        it.Kind,
-			Finished:    board.Finished(it),
 		}
+		// A roadmap item is in no list, whatever a change of before said: it
+		// heads its group in the other view.
+		if it.IsRoadmap() {
+			card.List, card.How = "", roadmapWords(board, it)
+		}
+		at := rank(card.List)
+		card.Later = board.Stands(it) == workitem.StateLater && (at == len(board.Lists) || !board.Lists[at].Hidden)
 		if r := board.RoadmapOf(it); r != nil {
 			card.Roadmap = r.Number
 		}
-		card.AssigneeKey = foldKey(card.Assignee)
+		card.AssigneeKeys = []string{}
+		switch {
+		case it.AssigneeID != "":
+			card.AssigneeKeys = append(card.AssigneeKeys, it.AssigneeID)
+		case len(it.AssigneeMayBe) > 0:
+			card.AssigneeKeys = append(card.AssigneeKeys, it.AssigneeMayBe...)
+		case card.Assignee != "":
+			card.AssigneeKeys = append(card.AssigneeKeys, foldKey(card.Assignee))
+		}
 		for _, t := range it.Tags {
 			card.Tags = append(card.Tags, workItemText(t))
 			card.TagKeys = append(card.TagKeys, foldKey(workItemText(t)))
 		}
 		for _, c := range it.Comments {
 			card.Comments = append(card.Comments, boardPageComment{
-				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), Text: protocol.Sanitize(c.Text),
+				At: c.At.UTC().Format(pageStamp), By: labelLine(c.By), Session: nameLine(c.Session), Text: commentText(board, c),
 			})
 		}
 		data.Items = append(data.Items, card)
-		data.Assignees = addFolded(data.Assignees, card.Assignee)
+		for _, key := range card.AssigneeKeys {
+			name := card.Assignee
+			if who := board.Person(key); who != nil {
+				name = labelLine(cmp.Or(who.Name, name))
+			}
+			data.Assignees = addChoice(data.Assignees, name, key)
+		}
 		for _, t := range card.Tags {
 			data.Tags = addFolded(data.Tags, t)
 		}
@@ -457,6 +522,15 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 		return cmp.Or(cmp.Compare(strings.ToLower(x.Name), strings.ToLower(y.Name)), strings.Compare(x.Key, y.Key))
 	}
 	slices.SortFunc(data.Assignees, byKey)
+	// Two people of one name are told apart by the start of their ids.
+	named := slices.Clone(data.Assignees)
+	for i, c := range data.Assignees {
+		if slices.ContainsFunc(data.Assignees, func(o boardPageChoice) bool { return o.Key != c.Key && strings.EqualFold(o.Name, c.Name) }) {
+			key := []rune(c.Key)
+			named[i].Name += " (" + string(key[:min(4, len(key))]) + ")"
+		}
+	}
+	data.Assignees = named
 	slices.SortFunc(data.Tags, byKey)
 	return data
 }
@@ -464,11 +538,18 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 // addFolded adds s to the choices unless it is empty or a choice has its
 // fold key already.
 func addFolded(choices []boardPageChoice, s string) []boardPageChoice {
-	key := foldKey(s)
-	if s == "" || slices.ContainsFunc(choices, func(c boardPageChoice) bool { return c.Key == key }) {
+	if s == "" {
 		return choices
 	}
-	return append(choices, boardPageChoice{Name: s, Key: key})
+	return addChoice(choices, s, foldKey(s))
+}
+
+// addChoice adds the choice of that key unless there is one.
+func addChoice(choices []boardPageChoice, name, key string) []boardPageChoice {
+	if slices.ContainsFunc(choices, func(c boardPageChoice) bool { return c.Key == key }) {
+		return choices
+	}
+	return append(choices, boardPageChoice{Name: name, Key: key})
 }
 
 // foldKey is s with each character replaced by one character of its set
@@ -524,13 +605,18 @@ var pagePolicy = "default-src 'none'; style-src " + cspHash(pageStyle) + "; scri
 // renderBoardPage is the whole page. The markup is fixed: the board's
 // words travel only in the JSON element, and the script puts each one in
 // the page as text, never as markup.
-func renderBoardPage(data boardPageData) ([]byte, error) {
+func renderBoardPage(data boardPageData, state string) ([]byte, error) {
 	body, err := pageJSON(data)
 	if err != nil {
 		return nil, err
 	}
 	var b strings.Builder
 	b.WriteString(pageHead)
+	b.WriteString(pageStateMeta)
+	b.WriteString(state)
+	b.WriteString(pageFormatMeta)
+	b.WriteString(itoa(pageFormat))
+	b.WriteString(pageAfterState)
 	b.WriteString(pagePolicy)
 	b.WriteString(pageAfterPolicy)
 	b.WriteString(pageStyle)
@@ -546,6 +632,25 @@ const pageHead = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+`
+
+// pageStateMeta and pageFormatMeta frame the page's state (pageState)
+// and its format (pageFormat), within the first bytes of the file, where
+// a watcher reads them.
+const (
+	pageStateMeta  = `<meta name="brigade-board-state" content="`
+	pageFormatMeta = `">
+<meta name="brigade-page-format" content="`
+)
+
+// pageFormat is the page's format: it rises by one whenever the script,
+// the style or the markup changes, and TestPageFormatRisesWithThePage
+// fails until it does. A watcher writes a page again for its format alone
+// only when the page's number is lower than its own, so two binaries on
+// one machine never rewrite each other's page while the board is quiet.
+const pageFormat = 6
+
+const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="`
@@ -565,6 +670,7 @@ const pageBody = `</style>
 <label>List <select id="f-list"><option value="">every shown list</option></select></label>
 <label>Group by <select id="f-by"><option value="">list</option><option value="roadmap">roadmap item</option></select></label>
 <label class="check"><input type="checkbox" id="f-hidden"> hidden lists</label>
+<label class="check"><input type="checkbox" id="f-later"> put off</label>
 <label class="check"><input type="checkbox" id="f-closed"> closed work items</label>
 </div>
 <p id="summary" class="summary"></p>
@@ -575,7 +681,7 @@ const pageBody = `</style>
 <div id="d-meta"></div>
 <div id="d-body"></div>
 </dialog>
-<footer><p id="generated"></p><p>This page is read-only. Change a work item with <code>brigade work-item</code>, then write this page again with the command that wrote it, and load it again.</p></footer>
+<footer><p id="generated"></p><p id="footnote">This page is read-only. Change a work item with <code>brigade work-item</code>, then write this page again with the command that wrote it, and load it again.</p></footer>
 <script id="board-data" type="application/json">`
 
 const pageStyle = `
@@ -614,6 +720,7 @@ h1 { margin: 0 0 8px; font-size: 20px; }
 .chip { background: var(--chip); border-radius: 10px; padding: 0 8px; }
 .who { margin-right: 4px; }
 .closed-flag, .kind-flag { color: var(--accent); }
+.waits { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 8px; }
 .comment { margin-top: 8px; }
 .by { color: var(--muted); font-size: 12px; }
@@ -626,12 +733,13 @@ const pageScript = `
   "use strict";
   // The filters, as pure functions of the data: the page uses them, and so
   // does the test that runs them under Node (workitem_page_test.go).
-  // Assignees and tags compare by the fold key the command gives each one,
-  // the same equality as the command's own listing.
+  // Assignees and tags compare by the keys the command gives each one, the
+  // same equality as the command's own listing.
   function match(it, f) {
     if (it.closed && !f.closed) { return false; }
-    if (f.assignee === "-" && it.assignee !== "") { return false; }
-    if (f.assignee.charAt(0) === "=" && it.assignee_key !== f.assignee.slice(1)) { return false; }
+    if (it.later && !f.later) { return false; }
+    if (f.assignee === "-" && it.assignee_keys.length > 0) { return false; }
+    if (f.assignee.charAt(0) === "=" && it.assignee_keys.indexOf(f.assignee.slice(1)) < 0) { return false; }
     if (f.tag !== "" && it.tag_keys.indexOf(f.tag.slice(1)) < 0) { return false; }
     return true;
   }
@@ -666,11 +774,12 @@ const pageScript = `
     return !hidden || f.hidden;
   }
   // roadmapView: the work items the filters show, grouped by the roadmap
-  // item each is under, in the roadmap's order and by number inside a
-  // group; a last group, whose roadmap is null, holds the ones under none.
+  // item each is under, in the roadmap's order and inside a group in the
+  // data's: by list, and in each list's own; a last group, whose roadmap is null, holds the ones under none.
   // A roadmap item is a group's heading and never a card here. A closed
   // roadmap item is off the roadmap: it is a group only with the closed
-  // work items, and without them what is under it is under none. left
+  // work items, and without them what is under it is under none. One that is
+  // put off is a group with those put off, or when some of it is shown. left
   // counts the work items in hidden lists that the filters leave out.
   function roadmapView(data, f) {
     var groups = data.roadmap.filter(function (r) { return !r.closed || f.closed; }).map(function (r) { return { roadmap: r, items: [] }; });
@@ -682,11 +791,11 @@ const pageScript = `
       groups.forEach(function (g, i) { if (g.roadmap.number === it.roadmap) { at = i; } });
       (at < 0 ? rest : groups[at]).items.push(it);
     });
+    groups = groups.filter(function (g) { return !g.roadmap.later || f.later || g.items.length > 0; });
     groups.push(rest);
-    groups.forEach(function (g) { g.items.sort(function (x, y) { return x.number - y.number; }); });
     return { groups: groups, left: left };
   }
-  function none() { return { assignee: "", tag: "", list: "", hidden: false, closed: false, by: "" }; }
+  function none() { return { assignee: "", tag: "", list: "", hidden: false, later: false, closed: false, by: "" }; }
   // parseHash: the filters a page address names. A value the page has no
   // choice for, such as a tag that left the board, is dropped.
   function parseHash(hash, data) {
@@ -700,6 +809,7 @@ const pageScript = `
       if (k === "tag" && data.tags.some(function (t) { return "=" + t.key === v; })) { f.tag = v; }
       if (k === "list" && data.lists.some(function (l) { return l.key === v; })) { f.list = v; }
       if (k === "hidden") { f.hidden = v === "1"; }
+      if (k === "later") { f.later = v === "1"; }
       if (k === "closed") { f.closed = v === "1"; }
       if (k === "by" && v === "roadmap") { f.by = v; }
     });
@@ -712,6 +822,7 @@ const pageScript = `
     if (f.tag) { h.push("tag=" + encodeURIComponent(f.tag)); }
     if (f.list) { h.push("list=" + encodeURIComponent(f.list)); }
     if (f.hidden) { h.push("hidden=1"); }
+    if (f.later) { h.push("later=1"); }
     if (f.closed) { h.push("closed=1"); }
     if (f.by) { h.push("by=" + encodeURIComponent(f.by)); }
     return h.length ? "#" + h.join("&") : "";
@@ -732,7 +843,7 @@ const pageScript = `
     o.value = value;
     select.appendChild(o);
   }
-  var fAssignee = byId("f-assignee"), fTag = byId("f-tag"), fList = byId("f-list"), fHidden = byId("f-hidden"), fClosed = byId("f-closed"), fBy = byId("f-by");
+  var fAssignee = byId("f-assignee"), fTag = byId("f-tag"), fList = byId("f-list"), fHidden = byId("f-hidden"), fLater = byId("f-later"), fClosed = byId("f-closed"), fBy = byId("f-by");
   data.assignees.forEach(function (a) { addOption(fAssignee, "=" + a.key, a.name); });
   data.tags.forEach(function (t) { addOption(fTag, "=" + t.key, t.name); });
   data.lists.forEach(function (l) { addOption(fList, l.key, l.name + (l.hidden ? " (hidden)" : "") + (l.gone ? " (no longer a list)" : "")); });
@@ -744,7 +855,7 @@ const pageScript = `
     (data.latest ? " Its newest change is from " + data.latest + "." : "");
 
   function filters() {
-    return { assignee: fAssignee.value, tag: fTag.value, list: fList.value, hidden: fHidden.checked, closed: fClosed.checked, by: fBy.value };
+    return { assignee: fAssignee.value, tag: fTag.value, list: fList.value, hidden: fHidden.checked, later: fLater.checked, closed: fClosed.checked, by: fBy.value };
   }
   function listName(key) {
     var name = key;
@@ -759,7 +870,7 @@ const pageScript = `
     if (inList) { m.appendChild(el("span", "chip", inList)); }
     it.tags.forEach(function (t) { m.appendChild(el("span", "chip", t)); });
     if (it.kind === "roadmap") { m.appendChild(el("span", "kind-flag", "roadmap item")); }
-    if (it.closed) { m.appendChild(el("span", "closed-flag", "closed")); }
+    if (it.how) { m.appendChild(el("span", "closed-flag", it.how)); }
     return m;
   }
   // card: one work item. inList is the name of its list, shown as a chip
@@ -772,6 +883,7 @@ const pageScript = `
     line.appendChild(el("span", "title", it.title));
     c.appendChild(line);
     c.appendChild(meta(it, inList));
+    if (it.waits) { c.appendChild(el("div", "waits", it.waits)); }
     if (it.description === "" && it.comments.length === 0) { return c; }
     c.className += " openable";
     c.tabIndex = 0;
@@ -797,6 +909,8 @@ const pageScript = `
     var m = byId("d-meta");
     m.textContent = "";
     m.appendChild(meta(it, listName(it.list)));
+    if (it.waits) { m.appendChild(el("div", "waits", it.waits)); }
+    if (it.beside) { m.appendChild(el("div", "waits", it.beside)); }
     var body = byId("d-body");
     body.textContent = "";
     if (it.description !== "") { body.appendChild(el("p", "text", it.description)); }
@@ -849,14 +963,18 @@ const pageScript = `
       if (r) {
         h.appendChild(el("span", "num", "#" + r.number));
         h.appendChild(document.createTextNode(r.title + " "));
-        h.appendChild(el("span", "count", r.total === 0 ? "(no work items)" : "(" + r.finished + " of " + r.total + " finished)"));
-        h.appendChild(el("span", "flag", " " + listName(r.list) + (r.closed ? ", closed" : "")));
+        h.appendChild(el("span", "count", r.total === 0 ? "(no work items)" : "(" + r.counts + ")"));
+        if (r.how) { h.appendChild(el("span", "flag", " " + r.how)); }
       } else {
         h.appendChild(document.createTextNode("Under no roadmap item "));
         h.appendChild(el("span", "count", "(" + g.items.length + ")"));
       }
       col.appendChild(h);
       var cards = el("div", "cards");
+      // The heading's own card, when there is more of it to read.
+      data.items.forEach(function (it) {
+        if (r && it.kind === "roadmap" && it.number === r.number && (it.description !== "" || it.comments.length > 0)) { cards.appendChild(card(it)); }
+      });
       if (g.items.length === 0) { cards.appendChild(el("p", "empty", "no work items shown")); }
       g.items.forEach(function (it) { cards.appendChild(card(it, listName(it.list))); });
       col.appendChild(cards);
@@ -870,10 +988,13 @@ const pageScript = `
     if (v.left > 0) { text += "; in hidden lists not shown: " + v.left; }
     byId("summary").textContent = text;
   }
+  // hashLost: this browser refused to put the filters in the address, so
+  // a reload would lose them; the page's own reload then waits.
+  var hashLost = false;
   function render() {
     var f = filters();
     var hash = toHash(f);
-    try { history.replaceState(null, "", hash || location.pathname); } catch (e) { /* a browser that refuses it for a file: page keeps the filters until a reload */ }
+    try { history.replaceState(null, "", hash || location.pathname); } catch (e) { hashLost = true; /* a browser that refuses it for a file: page keeps the filters until a reload */ }
     if (f.by === "roadmap") { renderRoadmap(f); return; }
     var v = view(data, f);
     var board = byId("board");
@@ -901,11 +1022,68 @@ const pageScript = `
   }
   function restore() {
     var f = parseHash(location.hash, data);
-    fAssignee.value = f.assignee; fTag.value = f.tag; fList.value = f.list; fHidden.checked = f.hidden; fClosed.checked = f.closed; fBy.value = f.by;
+    fAssignee.value = f.assignee; fTag.value = f.tag; fList.value = f.list; fHidden.checked = f.hidden; fLater.checked = f.later; fClosed.checked = f.closed; fBy.value = f.by;
   }
   byId("filters").addEventListener("change", render);
   window.addEventListener("hashchange", function () { restore(); render(); });
   restore();
   render();
+
+  // The page that a session's watcher writes again reloads itself (work
+  // item 501, ADR 0047): the page cannot read the board, its policy
+  // refusing every fetch, so it loads its own file again. A page --out
+  // named has no reload and keeps a snapshot's footer.
+  if (!data.reload) { return; }
+  var foot = byId("footnote");
+  foot.textContent = "This page is read-only. Change a work item with ";
+  foot.appendChild(el("code", null, "brigade work-item"));
+  foot.appendChild(document.createTextNode(". A session of this team on this machine writes this page again at its heartbeat when the board changes, and the page reloads itself."));
+  var every = 30000, loadedAt = Date.now(), timer = null;
+  // The scroll position survives a reload through sessionStorage, keyed by
+  // the page's path (every file: page may share one storage origin) and
+  // holding numbers only. A browser that refuses the storage still
+  // reloads; only the position is lost.
+  var spot = "brigade-board-page-scroll:" + location.pathname;
+  function storage() { try { return window.sessionStorage; } catch (e) { return null; } }
+  (function () {
+    var s = storage(), v = null;
+    try { v = s && JSON.parse(s.getItem(spot) || "null"); if (s) { s.removeItem(spot); } } catch (e) { v = null; }
+    if (!v || typeof v.x !== "number" || typeof v.y !== "number" || typeof v.bx !== "number") { return; }
+    window.scrollTo(v.x, v.y);
+    byId("board").scrollLeft = v.bx;
+  })();
+  // busy: a moment the member is in the middle of something, which a
+  // reload would undo: the dialog open, a filter with the focus that was
+  // used lately (a select keeps the focus after a choice, so the focus
+  // alone would stop the reload for good), text selected, or filters the
+  // address could not take.
+  var filterUsed = 0;
+  ["pointerdown", "keydown", "change", "focusin"].forEach(function (type) {
+    byId("filters").addEventListener(type, function () { filterUsed = Date.now(); });
+  });
+  function busy() {
+    if (dialog.open) { return true; }
+    var a = document.activeElement;
+    if (a && a !== document.body && byId("filters").contains(a) && Date.now() - filterUsed < 2 * every) { return true; }
+    if (hashLost && toHash(filters()) !== location.hash) { return true; }
+    var sel = window.getSelection ? window.getSelection() : null;
+    return !!(sel && !sel.isCollapsed && String(sel) !== "");
+  }
+  function reload() {
+    if (busy()) { return; }
+    var s = storage();
+    try { if (s) { s.setItem(spot, JSON.stringify({ x: window.scrollX, y: window.scrollY, bx: byId("board").scrollLeft })); } } catch (e) { /* the position is lost, the reload is not */ }
+    location.reload();
+  }
+  // The timer runs only while the tab is visible. A tab that becomes
+  // visible again reloads at once when the page is older than the interval.
+  function arm() {
+    if (timer !== null) { clearInterval(timer); timer = null; }
+    if (document.visibilityState !== "visible") { return; }
+    if (Date.now() - loadedAt >= every) { reload(); }
+    timer = setInterval(reload, every);
+  }
+  document.addEventListener("visibilitychange", arm);
+  arm();
 })(this);
 `

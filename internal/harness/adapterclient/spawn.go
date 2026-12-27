@@ -37,6 +37,7 @@ const (
 	KindAcked
 	KindHeartbeatOK
 	KindError
+	KindBoard
 )
 
 // An Event is one decoded, validated `message watch` event (4.4.9).
@@ -51,6 +52,7 @@ type Event struct {
 	Acked       *protocol.WatchAcked
 	HeartbeatOK *protocol.WatchHeartbeatOK
 	Error       *protocol.ErrorObject
+	Board       *protocol.WatchBoard
 }
 
 // A Watch is one running `message watch` child. Events are delivered on
@@ -230,6 +232,12 @@ func decodeEvent(line []byte, log *slog.Logger) (Event, bool) {
 		}
 		errObj := e.Error
 		return Event{Kind: KindError, Error: &errObj}, true
+	case protocol.EventBoard:
+		var e protocol.WatchBoard
+		if !decodeInto(line, &e, log) {
+			return Event{}, false
+		}
+		return Event{Kind: KindBoard, Board: &e}, true
 	default:
 		log.Warn("watch event skipped", slog.String("reason", "unknown_kind"))
 		return Event{}, false
@@ -255,6 +263,12 @@ func (w *Watch) Ack(ids []string) error {
 func (w *Watch) Heartbeat(cmd protocol.WatchCommand) error {
 	cmd.Type = protocol.CommandHeartbeat
 	return w.send(&cmd)
+}
+
+// BoardFollow writes a `board_follow` command: `board` events for what the
+// backend has after the cursor, "" for the beginning.
+func (w *Watch) BoardFollow(after string) error {
+	return w.send(&protocol.WatchCommand{Type: protocol.CommandBoardFollow, After: after})
 }
 
 // Close writes a `close` command, which ends the watch (the child exits 0).

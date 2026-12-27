@@ -1,0 +1,198 @@
+{
+  "rule": "A list the board has, or had, keeps its key; a new one gets a key of its name, and a number after it when the word is taken.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"lists\":[{\"key\":\"review\",\"name\":\"Review\"},{\"key\":\"k2\",\"name\":\"Doing\"},{\"key\":\"old\",\"name\":\"Parked\"}]}"
+    },
+    {
+      "path": "lists/000000002-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:01Z\",\"lists\":[{\"key\":\"review\",\"name\":\"x\"},{\"key\":\"k2\",\"name\":\"x\"}]}"
+    },
+    {
+      "path": "lists/000000003-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:00:02Z\",\"rename\":{\"key\":\"old\",\"name\":\"On hold\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "REVIEW",
+        "doing"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"review\",\"name\":\"Review\"},{\"key\":\"k2\",\"name\":\"Doing\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "on hold",
+        "k2",
+        "Todo"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"old\",\"name\":\"On hold\"},{\"key\":\"k2\",\"name\":\"Doing\"},{\"key\":\"todo\",\"name\":\"Todo\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "Waiting on İstanbul",
+        "Ausgangsſperre",
+        "漢字",
+        "Kelvin K",
+        "-- A  b! --",
+        "Été 2"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"waiting-on-istanbul\",\"name\":\"Waiting on İstanbul\"},{\"key\":\"ausgangs-perre\",\"name\":\"Ausgangsſperre\"},{\"key\":\"list-c6d29771\",\"name\":\"漢字\"},{\"key\":\"kelvin-k\",\"name\":\"Kelvin K\"},{\"key\":\"a-b\",\"name\":\"-- A b! --\"},{\"key\":\"t-2\",\"name\":\"Été 2\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "parked",
+        "Review 2"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"parked\",\"name\":\"parked\"},{\"key\":\"review-2\",\"name\":\"Review 2\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy",
+        "abcdefghijklmnopqrstuvwxyz01234 6"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"},{\"key\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-2\",\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxy\"},{\"key\":\"abcdefghijklmnopqrstuvwxyz01234\",\"name\":\"abcdefghijklmnopqrstuvwxyz01234 6\"}]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "a",
+        "A"
+      ],
+      "gives": {
+        "refused": "clash: A"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "review",
+        "k2",
+        "Doing"
+      ],
+      "gives": {
+        "refused": "clash: Doing"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "a b",
+        "a-b"
+      ],
+      "gives": {
+        "refused": "clash: a-b"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "a-b",
+        "a!b",
+        "a?b"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000004-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"a-b\",\"name\":\"a-b\"},{\"key\":\"a-b-2\",\"name\":\"a!b\"},{\"key\":\"a-b-3\",\"name\":\"a?b\"}]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "review",
+        "name": "Review"
+      },
+      {
+        "key": "k2",
+        "name": "Doing"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "k2"
+  }
+}

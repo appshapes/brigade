@@ -486,6 +486,23 @@ func TestBootstrapDownload(t *testing.T) {
 		wantNothingInstalled(t, f, f.data)
 	})
 
+	// Work item 578: the curl 8.14.1 of macOS 27.3 exits 0 after a transfer that failed when --retry is given,
+	// and writes nothing. The stand-in is that curl, so the case holds on a host whose own curl is sound.
+	t.Run("curl that exits 0 and writes nothing: exit 9, a failed download and no checksum mismatch", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		f.path = toolPath(t, f.root)
+		writeExecutable(t, filepath.Join(f.path, "curl"), "#!/bin/sh\n"+
+			"echo 'curl: (22) The requested URL returned error: 404' >&2\nexit 0\n")
+		r := f.run("", "whoami")
+		wantCode(t, r, 9)
+		wantStderrContains(t, r, "download failed")
+		if strings.Contains(r.stderr, "checksum mismatch") {
+			t.Fatalf("a download that wrote nothing was reported as a checksum mismatch:\n%s", r.stderr)
+		}
+		wantNothingInstalled(t, f, f.data)
+	})
+
 	t.Run("no curl and no wget: exit 11 naming the URL, the sha256 and the target", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)

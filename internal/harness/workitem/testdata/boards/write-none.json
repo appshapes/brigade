@@ -1,0 +1,54 @@
+{
+  "rule": "No lists at all are written as an empty list, and an order of nothing as no order; a reader passes over both.",
+  "acts": [
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000001-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[]}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-order",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "gives": {
+        "files": [
+          {
+            "path": "roadmap/000000001-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\"}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

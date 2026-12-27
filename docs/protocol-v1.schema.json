@@ -54,6 +54,660 @@
         "version"
       ]
     },
+    "BoardAccount": {
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "since": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "invited_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardInviter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "provider",
+        "name",
+        "address",
+        "since"
+      ]
+    },
+    "BoardChange": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path",
+        "content"
+      ]
+    },
+    "BoardChangesRequest": {
+      "properties": {
+        "after": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "BoardChangesResult": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "changes",
+        "cursor",
+        "more",
+        "reset"
+      ]
+    },
+    "BoardConfirm": {
+      "properties": {
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "all": {
+          "type": "boolean"
+        },
+        "move_done": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "BoardConfirmResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "move_done": {
+          "type": "boolean"
+        },
+        "people": {
+          "items": {
+            "$ref": "#/$defs/BoardPerson"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "$ref": "#/$defs/BoardLine"
+          },
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "confirmed": {
+          "items": {
+            "$ref": "#/$defs/BoardLine"
+          },
+          "type": "array"
+        },
+        "invitations": {
+          "items": {
+            "$ref": "#/$defs/BoardInvitation"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "move_done",
+        "people",
+        "waiting",
+        "confirmed"
+      ]
+    },
+    "BoardInstallation": {
+      "properties": {
+        "principal_ref": {
+          "type": "string"
+        },
+        "human_label": {
+          "type": "string"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "confirmed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "principal_ref",
+        "active",
+        "confirmed"
+      ]
+    },
+    "BoardInvitation": {
+      "properties": {
+        "invitation_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/BoardInviter"
+        },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "invitation_id",
+        "name",
+        "by",
+        "ends_at"
+      ]
+    },
+    "BoardInvite": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "BoardInviteResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "invitation_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        },
+        "ends_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "invitation_id",
+        "name",
+        "link",
+        "ends_at"
+      ]
+    },
+    "BoardInviter": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
+    "BoardJoin": {
+      "properties": {
+        "into": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "into",
+        "person_id"
+      ]
+    },
+    "BoardJoinResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "person_id"
+      ]
+    },
+    "BoardLetOut": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "invited_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardInviter"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "person_id",
+        "name"
+      ]
+    },
+    "BoardLine": {
+      "properties": {
+        "line": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "human_label": {
+          "type": "string"
+        },
+        "principal_ref": {
+          "type": "string"
+        },
+        "joined_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "into": {
+          "type": "string"
+        },
+        "apart": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "line",
+        "person_id",
+        "human_label",
+        "apart"
+      ]
+    },
+    "BoardOpenResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "app_url": {
+          "type": "string"
+        },
+        "link": {
+          "type": "string"
+        },
+        "ends_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "app_url"
+      ]
+    },
+    "BoardPart": {
+      "properties": {
+        "principal_ref": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "principal_ref"
+      ]
+    },
+    "BoardPartResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "principal_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "principal_ref",
+        "person_id"
+      ]
+    },
+    "BoardPeopleResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "move_done": {
+          "type": "boolean"
+        },
+        "people": {
+          "items": {
+            "$ref": "#/$defs/BoardPerson"
+          },
+          "type": "array"
+        },
+        "waiting": {
+          "items": {
+            "$ref": "#/$defs/BoardLine"
+          },
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "invitations": {
+          "items": {
+            "$ref": "#/$defs/BoardInvitation"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "move_done",
+        "people",
+        "waiting"
+      ]
+    },
+    "BoardPerson": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "installations": {
+          "items": {
+            "$ref": "#/$defs/BoardInstallation"
+          },
+          "type": "array"
+        },
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/BoardAccount"
+          },
+          "type": "array"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "person_id",
+        "name",
+        "labels",
+        "installations"
+      ]
+    },
+    "BoardPush": {
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "changes"
+      ]
+    },
+    "BoardPushResult": {
+      "properties": {
+        "accepted": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "known": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "differs": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "refused": {
+          "items": {
+            "$ref": "#/$defs/BoardRefused"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "accepted",
+        "known",
+        "differs",
+        "refused"
+      ]
+    },
+    "BoardRefused": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path",
+        "reason"
+      ]
+    },
+    "BoardRemains": {
+      "properties": {
+        "principal_ref": {
+          "type": "string"
+        },
+        "human_label": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "principal_ref"
+      ]
+    },
+    "BoardRemove": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "person_id"
+      ]
+    },
+    "BoardRemoveResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "installations": {
+          "items": {
+            "$ref": "#/$defs/BoardRemains"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "person_id",
+        "name",
+        "changed",
+        "installations"
+      ]
+    },
+    "BoardWithdraw": {
+      "properties": {
+        "invitation_id": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "invitation_id"
+      ]
+    },
+    "BoardWithdrawResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "invitation_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "invitation_id",
+        "name"
+      ]
+    },
     "DeliveryInfo": {
       "properties": {
         "guarantee": {
@@ -1100,6 +1754,12 @@
         "sessions_closed": {
           "type": "integer",
           "minimum": 0
+        },
+        "let_out": {
+          "items": {
+            "$ref": "#/$defs/BoardLetOut"
+          },
+          "type": "array"
         }
       },
       "type": "object",
@@ -1150,6 +1810,12 @@
         "sessions_closed": {
           "type": "integer",
           "minimum": 0
+        },
+        "let_out": {
+          "items": {
+            "$ref": "#/$defs/BoardLetOut"
+          },
+          "type": "array"
         }
       },
       "type": "object",
@@ -1299,6 +1965,36 @@
         "unknown"
       ]
     },
+    "WatchBoard": {
+      "properties": {
+        "event": {
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BoardChange"
+          },
+          "type": "array"
+        },
+        "cursor": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "event",
+        "changes",
+        "more",
+        "reset"
+      ]
+    },
     "WatchCommand": {
       "properties": {
         "type": {
@@ -1396,6 +2092,10 @@
               "type": "null"
             }
           ]
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 256
         }
       },
       "type": "object",

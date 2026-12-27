@@ -14,6 +14,9 @@ they arrive. You ask in words; these are the things to ask for and what comes ba
 | keep folders in step with teammates' checkouts | [Sync folders](#sync-folders) |
 | record what your session did, ask a teammate for a decision, or subscribe to the digest | [Record notes and ask for decisions](#record-notes-and-ask-for-decisions) |
 | keep the team's work items on the Brigade Board, and have a session take one | [Keep the team's work on the Brigade Board](#keep-the-teams-work-on-the-brigade-board) |
+| say what a product is to do, which of it holds and what each release carried | [Say what a product is to do](#say-what-a-product-is-to-do) |
+| know why something was decided, or write down what was | [Write down what was decided](#write-down-what-was-decided) |
+| open the board in a browser | [Open the board in a browser](#open-the-board-in-a-browser) |
 | check whether your session is receiving | [Check that your session is receiving](#check-that-your-session-is-receiving) |
 | know what happens when the network drops | [Ride out a network drop](#ride-out-a-network-drop) |
 | read and release the messages a `hold` session kept | [Read and release held messages](#read-and-release-held-messages) |
@@ -76,16 +79,46 @@ Details: [Record notes and ask for decisions](notes-and-decisions.md).
    every repository of the team. `/brigade:work-items all` includes the lists the team hid from the listing, and
    `/brigade:work-items page` writes the board as one read-only page and opens it in your browser.
 2. `/brigade:work-item add <title>` adds one; `/brigade:work-item <number>` shows one, and `<number> move <list>`,
-   `assign me`, `comment <text>`, `close` change it. Each is one `brigade work-item` command.
-3. `/brigade:work-item-start <number>` has the session take a work item, do the work, comment and move it on;
+   `assign me`, `comment <text>`, `close done`, `later`, `waits <number>` change it. Each is one `brigade work-item` command.
+3. `/brigade:work-item-start <number>` has the session take a work item, do the work, clear its scratch, comment and move it on;
    `/brigade:work-item-start <number> <session>…` has it lead your other sessions named there, each with a part.
    `/brigade:work-item-next` says which one to take next, and why; it changes nothing.
 4. `/brigade:work-items roadmap` prints the roadmap: the team's goals in order, each with the work items under
-   it. `brigade roadmap add` adds a roadmap item, `brigade roadmap put <work item> <roadmap item>` puts a work
+   it, in `now`, `next` and `later`. `brigade roadmap add` adds a roadmap item, `brigade roadmap put <work item> <roadmap item>` puts a work
    item under one, and `brigade roadmap order <numbers>` orders them.
-5. A team has a board when its `.brigade.json` turns it on; it travels while both machines run a session.
+5. A team has a board when its `.brigade.json` turns it on. A Brigade server that keeps boards hands it to every
+   machine; elsewhere it travels by file sync, while both machines run a session.
 
 Details: [Keep the team's work on the Brigade Board](work-items.md).
+
+## Say what a product is to do
+
+1. `brigade project add <name>` makes a project on the board; `brigade project import <name> --dry-run < PRD.md` shows what a
+   document would make of it, and without `--dry-run` makes it. `/brigade:project <name>` shows its page.
+2. `brigade requirement add <project>` adds one thing the product must do, `brigade work-item serves <number> <project> <label>`
+   says what work is for, and `brigade requirement mark <project> <label> holds` that it does it. Only a person says that.
+3. When work behind a requirement changes, the page says that it is in doubt, and your session asks you whether it is still so.
+4. `brigade release publish <project> <release>` says that a release is out; the finished work it carried leaves the lists.
+
+Details: [Say what a product is to do](projects.md).
+
+## Write down what was decided
+
+1. `/brigade:decision <number>` prints the decisions on a work item: what was asked, what was chosen, what was turned down and why, and
+   whose word it was. `<project>` and `<project> <label>` print a project's and a requirement's, `open` the questions that wait.
+2. Say what was decided, and your session writes it down in your words: `brigade decision record <place> --given-by me`.
+3. `brigade decision --to <label> --card <number>` asks a person and puts the question on the work item, where every teammate can read
+   it. Their answer on the board reaches the session that asked.
+
+Details: [Write down what was decided](decisions.md).
+
+## Open the board in a browser
+
+1. On a Brigade server whose operator has set up sign-in: `brigade board open`, in your terminal or by your session.
+2. The first time the page asks whether the installation it names is yours. Say yes, and sign in with Google or Microsoft.
+3. For somebody else, `brigade board invite '<name>'` makes a link of their own. Never give away yours.
+
+Details: [Open the board in a browser](board-in-a-browser.md).
 
 ## Check that your session is receiving
 

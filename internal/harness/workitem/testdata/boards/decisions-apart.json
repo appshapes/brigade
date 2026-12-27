@@ -1,0 +1,864 @@
+{
+  "rule": "Two decisions that took the place of one, neither writer knowing of the other, are told apart as two answers to a question are. Where they chose the same, both stand as one. Where they did not, each says what it was decided apart from, nothing that they left waiting is waited on, and nobody is asked, until one names both or one of them is taken back. It holds through what replaced one of them later, from wherever that stands.",
+  "files": [
+    {
+      "path": "items/00000000000000a1/000000001-1796086800000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T01:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 1, \"title\": \"Not alike\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000002-1796090400000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 2, \"at\": \"2026-12-01T02:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 2, \"title\": \"Alike\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000003-1796094000000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 3, \"at\": \"2026-12-01T03:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 3, \"title\": \"Not alike until one names both\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a4/000000004-1796097600000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a4\", \"seq\": 4, \"at\": \"2026-12-01T04:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 4, \"title\": \"One of them replaced again, from elsewhere\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000005-1796101200000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a5\", \"seq\": 5, \"at\": \"2026-12-01T05:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"set\": {\"number\": 5, \"title\": \"One of them taken back\", \"list\": \"todo\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000006-1796104800000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 6, \"at\": \"2026-12-01T06:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000007-1796108400000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 7, \"at\": \"2026-12-01T07:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"red\", \"chosen\": true}], \"given_by\": \"sam@example.com\", \"next\": [{\"member\": \"kim@example.com\", \"for\": \"the paint\"}], \"replaces\": [{\"in\": \"items/00000000000000a1\", \"version\": \"00000011\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a1/000000008-1796112000000-00000013.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 8, \"at\": \"2026-12-01T08:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"green\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a1\", \"version\": \"00000011\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000009-1796115600000-00000021.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 9, \"at\": \"2026-12-01T09:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000010-1796119200000-00000022.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 10, \"at\": \"2026-12-01T10:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"red\", \"chosen\": true}], \"given_by\": \"sam@example.com\", \"next\": [{\"member\": \"kim@example.com\", \"for\": \"the paint\"}], \"replaces\": [{\"in\": \"items/00000000000000a2\", \"version\": \"00000021\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000011-1796122800000-00000023.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 11, \"at\": \"2026-12-01T11:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"Red\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a2\", \"version\": \"00000021\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000012-1796126400000-00000031.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 12, \"at\": \"2026-12-01T12:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000013-1796130000000-00000032.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 13, \"at\": \"2026-12-01T13:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"red\", \"chosen\": true}], \"given_by\": \"sam@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a3\", \"version\": \"00000031\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000014-1796133600000-00000033.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 14, \"at\": \"2026-12-01T14:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"green\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a3\", \"version\": \"00000031\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a3/000000015-1796137200000-00000034.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a3\", \"seq\": 15, \"at\": \"2026-12-01T15:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"grey\", \"chosen\": true}], \"given_by\": \"dana@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a3\", \"version\": \"00000032\"}, {\"in\": \"items/00000000000000a3\", \"version\": \"00000033\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a4/000000016-1796140800000-00000041.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a4\", \"seq\": 16, \"at\": \"2026-12-01T16:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a4/000000017-1796144400000-00000042.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a4\", \"seq\": 17, \"at\": \"2026-12-01T17:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"red\", \"chosen\": true}], \"given_by\": \"sam@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a4\", \"version\": \"00000041\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a4/000000018-1796148000000-00000043.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a4\", \"seq\": 18, \"at\": \"2026-12-01T18:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"green\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a4\", \"version\": \"00000041\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a2/000000019-1796151600000-00000044.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a2\", \"seq\": 19, \"at\": \"2026-12-01T19:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"grey\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a4\", \"version\": \"00000043\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000020-1796155200000-00000051.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a5\", \"seq\": 20, \"at\": \"2026-12-01T20:00:00Z\", \"by\": \"dana@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"blue\", \"chosen\": true}], \"given_by\": \"dana@example.com\"}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000021-1796158800000-00000052.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a5\", \"seq\": 21, \"at\": \"2026-12-01T21:00:00Z\", \"by\": \"sam@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"red\", \"chosen\": true}], \"given_by\": \"sam@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a5\", \"version\": \"00000051\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000022-1796162400000-00000053.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a5\", \"seq\": 22, \"at\": \"2026-12-01T22:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"question\": \"Which colour?\", \"options\": [{\"text\": \"green\", \"chosen\": true}], \"given_by\": \"kim@example.com\", \"replaces\": [{\"in\": \"items/00000000000000a5\", \"version\": \"00000051\"}]}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000023-1796166000000-00000054.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a5\", \"seq\": 23, \"at\": \"2026-12-01T23:00:00Z\", \"by\": \"kim@example.com\", \"session\": \"worker\", \"decision\": {\"taken_back\": \"00000053\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "00000000000000a1",
+        "number": 1,
+        "title": "Not alike",
+        "title_version": "00000001",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T01:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T08:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T06:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000011",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "blue",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000012"
+                },
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000013"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000012",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "sam@example.com",
+              "next": [
+                {
+                  "member": "kim@example.com",
+                  "for": "the paint"
+                }
+              ],
+              "replaces": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000011"
+                }
+              ],
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000013"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000013",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "green",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000011"
+                }
+              ],
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a1",
+                  "version": "00000012"
+                }
+              ]
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T01:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T06:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "00000000000000a2",
+        "number": 2,
+        "title": "Alike",
+        "title_version": "00000002",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T02:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T19:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T09:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000021",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "blue",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000022"
+                },
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000023"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000022",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "sam@example.com",
+              "next": [
+                {
+                  "member": "kim@example.com",
+                  "for": "the paint"
+                }
+              ],
+              "replaces": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000021"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000023",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "Red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000021"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T19:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000044",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "grey",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000043"
+                }
+              ],
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000042"
+                }
+              ]
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T02:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T09:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T19:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists",
+        "waits": [
+          {
+            "member": "kim@example.com",
+            "for": "the paint",
+            "decision": "00000022"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000a3",
+        "number": 3,
+        "title": "Not alike until one names both",
+        "title_version": "00000003",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T03:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T15:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000031",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "blue",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000032"
+                },
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000033"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000032",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "sam@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000031"
+                }
+              ],
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000034"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000033",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "green",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000031"
+                }
+              ],
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000034"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000034",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "grey",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000032"
+                },
+                {
+                  "in": "items/00000000000000a3",
+                  "version": "00000033"
+                }
+              ],
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T03:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "00000000000000a4",
+        "number": 4,
+        "title": "One of them replaced again, from elsewhere",
+        "title_version": "00000004",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T04:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T18:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T16:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000041",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "blue",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000042"
+                },
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000043"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T17:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000042",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "sam@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000041"
+                }
+              ],
+              "reads": "apart",
+              "apart": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000044"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T18:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000043",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "green",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a4",
+                  "version": "00000041"
+                }
+              ],
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a2",
+                  "version": "00000044"
+                }
+              ]
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T04:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T16:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T17:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T18:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "00000000000000a5",
+        "number": 5,
+        "title": "One of them taken back",
+        "title_version": "00000005",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-01T05:00:00Z",
+        "created_by": "sam@example.com",
+        "updated_at": "2026-12-01T23:00:00Z",
+        "comments": [
+          {
+            "at": "2026-12-01T20:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000051",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "blue",
+                  "chosen": true
+                }
+              ],
+              "given_by": "dana@example.com",
+              "reads": "replaced",
+              "replaced_by": [
+                {
+                  "in": "items/00000000000000a5",
+                  "version": "00000052"
+                }
+              ]
+            }
+          },
+          {
+            "at": "2026-12-01T21:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000052",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "red",
+                  "chosen": true
+                }
+              ],
+              "given_by": "sam@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a5",
+                  "version": "00000051"
+                }
+              ],
+              "reads": "stands"
+            }
+          },
+          {
+            "at": "2026-12-01T22:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000053",
+              "kind": "decision",
+              "question": "Which colour?",
+              "options": [
+                {
+                  "text": "green",
+                  "chosen": true
+                }
+              ],
+              "given_by": "kim@example.com",
+              "replaces": [
+                {
+                  "in": "items/00000000000000a5",
+                  "version": "00000051"
+                }
+              ],
+              "reads": "taken_back"
+            }
+          },
+          {
+            "at": "2026-12-01T23:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "text": "",
+            "decision": {
+              "version": "00000054",
+              "kind": "taken_back",
+              "to": "00000053",
+              "reads": "stands"
+            }
+          }
+        ],
+        "history": [
+          {
+            "at": "2026-12-01T05:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-01T20:00:00Z",
+            "by": "dana@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T21:00:00Z",
+            "by": "sam@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T22:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "wrote down a decision"
+          },
+          {
+            "at": "2026-12-01T23:00:00Z",
+            "by": "kim@example.com",
+            "session": "worker",
+            "what": "took back a decision"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 6,
+    "finished_list": "done"
+  }
+}

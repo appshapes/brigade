@@ -13,8 +13,9 @@ The documentation is one tree for humans and one for agents (card 110, `.context
   named by exactly one `Details:` line; a page nothing names fails the gate.
 - **A detail page** is the leaf: the details, concise, in one logical order, no mannered prose, no restating of
   the TL;DR. It may link to a reference document instead of repeating it.
-- **Reference documents stay where code names them** and are reached from the tree: `docs/security.md` (argued;
-  its sentences carry owner rulings, so summarise it and never rewrite it), `docs/protocol-v1.md` (frozen),
+- **Reference documents stay where code names them** and are reached from the tree: `docs/security.md` (argued:
+  its promises carry owner rulings, so another page summarises it, and a change to it follows the bullet on that
+  page in [conventions.md](conventions.md)), `docs/protocol-v1.md` (frozen),
   `docs/adapter-authors.md`, `docs/backend-rest-v1.md` (frozen at version 1 with work item 89's first server release),
   `docs/sync-adapters.md`, `docs/mail-connectors.md`, `docs/webhook-gateway.md`,
   `docs/email/README.md`,

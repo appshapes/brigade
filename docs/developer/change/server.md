@@ -22,9 +22,10 @@ Server](../../project-owner/server/README.md).
 | Crate | What |
 | --- | --- |
 | `brigade-core` | The rules, with no I/O and no clock. `answer` takes a request's path and body, checks it in the stand-in server's order, answers it against the `State` and makes its `Entry` of records; `State::replay` is what a restart and a standby run over the same entries. |
+| `brigade-board` | The rules of the Brigade Board, a second time: what a team's change files add up to, and the change file of each act, as `internal/harness/workitem` has them ([ADR 0055](../../decisions/0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)). "The board's rules" below says how the two are held together. |
 | `brigade-log` | The ordered log behind one trait, `Log`: `append` returns after the sync, `read_from` plays the entries after a position, `release` says what the kept snapshots cover. `FileLog` is one file, for tests; `CavalryLog` (feature `cavalry`) is a recorded Cavalry publication. `Sealer` seals each entry with AES-256-GCM. |
 | `brigade-gateway` | What the mail and Slack gateways decide and what they write, with no I/O: the directives at the top of a text, which session an argument means, the Brigade body of a mail or a Slack message and the mail or the post of a session's message, the roster's text, the signature checks, and for Slack's Web API, Resend and Postmark the request to make and the reading of its answer. It is the Edge Functions' shared TypeScript ported text for text, and its tests are theirs. |
-| `brigade-server` | The binary: the options, the one thread that owns the state and the log (`engine.rs`), snapshots, HTTP and TLS, and under `gateway/` the gateways' I/O: their configuration and state, the HTTPS client, the loop and the two endpoints. |
+| `brigade-server` | The binary: the options, the one thread that owns the state and the log (`engine.rs`), snapshots, HTTP and TLS, under `app/` the board's app (its files, its sign-in and the folded boards it reads), and under `gateway/` the gateways' I/O: their configuration and state, the HTTPS client, the loop and the two endpoints. |
 
 ## Build, check and test
 
@@ -59,6 +60,51 @@ start, and a message one sends reaches the other's inbox. `make test` runs it ag
 server-test` runs it against `brigade-server` over TLS, with a certificate made for no address, so that only its
 fingerprint in the team file can make a member trust it.
 
+### The board's rules
+
+`brigade-board` answers as `internal/harness/workitem` does, and three things hold it there. A case is a board's
+files, acts upon that board, and what Go makes of both; `internal/boardcases` has its shape.
+
+- `internal/harness/workitem/testdata/boards` has a case for each rule. `make test` fails when an answer there is not
+  what the Go rules give, and `cargo test -p brigade-board` when it is not what the Rust rules give.
+- `make server-test` ends with 1,500 random cases and prints their seed.
+- `internal/harness/workitem/testdata/unicode.json` has a hash for each fact of Unicode the rules lean on.
+
+**To change a rule**: change the Go package, write a case for it (its `rule`, `files` and `acts`; no answers), run
+`make board-cases`, read what the answers became, and change the crate until its tests pass.
+
+**What an act writes and refuses** is held to the commands in the same way, in `testdata/acts.json`: made-up boards, the acts
+of the app upon them, and the answers of the real `brigade work-item` and `brigade roadmap`
+(`internal/harness/commands/workitem_acts_test.go`, and `brigade-board/tests/acts.rs` for the crate's `act.rs`). For a new rule, write
+a case with no answer; `make board-cases` writes the answers of these too
+([ADR 0066](../../decisions/0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)).
+
+**When a random board differs**, print it with the seed and the number the failure names, cut it down to the rule
+it shows, and commit it as a case:
+
+```sh
+go run ./cmd/brigade-board-cases random --seed <seed> --only <n>
+```
+
+**When the Go toolchain has another version of Unicode**, run `make board-cases`, which writes `tables.rs` too, and
+pin `unicode-normalization` in `server/Cargo.toml` to the release with that version.
+
+### The board's app
+
+`server/app/` is the page that people open in a browser; [its README](../../../server/app/README.md) says what is where. The
+server has the built files in its binary, so they are committed.
+
+```sh
+make server-app          # build it into server/app/built; commit what it writes with your change
+make server-app-check    # the types, and server/app/built compared with what the sources make
+make server-app-test     # its tests on a stand-in server, in three browsers with no window
+make server-app-e2e      # the app on the built server: a link, a sign-in, a board that follows, a removal
+```
+
+They need Node 24 and Playwright's browsers (`npx playwright-core install` in `server/app`), and nothing else here does.
+`BROWSERS=chromium` opens that one alone, as CI does. A shape of an answer changes in `server/app/src/shapes.ts` and in
+`examples/` first; `crates/brigade-board/tests/view.rs` holds the server to the examples.
+
 ## Run one
 
 ```sh
@@ -68,7 +114,8 @@ bin/brigade-conformance --env BRIGADE_REST_URL=http://127.0.0.1:8743 --adapter b
 
 `brigade-server --help` lists the options. The data directory holds `lock` (one server per directory),
 `record.key` (the key entries are sealed under, made on the first start, mode 0600), `snapshots/` and the log:
-`feed/` for Cavalry, `log/` for `--log file`. A directory that holds a log and no `record.key` has lost it, and
+`feed/` for Cavalry, `log/` for `--log file`, and `boards/`
+([The boards](#the-boards)). A directory that holds a log and no `record.key` has lost it, and
 the server refuses it: a new key would open nothing that is there. A snapshot is written every
 `--snapshot-every` entries, after a start that read entries and at a stop; the newest three are kept, and the
 log is shortened only to the oldest of them, once two exist, so a damaged snapshot always has one behind it and
@@ -88,7 +135,7 @@ the server makes that certificate itself on its first start (`tls.rs`, rcgen on 
 `<data>/tls`, and serves the same one on every later start: a new certificate would be one no team file pins, so
 a directory that holds one of the two files and not the other is refused, never repaired. Without them it serves plain HTTP, on a loopback address only, unless `--tls-in-front` says that TLS ends
 in front of it; a start that would put plain HTTP on any other address is refused before the directory is touched.
-What stands in front must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 1 MiB, hold
+What stands in front must pass the `Authorization` and `Brigade-Create-Token` headers, allow a body of 8 MiB, hold
 a quiet request open for more than 30 seconds (the receive that waits) and never send a `POST` again by itself.
 
 Anyone who can reach a server may create a team on it (owner ruling, 2026-11-12). An operator who wants otherwise
@@ -283,6 +330,47 @@ moves **to**; this one is the server a team **leaves**. BAP/1 does not change.
   rule was reached. Adding a request to its list is another walk: when the assertions name a rule it did not
   reach, give it a seed from which it does, as work item 341 did.
 
+## The boards
+
+The server keeps each team's board, the contract's section 3d: a set of change files that members push and read, each
+once and in the order it came ([ADR 0056](../../decisions/0056-exchange-the-board-as-a-union-of-change-files-by-position.md),
+[ADR 0057](../../decisions/0057-keep-each-teams-board-in-a-file-beside-the-log.md)). It folds none: nothing in the server
+reads a board yet.
+
+| Where | What |
+| --- | --- |
+| `brigade-core`, `board.rs` | Which paths and contents are taken, the position and running hash (`Mark`) and the cursor, the two requests' reading, and the records of a push. |
+| `brigade-core`, `State` | `Team.board`, the mark alone: the file's name, the position, the hash. It answers `board_after`. |
+| `brigade-server`, `boards.rs` | The files, `<data>/boards/<random name>`, one JSON line for each change, with an index in memory; what a push and a read are answered. |
+| `brigade-server`, `engine.rs` | The two paths beside `answer`, and the order of the steps. |
+
+- **The log makes a change durable, and the file holds what the log let go of.** A change is written to its file as its
+  record is applied, and may be there before the log has it. That does no harm: a start cuts each file at the
+  snapshot's position and writes the rest again from the log. The files are synced before each snapshot.
+- **A change longer than an entry** goes as `board.piece` records, one to an entry, and is one with the last. A log that
+  ends in the middle holds no such change. So a push may be several entries, the one request that is.
+- **A start stops at a file that is not what the snapshot says**, and names it. A change that is not what was written
+  when it is read back is answered `internal`, and the server's own log names the file.
+- **A removed team's file** goes when no kept snapshot has its name in it. A file with a name of another form is left.
+- **The snapshot is format 5** once a team has a board, and an earlier one otherwise, so that a server goes back as long
+  as nobody pushed.
+
+`a_server_killed_at_any_step_has_every_change_it_answered_for` in `engine.rs` starts a server on the directory as each
+step leaves it, with and without what a power cut could take of the files; `tests/board.rs` kills the real process on
+both logs. `internal/adapters/rest/stub/board_test.go` asks the stand-in and, in `make server-test`, the server the same
+list of questions: a change of section 3d changes both and that list.
+
+**The members' side** is Go: `internal/harness/boardexchange` compares the folder with what the server has, and keeps
+that list and the cursor under `board-exchange/` in the state directory, once for each server and team; the watcher's
+`board.go` does the exchange for a machine, one watcher at a time; `commands/workitem_exchange.go` is a command's two
+seconds. `internal/harness/e2e/rest_board_test.go` runs all of it as processes, on the stand-in and in
+`make server-test` on the server, and `scripts/experiments/E21-board-exchange.py` measures how long a change takes.
+
+**Connections** are kept after a receive and the board's two requests, and closed after every other
+(`keeps_the_connection` in `http.rs`). A request on a connection that is just being closed fails with no answer, so a
+client sends on a kept one only what does no harm when it is made twice. An unused one ends after 60 seconds. A body over
+1 MiB waits for one of eight places, which only a caller with a credential the server knows is given.
+
 ## Removing a team
 
 From 0.9.0 the operator removes a team with everything the server holds of it (work item 332, ADR 0011). It is
@@ -334,6 +422,21 @@ a secret its members do not hold. The contract does not change, and no request r
   keeps a freed reference for its team. `tests/gateway.rs` has a removed team whose gateways were its members
   and are still configured, and the stranger's case with the real team's gateways configured; `turns.rs` has
   that case with the turns in the test's hands, for the minute a process test would have to wait.
+
+## The app
+
+From 0.11.0 people open a team's board in a browser (work item 586, [ADR 0060](../../decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)),
+off until `--app-config` names whom they sign in with.
+
+- **Who is let in is `brigade-core/src/access.rs`**, whose head has the rules: links, accounts, browsers, and what ends
+  each. An act that ends a membership needs no line of its own there: `Team::prune_access` runs when its record is
+  applied. The tests are `brigade-core/tests/people/access.rs`.
+- **`brigade-server/src/app/` carries it**: `config.rs` reads the file, `provider.rs` speaks to Google and Microsoft and
+  checks their tokens, `mod.rs` answers `/app/` and holds nothing about a sign-in that has begun, and `pages/` is built into
+  the binary. The app's requests are under `/app/api/` and outside the contract.
+- **A provider is one entry of `Kind`** in `provider.rs`: its addresses, its issuer and what an account's key is made of.
+- **The tests' provider is a stand-in** on this machine (`tests/common/door.rs`, `testdata/app/`), which a configuration names with
+  `stand_in`. A real sign-in is by hand: change `provider.rs`, and make one with each provider before a release.
 
 ## The gateways
 
@@ -406,6 +509,8 @@ The server is released apart from the plugin, by a tag of its own that `release.
    [`server/testdata/stored/README.md`](../../../server/testdata/stored/README.md). The release does not wait
    on it. The first change that puts work under `## [Unreleased]` afterwards does: a test asks for the
    directory from then on.
+6. Once the release is published, close the work items in Done that it carries, as `make server-tag` reminds
+   you at its end ([Close the Done work items](../release/cut-a-release.md#close-the-done-work-items)).
 
 The `server-release` workflow then builds the Linux binaries on Debian 12, so that they start on glibc 2.36 and
 later, the macOS binary, and `server/Dockerfile` on a runner of each architecture; it publishes the binaries
@@ -417,7 +522,7 @@ from deletion and from being moved, as the plugin's are.
 ## What stays true
 
 - A request that changes something becomes one entry of records: the log holds all of a request's records or
-  none. The entry is appended and synced before the request is answered, and a failed append ends the process:
+  none. A push of a board's changes alone may be several, each of whole changes or a piece of one. The entry is appended and synced before the request is answered, and a failed append ends the process:
   the state is never ahead of the log.
 - Entries are numbered from one, inside what the seal covers, and a start refuses an entry that is not the one
   after the last it applied. A log that was read wrongly, with an entry skipped or handed over twice, stops the
@@ -567,4 +672,9 @@ Found by two reviews of the code on 2026-11-12 and left for a decision or a meas
 - A request nested more than 128 levels deep is refused, where the reference reads 10,000.
 - An idempotency key is kept for eight days after its use, as long as its message can be, and not for the
   session's life as the filesystem adapter keeps it.
-- Every entry appended wakes every receive that waits, and each asks the engine again.
+- Every entry appended wakes every receive that waits, and each asks the engine again. So does it every read of a
+  board that waits.
+- Nothing caps what a team's board adds up to (ADR 0004's rule): one principal is held to 64 MiB of new changes in an
+  hour, in memory. A start reads every board's file through once.
+- A member that opens all 1,024 connections, asks each for a page of a board and reads none of the answers has the
+  server hold up to about 2 GiB for the 90 seconds a request has (measured on 2026-12-23).

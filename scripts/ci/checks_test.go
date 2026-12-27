@@ -199,7 +199,16 @@ func (tr *tree) pluginTree() {
 	tr.write("plugin/bin/brigade", string(body))
 	tr.write("plugin/bin/VERSION", "0.0.0\n")
 	tr.write("plugin/bin/checksums.txt", "")
-	tr.git("add", "plugin")
+	// The three marketplace files the pin reads (check 12, work item 543): the repository's own, which name one
+	// release's commit; the fixture has no release tags, so the check reads the form and the one commit.
+	for _, rel := range []string{".claude-plugin/marketplace.json", ".agents/plugins/marketplace.json", ".grok-plugin/marketplace.json"} {
+		market, err := os.ReadFile(filepath.Join(testutil.RepoRoot(tr.t), filepath.FromSlash(rel)))
+		if err != nil {
+			tr.t.Fatalf("reading %s: %v", rel, err)
+		}
+		tr.write(rel, string(market))
+	}
+	tr.git("add", "plugin", ".claude-plugin", ".agents", ".grok-plugin")
 	tr.git("update-index", "--add", "--chmod=+x", "plugin/bin/brigade")
 	//nolint:gosec // G302: the bootstrap fixture must be executable for plugin-check's own -x assertion
 	if err := os.Chmod(filepath.Join(tr.root, "plugin", "bin", "brigade"), 0o700); err != nil {
@@ -256,6 +265,23 @@ func TestPluginCheck(t *testing.T) {
 		tr.pluginTree()
 		r := runPackageCheck(t, "claude-code", tr.root, tr.env())
 		wantPass(t, r, "all checks passed", "skip:", "(P3-1)")
+	})
+
+	// Check 12 holds the pin itself (work item 543, ADR 0048): with Claude Code's entry back on the default
+	// branch, the Claude Code check fails on its own, though the other two files are still pinned.
+	t.Run("a Claude Code entry that names ./plugin fails check 12", func(t *testing.T) {
+		t.Parallel()
+		tr := newTree(t)
+		tr.pluginTree()
+		const rel = ".claude-plugin/marketplace.json"
+		pinned := tr.read(rel)
+		start, end := strings.Index(pinned, `"source": {`), strings.Index(pinned, `"description": "Team`)
+		if start < 0 || end < start {
+			t.Fatalf("%s is not in the pinned form this case rewrites:\n%s", rel, pinned)
+		}
+		tr.write(rel, pinned[:start]+`"source": "./plugin",`+"\n      "+pinned[end:])
+		r := runPackageCheck(t, "claude-code", tr.root, tr.env())
+		wantFail(t, r, rel, "does not name the package at a release's commit")
 	})
 
 	t.Run("a stray file under plugin/ fails", func(t *testing.T) {

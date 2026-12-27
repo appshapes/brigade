@@ -17,9 +17,12 @@ default = ["cavalry"]
 cavalry = ["brigade-log/cavalry"]
 
 [dependencies]
+base64.workspace = true
+brigade-board.workspace = true
 brigade-core.workspace = true
 brigade-gateway.workspace = true
 brigade-log.workspace = true
+flate2.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

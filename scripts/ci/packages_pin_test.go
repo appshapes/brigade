@@ -1,11 +1,12 @@
 //go:build !windows
 
-// The pin of the Codex CLI and Grok Build packages, held against git (work item 424, ADR 0030).
+// The pin of the Claude Code, Codex CLI and Grok Build packages, held against git (work items 424 and 543, ADRs
+// 0030 and 0048).
 //
-// Both harnesses read their marketplace file from `master`, and each file names its package at one commit: the
-// commit of the last published release. internal/packagecheck's own tests hold the form of the two files and
-// the writer; here the Codex CLI check runs on fixture repositories that have release tags, and holds what
-// only git can say: that the commit is a release's, that the release has both packages, and where the pin
+// The three harnesses read their marketplace file from `master`, and each file names its package at one commit:
+// the commit of the last published release. internal/packagecheck's own tests hold the form of the three files
+// and the writer; here the Codex CLI check runs on fixture repositories that have release tags, and holds what
+// only git can say: that the commit is a release's, that the release has the three packages, and where the pin
 // stands when a newer release is tagged and its last step has not run.
 package ci_test
 
@@ -76,7 +77,7 @@ func (tr *tree) read(rel string) string {
 	return string(data)
 }
 
-// pinTo writes the commit into both marketplace files, as the release sequence does.
+// pinTo writes the commit into the three marketplace files, as the release sequence does.
 func (p *pinTree) pinTo(commit string) {
 	p.t.Helper()
 	if err := packagecheck.WritePin(p.root, commit); err != nil {
@@ -92,7 +93,7 @@ func TestThePinIsARelease(t *testing.T) {
 		p := newPinTree(t)
 		p.pinTo(p.newer)
 		r := runPackageCheck(t, "codex", p.root, p.env())
-		wantPass(t, r, "ok: the Codex CLI and Grok Build packages are pinned to v0.0.0 ("+p.newer+")", "all checks passed")
+		wantPass(t, r, "ok: the Claude Code, Codex CLI and Grok Build packages are pinned to v0.0.0 ("+p.newer+")", "all checks passed")
 	})
 
 	t.Run("at the release before, with the newer one tagged: said, and no failure", func(t *testing.T) {
@@ -101,7 +102,7 @@ func TestThePinIsARelease(t *testing.T) {
 		p.pinTo(p.released)
 		r := runPackageCheck(t, "codex", p.root, p.env())
 		wantPass(t, r,
-			"behind: the Codex CLI and Grok Build packages are still at v9.9.8 ("+p.released+"), and v0.0.0 is tagged",
+			"behind: the Claude Code, Codex CLI and Grok Build packages are still at v9.9.8 ("+p.released+"), and v0.0.0 is tagged",
 			"`make release-pin version=0.0.0 work_item=<n>`",
 			"all checks passed",
 		)
@@ -148,7 +149,7 @@ func TestThePinIsARelease(t *testing.T) {
 		tr := newTree(t)
 		tr.codexTree()
 		r := runPackageCheck(t, "codex", tr.root, tr.env())
-		wantPass(t, r, "ok: the Codex CLI and Grok Build packages are pinned to the commit ", "(the release tags are not here to read it against: `git fetch --tags`)")
+		wantPass(t, r, "ok: the Claude Code, Codex CLI and Grok Build packages are pinned to the commit ", "(the release tags are not here to read it against: `git fetch --tags`)")
 	})
 
 	t.Run("a clone whose release tags do not reach the release VERSION pins: the release is not read", func(t *testing.T) {

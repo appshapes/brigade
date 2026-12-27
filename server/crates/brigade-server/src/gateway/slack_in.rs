@@ -6,7 +6,7 @@
 //! the port's reference gave them; what each step says and decides is `brigade-gateway`'s.
 //!
 //! One thing is the function's own and kept: the lookups of the person, the channel and the link come
-//! before the send, so a slow Slack makes a slow answer. Three are not.
+//! before the send, so a slow Slack makes a slow answer. Four are not.
 //!
 //! Nothing of a request is read before it is known to be Slack's, but the handshake Slack makes when the
 //! request URL is saved, and that only of a body small enough to be one. The function looked for the
@@ -22,6 +22,9 @@
 //! could not be read. Here such a team is left out of the request: the other teams' sessions are found and
 //! written to as before, and a person who is shown the roster, or where their message went, is told that
 //! some sessions cannot be reached now.
+//!
+//! And the reaction on a message that was sent on is the workspace's own Brigade emoji, where it has one
+//! ([`SlackSide::react`]). The function's is always Slack's robot head.
 
 use brigade_core::Timestamp;
 use brigade_gateway::connector::Request;
@@ -62,6 +65,26 @@ fn new_trigger() -> String {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread began to read a body: the tests hold that an unsigned one is never read,
+    /// by this count and not by how long its refusal took (work item 451).
+    static READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Counts one reading of a body, in the tests; it is nothing in the server.
+#[inline]
+fn reading() {
+    #[cfg(test)]
+    READ.with(|count| count.set(count.get() + 1));
+}
+
+/// A body read as JSON: the one way this endpoint reads a body that is not yet known to be Slack's.
+fn parsed(raw: &str) -> Option<serde_json::Value> {
+    reading();
+    serde_json::from_str(raw).ok()
+}
+
 /// The challenge of Slack's check of the request URL, when a small body is one. It is read with a parser
 /// that takes time in proportion to what it reads, and nothing else is ever read of a body that is not
 /// signed.
@@ -69,7 +92,7 @@ fn handshake(content_type: &str, raw: &str) -> Option<String> {
     if raw.len() > HANDSHAKE_BYTES || !content_type.contains("application/json") {
         return None;
     }
-    let request: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let request = parsed(raw)?;
     if request.get("type")?.as_str()? != "url_verification" {
         return None;
     }
@@ -108,6 +131,7 @@ pub async fn answer(gateways: &Gateways, slack: &SlackSide, received: &Received,
     // 4. The bot's own user id, from auth.test; any failure is "not known".
     let bot = slack.bot_user(gateways).await;
     // 5. What the request is.
+    reading();
     let message = match ns::parse_request(&content_type, raw, bot.as_deref(), new_trigger) {
         ParsedRequest::UrlVerification { challenge } => return ns::answer_challenge(&challenge),
         ParsedRequest::Ignore { reason } => return ns::answer_ignored(&reason),
@@ -310,9 +334,7 @@ async fn carry(
     gateways.done(&key, now).await?;
     // 18. The reaction, 19. the confirmation.
     if let Some(ts) = m.posted_ts() {
-        let _ = gateways
-            .asked(&slack.api.add_reaction_request(&m.channel, ts, ns::REACTION))
-            .await;
+        slack.react(gateways, &m.channel, ts, now).await;
     }
     match ns::confirmation_among(m, &recipient, teams.len(), left_out.len()) {
         Some(ns::Tell::Response(answer)) => return Ok(answer),
@@ -335,7 +357,6 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::{Duration, Instant};
 
     use brigade_gateway::slack::sign_slack;
     use serde_json::{Value, json};
@@ -407,7 +428,7 @@ mod tests {
     fn roster(world: &World) -> String {
         let tail = &world.ops.session[world.ops.session.len() - 5..];
         format!(
-            "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{tail}`  payments-api  _idle_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`."
+            "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{tail}`  payments-api  _idle_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes)."
         )
     }
 
@@ -473,7 +494,7 @@ mod tests {
         );
         assert_eq!(
             named(&slack, "POST /api/reactions.add")[0].json(),
-            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "robot_face"})
+            json!({"channel": "C0GENERAL1", "timestamp": "1700000001.000200", "name": "brigade"})
         );
         // A person who answered in a thread named a session: the reaction is the whole of it.
         assert!(named(&slack, "POST /api/chat.postEphemeral").is_empty());
@@ -643,6 +664,22 @@ mod tests {
                 "Slack message from @Pat (U0PERSON01, unverified name) in #general:\n\nship it\n\n[brigade]\nvia: slack\nfrom: U0PERSON01\nfrom-name: Pat\nchannel: C0GENERAL1\nchannel-name: general\n[/brigade]"
             )
         );
+        // By its name, in any case and in quotes, and the person is told whose session has that name.
+        let (status, said) = asked(&world, &command("send+%22Payments-API%22+ship+it+now")).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            said["text"],
+            json!(format!(
+                "Sent to *payments-api* (`…{tail}`), an idle session of alice@example.com. Accepted means stored for that session, not read; its reply will come to you here."
+            ))
+        );
+        let inbox = world.ops.inbox().await;
+        assert!(
+            inbox[1]["body"]
+                .as_str()
+                .unwrap()
+                .contains(":\n\nship it now\n\n[brigade]")
+        );
         // A command with Slack's own trigger id is one command however often it comes.
         let with_trigger = signed(
             "application/x-www-form-urlencoded",
@@ -715,7 +752,7 @@ mod tests {
         assert_eq!(
             said["text"],
             json!(format!(
-                "Sessions on the 2 Brigade teams this gateway serves right now (names and labels are their owners' own words):\n\n*ops*\n• `{ops_tail}`  payments-api  _idle_ · alice@example.com\n\n*web*\n• `{web_tail}`  storefront  _idle_ · bob@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`."
+                "Sessions on the 2 Brigade teams this gateway serves right now (names and labels are their owners' own words):\n\n*ops*\n• `{ops_tail}`  payments-api  _idle_ · alice@example.com\n\n*web*\n• `{web_tail}`  storefront  _idle_ · bob@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes)."
             ))
         );
         let (_, said) = asked_of(&both, &form(&format!("send+{ops_tail}+ship+it"))).await;
@@ -726,6 +763,18 @@ mod tests {
             ))
         );
         assert_eq!(ops.inbox().await.len(), 1);
+
+        // By a session's name, found on its team; the person is told in the direct message as well.
+        let named_in_a_line = dm("Ev2", "1700000002.000100", "to: Storefront\n\nby name");
+        let (status, said) = asked_of(&both, &named_in_a_line).await;
+        assert_eq!((status, &said["team"]), (200, &json!("web")), "{said}");
+        assert_eq!(web.inbox().await.len(), 2);
+        assert_eq!(
+            named(&slack, "POST /api/chat.postMessage").pop().unwrap().json()["text"],
+            json!(format!(
+                "Sent to *storefront* (`…{web_tail}`) on team *web*, an idle session of bob@example.com. Accepted means stored for that session, not read; its reply will come to you here."
+            ))
+        );
         let _ = std::fs::remove_dir_all(&data);
     }
 
@@ -761,7 +810,7 @@ mod tests {
                 &format!("user_id=U0PERSON01&channel_id=D0PERSON01&channel_name=directmessage&text={text}"),
             )
         };
-        let how = "To write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`.";
+        let how = "To write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes).";
         let ops_row = format!("• `{ops_tail}`  payments-api  _idle_ · alice@example.com");
         let web_row = format!("• `{web_tail}`  storefront  _idle_ · bob@example.com");
         let both_teams = format!(
@@ -833,7 +882,7 @@ mod tests {
         // the words they always were, with the same roster and its sentence: in the command's own answer,
         // and in the direct message.
         let not_sent = format!(
-            "The message was not sent: no session ends with \"{web_tail}\", and no member has that label.\n\n{ops_alone}"
+            "The message was not sent: no session ends with \"{web_tail}\", no session has that name, and no member has that label.\n\n{ops_alone}"
         );
         let (status, said) = asked_of(&both, &form(&format!("send+{web_tail}+is+anyone+there"))).await;
         assert_eq!(status, 200);
@@ -1128,6 +1177,141 @@ mod tests {
         assert_eq!(named(&slack, "POST /api/reactions.add").len(), 2);
     }
 
+    /// What a workspace says to a reaction with each name: Slack's code, or `ok`.
+    type Reactions = Arc<Mutex<(&'static str, &'static str)>>;
+
+    /// A workspace that answers the reaction `brigade` with the first of `said` and any other with the second.
+    fn reacting(said: &Reactions) -> StandIn {
+        let said = Arc::clone(said);
+        StandIn::start(move |asked| {
+            if asked.named() != "POST /api/reactions.add" {
+                return standin::slack(asked);
+            }
+            let (ours, slacks_own) = *said.lock().unwrap();
+            match if asked.json()["name"] == "brigade" {
+                ours
+            } else {
+                slacks_own
+            } {
+                "ok" => Said::json(200, &json!({"ok": true})),
+                "http 500" => Said::json(500, &json!({})),
+                code => Said::json(200, &json!({"ok": false, "error": code})),
+            }
+        })
+    }
+
+    /// The names of the reactions asked for since the last look, in their order.
+    fn reactions(slack: &StandIn, seen: &mut usize) -> Vec<String> {
+        let asked = named(slack, "POST /api/reactions.add");
+        let new = asked[*seen..]
+            .iter()
+            .map(|asked| asked.json()["name"].as_str().unwrap().to_owned())
+            .collect();
+        *seen = asked.len();
+        new
+    }
+
+    #[tokio::test]
+    async fn a_workspace_without_the_emoji_gets_slacks_own_and_is_not_asked_with_every_message() {
+        // Slack's reference names no code for an emoji a workspace does not have: whichever it is, it does.
+        for (at, code) in ["invalid_name", "no_reaction", "a_code_nobody_has_seen"]
+            .into_iter()
+            .enumerate()
+        {
+            let said: Reactions = Arc::new(Mutex::new((code, "ok")));
+            let slack = reacting(&said);
+            let world = World::with_slack(&format!("slack-in-no-emoji-{at}"), &slack).await;
+            let tail = &world.ops.session[world.ops.session.len() - 5..];
+            let mut seen = 0;
+            for (event, asked_for) in [(1, vec!["brigade", "robot_face"]), (2, vec!["robot_face"])] {
+                let message = dm(
+                    &format!("Ev{event}"),
+                    &format!("170000000{event}.000100"),
+                    &format!("to: {tail}\n\nhello"),
+                );
+                let (status, answer) = asked(&world, &message).await;
+                assert_eq!(
+                    (status, &answer["to"]),
+                    (200, &json!(world.ops.session)),
+                    "{answer}"
+                );
+                assert_eq!(world.ops.inbox().await.len(), event);
+                assert_eq!(reactions(&slack, &mut seen), asked_for, "{code}: message {event}");
+            }
+
+            // Somebody adds the emoji. It is seen without a restart, once the time the page names is over,
+            // and from then on nothing else is asked for.
+            *said.lock().unwrap() = ("ok", "ok");
+            let side = world.gateways.slack.as_ref().unwrap();
+            let now = note::now();
+            for (seconds, asked_for) in [
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS - 60, "robot_face"),
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS, "brigade"),
+                (ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS + 1, "brigade"),
+            ] {
+                let later = now.plus_seconds(seconds);
+                side.react(&world.gateways, "D0PERSON01", "1700000009.000100", later)
+                    .await;
+                assert_eq!(
+                    reactions(&slack, &mut seen),
+                    [asked_for],
+                    "{code}: after {seconds} s"
+                );
+            }
+
+            // Somebody takes it away again: the message on which that shows has Slack's own.
+            *said.lock().unwrap() = (code, "ok");
+            let later = now.plus_seconds(2 * ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS);
+            for asked_for in [vec!["brigade", "robot_face"], vec!["robot_face"]] {
+                side.react(&world.gateways, "D0PERSON01", "1700000009.000200", later)
+                    .await;
+                assert_eq!(reactions(&slack, &mut seen), asked_for, "{code}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reaction_that_fails_for_another_reason_says_nothing_of_the_emoji_and_loses_no_message() {
+        let said: Reactions = Arc::new(Mutex::new(("ok", "ok")));
+        let slack = reacting(&said);
+        let world = World::with_slack("slack-in-no-reaction", &slack).await;
+        let tail = &world.ops.session[world.ops.session.len() - 5..];
+        let mut seen = 0;
+        for (at, (says, asked_for)) in [
+            // Slack takes neither: the message is gone, and the emoji may well be there.
+            (
+                ("message_not_found", "message_not_found"),
+                vec!["brigade", "robot_face"],
+            ),
+            // The workspace's app may not react, or has already.
+            (("missing_scope", "missing_scope"), vec!["brigade"]),
+            (("already_reacted", "ok"), vec!["brigade"]),
+            // Slack asks for a pause, or fails.
+            (("ratelimited", "ok"), vec!["brigade"]),
+            (("http 500", "ok"), vec!["brigade"]),
+            // And none of them kept the emoji from being asked for with the next message.
+            (("ok", "ok"), vec!["brigade"]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            *said.lock().unwrap() = says;
+            let message = dm(
+                &format!("Ev{at}"),
+                &format!("170000000{at}.000100"),
+                &format!("to: {tail}\n\nhello"),
+            );
+            let (status, answer) = asked(&world, &message).await;
+            assert_eq!(
+                (status, &answer["to"]),
+                (200, &json!(world.ops.session)),
+                "{answer}"
+            );
+            assert_eq!(world.ops.inbox().await.len(), at + 1, "{says:?}");
+            assert_eq!(reactions(&slack, &mut seen), asked_for, "{says:?}");
+        }
+    }
+
     #[tokio::test]
     async fn nothing_of_an_unsigned_request_is_read_but_a_handshake_small_enough_to_be_one() {
         let slack = StandIn::start(standin::slack);
@@ -1155,16 +1339,19 @@ mod tests {
         flood.push_str("\"type\":\"url_verification\",\"challenge\":\"c\"}");
         let mut forged = signed("application/json", &flood);
         forged.headers[2].1 = sign_slack("another-apps-secret", &forged.headers[1].1, &flood).unwrap();
-        let began = Instant::now();
+        // Not read is counted, and not timed (work item 451): neither request began a reading of its body.
+        // It ends as Slack's check of the request URL does, so a gateway that read it whole and still
+        // looked at nothing else would answer the challenge.
+        READ.with(|count| count.set(0));
         assert_eq!(
             asked(&world, &unsigned("application/json", &flood)).await,
             refused
         );
         assert_eq!(asked(&world, &forged).await, refused);
-        assert!(
-            began.elapsed() < Duration::from_millis(500),
-            "{:?}",
-            began.elapsed()
+        assert_eq!(
+            READ.with(std::cell::Cell::get),
+            0,
+            "an unsigned megabyte was read"
         );
 
         // A handshake is a few hundred bytes. One that is longer than a handshake is, or that does not

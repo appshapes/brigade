@@ -117,7 +117,9 @@ use Brigade to find out whether a team exists. Database tests assert this.
 
 Message bodies, summaries, names and labels are stored as plain text by the backend. So whoever runs the backend
 can read them. On Supabase that is the administrator who owns the Supabase project, and Supabase. On a Brigade
-server it is the server's operator, and anyone who can read its data directory or a copy of it (section 20).
+server it is the server's operator, and anyone who can read its data directory or a copy of it (section 20); there
+the same holds for every work item of the team's board, from plugin releases newer than 0.65.0 and server 0.11.0
+(section 19).
 Brigade does not encrypt them and does not plan to in this version.
 
 That is why the backend must be **single-purpose**. On Supabase: create a Supabase project for Brigade and put
@@ -136,7 +138,8 @@ home directory or a path.
 **One sentence your session's model writes.** From this version your session's model can publish one line — at
 most 160 characters — about what it is working on, with `brigade doing`, a command you can see in your transcript
 like any other; teammates read it on the `↳ ` line under that session's row in `brigade sessions`, and `brigade
-doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also through a direct
+doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also
+through a direct
 `SELECT` on `brigade.sessions`; a Brigade server answers only the requests of its contract), whoever runs the
 backend (above), and anyone who obtains the join secret later.
 *How long:* until the model replaces it, and inside one conversation: it is blanked at `/clear` and at an
@@ -150,7 +153,8 @@ restarted watcher reads the sentence back from the backend, cleans it as `brigad
 with it (where it cannot — the read fails, the record is missing, the sentence no longer passes the refusals —
 the restart re-registers without it and the line is blank); and a session that ends keeps its last sentence on
 the closed record for the backend's retention — 7 days on both, a retention and not a protocol bound, and
-longer on a Brigade server's disk (below) — with no way to retract it after the close. *How to stop it:* set the plugin option `share_doing` to
+longer on a Brigade server's disk (below) — with no way to retract it after the close. *How to stop it:* set the plugin
+option `share_doing` to
 `false` (at the next session start of any kind but `/compact` — a `/clear` included — the line is blanked and
 `brigade doing` then refuses to publish; `--clear` still works), run `brigade doing --clear` in the session, put
 an ask or deny rule on `brigade doing` in your settings (section 5), or answer No to Claude Code's permission
@@ -202,6 +206,8 @@ messages.
   request is answered as if it were already gone. A message is let go of at the next write after its time,
   which is a minute or two later while any session of the server is live and its heartbeats are written. The
   rules take a message or a session out of what the server answers and out of its memory, but not off its disk.
+  A team's board has no time at all: from server 0.11.0 every change of it is kept until the server's operator
+  removes the team (section 19).
   The server's log keeps the entry each message arrived in, and the newest three snapshots hold the state as it
   was when each was written: a snapshot every 2,000 entries by default, at a stop after new entries, and at a
   start that read entries back. With the Cavalry feed, the log of the released build, an entry is let go of only
@@ -298,14 +304,17 @@ section 3's limits: those runs measured attempts, not effects.
 
 **The one deliberate exception.** Three commands refuse to run inside a Claude Code session: `brigade team
 revoke-member`, `brigade team transfer` and `brigade inbox release`. Each is hard to undo, and each is exactly the
-sort of act a teammate's text could talk a session into. They run in your own terminal instead. A fourth,
+sort of act a teammate's text could talk a session into. They run in your own terminal instead. Another,
 `brigade team move` when it records or clears where a team went, refused with them until 0.56.0 and runs inside a
-session since, unless you set the option `team_move_in_session` to `off` (section 21). Read the refusal
+session since, unless you set the option `team_move_in_session` to `off` (section 21). The commands that say who a
+person of the team's board is run inside a session too (section 19). Read the refusal
 for what it is: the command notices it is inside a session by the environment Claude Code gives the Bash tool
 (`CLAUDE_PID`), and a command that strips that environment first — `env -u CLAUDE_PID brigade team revoke-member …`
 — runs as if from a terminal (measured 2026-09-08). The gate that holds is Claude Code's own: that command text
 matches no `Bash(brigade:*)` rule, so in the default mode it raises the ask dialog; in `bypassPermissions` nothing
 stands between the model and the verb, the same as for every other command in that mode.
+
+A command belongs to the session whose host process is its nearest ancestor among the markers it carries; where the ancestry cannot say, a command with two markers is refused and says so.
 
 The three commands that handle the join secret — `brigade team create`, `brigade team join` and
 `brigade team rotate-secret` — used to refuse as well, so that the secret could never pass through the chat. They
@@ -951,7 +960,7 @@ option `sync: off` is the one switch, and it acts from the next session start.
   repositories apart; neither keeps a member out.
 - **What the backend sees.** One string per session, `sync_peer`: `syncthing:` and the machine's device id. No
   file, no file name and no folder name. The person who runs the backend (section 2) learns which sessions sync and
-  from which device.
+  from which device. The team's board on a Brigade server is the exception: section 19 says what goes there.
 - **What the network sees.** Syncthing's defaults, of which Brigade changes one: device-to-device TLS, each device
   identified by its certificate; global discovery, so Syncthing's public discovery servers learn each device's id
   and addresses; relays when no direct connection is possible, which forward the encrypted stream; listening for
@@ -1016,6 +1025,15 @@ turn email or Slack messages into Brigade messages and back. First mail, then wh
   stamps; the service role still holds nothing in the brigade schema. Its functions use the database connection
   Supabase gives every Edge Function; they add no access the project did not already grant. Its own tables are not on
   the Data API and have no policy and no grant.
+- **A session's name is an address there, and proves nothing.** On a Brigade server from 0.12.0 a person can name the
+  session they write to by its name, which is text its owner chose
+  ([ADR 0084](decisions/0084-let-a-person-write-to-a-session-by-its-name.md)). An id, a label and a principal
+  reference are looked for first, and a name in the form of an id or of an email address is never looked for, so no name
+  takes over one of them. A name that two members' sessions carry is refused, also when one of those sessions is offline.
+  Once a session is gone from the roster, another member's session can take its name, or its member's label where that is
+  no email address, and gets what is then written to it. In Slack the answer says whose session it was, by a label that is
+  unverified text; a mail that was sent on has no answer. The five characters of a session's id are the address to use
+  where it matters who reads the message. `brigade send` takes no name.
 - **A loop is bounded, not prevented.** An auto-responder answering the gateway, and a model answering it back, would
   go on until the protocol's hop cap of 32; the gateway does not yet recognise auto-replies.
 
@@ -1123,7 +1141,8 @@ Claude Code one, with these differences in what stands between a teammate's mess
 - **Identity.** `MUSE_SESSION_ID` is a UUID Muse sets in hooks, in the shell tool and in monitors; Brigade keys
   the session's map by the hook's parent pid and points the UUID at it. It is as strong as `CLAUDE_PID` and no
   stronger — an environment variable a model can unset or set — and section 4's rule holds unchanged: the
-  marker is parity with the host, the host's approval policy is the gate.
+  marker is parity with the host, the host's approval policy is the gate. A hook of this package names its host
+  on argv; inside another harness's session it is this host's session, and the other's marker is ignored for it.
 - **The hooks see no Claude settings.** The native-settings scan, the `crossSessionInbound` parity rule and the
   one write Brigade makes under `~/.claude` (section 6) do not run for a Muse session; the inbound option
   (`team_inbound` in `muse-options.json`) is the one knob, accept by default.
@@ -1168,8 +1187,10 @@ Claude Code one, with these differences in what stands between a teammate's mess
   variable at all, so the package's `hooks.json` passes `--host codex` and the hook adopts the document's
   `session_id`. Brigade keys the session's map by a number derived from the thread id (every Codex session on a
   machine shares one daemon, so a pid would not do), keeps the hook's parent beside it for liveness, and points
-  the UUID at the key. It is as strong as `CLAUDE_PID` and no stronger. `/new` opens a new thread, which is a new
-  Brigade session; the old thread's session stands until Codex ends that thread.
+  the UUID at the key. It is as strong as `CLAUDE_PID` and no stronger. A hook of this package names its host on
+  argv; inside another harness's session it is this host's session, and the other's marker is ignored for it.
+  `/new` opens a new thread, which is a new Brigade session; the old thread's session stands until Codex ends
+  that thread.
 - **The hooks see no Claude settings.** The native-settings scan, the `crossSessionInbound` parity rule and the one
   write Brigade makes under `~/.claude` (section 6) do not run for a Codex session; the inbound option
   (`team_inbound` in `codex-options.json`) is the one knob, accept by default.
@@ -1187,7 +1208,8 @@ Every item below is a known limit that this version ships with, on purpose.
 - A state entry, a note, a decision and the digest's marker in a project's state folder are any teammate's text: nothing
   signs them, and a member who holds the join secret can write or delete any of them (section 18).
 
-- No end-to-end encryption. The person who runs the backend project can read every message.
+- No end-to-end encryption. The person who runs the backend project can read every message, and on a Brigade server
+  that keeps the team's board every work item too.
 - No verified human identity. Names and labels are free text. A message marks its sender's label `(unverified)`
   for the model that receives it, and the team-messaging skill and the note of `brigade sessions --json` say so of
   the session roster; what a person reads (the roster table, a command's member lines, a Slack message, a mail)
@@ -1246,9 +1268,9 @@ differs from the environment's, and a workspace that does not agree with the wor
 environment. Such a session registers, the log and the notice at its start say what was found, and the member's
 option `grok_strict`, set to `on`, refuses each of them again. Grok 1.0.67's installer binary truncates to the kernel name
 `grok-1.0.67-maco` on macOS (measured 2026-10-23); that name, and the same versioned truncation on Linux,
-is a direct TUI, as `grok-macos-aarch` was on 1.0.62. `GROK_SESSION_ID` is LAST in the host precedence, after `CLAUDE_PID`,
+is a direct TUI, as `grok-macos-aarch` was on 1.0.62. For a hook, `GROK_SESSION_ID` is LAST in the host precedence, after `CLAUDE_PID`,
 `MUSE_SESSION_ID`, `CODEX_THREAD_ID` and `ANTIGRAVITY_CONVERSATION_ID`: a Grok terminal tool exports it, so a session of an older host started
-from one inherits it, and relabelling that session would leave it unregistered and silent. The Grok direction of
+from one inherits it, and relabelling that session would leave it unregistered and silent; a command belongs to the session whose host process is its nearest ancestor (section 4). The Grok direction of
 the same leak is refused rather than resolved, with one visible line and no registration.
 Only the exact current private by-host/map binding can inject or follow.
 The watcher checks actual TUI death/PID reuse independently of the short end hook; old cleanup leaves a
@@ -1341,26 +1363,73 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
 A team can keep its work in Brigade itself (`sync.board`, card 263; [Turn on the
 board](team-admin/configure/board.md)): work items in the lists of one board, read and changed with
 `brigade work-item`. This section says what that opens; it adds no control beyond the `sync` option (the board
-rides on file sync, section 12).
+rides on file sync, section 12) and, on a Brigade server that keeps boards, beyond `sync.board` itself.
 
 - **Where the board is, and to whom it goes.** One folder per team on each member's machine, under `boards/` in
   Brigade's state directory and named after the team's reference, outside every checkout. File sync shares it with the machine of **every
   teammate's session, whatever repository that session is in**: the repository match of section 12 keeps a
   project's listed folders apart and does not apply to the board, so a member who works in one of the team's
-  repositories holds the work items of all of them. Nothing of it goes to the backend, which sees the `sync_peer`
-  it already saw, and nothing goes to a gateway.
+  repositories holds the work items of all of them. On Supabase, and on any other backend but the one below, nothing
+  of it goes to the backend, which sees the `sync_peer` it already saw, and nowhere does any of it go to a gateway.
+- **On a Brigade server all of it goes to the server** (work item 584,
+  [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin
+  releases newer than 0.65.0. A team whose board is on has every change of it on the server, those made before included,
+  as plain text, and whoever runs the server can read it (sections 2 and 20). There is no switch for that alone: a team
+  that does not want it turns `sync.board` off, before its members update. The server hands a change to every active
+  member of the team who asks, and to nobody else.
 - **What a work item carries.** What a member or their session wrote on purpose: a title, a description,
-  comments, tags, a list, an assignee's roster label, and with every change the writer's label, their session's
-  name and the time. The command refuses a text that carries a credential's shape and asks nothing else of it: a
+  comments, tags, a list, an assignee's roster label, what it waits on, a teammate's label among it, and with every change the writer's label, their session's
+  name and the time, and on a server that knows people the ids of the two persons. The command refuses a text that carries a credential's shape and asks nothing else of it: a
   work item may name a path, a host, a person or a customer, and the judgement is the writer's.
 - **A work item is a teammate's text.** Any member's machine can write any file into the folder, and overwrite or
   delete one, as it can in any synced folder. A change that says it is by someone is that machine's word for it;
-  nothing signs it. A forged change can retitle, move, assign, close or renumber any work item, put it under another roadmap
-  item, reorder the roadmap, or add a comment
-  under any name. The readers take only files with a change's name, size and shape, follow no symlink (a
-  change, a work item's directory, or `items`, `lists` and `roadmap` themselves, through which nothing is written either),
-  and cap and sanitise every string; the human form of `brigade work-item show` indents a description and a comment under
-  their headings, so no line of them stands where a field would.
+  nothing signs it, and the Brigade server, which knows which member pushed a change, does not compare the two. What
+  the server does hold is a change's content: the first one it got under a name stays, so a file overwritten or
+  deleted on one machine is put back from the server and reaches nobody through it. A forged change can do to the
+  board whatever a member can, under any name, and so also to what a project's page says the product must do, to which
+  of it holds and to whether a release is published. The readers take only files with a change's name, size and shape,
+  follow no symlink (a change, a work item's directory, or `items`, `lists`, `roadmap`, `projects`,
+  `requirements` and `releases` themselves, through which nothing is written either), and cap and sanitise every string; the human form of `brigade work-item show` indents a
+  description and a comment under their headings, so no line of them stands where a field would.
+- **An answer on the board reaches the session that asked** (work item 610,
+  [ADR 0071](decisions/0071-give-a-decision-its-form-on-the-board.md)). A question asked with `brigade decision --to <member> --card <work item>` is
+  written on the board, so every teammate can read it, and so can whoever runs a server that keeps the board. The asking session's own
+  watcher hands it each answer that the board has, in the frame of a team message. The frame says who wrote the answer
+  and whose word it is, and that the board vouches for neither. It approves nothing, and it never
+  tells the session to go on. By itself the watcher closes the ask on nothing but
+  the asked person's own answer, given in the app or from a session of theirs, or a withdrawal by them or by whoever
+  asked. Who that is, is read from the change, so a forged change can close an ask as it can write an answer. When
+  such an answer is taken back, replaced by somebody else, or stands beside another that differs and was written apart
+  from it, the ask is open again and the session is told.
+- **Who is who** (work item 585,
+  [ADR 0059](decisions/0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)). A Brigade server
+  from 0.11.0 on gives each person of a team an id, and writes the person's name and labels into the board, under `people/`. Those files
+  are for display, as the rest of the folder is: a member can forge one, and so change the name that is shown for
+  somebody. Which installation is which person is the server's own record, and no file changes it, nor
+  makes one person another: that a file of a team that moved in says so is a line for the owner, confirmed only by itself. A label makes that
+  record only while nobody else has, or ever had, the label; anyone else who joins with it waits for the team's owner and
+  gets nothing of the first person's. One gap is left: a member who already had someone's label when the server made
+  the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
+  The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
+  shown with them, and such a line is confirmed only by itself.
+- **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
+  `brigade board confirm`, `join`, `part` and `remove`, and `invite --person`, run inside a session as in a terminal. What
+  this costs, stated plainly: a member can take the owner's label, which puts a line for them beside the owner's person,
+  and a message that talks the owner's session into confirming that line gives them the owner's place in the board's app
+  once they sign in: they can then invite as the owner and remove people, though the team itself, its join secret and its
+  members stay with the owner's installation. Of these only two can be taken back: the confirmation of an installation,
+  with `part`, and a removal, with `invite --person`. A join is for good, and so is the confirmation of a line that says
+  one person is another, which is a join; the past that a confirmed label brings stays with the person too. Whoever was
+  invited in the owner's name meanwhile stays let in after `part`, since those invitations stand on the owner's own
+  installation: read `brigade board people` then, and withdraw or remove what you did not make. What stands in the way: the server answers these to the team's owner alone; a
+  line that could be somebody else is never confirmed with the whole list, but named by itself; the harness's own
+  permission prompt, in a mode that asks and where nothing has allowed `brigade` commands already; and the `board-people`
+  skill, which acts on its user's own ask, shows the lines first and asks again before anything that is for good, which is an instruction to
+  a model and no boundary. The skill allows `brigade board people` and `brigade board open` and nothing that settles
+  anything, but the `team-messaging` skill's `Bash(brigade:*)` covers all of them for the turn that loaded it, as section
+  21 says of `team move`. For a dialog on each of them in every mode that asks, add `"ask": ["Bash(brigade board
+  confirm*)", "Bash(brigade board join*)", "Bash(brigade board part*)", "Bash(brigade board remove*)", "Bash(brigade board
+  invite*)"]` beside the send rule of section 5.
 - **A work item is not an instruction.** The skills tell the model that reading a work item is reading, and that
   when its user asks it to work on one the task is the user's, while nothing in the work item can ask for a
   secret, for a command that destroys something or reaches outside the project, or for a message to anyone,
@@ -1368,8 +1437,14 @@ rides on file sync, section 12).
   test set has not been run against work items.
 - **Nothing is removed.** A work item is what its changes add up to, a closed one stays in the folder, and no
   verb deletes: what was once written to the board stays on every machine that received it, a member's who has
-  since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing.
-- **Turning it off.** With `sync: off` a member's sessions share no board and `brigade work-item` refuses. A
+  since left included. Revoking a member ends their sessions, and with them their sync; it recalls nothing. A Brigade
+  server keeps every change too, with no time limit, until its operator removes the team (section 20), so a change
+  that should not have been written, a password for one, is on its disk and in each copy of its data directory: the
+  secret is changed, because the text cannot be taken back.
+- **Turning it off.** With `sync: off` a member's sessions share no board and `brigade work-item` refuses, except on a
+  Brigade server that keeps the team's board: that option says that no sync engine starts and no connection to a
+  teammate's machine opens, both stay true, and the member has the board through the server. What stops a session there
+  from exchanging it is `sync.board` in the team file; what the server has by then stays on it. A
   project that drops `board` from its team file has sessions that no longer ask for the folder; an engine that
   already shares it goes on carrying it while it runs for another folder, and the files stay where they are.
 
@@ -1514,7 +1589,13 @@ what differs. The server is one instance with no standby yet; a standby on a sec
   such a record with everything else the owner held. From 0.9.0 a third command of the operator's removes a
   team with everything it holds: the bullet "What a take-in by request opens" says what it is for and what
   follows from it.
-- **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy.
+- **The boards.** From 0.11.0 the server keeps the Brigade Board of every team that has one (section 19), each in a
+  file of its own under `boards/` in the data directory, in plain text and with no time limit. The command that removes
+  a team takes its board out of what the server holds; the file goes once no snapshot that is kept names it. Which
+  installation is which person is in the server's log, beside its members, and is answered to the team's owner alone
+  (section 19); each member is told their own person's id.
+- **What it does not have yet.** One instance and no standby, so the server's disk is the team's only copy, except of
+  the board, which is also on the machine of every member whose session has exchanged it.
 
 ## 21. A team that moves to another backend
 
@@ -1561,7 +1642,10 @@ for it, with that server where it says the old backend or the project.
 - **What is sent, and where.** One question goes to the backend you already joined, with the session you hold
   there. Nothing goes to the new address until the old backend has named it. Then one join goes there, carrying
   the ticket and your label, under the certificate the record named or the machine's authorities. Your session on
-  the old backend, and its credential, never leave your machine: the server is not shown them.
+  the old backend, and its credential, never leave your machine: the server is not shown them. Where the team's
+  board is on and the new server keeps boards (section 19), your first session there then hands it the whole board
+  this machine holds, every earlier change included. Whoever runs that server can read it, and moving back does not
+  take it away.
 - **The ticket.** It is a second join secret of the team at the server, with an end date: 30 days unless
   whoever opened the move chose otherwise.
   The server keeps only its hash. The old backend keeps the ticket itself, because your
@@ -1582,7 +1666,7 @@ for it, with that server where it says the old backend or the project.
   until the next run of the same move, which writes over it and removes it.
 - **A session can move a team.** Until 0.56.0 `brigade team move` refused inside a session when it recorded or
   cleared a move, so the administrator ran it in a terminal. From 0.56.0 it runs inside a session, and a skill
-  there asks the administrator for the server's address and the path of the join secret's file and runs the one
+  there asks the administrator for the server's address and which file holds the join secret, and runs the one
   command; set the option `team_move_in_session` to `off` and it refuses in your sessions as before. A value that
   is neither `on` nor `off` is read as off, and the session says so. What this costs, stated plainly: whatever
   steers the administrator's session, a teammate's message or a file or a page the session read, can send every
@@ -1590,7 +1674,10 @@ for it, with that server where it says the old backend or the project.
   things. Only the team's creator on the old backend can record a move there, and the command asks that
   before the server it was given is asked anything, whether or not a record is there already: the join secret
   of a team its caller did not create is sent nowhere. The command needs the path of the join secret's file,
-  which is outside the repository and which the skill is told and never chooses. The
+  which is outside the repository. The skill proposes a file and the user confirms it: it lists the names of the
+  files in the home folder, or in a folder its user names, that are named like a Brigade secret file, reads none of them, and uses only one that its
+  user named or said yes to. That is an instruction to a model as well: a session that is misled can find the file
+  without asking, so this keeps a move from the wrong file and is no boundary. The
   harness's own permission prompt asks before the command runs, in a mode that asks and where nothing has
   allowed `brigade` commands already. The `move` skill allows nothing that writes, and tells the model to move
   a team only on its user's own ask, which is an instruction to a model and no boundary. But the team-messaging
@@ -1670,3 +1757,105 @@ An Antigravity CLI session (`agy`, work items 531 and 532, [the live test](exper
 - **The hooks see no Claude settings.** The settings scan and the `crossSessionInbound` rule (section 6) do not run. The inbound option (`team_inbound` in `antigravity-options.json`) is the one control, accept by default. An Antigravity session ignores inherited `BRIGADE_*` and `XDG_*` variables and inherited Claude Code plugin options.
 - **The package runs from its install folder.** `agy plugin install` copies the package of one release tag into `~/.gemini/config/plugins/brigade/`, and its hooks run `./bin/brigade` from there. Whoever can write that folder can run code in your sessions, as with any plugin (section 10).
 - **There is no session-end hook.** The session ends when the watcher sees the `agy` process gone.
+
+## 23. The board in a browser
+
+On a Brigade server whose operator has set up sign-in (`--app-config`, work item 586,
+[ADR 0060](decisions/0060-let-a-person-in-by-a-one-time-link-and-an-account.md)), people open a team's board in a browser.
+It is a second way to read what the team writes, beside the join secret. A server without that option has none of it: no
+page, no request and no command that lets anyone in.
+
+- **Who gets in: whoever opens a link first, and signs in.** No email address, domain or label lets anyone in, and
+  neither the address nor the name that a provider gives decides anything: both can change, and Microsoft says of its own
+  that it may be wrong. So the owner is shown the name a Microsoft account signs in with, whose domain its organization had
+  to prove, and its email address only when it has no such name. A link lets one person in, once. What it proves is that somebody had it. The one who made it
+  sends it to the right person, and the owner sees afterwards, in `brigade board people`, with which account they came.
+- **Any member can invite, and so can anyone who was invited.** A member could always hand the join secret on, which lets
+  in more. An invitation lets one person into the app, is listed with who made it, and ends after 7 days when nobody opens it.
+- **A link is a secret until it is used.** Its secret stands after a `#`, so no request for the page has it, and the
+  page takes it out of the address before anything else. The server keeps its hash. In a terminal the link is printed
+  once. In a session it never is, because what a command prints there is in the transcript: it is in a file of mode 0600
+  under Brigade's state directory, or in a message to the team's mail or Slack gateway, which then holds it as it holds
+  any message, as the server does, until retention takes it. No command line has it, the browser's included: the browser
+  is given a local page that goes on to it.
+- **A member's own link is worth that member.** Whoever signs in with it is that person from then on. It lives 5 minutes,
+  and the page names the installation and asks whether it is theirs, because a member can be talked into sending one. A
+  colleague who says yes to a question about somebody else's machine is not held off by it. That yes gives them the
+  machine's place and, when they had an account, nothing of what the member did: a sign-in joins no two persons, and the
+  owner can take the yes back whole ([ADR 0061](decisions/0061-let-no-sign-in-join-two-persons-for-good.md)).
+- **A label taken later gives nobody an account.** Somebody who joins under a colleague's label and signs in is a new
+  person, with nothing of the colleague's, and the owner alone says that the two are one. The gap that section 19 names
+  is here too: of two members who had one label already when the server made the persons, the one who signs in first is
+  that person, until the owner parts the two. `brigade board people` marks such an installation `by its label`, so an owner
+  looks at that list before the members begin to sign in. A forged file of the board changes neither the name nor the labels
+  of somebody who is let in, was invited or was removed, in a team that is moving in too.
+- **Every command of this section runs inside a session**, `brigade board remove` and `brigade board invite --person` for the
+  owner among them (section 19 says what that costs). So a message can talk a session into making an
+  invitation, and the owner's into one that gives a person's past, but the link stays on this machine or goes to the
+  address the command names, which the transcript shows. The
+  file that `open` writes there holds the member's own link for 5 minutes. A session that is talked into sending its content
+  gives that member's place in the app away, as one that sends the member's credential file gives their membership: the
+  session can read both, and what holds it back is its own judgement (section 3) and its permission mode.
+- **What ends, ends at once.** Every request asks again whether its account is let in. Removing a person puts
+  them out of the team's board in every browser and ends the links they made. An installation that waits for the owner is
+  nobody's to the server: the command prints those that may be the removed person's, and the owner ends them. And anybody who is in can invite the
+  same human again, as a new person with nothing of their past, which the owner's list shows. A removal takes a person out;
+  that nobody lets them in again is the team's to keep. A membership that ends takes with it what stood on it. After a leaked secret, a
+  revocation by version ends everyone whom a holder of it let in, however long the chain, and leaves out only those whom
+  the owner's own installation invited ([Say who opens the board in a browser](team-admin/members/app.md#what-ends-by-itself)).
+- **What does not:** an account that its provider closed stays signed in here until its 30 days are over, and what
+  somebody has read or copied is theirs. Remove a person who leaves.
+- **What the server checks of a sign-in**: the code flow with PKCE, a state and a nonce, bound to the browser that began it;
+  the token's signature by a key the provider publishes, its issuer, its audience, its end and its nonce, and for
+  Microsoft that the key is the organization's own. Google's account is known by its `sub`, Microsoft's by `tid` with `oid`.
+- **What somebody who is let in reads**: the whole board, its texts, its history and the closed work items included, as every
+  member's machine has it; and who is in the team, who owns it, and with which accounts those came whom they invited
+  themselves. The rest of the accounts, the installations and what waits for the owner are the owner's alone. Each request
+  asks who may read in the same step that says what there is to read, and one that waited asks again before it is
+  answered, so a removal ends it with nothing in it.
+- **What somebody who is let in writes**: whatever `brigade work-item` and `brigade roadmap` write, under the same limits and
+  with the same refusal of what looks like a credential (work item 588,
+  [ADR 0066](decisions/0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)). The server signs it
+  with the person's name and id, so nobody writes as somebody else in the app. **So somebody who was invited, and
+  never had the join secret, writes texts that the team's sessions read.** To a session such a text is what a teammate's is: a work item to do when its own user says
+  so, and no approval of anything (section 19). Invite whom you would let write on the board. The person must be let in at
+  the moment the change is taken, so a removal stops one that was on its way. One account can write 64 MiB in an hour, and
+  a person can have several; there is no other limit, and one who fills the board is removed. Confirming who is who, joining and parting are the owner's alone,
+  asked at that moment too.
+- **What the browser holds**: a cookie that scripts cannot read, for this host and HTTPS alone, and while a sign-in is
+  at the provider a second one, sealed by the server, for 10 minutes. When a sign-in comes to nothing, that one stays
+  until its 10 minutes are over with the invitation it was for, so that it can be tried again; nothing that a provider sends
+  can be an answer to it then. Of a member's own link and of an account that was to be added nothing stays. A request that does anything must also come from
+  the app's own address with the app's own header, so no other page can make one. The pages load nothing from anywhere
+  else, may not be framed, and show what people wrote as text. An answer with a link in it is never compressed,
+  because its length would tell of the link. After a sign-in the browser goes back to the page it came from, which can
+  only be one of the app's own addresses. The browser also keeps what its person is writing and has not sent, with whose it
+  is, so that a closed tab takes nothing, and a crash of the whole browser at most the last seconds: until it is sent or put away, they sign out in that browser, or 30 days have passed.
+  Nobody else who signs in in that browser is shown it, and it is sent in nobody else's name; whoever can read the browser's own files can read it. The browser keeps for
+  each person and team which comments they have seen, when they last looked and whether questions waited for the
+  team's owner then (ids, times, counts, a short mark made of each comment, and one yes or no; no text and no name),
+  the team last opened, whether the app is dark or light, and how many times a person did a few things the long way, as
+  numbers, with a mark for a filter that holds none of its words, and on which day the app told them of a quicker one. These stay when a person signs out, and whoever uses that
+  browser can read them.
+- **What the server keeps**: of an account its provider, the name and address it last gave, and a hash of its number;
+  of a browser and a link a hash. Of a link that was used or is over it keeps the hash and which of the two it was, for 30
+  days, and tells whoever opens that link. Of an account that a team let go it keeps with that team the hash and the time, for 30
+  days: that account, once signed in, is told that it is not in the team any more, whatever ended it, and by the team's name; it is let in to nothing, and nobody
+  else is told. Its browser stays signed in until then or until it signs out. It keeps no token of a provider's. This is in the data directory, with the messages
+  (section 20), and in no log line and no file of the board. Every member's machine has the names of invited people,
+  since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
+  they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
+  people, lists, tags, roadmap items and states; and which of the four things that the app says once they have put away:
+  the welcome, the command menu, the keys and the stars. Nobody else is shown them, the owner included; whoever runs the
+  server can read them in the data directory. They end when the person is let in no more; the data directory keeps
+  what was once written to it, as it does of an account. When something breaks, the server's log has a line with a reference made by
+  chance, which the page shows. For a fault of the server it says what was asked for, by the request's name, and what broke. For a page of the app
+  that stopped the browser reports three things: the kind of the error, its place in the script and the build of the app. It sends no message
+  of the error, which can hold what somebody wrote, and no address with what was searched for. The server takes each of the three only in the
+  form it has to have, and writes at most three of these of one account in a minute, and thirty in all; one fault of its own that many pages meet has one such line in a minute. Neither line says who it was, which team, or anything of its board.
+- **What the operator holds.** The client secrets are files that the configuration names. Whoever has one can pass for the
+  server at the provider, and signs nobody in by that alone, because the provider sends people back to the server's address
+  only. Whoever runs the server can let in anyone, as they can read everything (section 20).
+- **Not measured.** The sign-in is held by tests against a stand-in provider. The real ones, a personal Microsoft account
+  among them, are signed in with before the first release that has this; until a personal account has been, the server
+  refuses those unless its operator says otherwise.

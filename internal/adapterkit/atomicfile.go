@@ -42,6 +42,18 @@ func WriteAtomic(path string, data []byte) error {
 // applied to the temporary file before any byte lands, so no reader ever
 // observes the destination path with a mode other than the one asked for.
 func WriteAtomicMode(path string, data []byte, mode os.FileMode) error {
+	return writeAtomic(path, data, mode, true)
+}
+
+// WriteUnsynced is WriteAtomic without the two fsyncs, for many files at
+// once whose caller can tell afterwards that one is lost, and has it from
+// elsewhere: a reader still never sees half a file, and a crash of the
+// machine may leave one missing or empty.
+func WriteUnsynced(path string, data []byte) error {
+	return writeAtomic(path, data, 0o600, false)
+}
+
+func writeAtomic(path string, data []byte, mode os.FileMode, sync bool) error {
 	dir := filepath.Dir(path)
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-")
 	if err != nil {
@@ -59,8 +71,10 @@ func WriteAtomicMode(path string, data []byte, mode os.FileMode) error {
 	if _, err := f.Write(data); err != nil {
 		return fail("write", err)
 	}
-	if err := f.Sync(); err != nil {
-		return fail("fsync", err)
+	if sync {
+		if err := f.Sync(); err != nil {
+			return fail("fsync", err)
+		}
 	}
 	if err := f.Close(); err != nil {
 		_ = os.Remove(tmp)
@@ -69,6 +83,9 @@ func WriteAtomicMode(path string, data []byte, mode os.FileMode) error {
 	if err := renameInto(tmp, path); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("adapterkit: atomic write rename: %w", err)
+	}
+	if !sync {
+		return nil
 	}
 	// fsync the directory so the rename itself is durable (5.1). The file
 	// is already in place; a failure here is reported because the write's

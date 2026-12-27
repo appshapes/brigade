@@ -850,7 +850,9 @@ func TestDecision5RequiredArraysAreAlwaysPresent(t *testing.T) {
 		"AckRequest.message_ids", "AckResult.acked", "AckResult.unknown",
 		"DescribeResult.capabilities", "WatchAcked.message_ids", "WatchAcked.unknown",
 	}
-	wantOptional := []string{"WatchCommand.message_ids"} // only the ack command carries it
+	// Only a backend with an app says whom a revocation let out of it, and
+	// only the ack command carries message ids.
+	wantOptional := []string{"TeamRevokeByVersionResult.let_out", "TeamRevokeMemberResult.let_out", "WatchCommand.message_ids"}
 	if got := names(required); !reflect.DeepEqual(got, wantRequired) {
 		t.Fatalf("required arrays = %v, want %v", got, wantRequired)
 	}

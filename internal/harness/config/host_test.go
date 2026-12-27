@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
@@ -25,7 +26,7 @@ func TestTheHostTable(t *testing.T) {
 		history                               config.HistoryKind
 		delivery                              config.DeliveryKind
 		dialect                               config.DialectKind
-		hookNamed, receiver                   bool
+		hookNamed, argvDecides, receiver      bool
 		historyVar                            string
 		pointed, rename, stop                 bool
 		discardsPrompt, staysOnMove, inWhoami bool
@@ -34,10 +35,10 @@ func TestTheHostTable(t *testing.T) {
 		config.HostClaude: {name: "Claude Code", rename: true, stop: true},
 		config.HostMuse: {name: "Muse Code", nativeIDVar: "MUSE_SESSION_ID", optionsFile: "muse-options.json", frame: frame.HostMuse,
 			history: config.HistoryDatedStore, delivery: config.DeliverFollowedSink, dialect: config.DialectMonitor,
-			pointed: true, inWhoami: true},
+			hookNamed: true, argvDecides: true, pointed: true, inWhoami: true},
 		config.HostCodex: {name: "Codex CLI", nativeIDVar: "CODEX_THREAD_ID", optionsFile: "codex-options.json", frame: frame.HostCodex,
 			history: config.HistoryRollouts, delivery: config.DeliverQueue, dialect: config.DialectThread, hookNamed: true,
-			historyVar: "CODEX_HOME", pointed: true, inWhoami: true},
+			argvDecides: true, historyVar: "CODEX_HOME", pointed: true, inWhoami: true},
 		config.HostGrok: {name: "Grok Build", nativeIDVar: "GROK_SESSION_ID", optionsFile: "grok-options.json", frame: frame.HostGrok,
 			history: config.HistorySummaries, delivery: config.DeliverPagedSink, dialect: config.DialectNative, hookNamed: true,
 			receiver: true, historyVar: "GROK_HOME",
@@ -50,7 +51,7 @@ func TestTheHostTable(t *testing.T) {
 		got := row{
 			name: host.Name(), nativeIDVar: host.NativeIDVar(), optionsFile: config.OptionsFile(host), frame: host.Frame(),
 			history: host.History(), delivery: host.Delivery(), historyVar: host.HistoryVar(),
-			dialect: host.Dialect(), hookNamed: host.NamedByHook(), receiver: host.BindsReceiver(),
+			dialect: host.Dialect(), hookNamed: host.NamedByHook(), argvDecides: host.ArgvDecides(), receiver: host.BindsReceiver(),
 			pointed: host.Pointed(), rename: host.CanRename(), stop: host.HasStop(),
 			discardsPrompt: host.DiscardsPromptOutput(), staysOnMove: host.StaysOnMove(), inWhoami: host.NamedInWhoami(),
 		}
@@ -68,7 +69,7 @@ func TestAHostTheTableDoesNotHoldGetsNo(t *testing.T) {
 	for _, host := range []config.Host{"", "copilot"} {
 		if host.Name() != string(host) || host.NativeIDVar() != "" || config.OptionsFile(host) != "" || host.Frame() != "" ||
 			host.History() != config.HistoryNone || host.Delivery() != config.DeliverSocket || host.HistoryVar() != "" ||
-			host.Dialect() != config.DialectPlugin || host.NamedByHook() || host.BindsReceiver() ||
+			host.Dialect() != config.DialectPlugin || host.NamedByHook() || host.ArgvDecides() || host.BindsReceiver() ||
 			host.Pointed() || host.CanRename() || host.HasStop() || host.DiscardsPromptOutput() || host.StaysOnMove() ||
 			host.PluginRoot([]string{"CLAUDE_PLUGIN_ROOT=/c", "MUSE_PLUGIN_ROOT=/m", "GROK_PLUGIN_ROOT=/g"}, "/flag") != "" ||
 			host.HistoryRoot([]string{adapterkit.HomeVar + "=" + t.TempDir(), "CODEX_HOME=" + t.TempDir(), "GROK_HOME=" + t.TempDir()}) != "" {
@@ -254,5 +255,41 @@ func TestHostOfAsksInTheTablesOrder(t *testing.T) {
 	}
 	if got := config.HostOf([]string{"HOME=/home/x", "CLAUDE_PLUGIN_ROOT=/p"}); got != "" {
 		t.Errorf("a terminal is taken for %q", got)
+	}
+}
+
+// TestOnlyTheHostsWhoseArgvDecidesDropTheOtherMarkers: a hook of Codex CLI
+// or Muse Code started inside another harness's session is its own (work
+// item 539, H-c): WithoutOtherMarkers leaves its own marker and every
+// other variable, and drops each other host's, so that HostOf names its
+// host. Grok Build's and Antigravity CLI's argv does not decide: their
+// hooks refuse beside another marker instead.
+func TestOnlyTheHostsWhoseArgvDecidesDropTheOtherMarkers(t *testing.T) {
+	t.Parallel()
+	all := []string{"HOME=/h", "CLAUDE_PID=42", "MUSE_SESSION_ID=m", "CODEX_THREAD_ID=c", "GROK_SESSION_ID=g",
+		config.AntigravitySessionIDVar + "=a", "CLAUDE_CONFIG_DIR=/c"}
+	for _, host := range config.Hosts() {
+		want := host == config.HostCodex || host == config.HostMuse
+		if host.ArgvDecides() != want {
+			t.Errorf("%s: ArgvDecides %v, want %v", host, host.ArgvDecides(), want)
+		}
+		if host.ArgvDecides() && !host.NamedByHook() {
+			t.Errorf("%s: its argv decides and its hooks do not name it", host)
+		}
+		kept := config.WithoutOtherMarkers(host, all)
+		if got := config.HostOf(kept); got != host {
+			t.Errorf("%s: HostOf after WithoutOtherMarkers = %q", host, got)
+		}
+		for _, kv := range []string{"HOME=/h", "CLAUDE_CONFIG_DIR=/c"} {
+			if !slices.Contains(kept, kv) {
+				t.Errorf("%s: %s was dropped", host, kv)
+			}
+		}
+		if len(kept) != 3 {
+			t.Errorf("%s: kept %q, want its own marker, HOME and CLAUDE_CONFIG_DIR", host, kept)
+		}
+	}
+	if len(all) != 7 || all[1] != "CLAUDE_PID=42" {
+		t.Error("WithoutOtherMarkers changed the environ it was given")
 	}
 }

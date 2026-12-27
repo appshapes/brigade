@@ -65,9 +65,11 @@ func newMovingFixture(t *testing.T) *fixture {
 func movingFixture(t *testing.T, host config.Host) *fixture {
 	t.Helper()
 	f := buildFixture(t, host)
-	sum := sha256.Sum256([]byte(t.Name()))
-	url := "https://t" + hex.EncodeToString(sum[:6]) + ".supabase.co"
 	checkout := filepath.Join(t.TempDir(), "checkout")
+	// The directory is of this run of the test, so a run repeated in one
+	// process (-count) has a url of its own too.
+	sum := sha256.Sum256([]byte(t.Name() + checkout))
+	url := "https://t" + hex.EncodeToString(sum[:6]) + ".supabase.co"
 	//nolint:gosec // G301: a checkout tree is an ordinary directory
 	if err := os.MkdirAll(filepath.Join(checkout, ".git"), 0o750); err != nil {
 		t.Fatal(err)

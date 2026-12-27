@@ -38,7 +38,9 @@ The question travels on stdin. `--to` names the person it is for, by their label
 (`brigade sessions`), and is required: a decision with no addressee is refused (`invalid_input`, `to_needed`),
 never guessed. The four other flags are optional: the options offered (at most 8, separated by `|`), the one
 taken when the person says nothing (one of the options), the date an answer is needed by (`YYYY-MM-DD`), the
-card. The command writes `decisions/<id>.json` into the state folder and sends the ask at once: when that person
+work item it is about (`--card`). On a team with a board the question is then written on that work item too, which every teammate's
+machine has; without `--card` it is between the asker and the person
+([Questions that wait for an answer](decisions.md#questions-that-wait-for-an-answer)). The command writes `decisions/<id>.json` into the state folder and sends the ask at once: when that person
 subscribed to the digest, through the first of their recipients a
 gateway on the roster can carry (a Slack handle, channel or address through the Slack gateway, which finds a
 person by their email; an address through the mail gateway when the team has no Slack gateway); otherwise, or
@@ -109,6 +111,10 @@ brigade decision --close d-20261029-a1b2c3 <<'EOF'
 wait: the Stop hook goes in first
 EOF
 ```
+
+An ask that is on the board is closed with whose word the outcome is: `--given-by <label>`, `--default-taken` or
+`--not-needed`, and the answer is written on the work item. An answer that the person gave there closes the ask by itself, and the ask
+is open again when that answer is taken back.
 
 The close records the outcome and who closed it, and the next digest lists it under the decisions closed. Only
 the asking session, or another session of the member who asked, closes a decision; a second close is a

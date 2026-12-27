@@ -1,0 +1,349 @@
+// The frame around every page: where to go, what is being told, and what is open over it.
+
+import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PRODUCT } from "../product.ts";
+import { see } from "../core/own.ts";
+import { ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { isDone, labelOf, requirementOf } from "../core/project.ts";
+import { inOrder } from "../core/view.ts";
+import { asked, useAsks } from "./asks.ts";
+import { PAGES, TopBar, useWhose } from "./bar.tsx";
+import { Keys, useCommands, useKeys } from "./commands.tsx";
+import { Conflict, Over } from "./over.tsx";
+import { conflictKey } from "./drafts.ts";
+import { Icon } from "./icons.tsx";
+import { Hints } from "./hints.tsx";
+import { useOnce } from "./once.ts";
+import { SideBar } from "./side.tsx";
+import { useSide } from "./sidebar.ts";
+import { listName, standWord } from "./looks.tsx";
+import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
+import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+
+export function Shell() {
+  const [over, setOver] = useState<Open>();
+  const [writing, write] = useState<Writing>();
+  const [sought, seek] = useState<string>();
+  const ui = useMemo<Ui>(() => ({ over, setOver, writing, write, sought, seek }), [over, writing, sought]);
+  return <UiContext value={ui}><Frame over={over} /></UiContext>;
+}
+
+const none = () => [];
+
+/**
+ * The side bar while it is away: whether it is over the page now, what brings it and what puts it away again. The focus is never
+ * left in it when it goes, nor on the button that brings it when it stays for good.
+ */
+function useDrawer() {
+  const where = useSide();
+  const isAway = where !== "beside";
+  const [isOver, setOver] = useState(false);
+  // Shown for good it is over nothing, and hidden once more it does not come by itself.
+  if (isOver && !isAway) setOver(false);
+  const out = isOver && isAway;
+  const side = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const isIn = () => !!side.current?.contains(document.activeElement);
+  const putAway = () => (setOver(false), menu.current?.focus());
+  /** Somebody went somewhere, and goes on there. */
+  const leave = () => {
+    if (!out) return;
+    setOver(false);
+    if (isIn() || document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+  };
+  // By a key or a command as well as by a press in it.
+  const address = useLocation({ select: ({ href }) => href });
+  useEffect(leave, [address]);
+  useLayoutEffect(() => {
+    const in_ = (what: string) => side.current?.querySelector<HTMLElement>(what);
+    if (!isAway && document.activeElement === menu.current) in_(".turns")?.focus();
+    if (isAway && !out && isIn()) menu.current?.focus();
+    // A narrow window takes the button away from the one that is over the page.
+    if (where === "narrow" && out && document.activeElement === in_(".turns")) in_(".team")?.focus();
+  }, [where]);
+  // Wherever the focus is. Before the page's own keys, and after what holds a star, which Escape lets go of first.
+  useEffect(() => {
+    if (!out) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.repeat || event.isComposing || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      putAway();
+    };
+    // Nobody goes on with the keys behind it. A dialog that was opened from it gives the focus back.
+    const onFocusIn = ({ target: to }: FocusEvent) => {
+      if (to instanceof Element && !side.current?.contains(to) && !to.closest("dialog")) setOver(false);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("focusin", onFocusIn);
+    };
+  }, [out]);
+  return { out, side, menu, bring: () => setOver(true), putAway, leave };
+}
+
+function Frame({ over }: { over: Open | undefined }) {
+  const { again, line } = useTeam();
+  const shown = useShown();
+  const { state } = useLine();
+  const isAnother = useAnother();
+  const { page, item, project } = useWhere();
+  const { out, side, menu, bring, putAway, leave } = useDrawer();
+  const commands = useCommands();
+  // Once it is gone it comes back with the board read again, and never as it was.
+  const [wasGone, setWasGone] = useState(false);
+  const isGone = wasGone || state === "out" || isAnother;
+  if (isGone && !wasGone) setWasGone(true);
+  // Nothing is done on a board that is not shown.
+  const [, putMenu] = useOnce("menu");
+  const [, putKeys] = useOnce("keys");
+  useKeys(isGone ? none : commands, item, (what) => (what === "menu" ? putMenu : putKeys)());
+  useNewBuild(over !== undefined);
+  // As the page is drawn: what stands in its place has a title of its own, and it comes after this one is taken away.
+  useLayoutEffect(() => {
+    if (isGone) return;
+    const open = item ? shown.byId.get(item) : undefined;
+    const name = open ? `${open.number || "New"} ${open.title}` : (shown.projects?.find(({ id }) => id === project)?.name ?? PAGES[page]?.name);
+    document.title = `${name} · ${shown.team_name}`;
+    // A page that shows nothing of the board says nothing of it in its title either.
+    return () => void (document.title = PRODUCT);
+  }, [item, page, project, shown, isGone]);
+  if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
+  return (
+    <div className="app">
+      <a className="skip" href="#main">To the page</a>
+      <SideBar out={out} bar={side} leave={leave} />
+      {out && <div className="behind" onClick={putAway} />}
+      <main id="main" tabIndex={-1}>
+        <TopBar menu={menu} bring={bring} />
+        <State />
+        <Asked />
+        <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>
+      </main>
+      <Told />
+      <Seeing />
+      <Over commands={commands} />
+      <Conflicts />
+    </div>
+  );
+}
+
+/** Says when what is on the page may be old, or when something has not reached the server. */
+function State() {
+  const { state } = useLine();
+  const { unsent } = useShown();
+  const [late, setLate] = useState(false);
+  // An act that is answered soon is not worth a word.
+  useEffect(() => {
+    if (unsent === 0) return setLate(false);
+    const timer = setTimeout(() => setLate(true), 3000);
+    return () => clearTimeout(timer);
+  }, [unsent]);
+  if (state === "live" && !late) return null;
+  const waits = unsent === 0 ? "" : unsent === 1 ? " One change of yours waits to be sent." : ` ${unsent} changes of yours wait to be sent.`;
+  return <p className="state-bar" role="status">{state === "lost" ? "The server does not answer. This is what it said last, and it is asked again." : ""}{waits}</p>;
+}
+
+/** What only the team's owner can say, put before them wherever they are, until they have said it. */
+function Asked() {
+  const { team, page } = useWhere();
+  const navigate = useNavigate();
+  const asks = useAsks();
+  const isEmpty = useLastShown().items.length === 0;
+  // Home has it among what waits, once there is work on the board; the page of the people has the questions themselves.
+  if (page === "people" || (page === "home" && !isEmpty) || !asks) return null;
+  return (
+    <p className="state-bar" role="status">
+      <span>{asked(asks)}</span>
+      <button type="button" onClick={() => void navigate({ to: "/$team/people", params: { team } })}>{asks === 1 ? "Answer it" : "Answer them"}</button>
+    </p>
+  );
+}
+
+const RELOADED = "brigade-reloaded";
+
+/** The server has another build of the app: this page loads itself anew, and never over what would be lost with it. */
+function useNewBuild(over: boolean): void {
+  const { newer } = useLine();
+  const { holds } = useTelling();
+  useEffect(() => {
+    if (!newer || over || holds) return;
+    // Once for each build: a page that comes back as it was does not load itself for ever.
+    if (sessionStorage.getItem(RELOADED) === BUILD) return;
+    sessionStorage.setItem(RELOADED, BUILD);
+    location.reload();
+  }, [newer, over, holds]);
+}
+
+/** Marks what the person has seen: the comments of the work item that is open, while the page is in sight. */
+function Seeing() {
+  const { byId } = useShown();
+  const { item } = useWhere();
+  return item && byId.has(item) && !item.startsWith("new-") ? <Opened key={item} id={item} /> : null;
+}
+
+function Opened({ id }: { id: string }) {
+  const whose = useWhose();
+  const { store } = useTeam();
+  const whole = useWhole(id);
+  const { you } = useShown();
+  useEffect(() => {
+    if (!whole) return;
+    const now = () => document.visibilityState === "visible" && see(whose, [whole], you, store.isAsRead);
+    now();
+    document.addEventListener("visibilitychange", now);
+    return () => document.removeEventListener("visibilitychange", now);
+  }, [store, whose, whole, you]);
+  return null;
+}
+
+/** What this person's act may have made true, or untrue: asked where they are, and on the project's page until it is answered. */
+function ToSay() {
+  const { store, act } = useTeam();
+  const shown = useShown();
+  const ui = useUi();
+  const { project } = useWhere();
+  const { toSay } = useTelling();
+  // Its project is read for as long as it is asked: somebody may have answered, or have opened the work again.
+  const projects = [...new Set(toSay.flatMap((one) => (one.store === store ? [onProject(one.id)!.project] : [])))].join();
+  useEffect(() => {
+    const ends = projects.split(",").filter(Boolean).map((id) => store.opened(ofProject(id)));
+    return () => ends.forEach((end) => end());
+  }, [store, projects]);
+  const asked = toSay.filter((one) => {
+    const now = requirementOf(shown.pages, one.id)?.one;
+    // Its own page asks it already.
+    return one.store === store && onProject(one.id)!.project !== project && !!now && ("done" in one.asks ? isDone(now) : !!now.doubt);
+  });
+  return (
+    <>
+      {asked.map(({ id, asks }) => {
+        const { label, title } = asks.requirement;
+        const done = "done" in asks;
+        return (
+          <div key={id} className="to-say">
+            <p>{label && <b>{label}</b>} {title.text}<br />{done ? "Work that serves it is done. Does it hold now?" : "This may have changed it. Is it still so?"}</p>
+            <button type="button" className="plain" onClick={() => (read.toSay(id), act(done ? { do: "mark-requirement", id, is: "holds" } : { do: "same-requirement", id }))}>{done ? "It holds" : "Still so"}</button>
+            <button type="button" className="plain" aria-haspopup="dialog" onClick={() => (read.toSay(id), ui.setOver({ is: "mark", id }))}>Say how it is</button>
+            <button type="button" className="plain" aria-label={`Leave ${labelOf(asks.requirement)} for later`} onClick={() => read.toSay(id)}><Icon is="close" /></button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** What was done, with its undo, and what was refused, which stays until somebody has read it. */
+function Told() {
+  const { store } = useTeam();
+  const open = useOpenItem();
+  const { team, page: kind, item, project } = useWhere();
+  // Each project's page is one of its own.
+  const page = project ? `${kind}/${store.now(project)}` : kind;
+  useEffect(() => goneTo(`${team}/${page}`), [team, page]);
+  useEffect(() => goneFrom, []);
+  const view = useView();
+  const set = useSetView();
+  const { done, refused: all } = useTelling();
+  const { over } = useUi();
+  // What was not added is told of where somebody adds, while that is open.
+  const refused = all.filter(({ store: its, notice }) => !(over?.is === "add" && its === store && notice.act?.do === "add"));
+  const [still, setStill] = useState(false);
+  useEffect(() => {
+    if (!done || still) return;
+    const timer = setTimeout(read.done, 6000);
+    return () => clearTimeout(timer);
+  }, [done, still]);
+  const to = (id: string | undefined) => {
+    const now = id && store.now(id);
+    const on = now ? onProject(now) : undefined;
+    // One that was not added is nowhere, but its project is.
+    const requirement = on?.requirement?.startsWith("new-") ? undefined : on?.requirement;
+    if (on && (on.project !== project || requirement)) return <OpenProject id={on.project} requirement={requirement} />;
+    const known = now && store.shown?.byId.has(now) && now !== item ? now : undefined;
+    return known && <button type="button" className="plain" onClick={() => open.go(known)}>Open it</button>;
+  };
+  return (
+    <div className="told">
+      <div role="alert">
+        {refused.map(({ key, store: its, notice, kept, written }) => (
+          <div key={key} className="refused">
+            <div>
+              <p>
+                {notice.kind === "refused" && <b>This was not done{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
+                {notice.text} {kept}
+                {notice.kind === "refused" && its === store && <Which id={notice.id} />}
+              </p>
+              {written.length > 0 && <p>This is what you wrote. Copy it before you put this away.</p>}
+              {written.map((text, at) => <pre key={at} tabIndex={0}>{text}</pre>)}
+            </div>
+            {/* Where the text went back to, or what is there in place of what could not be put back. Another refused act has changed
+                nothing, and its work item is where it was: that is not here when the answer came to another page. */}
+            {its === store && (kept || notice.kind === "not undone" || (notice.page && notice.page !== `${team}/${page}`)) && to(notice.id)}
+            <button type="button" className="plain" aria-label="I have read this" onClick={() => read.refused(key)}><Icon is="close" /></button>
+          </div>
+        ))}
+      </div>
+      <div role="status" onPointerEnter={() => setStill(true)} onPointerLeave={() => setStill(false)}>
+        <ToSay />
+        {done?.store === store && (
+          <div>
+            <p>
+              {done.notice.text}
+              {done.notice.back && done.notice.act?.do !== "order" && <Which id={done.notice.id} />}
+            </p>
+            {(done.notice.back || done.notice.id?.startsWith("new-")) && to(done.notice.id)}
+            {done.notice.act?.do === "add-project" && <OpenProject name={done.notice.act.name} />}
+            {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
+            {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
+            {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}
+          </div>
+        )}
+      </div>
+      <Hints />
+    </div>
+  );
+}
+
+/** The way to a project, or to a requirement on its page. One that was added just now is known by its name: no two of a team have one. */
+function OpenProject({ name, id, requirement }: { name?: string; id?: string; requirement?: string | undefined }) {
+  const { team, project: here } = useWhere();
+  const { seek } = useUi();
+  const navigate = useNavigate();
+  const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
+  const go = () => {
+    read.done();
+    if (requirement && here && project === here) return seek(ofRequirement(here, requirement));
+    void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
+  };
+  return project && <button type="button" className="plain" onClick={go}>Open it</button>;
+}
+
+/** Which work item was put back as it was, or was not changed, and where that is: nobody has to have it before them. */
+function Which({ id }: { id: string | undefined }) {
+  const { store } = useTeam();
+  const shown = useShown();
+  const item = id && shown.byId.get(store.now(id));
+  const one = id && !item && requirementOf(shown.pages, store.now(id))?.one;
+  if (one) return <span className="which"><span className="cut">{one.title.text}</span> <span className="quiet">{one.label}</span></span>;
+  if (!item) return null;
+  const where = standWord(item)?.toLowerCase() ?? (item.kind ? "on the roadmap" : `in ${listName(shown, item.list)}`);
+  return <span className="which"><span className="cut">{item.title}</span> <span className="quiet">{where}</span></span>;
+}
+
+/** The first edit that somebody else's came before, whichever team's it is. */
+function Conflicts() {
+  const team = useTeam();
+  const [first] = useTelling().conflicts;
+  if (!first) return null;
+  const { key, store, edit } = first;
+  return (
+    <TeamContext value={{ ...team, store, act: (act) => store.act(act) }}>
+      <Conflict key={key} edit={edit} draft={conflictKey(store.team_ref, edit.id, key)} close={() => read.conflict(key)} />
+    </TeamContext>
+  );
+}

@@ -68,7 +68,7 @@ func dockerRun(t *testing.T, verb, container string) (string, error) {
 	// leave the container stopped.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 90*time.Second)
 	defer cancel()
-	//nolint:gosec // G204: argv array, no shell; verb is one of stop/start/inspect and container is a constant
+	//nolint:gosec // G204: argv array, no shell; verb is one of stop/start/restart/inspect and container is a constant
 	cmd := exec.CommandContext(ctx, "docker", verb, container)
 	out, err := cmd.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
@@ -244,7 +244,7 @@ func TestIntegrationWatchPollingDegradation(t *testing.T) {
 	}
 
 	w := startWatch(t, b, "message", "watch", "--session", sb)
-	w.expect(protocol.EventReady, 5*time.Second)
+	w.expect(protocol.EventReady, hangCatcher)
 	w.expectStatus(protocol.StatusStateLive, statusDetailJoined)
 
 	restore := stopContainer(t, realtimeContainer)
@@ -303,7 +303,7 @@ func TestIntegrationWatchPollingDegradation(t *testing.T) {
 	}
 
 	w.send(`{"type":"close"}`)
-	if code := w.wait(10 * time.Second); code != 0 {
+	if code := w.wait(); code != 0 {
 		t.Errorf("exit %d after close, want 0", code)
 	}
 }
@@ -346,12 +346,12 @@ func TestIntegrationWatchStackRestartRecovery(t *testing.T) {
 	_, sb := registerLive(t, b, regDoc(liveName(t, "sb")))
 
 	w := startWatch(t, b, "message", "watch", "--session", sb)
-	w.expect(protocol.EventReady, 5*time.Second)
+	w.expect(protocol.EventReady, hangCatcher)
 	w.expectStatus(protocol.StatusStateLive, statusDetailJoined)
 
 	unacked := str(t, sendLive(t, a,
 		`{"sender_session_id":"`+sa+`","recipient_session_id":"`+sb+`","body":"unacknowledged across the restart"}`), "message_id")
-	awaitEvent(t, w, "the message that will not be acknowledged", 15*time.Second, messageIs(unacked))
+	awaitEvent(t, w, "the message that will not be acknowledged", hangCatcher, messageIs(unacked))
 
 	// Down and up. The cleanup is registered BEFORE the stop, so a panic
 	// or a failed assertion in between still brings the stack back.
@@ -386,14 +386,14 @@ func TestIntegrationWatchStackRestartRecovery(t *testing.T) {
 	// The unacknowledged message survived the restart and is re-emitted
 	// to a fresh watch; the one acknowledged below is not.
 	second := startWatch(t, b, "message", "watch", "--session", sb)
-	second.expect(protocol.EventReady, 10*time.Second)
+	second.expect(protocol.EventReady, hangCatcher)
 	again := awaitEvent(t, second, "the unacknowledged message, re-emitted", 30*time.Second, messageIs(unacked))
 	message, _ := again["message"].(map[string]any)
 	if message["delivery_state"] != protocol.DeliveryStateAccepted {
 		t.Errorf("the re-emitted envelope is %v", message)
 	}
 	second.send(`{"type":"ack","message_ids":["` + unacked + `","` + after + `"]}`)
-	awaitEvent(t, second, "the acked event", 15*time.Second, func(event map[string]any) bool {
+	awaitEvent(t, second, "the acked event", hangCatcher, func(event map[string]any) bool {
 		return event["event"] == protocol.EventAcked
 	})
 	if code := second.exit(); code != 0 {

@@ -7,6 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::access::{Account, Link};
+use crate::board::Change;
+use crate::people::{Person, Tie};
 use crate::time::Timestamp;
 
 /// The version of the record format. A reader refuses a record of a version it does not know.
@@ -284,6 +287,11 @@ pub enum Event {
         /// is what lets the server say how a team came to be here.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         taken_in: bool,
+        /// Whether the team began here, on a server that knows people: a label then ties an installation to its
+        /// person ([`crate::people`]). It is written only when it did. Any other team is one that moves in until
+        /// its owner says that everyone has.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        began_here: bool,
     },
     /// A team was given a new join secret. The secret before it no longer joins, and every member is as it
     /// was.
@@ -380,6 +388,174 @@ pub enum Event {
     TeamRemoved {
         /// The team.
         team_ref: String,
+    },
+    /// A team's board has a file from now on: the first change of the board is in the same entry. A board that
+    /// ends with its team leaves the name behind, and a later one gets another.
+    #[serde(rename = "board.opened")]
+    BoardOpened {
+        /// The team.
+        team_ref: String,
+        /// The name of the server's file that holds the changes.
+        file: String,
+    },
+    /// A person of a team is this from now on, all of it.
+    #[serde(rename = "person.written")]
+    PersonWritten {
+        /// The team.
+        team_ref: String,
+        /// The person's id.
+        person_id: String,
+        /// The person.
+        person: Person,
+    },
+    /// An installation is a person from now on, whoever it was before.
+    #[serde(rename = "person.tied")]
+    PersonTied {
+        /// The team.
+        team_ref: String,
+        /// The installation.
+        principal_ref: String,
+        /// Whom it is.
+        tie: Tie,
+    },
+    /// The board has a file under a person's id that is nobody's yet.
+    #[serde(rename = "person.numbered")]
+    PersonNumbered {
+        /// The team.
+        team_ref: String,
+        /// The id.
+        person_id: String,
+        /// The file's number.
+        sequence: i64,
+    },
+    /// Every person that the team's board and its members gave at the first push is made.
+    #[serde(rename = "people.made")]
+    PeopleMade {
+        /// The team.
+        team_ref: String,
+    },
+    /// The team's owner said who is who. What is another by it is in the records after this one.
+    #[serde(rename = "people.settled")]
+    PeopleSettled {
+        /// The team.
+        team_ref: String,
+        /// The owner's installation; empty when they said it in the app.
+        principal_ref: String,
+        /// Whether the owner said that everyone has moved in.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        move_done: bool,
+    },
+    /// A link that lets somebody in to the board's app was made.
+    #[serde(rename = "link.made")]
+    LinkMade {
+        /// The team.
+        team_ref: String,
+        /// The SHA-256 of the link's secret.
+        link_hash: String,
+        /// The link.
+        link: Link,
+    },
+    /// A link was used, withdrawn or refused, or another took its place.
+    #[serde(rename = "link.ended")]
+    LinkEnded {
+        /// The team.
+        team_ref: String,
+        /// The SHA-256 of the link's secret.
+        link_hash: String,
+        /// Whether it let somebody in. A build before this wrote nothing of it, and one reads past it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        used: bool,
+    },
+    /// An account is let in to a team's board as this from now on. A person the owner had removed is back with it.
+    #[serde(rename = "account.let_in")]
+    AccountLetIn {
+        /// The team.
+        team_ref: String,
+        /// The account's hash.
+        account: String,
+        /// What it is.
+        access: Account,
+    },
+    /// The team's owner removed a person from the board's app.
+    #[serde(rename = "person.removed")]
+    PersonRemoved {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+    },
+    /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
+    #[serde(rename = "person.starred")]
+    PersonStarred {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// What is starred: an address within the team's board.
+        star: String,
+        /// The place it has from now on, from 0; none when it was taken away.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        place: Option<usize>,
+    },
+    /// A person put away one of what the app says once. Nobody else is shown it.
+    #[serde(rename = "person.put_away")]
+    PersonPutAway {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+        /// Which of them.
+        what: String,
+    },
+    /// A browser is signed in.
+    #[serde(rename = "browser.signed_in")]
+    BrowserSignedIn {
+        /// The SHA-256 of its cookie.
+        browser_hash: String,
+        /// The account's hash.
+        account: String,
+        /// When it has to sign in again.
+        ends_at: Timestamp,
+        /// The SHA-256 of the cookie it had, which ends.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        had: String,
+    },
+    /// A browser is signed out, or every one of an account.
+    #[serde(rename = "browser.signed_out")]
+    BrowserSignedOut {
+        /// The SHA-256 of its cookie.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        browser_hash: String,
+        /// The account's hash, for every one of it.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        account: String,
+    },
+    /// Changes of a team's board, each whole. Their positions follow the last one's, in this order.
+    #[serde(rename = "board.changed")]
+    BoardChanged {
+        /// The team.
+        team_ref: String,
+        /// The principal that pushed them, which need not be who a change says made it; nobody for an act of the app.
+        /// For the file of a person,
+        /// which the server writes, the owner whose word it is, or nobody.
+        principal_ref: String,
+        /// The changes.
+        changes: Vec<Change>,
+    },
+    /// A piece of one change that is longer than an entry. The pieces are entries one after another, and the
+    /// change has its position with the last: a log that ends before it holds no such change.
+    #[serde(rename = "board.piece")]
+    BoardPiece {
+        /// The team.
+        team_ref: String,
+        /// The principal that pushed the change.
+        principal_ref: String,
+        /// The change's path, and this piece of its content.
+        change: Change,
+        /// The piece's number, from zero.
+        piece: u32,
+        /// Whether the change is whole with it.
+        last: bool,
     },
     /// A principal became an active member of a team: a new membership, or one that was revoked and is
     /// active again with the day it first joined. It joined with the secret the team has now, whose
@@ -566,6 +742,7 @@ mod tests {
                 join_secret_hash: "s".into(),
                 created_by: "p".into(),
                 taken_in: false,
+                began_here: true,
             },
             Event::TeamCreated {
                 team_ref: "t".into(),
@@ -573,6 +750,7 @@ mod tests {
                 join_secret_hash: "s".into(),
                 created_by: "p".into(),
                 taken_in: true,
+                began_here: false,
             },
             Event::MemberJoined {
                 team_ref: "t".into(),
@@ -874,6 +1052,7 @@ mod tests {
             join_secret_hash: "s".into(),
             created_by: created_by.into(),
             taken_in,
+            began_here: false,
         };
         let written = |event: Event| String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap();
         // A team that was created here, and one the operator took in, are the records they have always

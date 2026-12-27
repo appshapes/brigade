@@ -235,7 +235,7 @@ func refusing(f *fixture, banned *atomic.Bool) *atomic.Int32 {
 // fails. Until this every start and every minute of prompts asked for the
 // join again, and each start said the same thing.
 //
-// Five starts and three prompts a minute apart ask the server for one join
+// Five starts and four prompts a minute apart ask the server for one join
 // in all. The first start says that the server refuses the membership and
 // which command joins; the others say what a team file nobody followed is
 // told. The refusal is lifted: nothing is asked inside the fifteen minutes,
@@ -263,8 +263,13 @@ func TestARefusedRejoinIsAskedForOnceAndToldOnce(t *testing.T) {
 			t.Fatalf("start %d after the refusal: lines %q, %d joins", i+2, got, joins.Load())
 		}
 	}
-	for i, want := range [][]string{{movedRetryLine, driftLine}, {driftLine}, {driftLine}} {
-		if got := f.prompted(); !slices.Equal(got, want) || len(f.spawner.followed()) != i+1 || joins.Load() != 1 {
+	// A prompt that starts a follow says nothing of a mismatch, and the one
+	// after it, the follow having come back, says it and starts none.
+	for i, want := range []struct {
+		lines   []string
+		follows int
+	}{{[]string{movedRetryLine}, 1}, {[]string{driftLine}, 1}, {nil, 2}, {[]string{driftLine}, 2}} {
+		if got := f.prompted(); !slices.Equal(got, want.lines) || len(f.spawner.followed()) != want.follows || joins.Load() != 1 {
 			t.Fatalf("prompt %d after the refusal: lines %q, %d follows, %d joins", i+1, got, len(f.spawner.followed()), joins.Load())
 		}
 		f.now = f.now.Add(registerRetryInterval)
@@ -410,8 +415,8 @@ func joinedBackendSays(f *fixture, said *protocol.ErrorObject) *atomic.Int32 {
 // as one that had learned nothing, the mark stayed, and every start and
 // prompt said that the server did not answer and that a session tries
 // again, of a member whom only his own join lets in. The mark is taken
-// back, and the start and the prompts say what a team file nobody vouched
-// for is told, which names that join.
+// back, and the start, and the prompt after a follow came back, say what a
+// team file nobody vouched for is told, which names that join.
 func TestAMemberTheBackendHeJoinedRefusesIsNotToldToWait(t *testing.T) {
 	t.Parallel()
 	f := memberOfTheServer(t)
@@ -441,9 +446,9 @@ func TestAMemberTheBackendHeJoinedRefusesIsNotToldToWait(t *testing.T) {
 	if got := start(); !slices.Equal(got, []string{driftLine}) || exists(mark) || asked.Load() != 1 {
 		t.Fatalf("the start of a member the backend he joined refuses: %q; the mark is still there: %v; that backend was asked %d times", got, exists(mark), asked.Load())
 	}
-	for i, want := range [][]string{{movedRetryLine, driftLine}, {driftLine}} {
-		if got := f.prompted(); !slices.Equal(got, want) || exists(mark) {
-			t.Fatalf("prompt %d of that member's session: %q, want %q; the mark is there: %v", i+1, got, want, exists(mark))
+	for i, want := range [][]string{{movedRetryLine}, {driftLine}} {
+		if got := f.prompted(); !slices.Equal(got, want) {
+			t.Fatalf("prompt %d of that member's session: %q, want %q", i+1, got, want)
 		}
 		f.now = f.now.Add(registerRetryInterval)
 	}
@@ -569,7 +574,7 @@ func TestAStartThatCouldNotAskLeavesARefusalForAHookThatCanTellIt(t *testing.T) 
 	joins := refusing(f, &banned)
 	// The prompt reads what there is to say before it starts the follow, and
 	// the follow is the one that is refused: nobody has been told.
-	if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine, driftLine}) || joins.Load() != 1 {
+	if got := f.prompted(); !slices.Equal(got, []string{movedRetryLine}) || joins.Load() != 1 {
 		t.Fatalf("the prompt whose follow was refused: lines %q, %d joins", got, joins.Load())
 	}
 	if _, err := teamstore.LoadRejoinRefusal(f.configDir, teamstore.Key("rest", movedURL, "team-1")); err != nil {

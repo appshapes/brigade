@@ -14,6 +14,11 @@ test-db` runs the pgTAP tests in
 `supabase/tests`; `make advisor-lints` mirrors Supabase's Security Advisor lints with the database container's
 `psql`.
 
+A local stack left running for more than three days has no partition of `realtime.messages` for today, because
+Realtime makes them from yesterday to three days ahead when it starts (what its janitor does later on a local stack
+is not established), and Realtime then refuses every private channel's join. So the adapter's live tests restart
+Realtime once for it before the first test, where `BRIGADE_TEST_DOCKER=1` gives them docker (work item 448).
+
 ## The real Syncthing
 
 The Syncthing adapter's tests use a fake REST server and a fake `syncthing` script launched as `/bin/sh <script>`.
@@ -40,7 +45,7 @@ BRIGADE_TEST_SYNCTHING=1 BRIGADE_E2E_SERVER=$PWD/server/target/debug/brigade-ser
 
 ## The conformance suite
 
-`brigade-conformance` is the arbiter for an adapter: 57 cases, three principals in two teams, an environment built
+`brigade-conformance` is the arbiter for an adapter: 61 cases, three principals in two teams, an environment built
 from scratch. `make test` runs it against the fs adapter and, through `bin/brigade-rest-stub` (a stand-in server
 for [the backend REST contract](../../backend-rest-v1.md) that runs the fs adapter in-process), against the
 bundled `rest` adapter. The three team administration cases (C-48 to C-50) run in the second: the fs adapter does
@@ -50,7 +55,9 @@ server 0.8.0 the `rest` adapter advertises `team.move` too, because a server kee
 (work item 341, ADR 0010), and the server's own test names the two cases so that a run which skipped them would
 fail. The three cases of the backend a team goes to (C-53 to C-55: `team
 take-in`, `team open-move` and `team close-move`) run in the second and in `make server-test`, against the stand-in
-and against the built server: only the `rest` adapter advertises `team.take_in`. The move itself, a member's session following its team with no
+and against the built server: only the `rest` adapter advertises `team.take_in`. The two cases of the team's board
+(C-56 and C-57: `board push`, `board changes` and a watch that follows the board) run in the same two, for the same
+reason: only the `rest` adapter advertises `board.exchange`. The move itself, a member's session following its team with no
 command run, is proven end to end from the fs adapter in `make server-test`, and from the local Supabase stack by
 `make test-move-live`, which needs the stack and a Rust toolchain together and so is run by a developer and by no
 CI job. The move by one command, `brigade team move --to` (work item 328), is proven the same way in
@@ -80,7 +87,8 @@ make server-test         # cargo test, then the conformance suite against a runn
 builds the Go binaries, runs the workspace's tests, and then runs `brigade-conformance` through `bin/brigade`'s
 `rest` adapter against a server it starts: on the file log, and with `--slow` on the Cavalry feed. One more
 test there drives the built adapter against the built server through a front that loses an answer: a `team
-take-in` whose answer never arrives, run again, owns the team. It needs
+take-in` whose answer never arrives, run again, owns the team. It ends with 1,500 random boards that the Go and the
+Rust copy of the board's rules must read alike ([The board's rules](../change/server.md#the-boards-rules)). It needs
 `cargo`, Linux or macOS, and room in the temporary directory, where the tests put Cavalry's driver directory:
 21 MiB for each test on the feed that runs at a time, and 201 MiB for the one that reads back what the released
 0.9.0 recorded.

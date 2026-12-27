@@ -1,5 +1,6 @@
 //! `supabase/functions/_shared/gateway_test.ts`, case for case: the same inputs and the same expected
-//! outputs.
+//! outputs. The rules for a session's name are the server's alone (ADR 0084), and their tests are the last
+//! ones here.
 
 use brigade_gateway::block::Span;
 use brigade_gateway::resolve::{
@@ -262,8 +263,6 @@ fn resolve_recipient_eight_or_more_characters_of_a_principal_reference_name_the_
         (two.session_id.clone(), How::Principal, ids(&[&one.session_id]))
     );
     assert!(err_of(resolve_recipient("9f3c1a2", [&one])).contains("no session ends"));
-    // A session's name is never an address.
-    assert!(err_of(resolve_recipient("frank-reviewer", &sessions)).contains("no member has that label"));
 }
 
 // Several teams on one gateway. Alpha carries the shared fixture's two people; Beta carries Sam under the
@@ -352,7 +351,6 @@ fn resolve_recipient_across_an_id_or_a_tail_is_found_on_whichever_team_has_it_a_
     assert!(err_of(resolve_recipient_across("zzzzz", &teams)).contains("no session ends"));
     assert!(err_of(resolve_recipient_across("3f9", &teams)).contains("too short"));
     assert!(err_of(resolve_recipient_across("", &teams)).contains("no session or member"));
-    assert!(err_of(resolve_recipient_across("frank-reviewer", &teams)).contains("no member has that label"));
 }
 
 #[test]
@@ -983,4 +981,247 @@ fn sender_allowed_an_empty_list_is_open_a_listed_address_or_domain_gets_in_nobod
         "no local part is no address"
     );
     assert!(!sender_allowed("", list));
+}
+
+// A session's name (ADR 0084). Sam's session "Login fix" and what else the roster may hold beside it.
+
+const SAM: &str = "9f3c1a20-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const BOB: &str = "b0b0b0b0-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+fn named(tail: &str, name: &str, principal: &str, state: &str) -> SessionRecord {
+    let label = if principal == SAM {
+        "sam@example.com"
+    } else {
+        "bob@example.com"
+    };
+    session(
+        &format!("cccccccc-0000-4000-8000-0000000{tail}"),
+        name,
+        principal,
+        Some(label),
+        state,
+    )
+}
+
+#[test]
+fn a_name_reaches_its_session_whole_in_any_case_with_spaces_and_in_quotes() {
+    let fix = named("000a1", "Login fix", SAM, "idle");
+    let other = named("000a2", "Login fix two", SAM, "active");
+    let roster = [&other, &fix];
+    for written in [
+        "Login fix",
+        "login FIX",
+        "  login fix ",
+        "\"Login fix\"",
+        "“login fix”",
+        "„Login fix“",
+    ] {
+        assert_eq!(
+            pick(resolve_recipient(written, roster)),
+            (fix.session_id.clone(), How::Name, ids(&[])),
+            "{written}"
+        );
+    }
+    // Whatever its state, as its five characters would.
+    let gone = named("000a3", "old one", SAM, "offline");
+    let found = resolve_recipient("old one", [&gone]).unwrap();
+    assert_eq!((found.how, found.who), (How::Name, None));
+    // A part of a name is no name.
+    for part in ["login", "Login fi", "fix two", "\"\"", "\"login"] {
+        assert!(
+            err_of(resolve_recipient(part, roster))
+                .contains("no session has that name, and no member has that label"),
+            "{part}"
+        );
+    }
+    // White space inside a name is the name's: a label is compared so too, and a text that just misses
+    // somebody's label must not find a name.
+    assert!(err_of(resolve_recipient("login  fix", roster)).contains("no session has that name"));
+    // A name that has quotes of its own is reached with them and without.
+    let own = named("000a5", "\"big one\"", SAM, "idle");
+    for written in ["big one", "\"Big one\""] {
+        assert_eq!(pick(resolve_recipient(written, [&own])).0, own.session_id);
+    }
+    // A name shorter than a tail is a name.
+    let short = named("000a4", "qa", SAM, "idle");
+    assert_eq!(pick(resolve_recipient("QA", [&short])).1, How::Name);
+}
+
+#[test]
+fn every_other_address_is_looked_for_before_a_name() {
+    // Bob names his sessions after every address of Sam's session. Each still reaches Sam's.
+    let sams = named("000b1", "billing", SAM, "idle");
+    let forged: Vec<SessionRecord> = [&sams.session_id[..], "000b1", "sam@example.com", "9f3c1a20"]
+        .iter()
+        .enumerate()
+        .map(|(at, name)| named(&format!("000f{at}"), name, BOB, "active"))
+        .collect();
+    let roster: Vec<&SessionRecord> = forged.iter().chain([&sams]).collect();
+    let teams = [team("t1", "Ops", &roster)];
+    let apart = [
+        team("t2", "Web", &forged.iter().collect::<Vec<_>>()),
+        team("t1", "Ops", &[&sams]),
+    ];
+    for (address, how) in [
+        (&sams.session_id[..], How::Id),
+        ("000b1", How::Tail),
+        ("sam@example.com", How::Label),
+        ("9f3c1a20", How::Principal),
+    ] {
+        for address in [
+            address.to_owned(),
+            format!("\"{address}\""),
+            format!("“{address}”"),
+        ] {
+            assert_eq!(
+                pick(resolve_recipient(&address, roster.clone())),
+                (sams.session_id.clone(), how, ids(&[]))
+            );
+            for teams in [&teams[..], &apart[..]] {
+                let found = pick_across(resolve_recipient_across(&address, teams));
+                assert_eq!((found.0, found.1), (sams.session_id.clone(), how));
+            }
+        }
+    }
+    // What refuses today refuses still: a member who cannot receive is not passed over for a name.
+    let refusing = SessionRecord {
+        inbound: Some("refuse".to_owned()),
+        ..sams.clone()
+    };
+    assert!(err_of(resolve_recipient("sam@example.com", [&forged[2], &refusing])).contains("can receive"));
+}
+
+#[test]
+fn a_label_with_quotes_of_its_own_is_still_that_label() {
+    let labelled = SessionRecord {
+        human_label: Some("\"Sam\"".to_owned()),
+        ..named("000b2", "one", SAM, "idle")
+    };
+    let other = named("000b3", "Sam", BOB, "active");
+    let found = pick(resolve_recipient("\"sam\"", [&other, &labelled]));
+    assert_eq!((found.0, found.1), (labelled.session_id.clone(), How::Label));
+}
+
+#[test]
+fn what_has_the_form_of_another_address_is_no_name() {
+    // Sam's session and Sam have left the roster. Bob has taken what people and threads wrote to them as a
+    // name: an id in full of either form, its last characters, the start of a principal reference, a label.
+    for gone in [
+        "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f",
+        "0F0F0F0F-0F0F-4F0F-8F0F-0F0F0F0F0F0F",
+        "11d0364cff0e7fae11d0364cff0e7fae",
+        "3f9a2",
+        "9f3c1a20",
+        "sam@example.com",
+        // What stands around an address does not make it a name.
+        "…3f9a2",
+        "`3f9a2`",
+        "'3f9a2'",
+        "\"3f9a2",
+        "3f9a2.",
+        "Sam <sam@example.com>",
+        "@sam@example.com",
+        "sam@example.com@",
+        "<mailto:sam@example.com|sam@example.com>",
+    ] {
+        let forged = SessionRecord {
+            human_label: None,
+            ..named("000f1", gone, BOB, "active")
+        };
+        let teams = [team("t1", "Ops", &[&forged])];
+        for written in [gone.to_owned(), format!("\"{gone}\"")] {
+            for refused in [
+                err_of(resolve_recipient(&written, [&forged])),
+                err_of(resolve_recipient_across(&written, &teams)),
+            ] {
+                assert!(refused.contains("is no address"), "{written}: {refused}");
+            }
+        }
+    }
+    // Quotes are read once, however many there are: the text is as long as a message may be.
+    let (open, close) = ("\"".repeat(400_000), "\"".repeat(400_000));
+    let nested = format!("{open}x{close}");
+    let session = named("000f3", "x", SAM, "idle");
+    assert!(err_of(resolve_recipient(&nested, [&session])).contains("no session has that name"));
+    assert!(
+        err_of(resolve_recipient_across(
+            &nested,
+            &[team("t1", "Ops", &[&session])]
+        ))
+        .contains("no session has that name")
+    );
+    // A shorter one, and one with any other letter, is a name.
+    for name in ["635", "635-login-fix", "sam@work"] {
+        let session = named("000f2", name, SAM, "idle");
+        assert_eq!(pick(resolve_recipient(name, [&session])).1, How::Name);
+    }
+}
+
+#[test]
+fn a_name_of_several_sessions_is_the_one_members_only_one_that_is_there_or_is_refused() {
+    let one = |tail, state| named(tail, "worker", SAM, state);
+    let (idle, active) = (one("000c1", "idle"), one("000c2", "active"));
+    let (old, older) = (one("000c3", "offline"), one("000c4", "offline"));
+    // One member's session, run again under its name: the ended ones do not stand in its way.
+    assert_eq!(
+        pick(resolve_recipient("worker", [&old, &idle, &older])),
+        (idle.session_id.clone(), How::Name, ids(&[]))
+    );
+    // Two that run: refused, with every one of them, the best first.
+    assert_eq!(
+        err_of(resolve_recipient("Worker", [&old, &idle, &active])),
+        "\"Worker\" is the name of 3 sessions; name one by the five characters that end its id: 000c2 (active, sam@example.com), 000c1 (idle, sam@example.com), 000c3 (offline, sam@example.com)"
+    );
+    // All of them offline: refused.
+    assert!(err_of(resolve_recipient("worker", [&old, &older])).contains("the name of 2 sessions"));
+    // Two members: refused whatever the states, so nobody gets what was meant for a session that is gone.
+    let bobs = |state| named("000d1", "worker", BOB, state);
+    for (sams, bobs) in [
+        (&idle, bobs("active")),
+        (&old, bobs("active")),
+        (&idle, bobs("offline")),
+        (&old, bobs("offline")),
+    ] {
+        let refused = err_of(resolve_recipient("worker", [sams, &bobs]));
+        assert!(refused.contains("the name of 2 sessions"), "{refused}");
+        assert!(refused.contains("000d1 (") && refused.contains("bob@example.com"));
+    }
+    // A member with no label is listed by the state alone.
+    let unlabelled = SessionRecord {
+        human_label: None,
+        ..active
+    };
+    assert!(
+        err_of(resolve_recipient("worker", [&idle, &unlabelled])).contains(": 000c2 (active), 000c1 (idle, ")
+    );
+}
+
+#[test]
+fn a_name_is_looked_for_on_every_team_and_a_name_on_two_is_refused_with_the_teams() {
+    let sams = named("000e1", "Night shift", SAM, "idle");
+    let bobs = named("000e2", "night shift", BOB, "offline");
+    let alone = named("000e3", "billing", BOB, "active");
+    let teams = [team("t1", "Ops", &[&sams]), team("t2", "Web", &[&alone])];
+    assert_eq!(
+        pick_across(resolve_recipient_across("Billing", &teams)),
+        (alone.session_id.clone(), How::Name, "Web".to_owned(), ids(&[]))
+    );
+    let teams = [team("t1", "Ops", &[&sams]), team("t2", "Web", &[&alone, &bobs])];
+    assert_eq!(
+        err_of(resolve_recipient_across("night shift", &teams)),
+        "\"night shift\" is the name of 2 sessions; name one by the five characters that end its id: 000e1 (idle, sam@example.com, Ops), 000e2 (offline, bob@example.com, Web)"
+    );
+    assert!(
+        err_of(resolve_recipient_across("nobody-here", &teams))
+            .contains("no session ends with \"nobody-here\", no session has that name")
+    );
+}
+
+#[test]
+fn a_gateways_name_is_refused() {
+    let sessions = sessions();
+    assert_eq!(
+        err_of(resolve_recipient("mail-gateway", &sessions)),
+        "\"mail-gateway\" is the name of a gateway, which takes no message from a person"
+    );
 }

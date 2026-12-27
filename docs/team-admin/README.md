@@ -9,6 +9,7 @@ the one who moves the team to a Brigade server, from a Supabase project or from 
 
 | If you want to | Go to |
 | --- | --- |
+| get your team's board into a browser, in five steps, most of them a sentence you say to your session | [Configure](configure/README.md#get-the-board-into-a-browser) |
 | create a team, hand out its secret, add a repository, back up the credential | [Create](create/README.md) |
 | decide what the project's checkouts sync, set up the digests, how often sessions check in, how people without a session reach the team | [Configure](configure/README.md) |
 | revoke or ban a member, rotate a leaked secret, transfer the team | [Members](members/README.md) |

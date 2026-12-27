@@ -233,12 +233,13 @@ lint-fix: ## golangci-lint --fix and fmt
 # internal/adapters/rest/stub, which answers every request of docs/backend-rest-v1.md by running the fs adapter
 # in-process. brigade-rest-stub starts that server on a loopback port in a temporary directory, runs the command after
 # its `--` with {url} replaced by the server's base url, and exits with the command's status; the suite's own `--`
-# (the adapter's fixed arguments) is part of that command. No Docker and no local stack, like the fs line.
+# (the adapter's fixed arguments) is part of that command. C-58 and C-59 are left out there: the stand-in does not carry the
+# contract's sections 3e and 3f, whose rules brigade-server has, and server-test runs them against that one. No Docker and no local stack, like the fs line.
 .PHONY: test
 test: build ## Unit + testscript + harness + conformance(fs) + conformance(rest) with -race; no Docker and no local stack (what `make commit` runs) (CI)
 	go test $(go_test_flags) -covermode=atomic -coverprofile=cover.out ./...
 	$(bin_dir)/brigade-conformance --shared-env BRIGADE_FS_ROOT $(cover_env) --adapter $(bin_dir)/brigade-adapter-fs
-	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --env BRIGADE_REST_URL={url} $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
+	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --env BRIGADE_REST_URL={url} --skip C-58,C-59 $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
 
 .PHONY: vuln
 vuln: build ## govulncheck on the source tree and on the built binary (pinned in tools.mod) (CI)
@@ -363,6 +364,32 @@ server-check: ## rustfmt and clippy on server/ with warnings denied, with and wi
 	cd server && cargo clippy --workspace --all-targets --locked -- -D warnings
 	cd server && cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
 
+# The board's app (server/app) is built when it changes, and what is built is committed: the server has it in its
+# binary, and building the server needs no Node. `BROWSERS` names the browsers that a test opens, and is all three when
+# it is empty; CI has Chromium alone.
+app_packages := server/app/node_modules/.package-lock.json
+$(app_packages): server/app/package-lock.json
+	cd server/app && npm ci --ignore-scripts
+	touch $@
+
+.PHONY: server-app
+server-app: $(app_packages) ## Build the board's app into server/app/built, which the server has in its binary, and commit it (needs Node 24)
+	cd server/app && node build.ts
+
+.PHONY: server-app-check
+server-app-check: $(app_packages) ## The types of the board's app, and server/app/built rebuilt from its sources and compared (needs Node 24) (CI)
+	cd server/app && npm run check
+	cd server/app && node build.ts --check
+
+.PHONY: server-app-test
+server-app-test: $(app_packages) ## The tests of the board's app on its stand-in server, in browsers with no window (BROWSERS=chromium for that one alone; needs Node 24 and Playwright's browsers) (CI)
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER= npm test
+
+.PHONY: server-app-e2e
+server-app-e2e: $(app_packages) ## The board's app on the built server, in browsers with no window: a link, a sign-in with a stand-in provider, a board that follows what members change, and somebody the owner removes (BROWSERS=chromium for that one alone; needs cargo, Node 24 and Playwright's browsers) (CI)
+	cd server && cargo build --locked -p brigade-server
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test test/server.test.ts
+
 # The second line runs the tests marked ignored: the conformance suite through bin/brigade's rest adapter against a
 # running server, on the file log and then with --slow on the Cavalry feed (the contract's section 6), and a take-in
 # by bin/brigade's rest adapter whose answer is lost on the way back and that owns the team when it is run again
@@ -424,14 +451,24 @@ server-check: ## rustfmt and clippy on server/ with warnings denied, with and wi
 # and carried the Supabase adapter alone, registered on the server, a session's message POSTed to its target, and
 # a signed request delivered to a session.
 #
+# `TestTheBoardsRequests` asks the server the list of questions about a team's board (the contract's section 3d) that
+# `make test` asks the stand-in server (work item 583).
+#
+# The last two lines hold the server's copy of the board's rules to the Go one by 1,500 random boards (work item 582,
+# ADR 0055): the tool prints the seed they are made from.
+#
 # The `go test` line carries `-timeout 5m` (work item 400): its one package takes about 24 s on CI's runner, and
 # under Go's default of ten minutes a hang there would have ended a minute and a half under the `server` job's
 # limit of fifteen, less on a cold cargo cache, where the job cancels it and no test is named.
 .PHONY: server-test
-server-test: build ## The server's tests, conformance(server) through the rest adapter (file log, then --slow on the Cavalry feed), a team created, joined and used on the server over TLS, a team moved there with its join secret, its members following it there with no command, a team moved there by one command, and a team moved from one server to another (CI)
+server-test: build ## The server's tests, conformance(server) through the rest adapter (file log, then --slow on the Cavalry feed), a team created, joined and used on the server over TLS, a team moved there with its join secret, its members following it there with no command, a team moved there by one command, a team moved from one server to another, a team's board pushed, read, moved with its people and opened in a browser by a link and a stand-in provider, and the board's rules held to the Go ones by 1,500 random boards, whose seed it prints (CI)
 	cd server && cargo test --workspace --locked
 	cd server && BRIGADE_BIN_DIR=$(CURDIR)/$(bin_dir) cargo test --locked -p brigade-server --test server -- --ignored --test-threads=1
 	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout 5m -run '^(TestATeamOnAServerThroughTheRealBinary|TestATeamMovesToAServerWithItsSecretThroughTheRealBinary|TestATeamsMembersFollowItToAServerThroughTheRealBinary|TestRunningSessionsFollowTheirTeamToAServerThroughTheRealBinary|TestAMoveAcrossAMembersCheckoutsThroughTheRealBinary|TestATeamMovesToAServerByOneCommandThroughTheRealBinary|TestAMoveStoppedAtEachStepEndsTheSameWhenRunAgainThroughTheRealBinary|TestATeamIsMovedFromInsideASessionThroughTheRealBinary|TestATakeInWhoseAnswerIsLostKeepsItsProfileThroughTheRealBinary|TestRunningSessionsFollowAMoveMadeByOneCommandThroughTheRealBinary|TestARecordThatExistsIsNotClearedByAMoveThroughTheRealBinary|TestAMoveKilledInTheMiddleOfAStepIsFinishedByTheSameCommandThroughTheRealBinary|TestAFinishedMoveRunAgainAndStoppedIsMendedByTheSameCommandThroughTheRealBinary|TestATeamMovesToAServerThatAsksForACreationTokenThroughTheRealBinary|TestAMemberWhoDidNotCreateTheTeamIsRefusedBeforeAServerIsAskedThroughTheRealBinary|TestATeamMovesFromOneServerToAnotherByOneCommandThroughTheRealBinary|TestRunningSessionsFollowAMoveFromOneServerToAnotherThroughTheRealBinary|TestATeamThatComesBackToAServerClearsTheRecordOfItsLeavingThroughTheRealBinary|TestAMemberWhoMissedAMoveDoesNotFollowTheNextThroughTheRealBinary|TestAServerStartedFromACopyOfTheDataIsNoPlaceToMoveATeamToThroughTheRealBinary|TestATeamIsEndedOnTheServerItLeftByNamingThatServerThroughTheRealBinary|TestAMemberRevokedOnTheServerATeamReturnsToFollowsWithTheTicketThroughTheRealBinary|TestTheOlderRoadBackToAServerClearsItsRecordOfTheLeavingThroughTheRealBinary|TestTwoServersThatNameEachOtherSendNoSessionAnywhereThroughTheRealBinary|TestTheSameCommandRunAgainAfterAnEarlierMoveFindsTheBackendItLeavesThroughTheRealBinary|TestTheServerATeamIsOnUnderAnotherAddressIsNoPlaceToMoveItToThroughTheRealBinary|TestAMemberPutOutOfTheServerTheTeamMovedToComesBackOrStaysOutAsTheServerSaysThroughTheRealBinary|TestTheOwnerAnsweredUnauthorizedOnceStillOwnsTheTeamThroughTheRealBinary|TestAnEarlierServerUnderAnotherAddressIsKnownForWhatItIsThroughTheRealBinary|TestARerunDoesNotGuessWhileABackendTheTeamWasOnDoesNotAnswerThroughTheRealBinary|TestAServerThatDoesNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAFirstJoinTheServerDidNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAStartThatCouldNotAskSaysThatTheFileDoesNotMatchThroughTheRealBinary|TestAMemberRevokedOnTheServerHeJoinedIsNotToldToWaitThroughTheRealBinary|TestAServerThatRefusesIsNotToldAsOneThatDidNotAnswerThroughTheRealBinary|TestARefusedRejoinIsAskedForOnceAndLeavesTheMembersOwnJoinToHimThroughTheRealBinary|TestALiftedBanBringsTheMemberBackWhenTheRefusalIsFifteenMinutesOldThroughTheRealBinary|TestARecordAloneDoesNotChooseTheBackendARerunLeavesThroughTheRealBinary|TestARerunDoesNotTakeTheCheckoutsBackendWhereAnotherRecordsTheMoveTooThroughTheRealBinary|TestWhatASessionWasToldOfTwoServersThatNameEachOtherIsKeptAndTakenBackThroughTheRealBinary|TestWhatARunningSessionWasToldOfTwoServersIsTakenBackWhenTheFileGoesBackThroughTheRealBinary|TestARunningSessionLeavesWhatAFollowLeftThatIsStillTrueThroughTheRealBinary|TestTheCommandsAMovePrintsRunAsPrintedWhereOneHostCarriesTheTeamsServersThroughTheRealBinary|TestAMemberWhoDoesNotOwnTheTeamIsToldThatItsOwnerClearsTheRecordThroughTheRealBinary|TestTheOlderFormDoesNotTellAMemberWhoCannotRecordToRunItAgainThroughTheRealBinary|TestAServerThatSaysToWaitIsNotToldAsOneThatRefusesThroughTheRealBinary|TestAPromptSaysWhatTheLastFollowLeftHoweverLongAgoThroughTheRealBinary|TestAnAdapterThatCannotDescribeItselfTakesNothingBackThroughTheRealBinary|TestARerunDoesNotLeaveOutAServerThatRefusesTheReadThroughTheRealBinary|TestTheWebhookGatewayOnAServerThroughTheRealBinary)$$' ./internal/harness/e2e/
+	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout 5m -run '^(TestATeamThatMovesHasItsBoardOnTheServer|TestThePeopleOfABoardThroughTheRealBinary|TestWhoOpensABoardInABrowserThroughTheRealBinary|TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary|TestAProjectOnTwoMachinesThroughTheRealBinary)$$' ./internal/harness/e2e/
+	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout 5m -run '^TestTheBoardsRequests$$' ./internal/adapters/rest/stub/
+	go run ./cmd/brigade-board-cases random server/target/random-boards.ndjson
+	cd server && BRIGADE_BOARD_CASES=$(CURDIR)/server/target/random-boards.ndjson cargo test --locked -p brigade-board --test cases -- --ignored
 
 # The move from the backend it was built for (work items 273 and 328): two of server-test's tests with a team on
 # the local Supabase stack as the team that moves, by the record and the operator's ticket, and by the one command.
@@ -473,7 +510,7 @@ advisor-lints: ## Security Advisor lint mirrors, run with the psql inside the lo
 # cmd/brigade-packages for the harness's id in docs/harnesses.json. They were four shell scripts under scripts/ci/.
 # `go run ./cmd/brigade-packages check` with no id holds every package the registry lists.
 .PHONY: plugin-check
-plugin-check: ## Static checks of plugin/: exec-form hooks, no .mcp.json, VERSION == plugin.json, shellcheck, no secrets (CI)
+plugin-check: ## Static checks of plugin/: exec-form hooks, no .mcp.json, VERSION == plugin.json, shellcheck, no secrets, the marketplace file's pin to a release (CI)
 	go run ./cmd/brigade-packages check claude-code
 	scripts/ci/no-secrets.sh
 
@@ -495,11 +532,11 @@ docs-check: ## The documentation gate (cards 110, 112; work item 309): README an
 	go run ./cmd/brigade-docs check
 
 .PHONY: grok-plugin-check
-grok-plugin-check: ## Validate Grok native package, four hooks, fifteen skills and canonical release assets (CI)
+grok-plugin-check: ## Validate Grok native package, four hooks, eighteen skills and canonical release assets (CI)
 	go run ./cmd/brigade-packages check grok
 
 .PHONY: antigravity-plugin-check
-antigravity-plugin-check: ## Validate the Antigravity CLI package, its three hooks, fifteen skills and canonical release assets (CI)
+antigravity-plugin-check: ## Validate the Antigravity CLI package, its three hooks, eighteen skills and canonical release assets (CI)
 	go run ./cmd/brigade-packages check antigravity
 
 .PHONY: skills-generate
@@ -509,6 +546,19 @@ skills-generate: ## Write the five packages' skills from their one source each, 
 .PHONY: skills-check
 skills-check: ## Fail when a package's copy of a skill is not what its source under skills/ renders: a copy is generated, never edited (CI)
 	go run ./cmd/brigade-skills check
+
+.PHONY: brand
+brand: ## Write every file of the logo in brand/ from its seven masters, brand/masters (work item 621): after any change to a master or to internal/brandset
+	go run ./cmd/brigade-brand write
+
+.PHONY: brand-check
+brand-check: ## Fail when a file of the logo in brand/ is not what its masters make: a picture is made, never edited (make test runs the same check)
+	go run ./cmd/brigade-brand check
+
+.PHONY: board-cases
+board-cases: ## Answer the test boards and the test acts of internal/harness/workitem/testdata again from the Go rules and commands, and write the Unicode tables of server/crates/brigade-board (work items 582 and 588, ADRs 0055 and 0066): after any change to the board's rules, or to what `brigade work-item` and `brigade roadmap` write or refuse; then change the crate until its tests pass
+	go run ./cmd/brigade-board-cases write
+	BRIGADE_BOARD_ACTS=write go test -count=1 -run '^TestTheAppsActsAreTheCommands$$' ./internal/harness/commands/
 
 .PHONY: docs-generate
 docs-generate: ## Regenerate docs/developer/reference/make-targets.md from this Makefile's help lines and commands.md from internal/cli's command table (docs-check fails when either is stale)
@@ -612,7 +662,7 @@ release: ## Pin the plugin to $(version), commit through the push chain as `$(wo
 	release_over_ci='$(release_over_ci)' work_item='$(work_item)' card='$(card)' scripts/release-prep.sh $(version) $(branch)
 
 .PHONY: release-pin
-release-pin: ## Point the Codex CLI and Grok Build packages at the published release v$(version) with one commit through the push chain: the last step of `make release`, run by itself after a release that stopped before it (usage: make release-pin version=0.60.0 work_item=<n>; work item 424)
+release-pin: ## Point the Claude Code, Codex CLI and Grok Build packages at the published release v$(version) with one commit through the push chain: the last step of `make release`, run by itself after a release that stopped before it (usage: make release-pin version=0.60.0 work_item=<n>; work items 424 and 543)
 	@test -n "$(version)" && test -n "$(work_item)" || { echo "usage: make release-pin version=X.Y.Z work_item=<n>"; exit 1; }
 	work_item='$(work_item)' scripts/release-pin.sh $(version)
 

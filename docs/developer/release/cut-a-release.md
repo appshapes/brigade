@@ -33,10 +33,11 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    documentation gate, commit, push).
 5. **The release commit's CI, then the tag**: it waits for `ci.yml`'s run on the commit step 4 pushed, about as
    long as CI takes, and only over a green one runs `git tag -a v<v> <that commit> && git push origin v<v>`.
-6. **The Codex CLI and Grok Build packages**: `scripts/release-pin.sh <v>` waits until `release.yml` has
-   published the release, writes the tag's commit into `.agents/plugins/marketplace.json` and
-   `.grok-plugin/marketplace.json` (`go run ./cmd/brigade-packages pin <commit>`), and pushes that through the
-   same chain as `<work item>: Point the Codex CLI and Grok Build packages at <v>`
+6. **The Claude Code, Codex CLI and Grok Build packages**: `scripts/release-pin.sh <v>` waits until
+   `release.yml` has published the release, writes the tag's commit into `.claude-plugin/marketplace.json`,
+   `.agents/plugins/marketplace.json` and `.grok-plugin/marketplace.json` (`go run ./cmd/brigade-packages pin
+   <commit>`), and pushes that through the same chain as `<work item>: Point the Claude Code, Codex CLI and Grok
+   Build packages at <v>`
    ([The last step](#the-last-step)). A pre-release moves nothing.
 
 `release.yml` then checks the tag is not already published, asks the CI check again
@@ -58,11 +59,14 @@ the ones that need an answer. `scripts/ci/announce-release.sh plan` shows what i
 
 ## The last step
 
-Codex CLI and Grok Build read their marketplace file from `master`, and each file names its package at one
-commit: the commit of the last published release (work item 424,
-[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md)).
+Claude Code, Codex CLI and Grok Build read their marketplace file from `master`, and each file names its
+package at one commit: the commit of the last published release (work items 424 and 543,
+[ADR 0030](../../decisions/0030-pin-the-codex-cli-and-grok-build-packages-to-the-last-release-in-their-marketplace-files.md),
+[ADR 0048](../../decisions/0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)).
 So a push changes nothing for their members, and neither do steps 1 to 5. Step 6's commit is what gives them
 the release, and it comes after the publication because the package's bootstrap downloads the release's binary.
+A Claude Code member gets it at their next update: Claude Code's own, after a session's first message, or
+`/brigade:update`.
 
 The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 `make release-pin version=<v> work_item=<n>`:
@@ -70,19 +74,19 @@ The step is its own script, `scripts/release-pin.sh`, and runs by itself as
 | What it finds | What it does |
 | --- | --- |
 | a version that is not the one `origin/master`'s `plugin/bin/VERSION` pins | refuses: the pin never goes back to an older release |
-| `origin/master` names the tag's commit in both files | says so and ends |
+| `origin/master` names the tag's commit in the three files | says so and ends |
 | the release is a draft, or not there yet | waits for it, 15 minutes at most |
 | `release.yml`'s run on the tag's commit ended in anything but success | stops at once |
 | `gh` cannot ask (logged out, no network) | stops at once, with `gh`'s words |
 | the release is published | writes the commit, then `make push`, unless the tree took another change meanwhile |
-| the two files written and not committed, from a run whose chain failed | commits and pushes them |
+| the three files written and not committed, from a run whose chain failed | commits and pushes them |
 | the commit made and not pushed, because origin refused it | `make pull`, then `git push` |
 
-A stop in it, or a release whose step 6 never ran, leaves the release published and the members of the two
+A stop in it, or a release whose step 6 never ran, leaves the release published and the members of the three
 harnesses on the release before. `make release` ends with a line that says so, the package checks print
 `behind:` and the two versions on every run without failing, the next `make release` prints the same line
 when it starts, and `make release-pin` finishes it. Never write the commit by hand: the package checks refuse a
-commit that is not a release tag's, and two files that name two commits.
+commit that is not a release tag's, and files that name two commits.
 
 The pointer commit is an ordinary commit: `ci.yml` runs on it, it changes no release pin, and nothing in the
 release workflows waits for it. Ask the other sessions to hold their pushes until it is on `master`, as for
@@ -160,9 +164,42 @@ stops because a run had not ended in its three minutes, run the workflow's run a
 ## After
 
 Both Claude Code personas on a developer's machine update like any member's; the `make plugin-dev` pointer is
-unaffected. Comment the release's work item with the version; closing it is the owner's. When the changelog
+unaffected. Comment the release's work item with the version and move it to Done; the close below takes it with
+the others. When the changelog
 names a migration or a gateway change, the Project Owners apply it
 ([Apply a release](../../project-owner/update/apply-a-release.md)).
 
 A tree in which `make release` has not run carries the pre-release `0.0.0` and an empty checksums file, and its
 plugin has nothing to download.
+
+## Close the Done work items
+
+A work item stays open in Done until a release of this repository closes it (work item 569,
+[ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). Once the release is
+published, whoever cut it closes them. `make release` prints the step at its end (in `scripts/release-pin.sh`,
+which `make release-pin` also runs) and so does `make server-tag`; neither runs it, because which release
+carries a work item's work is read from its landing comment, and a runner has no board. It is the last line
+each prints. A `make release-pin` run again after the pin is already on `master` says so and ends without it:
+the run that pushed the pin printed it.
+
+```sh
+brigade work-item list --list done --tag brigade     # the work items in Done
+brigade work-item list --list done                   # also those with no tag: this repository's before 289
+brigade roadmap                                      # the roadmap items, which the listings leave out
+brigade work-item show <n>                           # a roadmap item's tags and its landing comment
+brigade work-item close <n> done                     # one per work item
+```
+
+- Close each work item whose landing comment says that this release carries its work, or that nothing ships.
+- Leave one whose work waits for the other release: a server change at a plugin release, or a plugin change at
+  a server release. That release closes it.
+- A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
+  its work waits on a release of that repository; otherwise that repository's release closes it.
+- Close a roadmap item tagged `brigade` that `brigade roadmap` shows under `to settle`, or that ended with a list from
+  before ([ADR 0070](../../decisions/0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)), once every work item under
+  it is closed, the ones closed in this pass included. `brigade roadmap` counts a work item in Done as done, so its count with
+  0 on the lists is not the test: one under it may wait for the other release.
+- Once the board has the project Brigade with its releases, `brigade release publish Brigade '<line> <v>'` says what the
+  release carried, and that work leaves the lists with no close. The first release after that writes it into this page.
+- A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
+- Outside a release, closing is the owner's word.

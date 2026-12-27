@@ -1,0 +1,24 @@
+{
+  "rule": "A list needs a key and a name; the second of one key is dropped.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"lists\":[{\"key\":\"Bad Key\",\"name\":\"Bad\"},{\"key\":\"\",\"name\":\"None\"},{\"key\":\"-x\",\"name\":\"Hyphen\"},{\"key\":\"a\",\"name\":\" \\n \"},{\"key\":\"b\",\"name\":\" Two  words \"},{\"key\":\"b\",\"name\":\"Second\"},{\"key\":\"cccccccccccccccccccccccccccccccc\",\"name\":\"Longest\"},{\"key\":\"ccccccccccccccccccccccccccccccccc\",\"name\":\"Too long\"}]}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "b",
+        "name": "Two words"
+      },
+      {
+        "key": "cccccccccccccccccccccccccccccccc",
+        "name": "Longest"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "cccccccccccccccccccccccccccccccc"
+  }
+}

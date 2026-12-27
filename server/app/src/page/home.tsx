@@ -1,0 +1,654 @@
+// Home: what waits for the person, their own work, what changed, and where the roadmap stands.
+
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import type { Comment, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
+import { asked, useAsks } from "./asks.ts";
+import { asksYou } from "./decision.tsx";
+import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
+import { textOf } from "../core/decided.ts";
+import { ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { dayOf, labelOf, requirementOf } from "../core/project.ts";
+import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
+import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
+import type { Shown } from "../core/store.ts";
+import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
+import { useDraft } from "./drafts.ts";
+import { useOnce } from "./once.ts";
+import { Icon, type IconName } from "./icons.tsx";
+import { called, Face, inShort, ListMark, listName, numbered, waitWords } from "./looks.tsx";
+import { useLastShown, useShown, useTeam, When } from "./team.tsx";
+import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+
+const CHANGED = 10;
+const READS = 10;
+/** How long the lines are filled in their order, in milliseconds: a text that cannot be read does not hold back the others for ever. */
+const FILLING = 10_000;
+const WAITING = 6;
+
+/** Reads these whole, side by side, and again whenever one changes. Nothing on the page waits for them. */
+function useReads(ids: string[]): void {
+  const { store } = useTeam();
+  const all = ids.join(" ");
+  useEffect(() => {
+    const ends = all.split(" ").filter(Boolean).map((id) => store.opened(id));
+    return () => ends.forEach((end) => end());
+  }, [store, all]);
+}
+
+export function HomePage(): ReactNode {
+  const shown = useShown();
+  const whose = useWhose();
+  // When this page was looked at before, and not now: what changed since stays marked while it is open.
+  const [since] = useState(() => lookedAt(whose));
+  const newest = useRef("");
+  newest.current = shown.items.reduce((last, { updated_at }) => (updated_at > last ? updated_at : last), "");
+  useEffect(() => {
+    // Whichever is earlier, of the last change that was there and of now: a clock that is ahead, here or at a colleague's,
+    // would have what comes next count as seen.
+    const seen = () => {
+      const now = new Date().toISOString();
+      looked(whose, newest.current && newest.current < now ? newest.current : now);
+    };
+    const inSight = () => document.visibilityState === "visible";
+    // A page that loads itself anew behind other tabs has shown nobody anything: only what was in sight, or is now, was seen.
+    let was = inSight();
+    const now = () => {
+      if (was || inSight()) seen();
+      was = inSight();
+    };
+    now();
+    addEventListener("pagehide", now);
+    document.addEventListener("visibilitychange", now);
+    return () => {
+      now();
+      removeEventListener("pagehide", now);
+      document.removeEventListener("visibilitychange", now);
+    };
+  }, [whose]);
+  const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
+  const changed = useMemo(() => [...shown.items].sort(lastChanged).slice(0, CHANGED), [shown]);
+  const last = useLastShown();
+  const waiting = useWaiting();
+  const asked = useAskedOfYou();
+  const late = waiting.late + asked.late;
+  const take = () => (waiting.take(), asked.take());
+  // The page reads no more texts than these: every line below what waits says who did it.
+  useReads([...new Set([...waiting.reads, ...changed.map(({ id }) => id)])]);
+  // A question on a project asks somebody before there is any work. Of what else waits, that page shows nothing.
+  if (last.items.length === 0 && asked.all.length === 0) return <First shown={last}><News late={asked.late} take={asked.take} /></First>;
+  return (
+    <div className="page home">
+      <h1 className="said">Home</h1>
+      <Welcome shown={shown} />
+      <News late={late} take={take} />
+      <div className="home-parts">
+        <div>
+          <AskedOfYou shown={asked.shown} all={asked.all} />
+          <Waits {...waiting} />
+          <Mine shown={shown} items={mine} />
+          <Changed items={changed} since={since} />
+        </div>
+        <div>
+          <Goals shown={shown} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** What came while the page is looked at, for whoever wants it now: nothing on the page moves for it. */
+function News({ late, take }: { late: number; take: () => void }) {
+  const takes = () => {
+    take();
+    // The button goes with it, and the focus that was on it would be nowhere.
+    requestAnimationFrame(() => document.activeElement === document.body && document.getElementById("main")?.focus({ preventScroll: true }));
+  };
+  return (
+    <div className="late" role="status">
+      {late > 0 && (
+        <button type="button" onClick={takes}><Icon is="up" />{late === 1 ? "Something new waits for you" : `${late} new things wait for you`}</button>
+      )}
+    </div>
+  );
+}
+
+/** What the page calls the thing that a question is of: nothing for a requirement whose project was not read yet. */
+function placeOn(shown: Shown, place: string): string | undefined {
+  const [kind, id = ""] = place.split("/");
+  if (kind === "items") return id;
+  if (kind === "projects") return ofProject(id);
+  const project = [...shown.pages.values()].find(({ requirements }) => requirements.some((one) => one.id === id));
+  return project && ofRequirement(project.id, id);
+}
+
+/** What waits on this person: work, and questions that ask them. One that comes while the page is open is announced, as a comment is. */
+function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: () => void } {
+  const { store } = useTeam();
+  const shown = useLastShown();
+  const all = useMemo(() => {
+    const isYou = (id: string) => personNow(shown, id) === shown.you;
+    const work = shown.items.filter(isWork).flatMap((item) =>
+      waitsOf(shown, item).flatMap((wait) => (!("member" in wait) || wait.question || !wait.member_id || !isYou(wait.member_id) ? [] : [{ id: item.id, words: wait.for ?? "" }])),
+    );
+    const asked = (shown.asked ?? []).filter((one) => asksYou(shown, one)).map((one) => ({ id: one.in, words: one.question, question: one.version }));
+    return [...asked, ...work];
+  }, [shown]);
+  // Only its project says where a requirement is.
+  const unread = (shown.asked ?? []).some((one) => asksYou(shown, one) && placeOn(shown, one.in) === undefined);
+  const projects = unread ? (shown.projects ?? []).map(({ id }) => id).join(" ") : "";
+  useEffect(() => projects.split(" ").filter(Boolean).forEach((id) => store.ahead(ofProject(id))), [store, projects]);
+  const [taken, setTaken] = useState(() => linesOf(all));
+  const isAway = document.visibilityState !== "visible";
+  const { lines, news } = follow(taken, all, (id) => store.isSending(id.includes("/") ? (placeOn(shown, id) ?? id) : id), (question) => store.isBack(question));
+  const isBehind = isAway && (news > 0 || lines.some(({ is }) => is !== "waits"));
+  const next = isBehind ? takenIn(taken, all) : lines;
+  if (next !== taken) setTaken(next);
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  return { shown, all: next.filter(({ is }) => is !== "gone"), late: isBehind ? 0 : news, take: () => setTaken(takenIn(taken, all)) };
+}
+
+function AskedOfYou({ shown, all }: { shown: Shown; all: AskedLine[] }) {
+  if (all.length === 0) return null;
+  return (
+    <Part name="Work that waits on you" icon="waits" count={all.filter(({ is }) => is === "waits").length}>
+      <ul className="lines">
+        {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} /> : <Waited key={line.key} shown={shown} line={line} />))}
+      </ul>
+    </Part>
+  );
+}
+
+function Waited({ shown, line: { id, words, is } }: { shown: Shown; line: AskedLine }) {
+  const item = shown.byId.get(id);
+  return item && (
+    <Row item={item}>
+      <Face name={item.assignee} />
+      <span className="change">
+        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
+      </span>
+      <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
+    </Row>
+  );
+}
+
+/** It goes when somebody else answers: the focus that was on it stays with its line, or the next key would be nobody's. */
+function Answer({ words, open }: { words: string; open: () => void }) {
+  const button = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const it = button.current!;
+    return () => {
+      if (document.activeElement !== it) return;
+      const line = it.closest("li");
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) ((line?.isConnected && line.querySelector<HTMLElement>("a")) || document.getElementById("main"))?.focus({ preventScroll: true });
+      });
+    };
+  }, []);
+  return <button ref={button} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
+}
+
+/** A question that asks them, on whatever it is, and the way to answer it from here. */
+function Question({ shown, line: { id: place, words, is }, version }: { shown: Shown; line: AskedLine; version: string }) {
+  const ui = useUi();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  // It is gone from the board once it is answered, and its line says so for as long as somebody looks at it.
+  const now = shown.asked?.find((one) => one.version === version);
+  const [asked, setAsked] = useState<OpenQuestion | undefined>(now);
+  if (now && now !== asked) setAsked(now);
+  const { store } = useTeam();
+  const id = placeOn(shown, place);
+  const item = id === undefined ? undefined : shown.byId.get(id);
+  const { project, requirement } = (id === undefined ? undefined : onProject(id)) ?? {};
+  // What a requirement is called is read with its project, for as long as the line is there.
+  useEffect(() => (project ? store.opened(ofProject(project)) : undefined), [store, project]);
+  const one = id !== undefined && requirement ? requirementOf(shown.pages, id)?.one : undefined;
+  const says = (
+    <>
+      <Face name={asked?.by} />
+      <span className="change">
+        <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>
+        <span className="small cut the-asked">
+          {is === "over" ? <span className="quiet">asks you no longer</span> : <><span className="quiet">{called(shown, asked?.by) ?? "Somebody"} asks{asked?.needed_by && `, by ${dayOf(asked.needed_by, "short")}`}:</span> {words}</>}
+        </span>
+      </span>
+    </>
+  );
+  const answer = is === "waits" && id !== undefined && <Answer words={words} open={() => ui.setOver({ is: "answer", id, version })} />;
+  if (item) return <Row item={item} act={answer}>{says}</Row>;
+  if (!project) return <li><div className="room">{says}</div></li>;
+  const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;
+  return (
+    <li className={answer ? "has-act" : undefined}>
+      <a
+        href={`/app/${team}/${address}`}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          void navigate({ href: `/app/${team}/${address}` });
+        }}
+      >{says}</a>
+      {answer}
+    </li>
+  );
+}
+
+interface Waiting {
+  asks: number;
+  said: { item: Item; last: Comment }[];
+  /** How many lines the page has room for, whatever comes of them, so that nothing under them moves. */
+  room: number;
+  isLooking: boolean;
+  /** So many are in sight, and the others are folded away until somebody asks for them. */
+  most: number;
+  unfold: () => void;
+}
+
+/**
+ * What somebody else is waiting for. The page is there at once and stands still under the pointer: it has room for the lines,
+ * which are filled in from the first one on. What comes after that is announced over the page, and taken in when the person
+ * asks for it, or is not looking.
+ */
+function useWaiting(): Waiting & { reads: string[]; late: number; take: () => void } {
+  const { store } = useTeam();
+  const shown = useLastShown();
+  const { you } = shown;
+  const whose = useWhose();
+  const seen = useSeen();
+  const { item: beside } = useWhere();
+  const asks = useAsks();
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => store.subscribe(again), [store]);
+
+  // The lines on the page, in their order: each stays where it is until nobody waits there any more.
+  const [taken, setTaken] = useState<readonly string[]>([]);
+  const isTaken = (id: string) => taken.includes(id);
+  const [most, setMost] = useState(WAITING);
+
+  // The person's own work items in which a comment may wait. One that ended asks nothing of who has never seen it. The one that is
+  // open keeps its line for as long as it is.
+  const own = useMemo(() => {
+    const isOne = (item: Item) => isOf(item, you) && item.comments > 0 && (!hasEnded(item) || !!seen[item.id]) && !item.id.startsWith("new-");
+    return shown.items.filter((item) => isOne(item) && (item.id === beside || !isSeen(item, seen[item.id]))).sort(lastChanged);
+  }, [shown, you, seen, beside]);
+  // All of them are read, ten at a time. One in which nothing waits is out of `own` then, and is not read again until it changes.
+  const [atOnce, setAtOnce] = useState(READS);
+  const unread = own.filter(({ id }) => !store.whole(id) && !store.isMissing(id));
+  const reads = own.filter((item) => store.whole(item.id) || unread.slice(0, atOnce).includes(item));
+  // What was there when the page was opened is no news, however late it is read.
+  const [atFirst] = useState(() => new Map(own.map((item) => [item.id, stateOf(item, item.comments)])));
+  const isOld = (item: Item) => atFirst.get(item.id) === stateOf(item, item.comments);
+
+  const before = useRef(new Map<string, Comment>());
+  const nothing: ItemWhole[] = [];
+  const said = own.flatMap((item) => {
+    const whole = store.whole(item.id);
+    if (!whole) return [];
+    const last = waitsIn(whole.comments, seen[item.id], you);
+    // A comment in the work item that is open is before the person's eyes already, unless its line was there first: that stays
+    // under the pointer, though it was seen the moment it was opened, until that work item is left or answered.
+    if (item.id === beside) {
+      const had = isTaken(item.id) ? (last ?? before.current.get(item.id)) : undefined;
+      const at = whole.comments.findIndex((one) => one.at === had?.at && one.text === had.text);
+      return had && at >= 0 && !whole.comments.slice(at).some((one) => isBy(one, you)) ? [{ item, last: had }] : [];
+    }
+    if (last) return [{ item, last }];
+    nothing.push(whole);
+    return [];
+  });
+
+  // The questions of the owner have a line when there were some the last time.
+  const [isAsker] = useState(() => asks === undefined && hadAsks(whose));
+  const areAsksOut = isAsker && asks === undefined;
+  // The lines in sight are certain before everything is read: whatever is read later is older, and goes to those folded away.
+  const [next] = unread;
+  const certain = areAsksOut ? [] : next ? said.filter(({ item }) => own.indexOf(item) < own.indexOf(next)) : said;
+  const isKnown = !areAsksOut && (!next || certain.length > WAITING);
+  const isAllRead = !areAsksOut && !next;
+  const all = [...(asks ? ["asks"] : []), ...said.map(({ item }) => item.id)];
+  // How many lines there is room for while something is still read: only where others have written more than was seen can one
+  // wait. And whether the lines are filled in their order.
+  const [room, setRoom] = useState(() => Math.min(own.filter((item) => hasOthers(item, seen[item.id], you)).length, WAITING) + (isAsker ? 1 : 0));
+  const [isFilling, setFilling] = useState(true);
+  const lines = taken.flatMap((id) => said.find(({ item }) => item.id === id) ?? []);
+  const older = said.filter(({ item }) => !isTaken(item.id) && isOld(item)).map(({ item }) => item.id);
+  const ready = isFilling ? older.filter((id) => certain.some(({ item }) => item.id === id)) : older;
+  // They go where there is room for them, or to those folded away under a line that is there already.
+  const places = room - (isAsker ? 1 : 0);
+  const joining: string[] = [];
+  for (const id of ready) {
+    const nth = lines.length + joining.length;
+    if (room > 0 && (nth < places || nth >= most)) joining.push(id);
+  }
+  const wereAsksOut = useRef(areAsksOut);
+  if (asks && wereAsksOut.current && !isTaken("asks") && lines.length === 0) joining.unshift("asks");
+  const news = all.filter((id) => !isTaken(id) && !joining.includes(id) && (ready.includes(id) || !older.includes(id)));
+  const isFirst = useRef(true);
+  useLayoutEffect(() => {
+    // What is gone is no more on the page, and is announced when it comes back. So is what came to a line that is folded away.
+    const isNews = (id: string) => {
+      const at = lines.findIndex(({ item }) => item.id === id);
+      return at >= most && before.current.get(id)?.at !== lines[at]!.last.at;
+    };
+    const isAway = document.visibilityState !== "visible";
+    // What is known already is there from the first moment on, and needs no room.
+    const isThere = isFirst.current && isKnown;
+    isFirst.current = false;
+    const to = isThere || isAway ? all : [...taken.filter((id) => all.includes(id) && !isNews(id)), ...joining];
+    wereAsksOut.current = areAsksOut;
+    before.current = new Map(said.map(({ item, last }) => [item.id, last]));
+    see(whose, nothing, you, store.isAsRead);
+    if (to.join() !== taken.join()) setTaken(to);
+    if (isFilling && isKnown) setFilling(false);
+    if (room > 0 && isAllRead && (isAway || isThere)) setRoom(0);
+  });
+  useEffect(() => {
+    if (!isFilling) return;
+    const end = setTimeout(() => setFilling(false), FILLING);
+    return () => clearTimeout(end);
+  }, [isFilling]);
+  // Ten that cannot be read, or are slow, do not keep the ones behind them from being read.
+  const stuck = unread.length > atOnce ? unread.slice(0, atOnce).map(({ id }) => id).join() : "";
+  useEffect(() => {
+    if (!stuck) return;
+    const more = setTimeout(() => setAtOnce(atOnce + READS), FILLING);
+    return () => clearTimeout(more);
+  }, [stuck, atOnce]);
+  useEffect(() => {
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
+  }, []);
+  // The page changes its shape when a work item opens beside it, and gives back the room that nothing came to.
+  const was = useRef(beside);
+  useEffect(() => {
+    if (was.current !== beside && isAllRead) setRoom(0);
+    was.current = beside;
+  }, [beside]);
+
+  return {
+    reads: reads.map(({ id }) => id),
+    room,
+    isLooking: room > 0 && !isAllRead,
+    asks: isTaken("asks") ? asks! : 0,
+    said: lines,
+    // Nothing is announced before the lines in sight are there.
+    late: isFilling ? 0 : news.length,
+    // What is new stands first, so that nobody has to look for it among what is folded away.
+    take: () => {
+      setTaken([...news, ...taken]);
+      if (most > WAITING) setMost(most + news.length);
+    },
+    most,
+    // What is read after that is folded away again, under a line that has its room.
+    unfold: () => {
+      setMost(lines.length);
+      if (!isAllRead) setRoom(lines.length + (isAsker ? 1 : 0));
+    },
+  };
+}
+
+function Part({ name, icon, count, to, all, children }: { name: string; icon: IconName; count?: ReactNode; to?: string; all?: string; children: ReactNode }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  return (
+    <section className="part" aria-label={name}>
+      <header>
+        <Icon is={icon} />
+        <h2>{name} {count !== undefined && <span className="quiet">{count}</span>}</h2>
+        {to && (
+          <a
+            href={`/app/${team}/${to}`} className="quiet-link"
+            onClick={(event) => {
+              if (!isPlain(event)) return;
+              event.preventDefault();
+              void navigate({ href: `/app/${team}/${to}` });
+            }}
+          >{all}</a>
+        )}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** Nothing stands here when nobody waits. */
+function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
+  const shown = useShown();
+  const { store } = useTeam();
+  const count = asks + said.length;
+  if (count === 0 && room === 0) return null;
+  const inSight = (asks > 0 ? 1 : 0) + Math.min(said.length, most);
+  return (
+    <Part name="Waits for you" icon="empty" count={isLooking || count === 0 ? undefined : count}>
+      <ul className="lines">
+        {asks > 0 && <Ask asks={asks} />}
+        {said.slice(0, most).map(({ item, last }) => (
+          <Row key={item.id} item={item}>
+            <Face name={last.by} />
+            <span className="change">
+              <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+              <span className="quiet small cut"><b>{called(shown, last.by) ?? "Somebody"}</b> “{inShort(textOf(last, store.whole(item.id)?.comments ?? []))}”</span>
+            </span>
+            <span className="quiet small end"><When at={last.at} /></span>
+          </Row>
+        ))}
+        {said.length > most ? (
+          <li className="last"><button type="button" className="plain more" onClick={unfold}>Show {said.length - most} more<Icon is="open" /></button></li>
+        ) : room > 0 && <li className="last quiet small">{isLooking ? "Looking for what waits for you…" : count > 0 ? "Nothing else waits for you." : "Nothing waits for you."}</li>}
+        {Array.from({ length: Math.max(0, room - inSight) }, (_, nth) => <li key={nth} className="room" aria-hidden="true" />)}
+      </ul>
+    </Part>
+  );
+}
+
+function Ask({ asks }: { asks: number }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  return (
+    <li className="asked">
+      <a href={`/app/${team}/people`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team } }))}>
+        <Icon is="people" /><span className="title">{asked(asks)}</span><span className="end"><Icon is="next" /></span>
+      </a>
+    </li>
+  );
+}
+
+const MINE = 8;
+
+/** The list it is in, or what it waits on: that says more of what can be done with it now. */
+function Where({ shown, item }: { shown: Shown; item: Item }) {
+  const waits = waitWords(shown, item);
+  if (!waits) return <span className="quiet small end">{listName(shown, item.list)}</span>;
+  const isAsked = waitsOf(shown, item).some((wait) => isLost(shown, wait));
+  return <span className={isAsked ? "warn small end cut waits" : "quiet small end cut waits"} title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on </span>{waits}</span>;
+}
+
+/** The person's own work, what is furthest along first: that is what they are at. */
+function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
+  const lists = shown.lists.filter(({ key }) => items.some(({ list }) => list === key)).reverse();
+  const past = items.filter(({ list }) => !shown.lists.some(({ key }) => key === list));
+  const inLists = [...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past];
+  const isAllOff = items.length === 0 && shown.items.some((item) => isOf(item, shown.you) && !item.kind && item.stands === "later");
+  return (
+    <Part name="Your work" icon="mine" count={items.length} to={`board${written({ assignee: shown.you })}`} all="On the board">
+      {items.length === 0 ? <Empty icon="check" title={isAllOff ? "All your work is put off" : "Nothing is assigned to you"}><p className="quiet">{isAllOff ? "What you take up again stands here." : "What somebody assigns to you stands here."}</p></Empty> : (
+        <ul className="lines">
+          {inLists.slice(0, MINE).map((item) => (
+            <Row key={item.id} item={item}>
+              <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><span className="title">{item.title}</span>
+              <Where shown={shown} item={item} />
+            </Row>
+          ))}
+          {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board</li>}
+        </ul>
+      )}
+    </Part>
+  );
+}
+
+/** `act`: a button of its own beside the way to the item. */
+function Row({ item, children, fresh, act }: { item: Item; children: ReactNode; fresh?: boolean; act?: ReactNode }) {
+  const open = useOpenItem();
+  const { store } = useTeam();
+  const { item: beside } = useWhere();
+  return (
+    <li className={act ? "has-act" : undefined}>
+      <a
+        href={open.address(item.id)} data-id={item.id} className={fresh ? "fresh" : undefined} aria-current={beside === item.id || undefined}
+        onClick={(event) => open.click(event, item.id)} onPointerEnter={() => store.ahead(item.id)}
+      >{children}</a>
+      {act}
+    </li>
+  );
+}
+
+/** What changed last, one line for each work item. Those that changed since the last look are marked. */
+function Changed({ items, since }: { items: Item[]; since: string | undefined }) {
+  const { store } = useTeam();
+  const { you } = useShown();
+  const [, again] = useReducer((times: number) => times + 1, 0);
+  useEffect(() => store.subscribe(again), [store]);
+  // What the person did is nothing new to them, but what a session of theirs did is. Who it was is known once it is read.
+  const isFresh = (item: Item) => {
+    const last = store.whole(item.id)?.history.at(-1);
+    return since !== undefined && item.updated_at > since && !!last && !isBy(last, you);
+  };
+  const fresh = items.filter(isFresh).length;
+  return (
+    <Part name="What changed" icon="comment" count={fresh > 0 ? `${fresh}${fresh === CHANGED ? " or more" : ""} since you last looked` : undefined} to="board?sort=changed&state=all" all="All of it">
+      {items.length === 0 ? <Empty icon="empty" title="The board is empty"><p className="quiet">Add the first work item with C.</p></Empty> : (
+        <ul className="lines changes">{items.map((item) => <Change key={item.id} item={item} fresh={isFresh(item)} />)}</ul>
+      )}
+    </Part>
+  );
+}
+
+function Change({ item, fresh }: { item: Item; fresh: boolean }) {
+  // The line stands with what the board says; who did what comes when it is read.
+  const { store } = useTeam();
+  const shown = useShown();
+  const whole = useSyncExternalStore(store.subscribe, () => store.whole(item.id));
+  const last = whole?.history.at(-1);
+  const comment = whole?.comments.at(-1);
+  const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? []))}”` : last.what);
+  return (
+    <Row item={item} fresh={fresh}>
+      <Face name={last?.by} />
+      <span className="change">
+        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <span className="quiet small cut">{last ? <><b>{called(shown, last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>
+      </span>
+      {fresh && <span className="fresh-dot"><span className="said">new</span></span>}
+      <span className="quiet small end"><When at={item.updated_at} /></span>
+    </Row>
+  );
+}
+
+const GOALS = 8;
+
+function Goals({ shown }: { shown: Shown }) {
+  const { under, parts } = roadmapOf(shown);
+  const goals = shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).filter(isWork);
+  return (
+    <Part name="Roadmap" icon="goal" count={goals.length} to="roadmap" all="All of it">
+      {goals.length === 0 ? <Empty icon="goal" title={parts.later.length > 0 ? "All of the roadmap is put off" : "The roadmap is empty"}><p className="quiet">A roadmap item is a goal with work items under it.</p></Empty> : (
+        <ul className="lines goals">
+          {goals.slice(0, GOALS).map((item) => {
+            const counts = countsOf(under.get(item.id) ?? []);
+            const all = (under.get(item.id)?.length ?? 0) - counts.dropped;
+            const words = under.has(item.id) ? inWords(counts) : "Nothing under it";
+            return (
+              <Row key={item.id} item={item}>
+                <span className="title">{item.title}</span>
+                <span className="far">
+                  <progress max={Math.max(1, all)} value={counts.done} aria-label={words} />
+                  <span className="quiet small" aria-hidden="true">{words}</span>
+                </span>
+              </Row>
+            );
+          })}
+        </ul>
+      )}
+    </Part>
+  );
+}
+
+/** Nobody is greeted by an address, which stands for the name of whoever has given none. */
+const andName = (shown: Shown): string => {
+  const [name] = shown.people.find(({ id }) => id === shown.you)?.name.split(" ") ?? [];
+  return name && !name.includes("@") ? `, ${name}` : "";
+};
+
+/** The first time in, on a board with nothing on it: one thing to do, and nothing else on the page. */
+function First({ shown, children }: { shown: Shown; children: ReactNode }) {
+  const { store } = useTeam();
+  const ui = useUi();
+  const { team } = useWhere();
+  // What is written here is the title of the new one, which goes on where it is added.
+  const [title, setTitle] = useDraft(`${team} new title`);
+  // Whoever has read this has been welcomed, whoever puts the first one there.
+  const [isAway, putAway] = useOnce("welcome");
+  useEffect(() => void (isAway || store.position < 0 || putAway()));
+  const isAlone = shown.people.length === 1;
+  return (
+    <div className="page first-time">
+      {children}
+      <section>
+        <h1>Welcome{andName(shown)}.<br />{isAlone ? "This is your team’s board." : `This is ${shown.team_name}’s board.`}</h1>
+        <p>{isAlone ? "You are the first one here. Begin with one thing that has to be done, and invite the others when there is something for them to see." : "Nothing is on it yet. Begin with one thing that has to be done: everybody in the team sees it at once."}</p>
+        <form onSubmit={(event) => { event.preventDefault(); ui.setOver({ is: "add" }); }}>
+          <label htmlFor="first-title">What has to be done?</label>
+          <span><input id="first-title" type="text" autoComplete="off" placeholder="Send the ferry times by mail" value={title ?? ""} onChange={({ target }) => setTitle(target.value)} /><button type="submit" className="first">Put it on the board</button></span>
+        </form>
+        <p className="quiet small">A few words are enough. Everything else can come later.</p>
+      </section>
+    </div>
+  );
+}
+
+const MOST_LISTS = 5;
+
+/** The first time in, on a board with work: what this is, and one place to begin. Put away, it stays away. */
+function Welcome({ shown }: { shown: Shown }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const [isAway, putAway] = useOnce("welcome");
+  if (isAway) return null;
+  const work = shown.items.filter((item) => !item.kind && isWork(item));
+  const lists = shown.lists.filter(({ hidden }) => !hidden);
+  const doing = lists.find(({ key }) => key === "doing");
+  const under = doing ? work.filter(({ list }) => list === doing.key).length : 0;
+  const mine = work.filter((item) => isOf(item, shown.you)).length;
+  // The way of a card is over the team's own lists. Of many, the first and the last say it.
+  const way = lists.length > MOST_LISTS ? [lists[0]!, undefined, lists.at(-1)!] : lists;
+  const [says, to] = mine > 0 ? [mine === 1 ? "See the one that is yours" : `See the ${mine} that are yours`, `board${written({ assignee: shown.you })}`]
+    : under > 0 ? [under === 1 ? "See the one under way now" : `See the ${under} under way now`, `board${written({ list: "doing" })}`]
+    : ["See the board", "board"];
+  const go = (event: MouseEvent) => {
+    putAway();
+    if (!isPlain(event)) return;
+    event.preventDefault();
+    void navigate({ href: `/app/${team}/${to}` });
+  };
+  const close = () => {
+    putAway();
+    document.getElementById("main")?.focus({ preventScroll: true });
+  };
+  return (
+    <section className="welcome" aria-labelledby="welcome">
+      <button type="button" className="quiet-act" aria-label="Put this away" title="Put this away" onClick={close}><Icon is="close" /></button>
+      <h2 id="welcome">Welcome to {shown.team_name}{andName(shown)}</h2>
+      <p>This is what the team works on. Each card is a work item, one thing to do, and it moves to the right as it gets done.</p>
+      <p className="way-of-it">
+        {way.map((list, at) => <span key={list?.key ?? "more"}>{at > 0 && <Icon is="next" />}{list ? <><ListMark shown={shown} list={list.key} />{list.name}</> : <><span aria-hidden="true">…</span><span className="said">{lists.length - 2} more</span></>}</span>)}
+      </p>
+      <a className="button first" href={`/app/${team}/${to}`} onClick={go}>{says}</a>
+    </section>
+  );
+}

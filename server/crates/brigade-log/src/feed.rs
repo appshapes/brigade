@@ -954,6 +954,9 @@ mod tests {
                 answer => panic!("the offer at the term's end was answered {answer:?}"),
             }
         }
+        // The recorder's catching up is waited for by a hang catcher of its own, thirty seconds, and not by the
+        // feed's patience: it is no bound on how fast the recorder writes (work item 451).
+        let deadline = Instant::now() + Duration::from_secs(30);
         while feed.recording.position() < term {
             assert!(
                 !client.is_closed() && Instant::now() < deadline,

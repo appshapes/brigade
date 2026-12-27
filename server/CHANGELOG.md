@@ -4,7 +4,243 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.12.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **The side bar of the board's app can be hidden** (work item 633). On a wide screen a button beside the team's name hides it, and so does
+  the key `b`; the page then has the whole width. "Where to go" at the top brings it over the page, as on a phone, and it goes away again
+  when you choose a place, press beside it or press Escape. The same button in it, or `b`, keeps it open for good. Your browser keeps
+  what you chose. On a phone it is as it was.
+- **From Slack and by mail, a person writes to a session by its name** (work item 635, ADR 0084). `to: Login fix` as the first
+  line, or `/brigade send "Login fix" <text>` in Slack, reaches the session of that name: the whole name, in any case, and in
+  quotes in the command when it has a space. Every address that worked before is looked for first and reaches the same session. When
+  several sessions have the name, the message goes to the one that is not offline if all of them are one member's; otherwise
+  nothing is sent, and the answer lists them by their five characters. A name that could be an id, or that has an email address
+  in it, is not taken. In Slack the answer says which session got the
+  message and whose it is
+  ([What a person does](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-a-person-does)).
+
+### Fixed
+
+- **The side bar that is brought over the page keeps to the keyboard** (work item 633). When it went away, the focus was lost. It now goes back
+  to "Where to go", or on to the page that was chosen. Escape puts it away wherever the focus is, and so does Tab past its end, which
+  went on behind it.
+- **Escape that is held down closes one thing** (work item 633). In the board's app it went on from a dialog to close the work item that was open
+  behind it.
+- **A link that Slack makes in a `to:` line no longer hides whom it names** (work item 635). Slack can pass an address in a message
+  on as a link, `<mailto:alice@example.com|alice@example.com>`, and the gateway took all of that for the name. It now
+  reads the address in it.
+
+## [0.11.1] — 2026-12-26
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A project's page says what was decided** (work item 610, ADR 0071). Under each requirement stand the decisions on it, and those that its
+  demand and its mark name, in a line each: what was decided, who decided and on which day, or whom an open question asks. One that
+  was replaced or withdrawn says so. A demand that is edited keeps its decision, unless it is said to ask for something else.
+  A click goes to where the decision stands in whole, with the reasons. What was decided in the work that serves the requirement
+  is counted, with a link to that work.
+- **"What changed" on a project's page tells decisions apart from wording** (work item 610, ADR 0071). It lists what was decided on
+  the project and on its requirements with who decided, a decision that was taken back, and the comments on a requirement, those of
+  one day in one line. A roadmap item that was put off or dropped, and so left the releases it was to go out in, is one line.
+
+### Changed
+
+- **The Slack gateway reacts with the Brigade mark** (work item 624, ADR 0081). When it has sent a person's Slack message on
+  to a session, the bot's reaction on that message is the workspace's custom emoji `brigade`, where the workspace has one.
+  Where it has none, the reaction is the robot head, as before. Whoever wants the mark adds the picture
+  `brand/slack/slack-emoji-128.png` to the workspace under that name; the server sees it within ten minutes, with no restart,
+  no new scope and no reinstall of the app
+  ([The bot's reaction](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/gateways.md#the-bots-reaction)).
+
+### Fixed
+
+- **A key that is held down is one press** (work item 612). In the board's app, Enter or Space held a little too long went on to
+  press what had the focus next: a button behind the dialog that it had just closed, or the first one in the dialog that it had
+  opened, so a requirement could be answered by accident. It now presses once. Where you write, a key that is held goes on
+  writing, and Space goes on down a page. A letter that opens a box, such as `c`, is no longer written in it when it is held.
+- **A project's page shows the questions that wait on you** (work items 610 and 612). "Waits on you" there listed only what
+  work waits on you for. It now also has each open question that asks you, on the project, one of its requirements or its work, with
+  what it asks and a link to where it stands.
+- **Home tells of a question before there is any work** (work item 610). In a team with no work item yet, somebody who had
+  Home open was not told of a question on a project until they loaded the page again. "Something new waits for you" now stands
+  on that first page too: nothing moves while they write, and what they wrote is kept.
+- **"My work" with nothing in it says what comes there** (work item 619). It said that no work item fits these filters, to somebody
+  who had set none. It now says that nothing is assigned to you, and leads to everybody's work.
+- **Whoever uses the keys is not told of them** (work item 619). In Firefox a card opened with Enter was counted as opened with the
+  pointer, and after three of them came the hint that a key does it too.
+- **Nobody is greeted by their mail address** (work item 619). Somebody who has given no name was welcomed with their address in
+  its place. They are now welcomed without a name.
+- **A box for text fits its text when the window changes** (work item 610). When a window got narrower after you had written, as on
+  a phone that is turned upright, a line of what you wrote was hidden until the next key.
+- **The app says when what somebody took back may still be on the board** (work item 620). Somebody added a work item and took it
+  back, and the page was closed before the server had answered the second. When they opened the app again more than 20 hours
+  later, it rightly sent nothing any more, but it said nothing either, and they believed the work item gone. It is told of
+  now, by its number and title, with a way to open it; of a requirement or a project, by the project's name.
+- **A text that is put back stays put back when the page is closed at once** (work item 620). When somebody edited a title or a
+  description and took that back before the server had answered the edit, and then left the page, the edit was on the board and what
+  took it back was lost. The browser asked them first whether to leave; a tab that is killed asks nobody. Now the next page of
+  theirs sends both, and nobody is asked.
+- **A link to a requirement that is not there says so** (work item 620). It opened its project's page at the top with no word.
+- **An answer that somebody else wrote in your name says who wrote it** (work item 610). Above a work item's description, two answers that
+  are not alike, and one that came while you wrote yours, were told as the answers of whom they name, also when a teammate's session had
+  written them down. It now reads "Kim answered: At noon, written by dana in the coding session booking".
+
+## [0.11.0] — 2026-12-25
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** of a team whose `.brigade.json` has `"board": true`: once the server runs this release, the sessions of
+  members whose plugin is newer than 0.65.0 keep the whole board on it, and whoever runs the server can read it. A team
+  that does not want that sets `sync.board` to `false`, in every repository, before the server is updated
+  ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
+  For a team that keeps its board on the server: once its members' sessions have started again, say once who is who, with
+  `brigade board people` and `brigade board confirm --move-done`; until then the board shows the labels, as before
+  ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
+  Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
+  one label, the first to sign in is that person
+  ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+- **Project Owner:** as the server's operator, before you update: stop the server, copy the whole data directory, with the
+  `record.key` in it, and only then put this release in place. Once a member has pushed a change of a board, an earlier
+  server does not start on the directory. The way back is then that copy, without what came after it
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+  If a proxy stands in front of the server and limits a request's body, let it take 8 MiB, where it was 1 MiB
+  ("The server keeps each team's Brigade Board", below).
+
+### Added
+
+- **The board's app is given the decisions on a board** (work item 610, ADR 0071): each stands among the comments of what it is on, the
+  board has the questions that wait for an answer in `asked`, and a work item waits on whom one asks. The acts `add-decision`,
+  `answer-decision`, `withdraw-decision` and `take-back-decision` write them, always as the word of who is signed in. A search
+  finds their words too.
+- **Questions are answered in the browser** (work item 610, ADR 0071). A question that asks somebody stands on their Home and above the
+  description of its work item, with its options: they choose one or write their own words, say why, and say what is waited on now, and
+  the session that asked hears it. An answer that comes second is not lost: the page shows both, and the second can take the place
+  of the first. Anybody can write down a decision on a work item, a project or a requirement, with what was turned down, take back
+  what they decided, and withdraw what they asked. What was decided is drawn among the comments with why and with what came next
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **The board's app is given a team's projects, their requirements and their releases** (work item 579, ADR 0070): the requests
+  `project`, `requirement` and `project-since`, the acts that change them, and with each work item what it serves, what it breaks and
+  the releases it goes out in. `project-since` says what changed since a day, with the decision that a mark, a demand or a changed text
+  follows from. An answer that was given in error is taken back with the act `take-back-mark`, in the app with `z` right after it or
+  with `Shift+Z` on its requirement. Work that its releases
+  carried is off the lists.
+- **The board's app says how work ended, what is put off and what waits** (work item 609, ADR 0068). Closing asks whether the
+  work was done or dropped. What is put off has a view of its own on the board and a place of its own on the roadmap. A work
+  item says what it waits on, another work item or a person for something, and whoever is waited for finds it on Home. A
+  roadmap item's work is counted in words, `2 done, 10 later, 0 on the lists`. The app gets `state`, `stands` and
+  `waits_on` with each work item, and sends two acts more, `state` and `waits`
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md)).
+- **The roadmap in the browser is Now, Next and Later** (work item 612). Where a roadmap item stands follows from the work under
+  it: Now while some of it is in progress, with that work beneath it, Next until then, Later when it is put off, and "To settle"
+  when nothing of it is left on the lists, with the question whether it has ended.
+  `brigade roadmap` says the same in a plugin that has `brigade project`.
+  A roadmap item has no list any more, and is not moved to one or added to one.
+- **A project's page in the browser** (work item 612). It shows what the project must do and how true each of it is, with
+  the work that serves it and the project's own part of the roadmap, and a person says all of it there: how true a requirement is, that it
+  is still so, a new one, its texts, its place, what serves it. A work item's page has its project and what it serves, and the roadmap can be
+  one project's. A work item that waits on a release says so until that is out, and one that a release carried is off the board, among
+  what ended. Once a release is out, the page asks whether what was said for it is so, of each requirement and of all of them in one
+  answer. It says what changed since a day, the last seven until another is asked for: what was said, what somebody commented on the project or changed in its texts, what came into doubt and why,
+  what came out, and what ended or was put off. A team with no project sees nothing of it but "Add a project" in the
+  command menu, which begins its first.
+- **The board's app is told of a text that stands beside another** (work item 579, ADR 0069). When two people changed one title
+  or description at once, the whole work item has the other in `title_beside` or `description_beside`, with who wrote it, and an
+  edit in the app takes the place of the one it shows alone. The app does not show the other yet.
+- **The server keeps each team's Brigade Board** (work item 583, ADRs 0056 and 0057). A member's machine can push the
+  board's change files to the server and read what is new, and a receive that waits also ends when the board moves:
+  section 3d of [the contract](../docs/backend-rest-v1.md). The server keeps every change it is given, in the order it
+  came, with the first content of a path for good, and hands on a file it cannot read. Each team's board is one file in
+  `boards/` in the data directory, so the nightly copy holds it. A change may be 1 MiB, its request 8 MiB, and one
+  member's installation may push 64 MiB of new changes in an hour. `/v1/info` and the answer to a registration name it:
+  `board.exchange`.
+- **The server knows the people of a team's board** (work item 585, ADR 0059). It gives each person an id that never
+  changes, and writes their name and labels into the board as files under `people/`. Which installation is which person is
+  its own record, which no file of the board changes: a label makes it only while nobody else has or had that label, and
+  the team's owner says the rest, through four requests that nobody else is answered (section 3e of
+  [the contract](../docs/backend-rest-v1.md)). For a team that moved in, and for one that was on the server before this
+  release, a label ties nobody until its owner has confirmed the list. A team whose board is not on the server has none
+  of this. `/v1/info` and the answer to a registration name it: `board.people`.
+- **People can sign in to a team's board in a browser, with a Google or a Microsoft account** (work item 586, ADRs 0060 and 0061). It
+  is off until you set it up: a client at one provider or both, a JSON file that names the server's address and each secret's
+  file, and `--app-config <file>`
+  ([Let people sign in to the board](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/sign-in.md)).
+  Nobody gets in by an address: each person needs a link that a member made for them, once. The app is under `/app/`. Four requests are new, `/v1/board/open`, `invite`, `withdraw` and `remove` (section 3f of
+  [the contract](../docs/backend-rest-v1.md)), and `board.app` is named where people can sign in. It needs a certificate that
+  browsers trust.
+- **The pages before the board have its look, and say what to do next** (work item 618, ADR 0077). Signing in and joining by a
+  link have a button for each provider that the server has, by that provider's own rules for it, and nothing is asked of a provider
+  before its button is pressed. A link that was used and one that is over are two pages, for 30 days after its end. Whoever
+  stops a sign-in, or signs in with an account that no team knows, tries again on the page that says so, and an invitation still waits.
+- **Whatever goes wrong has a page that says what to do** (work item 620, ADR 0079): a server that does not answer, no connection,
+  a fault, a page that broke, a team that let you go, an address with nothing at it, a browser that is too old or keeps no cookies. When the server does not answer, the page
+  tries again by itself. What somebody was writing is kept in their browser until it is sent, for 30 days at most, also when the tab is closed, and
+  but for the last seconds when the whole browser crashes; it goes when they sign out. A fault has a short reference that the server's log has too, on the line that begins `the board's app failed at` or `the board's app stopped in a browser`.
+  A browser that asks for `/` is led to the app, and at an address with nothing at it gets a page, where it got JSON; what is under `/v1/` is as it was.
+- **The server shows the board in the browser, and keeps it current there** (work item 587, ADR 0063). Whoever is let in sees
+  the board, each work item, the roadmap, the lists, the people and a search, and what a session changes is on the page in
+  under a second. Each list is in the order that the team gave it (work item 592, ADR 0064). It starts at a page with the
+  comments that wait for the person, their own work, what changed and the roadmap, and a person can star a work item or a filtered board (work item 597). The server keeps the stars, at most 50 for each person
+  and team, in the order the person gives them: they are in each browser the person signs in to, are shown to nobody else, and go when the person is
+  let in no more (work item 600, ADR 0072). Somebody who opens a team's board for the first time is told in a few words what it
+  is and offered one place to begin; on an empty board that is the first thing that has to be done. The command menu, the keys
+  and the stars are each told of once, when the person has gone the long way a few times. What they put away stays away in each of
+  their browsers (work item 619, ADR 0078). The app is
+  part of the server's binary and loads nothing from anywhere else. A board that somebody has open takes memory, about
+  five times the size of its changes, until an hour after the last request
+  ([Memory and ports](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/run-the-server.md#memory-and-ports)).
+- **A person changes the board in the browser** (work item 588, ADR 0066): everything that `brigade work-item` and `brigade
+  roadmap` change, with their rules. A change is one more file of the board, signed with the person's name, and is on every
+  member's machine as any other; plugin 0.65.0 reads it. What is sent twice is done once, also over a restart of the server.
+  A change that meets other changes of the board at each of eight tries is sent again by the app, and the server's log has a
+  line that names the team.
+  Of two people who write one title or one description, the second sees both texts and chooses. One account may write 64 MiB
+  in an hour. The team's owner is told in the app what waits for their word, and says there who is who and that everyone has
+  arrived. A board whose lists nobody ever changed shows its three lists.
+  A list that holds open work goes off the board only from the question that says how much is in it, and whoever changes
+  the lists is told what they were (work item 617).
+- **A title and a description are edited where they stand** (work item 602, ADR 0067), with nothing to save. The text goes to
+  the board when its writer leaves it, when they go to another window or close the tab, and after half a minute without a
+  key; a line says whether it is kept. All of an edit is one step to undo. A text that somebody else changed meanwhile is
+  never written over: both are shown once the writer leaves theirs
+  ([Open the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+- **A card that moves is seen to go** (work item 604). A held card leaves its place, the others make room where it would go,
+  and a place that a list's order does not allow is said before the card is dropped. A card that a key, a colleague or a session
+  moves goes to its new place in sight; with less movement asked for on the machine, it is just there.
+- **Several work items are added one after the other** (work item 603), from one place that has the title, the description and
+  what each one is given. It can stay open for the next one, and does so by itself under a roadmap item. What was written and
+  picked is kept when it is left, and a refusal is said in it, with the text.
+- **A key acts on the card under the pointer** (work item 605), with no click and without opening it; a card with a focus that
+  one can see comes first. Search and the roadmap are walked by key, and search marks every word in what it found.
+- **A snapshot of a server that holds a board is of format 5**, which an earlier server refuses, and says which version
+  to run. As long as no member has pushed a change, the directory is one that 0.10.2 starts on.
+
+### Changed
+
+- **The board has Brigade's new logo** (work item 621, ADR 0080): a B of five points and the edges that join them. It stands beside
+  the team's name and on the pages before the board, in a form of its own for a light page, a dark one and a small screen, and the
+  browser's tab, which had no icon, shows it too.
+- **A roadmap item is in no list** (work item 579, ADR 0070). The app is given its `part` (`settle`, `now`, `next` or `later`) in the
+  place of a list, and an act that puts one in a list is refused (`is_a_roadmap_item`).
+- **The server keeps a connection open after a receive and after the board's two requests** (work item 583, ADR 0056), so
+  the next one saves the round trips of a new connection. It still closes the connection after every other answer, and a
+  kept one that is not used for 60 seconds.
+
+## [0.10.2] — 2026-12-13
 
 **Who must act**
 

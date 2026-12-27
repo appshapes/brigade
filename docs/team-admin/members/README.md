@@ -1,6 +1,6 @@
 # Members
 
-Four commands, for the creator only. `rotate-secret` runs in a session or a terminal, its new secret to a file;
+The team's administration, for the creator only. `rotate-secret` runs in a session or a terminal, its new secret to a file;
 `revoke-member` and `transfer` run in **your own terminal** and refuse inside a session. Those three
 are pass-throughs to the adapter, so what you see is the adapter's own JSON envelope. They work on a team in a
 Supabase project and, from 0.53.0, on a team on a Brigade server of 0.4.0 or later, where the creator is called
@@ -15,6 +15,8 @@ with one command, in a terminal or a session, while the server's operator and yo
 | replace a leaked secret and evict whoever joined with it | [Rotate a leaked secret](#rotate-a-leaked-secret) |
 | hand the team to another member | [Transfer the team](#transfer-the-team) |
 | move the team to a Brigade server, from a Supabase project or from another server: one command, and your members run none | [Move the team to a server](#move-the-team-to-a-server) |
+| say which member is which person on the board, two machines with one label among them | [Say who is who on the board](#say-who-is-who-on-the-board) |
+| let somebody without a session open the board in a browser, and let them in no more | [Say who opens the board in a browser](#say-who-opens-the-board-in-a-browser) |
 | know what the creator's credential is, and what losing it costs | [Know where the authority lives](#know-where-the-authority-lives) |
 
 ## Revoke or ban a member
@@ -42,7 +44,8 @@ Details: [Transfer the team](transfer-the-team.md).
 ## Move the team to a server
 
 1. In a checkout of the team: `brigade team move --to <url> --secret-file <path>`, with the server's URL and
-   the file `team create` wrote. In a session, `/brigade:move` asks you for both and runs it.
+   the file `team create` wrote. In a session, `/brigade:move` asks you for the URL and
+   whether the file it found is the right one, and runs it.
 2. Add `--certificate sha256:<fingerprint>` for a server that made its own certificate, and
    `--create-token-file <path>` for one that asks for a creation token. Answer `y`.
 3. Commit and push `.brigade.json` in every repository of the team. Your members run nothing: each one's next
@@ -58,6 +61,27 @@ Details: [Transfer the team](transfer-the-team.md).
    with `brigade team move --ticket-file <path>`.
 
 Details: [Move the team to a server](move-the-team.md).
+
+## Say who is who on the board
+
+1. On a team whose board is on a Brigade server: `brigade board people` prints the persons and what waits for you.
+2. `brigade board confirm` confirms the list; `brigade board confirm <line>` one line.
+3. After a move, add `--move-done` once everybody has followed.
+4. `brigade board join <person> <the person they are>` makes two one; `brigade board part <installation>` makes one two.
+5. Or ask your session, which shows you the lines first: `/brigade:board-people`.
+
+Details: [Say who is who on the board](people.md).
+
+## Say who opens the board in a browser
+
+1. On a Brigade server whose operator has set up sign-in: `brigade board invite 'Dana Li'` makes a link that lets one
+   person in, once, for 7 days. Any member can.
+2. `brigade board people` shows who signs in, with which account, and who invited them.
+3. `brigade board withdraw <invitation>` ends a link nobody has opened.
+4. `brigade board remove <person>` lets somebody in no more, and prints how to end their membership
+   too.
+
+Details: [Say who opens the board in a browser](app.md).
 
 ## Know where the authority lives
 

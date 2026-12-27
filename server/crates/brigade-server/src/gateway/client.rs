@@ -92,15 +92,12 @@ impl Outbound {
         let uri: Uri = request
             .url
             .parse()
-            .map_err(|_| "a gateway's request has a URL that does not read".to_owned())?;
-        let host = uri
-            .host()
-            .ok_or("a gateway's request has a URL with no host")?
-            .to_owned();
+            .map_err(|_| "a request has a URL that does not read".to_owned())?;
+        let host = uri.host().ok_or("a request has a URL with no host")?.to_owned();
         let secure = match uri.scheme_str() {
             Some("https") => true,
             Some("http") if is_loopback(&host) => false,
-            _ => return Err(format!("a gateway's request to {host} is not HTTPS")),
+            _ => return Err(format!("a request to {host} is not HTTPS")),
         };
         // An IPv6 address is written between brackets in a URL and without them everywhere else: the
         // brackets are the URL's, and neither a connection nor a certificate's name takes them.
@@ -135,7 +132,7 @@ impl Outbound {
 }
 
 /// Whether `host` is this machine: the only host plain HTTP is spoken to.
-fn is_loopback(host: &str) -> bool {
+pub fn is_loopback(host: &str) -> bool {
     host.eq_ignore_ascii_case("localhost")
         || host
             .trim_start_matches('[')
@@ -169,7 +166,7 @@ where
     let body = request.body.clone().unwrap_or_default();
     let outgoing = builder
         .body(Full::new(Bytes::from(body)))
-        .map_err(|_| format!("a gateway's request to {host} has a header that does not read"))?;
+        .map_err(|_| format!("a request to {host} has a header that does not read"))?;
     let answer = sender
         .send_request(outgoing)
         .await
@@ -188,7 +185,7 @@ where
     let bytes = Limited::new(answer.into_body(), MAX_ANSWER_BYTES)
         .collect()
         .await
-        .map_err(|_| format!("the answer of {host} could not be read, or is longer than a gateway reads"))?
+        .map_err(|_| format!("the answer of {host} could not be read, or is longer than the server reads"))?
         .to_bytes();
     driving.abort();
     let text = String::from_utf8_lossy(&bytes);

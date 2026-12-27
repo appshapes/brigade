@@ -53,19 +53,59 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0043. Run every job on GitHub's own runners, and none on Blacksmith's](0043-run-every-job-on-githubs-own-runners-and-none-on-blacksmiths.md)
 - [0044. Run the docs gate's history tests weekly and when the check changes, not on every commit](0044-run-the-docs-gates-history-tests-weekly-and-when-the-check-changes.md)
 - [0045. Section 2 of the security page speaks for every backend, with each one's own retention](0045-section-2-of-the-security-page-speaks-for-every-backend.md)
-- [0046. Wake an idle Antigravity CLI session from an agent-started waker](0046-wake-an-idle-antigravity-cli-session-from-an-agent-started-waker.md)
+- [0046. A release closes the Done work items it carries](0046-a-release-closes-the-done-work-items-it-carries.md)
+- [0047. Write the board's page again at the heartbeat, and let it reload itself](0047-write-the-boards-page-again-at-the-heartbeat-and-let-it-reload-itself.md)
+- [0048. Pin the Claude Code plugin to the last release in its marketplace file](0048-pin-the-claude-code-plugin-to-the-last-release-in-its-marketplace-file.md)
+- [0049. Ask for the fixer's Claude App token with only issues at write](0049-ask-for-the-fixers-claude-app-token-with-only-issues-at-write.md)
+- [0050. Keep the fixer's Claude App token at pull requests: write](0050-keep-the-fixers-claude-app-token-at-pull-requests-write.md)
+- [0051. Let a Codex or Muse hook be its own inside another harness's session](0051-let-a-codex-or-muse-hook-be-its-own-inside-another-harnesss-session.md)
+- [0052. Merge a labelled pull request at the commit the reviewer approved, and accept the agents' other reach](0052-merge-a-labelled-pull-request-at-the-commit-the-reviewer-approved.md)
+- [0053. Let a command's nearest host ancestor decide its session](0053-let-a-commands-nearest-host-ancestor-decide-its-session.md)
+- [0054. Know Antigravity CLI by its agy process](0054-know-antigravity-cli-by-its-agy-process.md)
+- [0055. Write the board's rules in Rust too, held to Go by one set of test boards](0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)
+- [0056. Exchange the board as a union of change files, by position](0056-exchange-the-board-as-a-union-of-change-files-by-position.md)
+- [0057. Keep each team's board in a file beside the log](0057-keep-each-teams-board-in-a-file-beside-the-log.md)
+- [0058. Keep every team's board on its Brigade server, with no switch](0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)
+- [0059. Give a person an id, and let the server, not the board, hold who is who](0059-give-a-person-an-id-and-let-the-server-hold-who-is-who.md)
+- [0060. Let a person in by a one-time link and a Google or Microsoft account, never by an email address](0060-let-a-person-in-by-a-one-time-link-and-an-account.md)
+- [0061. Let no sign-in join two persons for good](0061-let-no-sign-in-join-two-persons-for-good.md)
+- [0062. Let the owner's session say who is who on the board](0062-let-the-owners-session-say-who-is-who.md)
+- [0063. Serve the app from the server's own binary, and keep a team's board folded beside the engine](0063-serve-the-app-from-the-servers-own-binary.md)
+- [0064. Order a list by a point on each work item](0064-order-a-list-by-a-point-on-each-work-item.md)
+- [0065. Remove a work item's scratch when it lands](0065-remove-a-work-items-scratch-when-it-lands.md)
+- [0066. Judge an act on the folded board, and take it only if the board still stands there](0066-judge-an-act-on-the-folded-board-and-take-it-only-if-the-board-still-stands.md)
+- [0067. Write a text when its writer leaves it, and undo an edit as one](0067-write-a-text-when-its-writer-leaves-it-and-undo-an-edit-as-one.md)
+- [0068. Say how work ended and what it waits on, and read the rest](0068-say-how-work-ended-and-what-it-waits-on.md)
+- [0069. Keep both texts when two people write one at once](0069-keep-both-texts-when-two-people-write-one-at-once.md)
+- [0070. Keep a project's PRD on the board, apart from its roadmap](0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)
+- [0071. Give a decision its form on the board](0071-give-a-decision-its-form-on-the-board.md)
+- [0072. Keep what a person starred with the server, beside their sign-in](0072-keep-what-a-person-starred-with-the-server-beside-their-sign-in.md)
+- [0073. Let the server hold that a page is its account's](0073-let-the-server-hold-that-a-page-is-its-accounts.md)
+- [0074. Let an answer that was given in error be taken back, and nothing else](0074-let-an-answer-given-in-error-be-taken-back.md)
+- [0075. Ask the owner about a promise of the security page, never about its wording](0075-ask-the-owner-about-a-promise-of-the-security-page-never-its-wording.md)
+- [0076. Let no command that reads write when it is given one more word](0076-let-no-command-that-reads-write-when-it-is-given-one-more-word.md)
+- [0077. Draw the providers' buttons by their rules, from our own server](0077-draw-the-providers-buttons-by-their-rules-from-our-own-server.md)
+- [0078. Keep with the server what a person has put away of what is said once](0078-keep-with-the-server-what-a-person-has-put-away-of-what-is-said-once.md)
+- [0079. Keep what is not sent in the browser, and say what went wrong by a reference](0079-keep-what-is-not-sent-in-the-browser-and-say-what-went-wrong-by-a-reference.md)
+- [0080. Make every form of the logo from seven masters](0080-make-every-form-of-the-logo-from-seven-masters.md)
+- [0081. React on Slack with the workspace's own Brigade emoji, and with Slack's where it has none](0081-react-on-slack-with-the-workspaces-own-brigade-emoji.md)
+- [0082. Start Chrome and Edge themselves for the member's page on macOS, and never say that a page is open](0082-start-chrome-and-edge-themselves-on-macos-and-never-say-that-a-page-is-open.md)
+- [0083. Let the session that moves a team propose the secret file by its name](0083-let-the-session-that-moves-a-team-propose-the-secret-file.md)
+- [0084. Let a person write to a session by its name](0084-let-a-person-write-to-a-session-by-its-name.md)
+- [0085. Wake an idle Antigravity CLI session from an agent-started waker](0085-wake-an-idle-antigravity-cli-session-from-an-agent-started-waker.md)
 
 ## Record a decision
 
 1. **While it waits on someone**, it is not a file. A decision that waits on the owner's own hand, on another
    session or on evidence not yet measured is a work item on the Brigade Board tagged `decision` beside `brigade`:
    the question, the options and the evidence in the sections of [the template](0000-template.md), and the ruling
-   as a comment. Ask for the owner's ruling with
-   `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin. The session that
-   receives the answer records it with `brigade work-item comment <work item>`, the owner's words on stdin. The
-   asking session, or another session of the member who asked, closes the ask with
-   `brigade decision --close <the ask's id>`, the ruling as its outcome on stdin; a session of another member
-   that receives the answer records it and tells the asker (ADR 0002).
+   as a decision on it. Ask for the owner's ruling with
+   `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin, which writes it on the work item
+   too. An answer that the owner gives on the board closes the ask. When it came another way, the asking session, or another session
+   of the member who asked, closes it with `brigade decision --close <the ask's id> --given-by <the owner's roster label>`, the
+   owner's words on stdin, which writes the answer on the work item; a session of another member that receives the answer tells the
+   asker (ADRs 0002 and 0071). With a Brigade of 0.65.0 or older the record is a comment, `brigade work-item comment <work item>`,
+   and the close has no `--given-by`.
 2. **Once it is decided**, copy the template to `NNNN-short-title.md` with the next number, the title in the
    imperative, and write it in the same change as the code, the rule or the page it explains. Until it is on
    `master` it can still be revised, on a pull request's branch too. Its Status is

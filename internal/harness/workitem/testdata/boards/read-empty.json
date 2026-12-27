@@ -1,0 +1,22 @@
+{
+  "rule": "A board nobody has written to has the three first lists, no work item, and 1 as its next number.",
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

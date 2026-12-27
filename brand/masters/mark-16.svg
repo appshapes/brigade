@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <g id="edges" fill="#13315c">
+    <rect x="1" y="4" width="3" height="1"/>
+    <rect x="1" y="10" width="3" height="2"/>
+    <path d="M5 0H8.4A1.6 1.6 0 0 1 10 1.6V3H5Z"/>
+    <path d="M5 6H10V9H5Z"/>
+    <path d="M5 13H11V14.4A1.6 1.6 0 0 1 9.4 16H5Z"/>
+  </g>
+  <g id="points" fill="#f2a33c">
+    <rect x="1" y="0" width="3" height="3" rx="1.15"/>
+    <rect x="11" y="3" width="3" height="3" rx="1.15"/>
+    <rect x="1" y="6" width="3" height="3" rx="1.15"/>
+    <rect x="12" y="10" width="3" height="3" rx="1.15"/>
+    <rect x="1" y="13" width="3" height="3" rx="1.15"/>
+  </g>
+</svg>

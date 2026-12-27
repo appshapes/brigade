@@ -194,11 +194,11 @@ const (
 	stDemoText  = "vertical-align:middle;padding:12px 16px;font-family:" + font + ";font-size:14px;line-height:21px;color:#374151"
 	stPreheader = "display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#f3f4f6;opacity:0"
 
-	// The demo card at the end: the README's video. Template chrome, like the footer: the writer never names it.
-	demoURL   = "https://youtu.be/4ELiHEaAagY"
-	demoThumb = "https://img.youtube.com/vi/4ELiHEaAagY/mqdefault.jpg"
-	demoAlt   = "Brigade demo video, 2 minutes 14 seconds"
-	demoText  = "Two minutes of two people's sessions working together."
+	// The demo card at the end: the README's video (TestDemoCardIsTheReadmesVideo). Template chrome, like the footer: the writer never names it.
+	demoURL   = "https://youtu.be/HbrichA-gok"
+	demoThumb = "https://img.youtube.com/vi/HbrichA-gok/mqdefault.jpg"
+	demoAlt   = "Brigade demo video, 1 minute 23 seconds"
+	demoText  = "82 seconds: two agents settle a question, and the work lands on the team's board."
 
 	iconPath = "plugin/.claude-plugin/icon.png"
 )

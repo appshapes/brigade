@@ -42,7 +42,7 @@ use brigade_core::wire::JoinSecret;
 use brigade_gateway::connector::{Provider, SendError};
 use brigade_gateway::notes::slack as ns;
 use brigade_gateway::providers::{Postmark, Resend, Slack};
-use brigade_gateway::{HttpRequest, OutboundMail};
+use brigade_gateway::{HttpRequest, OutboundMail, SlackError};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore};
 
 use self::client::{Outbound, Reply};
@@ -110,6 +110,8 @@ pub struct SlackSide {
     pub workspace: String,
     /// The bot's own user id, once `auth.test` has said it: the Edge Function learned it once an instance.
     bot_user: std::sync::Mutex<Option<String>>,
+    /// Until when the workspace is not asked for its emoji [`ns::REACTION`], because it had none.
+    without_emoji_until: std::sync::Mutex<Option<Timestamp>>,
 }
 
 impl SlackSide {
@@ -132,6 +134,37 @@ impl SlackSide {
             *kept = Some(id.clone());
         }
         Some(id)
+    }
+
+    /// Puts the bot's reaction on a person's message that was sent on: the workspace's emoji
+    /// [`ns::REACTION`], or [`ns::REACTION_WITHOUT_EMOJI`] where it has none. A reaction that fails is not
+    /// tried again and is nobody's failure: the message is sent on already.
+    ///
+    /// Slack's reference does not say what it answers for an emoji a workspace does not have, so no code is
+    /// looked for. A workspace has none when Slack said no to the emoji and then took its own on the same
+    /// message; it is then not asked for it for [`ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS`].
+    pub async fn react(&self, gateways: &Gateways, channel: &str, ts: &str, now: Timestamp) {
+        let reacted = async |name: &str| match gateways
+            .asked(&self.api.add_reaction_request(channel, ts, name))
+            .await
+        {
+            Ok(reply) => Slack::add_reaction_answer(reply.status, &reply.body),
+            Err(why) => Err(SlackError::unanswered(&why)),
+        };
+        let without = |until: &Option<Timestamp>| until.is_some_and(|until| now < until);
+        if self.without_emoji_until.lock().is_ok_and(|until| without(&until)) {
+            let _ = reacted(ns::REACTION_WITHOUT_EMOJI).await;
+            return;
+        }
+        match reacted(ns::REACTION).await {
+            Err(error) if error.refused() => {}
+            _ => return,
+        }
+        if reacted(ns::REACTION_WITHOUT_EMOJI).await.is_ok()
+            && let Ok(mut until) = self.without_emoji_until.lock()
+        {
+            *until = Some(now.plus_seconds(ns::EMOJI_ASKED_AGAIN_AFTER_SECONDS));
+        }
     }
 }
 
@@ -248,6 +281,7 @@ pub fn ready(config: config::Gateways, data: &Path) -> Result<Option<Ready>, Str
                 bot_handle: or(slack.bot_handle, ns::DEFAULT_BOT_HANDLE),
                 workspace: or(slack.workspace, ns::DEFAULT_WORKSPACE),
                 bot_user: std::sync::Mutex::new(None),
+                without_emoji_until: std::sync::Mutex::new(None),
             })
         }
     };
@@ -564,12 +598,19 @@ mod tests {
         held.pop();
         assert!(!gateways.full());
         held.push(gateways.place().expect("the place that was left"));
-        // A stop waits for the requests that are being answered, and for no longer than they take.
-        let waited = tokio::time::timeout(std::time::Duration::from_millis(50), gateways.idle()).await;
-        assert!(waited.is_err());
-        drop(held);
-        let waited = tokio::time::timeout(std::time::Duration::from_secs(5), gateways.idle()).await;
-        assert!(waited.is_ok());
+        // A stop waits for the requests that are being answered, and for no longer than they take. Held by
+        // the order of events and not by a clock (work item 451): the stop is not over while a place is
+        // held, and it is over at the next look once the last is let go.
+        {
+            use std::future::Future;
+            use std::task::{Context, Poll, Waker};
+            let mut look = Context::from_waker(Waker::noop());
+            let mut idle = std::pin::pin!(gateways.idle());
+            assert!(idle.as_mut().poll(&mut look).is_pending());
+            assert!(idle.as_mut().poll(&mut look).is_pending());
+            drop(held);
+            assert_eq!(idle.as_mut().poll(&mut look), Poll::Ready(()));
+        }
         assert!(gateways.place().is_some());
 
         // A delivery is carried by one request at a time, and is free to be carried again once that one

@@ -51,6 +51,13 @@ func board(t *testing.T) string {
 	if err := s.Change(read().ByNumber(274)[0], &workitem.Fields{Closed: ptr(true)}, "", alice); err != nil {
 		t.Fatal(err)
 	}
+	project, err := s.AddProject(read(), workitem.ProjectFields{Name: ptr("Brigade"), Text: ptr("What it is.")}, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddRequirement(read(), workitem.RequirementFields{Project: &project, Title: ptr("Messages reach a session")}, alice); err != nil {
+		t.Fatal(err)
+	}
 	// What a sync engine leaves in the folder is no change: its marker,
 	// and a conflict copy beside a work item's changes.
 	if err := os.MkdirAll(filepath.Join(folder, ".stfolder"), 0o700); err != nil {
@@ -67,15 +74,36 @@ func board(t *testing.T) string {
 	return folder
 }
 
+// putOffRoadmapItem adds a roadmap item, which is in no list, and puts it off.
+func putOffRoadmapItem(t *testing.T, folder string) {
+	t.Helper()
+	s := workitem.Store{Folder: folder}
+	for _, set := range []workitem.Fields{{Title: ptr("A machine without a session"), Kind: ptr(workitem.KindRoadmap)}, {State: ptr(workitem.StateLater)}} {
+		b, err := workitem.Read(folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if at := b.ByNumber(275); len(at) > 0 {
+			err = s.Change(at[0], &set, "", alice)
+		} else {
+			_, err = s.Add(b, set, alice)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // TestCopyCarriesABoardOverAsItsReadersSeeIt: every work item arrives
 // with its id, number, list, comments and history, and the lists with
-// their names and what is hidden; a sync engine's own files are left
-// behind; a second run writes nothing; and the second folder's files are
+// their names and what is hidden, and a project with its requirement; a
+// sync engine's own files are left behind; a second run writes nothing; and the second folder's files are
 // private.
 func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	from := board(t)
 	to := filepath.Join(t.TempDir(), "boards", "now")
+	putOffRoadmapItem(t, from)
 	src, err := workitem.Read(from)
 	if err != nil {
 		t.Fatal(err)
@@ -84,8 +112,8 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("copy: %v", err)
 	}
-	if done.Items != 3 || done.Changes != 7 || done.Written != 7 || done.Left != 2 {
-		t.Errorf("copied = %+v, want 3 work items in 7 changes, all written, and the two files that are no change left behind", done)
+	if done.Items != 4 || done.Changes != 11 || done.Written != 11 || done.Left != 2 {
+		t.Errorf("copied = %+v, want 4 work items, a project and a requirement in 11 changes, all written, and the two files that are no change left behind", done)
 	}
 	got, err := workitem.Read(to)
 	if err != nil {
@@ -97,16 +125,26 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 	for i, want := range src.Items {
 		it := got.Items[i]
 		if it.ID != want.ID || it.Number != want.Number || it.Title != want.Title || it.Description != want.Description || it.List != want.List ||
-			it.Closed != want.Closed || !it.CreatedAt.Equal(want.CreatedAt) || len(it.Comments) != len(want.Comments) || len(it.History) != len(want.History) {
+			it.State != want.State || !it.CreatedAt.Equal(want.CreatedAt) || len(it.Comments) != len(want.Comments) || len(it.History) != len(want.History) {
 			t.Errorf("work item %d as carried = %+v, want %+v", want.Number, it, want)
 		}
 	}
 	closed := got.ByNumber(274)[0]
-	if !closed.Closed || closed.List != "done" || len(closed.Comments) != 1 || closed.Comments[0].Text != "Landed on master." || closed.CreatedBy != alice.Member || len(closed.History) != 3 {
+	if closed.State != workitem.StateEnded || closed.List != "done" || len(closed.Comments) != 1 || closed.Comments[0].Text != "Landed on master." || closed.CreatedBy != alice.Member || len(closed.History) != 3 {
 		t.Errorf("work item 274 as carried = %+v", closed)
+	}
+	if goal := got.ByNumber(275)[0]; !goal.IsRoadmap() || goal.List != "" || got.Part(goal) != workitem.PartLater {
+		t.Errorf("the roadmap item, which is in no list, as carried = %+v", goal)
 	}
 	if len(got.Lists) != 4 || !got.Lists[0].Hidden || got.Lists[1].Name != "Wanting" {
 		t.Errorf("lists as carried = %+v", got.Lists)
+	}
+	projects, requirements := got.Projects(), got.AllRequirements()
+	if len(projects) != 1 || projects[0].Name != "Brigade" || projects[0].Text.Text != "What it is." {
+		t.Errorf("projects as carried = %+v", projects)
+	}
+	if len(requirements) != 1 || requirements[0].Project != src.Projects()[0].ID || requirements[0].Title.Text != "Messages reach a session" {
+		t.Errorf("requirements as carried = %+v", requirements)
 	}
 	if _, err := os.Stat(filepath.Join(to, ".stfolder")); !os.IsNotExist(err) {
 		t.Errorf("the sync engine's marker was carried over: %v", err)
@@ -120,7 +158,7 @@ func TestCopyCarriesABoardOverAsItsReadersSeeIt(t *testing.T) {
 		}
 	}
 	again, err := Copy(from, to)
-	if err != nil || again.Written != 0 || again.Changes != 7 {
+	if err != nil || again.Written != 0 || again.Changes != 11 {
 		t.Errorf("a second run: %+v %v, want nothing written", again, err)
 	}
 }
@@ -267,7 +305,7 @@ func TestCopyWritesNothingIntoABoardWithChangesOfItsOwn(t *testing.T) {
 // TestAddCarriesCardsUnderTheNumbersTheyHad: a card whose number the
 // board has free keeps it; one whose number is taken gets the next free
 // number above both sequences and says where it came from on the first
-// line of its description; the comments follow in order; a description
+// line of its description; its tags are split at commas; the comments follow in order; a description
 // longer than one holds goes on as comments; and a second run writes
 // nothing.
 func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
@@ -276,7 +314,7 @@ func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
 	line := strings.Repeat("a line of a long specification ", 4) + "\n"
 	long := strings.Repeat(line, workitem.MaxDescriptionChars/len(line)+10)
 	cards := []Card{
-		{Number: 281, Title: "The newest card", List: "Wanting", Tags: []string{"cavalry"}},
+		{Number: 281, Title: "The newest card", List: "Wanting", Tags: []string{"cavalry, review-2026-11", "ci,", "Cavalry"}},
 		{Number: 198, Title: "An old card", Description: "What the old card asks for.", List: "hibernating", Comments: []string{"dana, 2026-10-02:\nfirst", "erin, 2026-10-03:\nsecond"}},
 		{Number: 273, Title: "A card whose number is taken", Description: "Its own description."},
 		{Number: 265, Title: "Another whose number is taken", Description: long},
@@ -315,7 +353,10 @@ func TestAddCarriesCardsUnderTheNumbersTheyHad(t *testing.T) {
 		len(old.Comments) != 2 || old.Comments[0].Text != "dana, 2026-10-02:\nfirst" || old.Comments[1].Text != "erin, 2026-10-03:\nsecond" {
 		t.Errorf("card 198 as carried = %+v", old)
 	}
-	if newest := b.ByNumber(281)[0]; newest.List != "wanting" || len(newest.Tags) != 1 || newest.Tags[0] != "cavalry" || newest.Description != "" {
+	// A tag with a comma is split at it, as every road onto the board does
+	// (work item 570); the piece a comma leaves empty is dropped, and so is
+	// a repeat, before the tags are counted.
+	if newest := b.ByNumber(281)[0]; newest.List != "wanting" || strings.Join(newest.Tags, "|") != "cavalry|review-2026-11|ci" || newest.Description != "" {
 		t.Errorf("card 281 as carried = %+v", newest)
 	}
 	if taken := b.ByNumber(283)[0]; taken.Description != "Trello card 273\n\nIts own description." || taken.List != "wanting" || taken.History[0].What != "created in Wanting" {

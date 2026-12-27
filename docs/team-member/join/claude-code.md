@@ -33,7 +33,8 @@ There is no `--profile`, no `--url` and no `--key`: the project file supplies al
   the profile that terminal names, the default profile's when it names none. Where your sessions run under
   another profile, pass `--label '<label>'`; a label the team already holds is corrected the same way
   ([Choose your label](your-label.md#join-from-a-terminal)).
-- A project that syncs folders (its `.brigade.json` carries a `sync` member) needs Syncthing on your PATH:
+- A project whose `.brigade.json` lists folders to sync, or has a board that no Brigade server keeps, needs Syncthing on
+  your PATH:
   `brew install syncthing`, `sudo apt install syncthing`. Without it the session connects and a prompt soon after
   says file sync is off.
 - The file's `adapter` field names the backend's kind. `supabase` (or no name) and `rest`, a Brigade server, are

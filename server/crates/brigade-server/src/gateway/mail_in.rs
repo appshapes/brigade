@@ -415,6 +415,7 @@ mod tests {
         );
         put("re-in-2", "nobody", &format!("to: {tail}\n\nhello"));
         put("re-in-3", "pat@example.com", "sessions");
+        put("re-in-4", "pat@example.com", "to: Payments-API\n\nby name");
 
         // A webhook with another's signature, or none, is refused before anything is fetched.
         let mut forged = received("re-in-1");
@@ -495,6 +496,17 @@ mod tests {
             asked(&world, &received("re-in-2")).await,
             (200, json!({"dropped": 400}))
         );
+        // A session is reached by its name as well, and the person is not answered.
+        let answered = |resend: &StandIn| {
+            let asked = resend.asked();
+            asked
+                .iter()
+                .filter(|asked| asked.named() == "POST /emails")
+                .count()
+        };
+        let (status, said) = asked(&world, &received("re-in-4")).await;
+        assert_eq!((status, &said["to"]), (200, &json!(world.ops.session)), "{said}");
+        assert_eq!(answered(&resend), 0);
         // A command is answered by mail, with the roster.
         assert_eq!(
             asked(&world, &received("re-in-3")).await,
@@ -521,10 +533,10 @@ mod tests {
         assert_eq!(
             reply["text"],
             json!(format!(
-                "Sessions on Brigade team ops right now (names and labels are their owners' own words):\n\n  {tail}  payments-api  idle  alice@example.com\n\nTo write to one, send an email to ops@example.com whose first line is:\n\n  to: <the five characters in the first column, or a member's label>\n"
+                "Sessions on Brigade team ops right now (names and labels are their owners' own words):\n\n  {tail}  payments-api  idle  alice@example.com\n\nTo write to one, send an email to ops@example.com whose first line is:\n\n  to: <the five characters in the first column, the session's name, or a member's label>\n"
             ))
         );
-        assert_eq!(world.ops.inbox().await.len(), 1);
+        assert_eq!(world.ops.inbox().await.len(), 2);
     }
 
     #[tokio::test]

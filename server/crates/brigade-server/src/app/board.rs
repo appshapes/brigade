@@ -1,0 +1,2263 @@
+//! A team's board as the app reads it: folded once, kept beside the engine, and gone on with from there.
+//!
+//! The engine says who a browser is and which changes a board has; it reads and folds none of them, because every
+//! message of every team waits for that one thread. A fold is made at the first request for its board, on a thread
+//! that answers no other request, goes on with each later change, and is let go of after an hour in which nobody asked. A
+//! team that does not use the app has none.
+//!
+//! Each work item is kept as the text an answer has it in, with the position of the last change after which it reads
+//! differently. So a browser is answered with what changed after its own position, and nothing is compared or
+//! written again for it.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use brigade_board::Board;
+use brigade_board::act::{Act, Key, Made, Reason, Refusal};
+use brigade_board::change::{MAX_LABEL, clean_label};
+use brigade_board::decisions::place;
+use brigade_board::item::Item;
+use brigade_board::marks::{Questions, Still, start_of};
+use brigade_board::releases::Dropped;
+use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
+use brigade_board::write::{Author, File};
+use brigade_core::access::Reader;
+use brigade_core::board::Change;
+use brigade_core::people::instant;
+use brigade_core::{Code, Error};
+use ring::digest::{SHA256, digest};
+use serde::Serialize;
+use serde_json::json;
+use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
+
+use crate::boards::Stand;
+use crate::engine::{self, BoardAsk, Client, Put};
+use crate::note::{note, now};
+use crate::said;
+
+/// How long a fold is kept that nobody asks for.
+const KEPT: Duration = Duration::from_secs(60 * 60);
+
+/// How many boards are read, folded or searched at once: the machine's other work goes on beside them.
+const AT_ONCE: usize = 4;
+
+/// How many requests wait for a change at once, of one person in one team and of everybody. The server has 1,024
+/// connections, and the members' sessions wait on them too.
+const WAITING_OF_ONE: usize = 16;
+const WAITING_OF_ALL: usize = 512;
+
+/// How long somebody is told to wait who has more waiting than that, in milliseconds.
+const COME_AGAIN_MS: u64 = 15_000;
+
+/// How often an act is judged at most while changes of others come between.
+const TRIES: usize = 8;
+
+/// The most work items a search answers with.
+const MOST_FOUND: usize = 50;
+
+/// A part of an answer as it is written, and the position after which it reads so.
+struct Written {
+    text: String,
+    at: u64,
+}
+
+/// The parts of a board that are no work item's, by their names in an answer.
+const PARTS: [&str; 7] = [
+    "lists",
+    "past_lists",
+    "finished_list",
+    "roadmap",
+    "people",
+    "projects",
+    "asked",
+];
+
+/// A team's board, folded.
+#[derive(Default)]
+pub struct Fold {
+    /// The name of the board it is of.
+    name: String,
+    board: Board,
+    position: u64,
+    cursor: String,
+    rows: BTreeMap<String, Written>,
+    parts: [Option<Written>; 7],
+    /// The position after which each project's page may read differently, by its id.
+    pages: BTreeMap<String, u64>,
+    /// Before this position the fold does not know what else a change made read differently.
+    floor: u64,
+}
+
+/// A project as the frame names it. An open page of it is read again when `changed` is higher than the position it was
+/// read at.
+#[derive(Serialize)]
+struct Named<'a> {
+    #[serde(flatten)]
+    row: ProjectRow<'a>,
+    changed: u64,
+}
+
+/// The projects whose pages have something of a change in one of the board's directories.
+fn pages_with(board: &Board, change: &Change) -> Vec<String> {
+    let mut parts = change.path.split('/');
+    match (parts.next(), parts.next()) {
+        (Some("projects"), Some(id)) => vec![id.to_owned()],
+        (Some("requirements"), Some(id)) => {
+            // What replaces another changes how that one reads.
+            let one = board.requirement(id);
+            let other = one.and_then(|one| board.requirement(&one.replaces));
+            one.into_iter()
+                .chain(other)
+                .map(|one| one.project.clone())
+                .collect()
+        }
+        (Some("items"), Some(id)) => board
+            .item(id)
+            .map(|item| board.pages_of(item))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// What cannot be written as JSON is nothing of a board's; the server says so and goes on.
+fn text(value: &impl Serialize) -> Result<String, Error> {
+    serde_json::to_string(value).map_err(|_| Error::internal("the server could not write its answer"))
+}
+
+impl Fold {
+    /// Goes on to `stand`, with the changes between.
+    fn take(&mut self, stand: &Stand, changes: &[Change]) -> Result<(), Error> {
+        if self.name != stand.board {
+            *self = Self {
+                name: stand.board.clone(),
+                ..Self::default()
+            };
+        }
+        if stand.position == self.position && self.position > 0 {
+            return Ok(());
+        }
+        let (first, before) = (self.position == 0, self.position);
+        let mut touched: BTreeMap<&str, u64> = BTreeMap::new();
+        // The last position of a change that other work items may read differently for: of the people, of the lists, of
+        // the projects, of the releases, and of a roadmap item, with which those under it are put off or in a project.
+        let mut of_others = 0;
+        let is_roadmap = |board: &Board, id: &str| board.item(id).is_some_and(Item::is_roadmap);
+        let were: Vec<&str> = changes
+            .iter()
+            .filter_map(|change| change.path.strip_prefix("items/")?.split('/').next())
+            .filter(|id| is_roadmap(&self.board, id))
+            .collect();
+        for (change, position) in changes.iter().zip(before + 1..) {
+            let mut parts = change.path.split('/');
+            match (parts.next(), parts.next()) {
+                (Some("items"), Some(id)) => drop(touched.insert(id, position)),
+                (Some("people" | "lists" | "projects" | "releases"), _) => of_others = position,
+                _ => {}
+            }
+        }
+        let files = changes
+            .iter()
+            .map(|change| (change.path.as_str(), change.content.as_bytes()));
+        let was_under: Vec<(String, u64)> = touched
+            .iter()
+            .filter_map(|(id, at)| Some((self.board.item(id)?.roadmap.clone(), *at)))
+            .collect();
+        let places: BTreeSet<String> = changes
+            .iter()
+            .filter_map(|change| {
+                let mut parts = change.path.split('/');
+                Some(format!("{}/{}", parts.next()?, parts.next()?))
+            })
+            .collect();
+        let decided = |board: &Board| -> usize { places.iter().map(|at| board.count_decisions(at)).sum() };
+        let had_decided = decided(&self.board);
+        let mut pages: Vec<String> = Vec::new();
+        for change in changes.iter().filter(|_| !first) {
+            pages.extend(pages_with(&self.board, change));
+        }
+        self.board.put(files);
+        for change in changes.iter().filter(|_| !first) {
+            pages.extend(pages_with(&self.board, change));
+        }
+        let is_decided = decided(&self.board) != had_decided;
+        // A decision can take the place of one that stands elsewhere, which reads differently from then on. Pages need not be
+        // looked for: each is another one then.
+        let mut elsewhere: Vec<(String, u64)> = Vec::new();
+        for (change, position) in changes.iter().zip(before + 1..).filter(|_| is_decided) {
+            let mut parts = change.path.split('/');
+            if let (Some(dir), Some(id)) = (parts.next(), parts.next()) {
+                // That one can have taken the place of one on a third, and so on.
+                let mut met = vec![format!("{dir}/{id}")];
+                let mut next = 0;
+                while let Some(at) = met.get(next).cloned() {
+                    next += 1;
+                    for other in self.board.bound_at(&at) {
+                        if !met.iter().any(|had| had == other) {
+                            met.push(other.to_owned());
+                        }
+                    }
+                }
+                for other in met.iter().skip(1) {
+                    if let Some(("items", id)) = place(other) {
+                        elsewhere.push((id.to_owned(), position));
+                    }
+                }
+            }
+        }
+        for (id, at) in &elsewhere {
+            let had = touched.entry(id).or_insert(*at);
+            *had = (*at).max(*had);
+        }
+        self.position = stand.position;
+        self.cursor.clone_from(&stand.cursor);
+        for (id, at) in &touched {
+            if were.contains(id) || is_roadmap(&self.board, id) {
+                of_others = of_others.max(*at);
+            }
+        }
+        // A page has names, and how work stands, which each of those changes can make read differently. It has decisions too,
+        // from anywhere on the board, and what one reads as is another only once something is decided somewhere.
+        if first || of_others > 0 || is_decided {
+            pages = self
+                .board
+                .projects()
+                .iter()
+                .map(|project| project.record.id.clone())
+                .collect();
+        }
+        for page in pages {
+            self.pages.insert(page, stand.position);
+        }
+        if first || of_others > 0 {
+            let parts = self.board.parts();
+            if first {
+                // Where a roadmap item is on the roadmap can have changed with any work that was ever under it.
+                let under: Vec<(&str, u64)> = touched
+                    .iter()
+                    .filter_map(|(id, at)| Some((self.board.item(id)?, *at)))
+                    .flat_map(|(item, at)| item.ever_under().map(move |above| (above, at)))
+                    .collect();
+                for (above, at) in under {
+                    let had = touched.entry(above).or_insert(at);
+                    *had = at.max(*had);
+                }
+            }
+            for item in self.board.items() {
+                let text = text(&self.board.row(item, &parts))?;
+                let at = touched.get(item.id.as_str()).copied();
+                match self.rows.get_mut(&item.id) {
+                    Some(row) if row.text == text && at.is_none() => {}
+                    _ => {
+                        let at = at.unwrap_or(stand.position);
+                        self.rows.insert(item.id.clone(), Written { text, at });
+                    }
+                }
+            }
+        } else {
+            // The roadmap item that a work item was under, or is, can be in another part of the roadmap since.
+            let above = touched.iter().filter_map(|(id, at)| {
+                let now = self.board.item(id)?.roadmap.as_str();
+                Some((now, *at))
+            });
+            let above: Vec<(String, u64)> = above
+                .map(|(id, at)| (id.to_owned(), at))
+                .chain(was_under)
+                .filter(|(id, _)| !id.is_empty())
+                .collect();
+            let parts = if above.is_empty() {
+                BTreeMap::new()
+            } else {
+                self.board.parts()
+            };
+            for (id, at) in touched {
+                if let Some(item) = self.board.item(id) {
+                    let text = text(&self.board.row(item, &parts))?;
+                    self.rows.insert(id.to_owned(), Written { text, at });
+                }
+            }
+            for (id, at) in above {
+                if let Some(item) = self.board.item(&id).filter(|item| item.is_roadmap()) {
+                    let text = text(&self.board.row(item, &parts))?;
+                    match self.rows.get_mut(&id) {
+                        Some(row) if row.text == text => {}
+                        _ => drop(self.rows.insert(id, Written { text, at })),
+                    }
+                }
+            }
+        }
+        if first {
+            // An earlier fold may have read differently for such a change, and nobody knows where. And one of a
+            // board past the cap may have had a work item that this one has not.
+            self.floor = if self.board.is_past_the_cap() {
+                stand.position
+            } else {
+                of_others
+            };
+        }
+        // Past the most that a board shows a work item can fall out of it, and no answer says that one is gone.
+        if self.rows.len() != self.board.items().count() {
+            let board = &self.board;
+            self.rows.retain(|id, _| board.item(id).is_some());
+            self.floor = stand.position;
+        }
+        let frame = self.board.frame();
+        let named = frame.projects.into_iter().map(|row| Named {
+            changed: self.pages.get(row.id).copied().unwrap_or(stand.position),
+            row,
+        });
+        let projects = text(&named.collect::<Vec<_>>())?;
+        let parts = [
+            text(&frame.lists)?,
+            text(&frame.past_lists)?,
+            text(&frame.finished_list)?,
+            text(&frame.roadmap)?,
+            text(&frame.people)?,
+            projects,
+            text(&frame.asked)?,
+        ];
+        for ((had, text), name) in self.parts.iter_mut().zip(parts).zip(PARTS) {
+            if had.as_ref().is_none_or(|had| had.text != text) {
+                // A board that never had a project, or a question, says nothing of them.
+                let ever = match name {
+                    "projects" => self.board.has_projects(),
+                    "asked" => self.board.has_decisions(),
+                    _ => true,
+                };
+                let at = if had.is_none() && text == "[]" && !ever {
+                    0
+                } else {
+                    stand.position
+                };
+                *had = Some(Written { text, at });
+            }
+        }
+        Ok(())
+    }
+
+    /// The parts that read differently after a position, as members of an answer.
+    fn parts_after(&self, position: u64) -> String {
+        let mut members = String::new();
+        for (name, part) in PARTS.iter().zip(&self.parts) {
+            if let Some(part) = part.as_ref().filter(|part| part.at > position) {
+                members.push_str(&format!(",\"{name}\":{}", part.text));
+            }
+        }
+        members
+    }
+
+    /// The whole board but the texts.
+    fn whole(&self, team_ref: &str, reader: &Reader, build: &str) -> Result<String, Error> {
+        let mut answer = format!(
+            "{{\"team_ref\":{},\"team_name\":{},{},\"limits\":{}{},\"items\":[",
+            text(&team_ref)?,
+            text(&reader.team_name)?,
+            self.stands(reader, build)?,
+            text(&LIMITS)?,
+            self.parts_after(0),
+        );
+        let rows = self.board.by_number().into_iter();
+        listed(&mut answer, rows.filter_map(|item| self.rows.get(&item.id)));
+        answer.push_str("]}");
+        Ok(answer)
+    }
+
+    /// What is another than it was at the position `from`; none when the fold does not know that.
+    fn since(&self, from: u64, reader: &Reader, build: &str) -> Result<Option<String>, Error> {
+        if from < self.floor || from > self.position {
+            return Ok(None);
+        }
+        let mut answer = format!("{{{}", self.stands(reader, build)?);
+        if from < self.position {
+            answer.push_str(&self.parts_after(from));
+        }
+        answer.push_str(",\"items\":[");
+        listed(&mut answer, self.rows.values().filter(|row| row.at > from));
+        answer.push_str("]}");
+        Ok(Some(answer))
+    }
+
+    /// Who reads, with which build of the app, and up to where.
+    fn stands(&self, reader: &Reader, build: &str) -> Result<String, Error> {
+        Ok(format!(
+            "\"you\":{},\"app\":{},\"position\":{},\"cursor\":{}",
+            text(&reader.person_id)?,
+            text(&build)?,
+            self.position,
+            text(&self.cursor)?,
+        ))
+    }
+
+    fn item(&self, id: &str) -> Result<String, Error> {
+        let item = self.board.item(id).ok_or_else(Error::no_such_work_item)?;
+        Ok(format!(
+            "{{\"position\":{},\"item\":{}}}",
+            self.position,
+            text(&self.board.whole(item))?
+        ))
+    }
+
+    fn project(&self, id: &str) -> Result<String, Error> {
+        let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
+        Ok(format!(
+            "{{\"position\":{},\"limits\":{},\"project\":{}}}",
+            self.position,
+            text(&PROJECT_LIMITS)?,
+            text(&self.board.whole_project(project))?
+        ))
+    }
+
+    fn requirement(&self, id: &str) -> Result<String, Error> {
+        let of = self.board.requirement(id);
+        let requirement = of.ok_or_else(Error::no_such_requirement)?;
+        Ok(format!(
+            "{{\"position\":{},\"requirement\":{}}}",
+            self.position,
+            text(&self.board.whole_requirement(requirement))?
+        ))
+    }
+
+    /// What changed for a project since the start of a day.
+    fn changed(&self, id: &str, since: &str) -> Result<String, Error> {
+        let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
+        let from = start_of(since).ok_or_else(|| Error::refused_value("since", "a day, as 2026-12-24"))?;
+        let (rows, more) = self.board.changed_rows(project, from);
+        let more = if more > 0 {
+            format!(",\"more\":{more}")
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "{{\"position\":{},\"changed\":{}{more}}}",
+            self.position,
+            text(&rows)?
+        ))
+    }
+
+    /// What an act comes to on this board. `of` says which act on which board it is, and with the person it makes the
+    /// names of the change, so that the act finds that change when it is sent again.
+    fn judge(&self, act: &Act, reader: &Reader, of: &str) -> Result<Next, Error> {
+        let key_of = |person: &str| {
+            let hash = digest(&SHA256, format!("brigade act\n{person}\n{of}").as_bytes());
+            Key::of(std::array::from_fn(|at| hash.as_ref()[at]))
+        };
+        // Whoever was somebody else when they sent it first left the file under the id they had then.
+        let former = self.board.people.former();
+        let were = former.filter_map(|(id, now)| (now == reader.person_id).then_some(id));
+        for person in std::iter::once(reader.person_id.as_str()).chain(were) {
+            if let Some(made) = act.made(&self.board, person, &key_of(person)) {
+                // Nobody knows any more what else it changed then, so the browser is told all of that.
+                return Ok(Next::Answer(self.told(&made, true, 0, None)?));
+            }
+        }
+        let key = key_of(&reader.person_id);
+        let mut author = Author {
+            member: &clean_label(&reader.name),
+            person: &reader.person_id,
+            session: "",
+            at: instant(now()),
+            random: &mut |out| key.fill(out),
+        };
+        let made = act.make(&self.board, &mut author).map_err(|refusal| {
+            refused(
+                refusal,
+                act.crowded(&self.board).map(|item| item.number),
+                &act.dropping(&self.board),
+            )
+        })?;
+        let mut made = made;
+        let Some(File { path, bytes }) = made.file.take() else {
+            let answer = self.told(&made, false, self.position, None)?;
+            return Ok(Next::Answer(answer));
+        };
+        let content =
+            String::from_utf8(bytes).map_err(|_| Error::internal("the server could not write a change"))?;
+        let change = Change { path, content };
+        let before = self.board.questions().map(Box::new);
+        Ok(Next::Put(
+            reader.person_id.clone(),
+            change,
+            Box::new(made),
+            before,
+        ))
+    }
+
+    /// What an act touched, as it is now: its work item, or its project by id and its requirement in whole, and what
+    /// else reads differently after the position `from`. An act that left a requirement with a question that was not open
+    /// `before` says so.
+    fn told(
+        &self,
+        made: &Made,
+        changed: bool,
+        from: u64,
+        before: Option<&Questions>,
+    ) -> Result<String, Error> {
+        let mut answer = format!("{{\"position\":{},\"changed\":{changed}", self.position);
+        if from < self.position {
+            answer.push_str(&self.parts_after(from));
+        }
+        if let Some(id) = &made.item {
+            let row = self.rows.get(id).ok_or_else(Error::no_such_work_item)?;
+            answer.push_str(&format!(",\"item\":{}", row.text));
+        }
+        if let Some(id) = &made.project {
+            answer.push_str(&format!(",\"project\":{}", text(id)?));
+        }
+        if let Some(id) = &made.requirement {
+            let of = self.board.requirement(id);
+            let whole = self
+                .board
+                .whole_requirement(of.ok_or_else(Error::no_such_requirement)?);
+            answer.push_str(&format!(",\"requirement\":{}", text(&whole)?));
+        }
+        if let Some(release) = made.release.as_deref().and_then(|id| self.board.release(id)) {
+            answer.push_str(&format!(
+                ",\"release\":{}",
+                text(&self.board.release_row(release))?
+            ));
+        }
+        if let Some(said) = &made.said {
+            answer.push_str(&format!(",\"said\":{}", text(said)?));
+        }
+        if let Some(decision) = &made.decision {
+            answer.push_str(&format!(",\"decision\":{}", text(decision)?));
+        }
+        // Nobody's answer is gone without a word of it.
+        let one = made
+            .requirement
+            .as_deref()
+            .and_then(|id| self.board.requirement(id));
+        let gone_with = one.zip(made.took_back.as_deref());
+        let gone_with = gone_with.map(|(one, version)| one.goes_with(version));
+        if let Some(gone_with) = gone_with.filter(|with| !with.is_empty()) {
+            let gone_with = gone_with.into_iter().map(Still::of).collect::<Vec<_>>();
+            answer.push_str(&format!(",\"gone_with\":{}", text(&gone_with)?));
+        }
+        // Whoever answers is told of what: a cause may have come since they read.
+        let answered = before.filter(|_| made.took_back.is_none());
+        let answered = answered.zip(made.requirement.as_deref());
+        let answered = answered.map(|(before, id)| self.board.happened(self.board.answered(before, id)));
+        if let Some(answered) = answered.filter(|answered| !answered.is_empty()) {
+            answer.push_str(&format!(",\"answered\":{}", text(&answered)?));
+        }
+        // A mark turns its own requirement, and says so by the requirement itself.
+        let of_a_release = before.filter(|_| made.release.is_some());
+        let turned = of_a_release.map(|before| self.board.reads_otherwise(before));
+        if let Some(turned) = turned.filter(|turned| !turned.is_empty()) {
+            answer.push_str(&format!(",\"turned\":{}", text(&turned)?));
+        }
+        let to_say = before.map(|before| self.board.asked(self.board.to_say(before)));
+        if let Some(to_say) = to_say.filter(|to_say| !to_say.is_empty()) {
+            answer.push_str(&format!(",\"to_say\":{}", text(&to_say)?));
+        }
+        answer.push('}');
+        Ok(answer)
+    }
+
+    fn found(&self, query: &str) -> Result<String, Error> {
+        let (found, more) = self.board.search(query, MOST_FOUND);
+        let mut answer = json!({"found": found});
+        if more {
+            answer["more"] = json!(true);
+        }
+        text(&answer)
+    }
+}
+
+fn listed<'a>(answer: &mut String, rows: impl Iterator<Item = &'a Written>) {
+    for (index, row) in rows.enumerate() {
+        if index > 0 {
+            answer.push(',');
+        }
+        answer.push_str(&row.text);
+    }
+}
+
+/// What is next with an act.
+enum Next {
+    /// It is done, or there is nothing to do: the answer.
+    Answer(String),
+    /// Whose it is, the change to put on the board, what it is about, and what was open before it.
+    Put(String, Change, Box<Made>, Option<Box<Questions>>),
+}
+
+/// A refused act as its error, in a sentence for whoever made it. `crowded` is the number of the work item that makes
+/// room where there was none, and `dropping` the lists that are not empty, with how much is in each.
+fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> Error {
+    let Refusal { reason, field } = refusal;
+    let name = match field {
+        "text" => "comment",
+        "tags" => "tag",
+        "to" => "name",
+        "for" => "text of what it waits for",
+        "project_name" => "name of a project",
+        "project_text" => "opening text",
+        "out_of_scope" => "text of what is out of scope",
+        "requirement_text" => "text under a demand",
+        "mark" => "text of what holds, or of what does not,",
+        "release_name" => "name of a release",
+        "line" => "name of its line",
+        "why" => "text of why",
+        "option" => "text of an option",
+        "links" => "link",
+        "lists" | "name" => "name of a list",
+        field => field,
+    };
+    let most = match field {
+        "title" => LIMITS.title,
+        "description" => LIMITS.description,
+        "text" => LIMITS.comment,
+        "tags" => LIMITS.tag,
+        "for" => LIMITS.wait,
+        "lists" | "name" => LIMITS.list_name,
+        "project_name" => PROJECT_LIMITS.name,
+        "project_text" => PROJECT_LIMITS.text,
+        "out_of_scope" => PROJECT_LIMITS.out_of_scope,
+        "demand" => PROJECT_LIMITS.title,
+        "requirement_text" => PROJECT_LIMITS.requirement_text,
+        "mark" => PROJECT_LIMITS.mark,
+        "release_name" | "line" => PROJECT_LIMITS.release,
+        "heading" => PROJECT_LIMITS.heading,
+        "question" | "answer" => LIMITS.decision,
+        "option" | "why" => LIMITS.option,
+        "links" => LIMITS.link,
+        _ => MAX_LABEL,
+    };
+    let sentence = match (reason, field) {
+        (Reason::TextChanged, _) => &format!("Somebody changed the {name} while you wrote."),
+        (Reason::NoSuchProject, _) => "The board has no such project.",
+        (Reason::NoSuchRequirement, _) => "The project has no such requirement.",
+        (Reason::LabelTaken, _) => {
+            "The project gave this label already. A label is given once, because people cite it."
+        }
+        (Reason::LabelForm, _) => &format!(
+            "A label is one word that begins with a letter, such as R17 or AUTH-3, of {} characters at most.",
+            PROJECT_LIMITS.label
+        ),
+        (Reason::NameForm, "release_name" | "line") => {
+            "A release, or its line, cannot be called that: it would read as a day, as several, or as none."
+        }
+        (Reason::NameForm, _) => "A project cannot be called that. Give it a name in words.",
+        (Reason::TooManyLinks, "release") => &format!(
+            "A work item goes out in {} releases at most.",
+            PROJECT_LIMITS.releases
+        ),
+        (Reason::NoSuchRelease, _) => "The project has no such release.",
+        (Reason::Unfinished, _) => {
+            "Work that is to go out in it is not done. Put each such work item in another release, or in none, and then do it again."
+        }
+        (Reason::NotOut, _) => "It is not out, so it carried nothing yet.",
+        (Reason::NotDone, _) => "That work item is not done, so no release carried it.",
+        (Reason::NotInRelease, _) => "That work item does not name the release. Put it in the release first.",
+        (Reason::NotOnTheLists, _) => "Work that is put off or dropped goes out in no release.",
+        (Reason::DayForm, "by") => "Say the day an answer is needed by.",
+        (Reason::DayForm, "given") => "Say the day it was decided.",
+        (Reason::DayForm, _) => "Say the day it came out.",
+        (Reason::DayAhead, "given") => "That day has not come. A decision is written down once it is made.",
+        (Reason::NoSuchDecision, "replaces") => {
+            "The board has no such decision that another could take the place of."
+        }
+        (Reason::NoSuchDecision, _) => "The board has no such decision. Look at it as it is now.",
+        (Reason::NotAQuestion, _) => "That is a decision, and no question. Write another in its place.",
+        (Reason::AnsweredAlready, _) => {
+            "Somebody answered this while you wrote. Read their answer, and then say whether yours takes its place."
+        }
+        (Reason::AskedAlready, _) => "That question is open here already. Answer it there.",
+        (Reason::DecisionGone, _) => "Something took the place of that decision. Look at what stands now.",
+        (Reason::IsAQuestion, _) => "A question is withdrawn, with a word of why.",
+        (Reason::AnswerNeeded, _) => "Say what was decided: choose an option, write it, or both.",
+        (Reason::TooManyOptions, _) => &format!("A question has {} options at most.", LIMITS.options),
+        (Reason::Version, _) => "Those answers are not the ones that stand. Look at them as they are now.",
+        (Reason::TooMany, "links") => &format!("A decision has {} links at most.", LIMITS.links),
+        (Reason::Duplicate, "options") => "One option is there twice.",
+        (Reason::DayAhead, _) => "That day has not come. A release is out when it is out.",
+        (Reason::TooMany, "since") => &format!("A mark names {} releases at most.", PROJECT_LIMITS.releases),
+        (Reason::TooMany, "items") => "Those are too many work items for one change of a release.",
+        (Reason::TooManyLinks, _) => &format!(
+            "A work item serves {0} requirements at most, and breaks {0} at most.",
+            PROJECT_LIMITS.links
+        ),
+        (Reason::WordingOrDemand, _) => {
+            "Somebody said that this holds. Say whether it asks for the same in other words, or for something else."
+        }
+        (Reason::MarkForm, "since") => "Say from which day it is so, or that it was so before this was kept.",
+        (Reason::MarkForm, _) => {
+            "What holds in part says what does and what does not, and nothing else says either."
+        }
+        (Reason::SinceAhead, _) => "That day has not come. A mark says what is so: say it when it is.",
+        (Reason::NoSuchMark, "corrects") => {
+            "That mark does not count any more. Look at the page as it is now."
+        }
+        (Reason::NoSuchMark, "version") => {
+            "Nobody said that of this requirement. Look at the page as it is now."
+        }
+        (Reason::MarkGone, _) => "That answer counts for nothing already. Look at the page as it is now.",
+        (Reason::MarkTakenBack, _) => {
+            "That took an answer back, and cannot be taken back itself. Say again whether it holds."
+        }
+        (Reason::NoSuchMark, _) => "Nobody has said yet whether it holds, so nothing can still be so.",
+        (Reason::ListsChanged, _) => {
+            "Somebody else has changed the board's lists. Look at them as they are now, and do it again."
+        }
+        (Reason::ListNotEmpty, _) => {
+            let held: Vec<String> = dropping
+                .iter()
+                .map(|Dropped { list, open, roadmap }| {
+                    // The page shows no roadmap item in a list, so it is called what it is.
+                    let kinds = [(*open, "work"), (*roadmap, "roadmap")];
+                    let held = kinds.iter().filter(|(count, _)| *count > 0).map(|(count, kind)| {
+                        let items = if *count == 1 { "item" } else { "items" };
+                        format!("{count} open {kind} {items}")
+                    });
+                    format!("{} holds {}", list.name, held.collect::<Vec<_>>().join(" and "))
+                })
+                .collect();
+            &format!(
+                "{}, so nothing was taken off the board. The page of the lists asks first, and then takes such a list off.",
+                held.join(", ")
+            )
+        }
+        (Reason::NoSuchWorkItem, _) => "The board has no such work item.",
+        (Reason::NoSuchList, _) => "The board does not have that list any more.",
+        (Reason::NoSuchPerson, _) => "That person is not in the team any more.",
+        (Reason::NotARoadmapItem, _) => "That is a work item, and no roadmap item.",
+        (Reason::IsARoadmapItem, "list") => {
+            "A roadmap item is in no list: the work under it says where it is on the roadmap. Say how it ended, put it off, take it up again, or give it another place on the roadmap."
+        }
+        (Reason::IsARoadmapItem, _) => "A roadmap item goes under none.",
+        (Reason::RoadmapItemClosed, _) => "That roadmap item has ended.",
+        (Reason::WaitsOnItself, _) => "The two would wait on each other, and neither would ever be done.",
+        (Reason::WordsNeeded, _) => "Say in a few words what it waits for.",
+        (Reason::Empty, "lists") => "A board has one list at least, and each has a name.",
+        (Reason::Empty, _) => &format!("The {name} is empty."),
+        (Reason::TooLong, _) => &format!("The {name} has more than {most} characters."),
+        (Reason::SecretShaped, _) => {
+            "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
+        }
+        (Reason::TooMany, "tags") => &format!("A work item has {} tags at most.", LIMITS.tags),
+        (Reason::TooMany, "waits_on" | "next") => &format!("It can wait on {} things at most.", LIMITS.waits),
+        (Reason::TooMany, "lists") => &format!("A board has {} lists at most.", LIMITS.lists),
+        (Reason::TooMany, _) => &format!(
+            "The roadmap has {} open items, and takes no more.",
+            LIMITS.roadmap
+        ),
+        (Reason::Duplicate, "lists") => "Two lists would have one name.",
+        (Reason::Duplicate, "drop") => "A list is to stay on the board and to go.",
+        (Reason::Duplicate, "roadmap") => "A roadmap item is named twice.",
+        (Reason::Duplicate, _) => "This could not be added. Add it once more.",
+        (Reason::NameTaken, "project_name") => "Another project has that name already.",
+        (Reason::NameTaken, "release_name") => "Another release of that line has this name already.",
+        (Reason::NameTaken, _) => "Another list has that name already.",
+        (Reason::NeighboursGone, "requirement") => {
+            "The requirement it was to go beside is not in this project any more. Look at the page as it is now, and do it again."
+        }
+        (Reason::NoRoom, "requirement" | "demand") => {
+            "So many requirements were put at that spot that there is no room left in it. Put one of the two beside it elsewhere and back, and then this one."
+        }
+        (Reason::NeighboursGone, _) => {
+            "The work items it was to go between are not in that list any more. Look at the list as it is now, and do it again."
+        }
+        (Reason::NoRoom, _) => {
+            let first = crowded.map_or_else(
+                || "Put this one elsewhere in the list.".to_owned(),
+                |number| {
+                    format!("Put {number} elsewhere in the list and then back where it is now, which makes room, and then this one.")
+                },
+            );
+            &format!("So many work items were put at that spot that there is no room left in it. {first}")
+        }
+        (Reason::BoardFull, "title") => "The board has as many work items as it can have.",
+        (Reason::BoardFull, "project_name") => "The board has as many projects as it can have.",
+        (Reason::BoardFull, "demand") => "The board has as many requirements as it can have.",
+        (Reason::BoardFull, "release_name") => "The board has as many releases as it can have.",
+        (Reason::BoardFull, "release") => "This release has as many changes as it can have.",
+        (Reason::BoardFull, "project") => "This project has as many changes as it can have.",
+        (Reason::BoardFull, "requirement") => "This requirement has as many changes as it can have.",
+        (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
+        (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
+    };
+    let code = match reason {
+        Reason::TextChanged
+        | Reason::ListsChanged
+        | Reason::ListNotEmpty
+        | Reason::NeighboursGone
+        | Reason::NoRoom
+        | Reason::AnsweredAlready
+        | Reason::AskedAlready => Code::Conflict,
+        Reason::NoSuchWorkItem
+        | Reason::NoSuchProject
+        | Reason::NoSuchRequirement
+        | Reason::NoSuchMark
+        | Reason::NoSuchDecision
+        | Reason::NoSuchRelease => Code::NotFound,
+        _ => Code::InvalidInput,
+    };
+    Error::act_refused(code, sentence, reason.word(), field)
+}
+
+/// What a browser asks of a board.
+pub enum Question {
+    Board,
+    Item(String),
+    Project(String),
+    Requirement(String),
+    /// What changed for a project since a day.
+    Changed(String, String),
+    /// What changed after a cursor.
+    Changes(String),
+    Search(String),
+}
+
+struct Kept {
+    fold: Arc<Turn<Fold>>,
+    asked_at: Instant,
+}
+
+/// The folds of the boards that somebody asked for lately.
+pub struct Folds {
+    kept: Mutex<HashMap<String, Kept>>,
+    at_once: Semaphore,
+    waiting: Mutex<HashMap<(String, String), usize>>,
+    /// Which build of the app this server has.
+    build: String,
+    /// Writes a line of the server's log.
+    note: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+/// The place of one request that waits, given back when it ends.
+struct Place<'a> {
+    folds: &'a Folds,
+    of: (String, String),
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        let mut waiting = held(&self.folds.waiting);
+        if let Some(count) = waiting.get_mut(&self.of) {
+            *count -= 1;
+            if *count == 0 {
+                waiting.remove(&self.of);
+            }
+        }
+    }
+}
+
+/// What a lock holds. Nothing here is half done when its holder ends.
+fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Folds {
+    pub fn new(build: &str) -> Self {
+        Self {
+            kept: Mutex::default(),
+            at_once: Semaphore::new(AT_ONCE),
+            waiting: Mutex::default(),
+            build: build.to_owned(),
+            note: Box::new(note),
+        }
+    }
+
+    /// Lets go of the folds that nobody asked for in an hour.
+    pub fn let_go(&self, now: Instant) {
+        held(&self.kept).retain(|_, kept| now.duration_since(kept.asked_at) < KEPT);
+    }
+
+    fn fold(&self, team_ref: &str) -> Arc<Turn<Fold>> {
+        let mut kept = held(&self.kept);
+        let kept = kept.entry(team_ref.to_owned()).or_insert_with(|| Kept {
+            fold: Arc::default(),
+            asked_at: Instant::now(),
+        });
+        kept.asked_at = Instant::now();
+        Arc::clone(&kept.fold)
+    }
+
+    /// Goes on with the fold of a team's board to where the board stands, and does `work` with it, on a thread that
+    /// answers no other request.
+    ///
+    /// The engine is asked who the browser is in the same step as what is new, so nobody is answered with a change
+    /// that came after they were let out.
+    async fn with<T: Send + 'static>(
+        &self,
+        engine: &Client,
+        mut fold: OwnedMutexGuard<Fold>,
+        ask: BoardAsk,
+        work: impl FnOnce(&Fold, &Reader, &Stand) -> Result<T, Error> + Send + 'static,
+    ) -> Result<(OwnedMutexGuard<Fold>, T), Error> {
+        let folded = Some((fold.name.clone(), fold.position));
+        let board = engine.board(BoardAsk { folded, ..ask }).await?;
+        let stand = board.stand.ok_or_else(Error::no_board)?;
+        let _one = self.at_once.acquire().await;
+        let working = tokio::task::spawn_blocking(move || {
+            let changes = board
+                .unread
+                .map_or_else(|| Ok(Vec::new()), |unread| unread.read())?;
+            fold.take(&stand, &changes)?;
+            let made = work(&fold, &board.reader, &stand)?;
+            Ok((fold, made))
+        });
+        working.await.unwrap_or_else(|_| {
+            note("a board could not be folded");
+            Err(Error::internal("the server could not read the team's board"))
+        })
+    }
+
+    /// Answers a browser that asks something of a team's board: the text of the answer's `result`.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for a browser that is not let in, `conflict` for a team that has no
+    /// board, and what the question is refused with.
+    pub async fn answer(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        team_ref: &str,
+        question: Question,
+    ) -> Result<String, Error> {
+        let after = match &question {
+            Question::Changes(after) => Some(after.clone()),
+            _ => None,
+        };
+        let ask = BoardAsk {
+            browser,
+            team_ref: team_ref.to_owned(),
+            after,
+            folded: None,
+        };
+        // Before a fold is made or kept for anybody.
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
+        let answering = self.with(engine, fold, ask, move |fold, reader, stand| match question {
+            Question::Board => fold.whole(&team_ref, reader, &build),
+            Question::Item(id) => fold.item(&id),
+            Question::Project(id) => fold.project(&id),
+            Question::Requirement(id) => fold.requirement(&id),
+            Question::Changed(id, since) => fold.changed(&id, &since),
+            Question::Search(query) => fold.found(&query),
+            Question::Changes(_) => {
+                let since = stand.from.map(|from| fold.since(from, reader, &build));
+                Ok(since
+                    .transpose()?
+                    .flatten()
+                    .unwrap_or_else(|| "{\"reset\":true}".to_owned()))
+            }
+        });
+        Ok(answering.await?.1)
+    }
+
+    /// Does an act of somebody's, once: the text of the answer's `result`.
+    ///
+    /// The act is judged against the board as the fold has it, beside the engine, and the engine takes the change it
+    /// comes to if the board still stands there and the person is still let in. When a colleague's change came
+    /// between, the act is judged again on the board with that one. The team's fold is held throughout, so the acts of
+    /// one team are done one after the other and only a push of a member can come between.
+    ///
+    /// # Errors
+    /// As [`Self::answer`]'s; what the act is refused with; `rate_limited` for an account that has pushed its bytes of
+    /// the hour; and `unavailable` when the board would not stand still.
+    pub async fn act(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        (team_ref, act_id): (&str, &str),
+        act: Act,
+    ) -> Result<String, Error> {
+        let ask = BoardAsk {
+            browser: browser.clone(),
+            team_ref: team_ref.to_owned(),
+            after: None,
+            folded: None,
+        };
+        stand_of(&engine.board(ask.clone()).await?)?;
+        let mut fold = self.fold(team_ref).lock_owned().await;
+        let (act, of) = (Arc::new(act), format!("{team_ref}\n{act_id}"));
+        let mut team_name = String::new();
+        for _ in 0..TRIES {
+            let (act, of) = (Arc::clone(&act), of.clone());
+            let judging = self.with(engine, fold, ask.clone(), move |fold, reader, _| {
+                Ok((fold.judge(&act, reader, &of)?, reader.team_name.clone()))
+            });
+            let (judged, (next, name)) = judging.await?;
+            (fold, team_name) = (judged, name);
+            let (person_id, change, made, before) = match next {
+                Next::Answer(answer) => return Ok(answer),
+                Next::Put(person_id, change, made, before) => (person_id, change, made, before),
+            };
+            let from = fold.position;
+            let put = Put {
+                browser: browser.clone(),
+                team_ref: team_ref.to_owned(),
+                person_id,
+                made_of: (fold.name.clone(), from),
+                change,
+            };
+            if engine.put(put).await? {
+                let answering = self.with(engine, fold, ask, move |fold, _, _| {
+                    fold.told(&made, true, from, before.as_deref())
+                });
+                return Ok(answering.await?.1);
+            }
+        }
+        (self.note)(&said::of_a_busy_board(&team_name, team_ref, TRIES));
+        Err(Error::unavailable(
+            "The board changed again and again while this was written. Try again in a moment.",
+        ))
+    }
+
+    /// Waits until a team's board goes on from the cursor `after`, for `wait` at most. Whether the browser is still
+    /// let in is asked each time that anything on the server changed.
+    ///
+    /// # Errors
+    /// As [`Self::answer`]'s, at once when the browser is let out; and `rate_limited` when too many wait already.
+    pub async fn moved(
+        &self,
+        engine: &Client,
+        browser: Option<&String>,
+        (team_ref, after): (&str, &str),
+        wait: Duration,
+        stopping: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> Result<(), Error> {
+        let deadline = tokio::time::Instant::now() + wait;
+        let mut changes = engine.changes();
+        let mut place = None;
+        loop {
+            changes.borrow_and_update();
+            let ask = BoardAsk {
+                browser: browser.cloned(),
+                team_ref: team_ref.to_owned(),
+                after: Some(after.to_owned()),
+                folded: None,
+            };
+            let board = engine.board(ask).await?;
+            let stand = stand_of(&board)?;
+            if stand.from != Some(stand.position)
+                || tokio::time::Instant::now() >= deadline
+                || *stopping.borrow()
+            {
+                return Ok(());
+            }
+            if place.is_none() {
+                place = Some(self.place(team_ref, &board.reader.person_id)?);
+            }
+            tokio::select! {
+                changed = changes.changed() => {
+                    if changed.is_err() {
+                        return Err(Error::unavailable("the server is stopping"));
+                    }
+                }
+                () = tokio::time::sleep_until(deadline) => {}
+                _ = stopping.changed() => {}
+            }
+        }
+    }
+
+    fn place(&self, team_ref: &str, person_id: &str) -> Result<Place<'_>, Error> {
+        let mut waiting = held(&self.waiting);
+        let of = (team_ref.to_owned(), person_id.to_owned());
+        let (theirs, all) = (
+            waiting.get(&of).copied().unwrap_or(0),
+            waiting.values().sum::<usize>(),
+        );
+        if theirs >= WAITING_OF_ONE || all >= WAITING_OF_ALL {
+            return Err(Error::rate_limited("waiting", COME_AGAIN_MS));
+        }
+        *waiting.entry(of.clone()).or_default() += 1;
+        Ok(Place { folds: self, of })
+    }
+}
+
+fn stand_of(board: &engine::Board) -> Result<&Stand, Error> {
+    board.stand.as_ref().ok_or_else(Error::no_board)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+
+    use super::*;
+
+    fn changes() -> Vec<Change> {
+        changes_of("files")
+    }
+
+    fn changes_of(which: &str) -> Vec<Change> {
+        let files: Value = serde_json::from_str(include_str!("../../../../app/examples/files.json")).unwrap();
+        let of = |file: &Value, name: &str| file[name].as_str().unwrap().to_owned();
+        let files = files[which].as_array().unwrap().iter();
+        files
+            .map(|file| Change {
+                path: of(file, "path"),
+                content: of(file, "text"),
+            })
+            .collect()
+    }
+
+    fn stand(position: usize) -> Stand {
+        Stand {
+            board: "1".into(),
+            position: position as u64,
+            cursor: format!("c{position}"),
+            from: None,
+        }
+    }
+
+    fn reader() -> Reader {
+        Reader {
+            person_id: "00000000000000c1".into(),
+            name: "Kim Ortiz".into(),
+            account: "a".into(),
+            team_name: "ops".into(),
+        }
+    }
+
+    /// A fold that went on in steps that end at each of `ends`.
+    fn folded(changes: &[Change], ends: &[usize]) -> Fold {
+        let mut fold = Fold::default();
+        let mut from = 0;
+        for end in ends {
+            fold.take(&stand(*end), &changes[from..*end]).unwrap();
+            from = *end;
+        }
+        fold
+    }
+
+    fn whole(fold: &Fold) -> Map<String, Value> {
+        let whole = fold.whole("t", &reader(), "app").unwrap();
+        serde_json::from_str(&whole).unwrap()
+    }
+
+    /// What the app has after an answer: each member that is there in the place of the one it had, and each work item.
+    fn gone_on(mut had: Map<String, Value>, since: Map<String, Value>) -> Map<String, Value> {
+        for (name, value) in since {
+            if name != "items" {
+                had.insert(name, value);
+                continue;
+            }
+            let items = had["items"].as_array_mut().unwrap();
+            for item in value.as_array().unwrap() {
+                items.retain(|had| had["id"] != item["id"]);
+                items.push(item.clone());
+            }
+            items.sort_by_key(|item| (item["number"].as_u64(), item["id"].as_str().map(str::to_owned)));
+        }
+        had
+    }
+
+    /// From wherever a browser is, and however the server went on from there, what changed makes its board the one
+    /// that is read whole.
+    #[test]
+    fn what_changed_makes_an_older_board_the_new_one() {
+        let changes = changes();
+        let last = changes.len();
+        let (mut followed, mut read_again) = (0, 0);
+        for from in 1..=last {
+            let had = whole(&folded(&changes, &[from]));
+            for to in from..=last {
+                let every: Vec<usize> = (1..=to).collect();
+                for ends in [vec![to], vec![from, to], every] {
+                    let fold = folded(&changes, &ends);
+                    let now = whole(&fold);
+                    let Some(since) = fold.since(from as u64, &reader(), "app").unwrap() else {
+                        read_again += 1;
+                        // Whoever is at the fold's last step or later never has to read it all again.
+                        assert!(ends.len() == 1 && from < to, "{from} to {to} by {ends:?}");
+                        continue;
+                    };
+                    followed += 1;
+                    let mut gone = gone_on(had.clone(), serde_json::from_str(&since).unwrap());
+                    let mut now = now;
+                    for board in [&mut gone, &mut now] {
+                        let items = board["items"].as_array_mut().unwrap();
+                        items.sort_by_key(|item| item["id"].as_str().map(str::to_owned));
+                    }
+                    assert_eq!(
+                        Value::Object(gone),
+                        Value::Object(now),
+                        "{from} to {to} by {ends:?}"
+                    );
+                }
+            }
+        }
+        assert!(
+            followed > read_again && read_again > 0,
+            "{followed} and {read_again}"
+        );
+    }
+
+    /// Does an act on a fold as [`Folds::act`] does, with nobody else about.
+    fn does(fold: &mut Fold, act_id: &str, act: &Value) -> Result<Value, Error> {
+        let act: Act = serde_json::from_value(act.clone()).unwrap();
+        let answer = match fold.judge(&act, &reader(), act_id)? {
+            Next::Answer(answer) => answer,
+            Next::Put(_, change, made, before) => {
+                let from = fold.position;
+                let stand = stand(usize::try_from(from).unwrap() + 1);
+                fold.take(&stand, &[change])?;
+                fold.told(&made, true, from, before.as_deref())?
+            }
+        };
+        Ok(serde_json::from_str(&answer).unwrap())
+    }
+
+    /// An act that meets another change at every try is given up after the last one, and may be sent again. The log has
+    /// one line of it, with the team, and with nothing of the person or of what they wrote.
+    #[test]
+    fn an_act_on_a_board_that_never_stands_still_is_to_be_sent_again() {
+        let (engine, thread) = engine::never_still(reader);
+        let act = serde_json::from_value(json!({"do": "add", "title": "One"})).unwrap();
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let mut folds = Folds::new("app");
+        let to = Arc::clone(&lines);
+        folds.note = Box::new(move |line| held(&to).push(line.to_owned()));
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let said = runtime.block_on(async move { folds.act(&engine, None, ("t", "1"), act).await });
+        let error = said.unwrap_err();
+        assert_eq!((error.code, error.code.retryable()), (Code::Unavailable, true));
+        assert!(error.message.contains("again and again"), "{}", error.message);
+        assert_eq!(thread.join().unwrap(), TRIES);
+        let line = "the board of team ops (t) changed during each of 8 tries to put one change from the app on it; \
+                    the app sends that one again";
+        assert_eq!(*held(&lines), [line]);
+    }
+
+    #[test]
+    fn a_spot_with_no_room_says_what_makes_room() {
+        let refusal = Refusal {
+            reason: Reason::NoRoom,
+            field: "place",
+        };
+        let with = refused(refusal, Some(12), &[]);
+        assert_eq!(
+            (with.code, with.message.contains("Put 12 elsewhere")),
+            (Code::Conflict, true)
+        );
+        assert!(
+            refused(refusal, None, &[])
+                .message
+                .ends_with("Put this one elsewhere in the list.")
+        );
+    }
+
+    #[test]
+    fn a_list_with_open_work_that_would_go_is_named_with_how_much_it_holds() {
+        let list = |name: &str| brigade_board::lists::List {
+            key: name.to_lowercase(),
+            name: name.to_owned(),
+            hidden: false,
+        };
+        let refusal = Refusal {
+            reason: Reason::ListNotEmpty,
+            field: "lists",
+        };
+        let lists = [list("Review"), list("Doing"), list("Parked")];
+        let held = |at: usize, open, roadmap| Dropped {
+            list: &lists[at],
+            open,
+            roadmap,
+        };
+        let said = refused(refusal, None, &[held(0, 1, 0), held(1, 3, 1), held(2, 0, 2)]);
+        assert_eq!(said.code, Code::Conflict);
+        assert_eq!(
+            said.message,
+            "Review holds 1 open work item, Doing holds 3 open work items and 1 open roadmap item, \
+             Parked holds 2 open roadmap items, so nothing was taken off the board. \
+             The page of the lists asks first, and then takes such a list off."
+        );
+    }
+
+    /// The app is built and tested against these answers.
+    #[test]
+    fn the_acts_of_the_apps_examples_are_answered_as_they_say() {
+        let files: Value = serde_json::from_str(include_str!("../../../../app/examples/files.json")).unwrap();
+        let first = usize::try_from(files["board"].as_u64().unwrap()).unwrap();
+        let changes = changes();
+        let examples: Value =
+            serde_json::from_str(include_str!("../../../../app/examples/act.json")).unwrap();
+        // What is the clock's and the randomness's.
+        let plain = |answer: &mut Value, id: &Value| {
+            let new = answer["item"]["id"].clone();
+            if let Some(item) = answer["item"].as_object_mut() {
+                item.remove("updated_at");
+                if *id == Value::Null {
+                    item.remove("id");
+                    item.remove("created_at");
+                    // It ends in the id.
+                    item.remove("place");
+                }
+            }
+            for named in answer["roadmap"].as_array_mut().into_iter().flatten() {
+                if *id == Value::Null && *named == new {
+                    *named = json!("new");
+                }
+            }
+        };
+        let mut held = 0;
+        for example in examples.as_array().unwrap() {
+            let (shows, act) = (&example["shows"], &example["asks"]["act"]);
+            let mut wanted = example["answers"].clone();
+            let error = &wanted["error"];
+            // A text that is not in the example, two answers that no act makes, and one of another board.
+            if act["text"] == "(left out)"
+                || error["code"] == "rate_limited"
+                || error["details"]["reason"] == "board_moving"
+                || act["list"] == "review"
+            {
+                continue;
+            }
+            held += 1;
+            let mut fold = folded(&changes, &[first]);
+            match does(&mut fold, "a", act) {
+                Ok(mut answer) => {
+                    plain(&mut answer, &act["id"]);
+                    plain(&mut wanted["result"], &act["id"]);
+                    assert_eq!(answer, wanted["result"], "{shows}");
+                }
+                Err(refused) => {
+                    let refused: Value = brigade_core::envelope_error(&refused);
+                    assert_eq!(refused["error"], *error, "{shows}");
+                }
+            }
+        }
+        assert!(held > 18, "{held}");
+    }
+
+    /// And so are those about projects, on the same board with two of them, and those about decisions, on that one with some.
+    #[test]
+    fn the_projects_of_the_apps_examples_are_answered_as_they_say() {
+        const FILES: &str = include_str!("../../../../app/examples/files.json");
+        /// What is the clock's and the randomness's: a time after those of the files, and an id that is in none of them.
+        fn plain(value: &mut Value) {
+            match value {
+                Value::Array(all) => all.iter_mut().for_each(plain),
+                Value::Object(all) => all.values_mut().for_each(plain),
+                Value::String(text) => {
+                    let is_new =
+                        |id: &str| id.bytes().all(|byte| byte.is_ascii_hexdigit()) && !FILES.contains(id);
+                    // A place ends in the id.
+                    let from = text.len().saturating_sub(16);
+                    if text.ends_with('Z') && text.get(10..11) == Some("T") && text.as_str() > "2026-12-08" {
+                        *text = "now".to_owned();
+                    } else if text.len() == 8 && is_new(text) {
+                        *text = "new".to_owned();
+                    } else if text.len() >= 16 && text.get(from..).is_some_and(is_new) {
+                        text.truncate(from);
+                        text.push_str("new");
+                    }
+                }
+                _ => {}
+            }
+        }
+        let files: Value = serde_json::from_str(FILES).unwrap();
+        let mut changes = changes();
+        changes.truncate(usize::try_from(files["board"].as_u64().unwrap()).unwrap());
+        changes.extend(changes_of("projects"));
+        let of_projects = changes.len();
+        changes.extend(changes_of("decisions"));
+        let read = |examples: &str| serde_json::from_str::<Vec<Value>>(examples).unwrap();
+        let projects = read(include_str!("../../../../app/examples/project.json"));
+        let decisions = read(include_str!("../../../../app/examples/decision.json"));
+        let all = projects.into_iter().map(|one| (of_projects, one));
+        for (end, example) in all.chain(decisions.into_iter().map(|one| (changes.len(), one))) {
+            let mut fold = folded(&changes, &[end]);
+            let asks = &example["asks"];
+            let read =
+                |answer: Result<String, Error>| answer.map(|text| serde_json::from_str(&text).unwrap());
+            let answer = match example["request"].as_str().unwrap() {
+                "item" => read(fold.item(asks["id"].as_str().unwrap())),
+                "project" => read(fold.project(asks["id"].as_str().unwrap())),
+                "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "project-since" => {
+                    read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
+                }
+                _ => does(&mut fold, "a", &asks["act"]),
+            };
+            let (mut answer, name) = match answer {
+                Ok(answer) => (answer, "result"),
+                Err(refused) => (brigade_core::envelope_error(&refused)["error"].take(), "error"),
+            };
+            let mut wanted = example["answers"][name].clone();
+            plain(&mut answer);
+            plain(&mut wanted);
+            assert_eq!(answer, wanted, "{}", example["shows"]);
+        }
+    }
+
+    /// An act is done once, whatever came after it, and only where its own person did it.
+    #[test]
+    fn an_act_that_is_sent_again_finds_its_change() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let comment = json!({"do": "comment", "id": "00000000000000b1", "text": "Seen."});
+        let close = json!({"do": "state", "id": "00000000000000b1", "is": "done"});
+        let one = does(&mut fold, "1", &comment).unwrap();
+        assert_eq!(one["changed"], true);
+        // The same text by another act is another comment, and a colleague's change comes after it.
+        let two = does(&mut fold, "2", &comment).unwrap();
+        assert_eq!(
+            two["item"]["comments"].as_u64(),
+            one["item"]["comments"].as_u64().map(|n| n + 1)
+        );
+        does(&mut fold, "3", &close).unwrap();
+        let again = does(&mut fold, "1", &comment).unwrap();
+        assert_eq!(
+            (&again["changed"], &again["item"]["state"]),
+            (&json!(true), &json!("done"))
+        );
+        assert_eq!(again["item"]["comments"], two["item"]["comments"]);
+        // A new work item is found by its id.
+        let add = json!({"do": "add", "title": "One more", "kind": "roadmap"});
+        let new = does(&mut fold, "4", &add).unwrap();
+        let position = fold.position;
+        let again = does(&mut fold, "4", &add).unwrap();
+        assert_eq!((&again["item"], fold.position), (&new["item"], position));
+        assert_eq!(again["roadmap"], new["roadmap"]);
+        // One that changed nothing left nothing, and is judged as the board is by now.
+        assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], false);
+        does(
+            &mut fold,
+            "6",
+            &json!({"do": "state", "id": "00000000000000b1", "is": "open"}),
+        )
+        .unwrap();
+        assert_eq!(does(&mut fold, "5", &close).unwrap()["changed"], true);
+    }
+
+    /// A change of a roadmap item or of a list makes others stand another way, and a browser is told each of them.
+    #[test]
+    fn whoever_stands_another_way_is_told_too() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let mut had = whole(&fold);
+        let mut told = Vec::new();
+        for (nth, act) in [
+            json!({"do": "state", "id": "00000000000000a1", "is": "later"}),
+            json!({"do": "move", "id": "00000000000000b1", "list": "doing"}),
+            json!({"do": "state", "id": "00000000000000a1", "is": "open"}),
+            json!({"do": "hide-list", "list": "todo"}),
+            json!({"do": "unhide-list", "list": "todo"}),
+            json!({"do": "lists", "was": ["later", "todo", "doing", "done"], "lists": ["todo", "doing"], "drop": ["later", "done"]}),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let from = fold.position;
+            assert_eq!(
+                does(&mut fold, &nth.to_string(), act).unwrap()["changed"],
+                true,
+                "{act}"
+            );
+            let since = fold.since(from, &reader(), "app").unwrap().unwrap();
+            let since: Map<String, Value> = serde_json::from_str(&since).unwrap();
+            told.push(since["items"].as_array().unwrap().len());
+            had = gone_on(had, since);
+            let mut now = whole(&fold);
+            for board in [&mut had, &mut now] {
+                let items = board["items"].as_array_mut().unwrap();
+                items.sort_by_key(|item| item["id"].as_str().map(str::to_owned));
+            }
+            assert_eq!(had, now, "{act}");
+        }
+        // The roadmap item with the two under it; the one taken up; the roadmap item with the other; that one by its
+        // list, twice; and those of the two lists that are for finished work now and no more.
+        assert_eq!(told, [3, 1, 2, 1, 1, 4]);
+    }
+
+    /// Each act on a project is told to whoever follows the board, and its page has what was done; a board where nobody
+    /// ever made one says nothing of projects.
+    #[test]
+    fn a_project_is_made_and_its_page_is_read() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let mut had = whole(&fold);
+        assert_eq!(had.get("projects"), None);
+        let made = does(&mut fold, "p", &json!({"do": "add-project", "name": "Lantern"})).unwrap();
+        let id = made["project"].as_str().unwrap().to_owned();
+        assert_eq!(made["projects"][0]["id"], id);
+        let add =
+            json!({"do": "add-requirement", "project": id, "title": "A note is everywhere", "text": "Soon."});
+        let one = does(&mut fold, "r", &add).unwrap();
+        let of = one["requirement"]["id"].as_str().unwrap().to_owned();
+        assert_eq!(
+            (
+                &one["requirement"]["label"],
+                &one["project"],
+                &one["projects"][0]["unsaid"]
+            ),
+            (&json!("R1"), &json!(id), &json!(1))
+        );
+        // Sent again it is the same one.
+        assert_eq!(
+            does(&mut fold, "r", &add).unwrap()["requirement"],
+            one["requirement"]
+        );
+        let (goal, under) = ("00000000000000a1", "00000000000000b1");
+        for act in [
+            json!({"do": "in-project", "id": goal, "project": id}),
+            json!({"do": "serves", "id": goal, "add": [of]}),
+            json!({"do": "breaks", "id": under, "add": [of]}),
+            json!({"do": "comment-requirement", "id": of, "text": "Seen."}),
+            json!({"do": "rename-project", "id": id, "name": "Lamp"}),
+        ] {
+            assert_eq!(
+                does(&mut fold, &act.to_string(), &act).unwrap()["changed"],
+                true,
+                "{act}"
+            );
+        }
+        let page = fold.project(&id).unwrap();
+        let page = &serde_json::from_str::<Value>(&page).unwrap()["project"];
+        let row = &page["requirements"][0];
+        assert_eq!((&page["name"], &page["releases"]), (&json!("Lamp"), &json!([])));
+        assert_eq!(
+            (&row["reads"], &row["comments"], &row["text"]["text"]),
+            (&json!("unsaid"), &json!(1), &json!("Soon."))
+        );
+        assert_eq!(
+            (&row["served_by"][0]["id"], &row["broken_by"][0]["id"]),
+            (&json!(goal), &json!(under))
+        );
+        let alone: Value = serde_json::from_str(&fold.requirement(&of).unwrap()).unwrap();
+        assert_eq!(alone["requirement"]["comments"][0]["text"], "Seen.");
+        let row = &fold.rows[under].text;
+        assert!(row.contains(&format!("\"in_project\":\"{id}\"")), "{row}");
+        // What changed for the project, the latest first, with the work it is about, and what became of the project itself.
+        let changed = |since: &str| {
+            fold.changed(&id, since)
+                .map(|said| serde_json::from_str::<Value>(&said).unwrap())
+        };
+        let since = changed("2026-01-01").unwrap();
+        let what: Vec<(Value, Value, Value)> = since["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| {
+                let [what, is, requirement] = ["what", "is", "requirement"].map(|key| one[key].clone());
+                (what, is, requirement)
+            })
+            .collect();
+        assert_eq!(
+            what,
+            [
+                (json!("project"), json!("renamed"), Value::Null),
+                (json!("commented"), Value::Null, json!(of)),
+                (json!("broken"), Value::Null, json!(of)),
+                (json!("demanded"), json!("new"), json!(of)),
+                (json!("project"), json!("new"), Value::Null),
+            ]
+        );
+        assert_eq!(
+            (&since["changed"][2]["item"]["id"], &since["more"]),
+            (&json!(under), &Value::Null)
+        );
+        assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
+        assert!(changed("yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err());
+        // An open page is read again after what it shows, and after nothing else.
+        let read = |fold: &Fold| fold.parts[5].as_ref().unwrap().text.clone();
+        for (act, told) in [
+            (
+                json!({"do": "edit-requirement", "id": of, "title": {"was": "A note is everywhere", "is": "x"}}),
+                true,
+            ),
+            (json!({"do": "comment", "id": under, "text": "Seen."}), true),
+            (
+                json!({"do": "comment", "id": "00000000000000b4", "text": "Seen."}),
+                false,
+            ),
+            (json!({"do": "state", "id": goal, "is": "later"}), true),
+        ] {
+            let had = read(&fold);
+            does(&mut fold, &format!("page {act}"), &act).unwrap();
+            assert_eq!(read(&fold) != had, told, "{act}");
+        }
+        does(
+            &mut fold,
+            "d",
+            &json!({"do": "drop-project", "id": id, "dropped": true}),
+        )
+        .unwrap();
+        let since = fold
+            .since(changes.len() as u64, &reader(), "app")
+            .unwrap()
+            .unwrap();
+        had = gone_on(had, serde_json::from_str(&since).unwrap());
+        let mut now = whole(&fold);
+        assert_eq!(now["projects"], json!([]));
+        for board in [&mut had, &mut now] {
+            let items = board["items"].as_array_mut().unwrap();
+            items.sort_by_key(|item| item["id"].as_str().map(str::to_owned));
+        }
+        assert_eq!(had, now);
+        for refused in [
+            fold.project("00000000000000ff"),
+            fold.requirement("00000000000000ff"),
+        ] {
+            assert_eq!(refused.unwrap_err().code, Code::NotFound);
+        }
+    }
+
+    /// What somebody says of a requirement is on its page and counted, an act that puts it in doubt asks at once, and an
+    /// answer ends that.
+    #[test]
+    fn a_requirement_is_marked_and_asked_of_again() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let made = does(&mut fold, "p", &json!({"do": "add-project", "name": "Lantern"})).unwrap();
+        let id = made["project"].as_str().unwrap().to_owned();
+        let add = |fold: &mut Fold, title: &str| {
+            let act = json!({"do": "add-requirement", "project": id, "title": title});
+            does(fold, title, &act).unwrap()["requirement"]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let (one, two) = (add(&mut fold, "One"), add(&mut fold, "Two"));
+        let (goal, under, other) = ("00000000000000a1", "00000000000000b1", "00000000000000b4");
+        let act = |fold: &mut Fold, act: Value| does(fold, &act.to_string(), &act).unwrap();
+        act(&mut fold, json!({"do": "serves", "id": goal, "add": [one]}));
+        act(&mut fold, json!({"do": "serves", "id": other, "add": [two]}));
+        let counts = |answer: &Value, names: [&str; 3]| {
+            names.map(|name| answer["projects"][0][name].as_u64().unwrap())
+        };
+        let said = act(
+            &mut fold,
+            json!({"do": "mark-requirement", "id": one, "is": "in_part", "does": "a", "does_not": "b", "since": {"before": true}}),
+        );
+        assert_eq!(counts(&said, ["in_part", "unsaid", "in_doubt"]), [1, 1, 0]);
+        assert_eq!(said.get("to_say"), None);
+        let row = &said["requirement"];
+        assert_eq!(
+            (
+                &row["reads"],
+                &row["mark"]["does_not"],
+                &row["mark"]["since"],
+                row.get("doubt")
+            ),
+            (&json!("in_part"), &json!("b"), &json!({"before": true}), None)
+        );
+        // A work item under the roadmap item that serves it: the page is told too, though the item serves nothing itself.
+        let dropped = act(&mut fold, json!({"do": "state", "id": under, "is": "dropped"}));
+        assert_eq!(counts(&dropped, ["in_part", "unsaid", "in_doubt"]), [1, 1, 1]);
+        let asked = &dropped["to_say"][0];
+        assert_eq!(
+            (
+                &asked["requirement"]["id"],
+                &asked["after"][0]["cause"],
+                &asked["after"][0]["item"]["id"]
+            ),
+            (&json!(one), &json!("dropped"), &json!(under))
+        );
+        assert_eq!(asked["requirement"]["doubt"]["after"], asked["after"]);
+        let read = |fold: &Fold| fold.parts[5].as_ref().unwrap().text.clone();
+        let had = read(&fold);
+        act(&mut fold, json!({"do": "comment", "id": under, "text": "Why."}));
+        assert_ne!(read(&fold), had);
+        // Work that is done for what nobody has marked asks too, and once.
+        let done = act(&mut fold, json!({"do": "state", "id": other, "is": "done"}));
+        assert_eq!(done["to_say"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            (
+                &done["to_say"][0]["requirement"]["id"],
+                &done["to_say"][0]["done"][0]["id"]
+            ),
+            (&json!(two), &json!(other))
+        );
+        let same = act(&mut fold, json!({"do": "same-requirement", "id": one}));
+        assert_eq!(
+            (
+                counts(&same, ["in_part", "unsaid", "in_doubt"]),
+                same.get("to_say"),
+                &same["answered"][0]["item"]["id"],
+                &same["answered"][0]["cause"]
+            ),
+            ([1, 1, 0], None, &json!(under), &json!("dropped"))
+        );
+        // An answer that was given in error is taken back by the version that the act gave, and the question is there again.
+        let asked = |answer: &Value| answer["to_say"][0]["after"][0]["item"]["id"].clone();
+        assert_eq!(same["said"], same["requirement"]["same"]["version"]);
+        let take = json!({"do": "take-back-mark", "id": one, "version": same["said"]});
+        let back = act(&mut fold, take.clone());
+        assert_eq!((asked(&back), back.get("answered")), (json!(under), None));
+        assert_eq!((back.get("said"), back.get("gone_with")), (None, None));
+        let again = json!({"do": "same-requirement", "id": one});
+        let same = does(&mut fold, "again", &again).unwrap();
+        assert_ne!(same["said"], take["version"]);
+        // With a mark goes what was still so of it, and the answer names each one with whose it was.
+        let mark = &same["requirement"]["mark"]["version"];
+        let back = act(
+            &mut fold,
+            json!({"do": "take-back-mark", "id": one, "version": mark}),
+        );
+        let gone = back["gone_with"].as_array().unwrap();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0]["version"], same["said"]);
+        assert_eq!(gone[0]["by"], same["requirement"]["same"]["by"]);
+        assert_eq!(counts(&back, ["in_part", "unsaid", "in_doubt"]), [0, 2, 0]);
+        // What takes its place is another requirement, and changes how this one reads once it holds.
+        let anew = act(
+            &mut fold,
+            json!({"do": "edit-requirement", "id": one, "title": {"was": "One", "is": "More"}, "demand": true}),
+        );
+        let new = anew["requirement"]["id"].as_str().unwrap();
+        assert_eq!(
+            (&anew["requirement"]["replaces"], &anew["project"]),
+            (&json!(one), &json!(id))
+        );
+        act(
+            &mut fold,
+            json!({"do": "mark-requirement", "id": new, "is": "holds"}),
+        );
+        let page: Value = serde_json::from_str(&fold.project(&id).unwrap()).unwrap();
+        let rows = page["project"]["requirements"].as_array().unwrap();
+        let reads: Vec<&Value> = rows.iter().map(|row| &row["reads"]).collect();
+        assert_eq!(reads, ["replaced", "holds", "unsaid"]);
+        assert_eq!(rows[0]["replaced_by"], json!([new]));
+    }
+
+    /// What goes out in a release is off the lists once that is out, on its project's page and in the board's rows, and what
+    /// waited for it or was said ahead of it is told.
+    #[test]
+    fn a_release_comes_out_with_what_is_done() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let mut key = 0;
+        let mut act = |fold: &mut Fold, act: Value| {
+            key += 1;
+            does(fold, &format!("k{key}"), &act)
+        };
+        let project =
+            act(&mut fold, json!({"do": "add-project", "name": "Lantern"})).unwrap()["project"].clone();
+        let add = json!({"do": "add-release", "project": project, "name": "1.0"});
+        let added = act(&mut fold, add.clone()).unwrap();
+        let release = added["release"]["id"].clone();
+        assert_eq!(
+            added["projects"][0]["releases"],
+            json!([{"id": release, "name": "1.0"}])
+        );
+        assert_eq!(
+            act(&mut fold, add).unwrap_err().message,
+            "Another release of that line has this name already."
+        );
+        let work = act(&mut fold, json!({"do": "add", "title": "Sync"})).unwrap()["item"]["id"].clone();
+        let named = act(&mut fold, json!({"do": "releases", "id": work, "add": [release]})).unwrap();
+        assert_eq!(named["item"]["releases"], json!([release]));
+        let publish = json!({"do": "publish-release", "id": release});
+        assert_eq!(
+            act(&mut fold, publish.clone()).unwrap_err().message,
+            "Work that is to go out in it is not done. Put each such work item in another release, or in none, and then do it again."
+        );
+        act(&mut fold, json!({"do": "state", "id": work, "is": "done"})).unwrap();
+        let before = fold.position;
+        let out = act(&mut fold, publish).unwrap();
+        assert_eq!(out["release"]["carried"][0]["id"], work);
+        assert!(out["release"].get("planned").is_none());
+        // The item's own row reads differently, though nobody changed the item.
+        let row = &fold.rows[work.as_str().unwrap()];
+        assert!(
+            row.at > before && row.text.contains("\"shipped\":true"),
+            "{}",
+            row.text
+        );
+        let whole: Value = serde_json::from_str(&fold.item(work.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            whole["item"]["in_releases"],
+            json!({release.as_str().unwrap(): "carried"})
+        );
+        let page: Value = serde_json::from_str(&fold.project(project.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(
+            page["project"]["releases"][0]["carried"][0]["number"],
+            whole["item"]["number"]
+        );
+        // Opened again, it is on the lists and no longer what that release carried.
+        act(&mut fold, json!({"do": "state", "id": work, "is": "open"})).unwrap();
+        let page: Value = serde_json::from_str(&fold.project(project.as_str().unwrap()).unwrap()).unwrap();
+        assert_eq!(page["project"]["releases"][0]["again"][0]["id"], work);
+    }
+
+    /// Every refusal of an act on a project has a sentence of its own words.
+    /// The page has a question from the answer to the act that asked it on, and a decision that takes the place of one
+    /// elsewhere brings that one's work item along.
+    #[test]
+    fn a_question_is_asked_and_answered_and_a_decision_replaced_from_elsewhere() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        assert!(!whole(&fold).contains_key("asked"));
+        let act = |fold: &mut Fold, act: Value| does(fold, &act.to_string(), &act).unwrap();
+        let (one, other) = ("items/00000000000000b1", "items/00000000000000b4");
+        let me = json!({"person_id": "00000000000000c1"});
+        let asked = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": one, "question": "Which colour?", "of": me}),
+        );
+        let version = asked["decision"].as_str().unwrap().to_owned();
+        assert_eq!(asked["asked"][0]["version"], version);
+        assert_eq!(asked["item"]["waits_on"][0]["question"], version);
+        let answered = act(
+            &mut fold,
+            json!({"do": "answer-decision", "in": one, "version": version, "answer": "Teal."}),
+        );
+        assert_eq!(
+            (&answered["asked"], answered["item"].get("waits_on")),
+            (&json!([]), None)
+        );
+        let made = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": one, "question": "How soon?", "answer": "Now."}),
+        );
+        let from = fold.position;
+        let named = json!([{"in": one, "version": made["decision"]}]);
+        act(
+            &mut fold,
+            json!({"do": "add-decision", "in": other, "question": "How soon?", "answer": "Later.", "replaces": named}),
+        );
+        let since: Value =
+            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+        let ids: Vec<&str> = since["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["00000000000000b1", "00000000000000b4"]);
+        let item: Value = serde_json::from_str(&fold.item("00000000000000b1").unwrap()).unwrap();
+        let comments = item["item"]["comments"].as_array().unwrap();
+        assert_eq!(comments.last().unwrap()["decision"]["reads"], "replaced");
+    }
+
+    /// A question that a decision elsewhere settles goes along when a third place has what takes that one's place.
+    #[test]
+    fn a_question_goes_along_with_what_settles_it_over_three_places() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let places = ["b1", "b4", "b2"].map(|id| format!("items/00000000000000{id}"));
+        let ask = json!({"do": "add-decision", "in": places[0], "question": "Which colour?"});
+        let mut last = does(&mut fold, "ask", &ask).unwrap()["decision"].clone();
+        let mut from = fold.position;
+        for (at, on) in places.iter().enumerate().skip(1) {
+            from = fold.position;
+            let named = json!([{"in": places[at - 1], "version": last}]);
+            let act = json!({"do": "add-decision", "in": on, "question": "Which colour?", "answer": on, "replaces": named});
+            last = does(&mut fold, on, &act).unwrap()["decision"].clone();
+        }
+        let since: Value =
+            serde_json::from_str(&fold.since(from, &reader(), "app").unwrap().unwrap()).unwrap();
+        let items = since["items"].as_array().unwrap();
+        assert!(
+            items.iter().any(|item| item["id"] == "00000000000000b1"),
+            "{since}"
+        );
+        let item: Value = serde_json::from_str(&fold.item("00000000000000b1").unwrap()).unwrap();
+        let comments = item["item"]["comments"].as_array().unwrap();
+        assert_eq!(
+            comments.last().unwrap()["decision"]["settled"][0]["version"],
+            last
+        );
+    }
+
+    /// A project's page has a line of a decision that a requirement of it follows from, wherever that stands: so what becomes
+    /// of it there is news of the project, and so is what is decided on work that serves no requirement.
+    #[test]
+    fn a_page_is_read_again_when_a_decision_that_it_names_or_tells_of_changes() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let made = does(&mut fold, "p", &json!({"do": "add-project", "name": "Lantern"})).unwrap();
+        let id = made["project"].as_str().unwrap().to_owned();
+        let act = |fold: &mut Fold, act: Value| does(fold, &act.to_string(), &act).unwrap();
+        // Work that has nothing to do with the project.
+        let far = "items/00000000000000b1";
+        let ruled = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": far, "question": "Who may book?", "answer": "Anybody."}),
+        );
+        let version = ruled["decision"].as_str().unwrap().to_owned();
+        let change = Change {
+            path: "requirements/00000000000000e9/000000001-1767243600000-000000e9.json".into(),
+            content: json!({"v": 1, "item": "00000000000000e9", "seq": 1, "at": "2026-01-01T05:00:00Z", "by": "kim",
+                "requirement": {"project": id, "label": "R1", "title": "Anybody books"}, "decided": {"in": far, "version": version}})
+            .to_string(),
+        };
+        let next = stand(usize::try_from(fold.position).unwrap() + 1);
+        fold.take(&next, &[change]).unwrap();
+        let line = |fold: &Fold| -> Value {
+            let page: Value = serde_json::from_str(&fold.project(&id).unwrap()).unwrap();
+            page["project"]["requirements"][0]["decisions"][0].clone()
+        };
+        assert_eq!(
+            (&line(&fold)["answer"], &line(&fold)["reads"]),
+            (&json!("Anybody."), &json!("stands"))
+        );
+        // Another takes its place, on a third work item.
+        let named = json!([{"in": far, "version": version}]);
+        let other = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": "items/00000000000000b4", "question": "Who may book?", "answer": "Members.", "replaces": named}),
+        );
+        assert_eq!(fold.pages[&id], fold.position);
+        assert_eq!(line(&fold)["reads"], "replaced");
+        act(
+            &mut fold,
+            json!({"do": "take-back-decision", "in": "items/00000000000000b4", "version": other["decision"]}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("stands"))
+        );
+        act(
+            &mut fold,
+            json!({"do": "take-back-decision", "in": far, "version": version}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("taken_back"))
+        );
+        // Two that are not alike take the place of one, each from where the other was not known: the first reads as apart
+        // then, though nothing there names it.
+        let put = |fold: &mut Fold, id: &str, dir: &str, n: u32, more: Value| {
+            let mut change = json!({"v": 1, "item": id, "seq": n, "at": format!("2026-01-01T{:02}:00:00Z", n - 80), "by": "kim"});
+            change
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            let path = format!(
+                "{dir}/{id}/{n:09}-{}-000000{n}.json",
+                1_767_243_600_000_u64 + u64::from(n)
+            );
+            let next = stand(usize::try_from(fold.position).unwrap() + 1);
+            fold.take(
+                &next,
+                &[Change {
+                    path,
+                    content: change.to_string(),
+                }],
+            )
+            .unwrap();
+        };
+        let asked = act(
+            &mut fold,
+            json!({"do": "add-decision", "in": far, "question": "How long?", "answer": "A year."}),
+        );
+        let over = json!([{"in": far, "version": asked["decision"]}]);
+        put(
+            &mut fold,
+            "00000000000000b4",
+            "items",
+            91,
+            json!({"decision": {"question": "How long?", "answer": "A month.", "given_by": "kim", "replaces": over}}),
+        );
+        put(
+            &mut fold,
+            "00000000000000e9",
+            "requirements",
+            92,
+            json!({"requirement": {"title": "Kept a month"}, "decided": {"in": "items/00000000000000b4", "version": "00000091"}}),
+        );
+        assert_eq!(line(&fold)["reads"], "stands");
+        let item_at = fold.rows["00000000000000b4"].at;
+        put(
+            &mut fold,
+            "00000000000000b2",
+            "items",
+            93,
+            json!({"decision": {"question": "How long?", "answer": "A week.", "given_by": "pat", "replaces": over}}),
+        );
+        assert_eq!(
+            (fold.pages[&id], &line(&fold)["reads"]),
+            (fold.position, &json!("apart"))
+        );
+        assert!(
+            fold.rows["00000000000000b4"].at > item_at,
+            "whoever has that work item open reads it again"
+        );
+        // A comment elsewhere is none of the project's news, nor of the work whose decision one there was apart from.
+        let was = (fold.pages[&id], fold.rows["00000000000000b4"].at);
+        act(
+            &mut fold,
+            json!({"do": "comment", "id": "00000000000000b2", "text": "Hm."}),
+        );
+        assert_eq!((fold.pages[&id], fold.rows["00000000000000b4"].at), was);
+        // Work under a roadmap item of the project, which serves nothing.
+        let goal = act(
+            &mut fold,
+            json!({"do": "add", "title": "Booking", "kind": "roadmap", "project": id}),
+        );
+        let work = act(
+            &mut fold,
+            json!({"do": "add", "title": "The form", "roadmap": goal["item"]["id"]}),
+        );
+        let on = format!("items/{}", work["item"]["id"].as_str().unwrap());
+        act(
+            &mut fold,
+            json!({"do": "add-decision", "in": on, "question": "Which day first?", "answer": "Arrival."}),
+        );
+        assert_eq!(fold.pages[&id], fold.position);
+        let changed: Value = serde_json::from_str(&fold.changed(&id, "2020-01-01").unwrap()).unwrap();
+        let told = changed["changed"].as_array().unwrap();
+        assert!(
+            told.iter()
+                .any(|one| one["what"] == "decided" && one["line"]["answer"] == "Arrival."),
+            "{changed}"
+        );
+    }
+
+    /// Each refusal of an act on a decision has a sentence that a person can act on.
+    #[test]
+    fn what_a_decision_refuses_is_said_in_its_words() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let on = "items/00000000000000b1";
+        let ask = json!({"do": "add-decision", "in": on, "question": "Which colour?"});
+        let asked = does(&mut fold, "q", &ask).unwrap()["decision"].clone();
+        let made = json!({"do": "add-decision", "in": on, "question": "How soon?", "answer": "Now."});
+        let made = does(&mut fold, "d", &made).unwrap()["decision"].clone();
+        let add = |more: Value| {
+            let mut act = json!({"do": "add-decision", "in": on, "question": "And then?"});
+            act.as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            act
+        };
+        for (act, wanted) in [
+            (
+                ask.clone(),
+                "That question is open here already. Answer it there.",
+            ),
+            (add(json!({"by": "soon"})), "Say the day an answer is needed by."),
+            (
+                add(json!({"answer": "a", "given": "soon"})),
+                "Say the day it was decided.",
+            ),
+            (
+                add(json!({"answer": "a", "given": "2999-01-01"})),
+                "That day has not come. A decision is written down once it is made.",
+            ),
+            (
+                add(json!({"next": []})),
+                "Say what was decided: choose an option, write it, or both.",
+            ),
+            (add(json!({"question": ""})), "The question is empty."),
+            (
+                add(json!({"answer": "a".repeat(4097)})),
+                "The answer has more than 4096 characters.",
+            ),
+            (
+                add(json!({"options": [{"text": "a".repeat(1025)}]})),
+                "The text of an option has more than 1024 characters.",
+            ),
+            (
+                add(json!({"options": [{"text": "a", "why": "a".repeat(1025)}]})),
+                "The text of why has more than 1024 characters.",
+            ),
+            (
+                add(json!({"options": vec![json!({"text": "a"}); 9]})),
+                "A question has 8 options at most.",
+            ),
+            (
+                add(json!({"answer": "a", "links": ["a", "b", "c", "d", "e", "f", "g", "h", "i"]})),
+                "A decision has 8 links at most.",
+            ),
+            (
+                json!({"do": "answer-decision", "in": on, "version": made, "answer": "a"}),
+                "That is a decision, and no question. Write another in its place.",
+            ),
+            (
+                json!({"do": "answer-decision", "in": on, "version": asked, "answer": "a", "over": ["0000ffff"]}),
+                "Those answers are not the ones that stand. Look at them as they are now.",
+            ),
+            (
+                json!({"do": "take-back-decision", "in": on, "version": asked}),
+                "A question is withdrawn, with a word of why.",
+            ),
+            (
+                json!({"do": "take-back-decision", "in": on, "version": "0000ffff"}),
+                "The board has no such decision. Look at it as it is now.",
+            ),
+        ] {
+            assert_eq!(does(&mut fold, "x", &act).unwrap_err().message, wanted, "{act}");
+        }
+    }
+
+    #[test]
+    fn what_a_project_refuses_is_said_in_its_words() {
+        let mut fold = folded(&changes(), &[changes().len()]);
+        let made = does(&mut fold, "p", &json!({"do": "add-project", "name": "Lantern"})).unwrap();
+        let id = &made["project"];
+        let requirement = does(
+            &mut fold,
+            "r",
+            &json!({"do": "add-requirement", "project": id, "title": "One"}),
+        )
+        .unwrap();
+        let of = &requirement["requirement"]["id"];
+        for (act, wanted) in [
+            (
+                json!({"do": "add-project", "name": "lantern"}),
+                "Another project has that name already.",
+            ),
+            (
+                json!({"do": "add-project", "name": " "}),
+                "The name of a project is empty.",
+            ),
+            (
+                json!({"do": "add-project", "name": "none"}),
+                "A project cannot be called that. Give it a name in words.",
+            ),
+            (
+                json!({"do": "edit-project", "id": id, "text": {"was": "x", "is": "y"}}),
+                "Somebody changed the opening text while you wrote.",
+            ),
+            (
+                json!({"do": "add-requirement", "project": id, "title": ""}),
+                "The demand is empty.",
+            ),
+            (
+                json!({"do": "add-requirement", "project": id, "title": "x", "heading": "h".repeat(201)}),
+                "The heading has more than 200 characters.",
+            ),
+            (
+                json!({"do": "add-requirement", "project": id, "title": "x", "label": "R1"}),
+                "The project gave this label already. A label is given once, because people cite it.",
+            ),
+            (
+                json!({"do": "add-requirement", "project": id, "title": "x", "label": "R 1"}),
+                "A label is one word that begins with a letter, such as R17 or AUTH-3, of 32 characters at most.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "in_part", "does": "x"}),
+                "What holds in part says what does and what does not, and nothing else says either.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "does": "x"}),
+                "What holds in part says what does and what does not, and nothing else says either.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "in_part", "does": "x", "does_not": "y".repeat(2001)}),
+                "The text of what holds, or of what does not, has more than 2000 characters.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "since": {"before": false}}),
+                "Say from which day it is so, or that it was so before this was kept.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "since": {"date": "9999-01-01"}}),
+                "That day has not come. A mark says what is so: say it when it is.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "corrects": "00000000"}),
+                "That mark does not count any more. Look at the page as it is now.",
+            ),
+            (
+                json!({"do": "same-requirement", "id": of}),
+                "Nobody has said yet whether it holds, so nothing can still be so.",
+            ),
+            (
+                json!({"do": "take-back-mark", "id": of, "version": "00000000"}),
+                "Nobody said that of this requirement. Look at the page as it is now.",
+            ),
+            (
+                json!({"do": "in-project", "id": "00000000000000b1", "project": "x"}),
+                "The board has no such project.",
+            ),
+            (
+                json!({"do": "serves", "id": "00000000000000b1", "add": ["x"]}),
+                "The project has no such requirement.",
+            ),
+            (
+                json!({"do": "add-release", "project": id, "name": "none"}),
+                "A release, or its line, cannot be called that: it would read as a day, as several, or as none.",
+            ),
+            (
+                json!({"do": "add-release", "project": id, "name": "1", "line": "x".repeat(49)}),
+                "The name of its line has more than 48 characters.",
+            ),
+            (
+                json!({"do": "releases", "id": "00000000000000b1", "add": ["x"]}),
+                "The project has no such release.",
+            ),
+            (
+                json!({"do": "mark-requirement", "id": of, "is": "holds", "since": {"releases": vec!["x"; 9]}}),
+                "A mark names 8 releases at most.",
+            ),
+        ] {
+            assert_eq!(does(&mut fold, "x", &act).unwrap_err().message, wanted, "{act}");
+        }
+    }
+
+    #[test]
+    fn only_what_changed_is_told() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let position = changes.len() as u64;
+        let since = |fold: &Fold, from| fold.since(from, &reader(), "app").unwrap().unwrap();
+        assert!(since(&fold, position).ends_with(",\"items\":[]}"));
+        let content = json!({"v": 1, "at": "2026-12-24T00:00:00Z", "member": "sam@example.com", "op": "comment",
+                             "id": "1767225600000-0000000a", "text": "Seen."});
+        let one = Change {
+            path: "items/00000000000000b1/000000099-1767225600000-0000000a.json".into(),
+            content: content.to_string(),
+        };
+        fold.take(&stand(changes.len() + 1), &[one]).unwrap();
+        let told: Value = serde_json::from_str(&since(&fold, position)).unwrap();
+        assert_eq!(told["items"].as_array().unwrap().len(), 1, "{told}");
+        assert_eq!(told["items"][0]["id"], "00000000000000b1");
+        assert_eq!(told.get("lists"), None);
+        assert!(fold.since(position + 2, &reader(), "app").unwrap().is_none());
+    }
+
+    /// A work item more than a board shows puts another out, and a fold that began after it cannot say which.
+    #[test]
+    fn past_the_most_a_board_shows_an_older_one_is_read_again() {
+        let one = |n: usize| Change {
+            path: format!("items/{n:016x}/000000001-1767225600000-00000001.json"),
+            content: format!(
+                r#"{{"v":1,"item":"{n:016x}","seq":1,"at":"2026-01-01T00:00:00Z","set":{{"number":{},"title":"t","list":"todo"}}}}"#,
+                n + 1
+            ),
+        };
+        let most = 20_000;
+        let mut changes: Vec<Change> = (1..=most).map(one).collect();
+        let since = |fold: &Fold, from: usize| fold.since(from as u64, &reader(), "app").unwrap();
+        assert!(since(&folded(&changes, &[most]), most - 1).is_some());
+        changes.push(one(0));
+        for ends in [vec![most + 1], vec![most, most + 1]] {
+            let fold = folded(&changes, &ends);
+            assert_eq!(whole(&fold)["items"].as_array().unwrap().len(), most);
+            assert!(since(&fold, most).is_none(), "{ends:?}");
+            assert!(since(&fold, most + 1).is_some(), "{ends:?}");
+        }
+    }
+
+    /// A board that was put in another's place is folded from its first change.
+    #[test]
+    fn another_board_is_folded_anew() {
+        let changes = changes();
+        let mut fold = folded(&changes, &[changes.len()]);
+        let mut other = stand(3);
+        other.board = "2".into();
+        fold.take(&other, &changes[..3]).unwrap();
+        assert_eq!(whole(&fold), whole(&folded(&changes, &[3])));
+    }
+
+    #[test]
+    fn a_fold_is_let_go_of_when_nobody_asks_for_it() {
+        let folds = Folds::new("app");
+        folds.fold("t");
+        let now = Instant::now();
+        folds.let_go(now);
+        assert_eq!(held(&folds.kept).len(), 1);
+        folds.let_go(now + KEPT + Duration::from_secs(1));
+        assert_eq!(held(&folds.kept).len(), 0);
+    }
+
+    #[test]
+    fn no_more_wait_than_may() {
+        let folds = Folds::new("app");
+        let mut places: Vec<_> = (0..WAITING_OF_ONE)
+            .map(|_| folds.place("t", "p").unwrap())
+            .collect();
+        assert!(folds.place("t", "p").is_err());
+        places.push(folds.place("t", "q").unwrap());
+        places.remove(0);
+        places.push(folds.place("t", "p").unwrap());
+        for one in places.len()..WAITING_OF_ALL {
+            places.push(folds.place("t", &format!("other {one}")).unwrap());
+        }
+        assert!(folds.place("t", "last").is_err());
+        drop(places);
+        assert!(held(&folds.waiting).is_empty());
+    }
+}

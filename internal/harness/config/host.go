@@ -5,6 +5,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/procutil"
 )
 
 // A Host is the coding harness a session runs in: the value the
@@ -170,9 +171,25 @@ type hostRow struct {
 	delivery DeliveryKind
 	// dialect is what the host's hook is handed and may print.
 	dialect DialectKind
-	// hookNamed: the host's hooks name it on their argv (`--host`),
-	// because they carry no marker the environment could be told by.
+	// hookNamed: the host's hooks name it on their argv (`--host`):
+	// because they carry no marker the environment could be told by, or
+	// because the argv decides whose hook it is (argvDecides).
 	hookNamed bool
+	// argvDecides: a hook whose argv names this host is this host's
+	// whatever other host's marker the environment carries; the other
+	// markers are dropped before anything resolves (Rjae's ruling of
+	// 2026-12-14, work item 539, H-c): Codex CLI and Muse Code, whose own
+	// marker claims nothing beyond CLAUDE_PID. Grok Build and Antigravity
+	// CLI refuse beside another marker instead, as part of their proof.
+	argvDecides bool
+	// processName: the kernel names a process of this host is known by,
+	// where they are measured or pinned, nil where they are not (Muse
+	// Code, work item 539, ADR 0053). A command whose
+	// nearest host ancestor carries one of them, and is no registered
+	// session's process, belongs to that host's session, which is not
+	// registered: a name never tells which session, only that one is
+	// there.
+	processName func(command string) bool
 	// rename: the host can be told a session's name from inside it.
 	rename bool
 	// stop: the host runs a Stop hook, so the prompt hook need not carry
@@ -215,6 +232,8 @@ var hosts = []struct {
 		history:       HistoryDatedStore,
 		delivery:      DeliverFollowedSink,
 		dialect:       DialectMonitor,
+		hookNamed:     true,
+		argvDecides:   true,
 	}},
 	{HostCodex, hostRow{
 		name:           "Codex CLI",
@@ -230,6 +249,8 @@ var hosts = []struct {
 		delivery:       DeliverQueue,
 		dialect:        DialectThread,
 		hookNamed:      true,
+		argvDecides:    true,
+		processName:    codexProcessName,
 	}},
 	{HostAntigravity, hostRow{
 		name:           "Antigravity CLI",
@@ -249,6 +270,7 @@ var hosts = []struct {
 		dialect:        DialectInjectSteps,
 		hookNamed:      true,
 		stop:           true,
+		processName:    antigravityProcessName,
 	}},
 	{HostGrok, hostRow{
 		name:            "Grok Build",
@@ -271,6 +293,7 @@ var hosts = []struct {
 		stop:            true,
 		promptDiscarded: true,
 		staysOnMove:     true,
+		processName:     grokProcessName,
 	}},
 }
 
@@ -377,9 +400,74 @@ func (h Host) Dialect() DialectKind { return h.row().dialect }
 
 // NamedByHook reports whether the host's hooks name it on their argv
 // (`brigade hook <event> --host <name>`): Codex CLI and Grok Build, whose
-// hooks are given no marker of their own, and Antigravity CLI, whose hooks
-// must not take another host's marker that agy inherited.
+// hooks are given no marker of their own, Antigravity CLI, whose hooks
+// must not take another host's marker that agy inherited, and Muse Code,
+// whose hooks are its own beside another's marker (work item 539).
 func (h Host) NamedByHook() bool { return h.row().hookNamed }
+
+// ArgvDecides reports whether a hook whose argv names the host is the
+// host's whatever other host's marker the environment carries (work item
+// 539): Codex CLI and Muse Code. Such a hook resolves nothing from the
+// other markers: WithoutOtherMarkers drops them first.
+func (h Host) ArgvDecides() bool { return h.row().argvDecides }
+
+// KnownProcess reports whether command, a process's kernel name, is one
+// this host's processes are known by (the processName column): false for
+// every name of a host whose names are not measured.
+func (h Host) KnownProcess(command string) bool {
+	if known := h.row().processName; known != nil {
+		return known(command)
+	}
+	return false
+}
+
+// codexProcessName: Codex CLI 0.166.0's TUI, its app-server and `codex
+// exec` all run as `codex`, measured on macOS (2026-12-14, work item 539).
+// Linux and Windows are not measured; a name they give otherwise is not
+// recognised, which leaves such a command as it was before ADR 0053.
+func codexProcessName(command string) bool { return command == "codex" }
+
+// antigravityProcessName: Antigravity CLI 1.5.30 runs as `agy`, the
+// direct parent of its run_command shell and its map's host_process_pid,
+// on macOS arm64 under Rosetta. Reported by a teammate's Antigravity
+// session from its own machine on 2026-12-14 (work item 539), not yet
+// measured on another; a name only ever leads to "not registered".
+func antigravityProcessName(command string) bool { return command == "agy" }
+
+// grokProcessName: the names procutil pins for Grok Build's TUI, the
+// parent of its hooks (work items 131 and 377).
+func grokProcessName(command string) bool {
+	return procutil.GrokName(procutil.Info{Command: command})
+}
+
+// WithoutOtherMarkers is environ with the marker of every host but h
+// taken out, for a hook whose argv names h where h's argv decides: a Codex
+// CLI or Muse Code session started from another harness's session
+// inherits that harness's marker, and its hook must neither speak that
+// harness's protocol nor take that harness's session (work item 539).
+// environ itself is not changed.
+func WithoutOtherMarkers(h Host, environ []string) []string {
+	out := make([]string, 0, len(environ))
+	for _, kv := range environ {
+		if markerOfAnotherHost(h, kv) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// markerOfAnotherHost reports whether the one entry kv sets the marker of
+// a host other than h, by the name rule Getenv keeps (case-blind on
+// Windows).
+func markerOfAnotherHost(h Host, kv string) bool {
+	for i := range hosts {
+		if hosts[i].host != h && adapterkit.Getenv([]string{kv}, hosts[i].row.marker) != "" {
+			return true
+		}
+	}
+	return false
+}
 
 // BindsReceiver reports whether a session of the host has a receiver its
 // map must bind: one incarnation of one process, which the hook claims at
@@ -455,6 +543,9 @@ func (h Host) NamedInWhoami() bool { return !h.row().unnamed }
 // Antigravity CLI is refused the same way (work item 532): an agy started
 // from another host's shell inherits that host's marker, and its hook,
 // which names --host antigravity, must not take that host's session.
+// A hook of Codex CLI or Muse Code never reaches this order with another
+// host's marker: its argv decides, and the other markers are dropped
+// first (WithoutOtherMarkers, work item 539).
 // The order is the table's.
 func HostOf(environ []string) Host {
 	for i := range hosts {

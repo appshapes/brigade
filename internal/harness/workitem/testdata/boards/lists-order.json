@@ -1,0 +1,32 @@
+{
+  "rule": "The changes of the lists fold by sequence and time, as a work item's do.",
+  "files": [
+    {
+      "path": "lists/000000002-0000000000001-00000001.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-02T00:00:00Z\",\"rename\":{\"key\":\"todo\",\"name\":\"Later by its time\"}}"
+    },
+    {
+      "path": "lists/000000002-0000000000002-00000001.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-01T00:00:00Z\",\"rename\":{\"key\":\"todo\",\"name\":\"Earlier by its time\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Later by its time"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

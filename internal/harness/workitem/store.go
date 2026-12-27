@@ -14,6 +14,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -27,6 +29,8 @@ import (
 type Author struct {
 	Member  string
 	Session string
+	// ID is the id of the member's person, "" while it has none.
+	ID string
 }
 
 // A Store writes changes into one board folder. Now and Rand are the
@@ -35,6 +39,13 @@ type Store struct {
 	Folder string
 	Now    func() time.Time
 	Rand   io.Reader
+	// Wrote, when set, is told each change file written: its path in the
+	// folder, with "/" between its parts, which is the change's name on the
+	// team's server too (work item 584).
+	Wrote func(rel string)
+	// Decided, when set, is the decision that what this store writes follows
+	// from (decisions.go).
+	Decided *DecisionRef
 }
 
 // ErrFull is a board at a cap: a work item, or the lists, with MaxChanges
@@ -70,14 +81,22 @@ func (s Store) AddNumbered(b *Board, number int, set Fields, who Author) (string
 	if number < 1 || number > MaxNumber || len(b.ByNumber(number)) > 0 {
 		return "", ErrNumberTaken
 	}
+	id, err := s.newID()
+	if err != nil {
+		return "", err
+	}
+	set.Number = &number
+	c := &Change{Item: id, Seq: 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: &set}
+	return id, s.write(c, ItemsDir, id)
+}
+
+// newID makes the id of a new directory.
+func (s Store) newID() (string, error) {
 	var raw [8]byte
 	if _, err := io.ReadFull(s.random(), raw[:]); err != nil {
 		return "", err
 	}
-	id := hex.EncodeToString(raw[:])
-	set.Number = &number
-	c := &Change{Item: id, Seq: 1, By: who.Member, Session: who.Session, Set: &set}
-	return id, s.write(c, ItemsDir, id)
+	return hex.EncodeToString(raw[:]), nil
 }
 
 // Change writes one change of an existing work item, after every change
@@ -87,8 +106,29 @@ func (s Store) Change(it *Item, set *Fields, comment string, who Author) error {
 	if it.seq >= MaxSeq || it.changes >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Item: it.ID, Seq: it.seq + 1, By: who.Member, Session: who.Session, Set: set, Comment: comment}
+	if set != nil && set.Over == nil {
+		set.Over = it.over(set, false)
+	}
+	c := &Change{Item: it.ID, Seq: it.seq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Set: set, Comment: comment}
 	return s.write(c, ItemsDir, it.ID)
+}
+
+// Place puts the work item at spot in the list with that key, which is
+// another than its own when it moves there: one change with the list, the
+// place or both. It reports whether there was anything to write.
+func (s Store) Place(b *Board, it *Item, list string, spot Spot, who Author) (bool, error) {
+	place, err := b.Placed(it, list, spot)
+	if err != nil {
+		return false, err
+	}
+	set := Fields{Place: place}
+	if list != it.List {
+		set.List = &list
+	}
+	if set == (Fields{}) {
+		return false, nil
+	}
+	return true, s.Change(it, &set, "", who)
 }
 
 // SetLists writes the board's lists, in order: the whole list, which
@@ -105,7 +145,7 @@ func (s Store) SetLists(b *Board, lists []List, who Author) error {
 	for _, l := range lists {
 		named = append(named, ListName{Key: l.Key, Name: l.Name})
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, Session: who.Session, Lists: named}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Lists: named}
 	return s.write(c, ListsDir)
 }
 
@@ -117,7 +157,7 @@ func (s Store) RenameList(b *Board, renamed List, who Author) error {
 	if b.listsSeq >= MaxSeq || b.listsChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, Session: who.Session, Rename: &ListName{Key: renamed.Key, Name: renamed.Name}}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Rename: &ListName{Key: renamed.Key, Name: renamed.Name}}
 	return s.write(c, ListsDir)
 }
 
@@ -130,7 +170,7 @@ func (s Store) HideList(b *Board, key string, hidden bool, who Author) error {
 	if b.listsSeq >= MaxSeq || b.listsChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.listsSeq + 1, By: who.Member, Session: who.Session, Hide: &Hide{Key: key, Hidden: hidden}}
+	c := &Change{Seq: b.listsSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Hide: &Hide{Key: key, Hidden: hidden}}
 	return s.write(c, ListsDir)
 }
 
@@ -142,7 +182,7 @@ func (s Store) SetOrder(b *Board, ids []string, who Author) error {
 	if b.orderSeq >= MaxSeq || b.orderChanges >= MaxChanges {
 		return ErrFull
 	}
-	c := &Change{Seq: b.orderSeq + 1, By: who.Member, Session: who.Session, Order: ids}
+	c := &Change{Seq: b.orderSeq + 1, By: who.Member, ByID: who.ID, Session: who.Session, Order: ids}
 	return s.write(c, RoadmapDir)
 }
 
@@ -193,6 +233,7 @@ func (s Store) Repair(b *Board, who Author) ([]Renumbered, error) {
 // into place, so a reader — the sync engine included — never sees half
 // of one.
 func (s Store) write(c *Change, parts ...string) error {
+	c.Decided = s.Decided
 	if !filepath.IsAbs(s.Folder) {
 		return errors.New("workitem: the board folder must be an absolute path")
 	}
@@ -207,12 +248,8 @@ func (s Store) write(c *Change, parts ...string) error {
 			return err
 		}
 	}
-	now := time.Now
-	if s.Now != nil {
-		now = s.Now
-	}
-	c.Version, c.At = Version, now().UTC()
-	data, err := json.Marshal(c)
+	c.Version, c.At = Version, s.now().UTC()
+	data, err := json.Marshal(c, json.Deterministic(true))
 	if err != nil {
 		return err
 	}
@@ -228,7 +265,21 @@ func (s Store) write(c *Change, parts ...string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return adapterkit.WriteAtomic(filepath.Join(dir, name), data)
+	if err := adapterkit.WriteAtomic(filepath.Join(dir, name), data); err != nil {
+		return err
+	}
+	c.name = name
+	if s.Wrote != nil {
+		s.Wrote(strings.Join(append(slices.Clone(parts), name), "/"))
+	}
+	return nil
+}
+
+func (s Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
 }
 
 func (s Store) random() io.Reader {

@@ -1,0 +1,1070 @@
+//! What the board's app reads of a board: every work item without its texts, what is no work item's, and a search
+//! of the texts. The Go side has nothing of this: its commands print a folder.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::board::Board;
+use crate::change::{
+    MAX_COMMENT, MAX_DESCRIPTION, MAX_LIST_NAME, MAX_LISTS, MAX_ROADMAP, MAX_TAG, MAX_TAGS, MAX_TITLE,
+};
+use crate::changed::MAX_HAPPENED;
+use crate::decisions::{
+    ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK, MAX_DECISION_LINKS,
+    MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
+};
+use crate::item::{Comment, Item};
+use crate::lists::List;
+use crate::marks::{
+    Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
+};
+use crate::projects::{
+    MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
+    MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
+};
+use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
+use crate::stands::{DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
+use crate::text::without_case;
+use crate::time::Instant;
+
+/// The most characters a text may have, and the most of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Limits {
+    pub title: usize,
+    pub description: usize,
+    pub comment: usize,
+    pub lists: usize,
+    pub list_name: usize,
+    pub tags: usize,
+    pub tag: usize,
+    pub roadmap: usize,
+    pub waits: usize,
+    pub wait: usize,
+    /// Of a question and of an answer; of an option, and of why it was chosen or not.
+    pub decision: usize,
+    pub options: usize,
+    pub option: usize,
+    pub links: usize,
+    pub link: usize,
+}
+
+pub const LIMITS: Limits = Limits {
+    title: MAX_TITLE,
+    description: MAX_DESCRIPTION,
+    comment: MAX_COMMENT,
+    lists: MAX_LISTS,
+    list_name: MAX_LIST_NAME,
+    tags: MAX_TAGS,
+    tag: MAX_TAG,
+    roadmap: MAX_ROADMAP,
+    waits: MAX_WAITS,
+    wait: MAX_WAIT,
+    decision: MAX_DECISION,
+    options: MAX_OPTIONS,
+    option: MAX_OPTION,
+    links: MAX_DECISION_LINKS,
+    link: MAX_DECISION_LINK,
+};
+
+/// The most characters each text of a project and of a requirement may have, and the most requirements a work item
+/// serves or breaks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct ProjectLimits {
+    pub name: usize,
+    pub text: usize,
+    pub out_of_scope: usize,
+    pub label: usize,
+    pub heading: usize,
+    pub title: usize,
+    pub requirement_text: usize,
+    /// What of a requirement holds, and what does not.
+    pub mark: usize,
+    pub comment: usize,
+    pub links: usize,
+    /// The name of a release, or of a line; and the most releases a work item, or a mark, names.
+    pub release: usize,
+    pub releases: usize,
+}
+
+pub const PROJECT_LIMITS: ProjectLimits = ProjectLimits {
+    name: MAX_PROJECT_NAME,
+    text: MAX_PROJECT_TEXT,
+    out_of_scope: MAX_OUT_OF_SCOPE,
+    label: MAX_LABEL_OF_REQUIREMENT,
+    heading: MAX_HEADING,
+    title: MAX_TITLE,
+    requirement_text: MAX_REQUIREMENT_TEXT,
+    mark: MAX_MARK_TEXT,
+    comment: MAX_COMMENT,
+    links: MAX_LINKS,
+    release: MAX_RELEASE,
+    releases: MAX_RELEASES_NAMED,
+};
+
+/// A work item without its texts, its comments counted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Row<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub former_numbers: &'a [i64],
+    pub title: &'a str,
+    pub list: &'a str,
+    /// Where it stands in its list: a text to compare as it is with the others' there.
+    pub place: String,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub assignee: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub assignee_id: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub assignee_may_be: &'a [String],
+    pub tags: &'a [String],
+    /// What was said of it last, and how it stands.
+    pub state: &'a str,
+    pub stands: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub kind: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub roadmap: &'a str,
+    /// Where a roadmap item is on the roadmap ([`Board::parts`]).
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub part: &'static str,
+    /// The project it says it is in, and the one it is in: its own or its roadmap item's.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub project: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub in_project: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub serves: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub breaks: &'a [String],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub releases: &'a [String],
+    /// Whether it is done and out, so that the lists leave it out as they do what ended.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shipped: bool,
+    pub created_at: Instant,
+    pub updated_at: Instant,
+    pub comments: usize,
+    /// How many of them each person wrote, their sessions' too: whoever reads this knows without the texts whether
+    /// somebody else said something.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub commented: BTreeMap<&'a str, usize>,
+    /// Who wrote the last of them with their own hand: empty when a session wrote it, so whoever reads this knows that this
+    /// person has answered.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub answered_by: &'a str,
+}
+
+/// Somebody a work item can be assigned to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Somebody<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    /// The ids of those who turned out to be this person.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub former_ids: Vec<&'a str>,
+}
+
+/// What of a board is no work item's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Frame<'a> {
+    pub lists: &'a [List],
+    pub past_lists: &'a [List],
+    pub finished_list: Option<&'a str>,
+    /// The ids of the open roadmap items, in order.
+    pub roadmap: Vec<&'a str>,
+    pub people: Vec<Somebody<'a>>,
+    /// Every project that is not dropped, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<ProjectRow<'a>>,
+    /// The questions that wait for an answer, the oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asked: Vec<OpenQuestion<'a>>,
+}
+
+/// The texts of a comment, or of a decision, which has them in its parts.
+fn said_in(comment: &Comment) -> Vec<&str> {
+    let Some(decision) = &comment.decision else {
+        return vec![&comment.text];
+    };
+    let options = decision.options.iter().flat_map(|one| [&one.text, &one.why]);
+    [&decision.question, &decision.answer, &decision.why]
+        .into_iter()
+        .chain(options)
+        .map(String::as_str)
+        .collect()
+}
+
+/// A question that waits for its answer: where it stands, as `items/<id>`, and whom it asks, if anybody.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct OpenQuestion<'a> {
+    pub r#in: &'a str,
+    pub version: &'a str,
+    pub question: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of_id: &'a str,
+    /// The day an answer is needed by.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub needed_by: &'a str,
+    /// It has answers that were given apart and are not alike.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+    #[serde(flatten)]
+    pub said: &'a Said,
+}
+
+/// A project as the board names it: how many requirements it has, and how many of them read in each way. One that was
+/// dropped or replaced reads in none of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ProjectRow<'a> {
+    pub id: &'a str,
+    pub name: &'a str,
+    pub requirements: usize,
+    pub holds: usize,
+    pub in_part: usize,
+    pub does_not_hold: usize,
+    pub unsaid: usize,
+    pub in_doubt: usize,
+    /// Its releases, the dropped ones too, by line and when each came out: a work item names them by id.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<ReleaseName<'a>>,
+}
+
+/// A release as the board names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReleaseName<'a> {
+    pub id: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub line: &'a str,
+    pub name: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub published: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
+}
+
+/// A release on its project's page, with the work items in it by number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReleaseRow<'a> {
+    #[serde(flatten)]
+    pub name: ReleaseName<'a>,
+    /// What it came out with, and what it came out without.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<Work<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub without: Vec<Work<'a>>,
+    /// What names it while nobody has said which.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unsaid: Vec<Work<'a>>,
+    /// What it came out with and was opened again since.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub again: Vec<Work<'a>>,
+    /// What is to go out in it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub planned: Vec<Work<'a>>,
+}
+
+/// A work item as a project's page names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Work<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    pub title: &'a str,
+    pub stands: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub assignee: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
+}
+
+/// A requirement on its project's page, its comments counted.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RequirementRow<'a> {
+    pub id: &'a str,
+    pub project: &'a str,
+    pub label: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub former_labels: &'a [String],
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub heading: &'a str,
+    /// Where it stands on the page: a text to compare as it is with the others' there.
+    pub place: String,
+    pub title: &'a Text,
+    pub text: &'a Text,
+    /// How the page reads it.
+    pub reads: &'static str,
+    /// The mark that counts today, and those that say what is not so yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mark: Option<&'a Mark>,
+    /// The last that somebody said that `mark` is still so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub same: Option<Still<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub coming: Vec<&'a Mark>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<InDoubt<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replaced_by: Vec<&'a str>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub replaces: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub served_by: Vec<Work<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub broken_by: Vec<Work<'a>>,
+    pub comments: usize,
+    /// What was decided on it and asked there, and then what its demand and its mark say they follow from.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<DecisionLine<'a>>,
+    /// The work that serves it on which something was decided or asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decided_in: Vec<DecidedIn<'a>>,
+}
+
+/// How much was decided or asked on a work item.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DecidedIn<'a> {
+    pub item: &'a str,
+    pub count: usize,
+}
+
+/// A decision in a line of a page: an answer has the words of its question, and a question what came of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DecisionLine<'a> {
+    pub r#in: &'a str,
+    pub version: &'a str,
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub question: String,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub of_id: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chosen: Vec<String>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub answer: String,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given_by: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given_by_id: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub by_session: bool,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub given: &'a str,
+    /// Why it ended that nobody answered: `default` where what was to be done then was done.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub how: &'a str,
+    /// The kind of what a taking back took back: with an answer or a decision something is decided no longer, and with the
+    /// others a question asks again.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub took: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub reads: &'static str,
+    /// When what came of it was written, or else the question.
+    pub at: Instant,
+}
+
+/// The most characters that a line has of one text: the whole stands where the decision does.
+const IN_A_LINE: usize = 200;
+
+/// A text on one line, cut where it is too long for that.
+fn in_a_line(text: &str) -> String {
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    match flat.char_indices().nth(IN_A_LINE) {
+        Some((end, _)) => format!("{}…", flat[..end].trim_end()),
+        None => flat,
+    }
+}
+
+/// The questions and the decisions that a page lists, which is not the answers: a question has those.
+fn listed(comments: &[Comment]) -> impl Iterator<Item = &Decision> {
+    decisions(comments).filter(|one| [QUESTION, MADE].contains(&one.kind) && one.reading.reads != TAKEN_BACK)
+}
+
+/// Whether something was decided with it that stands: a question that waits, was withdrawn or was closed has come to nothing.
+fn is_decided(one: &Decision) -> bool {
+    match one.kind {
+        QUESTION => one.reading.reads == ANSWERED,
+        MADE => [STANDS, APART].contains(&one.reading.reads),
+        _ => false,
+    }
+}
+
+/// Since when what was said of a requirement may not be so any more, and what happened, the oldest first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct InDoubt<'a> {
+    pub since: Instant,
+    pub after: Vec<Happened<'a>>,
+}
+
+/// One cause of a doubt, with the work item or the id of the release it happened to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Happened<'a> {
+    pub cause: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<Work<'a>>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub release: &'a str,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// One thing that changed for a project, with the work item it is about ([`crate::changed`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ChangedRow<'a> {
+    pub what: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub requirement: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub is: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<Work<'a>>,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub release: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub decision: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<&'a DecisionRef>,
+    /// What `decision` or `decided` names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<DecisionLine<'a>>,
+    #[serde(flatten)]
+    pub said: Said,
+}
+
+/// A requirement that an act left with a question: what puts it in doubt and did not before, or the work items that serve
+/// it and became done while nobody has said whether it holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ToSay<'a> {
+    pub requirement: RequirementRow<'a>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<Happened<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub done: Vec<Work<'a>>,
+}
+
+/// What stands behind the requirements, and the work items that serve each and that break it, by its id and then by their
+/// numbers.
+#[derive(Default)]
+struct Links<'a> {
+    behind: Behind<'a>,
+    serving: BTreeMap<&'a str, Vec<Work<'a>>>,
+    breaking: BTreeMap<&'a str, Vec<Work<'a>>>,
+}
+
+/// Where a search found a work item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    Title,
+    Description,
+    Comment,
+}
+
+/// One work item that a search found.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Found<'a> {
+    pub id: &'a str,
+    pub r#in: Place,
+    /// What is before the first word found, the word as it is written, and what is after.
+    pub excerpt: [String; 3],
+}
+
+fn release_name(release: &Release) -> ReleaseName<'_> {
+    ReleaseName {
+        id: &release.record.id,
+        line: &release.line,
+        name: &release.name,
+        published: &release.published,
+        dropped: release.dropped,
+    }
+}
+
+/// How many characters of a text an excerpt has before the word and after it.
+const BEFORE: usize = 40;
+const AFTER: usize = 100;
+
+/// The longest question a search takes, in characters: what comes after is not looked for.
+const MAX_QUERY: usize = 200;
+
+/// One line of `text` around the character at `start`, where a word of `length` characters begins.
+fn excerpt(text: &str, start: usize, length: usize) -> [String; 3] {
+    let flat = |part: String| {
+        let mut line = String::with_capacity(part.len());
+        for c in part.chars() {
+            let c = if c.is_whitespace() { ' ' } else { c };
+            if c != ' ' || !line.ends_with(' ') {
+                line.push(c);
+            }
+        }
+        line
+    };
+    let from = start.saturating_sub(BEFORE);
+    let mut characters = text.chars().skip(from);
+    let before: String = characters.by_ref().take(start - from).collect();
+    let word: String = characters.by_ref().take(length).collect();
+    let after: String = characters.take(AFTER).collect();
+    let cut = if from > 0 { "…" } else { "" };
+    [format!("{cut}{}", flat(before)), word, flat(after)]
+}
+
+/// The decisions that a requirement's demand and one mark of it say they follow from.
+fn named_by<'a>(one: &'a Requirement, mark: Option<&'a Mark>) -> impl Iterator<Item = &'a DecisionRef> {
+    let mark = mark.and_then(|mark| mark.decided.as_ref());
+    [one.title.decided.as_ref(), one.text.decided.as_ref(), mark]
+        .into_iter()
+        .flatten()
+}
+
+impl Board {
+    /// The item's row, with the parts of the roadmap as [`Board::parts`] gives them.
+    #[must_use]
+    pub fn row<'a>(&'a self, item: &'a Item, parts: &BTreeMap<&str, &'static str>) -> Row<'a> {
+        let mut commented = BTreeMap::new();
+        for comment in item.comments.iter().filter(|one| !one.by_id.is_empty()) {
+            *commented.entry(comment.by_id.as_str()).or_insert(0) += 1;
+        }
+        Row {
+            id: &item.id,
+            number: item.number,
+            former_numbers: &item.former_numbers,
+            title: &item.title,
+            list: &item.list,
+            place: item.standing(),
+            assignee: &item.assignee,
+            assignee_id: &item.assignee_id,
+            assignee_may_be: &item.assignee_may_be,
+            tags: &item.tags,
+            state: &item.state,
+            stands: self.stands(item),
+            waits_on: self.waits_shown(item),
+            kind: &item.kind,
+            roadmap: &item.roadmap,
+            part: parts.get(item.id.as_str()).copied().unwrap_or_default(),
+            project: &item.project,
+            in_project: self.project_of(item).map_or("", |project| &project.record.id),
+            serves: &item.serves,
+            breaks: &item.breaks,
+            releases: &item.releases,
+            shipped: self.shipped(item),
+            created_at: item.created_at,
+            updated_at: item.updated_at,
+            comments: item.comments.len(),
+            commented,
+            answered_by: item
+                .comments
+                .last()
+                .filter(|last| last.session.is_empty())
+                .map_or("", |last| &last.by_id),
+        }
+    }
+
+    /// The work item with its texts, and its place and how it stands as its [`Row`] has them.
+    #[must_use]
+    pub fn whole(&self, item: &Item) -> Value {
+        let mut whole = json!(item);
+        whole["place"] = item.standing().into();
+        whole["stands"] = self.stands(item).into();
+        let waits = self.waits_shown(item);
+        if !waits.is_empty() {
+            whole["waits_on"] = json!(waits);
+        }
+        if let Some(project) = self.project_of(item) {
+            whole["in_project"] = project.record.id.as_str().into();
+        }
+        if let Some(part) = self.parts().get(item.id.as_str()).filter(|_| item.is_roadmap()) {
+            whole["part"] = (*part).into();
+        }
+        for id in &item.releases {
+            whole["in_releases"][id] = self.in_release(item, id).into();
+        }
+        let carried_by = self.carried_by(item);
+        if !carried_by.is_empty() {
+            whole["carried_by"] = carried_by.into();
+        }
+        if self.shipped(item) {
+            whole["shipped"] = true.into();
+        }
+        whole
+    }
+
+    fn work<'a>(&'a self, item: &'a Item) -> Work<'a> {
+        Work {
+            id: &item.id,
+            number: item.number,
+            title: &item.title,
+            stands: self.stands(item),
+            assignee: &item.assignee,
+            waits_on: self.waits_shown(item),
+        }
+    }
+
+    /// Causes as an answer has them, each with its work item.
+    #[must_use]
+    pub fn happened<'a>(&'a self, causes: Vec<Cause<'a>>) -> Vec<Happened<'a>> {
+        let of = |cause: Cause<'a>| Happened {
+            cause: cause.cause,
+            item: self.item(cause.item).map(|item| self.work(item)),
+            release: cause.release,
+            said: cause.said,
+        };
+        causes.into_iter().map(of).collect()
+    }
+
+    fn requirement_row<'a>(&'a self, one: &'a Requirement, links: &mut Links<'a>) -> RequirementRow<'a> {
+        let id = one.record.id.as_str();
+        let reading = self.reading(one, &links.behind);
+        let served_by = links.serving.remove(id).unwrap_or_default();
+        let decided_in = served_by.iter().filter_map(|work| {
+            let all = decisions(&self.item(work.id)?.comments);
+            let count = all.filter(|one| is_decided(one)).count();
+            (count > 0).then_some(DecidedIn { item: work.id, count })
+        });
+        RequirementRow {
+            id,
+            project: &one.project,
+            label: &one.label,
+            former_labels: &one.former_labels,
+            heading: &one.heading,
+            place: one.standing(),
+            title: &one.title,
+            text: &one.text,
+            reads: reading.reads,
+            mark: reading.mark,
+            same: reading.same,
+            coming: reading.coming,
+            doubt: reading.doubt.map(|doubt| InDoubt {
+                since: doubt.since,
+                after: self.happened(doubt.after),
+            }),
+            replaced_by: reading.replaced_by,
+            replaces: &one.replaces,
+            decided_in: decided_in.collect(),
+            decisions: self.decisions_of(one, reading.mark),
+            served_by,
+            broken_by: links.breaking.remove(id).unwrap_or_default(),
+            comments: one.record.comments.len(),
+        }
+    }
+
+    /// Those on a requirement, and then those elsewhere that its demand and its mark name and the board has.
+    fn decisions_of<'a>(&'a self, one: &'a Requirement, mark: Option<&'a Mark>) -> Vec<DecisionLine<'a>> {
+        let mut named: Vec<&DecisionRef> = Vec::new();
+        for by in named_by(one, mark) {
+            let own = by.r#in.strip_prefix("requirements/") == Some(one.record.id.as_str());
+            if !own && !named.contains(&by) {
+                named.push(by);
+            }
+        }
+        listed(&one.record.comments)
+            .chain(named.into_iter().filter_map(|by| self.decision(by)))
+            .map(|one| self.line(one))
+            .collect()
+    }
+
+    /// A decision in a line.
+    fn line<'a>(&'a self, one: &'a Decision) -> DecisionLine<'a> {
+        // What takes an answer back is of the answer, and that of the question.
+        let at = |version: &str| {
+            let mut all = decisions(self.comments_at(&one.r#in));
+            all.find(|had| !version.is_empty() && had.version == version)
+        };
+        let mut of = Some(one);
+        for _ in 0..2 {
+            of = of.and_then(|of| {
+                if of.question.is_empty() {
+                    at(&of.to)
+                } else {
+                    Some(of)
+                }
+            });
+        }
+        let question = of.map_or("", |of| &of.question);
+        let took = Some(one).filter(|one| one.kind == TAKEN_BACK);
+        let last = one.reading.settled.last().and_then(|by| self.decision(by));
+        let last = last.unwrap_or(one);
+        DecisionLine {
+            r#in: &one.r#in,
+            version: &one.version,
+            kind: one.kind,
+            question: in_a_line(question),
+            of: &one.of,
+            of_id: &one.of_id,
+            chosen: last
+                .options
+                .iter()
+                .filter(|option| option.chosen)
+                .map(|option| in_a_line(&option.text))
+                .collect(),
+            answer: in_a_line(&last.answer),
+            given_by: &last.given_by,
+            given_by_id: &last.given_by_id,
+            by_session: last.by_session,
+            given: &last.given,
+            how: &last.how,
+            took: took.and_then(|one| at(&one.to)).map_or("", |of| of.kind),
+            reads: one.reading.reads,
+            at: last.said.at,
+        }
+    }
+
+    /// The questions as an answer has them.
+    #[must_use]
+    pub fn asked<'a>(&'a self, questions: Vec<Question<'a>>) -> Vec<ToSay<'a>> {
+        if questions.is_empty() {
+            return Vec::new();
+        }
+        let mut links = self.links();
+        let of = |question: Question<'a>| ToSay {
+            requirement: self.requirement_row(question.requirement, &mut links),
+            after: self.happened(question.new),
+            done: question
+                .done
+                .into_iter()
+                .filter_map(|id| Some(self.work(self.item(id)?)))
+                .collect(),
+        };
+        questions.into_iter().map(of).collect()
+    }
+
+    fn links(&self) -> Links<'_> {
+        let mut links = Links {
+            behind: self.behind(),
+            ..Links::default()
+        };
+        for item in self.by_number() {
+            for id in &item.serves {
+                links.serving.entry(id).or_default().push(self.work(item));
+            }
+            for id in &item.breaks {
+                links.breaking.entry(id).or_default().push(self.work(item));
+            }
+        }
+        links
+    }
+
+    /// The projects whose pages have the work item: those of the releases it names or that say something of it, and of the requirements that it, or a
+    /// roadmap item it is under, serves or breaks, or did once, since a doubt can name it still.
+    #[must_use]
+    pub fn pages_of(&self, item: &Item) -> Vec<String> {
+        let above = item.trail.iter().filter_map(|had| self.item(&had.roadmap));
+        let trails = above.chain([item]).flat_map(|item| &item.trail);
+        let linked: BTreeSet<&String> = trails
+            .flat_map(|had| had.serves.iter().chain(&had.breaks))
+            .collect();
+        let of = linked
+            .into_iter()
+            .filter_map(|id| Some(self.requirement(id)?.project.clone()));
+        let named = item.trail.iter().flat_map(|had| &had.releases);
+        let said_in = self.said_in.get(&item.id).into_iter().flatten();
+        let named: BTreeSet<&String> = named.chain(said_in).collect();
+        let in_releases = named
+            .into_iter()
+            .filter_map(|id| Some(self.release(id)?.project.clone()));
+        of.chain(in_releases).collect()
+    }
+
+    /// A release with the work items in it.
+    #[must_use]
+    pub fn release_row<'a>(&'a self, release: &'a Release) -> ReleaseRow<'a> {
+        let mut named = self.by_number();
+        named.retain(|item| item.releases.contains(&release.record.id));
+        self.row_of(release, &named)
+    }
+
+    /// The row of a release that those work items name.
+    fn row_of<'a>(&'a self, release: &'a Release, named: &[&'a Item]) -> ReleaseRow<'a> {
+        let mut row = ReleaseRow {
+            name: release_name(release),
+            carried: Vec::new(),
+            without: Vec::new(),
+            unsaid: Vec::new(),
+            again: Vec::new(),
+            planned: Vec::new(),
+        };
+        let id = release.record.id.as_str();
+        for item in named {
+            match self.in_release(item, id) {
+                PLANNED => row.planned.push(self.work(item)),
+                NOT_SAID => row.unsaid.push(self.work(item)),
+                EARLIER => row.again.push(self.work(item)),
+                _ => {}
+            }
+        }
+        if release.is_out() {
+            let of = |items: Vec<&'a Item>| items.into_iter().map(|item| self.work(item)).collect();
+            let (carried, without) = self.carried(release);
+            (row.carried, row.without) = (of(carried), of(without));
+        }
+        row
+    }
+
+    /// A project's page: its texts, its requirements in their order, its comments and its history.
+    #[must_use]
+    pub fn whole_project(&self, project: &Project) -> Value {
+        let mut links = self.links();
+        let of = self.requirements().into_iter();
+        let rows: Vec<RequirementRow<'_>> = of
+            .filter(|one| one.project == project.record.id)
+            .map(|one| self.requirement_row(one, &mut links))
+            .collect();
+        let mut whole = json!(project);
+        whole["requirements"] = json!(rows);
+        let releases = self.releases().into_iter();
+        let releases = releases.filter(|one| one.project == project.record.id && !one.dropped);
+        let mut named: BTreeMap<&str, Vec<&Item>> = BTreeMap::new();
+        for item in self.by_number() {
+            for id in &item.releases {
+                named.entry(id).or_default().push(item);
+            }
+        }
+        let releases = releases.map(|one| {
+            let named = named.get(one.record.id.as_str());
+            self.row_of(one, named.map_or(&[], Vec::as_slice))
+        });
+        let releases: Vec<ReleaseRow<'_>> = releases.collect();
+        whole["releases"] = json!(releases);
+        whole
+    }
+
+    /// A requirement as its project's page has it, with its comments and its history in whole.
+    #[must_use]
+    pub fn whole_requirement(&self, requirement: &Requirement) -> Value {
+        let mut whole = json!(self.requirement_row(requirement, &mut self.links()));
+        let record = &requirement.record;
+        whole["comments"] = json!(record.comments);
+        whole["history"] = json!(record.history);
+        whole["created_at"] = json!(record.created_at);
+        whole["updated_at"] = json!(record.updated_at);
+        whole
+    }
+
+    /// What changed for a project from a moment on, the latest first and at most [`MAX_HAPPENED`], and how much more
+    /// there is.
+    #[must_use]
+    pub fn changed_rows<'a>(&'a self, project: &Project, from: Instant) -> (Vec<ChangedRow<'a>>, usize) {
+        let mut all = self.changed(project, from);
+        let more = all.len().saturating_sub(MAX_HAPPENED);
+        all.truncate(MAX_HAPPENED);
+        let rows = all.into_iter().map(|one| {
+            let own = DecisionRef {
+                r#in: match (one.requirement, one.item) {
+                    ("", "") => format!("projects/{}", project.record.id),
+                    ("", item) => format!("items/{item}"),
+                    (requirement, _) => format!("requirements/{requirement}"),
+                },
+                version: one.decision.to_owned(),
+            };
+            let named = one.decided.or_else(|| (!one.decision.is_empty()).then_some(&own));
+            ChangedRow {
+                what: one.what,
+                requirement: one.requirement,
+                is: one.is,
+                item: self.item(one.item).map(|item| self.work(item)),
+                release: one.release,
+                decision: one.decision,
+                decided: one.decided,
+                line: named.and_then(|by| self.decision(by)).map(|one| self.line(one)),
+                said: one.said,
+            }
+        });
+        (rows.collect(), more)
+    }
+
+    fn project_rows(&self) -> Vec<ProjectRow<'_>> {
+        let mut rows: Vec<ProjectRow<'_>> = Vec::new();
+        let mut at = BTreeMap::new();
+        for project in self.projects().into_iter().filter(|project| !project.dropped) {
+            at.insert(project.record.id.as_str(), rows.len());
+            rows.push(ProjectRow {
+                id: &project.record.id,
+                name: &project.name,
+                ..ProjectRow::default()
+            });
+        }
+        if rows.is_empty() {
+            return rows;
+        }
+        for release in self.releases() {
+            if let Some(row) = at.get(release.project.as_str()).and_then(|at| rows.get_mut(*at)) {
+                row.releases.push(release_name(release));
+            }
+        }
+        let behind = self.behind();
+        for requirement in self.requirements() {
+            if let Some(row) = at
+                .get(requirement.project.as_str())
+                .and_then(|at| rows.get_mut(*at))
+            {
+                row.requirements += 1;
+                let reading = self.reading(requirement, &behind);
+                match reading.reads {
+                    HOLDS => row.holds += 1,
+                    IN_PART => row.in_part += 1,
+                    "not_yet" | "no_longer" => row.does_not_hold += 1,
+                    "unsaid" => row.unsaid += 1,
+                    _ => {}
+                }
+                row.in_doubt += usize::from(reading.doubt.is_some());
+            }
+        }
+        rows
+    }
+
+    /// Everything but the work items.
+    #[must_use]
+    pub fn frame(&self) -> Frame<'_> {
+        let mut former: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (id, now) in self.people.former() {
+            former.entry(now).or_default().push(id);
+        }
+        Frame {
+            lists: &self.lists.current,
+            past_lists: &self.lists.past,
+            finished_list: self.finished_list().map(|list| list.key.as_str()),
+            roadmap: self.roadmap().iter().map(|item| item.id.as_str()).collect(),
+            people: self
+                .people
+                .everyone()
+                .map(|who| Somebody {
+                    id: &who.id,
+                    // A file can have a person with no name; a label of theirs says more than an id.
+                    name: [who.name.as_str()]
+                        .into_iter()
+                        .chain(who.labels.iter().map(|had| had.label.as_str()))
+                        .find(|name| !name.is_empty())
+                        .unwrap_or(&who.id),
+                    former_ids: former.remove(who.id.as_str()).unwrap_or_default(),
+                })
+                .collect(),
+            projects: self.project_rows(),
+            asked: self.open_questions(),
+        }
+    }
+
+    /// Whether anybody ever wrote a decision or a question on it.
+    #[must_use]
+    pub fn has_decisions(&self) -> bool {
+        self.items()
+            .any(|item| decisions(&item.comments).next().is_some())
+            || self
+                .projects()
+                .iter()
+                .any(|one| decisions(&one.record.comments).next().is_some())
+            || self
+                .requirements()
+                .iter()
+                .any(|one| decisions(&one.record.comments).next().is_some())
+    }
+
+    /// The open questions on work that is on the lists, on requirements that ask for something still, and on projects.
+    fn open_questions(&self) -> Vec<OpenQuestion<'_>> {
+        let is_open = |one: &Decision| one.kind == QUESTION && [OPEN, APART].contains(&one.reading.reads);
+        let items = self.items().filter(|item| self.stands(item) == ON_THE_LISTS);
+        let mut projects = self.projects();
+        projects.retain(|project| !project.dropped);
+        let mut requirements = self.requirements();
+        requirements.retain(|one| {
+            decisions(&one.record.comments).any(is_open)
+                && projects.iter().any(|project| project.record.id == one.project)
+        });
+        if !requirements.is_empty() {
+            let behind = self.behind();
+            requirements.retain(|one| ![DROPPED, "replaced"].contains(&self.reading(one, &behind).reads));
+        }
+        let mut asked: Vec<OpenQuestion<'_>> = items
+            .flat_map(|item| decisions(&item.comments))
+            .chain(
+                projects
+                    .iter()
+                    .flat_map(|project| decisions(&project.record.comments)),
+            )
+            .chain(
+                requirements
+                    .iter()
+                    .flat_map(|one| decisions(&one.record.comments)),
+            )
+            .filter(|one| is_open(one))
+            .map(|one| OpenQuestion {
+                r#in: &one.r#in,
+                version: &one.version,
+                question: &one.question,
+                of: &one.of,
+                of_id: &one.of_id,
+                needed_by: &one.by,
+                apart: one.reading.reads == APART,
+                said: &one.said,
+            })
+            .collect();
+        asked.sort_by(|one, other| (one.said.at, one.version).cmp(&(other.said.at, other.version)));
+        asked
+    }
+
+    /// The work items that have every word of `query`, letter case aside, in the title, the description or the
+    /// comments: `most` of them, those found in a title first, then in a description, then in a comment, and the last
+    /// changed first among each. It says too whether there are more.
+    #[must_use]
+    pub fn search(&self, query: &str, most: usize) -> (Vec<Found<'_>>, bool) {
+        // The last word may be half a one then, which every text with the whole one has too.
+        let query = without_case(&query.chars().take(MAX_QUERY).collect::<String>());
+        let words: Vec<&str> = query.split_whitespace().collect();
+        if words.is_empty() {
+            return (Vec::new(), false);
+        }
+        let mut hits = Vec::new();
+        for item in self.items() {
+            let texts: Vec<(Place, &str)> = [
+                (Place::Title, item.title.as_str()),
+                (Place::Description, item.description.as_str()),
+            ]
+            .into_iter()
+            .chain(
+                item.comments
+                    .iter()
+                    .flat_map(said_in)
+                    .map(|text| (Place::Comment, text)),
+            )
+            .collect();
+            // A character is one character without case too, so a place in the one text is that place in the other.
+            let plain: Vec<String> = texts.iter().map(|(_, text)| without_case(text)).collect();
+            if !words
+                .iter()
+                .all(|word| plain.iter().any(|text| text.contains(word)))
+            {
+                continue;
+            }
+            let first = texts.iter().zip(&plain).find_map(|((place, text), plain)| {
+                let (at, word) = words
+                    .iter()
+                    .filter_map(|word| Some((plain.find(word)?, word)))
+                    .min_by_key(|(at, word)| (*at, std::cmp::Reverse(word.len())))?;
+                Some((*place, *text, plain[..at].chars().count(), word.chars().count()))
+            });
+            if let Some((place, text, at, length)) = first {
+                hits.push((place, item, text, at, length));
+            }
+        }
+        hits.sort_by(|a, b| {
+            let of = |hit: &(Place, &Item, &str, usize, usize)| (hit.0, std::cmp::Reverse(hit.1.updated_at));
+            of(a).cmp(&of(b)).then_with(|| a.1.id.cmp(&b.1.id))
+        });
+        let more = hits.len() > most;
+        let found = hits
+            .into_iter()
+            .take(most)
+            .map(|(place, item, text, at, length)| Found {
+                id: &item.id,
+                r#in: place,
+                excerpt: excerpt(text, at, length),
+            })
+            .collect();
+        (found, more)
+    }
+}

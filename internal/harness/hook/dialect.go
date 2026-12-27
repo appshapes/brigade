@@ -58,17 +58,13 @@ func dialectOf(host config.Host) dialect {
 // when it speaks none: the one `--host` names, or the environment's. Both
 // are asked, as they were when the question was one host's name: a hook
 // in an environment that carries such a host's marker is that host's
-// whatever its argv says.
+// whatever its argv says, unless its argv names a host whose argv decides
+// (Codex CLI, Muse Code): Run has then dropped every other host's marker,
+// so a Codex CLI started from a Grok Build or an Antigravity CLI command
+// is Codex's (Rjae's rulings of 2026-11-27, work item 532, for agy, and of
+// 2026-12-14, work item 539, for every harness).
 func (r *run) spokenHost() config.Host {
-	for i, host := range []config.Host{r.args.host, config.HostOf(r.environ)} {
-		// An inherited marker of a host that speaks inject-steps does not
-		// overrule a hook whose argv names another host: a Codex CLI started
-		// from an agy agent's command inherits ANTIGRAVITY_CONVERSATION_ID,
-		// and its hook is Codex's (Rjae's ruling of 2026-11-27, work item
-		// 532: this case only; the shared rule is not changed here).
-		if i == 1 && r.args.host != "" && r.args.host != host && host.Dialect() == config.DialectInjectSteps {
-			continue
-		}
+	for _, host := range []config.Host{r.args.host, config.HostOf(r.environ)} {
 		if dialectOf(host).native() {
 			return host
 		}

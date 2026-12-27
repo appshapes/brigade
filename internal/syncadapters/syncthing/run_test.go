@@ -773,6 +773,12 @@ func TestApplyMovesNothingItCannotPlace(t *testing.T) {
 	}
 }
 
+// hangCatcher bounds a wait for a process outside the test: a daemon that
+// is gone once killed, a real Syncthing that has written a folder's
+// marker. It catches a hang and holds no speed: how soon such a process
+// acts depends on the machine's load (work item 448).
+const hangCatcher = 30 * time.Second
+
 // The two teams of the tests of work item 275: the team a checkout's team
 // file named before, and the one it names now.
 const (
@@ -1376,7 +1382,7 @@ func TestAttachRecordsItsHolderAndPrunesDeadRefs(t *testing.T) {
 	if err := syscall.Kill(live, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Eventually(t, 5*time.Second, 20*time.Millisecond, func() bool { return !engine.Alive(live, "") })
+	testutil.Eventually(t, hangCatcher, 20*time.Millisecond, func() bool { return !engine.Alive(live, "") })
 	if res := mustOK(t, invoke(t, d, "detach", map[string]any{"state_dir": stateDir, "session_id": "s1", "pid": os.Getpid()}), "detach"); res["stopped"] != false {
 		t.Fatalf("detach with pid-less refs left: %v", res)
 	}
@@ -1477,7 +1483,7 @@ func TestDetachStopsOnlyWithTheLastSession(t *testing.T) {
 		if res := mustOK(t, invoke(t, d, "detach", map[string]any{"state_dir": stateDir, "session_id": "s2"}), "detach"); res["stopped"] != true {
 			t.Errorf("last detach: %v", res)
 		}
-		testutil.Eventually(t, 5*time.Second, 20*time.Millisecond, func() bool { return !engine.Alive(pid, "") })
+		testutil.Eventually(t, hangCatcher, 20*time.Millisecond, func() bool { return !engine.Alive(pid, "") })
 		if _, err := os.Stat(filepath.Join(home, "daemon.pid")); !errors.Is(err, os.ErrNotExist) {
 			t.Errorf("daemon.pid survived the last detach: %v", err)
 		}
@@ -1641,7 +1647,7 @@ func TestAFailedShutdownSignalsTheDaemonsProcessGroup(t *testing.T) {
 	if res := mustOK(t, invoke(t, d, "detach", map[string]any{"state_dir": stateDir, "session_id": "s1"}), "detach"); res["stopped"] != true {
 		t.Errorf("last detach: %v", res)
 	}
-	testutil.Eventually(t, 5*time.Second, 20*time.Millisecond, func() bool { return !engine.Alive(daemon, "") && !engine.Alive(child, "") })
+	testutil.Eventually(t, hangCatcher, 20*time.Millisecond, func() bool { return !engine.Alive(daemon, "") && !engine.Alive(child, "") })
 }
 
 func TestAttachReplacesAStalePidfile(t *testing.T) {
@@ -1712,7 +1718,7 @@ func TestAttachFailures(t *testing.T) {
 			}
 			if tc.mode == "noconfig" {
 				pid := daemonPID(t, home)
-				testutil.Eventually(t, 5*time.Second, 20*time.Millisecond, func() bool { return !engine.Alive(pid, "") })
+				testutil.Eventually(t, hangCatcher, 20*time.Millisecond, func() bool { return !engine.Alive(pid, "") })
 			}
 		})
 	}

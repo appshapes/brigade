@@ -136,8 +136,10 @@ else fail 11 "shasum or sha256sum is required to verify the download"; fi
 # --no-config; BusyBox wget (Alpine) reads no such file and refuses an option it does not know, so wget is
 # asked first, inside fetch: a hook that leaves before any download starts no wget. A GNU wget too old to
 # know the option refuses it as BusyBox does, and reads its file as before.
+# An empty file is a failed download, whatever curl's exit code says (work item 578): the curl 8.14.1 of macOS
+# 27.3 exits 0 after a transfer that failed, 404 or connection refused, when --retry is given.
 if command -v curl >/dev/null 2>&1; then
-  fetch() { curl -q -fsSL --proto "$proto" --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 --max-time 45 -o "$1" "$2" </dev/null; }
+  fetch() { curl -q -fsSL --proto "$proto" --retry 3 --retry-delay 1 --retry-connrefused --connect-timeout 10 --max-time 45 -o "$1" "$2" </dev/null && [ -s "$1" ]; }
 elif command -v wget >/dev/null 2>&1; then
   fetch() {
     if wget --no-config --version >/dev/null 2>&1 </dev/null; then wget --no-config -q -T 45 -O "$1" "$2" </dev/null

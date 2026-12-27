@@ -32,6 +32,33 @@ type DecisionOptions struct {
 	Card    int
 	// Close is the id of a decision to close, with the outcome on stdin.
 	Close string
+	// The flags of the verbs on the board (decision_board.go), of which --close
+	// takes the first two and Over too, and DefaultTaken and NotNeeded for a
+	// question that nobody answered.
+	GivenBy      string
+	BySession    bool
+	Given        string
+	Over         string
+	Replaces     []string
+	Open         bool
+	Since        string
+	DefaultTaken bool
+	NotNeeded    bool
+}
+
+// given is the flags of one call: their names and whether each was typed.
+func (o DecisionOptions) given() []struct {
+	name string
+	on   bool
+} {
+	return []struct {
+		name string
+		on   bool
+	}{
+		{"to", o.To != ""}, {"options", o.Options != ""}, {"default", o.Default != ""}, {"by", o.By != ""}, {"card", o.Card != 0}, {"close", o.Close != ""},
+		{"given-by", o.GivenBy != ""}, {"by-this-session", o.BySession}, {"given", o.Given != ""}, {"over", o.Over != ""}, {"replaces", len(o.Replaces) > 0},
+		{"open", o.Open}, {"since", o.Since != ""}, {"default-taken", o.DefaultTaken}, {"not-needed", o.NotNeeded},
+	}
 }
 
 // decisionResult is the --json result of `brigade decision`.
@@ -44,6 +71,10 @@ type decisionResult struct {
 	Sent *decisionSent `json:"sent,omitzero"`
 	// NotSent says why nothing went out, "" otherwise.
 	NotSent string `json:"not_sent,omitzero"`
+	// Board is where the question, or the answer, is on the board, and
+	// NotOnBoard why an ask that names a work item is not there.
+	Board      *decisionOnBoard `json:"board,omitzero"`
+	NotOnBoard string           `json:"not_on_board,omitzero"`
 	// Held is set for an ask held for the session's own user (card 236).
 	Held *decisionHeld `json:"held,omitzero"`
 	Note string        `json:"note"`
@@ -97,10 +128,18 @@ const (
 // is cleaned as a doing line is, before anything is resolved.
 func Decision(inv Invocation, opts DecisionOptions) error {
 	if len(inv.Args) != 0 {
-		return usage(DecisionUsage)
+		return inv.boardDecision(opts)
 	}
 	if opts.Close != "" {
-		return closeDecision(inv, opts.Close)
+		if err := opts.closeFlags(); err != nil {
+			return err
+		}
+		return closeDecision(inv, opts)
+	}
+	for _, f := range opts.given() {
+		if f.on && !slices.Contains([]string{"to", "options", "default", "by", "card"}, f.name) {
+			return usage("decision --to takes no --" + f.name + ": it is a flag of decision with a verb; " + DecisionBoardUsage)
+		}
 	}
 	home, token := adapterkit.HomeDir(inv.Environ), adapterkit.Getenv(inv.Environ, envMessagingToken)
 	to, reason := doing.CleanText(opts.To, home, protocol.MaxHumanLabelChars, token)
@@ -192,12 +231,13 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	if err := s.SaveDecision(d); err != nil {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the decision could not be written to the state folder"}
 	}
+	on, boardLines, notOn := inv.askOnBoard(m, d)
 	if wait > 0 {
 		inv.logger().Debug("decision held for the session's own user")
 		if inv.JSON {
-			return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Held: &decisionHeld{Until: d.HeldUntil, Wait: wait.String()}, Note: DecisionHeldNote})
+			return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Held: &decisionHeld{Until: d.HeldUntil, Wait: wait.String()}, Board: on, NotOnBoard: notOn, Note: DecisionHeldNote})
 		}
-		return writeLines(inv.Out, "recorded: decision "+d.ID, heldAskLine(d, wait))
+		return writeLines(inv.Out, append([]string{"recorded: decision " + d.ID, heldAskLine(d, wait)}, boardLines...)...)
 	}
 
 	sent, notSent := inv.sendDecision(t, sub, d, sessions, rosterErr)
@@ -208,7 +248,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 		}
 	}
 	if inv.JSON {
-		return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Sent: sent, NotSent: notSent, Note: DecisionNote})
+		return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Sent: sent, NotSent: notSent, Board: on, NotOnBoard: notOn, Note: DecisionNote})
 	}
 	lines := []string{"recorded: decision " + d.ID}
 	switch {
@@ -219,7 +259,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	default:
 		lines = append(lines, "not sent: "+notSent+DecisionNotSentSuffix)
 	}
-	return writeLines(inv.Out, lines...)
+	return writeLines(inv.Out, append(lines, boardLines...)...)
 }
 
 // decisionOptions parses `--options "a | b | c"`: split on `|`, each
@@ -318,17 +358,27 @@ func codeOf(err error) protocol.Code {
 // the decision read from the canonical copy — the asking session's — or
 // the folder — another session of the member's — closed by the asking
 // session or another of its member's, never by someone else.
-func closeDecision(inv Invocation, id string) error {
+func closeDecision(inv Invocation, opts DecisionOptions) error {
+	id := opts.Close
 	if err := state.CheckID(id); err != nil {
 		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--close takes a decision id as brigade decision printed it", Details: map[string]string{"field": "close", "reason": "invalid_id"}}
 	}
-	raw, err := inv.readLine("outcome", state.MaxOutcomeChars)
+	raw, err := inv.readBoardStdin("outcome", "outcome", state.MaxOutcomeChars, decisionReadLimit)
 	if err != nil {
 		return err
 	}
-	outcome, reason := doing.CleanText(raw, adapterkit.HomeDir(inv.Environ), state.MaxOutcomeChars, adapterkit.Getenv(inv.Environ, envMessagingToken))
-	if reason != "" {
-		return textError("outcome", reason, state.MaxOutcomeChars)
+	line := func(raw string) (string, error) {
+		text, reason := doing.CleanText(raw, adapterkit.HomeDir(inv.Environ), state.MaxOutcomeChars, inv.secret())
+		if reason != "" {
+			return "", textError("outcome", reason, state.MaxOutcomeChars)
+		}
+		return text, nil
+	}
+	// What the board takes can be longer than the line of an ask, and what no
+	// text may have is refused before anything is read.
+	outcome, lineErr := line(raw)
+	if lineErr != nil && !isReason(lineErr, doing.ReasonTooLong) && !isReason(lineErr, doing.ReasonLocalPath) && (!isReason(lineErr, doing.ReasonEmpty) || !opts.DefaultTaken && !opts.NotNeeded) {
+		return lineErr
 	}
 	if !inv.inSession() {
 		return notInSession("decision")
@@ -365,15 +415,42 @@ func closeDecision(inv Invocation, id string) error {
 	if d.SessionID != m.BrigadeSessionID && !sameMember {
 		return &protocol.Error{Code: protocol.CodeUnauthorized, Message: "decision " + d.ID + " was asked by another member; only the asking session, or another session of that member, closes it", Details: map[string]string{"reason": ReasonNotTheAsker}}
 	}
+	on, says, lines, server, err := inv.closeOnBoard(m, d, opts, raw)
+	if server != nil {
+		defer server.send()
+	}
+	if err != nil {
+		return err
+	}
+	if on != nil {
+		d.ClosedOn = on.Version
+		if d.SessionID == m.BrigadeSessionID {
+			d.Tell(on.Version)
+		}
+		outcome, lineErr = line(says)
+		if lineErr != nil {
+			// The board has the words; this line is of them.
+			outcome, lineErr = "see "+on.Place+", "+on.Version+" on the board", nil
+		}
+	} else if isReason(lineErr, doing.ReasonEmpty) {
+		outcome, lineErr = map[bool]string{true: "needed no longer", false: "nobody answered, and what was to be done then was done"}[opts.NotNeeded], nil
+	}
+	if lineErr != nil {
+		return lineErr
+	}
 	now := inv.Deps.now()
 	d.ClosedAt, d.Outcome, d.UpdatedAt = now, outcome, now
 	d.ClosedBy = &state.Closer{Member: member, SessionName: m.SessionName, SessionID: m.BrigadeSessionID}
 	if err := s.SaveDecision(d); err != nil {
-		return &protocol.Error{Code: protocol.CodeInternal, Message: "the decision could not be written to the state folder"}
+		why := "the decision could not be written to the state folder"
+		if on != nil {
+			why += ", where decision " + d.ID + " is still open; the board has its answer, on " + on.Place + " as " + on.Version + ", and the same command again writes only what is missing"
+		}
+		return &protocol.Error{Code: protocol.CodeInternal, Message: why}
 	}
 	inv.logger().Debug("decision closed")
 	if inv.JSON {
-		return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Note: DecisionClosedNote})
+		return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Board: on, Note: DecisionClosedNote})
 	}
-	return writeLines(inv.Out, "closed: decision "+d.ID+" ("+outcome+")")
+	return writeLines(inv.Out, append(lines, "closed: decision "+d.ID+" ("+outcome+")")...)
 }

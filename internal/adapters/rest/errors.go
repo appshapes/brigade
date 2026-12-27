@@ -52,6 +52,9 @@ const (
 	// `team.move` in `/v1/info`, so it keeps no record of where a team
 	// went.
 	reasonServerLacksTeamMove = "server_lacks_team_move"
+	// reasonServerLacksBoard is a board command at a server that leaves out
+	// the contract's section 3d.
+	reasonServerLacksBoard = protocol.ReasonServerLacksBoard
 	// reasonTicketFile: the move ticket could not be written to the file
 	// --ticket-file names, after the server opened the move.
 	reasonTicketFile = "ticket_file_unwritable"

@@ -7,10 +7,10 @@
 // never shipped: it reads the working tree it is run in, runs git, sh and
 // shellcheck where they are, and a check changes nothing.
 //
-// `brigade-packages pin` says which release the Codex CLI and the Grok
-// Build package are pinned to in their marketplace files, and
-// `brigade-packages pin <commit>` writes that commit into both (work item
-// 424, ADR 0030). The second is the release sequence's
+// `brigade-packages pin` says which release the Claude Code, Codex CLI and
+// Grok Build packages are pinned to in their marketplace files, and
+// `brigade-packages pin <commit>` writes that commit into the three (work
+// items 424 and 543, ADRs 0030 and 0048). The second is the release sequence's
 // (scripts/release-pin.sh): never run it by hand.
 package main
 
@@ -59,9 +59,9 @@ func run(args []string) int {
 	return 0
 }
 
-// pin writes the commit into both marketplace files when one is given, and
+// pin writes the commit into the three marketplace files when one is given, and
 // says where the pin then stands: exit status 1 when the tree breaks one
-// of its rules. A commit that would break one is refused with both files
+// of its rules. A commit that would break one is refused with the files
 // as they were.
 func pin(opts packagecheck.Options, commit []string) int {
 	var state packagecheck.Pin

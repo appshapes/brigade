@@ -308,6 +308,13 @@ type Deps struct {
 	// for a pidfile that never comes shows otherwise only on a clock, or in
 	// the wording of a log line (work item 336).
 	PidfileAwaited func()
+	// MoveRead, when set, is called by the registration retry of a session
+	// attached to nothing each time it has read one of the files a follow
+	// writes (followAtPrompt): moveReadPin, moveReadMark and moveReadAttempt. nil
+	// in production, which tells nobody. A test runs a whole follow there, so
+	// that it falls between two reads by order and not by waiting (work item
+	// 594).
+	MoveRead func(what string)
 	// FollowBudget bounds the whole follow of `brigade hook follow`, the
 	// child a prompt hook starts (move.go, work item 327); zero means
 	// followBudget. Only a test lowers it, to see a follow whose backend
@@ -401,8 +408,9 @@ func noSyncPeer() *string { return nil }
 
 // Run executes one `brigade hook <subcommand>` invocation and returns the
 // process exit status. args excludes the words `brigade hook`; the flags
-// are --log-level, and — for a host whose hooks carry no marker of their
-// own (Codex CLI, card 107) — --host <name> and --plugin-root <dir>.
+// are --log-level, and — for a host whose hooks name it (Codex CLI, card
+// 107; Grok Build, Antigravity CLI, and Muse Code since work item 539) —
+// --host <name>, with --plugin-root <dir> where the host passes one.
 // environ is the process environment in os.Environ form. Every subcommand
 // returns 0 on every failure (6.3); the one non-zero answer is `usage` (2)
 // for a missing or unknown subcommand or flag, which no hooks.json ever
@@ -412,6 +420,13 @@ func Run(args []string, streams cli.Streams, environ []string, deps Deps) int {
 	if perr != "" {
 		cmd, _ := cli.Lookup("hook")
 		return cli.Usage(cmd, args, streams, perr)
+	}
+	// A hook whose argv names a host that decides by argv is that host's,
+	// whatever other harness's session it was started from: the other
+	// markers go before anything resolves (Rjae's ruling of 2026-12-14,
+	// work item 539, H-c).
+	if a.host.ArgvDecides() {
+		environ = config.WithoutOtherMarkers(a.host, environ)
 	}
 	r := newRun(streams, environ, deps.withDefaults(), a)
 	if a.sub == SubFollow {
@@ -507,7 +522,7 @@ func parseArgs(args []string) (hookArgs, string) {
 						named = append(named, string(host))
 					}
 				}
-				return a, "--host names a host whose hooks carry no marker of their own; the recognized explicit hosts are " + strings.Join(named, " and ")
+				return a, "--host names a host whose hooks do not name it; the recognized explicit hosts are " + strings.Join(named, " and ")
 			}
 			a.host = config.Host(value)
 		case "--plugin-root":
@@ -632,6 +647,14 @@ type run struct {
 	// has a line of its own (notFollowedLine): the resolution then says that
 	// line where it would say the drift line.
 	notFollowed string
+	// followAtWork is true when this prompt's resolution leaves the drift
+	// line out: a follow of the checkout is at work, so whether the team file
+	// is vouched for is not known yet (followAtPrompt).
+	followAtWork bool
+	// toldUnvouched is true when this prompt said the drift line of a follow
+	// that came back and started none: it asked nobody anything, so it does
+	// not hold the next prompt's retry back (retryConnect).
+	toldUnvouched bool
 	// settingRefused is the line a start that keeps a running session says
 	// when what its resolution refused was the member's own settings and not
 	// the team: an option that cannot be read, a frame text that fails a
@@ -678,9 +701,10 @@ func newRun(streams cli.Streams, environ []string, deps Deps, a hookArgs) *run {
 // id the model's shell will carry, so the hook appends that very entry to
 // its own environment once the document is read, and from then on every
 // config resolver — HostOf, Trusted, the state and config directories,
-// the options file — treats the run as the session it is). Nothing
-// happens for a host the environment already names, and CLAUDE_PID wins
-// in HostOf regardless, so a flag can never relabel a Claude session.
+// the options file — treats the run as the session it is). A Claude Code
+// hook carries no --host, so nothing relabels a Claude Code session's own
+// hooks; a hook whose package names its host is that host's (work item
+// 539: Run has already dropped the other hosts' markers).
 func (r *run) adoptHost(in input) error {
 	return dialectOf(r.args.host).adopt(r, in)
 }

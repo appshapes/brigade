@@ -1,4 +1,4 @@
-# 0046. Wake an idle Antigravity CLI session from an agent-started waker
+# 0085. Wake an idle Antigravity CLI session from an agent-started waker
 
 - **Status:** Accepted
 - **Date:** 2026-12-13

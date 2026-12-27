@@ -31,6 +31,10 @@ type Command struct {
 	// Flags registers the command's own flags. The global flags are added
 	// separately, so a command must not register --json or --log-level.
 	Flags func(fs *flag.FlagSet)
+	// NoSession marks a command that reads no session, so it runs even
+	// when which session the invocation belongs to could not be told
+	// (DispatchIn's refusal): `help` and `version`.
+	NoSession bool
 	// Raw hands Run everything after the command word verbatim instead of
 	// parsing it: the terminal pass-through commands (`team`, `profile`)
 	// forward adapter flags the harness has never heard of, so their
@@ -58,16 +62,18 @@ var commands []Command
 func init() {
 	commands = []Command{
 		{
-			Name:    "version",
-			Summary: "print the version of this binary",
-			Run:     runVersion,
+			Name:      "version",
+			Summary:   "print the version of this binary",
+			NoSession: true,
+			Run:       runVersion,
 		},
 		{
-			Name:    "help",
-			Args:    "[command] [--all]",
-			Summary: "print usage for the binary or for one command",
-			Flags:   func(fs *flag.FlagSet) { fs.Bool("all", false, "include hidden commands") },
-			Run:     runHelp,
+			Name:      "help",
+			Args:      "[command] [--all]",
+			Summary:   "print usage for the binary or for one command",
+			Flags:     func(fs *flag.FlagSet) { fs.Bool("all", false, "include hidden commands") },
+			NoSession: true,
+			Run:       runHelp,
 		},
 		{
 			Name:    "sessions",
@@ -120,15 +126,24 @@ func init() {
 		},
 		{
 			Name:    "decision",
-			Args:    "--to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id>",
-			Summary: "ask a person for a decision (the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome",
+			Args:    "record <place> --given-by <member> | --by-this-session [--given <day>] [--replaces '<place> <version>']… | list [<place>] [--open] [--since <day>] [--by <member>] | show <place> <version> | answer <place> <version> --given-by <member> | --by-this-session [--given <day>] [--over <versions>] | withdraw <place> <version> | take-back <place> <version> | --to <label> [--options <a | b>] [--default <option>] [--by <YYYY-MM-DD>] [--card <n>] | --close <id> [--given-by <member> | --default-taken | --not-needed] [--over <versions>]",
+			Summary: "read and write down decisions on the board, on a work item, a project or a requirement: list them, show one with what was chosen, what was turned down and why, record one that was made or answer a question that waits, in the words of whoever decided (writing it down decides nothing, and it says whose word it is), withdraw a question, or take back what was written in error; and ask a person for a decision (--to, the question on stdin), sent at once to their digest recipients or their session — held for their wait when they are this session's own user — or close one with its outcome (--close). An ask that names a work item (--card) is written on it too, where every teammate's machine has it",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("to", "", "the person the decision is for, by their label as the roster shows it (required)")
 				fs.String("options", "", "the answers offered, separated by |")
 				fs.String("default", "", "the option taken when the person says nothing (one of --options)")
-				fs.String("by", "", "the date an answer is needed by, YYYY-MM-DD")
-				fs.Int("card", 0, "the card the question belongs to")
+				fs.String("by", "", "with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided")
+				fs.Int("card", 0, "the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer")
 				fs.String("close", "", "close the decision with this id; the outcome travels on stdin")
+				fs.String("given-by", "", "record, answer and --close: the `member` who said it (me is this session's own)")
+				fs.Bool("by-this-session", false, "record and answer: this session decided it, and no person said it")
+				fs.String("given", "", "record, answer and --close: the `day` it was decided, as 2026-12-24, when that is not today")
+				fs.String("over", "", "answer and --close: the `versions` of the answers that are there and that you read, which this one takes the place of")
+				fs.Var(&eachValue{}, "replaces", "record: a `decision` that this one takes the place of, as '580 5c1f09ab', once for each of several")
+				fs.Bool("open", false, "list: only the questions that wait for an answer")
+				fs.String("since", "", "list: only what was asked or decided from this `day` on")
+				fs.Bool("default-taken", false, "--close: nobody answered, and what was to be done then was done")
+				fs.Bool("not-needed", false, "--close: nobody answered, and it is needed no longer")
 			},
 			Run: runDecision,
 		},
@@ -149,32 +164,62 @@ func init() {
 		},
 		{
 			Name:    "work-item",
-			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed] [--all] | show <number> [--description | --earlier <n>] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] | edit <number> [--no-description] | move <number> <list> | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> | reopen <number> | lists [<name>…] | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
-			Summary: "read and change the Brigade Board, the team's board of work items, which file sync shares with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag, comment on, close or reopen one, and show, name or rename the board's lists, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
+			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number> --to <label> | --mine | --nobody | tag <number> [<tag>…] | comment <number> | close <number> done | dropped [--comment] [--decided '<place> <version>'] | later <number> [--comment] [--decided '<place> <version>'] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
+			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
-				fs.String("to", "", "a member, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them")
+				fs.Var(&eachValue{}, "to", "a `member`, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them; waits: the member the work item waits on, once for each of several")
 				fs.Bool("mine", false, "this session's own member, in place of --to")
+				fs.String("project", "", "add: the `project` the new work item is in, by its name or its id")
+				fs.Var(&eachValue{}, "release", "waits: a `release` the work item waits on until it is out, once for each of several")
+				fs.Bool("not", false, "serves, breaks and release: it does not")
 				fs.Bool("nobody", false, "assign: assign the work item to nobody; list: only the work items assigned to nobody")
 				fs.String("tag", "", "add: the new work item's tags, separated by commas; list: only the work items carrying this tag")
-				fs.Bool("closed", false, "list: the closed work items instead of the open ones")
-				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list too (a listing of open work items leaves a hidden list out and says so in its line of counts)")
+				fs.Bool("closed", false, "list: the work items that ended instead of the open ones, each with how it ended")
+				fs.Bool("later", false, "list: the work items that are put off, which a listing leaves out and counts")
+				fs.Bool("waiting", false, "list: the open work items that wait, each with what it waits on")
+				fs.String("decided", "", "close and later: the `decision` it follows from, by where it stands and its version in one word, as '580 5c1f09ab'")
+				fs.Bool("comment", false, "close and later: take a comment on stdin and write it in the same change")
+				fs.Bool("all", false, "list: the open work items of every list, those of a hidden list and those put off too (a listing of open work items leaves both out and says so in its line of counts)")
 				fs.String("out", "", "page: the file to write, in place of the one under Brigade's state directory; the command does not open a page it writes there")
 				fs.Bool("no-open", false, "page: write the page and do not open it in the browser")
 				fs.Bool("description", false, "show: the title, a blank line and the description alone, as written: the form edit reads")
 				fs.Int("earlier", 0, "show: as --description, with the description as it was this many changes of it ago: 1 is the one before the one it has now")
 				fs.Bool("no-description", false, "edit: remove the description; stdin carries the title alone (without this flag a title alone keeps the description)")
+				fs.String("over", "", "edit: the `version` the text was made from, as show --description prints it on stderr; the edit is refused when another stands there now")
+				fs.String("settle", "", "edit: the text on stdin stands alone from now on, in place of the `versions` named, as show --beside prints them; refused when another was written since")
+				fs.Var(&eachValue{}, "drop", "set-lists: a `list` that may go though it holds open work items, once for each; without it such a list is refused")
+				fs.Bool("beside", false, "show: the title and the description, those written at the same time as the ones shown, and the command that settles which one stands")
 			},
 			Run: runWorkItem,
 		},
 		{
 			Name:    "roadmap",
-			Args:    "[add [--list <list>] | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…]",
-			Summary: "read and change the roadmap of the Brigade Board: alone it prints the roadmap items in order, each with how many of the work items under it are finished and the ones that are not; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind: show, edit, comment on, move and close it with brigade work-item",
+			Args:    "[--project <project>] | add [--project <project>] [--serves '<project> <label>']… | put <work item> <roadmap item> | put <work item> none | order <roadmap item>…",
+			Summary: "read and change the roadmap of the Brigade Board: alone it prints what is to settle (nothing of it is left on the lists, and nobody said that it ended), now (work on it is in progress), next (in order) and later, each roadmap item with how many of the work items under it are done, dropped, later and on the lists, and the ones on the lists; add adds a roadmap item (title, a blank line and the description on stdin), put puts a work item under a roadmap item, or under none, and order names the roadmap items in order, each by its number (one it leaves out follows). A roadmap item is a work item of another kind, in no list: show, edit, comment on, put off and close it with brigade work-item",
 			Flags: func(fs *flag.FlagSet) {
-				fs.String("list", "", "add: the list the new roadmap item goes into, by its key or its name (the board's first shown list when unset)")
+				fs.String("project", "", "the `project`, by its name or its id: alone, only its roadmap items; add: the one the new roadmap item is in")
+				fs.Var(&eachValue{}, "serves", "add: a `requirement` the new roadmap item serves, its project and its label in one word, once for each of several")
+				fs.String("list", "", "refused: a roadmap item is in no list")
 			},
 			Run: runRoadmap,
+		},
+		projectCommand,
+		requirementCommand,
+		releaseCommand,
+		{
+			Name:    "board",
+			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation> | open [--no-open] | invite <name> [--email <address> | --slack <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
+			Summary: "for the owner of a team on a Brigade server: who the people of the team's board are. people lists them, each with their installations (one member on one machine), and the lines that wait for the owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for the owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for the owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway",
+			Flags: func(fs *flag.FlagSet) {
+				fs.String("team", "", "the team, by its reference or its name (terminal only; the team of this checkout when unset)")
+				fs.Bool("move-done", false, "confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once")
+				fs.Bool("no-open", false, "open: do not start the browser; a terminal prints the address, a session the file that leads to it")
+				fs.String("person", "", "invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past")
+				fs.String("email", "", "invite: have the team's mail gateway send the link to this address (in a session only)")
+				fs.String("slack", "", "invite: have the team's Slack gateway send the link to this person (in a session only)")
+			},
+			Run: runBoard,
 		},
 		{
 			Name:    "inbound",
@@ -343,6 +388,51 @@ func stringFlag(cx *Context, name string) string {
 	return f.Value.String()
 }
 
+// eachValue is a flag that may be given more than once: every value, in the
+// order given. As a string it is the last one, as any other flag's is.
+type eachValue []string
+
+func (v *eachValue) String() string {
+	if v == nil || len(*v) == 0 {
+		return ""
+	}
+	return (*v)[len(*v)-1]
+}
+
+func (v *eachValue) Set(s string) error {
+	*v = append(*v, s)
+	return nil
+}
+
+// eachFlag reads every value of an eachValue the entry registered.
+func eachFlag(cx *Context, name string) []string {
+	if cx.Flags == nil {
+		return nil
+	}
+	if f := cx.Flags.Lookup(name); f != nil {
+		if v, ok := f.Value.(*eachValue); ok {
+			return *v
+		}
+	}
+	return nil
+}
+
+// stringFlagGiven reads a string flag the entry registered, nil when the
+// caller did not give it: an empty value that was typed is not a flag left
+// out.
+func stringFlagGiven(cx *Context, name string) *string {
+	var given *string
+	if cx.Flags != nil {
+		cx.Flags.Visit(func(f *flag.Flag) {
+			if f.Name == name {
+				s := f.Value.String()
+				given = &s
+			}
+		})
+	}
+	return given
+}
+
 // intFlagGiven reads an integer flag the entry registered, nil when the
 // caller did not give it: a 0 that was typed is not a flag left out.
 func intFlagGiven(cx *Context, name string) *int {
@@ -408,6 +498,16 @@ func runDecision(cx *Context, args []string) error {
 		By:      stringFlag(cx, "by"),
 		Card:    cx.Int("card"),
 		Close:   stringFlag(cx, "close"),
+
+		GivenBy:      stringFlag(cx, "given-by"),
+		BySession:    cx.Bool("by-this-session"),
+		Given:        stringFlag(cx, "given"),
+		Over:         stringFlag(cx, "over"),
+		Replaces:     eachFlag(cx, "replaces"),
+		Open:         cx.Bool("open"),
+		Since:        stringFlag(cx, "since"),
+		DefaultTaken: cx.Bool("default-taken"),
+		NotNeeded:    cx.Bool("not-needed"),
 	})
 }
 
@@ -429,26 +529,47 @@ func runReport(cx *Context, args []string) error {
 // its words are positional arguments).
 func runWorkItem(cx *Context, args []string) error {
 	return harnesscmd.WorkItem(invocation(cx, args), harnesscmd.WorkItemOptions{
-		List:   stringFlag(cx, "list"),
-		To:     stringFlag(cx, "to"),
-		Mine:   cx.Bool("mine"),
-		Nobody: cx.Bool("nobody"),
-		Tag:    stringFlag(cx, "tag"),
-		Closed: cx.Bool("closed"),
-		All:    cx.Bool("all"),
-		Out:    stringFlag(cx, "out"),
-		NoOpen: cx.Bool("no-open"),
+		List:     stringFlag(cx, "list"),
+		To:       stringFlag(cx, "to"),
+		Each:     eachFlag(cx, "to"),
+		Releases: eachFlag(cx, "release"),
+		Mine:     cx.Bool("mine"),
+		Nobody:   cx.Bool("nobody"),
+		Tag:      stringFlag(cx, "tag"),
+		Closed:   cx.Bool("closed"),
+		Later:    cx.Bool("later"),
+		Waiting:  cx.Bool("waiting"),
+		Comment:  cx.Bool("comment"),
+		Decided:  stringFlag(cx, "decided"),
+		All:      cx.Bool("all"),
+		Out:      stringFlag(cx, "out"),
+		NoOpen:   cx.Bool("no-open"),
 
 		NoDescription: cx.Bool("no-description"),
+		Over:          stringFlagGiven(cx, "over"),
+		Settle:        stringFlagGiven(cx, "settle"),
+		Beside:        cx.Bool("beside"),
+		Drops:         eachFlag(cx, "drop"),
 		Description:   cx.Bool("description"),
 		Earlier:       intFlagGiven(cx, "earlier"),
+		Project:       stringFlag(cx, "project"),
+		Not:           cx.Bool("not"),
 	})
 }
 
 // runRoadmap is the table's Run for `roadmap` (work item 404; the verb
 // and its words are positional arguments).
 func runRoadmap(cx *Context, args []string) error {
-	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list")})
+	return harnesscmd.Roadmap(invocation(cx, args), harnesscmd.RoadmapOptions{List: stringFlag(cx, "list"), Project: stringFlag(cx, "project"), Serves: eachFlag(cx, "serves")})
+}
+
+// runBoard is the table's Run for `board` (work item 585; the verb and its
+// words are positional arguments).
+func runBoard(cx *Context, args []string) error {
+	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{
+		Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done"), NoOpen: cx.Bool("no-open"),
+		Person: stringFlag(cx, "person"), Email: stringFlag(cx, "email"), Slack: stringFlag(cx, "slack"),
+	})
 }
 
 // runInbound is the table's Run for `inbound` (card 126; the one optional

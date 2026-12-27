@@ -116,7 +116,7 @@ order, and the last such change says which lists the board has; the other rename
 is folded apart from the membership: a list is called what its latest rename says, or else what the change that
 first named it called it. So a rename on one machine and the lists named anew on another both stand. The fold
 also keeps the lists the board had before (`past`), each under its key and last name. `Board.Named` builds the
-lists `brigade work-item lists <name>…` asks for: a name that is a list the board has, by key or by name, is
+lists `brigade work-item set-lists <name>…` (`lists <name>…` up to 0.65.0) asks for: a name that is a list the board has, by key or by name, is
 that list as it is; one the board had before is that list again, with its key and so the work items left in
 it; any other is a new list whose key is no key and no name a list of the board, now or before, answers to. A
 reference is looked up among the keys first and the names next, and no two lists may answer to one word: `Named`

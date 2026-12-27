@@ -100,11 +100,12 @@ type spawnRecorder struct {
 }
 
 // An answer is one scripted reply: a result document, a failing error
-// object, or a spawn-level error (the adapter broke).
+// object, a spawn-level error (the adapter broke), or none in time.
 type answer struct {
 	result   string
 	errObj   *protocol.ErrorObject
 	spawnErr error
+	hangs    bool // answers nothing until its budget is spent
 }
 
 func newRecorder() *spawnRecorder {
@@ -155,6 +156,10 @@ func (r *spawnRecorder) spawn(ctx context.Context, spec adapterkit.SpawnSpec) (*
 	i := min(r.used[key], len(list)-1)
 	r.used[key]++
 	a := list[i]
+	if a.hangs {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if a.spawnErr != nil {
 		return nil, a.spawnErr
 	}

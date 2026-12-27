@@ -3,6 +3,7 @@
 //! The conformance suite is the oracle for a running server; these tests are the same rules at the size of
 //! one function call, with the clock in the test's hands.
 
+use brigade_core::access::Maker;
 use brigade_core::error::Code;
 use brigade_core::hash::sha256_hex;
 use brigade_core::record::Event;
@@ -76,6 +77,7 @@ impl Rig {
             caller: hash.as_deref(),
             may_create: self.may_create,
             may_own: self.may_own,
+            app: Some("https://brigade.example.com"),
             path,
             body,
         };
@@ -86,7 +88,7 @@ impl Rig {
             self.now,
             &mut self.entropy,
         )?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
@@ -119,21 +121,21 @@ impl Rig {
     /// Takes in a team that exists elsewhere, as the operator's command does: no request and no credential.
     fn import(&mut self, team_name: &str, secret: &str) -> Result<Value, Error> {
         let outcome = import_team(&mut self.state, team_name, secret, self.now)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
     /// Names a team's owner, as the operator's command does: no request and no credential.
     fn set_owner(&mut self, team_ref: &str, principal_ref: &str) -> Result<Value, Error> {
         let outcome = set_owner(&mut self.state, team_ref, principal_ref, self.now)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
     /// Takes a team back, as the operator's command does: no request and no credential.
     fn take_back(&mut self, team_ref: &str) -> Result<Value, Error> {
         let outcome = take_back(&mut self.state, team_ref, self.now, &mut self.entropy)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
@@ -141,21 +143,21 @@ impl Rig {
     /// credential.
     fn remove_team(&mut self, team_ref: &str) -> Result<Value, Error> {
         let outcome = remove_team(&mut self.state, team_ref, self.now)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
     /// Opens a team's move for `days` days, as the operator's command does: no request and no credential.
     fn open_move(&mut self, team_ref: &str, days: u32) -> Result<Value, Error> {
         let outcome = open_move(&mut self.state, team_ref, days, self.now, &mut self.entropy)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
     /// Closes a team's move, as the operator's command does: no request and no credential.
     fn close_move(&mut self, team_ref: &str) -> Result<Value, Error> {
         let outcome = close_move(&mut self.state, team_ref, self.now)?;
-        self.log.extend(outcome.entry);
+        self.log.extend(outcome.entry.into_iter().chain(outcome.more));
         Ok(outcome.result)
     }
 
@@ -331,6 +333,7 @@ fn a_team_taken_in_is_joined_with_the_secret_it_has_elsewhere() {
         join_secret_hash: sha256_hex(&secret),
         created_by: String::new(),
         taken_in: false,
+        began_here: false,
     };
     assert_eq!(rig.log.len(), 1);
     assert_eq!(rig.log[0].records, [Record::new(rig.now, created)]);
@@ -3144,6 +3147,7 @@ fn a_team_taken_in_by_request_is_owned_by_its_taker_in_the_entry_that_takes_it_i
         join_secret_hash: sha256_hex(&secret),
         created_by: alice.principal_ref.clone(),
         taken_in: true,
+        began_here: false,
     };
     assert_eq!(records[1], Record::new(rig.now, created));
     // A request that carries no retry key writes the record a take-in always wrote, and the team keeps
@@ -4438,6 +4442,14 @@ enum Asks {
     TeamCloseMove,
     TeamMove,
     TeamMoved,
+    BoardPeople,
+    BoardConfirm,
+    BoardJoin,
+    BoardPart,
+    BoardOpen,
+    BoardInvite,
+    BoardWithdraw,
+    BoardRemove,
     SessionRegister,
     SessionHeartbeat,
     SessionList,
@@ -4464,6 +4476,14 @@ fn asks(command: &Command) -> Asks {
         Command::TeamCloseMove(_) => Asks::TeamCloseMove,
         Command::TeamMove(_) => Asks::TeamMove,
         Command::TeamMoved(_) => Asks::TeamMoved,
+        Command::BoardPeople(_) => Asks::BoardPeople,
+        Command::BoardConfirm(..) => Asks::BoardConfirm,
+        Command::BoardJoin { .. } => Asks::BoardJoin,
+        Command::BoardPart { .. } => Asks::BoardPart,
+        Command::BoardOpen(_) => Asks::BoardOpen,
+        Command::BoardInvite(..) => Asks::BoardInvite,
+        Command::BoardWithdraw { .. } => Asks::BoardWithdraw,
+        Command::BoardRemove { .. } => Asks::BoardRemove,
         Command::SessionRegister(_) => Asks::SessionRegister,
         Command::SessionHeartbeat(_) => Asks::SessionHeartbeat,
         Command::SessionList(_) => Asks::SessionList,
@@ -4511,7 +4531,7 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
     // and is refused.
     use Leaves::{ARecord, ARefusal, Nothing};
     let secret = secret_of(ELSEWHERE, "kept-from-the-other-backend");
-    let requests: [OwnersAsk; 33] = [
+    let requests: [OwnersAsk; 42] = [
         (
             "/v1/team/create",
             |_, _, _, _| json!({"team_name": "second"}),
@@ -4666,6 +4686,61 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
             "/v1/team/moved",
             |_, _, _, _| json!({"team_ref": ELSEWHERE, "with_ticket": true}),
             Nothing,
+            false,
+        ),
+        (
+            "/v1/board/people",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE}),
+            Nothing,
+            false,
+        ),
+        (
+            "/v1/board/confirm",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "move_done": true}),
+            ARecord,
+            false,
+        ),
+        (
+            "/v1/board/confirm",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "all": true}),
+            Nothing,
+            false,
+        ),
+        (
+            "/v1/board/join",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "into": "00000000000000aa", "person_id": "00000000000000bb"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/part",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "principal_ref": "nobody"}),
+            ARefusal,
+            false,
+        ),
+        // The team has no board here, so nobody opens it in a browser.
+        (
+            "/v1/board/open",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/invite",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "name": "Dana"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/withdraw",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "invitation_id": "00000000"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/remove",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb"}),
+            ARefusal,
             false,
         ),
         (
@@ -5248,6 +5323,7 @@ fn whatever_the_records_say_a_team_keeps_one_key_and_a_principal_has_one_team_th
                 join_secret_hash: "the-hash-of-a-secret".into(),
                 created_by: String::new(),
                 taken_in: true,
+                began_here: false,
             },
         );
     }
@@ -5497,6 +5573,7 @@ fn a_log_written_before_a_retry_key_had_an_end_replays_to_one_state() {
                 join_secret_hash: sha256_hex(&secret),
                 created_by: owner.into(),
                 taken_in: true,
+                began_here: false,
             },
             joined(sha256_hex(KEY)),
         ],
@@ -5793,12 +5870,13 @@ struct Counted {
 /// (only its owner's own request records one, and that request ends the key; a take-back, which leaves a
 /// team without an owner, clears the record), so no request reaches a key through it. The rule is held
 /// for it by `the_record_of_where_a_team_went_ends_the_retry_key_its_team_keeps`.
-const ENDS_A_KEY: [&str; 11] = [
+const ENDS_A_KEY: [&str; 12] = [
     "credential.revoked",
     "member.joined",
     "member.left",
     "member.revoked",
     "members.revoked_by_version",
+    "people.settled",
     "session.opened",
     "team.move_closed",
     "team.move_opened",
@@ -5821,6 +5899,10 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
             retry_key_hash,
             ..
         } => (principal_ref == kept_for && retry_key_hash.is_empty()).then_some("member.joined"),
+        // A push of a board's changes. The walk asks for none, because a board's requests are read apart from
+        // the others: `tests/board.rs` holds that a push ends its principal's key.
+        Event::BoardChanged { principal_ref, .. } => (principal_ref == kept_for).then_some("board.changed"),
+        Event::BoardPiece { principal_ref, .. } => (principal_ref == kept_for).then_some("board.piece"),
         // The credential is the caller's own: the walk holds that for every such record.
         Event::CredentialRevoked { .. } => Some("credential.revoked"),
         // A record that only the team's owner is answered for.
@@ -5839,12 +5921,32 @@ fn ends_the_key(event: &Event, team_ref: &str, kept_for: &str) -> Option<&'stati
         } => (of == team_ref && *by_owner).then_some("team.move_closed"),
         Event::TeamMoveRecorded { team_ref: of, .. } => (of == team_ref).then_some("team.move_recorded"),
         Event::TeamMoveCleared { team_ref: of } => (of == team_ref).then_some("team.move_cleared"),
+        Event::PeopleSettled { team_ref: of, .. } => (of == team_ref).then_some("people.settled"),
+        // The owner's word about the board's app, which the walk asks nothing of: no team of it has a board.
+        Event::PersonRemoved { team_ref: of, .. } => (of == team_ref).then_some("person.removed"),
+        Event::LinkMade { link, .. } => {
+            (link.maker == Maker::Installation(kept_for.to_owned())).then_some("link.made")
+        }
         // Another owner, and another secret.
         Event::TeamOwnerChanged {
             team_ref: of,
             principal_ref,
         } => (of == team_ref && principal_ref != kept_for).then_some("team.owner_changed"),
         Event::TeamSecretRotated { team_ref: of, .. } => (of == team_ref).then_some("team.secret_rotated"),
+        // It is in the entry of the push that opens the board.
+        Event::BoardOpened { .. } => None,
+        // They are in an entry after the one of the request they come from, or behind the owner's word.
+        Event::PersonWritten { .. }
+        | Event::PersonNumbered { .. }
+        | Event::PersonTied { .. }
+        | Event::PeopleMade { .. } => None,
+        // They come behind a record that ends it, or from a browser.
+        Event::LinkEnded { .. }
+        | Event::AccountLetIn { .. }
+        | Event::PersonStarred { .. }
+        | Event::PersonPutAway { .. }
+        | Event::BrowserSignedIn { .. }
+        | Event::BrowserSignedOut { .. } => None,
         // The operator's removal of a team is nobody's own request, so it is in no entry that this is
         // asked about. The key a removed team kept goes with the team, which the walk holds where a team
         // is gone, and `a_removed_team_keeps_no_retry_key_and_leaves_no_way_back_to_one` holds it alone.
@@ -6274,6 +6376,11 @@ fn whatever_is_asked_a_retry_key_is_kept_for_the_owner_a_take_in_made_and_answer
                     "team_ref": team, "harness": "claude-code", "harness_version": "2.1.251",
                     "session_name": format!("s{step}"), "activity": "busy", "inbound": "accept",
                 }),
+            ),
+            43 => rig.call(
+                carried,
+                "/v1/board/confirm",
+                json!({"team_ref": team, "all": true, "move_done": true}),
             ),
             // Where the team went, recorded by its owner and cleared by it: the two requests of the
             // contract's section 3c that leave a record.

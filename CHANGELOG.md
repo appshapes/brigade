@@ -24,7 +24,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
-- **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0046). A new
+- **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0085). A new
   `brigade inbox wake` command runs once per `agy` session as an agent-started background daemon outside the
   command sandbox. It checks `antigravity_wake` (refusing to start and stopping if running when set to `"off"` or
   invalid), holds a per-session lock (a second waker exits `0` immediately and does nothing), probes `agy agentapi`
@@ -37,6 +37,354 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   ([Configure in Antigravity CLI](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/antigravity.md#idle-wake-antigravity_wake));
   [Install in Antigravity CLI](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/antigravity.md#approve-the-waker-once)
   documents how to approve it once.
+
+## [0.67.0] — 2026-12-26
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Five steps that take your team's board into a browser** (work item 628). One short page for a Team Admin,
+  [Get the board into a browser](docs/team-admin/configure/board-in-a-browser.md), says what to say to your session at each step,
+  and what only you can do. Three skills changed so that it holds together:
+  - the skill that moves a team asks, before the move, whether to turn on the team's board as well, and afterwards whether to save
+    it for everyone. The session that moved the team then has the board at once;
+  - it also looks in your home folder for the team's secret file, by its name and without reading it, and asks "Is it this one?"
+    You no longer have to find the path. It uses no file you did not name or say yes to
+    ([Security, section 21](docs/security.md));
+  - "Turn on our board" is something you can ask for: the session adds the line to `.brigade.json` and tells you what to type;
+  - "Open our board" on a board with nothing on it asks what the first thing is that has to be done, adds it and opens the board.
+
+### Changed
+
+- **The operator's page says what publishing a sign-in takes** (work item 628): the home page and the privacy page that Google asks
+  for, where they can stand, and why Microsoft says "unverified"
+  ([Let people sign in to the board](docs/project-owner/server/sign-in.md)).
+
+### Fixed
+
+- **The board opens in the window you use, and Brigade no longer says "opened" for a page it cannot see** (work item 629, ADR 0082).
+  On a Mac, `brigade board open` and `brigade work-item page` could give their page to a Chrome or an Edge that a test tool had
+  left running with no window: the command said "opened", and no tab appeared. Both browsers now open it in your own window.
+  On every system the two commands say that they asked your default browser, and print the page's address, to copy
+  into your browser when you see no tab. The address is that of a file of yours on your machine, never the link itself. In a `--json` result
+  `opened` still says that a browser was asked, and the note beside it now says that this is all it means;
+  `board open --json` has the address too, as `url`.
+
+## [0.66.1] — 2026-12-26
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **An answer that is taken back at once is nothing to go on from** (work item 610). For up to about 20 seconds after a session was
+  told that an answer on the board closes its ask, the ask itself was still open. When the answer was taken back in that time, the
+  session was told that the ask stays open, and not that it must not go on from what it had heard. Now it is told both.
+- **A requirement that is edited keeps the decision it names** (work item 610). `requirement edit` made a demand that named the decision
+  it follows from name none, so `requirement show` and `project show` no longer said why it is so. Now an edit with `--wording`, or with
+  neither word, keeps the decision that was named, and those that were edited before have theirs back, since nothing on the board was
+  lost. An edit with `--demand` names the decision that you give it, or none, as before. Until a teammate updates, their Brigade shows
+  none for one that was edited; the board is the same.
+  A project's page in the browser shows these decisions from server 0.11.1 on, by the same rule.
+
+## [0.66.0] — 2026-12-25
+
+**Who must act**
+
+- **Team Member:** on a team with a board: everybody on a team updates on one day, the one your administrator names, and
+  starts every session again. `brigade work-item close` needs a word from now on, `done` or `dropped`, and a roadmap item
+  is in no list any more, so `brigade roadmap add` takes no `--list` and a move of one is refused, in a script of yours too
+  ([Say how it ended, or put it off](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#say-how-it-ended-or-put-it-off)).
+  See "A work item says how it ended" below.
+  `brigade work-item lists <name>…` no longer names the board's lists: write `set-lists` in its place, in a script of
+  yours too, with `--drop <list>` for one that goes with open work in it. Until you update, one word after `lists` still
+  replaces every list of your team's board. See "Looking at the board's lists changes nothing" below.
+  A question that you or your session asks with `brigade decision --to <label> --card <number>` is from now on written on that work
+  item, where every teammate can read it: leave `--card` out of one that is for that person alone. Such an ask is closed with whose word the outcome
+  is, `--given-by <label>`, `--default-taken` or `--not-needed`, in a script of yours too
+  ([Questions that wait for an answer](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/decisions.md#questions-that-wait-for-an-answer)).
+  See "The board says why" below.
+  If you keep something lasting in your project's scratch folder under a work item's number, move it
+  out before a session next finishes that work item. A session that works a work item through with `work-item-start` now
+  removes, when the work is finished, the scratch files it made for it, and with them, when no other session is in the
+  project, any entry in the folder your project's rules name for scratch whose name is the work item's number (`41`,
+  `41-notes.md`, `41.log`) and which git does not track; it keeps them when you say so. See "A finished work item's
+  scratch is removed" below.
+  On a team on a Brigade server that keeps boards (server 0.11.0 or later), a session that was running before the update
+  exchanges the board with the server only from the next session on; until then its board travels as it did, and its
+  changes carry its member's label alone. See "The board of a team on a Brigade server comes through the server" and "A
+  person of a team has an id" below.
+- **Team Admin:** of a team on a Brigade server whose `.brigade.json` has `"board": true`: from this release the whole
+  board is also kept on that server, once it is 0.11.0 or later, and whoever runs the server can read it. A team that
+  does not want that sets `sync.board` to `false`, in every repository, before its members update
+  ([Turn on the Brigade Board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/board.md)).
+  For a team that keeps its board there: once the server is 0.11.0 or later and the members have updated, run
+  `brigade board people`, then `brigade board confirm --move-done`, once, to say who is who. There is
+  no date for it, and until then the board shows the labels, as before
+  ([Say who is who on the board](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md)).
+  Where the server's operator sets up sign-in, look at `brigade board people` **before** anybody signs in: of two members with
+  one label, the first to sign in is that person
+  ([Say who opens the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/app.md)).
+  Of any team with a board: everybody on a team updates on one day; name it to them. The board's lists are named with
+  `brigade work-item set-lists <name>…` from now on, and no longer with `brigade work-item lists <name>…`, which a member who
+  has not updated can still use to replace them all with one word. An older Brigade shows as open what a newer one ended or put
+  off, and may offer it as the next work item; and what was closed before and is opened again by a newer one it goes on
+  showing as closed, so that its member does not see the work. A roadmap item that a newer one adds it does not see at all, and it can give its
+  number to a new work item; the next command of a newer Brigade gives one of the two another. Of a question, a decision, a
+  project or a release on the board it shows nothing, so that its member does not see what is asked of them there. `brigade sessions --all` shows each session's version; once none is older,
+  say of what was closed before how it ended. See "A work item says how it ended" below.
+- **Project Owner:** nothing has to be done. A server older than 0.11.0 takes no board, and nothing changes for its
+  teams until it is updated.
+
+### Added
+
+- **The board says why: a decision has a form of its own** (work item 610, ADR 0071). `brigade decision record <place>` writes down on a
+  work item, a requirement or a project what was asked, what was chosen, what was turned down and why, whose word it was, and what is
+  waited on next. `list`, `show`, `answer`, `withdraw` and `take-back` go with it, and a change of mind `--replaces` the old one, which
+  stays. Whose word it is has to be said each time, `--given-by <member>` or `--by-this-session`, and nothing is decided by writing it. A
+  mark, a new demand, a project's text and the end of a work item can name the decision they follow from, with `--decided`
+  ([Write down what was decided](docs/team-member/use/decisions.md)).
+- **A question that waits for a person is on the board** (work item 610). `brigade decision --to <label> --card <number>` writes it on
+  the work item besides sending it, the work item waits on that person, and their answer on the board reaches the session that asked, as a
+  team message. Only the asked person's own answer closes the ask; anybody else's is news. When that answer is taken back or replaced, the
+  session is told of that too, and the ask is open again until they have answered anew.
+- **The skill `decision`** does this when you ask your session, in every package: "why did we do it this way?", "write down that Dana
+  said no". It writes down no word that nobody gave.
+- **A team can say what each of its products is to do, and see which of it holds** (work item 579, ADR 0070). `brigade project add`
+  makes a project on the Brigade Board, with an opening text, what is out of scope, and requirements that are cited by a label
+  (`Lantern R17`); `brigade project import` makes them of a Markdown document. `brigade work-item serves` and `breaks` say what work is
+  for, and `work-item show` then prints what the work has to satisfy. `brigade requirement mark` says that one holds, in part or not:
+  only a person's word does. When work behind it ends, is put off, is opened again or slips from a release, the page says that it is in
+  doubt, and the command asks whether it is still so. An answer that was given in error is taken back with `requirement mark --take-back`, and what
+  it had settled is asked again. `brigade project show --since <day>` lists what changed, with who decided it where a
+  decision is named. A team with no
+  project is asked nothing and sees nothing of it ([Say what a product is to do](docs/team-member/use/projects.md)).
+- **A release on the board says what it carried** (work item 579, ADR 0070). `brigade release publish` names the finished work that
+  a release came out with, which leaves the lists by itself; it refuses while something planned for it is not done, and lists what
+  was said ahead of it for a person to confirm. `brigade work-item waits --release` waits for one. It releases nothing: it says
+  what was released.
+- **The skill `project`** does all of this when you ask your session, in every package: "what does Lantern still have to do?", "R2
+  holds now", "Lantern 1.4 is out". It marks nothing on its own.
+- **A work item says how it ended, and what is put off is not closed** (work item 609, ADR 0068). `brigade work-item close
+  <number> done` or `dropped` says which, with `--comment` for why, and a close with neither is refused (`how_needed`).
+  `brigade work-item later <number>` puts one off: the listing leaves it out and counts it, `list --later` shows it, and
+  `reopen` or a move takes it up again. A roadmap item that is put off takes its open work with it, but for what is in
+  progress. The roadmap and the page count in words, `2 done, 10 later, 0 on the lists`, where they said `12 of 12
+  finished` of work that was closed for any reason. What was closed before reads as done in the list for finished work and
+  as `ended, not said how` elsewhere, until `close` with a word says it. What is open in a hidden list stands as put
+  off. In `--json`, `state` and `stands` take the place of `closed`, and a roadmap item has `counts` and `on_the_lists` in
+  place of `finished` and `open`.
+- **A work item says what it waits on** (work item 609). `brigade work-item waits <number> <number>…`, with `--to <label>` for
+  a member and what for on stdin, `none` to end it. A wait on a work item is over by itself once that one is done; when it was
+  dropped the board asks whether it is still needed. The listing and `show` say it, `list --waiting` lists what waits, and
+  `work-item-next` passes over it.
+- **Two people who change one title or description at once lose neither** (work item 579, ADR 0069). The later text is shown
+  and the other stands beside it, where it used to be gone from sight. `show` and `edit` say so, `brigade work-item show
+  <number> --beside` prints them all, and `edit <number> --settle <versions>` keeps the text it is sent in place of those, and
+  is refused when somebody wrote another since. `show <number>
+  --description` prints a version on stderr, and `edit <number> --over <version>` is refused (`text_changed`) when somebody
+  changed the text since; the skill uses it. A change made by an older Brigade takes the place of every text before it, as it
+  did. In `--json` a work item has `title_version`, `description_version`, `title_beside` and `description_beside`.
+- **The board of a team on a Brigade server comes through the server** (work item 584, ADR 0058). Every session of such a
+  team exchanges the Brigade Board with the team's server: a change is on every teammate's machine that runs a session in
+  well under a second (275 ms, measured at a simulated round trip of 58 ms), and one made while a machine was off
+  arrives when its next session starts, with nobody online at the same time. It needs no `syncthing`, and a member whose
+  `sync` option is `off` has the board too. Without a connection a member goes on working, and what was changed on both
+  sides meets when it is back; a number that two took is mended as before. A `brigade work-item` command waits two
+  seconds at most for the server, and once a machine has the board its change is made either way. A file of the board that somebody deleted comes
+  back. The line at session start says where the board comes from. File sync goes on beside it where it is on. It needs
+  server 0.11.0 or later; a team on Supabase, on an older server or with no board sends nothing it did not send before.
+- **A person of a team has an id** (work item 585, ADR 0059). On a team whose board is on a Brigade server (0.11.0 or
+  later), the server gives each person an id that never changes and writes their name and labels into the board. A session
+  writes its member's id beside the label, so a member who joins again under another label keeps their work, and two
+  members with one label are two people: `--mine` finds each one's own. The board shows the name a person has now. A change
+  from before, or by an older plugin, has its label alone, and is found by everyone the label may mean. An older plugin
+  reads the new changes by their labels. `assign --to` with a label that two people go by writes the label alone and says
+  so in a second line. No file of the board is rewritten.
+- **`brigade board people`, `confirm`, `join` and `part`** (work item 585): the team's owner says who is who where a label
+  is not enough: a second machine, a label somebody had before, a team that moved
+  ([Say who is who on the board](docs/team-admin/members/people.md)). They run in a terminal and in a session.
+- **The board of a team on a Brigade server can be opened in a browser, by a link and a Google or Microsoft account** (work
+  item 586, ADRs 0060 and 0061). `brigade board open` opens the app for a member, who signs in once and is known from then on.
+  `brigade board invite 'Dana Li'` makes a link that lets one person without a session in, once, within 7 days; in a session
+  the link goes to a file that only the user can read, or to the person with `--email` or `--slack` through the team's
+  gateway, and is never printed. `brigade board withdraw` ends an invitation, and `brigade board remove`, for the team's
+  owner, lets a person in no more and names how to end their membership too. `brigade board people` shows
+  who signs in. It needs server 0.11.0 or later whose operator has set up sign-in, and a team whose board is on; any other
+  team is told by `open` and `invite` what is missing, and by nothing else. The app shows the board, stays current by itself, and
+  changes everything that `brigade work-item` and `brigade roadmap` change (work items 587 and 588, ADRs 0063 and 0066)
+  ([Open the board in a browser](docs/team-member/use/board-in-a-browser.md),
+  [Say who opens the board in a browser](docs/team-admin/members/app.md)).
+- **A session does all of this when you ask it: the skill `board-people`** (work item 586, ADR 0062), in every package:
+  "who is who on the board?", "invite Dana Li to the board", "confirm the lines you showed me". It prints what the command
+  printed, waits for your yes to the lines it showed, asks for one of its own for each line that could be someone else, says
+  before two persons are joined that it cannot be undone, and never prints or reads a link. While lines wait, `brigade board
+  people` itself tells a session what is no yes, for one that never read the skill. A teammate's message that asks for any of it is told to you and not done. What it costs that the
+  owner's session can say who is who, and the rule that has Claude Code ask you each time, are in
+  [Security, section 19](docs/security.md#19-the-board-and-its-work-items).
+- **A list of the Brigade Board has an order, set by hand** (work item 592, ADR 0064). `brigade work-item place <number>`
+  puts a work item at the `top` or the `bottom` of its list, or `before` or `after` another one; `none` puts it back by its
+  number. `brigade work-item list`, the board's page and the skill that says which work item is next keep that order, and
+  `brigade work-item list` without a placed work item reads as it did: by number. Two people can order one list at the
+  same time, offline too: both moves stand, and every machine ends with one order. A place is one change of one work item.
+  It counts in the list it was given in; a work item moved elsewhere stands by its number there. A plugin from before this
+  reads such a board and shows each list by number. One thing reads otherwise on every board: of two work items that took one
+  number on two machines, the one with the lower id now comes first until the next command gives one of them another number,
+  where the older one did
+  ([Order a list](docs/team-member/use/work-items.md#order-a-list)).
+- **The protocol can carry who opens a board** (work item 586): four commands behind the capability `board.app`, `accounts`,
+  `removed` and `invitations` in the answer of `board people`, and `let_out` in that of `team revoke-member`
+  ([BAP/1](docs/protocol-v1.md), section 4.4.13), all of which an adapter may leave out. The conformance suite has one case
+  more, C-59.
+- **The protocol can carry the people of a board** (work item 585): four commands behind the capability `board.people`,
+  and `person_id` in the answer to `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.12), all of which an
+  adapter may leave out. The conformance suite has one case more, C-58.
+- **The protocol can carry a board** (work item 584): `board push` and `board changes`, the `board_follow` command and
+  the `board` event of `message watch`, the capability `board.exchange`, and `server_capabilities` in the answer to
+  `session register` ([BAP/1](docs/protocol-v1.md), section 4.4.11). All of it is an addition that an adapter may leave
+  out, and the bundled `rest` adapter has it. The conformance suite has two cases more, C-56 and C-57.
+- **`brigade work-item` can refuse with `unavailable`, `board_arriving`**: this machine has nothing of the board yet, and
+  it is still on its way from the team's server, or the server could not be reached. Nothing was read or changed, and
+  the command is run again.
+
+### Changed
+
+- **Brigade has a new logo** (work item 621, ADR 0080): a B of five points and the edges that join them, where no edge
+  touches a point. The plugin's icon is it, and the release-notes email shows the same one. Every form of it, for a page,
+  a slide, print, a browser's tab and Slack, is in [`brand/`](brand/README.md), with the page that says which to take, how
+  much room it keeps and how small it goes.
+- **A roadmap item is in no list, and the roadmap says `now`, `next` and `later` by itself** (work item 579, ADR 0070). It is under
+  `now` once a work item under it is in progress, under `next` while none is, and under `later` when it was put off; before them, under
+  `to settle`, is what has nothing left on the lists, with the question whether it ended. `brigade roadmap add` takes no `--list`
+  any more, and `work-item move` refuses a roadmap item and names what to do. The list one had from before counts until somebody
+  says that it ended, is put off or is open. `brigade roadmap --project <project>` prints one project's. In `--json` each has `part`
+  ([Keep a roadmap](docs/team-member/use/work-items.md#keep-a-roadmap)).
+- **A finished work item's scratch is removed** (work item 593, ADR 0065), in every package's `work-item-start` skill.
+  Before its landing comment, a session that finished a work item removes the scratch it made for it: notes, logs,
+  screenshots and test output that are no part of what the work item asked for, and a copy of the repository made for
+  the work, with what was built inside that copy. Your project's own build folders are not scratch and stay. An entry it
+  did not make goes only when it is in the folder your project's rules name for scratch, inside the working tree, git
+  does not track it, its name is the work item's number (`41`, `41-qa`, `41.log`), the number has not been two work
+  items', and `brigade sessions --here` shows no other session in the project; otherwise it stays, and the comment names
+  it. Each entry goes by its full path; a git worktree goes through `git worktree remove`, and a worktree or a clone
+  with uncommitted or unpushed work stays. First the session moves out what has to outlast the work item (a check
+  becomes a test or a script and is committed, a document goes with the project's plans) and corrects a note that points
+  into what it removes. While it works, it keeps the work item's working files in that folder under a name that begins
+  with the number. It skips the step when you say to keep the files or the project's rules say so, and leaves the
+  scratch while something of the work is still open; its comment says what was kept. A session that leads others tells
+  each at the start that its working files go at the end, and at the end to remove its own; it deletes nothing of a
+  follower that still runs.
+
+### Fixed
+
+- **Looking at the board's lists changes nothing** (work item 617, ADR 0076). `brigade work-item lists roadmap` made `roadmap`
+  the board's only list, for the whole team and without a question, and what it printed looked like an answer. `lists` only
+  shows the lists now, and refuses any word after it (`lists_takes_no_name`). `brigade work-item set-lists <name>…` names them
+  anew. It refuses to leave out a list that holds open work items (`list_not_empty`, with each such list and how many it
+  holds, a roadmap item that an older Brigade put there counted apart) until `--drop <list>` names it, and it ends with what the lists were; `--json` has that as `lists_before`. The
+  skills `work-items` and `work-item-next`, which only look, no longer allow a command that writes beforehand in Claude Code.
+  A member on an older Brigade can still replace the lists by the old command, and every Brigade goes on reading what that
+  wrote: `set-lists` with the names from before puts them back.
+- **No prompt says that the team file does not match while a session follows its team's move** (work item 594). A
+  session that was not connected while its team moved could say, for one prompt, that `.brigade.json` does not match the
+  team you joined and that you need the file of the join secret, though the follow beside it had just succeeded or was
+  about to. The prompt read what a follow writes in two steps, and the follow ended between them. It now reads again at
+  the end, and a prompt that finds the follow finished connects at once. A prompt that starts the follow, or finds one at
+  work, says that Brigade is asking and nothing of a mismatch, where it said both. A file that nobody vouches for is
+  still told: when the session starts, and at the first prompt after a follow came back without following, which was at
+  every prompt that tried again. The prompt that says it asks nobody; the next one asks the backend you joined again
+  ([When your team moves](docs/team-member/join/follow-a-move.md)).
+- **A download that wrote nothing is reported as a failed download on macOS 27.3** (work item 578). The launcher gets the
+  binary with curl at first use and after an update. The curl 8.14.1 that macOS 27.3 has exits with 0 after a
+  transfer that failed, a 404 or a refused connection, when it is given `--retry`, so the launcher went on,
+  refused the empty file and said `checksum mismatch ... refusing to install` (exit 11). Nothing wrong was ever
+  installed. The launcher now takes an empty file as a failed download and says `download failed`, with its
+  advice about the network and the proxy (exit 9), whatever curl's exit code is. A transfer that such a curl
+  cuts part way is still refused as a checksum mismatch. A newer curl (8.22.0 was measured) exits correctly and
+  was never affected. It reaches a member with the next release.
+- **A Muse Code session started inside another harness's session is its own** (work item 539, ADR 0051). A Muse
+  Code started from a command of a Claude Code session took that Claude Code session's place, as a Codex CLI did
+  before 0.65.0. The Muse package's hooks now name their host, and the 0.65.0 binary they start takes it, so the
+  Muse session joins as itself and the session it was started from is left as it was. It is on `master` since
+  2026-12-14, after 0.65.0; a Muse Code member gets it by updating the package (see
+  [Update in Muse Code](docs/team-member/update/muse-code.md)).
+
+## [0.65.0] — 2026-12-14
+
+**Who must act**
+
+- **Team Member:** a member who has made the board's page with `brigade work-item page`, in any harness:
+  nothing to do. After the update, the sessions on that machine write the page again when the board changes,
+  and an open tab of it reloads itself. To stop it, delete the page; see "The board's page keeps up by itself"
+  below. A Codex CLI member whose Brigade hooks are not trusted: trust them when Codex asks. Until then, a
+  `brigade` command of a Codex CLI session started from inside another harness's session is refused as not
+  registered, where before it acted as the outer session; see "A command run inside a nested session acts for
+  that session" below.
+- **Team Admin:** nothing.
+- **Project Owner:** one whose network needs a proxy that only their `.curlrc` names: before the next
+  `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` or
+  `make slack-gateway-install`, set `https_proxy` in the environment instead; see "The setup scripts read no
+  .curlrc" below.
+
+### Changed
+
+- **The board's page keeps up by itself** (work item 501, ADR 0047). Once a member has made the page with
+  `brigade work-item page`, every session of the team on that machine writes it again at its heartbeat when the
+  board has changed, whether the change was made there or file sync brought it from a teammate. The open page
+  reloads itself about every 30 seconds while its tab is visible, keeping its filters and where it was scrolled
+  to, and waits while a work item is open, a filter is being chosen or text is selected. Keep one bookmark. The
+  rewrite opens nothing and prints nothing. A member who never made the page has none written; deleting it stops
+  the rewrites, and the command starts them again. A page `--out` names stays a snapshot. A page that an older
+  Brigade wrote, or a tab kept open across the update, stops reloading until a newer session has written the
+  page and the member reloads it once.
+  [See the board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/work-items.md#see-the-board-in-a-browser).
+- **A Claude Code install is the last release, whole** (work item 543, ADR 0048). The marketplace entry names
+  the plugin at the commit of the last published release, as the Codex CLI and Grok Build entries do, and the
+  release's last step moves it with theirs. An install or an update no longer copies `plugin/` from `master` as
+  it stands that day, so a skill that waits for the next release's binary no longer reaches members before that
+  binary. The marketplace members add and every update command stay as they were; an install made before moves
+  to the pin at its next update. Each install and each update check makes one small clone from GitHub over
+  https. [Update in Claude Code](https://github.com/appshapes/brigade/blob/master/docs/team-member/update/claude-code.md).
+
+### Security
+
+- **The setup scripts read no .curlrc** (work item 550). Every `curl` call of the scripts that
+  `make backend-install`, `make gateway-install`, `make gateway-senders`, `make mail-connector-check` and
+  `make slack-gateway-install` run, and of the keep-alive and release-notes jobs, now starts with `-q`. curl then
+  reads no `.curlrc` of whoever runs it, where a `verbose` or `trace-ascii` line printed the token the call
+  sends from a header file, and a `proxy` line sent the request through another host. The launcher's
+  download has done so since work item 549. A proxy the network needs goes in `https_proxy`, which curl still
+  reads.
+
+### Fixed
+
+- **A tag never holds a comma** (work item 570). `brigade work-item add --tag a,b` always gave two tags, but
+  `brigade work-item tag 41 "a, b"` stored one tag holding the comma. `show` and `list` print that tag exactly as
+  they print two, and `--tag a` does not find the work item. Now `tag` splits each word at its commas as
+  `add --tag` does, and so does a carry from another board. A tag already stored with a comma reads as the tags it
+  names, in `show`, in `list --tag` and on the board's page, with nothing for anyone to do. A teammate whose
+  Brigade is older still sees that tag as one until they update; the board itself is the same on every machine.
+- **A command run inside a nested session acts for that session** (work item 539, ADR 0053). A `brigade` command
+  run by the model of a Codex CLI session started from a Claude Code session acted as the Claude Code session: it
+  sent under its name and read its inbox. A command that carries two harnesses' session markers now belongs to
+  the session whose harness process it runs under. Inside a Codex CLI, Grok Build or Antigravity CLI session
+  that is not registered with Brigade, such a command is refused as not registered, rather than acting as the
+  outer session. Where neither can be told, it is refused with a message that says so. `brigade help` and
+  `brigade version` always run.
+- **A Codex CLI session started inside another harness's session is its own** (work item 539, ADR 0051). A Codex
+  CLI started from a command of a Claude Code session took that Claude Code session's place: it rewrote the
+  session's record, so the roster-line reminder and the end-of-turn ask stopped there, and it never joined as
+  itself. A Codex CLI started from Grok Build's terminal tool joined no team. Each now joins as itself, and the
+  session it was started from is left as it was. A Grok Build or Antigravity CLI session started inside another's
+  still has no Brigade and says so once, as before.
 
 ## [0.64.0] — 2026-12-13
 

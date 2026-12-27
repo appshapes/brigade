@@ -1,0 +1,47 @@
+{
+  "rule": "A reader takes the first 20,000 work items by id, and the writer adds none after them.",
+  "files": [
+    {
+      "path": "items/<n16>/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"<n16>\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"set\":{\"number\":<n>,\"title\":\"t\",\"list\":\"todo\"}}",
+      "copies": 20002
+    }
+  ],
+  "acts": [
+    {
+      "do": "add",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "set": {
+        "title": "x",
+        "list": "todo"
+      },
+      "gives": {
+        "refused": "full"
+      }
+    },
+    {
+      "do": "add-numbered",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "number": 20001,
+      "set": {
+        "title": "x",
+        "list": "todo"
+      },
+      "gives": {
+        "refused": "full"
+      }
+    }
+  ],
+  "counts": true,
+  "board": {
+    "held": 20000,
+    "skipped": 2,
+    "next_number": 20001
+  }
+}

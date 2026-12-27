@@ -1,0 +1,83 @@
+{
+  "rule": "A list is found by its key in any case, though it has another name by now.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"rename\":{\"key\":\"todo\",\"name\":\"Next\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "TODO",
+      "name": "Later",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"todo\",\"name\":\"Later\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "hide-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "Todo",
+      "hidden": true,
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"hide\":{\"key\":\"todo\",\"hidden\":true}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "TODO",
+        "Doing"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000002-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"todo\",\"name\":\"Next\"},{\"key\":\"doing\",\"name\":\"Doing\"}]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Next"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

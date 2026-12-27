@@ -127,13 +127,17 @@ func Copy(from, to string) (*Copied, error) {
 }
 
 // folded is a board as its readers see it: the lists, every work item
-// with its comments and its history, and the order of the roadmap.
+// with its comments and its history, the order of the roadmap, the projects,
+// their requirements and their releases.
 func folded(b *workitem.Board) []byte {
 	raw, err := json.Marshal(struct {
-		Lists []workitem.List
-		Items []*workitem.Item
-		Order []string
-	}{b.Lists, b.Items, b.Order()})
+		Lists        []workitem.List
+		Items        []*workitem.Item
+		Order        []string
+		Projects     []*workitem.Project
+		Requirements []*workitem.Requirement
+		Releases     []*workitem.Release
+	}{b.Lists, b.Items, b.Order(), b.Projects(), b.AllRequirements(), b.AllReleases()})
 	if err != nil {
 		return []byte(err.Error())
 	}
@@ -141,9 +145,9 @@ func folded(b *workitem.Board) []byte {
 }
 
 // changes is every change of the board in folder, by its path under the
-// folder: what a reader of the board takes (workitem.Read), in `lists`,
-// in `roadmap` and in each work item's directory under `items`. Whatever else is
-// there — a sync engine's marker, a conflict copy, a file with a change's
+// folder: what a reader of the board takes (workitem.Read), in `lists`, in
+// `roadmap`, and in each directory under `people`, `items`, `projects`,
+// `requirements` and `releases`. Whatever else is there — a sync engine's marker, a conflict copy, a file with a change's
 // name that is none — is not read. A directory of the board that is
 // something else, a link above all, is an error: nothing is read through
 // it. A folder that does not exist yet holds none.
@@ -186,17 +190,19 @@ func changes(folder string) (map[string][]byte, error) {
 	if err := take("", workitem.RoadmapDir); err != nil {
 		return nil, err
 	}
-	items, err := list(filepath.Join(folder, workitem.ItemsDir))
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range items {
-		// A symlink is not a directory to DirEntry, so none is followed.
-		if !d.IsDir() || !workitem.ValidID(d.Name()) {
-			continue
-		}
-		if err := take(d.Name(), workitem.ItemsDir, d.Name()); err != nil {
+	for _, below := range []string{workitem.PeopleDir, workitem.ItemsDir, workitem.ProjectsDir, workitem.RequirementsDir, workitem.ReleasesDir} {
+		entries, err := list(filepath.Join(folder, below))
+		if err != nil {
 			return nil, err
+		}
+		for _, d := range entries {
+			// A symlink is not a directory to DirEntry, so none is followed.
+			if !d.IsDir() || !workitem.ValidID(d.Name()) {
+				continue
+			}
+			if err := take(d.Name(), below, d.Name()); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return out, nil
@@ -325,15 +331,20 @@ func Add(folder string, cards []Card, origin string, who workitem.Author) ([]Car
 			return nil, fmt.Errorf("card %d: the board has no list %q", c.Number, c.List)
 		}
 		tags := make([]string, 0, len(c.Tags))
-		for i, raw := range c.Tags {
+		for i, raw := range workitem.SplitTags(c.Tags) {
+			if strings.TrimSpace(raw) == "" {
+				continue // a piece a comma left empty, "a,,b" or "a,"
+			}
 			tag, reason := workitem.CleanLine(raw, workitem.MaxTagChars)
 			if reason != "" {
 				return nil, fmt.Errorf("card %d: its tag %d is refused (%s)", c.Number, i+1, reason)
 			}
-			tags = append(tags, tag)
+			if !slices.ContainsFunc(tags, func(t string) bool { return strings.EqualFold(t, tag) }) {
+				tags = append(tags, tag)
+			}
 		}
 		if len(tags) > workitem.MaxTags {
-			return nil, fmt.Errorf("card %d has %d tags; a work item has at most %d", c.Number, len(tags), workitem.MaxTags)
+			return nil, fmt.Errorf("card %d has %d tags once its tags are split at their commas; a work item has at most %d", c.Number, len(tags), workitem.MaxTags)
 		}
 		// Where the card is, or goes: under its number when the board has
 		// it free or has this very card there; under the number a run
@@ -395,7 +406,7 @@ func Add(folder string, cards []Card, origin string, who workitem.Author) ([]Car
 			}
 		}
 		for _, comment := range p.comments {
-			it, err := workitem.ReadItem(folder, id, b.Lists)
+			it, err := b.ReadItem(folder, id)
 			if err != nil {
 				return out, fmt.Errorf("card %d: work item %d as written: %w", p.carried.From, p.carried.Number, err)
 			}

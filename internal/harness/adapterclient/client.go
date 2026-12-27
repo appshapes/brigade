@@ -192,6 +192,12 @@ func (c *Client) adapterLog() io.WriteCloser {
 //
 // The deadline is ctx's: wrap it with one of the package timeout constants.
 func (c *Client) Call(ctx context.Context, group, verb string, flags []string, stdin any) (*protocol.Envelope, error) {
+	return c.callWithin(ctx, 0, group, verb, flags, stdin)
+}
+
+// callWithin is Call with a cap on the child's stdout, 0 for the one every
+// command has but the two of the board (4.4.11).
+func (c *Client) callWithin(ctx context.Context, maxStdout int, group, verb string, flags []string, stdin any) (*protocol.Envelope, error) {
 	argv, err := c.argv(group, verb, flags)
 	if err != nil {
 		return nil, err
@@ -208,11 +214,12 @@ func (c *Client) Call(ctx context.Context, group, verb string, flags []string, s
 	}
 
 	res, spawnErr := c.spawn()(ctx, adapterkit.SpawnSpec{
-		Argv:   argv,
-		Env:    c.childEnv(),
-		Stdin:  body,
-		Stderr: stderr,
-		Logger: c.logger(),
+		Argv:      argv,
+		Env:       c.childEnv(),
+		Stdin:     body,
+		Stderr:    stderr,
+		MaxStdout: maxStdout,
+		Logger:    c.logger(),
 	})
 	if spawnErr != nil {
 		return nil, spawnErr

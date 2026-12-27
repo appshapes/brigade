@@ -1,0 +1,40 @@
+/*
+ * The pages before the board: a sign-in, a link, and what is said when either came to nothing. The words stand on the ground and
+ * the board beside them on its sheet, as in the app. Every value is one of `tokens.css`, and `test/rules.test.ts` holds that.
+ */
+
+@import "../tokens.css";
+@import "../mark.css";
+@import "../first.css";
+@import "page.css";
+
+/* Google's own type for the words of its button, and nothing else: a cut that has their letters alone (`files/README.md`). */
+@font-face { font-family: "Google Sans"; src: url("/app/google-sans.woff2") format("woff2"); font-weight: 500; }
+
+*, ::before, ::after { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+:focus-visible { outline: 2px solid var(--act); outline-offset: 2px; }
+[tabindex="-1"]:focus-visible { outline: none; }
+
+button { font: inherit; letter-spacing: inherit; }
+button:disabled { cursor: default; }
+
+/* Whom somebody signs in with. The colours, the mark, the type and the words are the provider's, by its published rules (ADR 0077): the
+   button is 44 high and as wide as the words above it, with the mark and the type in proportion. */
+.ways { display: grid; gap: 10px; }
+.way { display: grid; grid-template-columns: 22px 1fr 22px; align-items: center; width: 100%; min-height: var(--control-large); padding: 0 13px; border: 1px solid var(--edge); border-radius: var(--round); background: var(--raised); color: var(--text); font-size: var(--lead); font-weight: var(--strong); text-align: center; cursor: pointer; }
+.way > span { grid-column: 2; grid-row: 1; }
+.way img { display: block; grid-column: 1; grid-row: 1; width: 22px; height: 22px; }
+.way:disabled { opacity: 0.6; }
+.way.google { border-color: var(--google-edge); border-radius: var(--round-with); background: var(--google); color: var(--google-text); font-family: var(--google-font); font-weight: var(--with-google); }
+.way.microsoft { border-color: var(--microsoft-edge); border-radius: var(--round-with); background: var(--microsoft); color: var(--microsoft-text); font-family: var(--microsoft-font); font-weight: var(--with-microsoft); }
+.way .dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .way .light { display: none; }
+  :root:not([data-theme]) .way .dark { display: block; }
+}
+[data-theme="dark"] .way .light { display: none; }
+[data-theme="dark"] .way .dark { display: block; }
+@media (forced-colors: active) {
+  .way { border: 1px solid; }
+}

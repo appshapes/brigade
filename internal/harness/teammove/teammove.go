@@ -110,6 +110,21 @@ func Lock(configDir string, wait time.Duration) (*adapterkit.FileLock, error) {
 	return adapterkit.LockFile(filepath.Join(configDir, lockName), wait)
 }
 
+// AtWork reports whether a follow or a member's join holds the store's lock
+// now, a session's start that follows in its own run included. It tries the
+// lock once and waits for nothing. The lock is one for the whole store, so
+// the follow may be of another checkout. A lock that cannot be tried is
+// nobody's word that something is at work.
+func AtWork(configDir string) bool {
+	lock, err := adapterkit.LockFile(filepath.Join(configDir, lockName), 0)
+	if err != nil {
+		var refusal *protocol.Error
+		return errors.As(err, &refusal) && refusal.Code == protocol.CodeUnavailable
+	}
+	_ = lock.Unlock()
+	return false
+}
+
 // ticketPrefix names the file the old backend's adapter writes the ticket
 // to, in the config directory, for the moment between its answer and the
 // join.

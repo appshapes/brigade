@@ -57,9 +57,9 @@ func (c *checker) grok() {
 	c.say("grok-plugin-check: release assets equal canonical pins; live contract gates remain independent")
 }
 
-// GrokSkills are the fifteen skills Grok Build's package carries, by
+// GrokSkills are the eighteen skills Grok Build's package carries, by
 // directory: its check holds the package to exactly these.
-var GrokSkills = []string{"email", "join", "move", "quiet", "sessions", "setup", "slack", "subscribe", "team-messaging", "update", "whoami", "work-item", "work-item-next", "work-item-start", "work-items"}
+var GrokSkills = []string{"board-people", "decision", "email", "join", "move", "project", "quiet", "sessions", "setup", "slack", "subscribe", "team-messaging", "update", "whoami", "work-item", "work-item-next", "work-item-start", "work-items"}
 
 // GrokSource holds the source of Grok Build's package under root: its
 // files, its skills, its manifest and its four hooks. Source validation
@@ -99,7 +99,7 @@ func GrokSource(root string) error {
 		names = append(names, entry.Name())
 	}
 	if !slices.Equal(names, GrokSkills) {
-		return fmt.Errorf("expected exactly fifteen skills, got %v", names)
+		return fmt.Errorf("expected exactly eighteen skills, got %v", names)
 	}
 	for _, name := range GrokSkills {
 		data, err := read(pkg + "/skills/" + name + "/SKILL.md")
@@ -133,7 +133,7 @@ func GrokSource(root string) error {
 	// The catalog names the package at the commit of a release (work item
 	// 424, pin.go); that the commit is Codex CLI's too, and a release's, is
 	// the whole check's to hold, which has git to ask.
-	if _, err := pins[1].commitIn(root); err != nil {
+	if _, err := pinOf(GrokMarketplace).commitIn(root); err != nil {
 		return fmt.Errorf("catalog does not name the distinct Grok package: %w", err)
 	}
 	data, err = read(pkg + "/hooks/hooks.json")

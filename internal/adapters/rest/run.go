@@ -30,7 +30,7 @@ const usageText = "brigade adapter rest" + ` [--profile <name>] [--log-level <l>
 groups:  describe | team <create|join|leave|members|rotate-secret|revoke-member|transfer>
          team <take-in|open-move|close-move>
          session <register|heartbeat|list|close> | message <send|receive|ack|watch>
-         profile <init|status|reset|revoke-credentials>
+         board <push|changes> | profile <init|status|reset|revoke-credentials>
 flags:   --session <id>  --include-offline  --limit <n>  --name  --label  --prompt  --secret-file
          team create, team take-in: --create-token-file <path>;  profile init: --url <https-url> [--force]
          team revoke-member: --principal <ref> [--ban] | --max-version <n>;  team transfer: --principal <ref>
@@ -70,6 +70,7 @@ const (
 	groupSession  = "session"
 	groupMessage  = "message"
 	groupProfile  = "profile"
+	groupBoard    = "board"
 	verbWatch     = "watch"
 )
 
@@ -125,7 +126,7 @@ func (c *command) setup(args []string) error {
 	c.group, rest = rest[0], rest[1:]
 	switch c.group {
 	case groupDescribe:
-	case groupTeam, groupSession, groupMessage, groupProfile:
+	case groupTeam, groupSession, groupMessage, groupProfile, groupBoard:
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return errUsage("the command group needs a verb")
 		}
@@ -266,7 +267,12 @@ func (c *command) requireSessionFlag(id string) (string, error) {
 // and decodes it with the shape's own Validate. It runs AFTER authenticate
 // and BEFORE any request, the other adapters' order (C-02, C-23).
 func (c *command) readInput(v protocol.Validator) error {
-	data, err := adapterkit.ReadInput(c.stdin)
+	return c.readInputWithin(adapterkit.MaxInputBytes, v)
+}
+
+// readInputWithin is readInput with a cap of the command's own.
+func (c *command) readInputWithin(limit int, v protocol.Validator) error {
+	data, err := adapterkit.ReadInputWithin(c.stdin, limit)
 	if err != nil {
 		return err
 	}
@@ -303,6 +309,8 @@ func (c *command) execute() (any, error) {
 		return c.sessionCommand()
 	case groupMessage:
 		return c.messageCommand()
+	case groupBoard:
+		return c.boardCommand()
 	default:
 		return nil, errUsage("unknown command group")
 	}

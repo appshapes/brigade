@@ -161,6 +161,13 @@ impl Server {
         self.child.wait().unwrap();
     }
 
+    /// The same, for a server that something else holds and another one follows.
+    #[allow(dead_code, reason = "the app's tests alone start a server again in its place")]
+    pub fn kill_in_place(&mut self) {
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+
     /// Asks the server to stop and waits until it has.
     pub fn stop(mut self) {
         let status = Command::new("kill")
@@ -240,7 +247,8 @@ pub fn remove_team(data: &Path, log: &[String], team_ref: &str) -> (Option<i32>,
     (output.status.code(), wrote)
 }
 
-/// One `POST` as the bytes of HTTP/1.1.
+/// One `POST` as the bytes of HTTP/1.1. It asks for a connection that closes after its answer, so that a test can
+/// read to the end, unless `headers` says something else of the connection.
 pub fn request(
     authority: &str,
     credential: Option<&str>,
@@ -254,6 +262,9 @@ pub fn request(
     );
     if let Some(credential) = credential {
         head.push_str(&format!("Authorization: Bearer {credential}\r\n"));
+    }
+    if !headers.iter().any(|(name, _)| *name == "Connection") {
+        head.push_str("Connection: close\r\n");
     }
     for (name, value) in headers {
         head.push_str(&format!("{name}: {value}\r\n"));

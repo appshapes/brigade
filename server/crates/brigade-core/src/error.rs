@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use crate::limits;
+
 /// The protocol major this server speaks.
 pub const PROTOCOL_VERSION: &str = "1";
 
@@ -99,7 +101,7 @@ impl Error {
         }
     }
 
-    fn with(mut self, key: &'static str, value: impl Into<String>) -> Self {
+    pub(crate) fn with(mut self, key: &'static str, value: impl Into<String>) -> Self {
         self.details.insert(key, value.into());
         self
     }
@@ -156,6 +158,48 @@ impl Error {
         Self::new(Code::Conflict, message).with("reason", reason)
     }
 
+    /// A team whose board has not reached the server.
+    #[must_use]
+    pub fn no_board() -> Self {
+        Self::conflict(
+            "the team's board is not on the server yet: it comes with the first change of it",
+            "no_board",
+        )
+    }
+
+    /// Somebody who is let in to the board's app asks for what only the team's owner may. Everyone in the app is told
+    /// who the owner is, so this says more than [`Self::not_member`] and gives nothing away.
+    #[must_use]
+    pub fn not_owner() -> Self {
+        Self::new(Code::Unauthorized, "only the team's owner may do this").with("reason", "not_owner")
+    }
+
+    /// An act of the board's app that is not done, in a sentence for its reader.
+    #[must_use]
+    pub fn act_refused(code: Code, message: &str, reason: &str, field: &str) -> Self {
+        Self::new(code, message)
+            .with("reason", reason)
+            .with("field", field)
+    }
+
+    /// A work item that the team's board does not have.
+    #[must_use]
+    pub fn no_such_work_item() -> Self {
+        Self::new(Code::NotFound, "the board has no such work item").with("reason", "no_such_work_item")
+    }
+
+    /// A project that the board has not.
+    #[must_use]
+    pub fn no_such_project() -> Self {
+        Self::new(Code::NotFound, "the board has no such project").with("reason", "no_such_project")
+    }
+
+    /// A requirement that the board has not.
+    #[must_use]
+    pub fn no_such_requirement() -> Self {
+        Self::new(Code::NotFound, "the board has no such requirement").with("reason", "no_such_requirement")
+    }
+
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1
     /// 4.6 and a wait that is always above zero.
     #[must_use]
@@ -169,6 +213,8 @@ impl Error {
             "join_attempts" => {
                 "this principal has failed too many joins, and its next is not heard yet".to_owned()
             }
+            "board_bytes" => "this principal has pushed as much of boards as one may in an hour".to_owned(),
+            "waiting" => "too many requests wait for the board already".to_owned(),
             "principal_per_minute" | "principal_per_hour" => send_limit("principal"),
             "sender_quota_for_recipient" | "recipient_inbox_full" => send_limit("recipient inbox"),
             _ => send_limit("session"),
@@ -218,7 +264,14 @@ impl Error {
     /// A body over the contract's cap.
     #[must_use]
     pub fn body_too_long() -> Self {
-        Self::new(Code::InvalidInput, "the request body exceeds 1 MiB")
+        Self::body_over(limits::MAX_REQUEST_BYTES)
+    }
+
+    /// A body over the cap of its path, a whole number of MiB.
+    #[must_use]
+    pub fn body_over(most: usize) -> Self {
+        let message = format!("the request body exceeds {} MiB", most >> 20);
+        Self::new(Code::InvalidInput, message)
             .with("field", "body")
             .with("reason", "too_long")
     }
@@ -410,6 +463,9 @@ mod tests {
         assert_eq!(object["retryable"], json!(true));
         assert_eq!(object["retry_after_ms"], json!(1));
         assert_eq!(object["details"]["reason"], json!("send_per_minute"));
+        // A push that is too much says so, and speaks of no message.
+        let board = Error::rate_limited("board_bytes", 5);
+        assert!(board.message.contains("board") && !board.message.contains("send"));
     }
 
     #[test]

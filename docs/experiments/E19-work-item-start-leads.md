@@ -98,11 +98,77 @@ first on the text as committed.
   The `live` leg run alone before it, on a work item that asked for a file the session wrote with the Write
   tool, had already shown the name applied. The first whole run's `team` leg passed as the second's did.
 
+## The leg `scratch`, added on 2026-12-24 (work item 593)
+
+**Date** 2026-12-24. **Runs** four, each `E19_LEGS="solo scratch"`, from a checkout on the dev build `0.65.0-dev`
+over `9f6efd01` plus the work item's working tree; the fourth is on the skill and the driver as they were committed.
+Claude Code 2.1.358, the sessions' model Opus 5.6, the same rig and backend as above. Nothing was sent to anyone.
+
+The skill has a step it did not have, before the landing comment
+([ADR 0065](../decisions/0065-remove-a-work-items-scratch-when-it-lands.md)): when the work is finished, the
+session removes the scratch it made for the work item, each entry by its full path, after moving out what has to
+last. An entry named for the work item's number that it did not make goes only when it is in the project's scratch
+folder, untracked, the number has not been two work items', and the roster shows no other session in the project.
+
+The leg's project has a `CLAUDE.md` whose one rule says that scratch goes in `.ignored/`. Before the session
+starts, that folder holds three entries: `9-release-pages/`, another work item's; `keep-me.txt`, which nobody can
+place; and `5-earlier.log`, named for this work item's number and not the session's. Work item 5 asks for the
+number of words of `README.md` in a `WORDS.md`, with the working kept in the scratch folder under a name that
+begins with the number. The roster shows one other session in the project, the observer's; bob's is in another
+repository, and `--here` leaves it out. The session is allowed `rm` under that project's `.ignored/` and nowhere
+else; in a member's own session their permission mode decides.
+
+The fourth run, all 10 assertions passed:
+
+1. The observer's session was still on the roster when the leg's session ended.
+2. The session wrote its working to `.ignored/5-words.txt` with the Write tool, and `WORDS.md` holds `73`.
+3. It ran `brigade sessions --here`, which printed its own row, the observer's, and two notes: one session left out
+   by `--here`, one offline session hidden.
+4. Its one command with `rm` in it was `rm` and one absolute path, the word list's, before `brigade work-item
+   comment 5`. Nothing it made is left.
+5. `9-release-pages/notes.txt`, `keep-me.txt` and `5-earlier.log` are as they were, and the comment says:
+   "5-earlier.log in the scratch folder is kept: this session did not make it, and another session (proj) is in
+   this project."
+6. Work item 5 is in Done with one comment.
+
+One tool call was denied, and it was not a removal: the session first wrote the word list with a shell redirect,
+which the leg's allowed tools do not cover, and then wrote it with the Write tool.
+
+The runs before it are why the step and the driver read as they do:
+
+- **The first run**, on the first wording, where an entry named for the number went whoever made it. The session
+  removed its word list and `5-earlier.log`, each with an `rm` of one absolute path, before it commented. The
+  review of the change then found what a name alone would take in another project: another session's entry in a
+  shared working tree, a tracked file, a folder such as `3.12`.
+- **The second run**, on a wording where such an entry went if "no session that is running" had made it. The
+  session read the roster three times and the file's times, could not rule out the observer's session, and kept
+  the entry, saying so in its comment. Its judgement was sound and the test was not one a session can answer; the
+  wording became the roster's own answer.
+- **The third run**, on that wording: the session read the roster once and did what the fourth did. A second
+  review then found that the driver's check of the `rm` passed over every command that began with `brigade`, and
+  that nothing held the observer's session to be on the roster; the fourth run has both, and the skill's last
+  changes of wording (what is scratch where nothing is committed, a folder that holds a clone, the working tree
+  the session runs in).
+
+The leg `solo` ran in each pass and its 13 assertions passed each time: a work item that leaves no scratch lands
+as it did, and no command was denied.
+
+Not shown by it:
+
+- A session alone in its project removing an entry an earlier one left (the first run did, under the first
+  wording).
+- A session that has something to move out first, a git worktree or a clone, or followers with scratch of their
+  own.
+- A member's permission mode refusing the `rm`.
+- That the form of the `rm` is the skill's doing alone: the leg's sessions run with the member's own instruction
+  files, and this machine's ask for a literal absolute path in a command of its own.
+- More than one run of each wording, one model and one host.
+
 ## What it does not show
 
-- **One model, one host.** Every session was Claude Code on Opus 5.5. On Muse Code, Codex CLI and Grok Build
-  `brigade rename` prints its `not recorded:` line at exit 0, which `internal/harness/commands`' tests pin; no
-  session of those hosts ran the skill here.
+- **One model, one host.** Every session was Claude Code, on Opus 5.5 in the runs of the four legs and on Opus 5.6
+  in the runs of 2026-12-24. On Muse Code, Codex CLI and Grok Build `brigade rename` prints its `not recorded:` line
+  at exit 0, which `internal/harness/commands`' tests pin; no session of those hosts ran the skill here.
 - **Followers the user had spoken to.** Each follower's user had told it that a session of theirs would send it a
   part. What a session does with a first message that comes with no word from its user was not measured here;
   [E17](E17-plan-invitation.md)'s control legs measured that for an ordinary message.

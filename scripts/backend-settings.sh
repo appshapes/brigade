@@ -85,13 +85,15 @@ failed=0
 
 # api_get <path> -> writes the body to $body, prints nothing, dies on a non-2xx.
 api_get() {
-  code=$(curl -sS --max-time 60 -o "$body" -w '%{http_code}' -H @"$hdr" -H 'Accept: application/json' "$api$1") || code=000
+  # Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+  # would print a credential (work item 550); curl takes -q only as its first argument.
+  code=$(curl -q -sS --max-time 60 -o "$body" -w '%{http_code}' -H @"$hdr" -H 'Accept: application/json' "$api$1") || code=000
   case $code in 2*) ;; *) die "GET $1 answered HTTP $code" ;; esac
 }
 
 # api_patch <path> <json-file> -> dies on a non-2xx. The body file is built by jq, never by string paste.
 api_patch() {
-  code=$(curl -sS --max-time 60 -X PATCH -o "$body" -w '%{http_code}' -H @"$hdr" \
+  code=$(curl -q -sS --max-time 60 -X PATCH -o "$body" -w '%{http_code}' -H @"$hdr" \
            -H 'Accept: application/json' -H 'Content-Type: application/json' --data-binary @"$2" "$api$1") || code=000
   case $code in 2*) ;; *) die "PATCH $1 answered HTTP $code" ;; esac
 }

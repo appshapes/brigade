@@ -93,6 +93,10 @@ func MoveFollowedMark(stateDir, configDir, checkout string) string {
 // backend the member joined included; one that could not ask (the lock, a
 // backend the member joined that does not answer) leaves it as it is; and
 // the member's own join there removes it.
+// Since work item 594 a follow that ran beside a prompt leaves the mark for
+// every other end without a follow too, with one word for them all: a prompt
+// that finds it newer than the attempt (MoveAttemptStamp) knows that the
+// follow is over, says that the team file does not match, and removes it.
 // It does not outlive the state it speaks of: a session's start in a
 // checkout whose pin matches its team file removes it, and so does the
 // prompt of a running session there.

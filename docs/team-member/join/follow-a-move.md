@@ -69,7 +69,11 @@ moves at its next prompt after you joined in the checkout it was started in.
 ## If the session says the file does not match
 
 Then nothing vouched for the change, or the session could not find out whether anything did. The line is the
-same in every case and names no cause, because the file is not to be trusted until something vouches for it:
+same in every case and names no cause, because the file is not to be trusted until something vouches for it.
+A session says it when it starts. At a prompt it says it only once a follow has come back without following, or
+when none could be started: while Brigade is asking, a session that is not connected says so once and says
+nothing of the file. The prompt that says it asks nobody, and the next one asks the backend you joined again. Of
+several sessions in one checkout, the first to be prompted says it. The cases:
 
 - **Nothing vouched for it.** The administrator has not recorded a move, or recorded another server than the
   file names, or the backend the file names did not take the move's ticket because the move has ended: its
@@ -87,8 +91,8 @@ same in every case and names no cause, because the file is not to be trusted unt
   That is its answer, and waiting mends nothing: no session of yours follows from that backend again. Ask
   your administrator, and join the team where it is with the secret file,
   `/brigade:join ~/brigade-<team>.secret`.
-- **Another session of yours was following or joining** at that moment, for more than ten seconds. The next
-  session asks again, and this one at its next prompts.
+- **Another session of yours was following or joining** while this one started, for more than ten seconds. The
+  next session asks again, and this one at its next prompts, which say nothing of the file while the other is at it.
 - **You left the team on the backend it moved to** (`brigade team leave`): no session joins you again. Join
   yourself to come back.
 - **The backend the team moved to did not take the move's ticket under the membership your machine holds**,
@@ -103,10 +107,10 @@ A session that starts while it cannot ask, the second and fourth of these, says 
 even where an earlier session of the checkout did ask and was told that the backend the team moved to did not
 answer, that it refuses the membership, or that the two backends name each other; its next prompt then says
 that again, because a start says what it found itself and a prompt what the last session that asked was told.
-The sixth of these is the exception: that the backend did not take the move's ticket is said once, so the
-prompt after such a start says that the file does not match too.
+The sixth of these is the exception: that the backend did not take the move's ticket is said once, so after such
+a start a prompt says that the file does not match too, once it has asked again.
 A backend you joined that no longer counts you a member is not such a case. It answered, so what an earlier
-session was told is taken back, and the prompts say that the file does not match too.
+session was told is taken back, and once a prompt has asked again the next one says that the file does not match.
 
 A plugin older than 0.55.0 does not follow either, though the move is recorded, and neither does one older than
 0.57.0 when the team left a Brigade server: update it ([Update](../update/README.md)) and start a new session, or

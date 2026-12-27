@@ -2,6 +2,7 @@ package adapterclient
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"os"
@@ -107,4 +108,14 @@ func fsClient(t *testing.T) *Client {
 		StateDir:  d.BrigadeState,
 		Environ:   []string{"PATH=" + os.Getenv("PATH")},
 	}
+}
+
+// rawLine marshals a watch event to a compact NDJSON line for a script.
+func rawLine(t *testing.T, v any) jsontext.Value {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal watch line: %v", err)
+	}
+	return b
 }

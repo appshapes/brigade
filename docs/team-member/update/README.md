@@ -16,7 +16,7 @@ owner migrates when they like, and nothing has to be sequenced.
 
 ## Update in Claude Code
 
-1. Nothing to schedule: Claude Code updates Brigade in the background after a session starts and asks you to run
+1. Nothing to schedule: Claude Code updates Brigade in the background after a session's first message and asks you to run
    `/reload-plugins`; do that.
 2. To update right now: `/brigade:update`, then `/reload-plugins`.
 

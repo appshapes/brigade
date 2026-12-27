@@ -7,9 +7,9 @@ Codex CLI, Grok Build or Antigravity CLI sends a message to a teammate's session
 are working and whichever of the five they use; people without a session take part by email or Slack. One team, one backend your
 organisation owns, nothing in between.
 
-Two minutes of it, with two people's sessions:
+82 seconds of it: two agents settle a question, and the work lands on the team's board:
 
-[![Brigade: distributed Claude Code collaboration (video, 2:14)](https://img.youtube.com/vi/4ELiHEaAagY/maxresdefault.jpg)](https://youtu.be/4ELiHEaAagY)
+[![Brigade: let your coding agents work together (video, 1:23)](https://img.youtube.com/vi/HbrichA-gok/maxresdefault.jpg)](https://youtu.be/HbrichA-gok)
 
 ## Who are you?
 

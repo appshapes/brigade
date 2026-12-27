@@ -145,7 +145,9 @@ output() {
 # of the run. GitHub's `message` is the only field quoted back: it carries no credential.
 api_get() {
   out=${2:-$body}
-  status=$(curl -sS --max-time 30 --retry 3 --retry-delay 5 -o "$out" -w '%{http_code}' -H @"$hdr" "$api$1") || true
+  # Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+  # would print a credential (work item 550); curl takes -q only as its first argument.
+  status=$(curl -q -sS --max-time 30 --retry 3 --retry-delay 5 -o "$out" -w '%{http_code}' -H @"$hdr" "$api$1") || true
   if [ "$status" != 200 ]; then
     message=$(jq -r '.message // empty' < "$out" 2>/dev/null) || message=''
     die "GET ${1%%\?*} answered HTTP $status: $message"
@@ -155,7 +157,7 @@ api_get() {
 # api_try <path and query> <output file> -> as api_get, but a 404 is an answer and not the end of the run:
 # `status` says which. A run that the history listed a moment ago can be gone when its jobs are asked for.
 api_try() {
-  status=$(curl -sS --max-time 30 --retry 3 --retry-delay 5 -o "$2" -w '%{http_code}' -H @"$hdr" "$api$1") || true
+  status=$(curl -q -sS --max-time 30 --retry 3 --retry-delay 5 -o "$2" -w '%{http_code}' -H @"$hdr" "$api$1") || true
   case $status in
     200 | 404) ;;
     *)

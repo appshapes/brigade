@@ -122,3 +122,14 @@ pub const CAP_RETRY_AFTER_MS: u64 = 5000;
 
 /// The longest request body, in bytes (the contract's section 1).
 pub const MAX_REQUEST_BYTES: usize = 1 << 20;
+/// The longest body of a push of a board's changes, in bytes: a change may be [`MAX_CHANGE_BYTES`] long, and
+/// JSON writes some characters as six (the contract's section 3d).
+pub const MAX_PUSH_BYTES: usize = 8 << 20;
+/// The longest content of one change of a board, in bytes: what a reader of the board takes.
+pub const MAX_CHANGE_BYTES: usize = 1 << 20;
+/// The most changes of a board in one push and in one answer.
+pub const MAX_BOARD_CHANGES: usize = 500;
+/// The cap on a directory's name in the path of a board's change, in characters.
+pub const MAX_BOARD_DIRECTORY_CHARS: usize = 32;
+/// The bytes of new changes one principal may push in [`PRINCIPAL_RATE_WINDOW_SECONDS`], over all its teams.
+pub const PUSHED_BYTES_PER_HOUR: usize = 64 << 20;

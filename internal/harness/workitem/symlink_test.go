@@ -75,7 +75,7 @@ func TestNoTopLevelDirectoryIsFollowedThroughASymlink(t *testing.T) {
 		if err != nil || len(after) != len(before) {
 			t.Errorf("%s as a symlink: the directory it points at went from %d to %d entries (%v)", name, len(before), len(after), err)
 		}
-		if it, err := ReadItem(s.Folder, "0123456789abcdef", nil); it != nil || err != nil {
+		if it, err := new(Board).ReadItem(s.Folder, "0123456789abcdef"); it != nil || err != nil {
 			t.Errorf("%s as a symlink: ReadItem = %v, %v", name, it, err)
 		}
 	}

@@ -59,6 +59,7 @@ func (w *watcher) runState(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			w.boardTold(state.Store{StateDir: w.rc.env.StateDir, Folder: w.stateFolder})
 			return
 		case <-prune.C:
 			if n := state.PruneFolder(w.stateFolder, w.deps.Clock()); n > 0 {
@@ -66,6 +67,8 @@ func (w *watcher) runState(ctx context.Context) {
 			}
 			prune.Reset(w.deps.StatePruneInterval)
 		case <-check.C:
+			// First, so that an ask whose answer is there goes out no more.
+			w.boardAnswerCheck(ctx)
 			w.holdCheck(ctx)
 			w.produceCheck(ctx)
 			if w.deps.StateChecked != nil {

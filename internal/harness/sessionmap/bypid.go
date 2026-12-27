@@ -223,6 +223,21 @@ type ByPID struct {
 	// and in a map from before it existed. The watcher reads it once,
 	// when it starts; `brigade work-item` reads it at every call.
 	BoardFolder string `json:"board_folder,omitzero"`
+	// BoardExchange says that the board is exchanged with the team's
+	// Brigade server (work item 584, ADR 0058): the server this session
+	// registered with keeps its teams' boards (server_capabilities, 4.4.2),
+	// and the team's board is on. The board folder then stands without a
+	// sync adapter: with sync off and with no engine too. Absent (omitzero)
+	// for every other team, in a map from before it existed, and so in a
+	// session that registered before the server took boards.
+	BoardExchange bool `json:"board_exchange,omitzero"`
+	// PersonID is who this session's member is on the team's board, as the
+	// team's server answered this session's registration (work item 585,
+	// 4.4.12): what `brigade work-item` writes beside the member's label,
+	// offline too. Absent (omitzero) while the server does not know it, for
+	// a team whose board no server keeps, and in a map from before it
+	// existed; a change then carries the label alone.
+	PersonID string `json:"person_id,omitzero"`
 	// MessageSound is the `message_sound` option as the hook resolved it
 	// (card 35): true when this session's watcher plays one quiet sound
 	// as a message arrives. The watcher re-reads it on every liveness
@@ -276,10 +291,13 @@ type ByPID struct {
 	// Codex session on the machine would otherwise share; an Antigravity CLI
 	// session is keyed by a number derived from its conversation id, because
 	// one agy process can hold one conversation after another (/new). The
-	// hook's parent — the TUI in embedded mode or the daemon in daemon mode
-	// on Codex, and the agy process on Antigravity — goes here, and the
-	// watcher polls it instead of the key. Absent (omitzero) for every other
-	// host, where the key is the process.
+	// hook's parent goes here, and the watcher polls it instead of the key:
+	// on Codex the process that also runs the model's commands (measured on
+	// 0.166.0, work item 539: the `codex exec` process, the TUI in embedded
+	// mode, the app-server in daemon mode), and the agy process on
+	// Antigravity. A command's session is decided by it (config.
+	// CommandEnviron). Absent (omitzero) for every other host, where the key
+	// is the process.
 	HostProcessPID int `json:"host_process_pid,omitzero"`
 	// Model is the model the host named in the hook's stdin (Muse Code
 	// does; Claude Code's comes from the transcript instead), sanitised,
@@ -422,11 +440,21 @@ var syncAdapterName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 // one folder, each a clean relative path that stays under the root, or
 // the team's board (card 263), or both — a scope that is absent or a
 // repository name, and a state folder and a board folder that are each
-// absent or a clean absolute path (cards 162, 263). Only what the watcher
+// absent or a clean absolute path (cards 162, 263); a board exchanged with
+// the team's server stands alone too. Only what the watcher
 // needs to build a folder path and id it can hand an adapter: the team
 // file's parser applied its own rules before the hook froze these.
 func (m *ByPID) validateSync() error {
-	if m.SyncAdapter == "" && len(m.SyncFolders) == 0 && m.SyncRoot == "" && m.SyncScope == "" && m.StateFolder == "" && m.BoardFolder == "" {
+	if m.BoardExchange && m.BoardFolder == "" {
+		return errInvalid("board_exchange")
+	}
+	if m.PersonID != "" && !protocol.ValidPersonID(m.PersonID) {
+		return errInvalid("person_id")
+	}
+	if m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder) {
+		return errInvalid("board_folder")
+	}
+	if m.SyncAdapter == "" && len(m.SyncFolders) == 0 && m.SyncRoot == "" && m.SyncScope == "" && m.StateFolder == "" && (m.BoardFolder == "" || m.BoardExchange) {
 		return nil
 	}
 	switch {
@@ -440,8 +468,6 @@ func (m *ByPID) validateSync() error {
 		return errInvalid("sync_scope")
 	case m.StateFolder != "" && (!filepath.IsAbs(m.StateFolder) || filepath.Clean(m.StateFolder) != m.StateFolder):
 		return errInvalid("state_folder")
-	case m.BoardFolder != "" && (!filepath.IsAbs(m.BoardFolder) || filepath.Clean(m.BoardFolder) != m.BoardFolder):
-		return errInvalid("board_folder")
 	}
 	// The folder rule is the team file's (internal/harness/teamfile/sync.go
 	// checkFolder) and nothing more: relative, path.Clean-unchanged, not ".".

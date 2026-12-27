@@ -1,0 +1,1366 @@
+//! The board's app in a browser: who is let in, and how they sign in.
+//!
+//! Everything is under `/app/`: pages, and requests of the app's own under `/app/api/`, which are outside the
+//! contract because the app and its server are always the same release. A request is a `POST` with a JSON body, from
+//! the app's own page (its `Origin`) and with the app's own header, and is answered with the contract's envelope.
+//!
+//! What a sign-in needs until the provider sends the browser back is in a cookie that this process sealed, and
+//! nowhere here: strangers begin as many as they like and fill nothing. Who is let in is `brigade_core::access`'s to
+//! say, and this module only carries it. No line of the log has an account, an address, a link or a cookie.
+
+mod board;
+pub mod config;
+mod files;
+mod provider;
+mod words;
+
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
+use brigade_core::error::PROTOCOL_VERSION;
+use brigade_core::hash::sha256_hex;
+use brigade_core::json::Document;
+use brigade_core::people::Confirmation;
+use brigade_core::{Code, Error, Timestamp, envelope_error};
+use brigade_log::{KEY_BYTES, Sealer};
+use flate2::Compression;
+use http_body_util::Full;
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{
+    ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONNECTION, CONTENT_ENCODING, CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE, COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION, ORIGIN, REFERRER_POLICY, SET_COOKIE,
+    STRICT_TRANSPORT_SECURITY, VARY, X_CONTENT_TYPE_OPTIONS,
+};
+use hyper::{Method, Request, Response};
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::sync::{Semaphore, watch};
+
+use self::board::{Folds, Question};
+use self::config::Config;
+use self::files::Files;
+use self::provider::{Provider, Refused};
+use crate::engine::{AppAsk, Client};
+use crate::gateway::client::Outbound;
+use crate::gateway::refusals::Refusals;
+use crate::http::{body_of, response};
+use crate::note::{note, now};
+
+/// The cookie of a browser that is signed in.
+const BROWSER_COOKIE: &str = "__Host-brigade";
+
+/// The cookie of a browser that is at the provider.
+const PENDING_COOKIE: &str = "__Host-brigade-signing-in";
+
+/// How long a browser may be at the provider, in seconds.
+const PENDING_SECONDS: i64 = 10 * 60;
+
+/// The header that every request of the app's has, and no form of another page can.
+const APP_HEADER: &str = "brigade-app";
+/// The account that a page of the app is of, as `me` told it.
+const ACCOUNT_HEADER: &str = "brigade-account";
+
+/// The longest body of a request of the app's, in bytes.
+const MAX_BODY_BYTES: usize = 64 << 10;
+
+/// The longest body of an act, which has a text and the one it was written over, in bytes.
+const MAX_ACT_BYTES: usize = 1 << 20;
+
+/// How many sign-ins are at a provider for the server at once.
+const PLACES: usize = 32;
+
+/// How long one waits for a place.
+const PLACE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long before the server's secret at a provider ends its log says so, in nanoseconds.
+const WARNED_AHEAD: i64 = 30 * 24 * 60 * 60 * 1_000_000_000;
+
+/// How often that is looked at.
+const LOOKED_AT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How often the boards that nobody asked for lately are looked for.
+const LET_GO_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// The longest a request waits for a change of a board, in seconds.
+const MOST_WAIT_SECONDS: i64 = 30;
+
+/// The longest address of the app's that somebody comes back to after a sign-in, in bytes.
+const MOST_BACK_BYTES: usize = 512;
+
+/// An answer that is shorter goes as it is: compressed it is no shorter on the way.
+const PACKED_FROM_BYTES: usize = 1024;
+
+/// What a page may load and do: its own files, the icon that its own style has in it, and nothing of anybody else's. The
+/// marks of the providers are files of this server too, so a provider hears of nobody before they press its button.
+const POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; \
+                      img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const HTML: &str = "text/html; charset=utf-8";
+
+/// The app's requests that a browser may make twice, when its connection ended under one, and nothing is done twice:
+/// their connection is kept. Every other one closes it with its answer.
+fn may_be_repeated(name: &str) -> bool {
+    matches!(name, "providers" | "me" | "people" | "star" | "put-away") || of_a_board(name)
+}
+
+/// The requests about what a board says, and the one that changes it: an act that is sent again is done once. Nothing secret is in their answers, so these are compressed, and no other
+/// one: an answer with a link in it that is compressed tells of the link by its length.
+fn of_a_board(name: &str) -> bool {
+    matches!(
+        name,
+        "board" | "item" | "project" | "project-since" | "requirement" | "changes" | "search" | "act"
+    )
+}
+
+/// Whether a text has a UUID's form.
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+/// Whether a browser takes gzip.
+fn takes_gzip(headers: &HeaderMap) -> bool {
+    let mut offered = headers
+        .get_all(ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','));
+    offered.any(|one| {
+        let mut parts = one.split(';').map(str::trim);
+        parts.next() == Some("gzip")
+            && !parts.any(|part| matches!(part, "q=0" | "q=0.0" | "q=0.00" | "q=0.000"))
+    })
+}
+
+/// The address of the app's that somebody comes back to after they signed in: a path below `/app/` and its query, and
+/// nothing that a browser could read as another place.
+fn way_back(address: &str) -> Option<&str> {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"/-_.~?&=%+,@!*".contains(&byte);
+    let path = address.split('?').next().unwrap_or_default().to_ascii_lowercase();
+    let fits = address.len() <= MOST_BACK_BYTES
+        && address.starts_with("/app/")
+        && address.bytes().all(plain)
+        && !address.contains("//")
+        // What leads up and out of `/app/`, also as `%2e`; and a `/` that is written another way.
+        && !["/.", "%2e", "%2f", "%5c"].iter().any(|part| path.contains(part))
+        && !["/app/api/", "/app/signed-in/"].iter().any(|not| path.starts_with(not));
+    fits.then_some(address)
+}
+
+/// The app, on a server whose operator set up who signs in to it.
+pub struct App {
+    /// The server's public address.
+    pub address: String,
+    providers: Vec<Provider>,
+    outbound: Outbound,
+    /// What seals the cookies of this process's sign-ins.
+    sealer: Sealer,
+    places: Semaphore,
+    /// The sign-ins that failed, said at most once a minute for each reason.
+    refusals: Refusals,
+    /// Whose pages stopped that the log says, and when.
+    faults: std::sync::Mutex<Vec<(String, Timestamp)>>,
+    files: Files,
+    /// The boards that somebody asked for lately.
+    folds: Folds,
+}
+
+/// A sign-in while its browser is at the provider.
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    provider: String,
+    state: String,
+    nonce: String,
+    verifier: String,
+    /// The hash of the link it came with.
+    link: Option<String>,
+    /// The hash of the cookie of the browser whose person gets this account too.
+    added_to: Option<String>,
+    /// The address of the app's that the browser goes to then.
+    #[serde(default)]
+    back: Option<String>,
+    /// Whether whoever opened a member's own link said that it is theirs.
+    #[serde(default)]
+    is_said: bool,
+    ends_at: Timestamp,
+}
+
+impl Pending {
+    /// Whether what a provider sent back is the answer to this sign-in, in time.
+    fn is_answered(&self, state: Option<&str>, provider: &str, now: Timestamp) -> bool {
+        !self.state.is_empty()
+            && state == Some(self.state.as_str())
+            && self.provider == provider
+            && self.ends_at > now
+    }
+
+    /// What it is, where that is neither a plain sign-in nor an invitation. Both are of the person who began it alone, and
+    /// the next one at that browser may be another: neither can be tried again without being asked for anew.
+    fn is_of_one(&self) -> Option<&'static str> {
+        if self.added_to.is_some() {
+            Some("add")
+        } else {
+            self.is_said.then_some("own")
+        }
+    }
+
+    /// The same once it came to nothing: what it was for, until it would have ended, and nothing that a provider could
+    /// answer.
+    fn for_another_try(self) -> Self {
+        Self {
+            provider: String::new(),
+            state: String::new(),
+            nonce: String::new(),
+            verifier: String::new(),
+            ..self
+        }
+    }
+}
+
+/// Why a sign-in came to nothing, for the page that says it.
+struct SentBack {
+    error: Error,
+    /// The address of the account it was with, where the provider said one.
+    who: Box<str>,
+    /// What it was for, where it can be tried again.
+    again: Option<Box<Pending>>,
+    /// What it was, where it cannot: [`Pending::is_of_one`].
+    was: Option<&'static str>,
+    /// Whether the browser's own sign-in goes on: this was the answer to another one.
+    goes_on: bool,
+}
+
+impl From<Error> for SentBack {
+    fn from(error: Error) -> Self {
+        Self {
+            error,
+            who: Box::default(),
+            again: None,
+            was: None,
+            goes_on: false,
+        }
+    }
+}
+
+/// How many pages that stopped the log says in a minute, and how many of one account.
+const FAULTS_A_MINUTE: usize = 30;
+const FAULTS_OF_ONE_A_MINUTE: usize = 3;
+
+/// The kinds of error that a browser has. A page says one of these, or the log says none.
+const KINDS: [&str; 16] = [
+    "Error",
+    "TypeError",
+    "RangeError",
+    "ReferenceError",
+    "SyntaxError",
+    "URIError",
+    "EvalError",
+    "AggregateError",
+    "InternalError",
+    "AbortError",
+    "DataCloneError",
+    "InvalidStateError",
+    "NotAllowedError",
+    "NotFoundError",
+    "QuotaExceededError",
+    "SecurityError",
+];
+
+/// The letters and digits of a reference: none that is read as another.
+const REFERENCE: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// A reference made by chance, for a line of the log and for whoever met what that says. Without randomness the log
+/// still says what it was.
+fn reference() -> Option<String> {
+    let mut bytes = [0_u8; 8];
+    SystemRandom::new().fill(&mut bytes).ok()?;
+    let letters: String = bytes
+        .iter()
+        .map(|byte| char::from(REFERENCE[usize::from(byte % 32)]))
+        .collect();
+    Some(format!("{}-{}", &letters[..4], &letters[4..]))
+}
+
+/// Gives a fault of the server's own a reference, and writes it in the log with what went wrong: whoever met it says it to
+/// whoever runs the server. Neither has a word of the person's or of the board's. Every other refusal stays as it is.
+fn referred(mut error: Error, asked: &str) -> Error {
+    if error.code != Code::Internal {
+        return error;
+    }
+    // Many pages can meet one fault, and each asks again: in a minute it has one line, and one reference.
+    static LAST: std::sync::Mutex<Vec<(String, String, Timestamp)>> = std::sync::Mutex::new(Vec::new());
+    let what = format!("{asked}: {}", error.message);
+    let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let now = now();
+    last.retain(|(_, _, at)| (0..60).contains(&at.seconds_until(now)));
+    if let Some((_, reference, _)) = last.iter().find(|(had, _, _)| *had == what) {
+        error.details.extend([("reference", reference.clone())]);
+        return error;
+    }
+    let made = reference();
+    last.extend(made.clone().map(|reference| (what, reference, now)));
+    note(&format!(
+        "the board's app failed at {asked}, reference {}: {}",
+        made.as_deref().unwrap_or("none"),
+        error.message
+    ));
+    error
+        .details
+        .extend(made.map(|reference| ("reference", reference)));
+    error
+}
+
+/// Where the app stopped in a browser, as its page says it: the kind of the error and its place in the script, and never
+/// its words, which can have somebody's text in them. What is no such thing is left out.
+fn stopped_at(kind: &str, place: &str, build: &str) -> String {
+    let is_kind = KINDS.contains(&kind);
+    let is_place = place.len() <= 20
+        && place.split_once(':').is_some_and(|(line, column)| {
+            [line, column]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+        });
+    let is_build = build
+        .strip_prefix("app-")
+        .or_else(|| build.strip_prefix("door-"))
+        .is_some_and(|hash| hash.len() == 8 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    let or = |is: bool, text: &str, other: &str| if is { text.to_owned() } else { other.to_owned() };
+    format!(
+        "{} at {} of {}",
+        or(is_kind, kind, "an error"),
+        or(is_place, place, "no place"),
+        or(is_build, build, "no build")
+    )
+}
+
+/// Text that nobody can guess.
+fn unguessable() -> Result<String, Error> {
+    let mut bytes = [0_u8; 32];
+    SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| Error::unavailable("the server has no randomness to give"))?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// Nothing is left of a sign-in that is to be tried once more.
+fn waited_too_long() -> Error {
+    Error::conflict(
+        "This page has waited too long. Begin again, by the link when you came by one.",
+        "begin_again",
+    )
+}
+
+/// The value of a cookie that the request has.
+fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut cookies = headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'));
+    cookies.find_map(|one| one.trim().strip_prefix(name)?.strip_prefix('='))
+}
+
+/// The hash of the cookie of a browser that says it is signed in.
+fn browser(headers: &HeaderMap) -> Option<String> {
+    cookie(headers, BROWSER_COOKIE).map(sha256_hex)
+}
+
+/// Has the browser keep a cookie for that many seconds; none ends it.
+fn keep(response: &mut Response<Full<Bytes>>, name: &str, value: &str, seconds: i64) {
+    let line = format!("{name}={value}; Max-Age={seconds}; Path=/; Secure; HttpOnly; SameSite=Lax");
+    if let Ok(line) = HeaderValue::from_str(&line) {
+        response.headers_mut().append(SET_COOKIE, line);
+    }
+}
+
+fn head(response: &mut Response<Full<Bytes>>, name: HeaderName, value: &str) {
+    if let Ok(value) = HeaderValue::from_str(value) {
+        response.headers_mut().insert(name, value);
+    }
+}
+
+/// One page or file of the app's.
+fn file(status: u16, kind: &str, body: impl Into<Bytes>) -> Response<Full<Bytes>> {
+    let mut file = response(status, body);
+    head(&mut file, CONTENT_TYPE, kind);
+    file
+}
+
+/// Sends the browser on.
+fn sent_to(address: &str) -> Response<Full<Bytes>> {
+    let mut sent = file(303, HTML, String::new());
+    head(&mut sent, LOCATION, address);
+    sent
+}
+
+/// The value of one member of a query.
+fn asked_for(query: &str, name: &str) -> Option<String> {
+    let value = query
+        .split('&')
+        .find_map(|member| member.strip_prefix(name)?.strip_prefix('='))?;
+    let (mut bytes, mut rest) = (Vec::with_capacity(value.len()), value.as_bytes());
+    while let [byte, after @ ..] = rest {
+        rest = after;
+        bytes.push(match (byte, after) {
+            (b'+', _) => b' ',
+            (b'%', [high, low, after @ ..]) => {
+                rest = after;
+                let digit = |byte: u8| char::from(byte).to_digit(16);
+                u8::try_from(digit(*high)? * 16 + digit(*low)?).ok()?
+            }
+            (byte, _) => *byte,
+        });
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// A request's document, and the members of it that are asked for.
+struct Asked(Document);
+
+impl Asked {
+    fn text(&self, name: &str) -> Result<Option<String>, Error> {
+        Ok(self.0.named_text(name)?.filter(|text| !text.is_empty()))
+    }
+
+    fn must(&self, name: &str) -> Result<String, Error> {
+        self.text(name)?.ok_or_else(|| Error::required(name))
+    }
+
+    fn says(&self, name: &str) -> Result<bool, Error> {
+        Ok(self.0.named_boolean(name)?.unwrap_or(false))
+    }
+
+    /// What the server keeps of the link whose secret the request has.
+    fn link(&self) -> Result<Option<String>, Error> {
+        Ok(self.text("link")?.map(|secret| sha256_hex(&secret)))
+    }
+}
+
+impl App {
+    /// The app as the operator set it up.
+    ///
+    /// # Errors
+    /// A sentence, when the system gives no randomness.
+    pub fn new(config: Config) -> Result<Self, String> {
+        let mut key = [0_u8; KEY_BYTES];
+        SystemRandom::new()
+            .fill(&mut key)
+            .map_err(|_| "the system gives no randomness".to_owned())?;
+        let files = Files::new();
+        Ok(Self {
+            address: config.address,
+            providers: config.providers,
+            outbound: Outbound::new(),
+            sealer: Sealer::new(&key).map_err(|error| error.to_string())?,
+            places: Semaphore::new(PLACES),
+            refusals: Refusals::default(),
+            faults: std::sync::Mutex::default(),
+            folds: Folds::new(&files.build),
+            files,
+        })
+    }
+
+    /// Whether one more page that stopped is written in the log: a person could fill it otherwise.
+    fn may_say_a_fault(&self, account: &str, now: Timestamp) -> bool {
+        let mut said = self
+            .faults
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        said.retain(|(_, at)| (0..60).contains(&at.seconds_until(now)));
+        let of_one = said.iter().filter(|(whose, _)| whose == account).count();
+        let may = said.len() < FAULTS_A_MINUTE && of_one < FAULTS_OF_ONE_A_MINUTE;
+        if may {
+            said.push((account.to_owned(), now));
+        }
+        may
+    }
+
+    /// Whether a request is the app's: one for its own addresses, and a browser's for a page at an address that is nobody's.
+    /// The contract's paths are never the app's, and neither is a request that does not ask for a page by name, as no
+    /// adapter does.
+    #[must_use]
+    pub fn takes<Body>(request: &Request<Body>) -> bool {
+        let path = request.uri().path();
+        let asks_for_a_page = || {
+            let accept = request
+                .headers()
+                .get(ACCEPT)
+                .and_then(|accept| accept.to_str().ok());
+            matches!(*request.method(), Method::GET | Method::HEAD)
+                && accept.is_some_and(|accept| accept.contains("text/html"))
+        };
+        path == "/app" || path.starts_with("/app/") || (!path.starts_with("/v1/") && asks_for_a_page())
+    }
+
+    /// Whom people sign in with, for the server's own line.
+    #[must_use]
+    pub fn with_whom(&self) -> String {
+        let titles: Vec<&str> = self.providers.iter().map(|of| of.kind.title()).collect();
+        titles.join(" and ")
+    }
+
+    /// What the operator is to be told of the server's secrets at the providers.
+    fn warnings(&self, now: Timestamp) -> Vec<String> {
+        self.providers
+            .iter()
+            .filter_map(|provider| {
+                let (ends, title) = (provider.secret_ends?, provider.kind.title());
+                let day = ends.rfc3339();
+                let day = day.split('T').next().unwrap_or_default();
+                if ends <= now {
+                    Some(format!(
+                        "the server's client secret at {title} ended on {day}, by the app's configuration: unless its file \
+                         has a newer one, nobody new signs in with {title}. Write the newer one's day there, and start \
+                         the server again"
+                    ))
+                } else if ends.0.saturating_sub(now.0) <= WARNED_AHEAD {
+                    Some(format!(
+                        "the server's client secret at {title} ends on {day}: make a new one there, put it in its \
+                         file, and write its day in the app's configuration"
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    /// Says once a day what the operator is to be told, and lets go of the boards that nobody asked for lately, until
+    /// the server stops.
+    pub async fn watch(&self, mut stopping: watch::Receiver<bool>) {
+        let (mut told, mut let_go) = (
+            tokio::time::interval(LOOKED_AT_EVERY),
+            tokio::time::interval(LET_GO_EVERY),
+        );
+        loop {
+            tokio::select! {
+                _ = told.tick() => {
+                    for line in self.warnings(now()) {
+                        note(&line);
+                    }
+                }
+                _ = let_go.tick() => self.folds.let_go(Instant::now()),
+                _ = stopping.wait_for(|stopping| *stopping) => return,
+            }
+        }
+    }
+
+    fn provider(&self, name: &str) -> Option<&Provider> {
+        self.providers.iter().find(|of| of.kind.name() == name)
+    }
+
+    /// The page for an address that has none.
+    fn not_there(&self, status: u16, why: &str) -> Response<Full<Bytes>> {
+        file(status, HTML, self.files.door(&json!({"is": "not_there"}), why))
+    }
+
+    /// The page that says why nobody was signed in, and offers one more try.
+    fn sent_back(&self, provider: &str, sent: &SentBack) -> Response<Full<Bytes>> {
+        let reason = sent.error.details.get("reason").map(String::as_str);
+        let error = words::said(referred(sent.error.clone(), "a sign-in"));
+        let mut of = json!({
+            "is": reason.unwrap_or(error.code.as_str()),
+            "why": error.message,
+            "waits": sent.again.as_ref().is_some_and(|again| again.link.is_some()),
+        });
+        if let Some(provider) = self.provider(provider) {
+            of["title"] = json!(provider.kind.title());
+        }
+        if let Some(team) = error.details.get("team_name") {
+            of["team"] = json!(team);
+        }
+        if let Some(reference) = error.details.get("reference") {
+            of["reference"] = json!(reference);
+        }
+        if let Some(was) = sent.was {
+            of["was"] = json!(was);
+        }
+        if !sent.who.is_empty() {
+            of["who"] = json!(sent.who);
+        }
+        file(
+            error.code.http_status(),
+            HTML,
+            self.files.door(&of, &error.message),
+        )
+    }
+
+    /// What the browser's cookie says of its sign-in.
+    fn pending(&self, headers: &HeaderMap) -> Option<Pending> {
+        let sealed = URL_SAFE_NO_PAD.decode(cookie(headers, PENDING_COOKIE)?).ok()?;
+        serde_json::from_slice(&self.sealer.open(&sealed).ok()?).ok()
+    }
+
+    /// The same for a sign-in that is to be tried once more. Whoever asks for that when nothing is left of it is told so:
+    /// they would sign in without the invitation that they came by.
+    fn tried(&self, asked: &Asked, headers: &HeaderMap) -> Result<Option<Pending>, Error> {
+        if !asked.says("again")? {
+            return Ok(None);
+        }
+        self.pending(headers)
+            .filter(|pending| pending.ends_at > now() && pending.is_of_one().is_none())
+            .map(Some)
+            .ok_or_else(waited_too_long)
+    }
+
+    fn sealed(&self, pending: &Pending) -> Result<String, Error> {
+        serde_json::to_vec(pending)
+            .ok()
+            .and_then(|pending| self.sealer.seal(&pending).ok())
+            .map(|sealed| URL_SAFE_NO_PAD.encode(sealed))
+            .ok_or_else(|| Error::unavailable("the server could not begin a sign-in"))
+    }
+
+    fn redirect(&self, provider: &Provider) -> String {
+        format!("{}/app/signed-in/{}", self.address, provider.kind.name())
+    }
+
+    /// Says in the log why a provider vouched for nobody, and to whoever signs in what they can do.
+    fn failed(&self, provider: &Provider, refused: Refused) -> Error {
+        let title = provider.kind.title();
+        let (why, said) = match refused {
+            Refused::Account(said) => return Error::conflict(said, "account_not_taken"),
+            Refused::Secret => (
+                "it does not take the server's client secret".to_owned(),
+                format!(
+                    "{title} does not take this server's own secret any more, so nobody can sign in with {title} until \
+                     whoever runs the server makes a new one."
+                ),
+            ),
+            Refused::Failed(why) => (
+                why,
+                format!(
+                    "{title} did not confirm who you are. Try again, and if it goes on, tell whoever runs the server."
+                ),
+            ),
+        };
+        if let Some(line) = self
+            .refusals
+            .refused(&format!("a sign-in with {title} failed: {why}"), now())
+        {
+            note(&line);
+        }
+        Error::unavailable(&said)
+    }
+
+    /// Answers one request under `/app`.
+    pub async fn answer(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        request: Request<Incoming>,
+    ) -> Response<Full<Bytes>> {
+        let path = request.uri().path().to_owned();
+        let mut for_good = false;
+        let mut answer = if let Some(name) = path.strip_prefix("/app/api/") {
+            self.asked(engine, stopping, name, request).await
+        } else if !matches!(*request.method(), Method::GET | Method::HEAD) {
+            self.not_there(405, "This address is a page.")
+        } else if let Some(provider) = path.strip_prefix("/app/signed-in/") {
+            let query = request.uri().query().unwrap_or_default().to_owned();
+            self.signed_in(engine, provider, &query, request.headers()).await
+        } else {
+            let name = path.strip_prefix("/app/");
+            match (name, name.and_then(|name| self.files.get(name))) {
+                (None, _) if matches!(path.as_str(), "/" | "/app") => sent_to("/app/"),
+                (None, _) | (_, None) => self.not_there(404, "There is no such page."),
+                (_, Some(found)) => {
+                    for_good = found.for_good;
+                    let mut answer = if takes_gzip(request.headers()) {
+                        let mut answer = file(200, found.kind, found.packed.clone());
+                        head(&mut answer, CONTENT_ENCODING, "gzip");
+                        answer
+                    } else {
+                        file(200, found.kind, found.bytes.clone())
+                    };
+                    head(&mut answer, VARY, "Accept-Encoding");
+                    answer.headers_mut().remove(CONNECTION);
+                    answer
+                }
+            }
+        };
+        // `same-origin` and not `no-referrer`, with which some browsers send no Origin that says anything.
+        head(&mut answer, REFERRER_POLICY, "same-origin");
+        // `no-store` also keeps a page from coming back as it was: WebKit would show whoever goes back in the
+        // history the words of the person who signed out.
+        let kept = if for_good {
+            "public, max-age=31536000, immutable"
+        } else {
+            "no-store"
+        };
+        head(&mut answer, CACHE_CONTROL, kept);
+        head(&mut answer, CONTENT_SECURITY_POLICY, POLICY);
+        head(&mut answer, X_CONTENT_TYPE_OPTIONS, "nosniff");
+        if self.address.starts_with("https://") {
+            head(&mut answer, STRICT_TRANSPORT_SECURITY, "max-age=31536000");
+        }
+        answer
+    }
+
+    /// Answers one request of the app's own.
+    async fn asked(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        name: &str,
+        request: Request<Incoming>,
+    ) -> Response<Full<Bytes>> {
+        let headers = request.headers().clone();
+        let refused = |error| enveloped(Err(error), false);
+        let known = matches!(
+            name,
+            "providers"
+                | "link"
+                | "refuse-link"
+                | "sign-in"
+                | "me"
+                | "invite"
+                | "withdraw"
+                | "remove"
+                | "sign-out"
+                | "people"
+                | "star"
+                | "put-away"
+                | "join-persons"
+                | "part-installation"
+                | "confirm-list"
+                | "fault"
+        ) || of_a_board(name);
+        if !known {
+            return refused(Error::no_such_endpoint());
+        }
+        if request.method() != Method::POST {
+            return refused(Error::not_a_post());
+        }
+        // Another site's page can have a browser send a request here, with its cookie. It cannot say that it is this
+        // site's, and it cannot add a header without asking first, which nothing here grants.
+        if headers.get(ORIGIN).and_then(|origin| origin.to_str().ok()) != Some(self.address.as_str()) {
+            return enveloped(
+                Err(Error::invalid_value(
+                    "origin",
+                    &format!("the server's own address, {}", self.address),
+                )),
+                false,
+            );
+        }
+        if headers.get(APP_HEADER).is_none_or(|value| value != "1") {
+            return refused(Error::refused_value("the header Brigade-App", "1"));
+        }
+        if let Err(error) = self.is_of_its_account(engine, name, &headers).await {
+            return refused(error);
+        }
+        let most = if name == "act" {
+            MAX_ACT_BYTES
+        } else {
+            MAX_BODY_BYTES
+        };
+        let asked = match body_of(request, most).await {
+            Ok(body) => Document::parse(&body).map(Asked),
+            Err(error) => Err(error),
+        };
+        let read = asked.is_ok();
+        let mut kept = None;
+        let answered = match asked {
+            Ok(asked) if of_a_board(name) => self.of_board(engine, stopping, name, &asked, &headers).await,
+            Ok(asked) => {
+                let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                carried.map(|result| result.to_string())
+            }
+            Err(error) => Err(error),
+        };
+        // The name is one of the app's own, as was asked above.
+        let answered = answered.map_err(|error| referred(error, name));
+        let signed_out = name == "sign-out" && answered.is_ok();
+        let mut answer = enveloped(answered, of_a_board(name) && takes_gzip(&headers));
+        if read && may_be_repeated(name) {
+            answer.headers_mut().remove(CONNECTION);
+        }
+        if let Some(pending) = kept {
+            keep(&mut answer, PENDING_COOKIE, &pending, PENDING_SECONDS);
+        }
+        if signed_out {
+            keep(&mut answer, BROWSER_COOKIE, "", 0);
+        }
+        answer
+    }
+
+    /// Whether the browser is still signed in with the account that the page is of. A cookie is the whole browser's: when
+    /// somebody else signs in in another tab, what the first one wrote would go to the board as theirs, and an account that
+    /// the first one adds would be the second one's. `me` is how a page learns its account.
+    async fn is_of_its_account(&self, engine: &Client, name: &str, headers: &HeaderMap) -> Result<(), Error> {
+        let Some(account) = headers.get(ACCOUNT_HEADER) else {
+            return Ok(());
+        };
+        if matches!(name, "me" | "providers" | "link" | "refuse-link") {
+            return Ok(());
+        }
+        let me = engine
+            .app(AppAsk::Act {
+                browser: browser(headers),
+                act: Act::Me,
+            })
+            .await?;
+        if me["account"]["id"].as_str().map(str::as_bytes) == Some(account.as_bytes()) {
+            Ok(())
+        } else {
+            Err(Error {
+                message: "Another account is signed in in this browser now.".to_owned(),
+                ..Error::unknown_credential()
+            })
+        }
+    }
+
+    /// Answers a request about what a team's board says.
+    async fn of_board(
+        &self,
+        engine: &Client,
+        stopping: &watch::Receiver<bool>,
+        name: &str,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let (team_ref, browser) = (asked.must("team_ref")?, browser(headers));
+        if name == "act" {
+            let act_id = asked.must("act_id")?.to_ascii_lowercase();
+            if !is_uuid(&act_id) {
+                return Err(Error::refused_value("act_id", "a UUID"));
+            }
+            let act = asked.0.required_shape("act", "an act of the app")?;
+            return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
+        }
+        let question = match name {
+            "item" => Question::Item(asked.must("id")?),
+            "project" => Question::Project(asked.must("id")?),
+            "requirement" => Question::Requirement(asked.must("id")?),
+            "project-since" => Question::Changed(asked.must("id")?, asked.must("since")?),
+            "search" => Question::Search(asked.0.named_text("query")?.unwrap_or_default()),
+            "changes" => {
+                let after = asked.must("after")?;
+                let wait = asked.0.named_integer("wait_seconds", 0, 0, MOST_WAIT_SECONDS)?;
+                let wait = Duration::from_secs(wait.unsigned_abs());
+                let mut stopping = stopping.clone();
+                let of = (team_ref.as_str(), after.as_str());
+                self.folds
+                    .moved(engine, browser.as_ref(), of, wait, &mut stopping)
+                    .await?;
+                Question::Changes(after)
+            }
+            _ => Question::Board,
+        };
+        self.folds.answer(engine, browser, &team_ref, question).await
+    }
+
+    /// Does what a request of the app's asks. `kept` is what the browser keeps while it is at the provider.
+    async fn carried(
+        &self,
+        engine: &Client,
+        name: &str,
+        asked: &Asked,
+        headers: &HeaderMap,
+        kept: &mut Option<String>,
+    ) -> Result<Value, Error> {
+        let act = match name {
+            "providers" => {
+                let provider = |of: &Provider| {
+                    let mut line = json!({"name": of.kind.name(), "title": of.kind.title()});
+                    if of.is_for_work_only() {
+                        line["work_only"] = json!(true);
+                    }
+                    line
+                };
+                let providers: Vec<Value> = self.providers.iter().map(provider).collect();
+                return Ok(json!({"providers": providers}));
+            }
+            "link" | "refuse-link" => {
+                let tried = self.tried(asked, headers)?;
+                // A sign-in that came with no link leaves none for whoever comes to the page of one.
+                let none = if tried.is_some() {
+                    waited_too_long()
+                } else {
+                    Error::required("link")
+                };
+                let link = asked.link()?.or(tried.and_then(|tried| tried.link)).ok_or(none)?;
+                let ask = if name == "link" {
+                    AppAsk::Look(link)
+                } else {
+                    AppAsk::Refuse(link)
+                };
+                return engine.app(ask).await;
+            }
+            // A page that stopped: whoever is signed in gets a reference for it, so many a minute.
+            "fault" => {
+                let (browser, act) = (browser(headers), Act::Me);
+                let me = engine.app(AppAsk::Act { browser, act }).await?;
+                let account = me["account"]["id"].as_str().unwrap_or_default();
+                let said = |name| asked.text(name).ok().flatten().unwrap_or_default();
+                let at = stopped_at(&said("kind"), &said("place"), &said("app"));
+                let made = self.may_say_a_fault(account, now()).then(reference).flatten();
+                if let Some(reference) = &made {
+                    note(&format!(
+                        "the board's app stopped in a browser, reference {reference}: {at}"
+                    ));
+                }
+                return Ok(made.map_or_else(|| json!({}), |reference| json!({"reference": reference})));
+            }
+            "sign-in" => {
+                let (url, pending) = self.begun(engine, asked, headers).await?;
+                *kept = Some(pending);
+                return Ok(json!({"url": url}));
+            }
+            "me" => Act::Me,
+            "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
+            "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),
+            "remove" => Act::Remove(asked.must("team_ref")?, asked.must("person_id")?),
+            "people" => Act::People(asked.must("team_ref")?),
+            "put-away" => Act::PutAway(asked.must("team_ref")?, asked.must("what")?),
+            "star" => {
+                // Two who were joined can have more than one person may star, and a place behind the last is the last.
+                let place = asked.0.named_integer("place", 0, 0, i64::from(u16::MAX))?;
+                let gone = asked.says("gone")?;
+                let place = usize::try_from(place).ok().filter(|_| !gone);
+                Act::Star(asked.must("team_ref")?, asked.must("star")?, place)
+            }
+            "confirm-list" => Act::Confirm(asked.must("team_ref")?, Confirmation::read(&asked.0)?),
+            "join-persons" => Act::Join(
+                asked.must("team_ref")?,
+                asked.must("into")?,
+                asked.must("person_id")?,
+            ),
+            "part-installation" => Act::Part(asked.must("team_ref")?, asked.must("principal_ref")?),
+            "sign-out" => Act::SignOut {
+                everywhere: asked.says("everywhere")?,
+            },
+            _ => return Err(Error::no_such_endpoint()),
+        };
+        engine
+            .app(AppAsk::Act {
+                browser: browser(headers),
+                act,
+            })
+            .await
+    }
+
+    /// Begins a sign-in: where the browser goes, and the cookie it takes there.
+    async fn begun(
+        &self,
+        engine: &Client,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<(String, String), Error> {
+        let name = asked.must("provider")?;
+        let provider = self
+            .provider(&name)
+            .ok_or_else(|| Error::refused_value("provider", "one that this server has"))?;
+        let tried = self.tried(asked, headers)?;
+        let link = asked
+            .link()?
+            .or_else(|| tried.as_ref().and_then(|tried| tried.link.clone()));
+        // Whoever came with an address that is not the app's signs in all the same, and goes to the board.
+        let back = asked
+            .text("back")?
+            .as_deref()
+            .and_then(way_back)
+            .map(str::to_owned)
+            .or_else(|| tried.as_ref().and_then(|tried| tried.back.clone()));
+        let mine = asked.says("mine")?;
+        if let Some(link) = &link {
+            let looked = engine.app(AppAsk::Look(link.clone())).await?;
+            // An installation's own link says who its member is, so they said that it is theirs.
+            if looked.get("installation").is_some() && !mine {
+                return Err(Error::refused_value("mine", "true for a member's own link"));
+            }
+        }
+        let added_to = if asked.says("add")? {
+            let browser = browser(headers);
+            let act = Act::Me;
+            engine
+                .app(AppAsk::Act {
+                    browser: browser.clone(),
+                    act,
+                })
+                .await?;
+            browser
+        } else {
+            None
+        };
+        let pending = Pending {
+            provider: name,
+            state: unguessable()?,
+            nonce: unguessable()?,
+            verifier: unguessable()?,
+            link,
+            added_to,
+            back,
+            is_said: mine,
+            ends_at: now().plus_seconds(PENDING_SECONDS),
+        };
+        let secrets = (
+            pending.state.as_str(),
+            pending.nonce.as_str(),
+            pending.verifier.as_str(),
+        );
+        let _place = self.place().await?;
+        let url = provider
+            .address(&self.outbound, &self.redirect(provider), secrets)
+            .await
+            .map_err(|refused| self.failed(provider, refused))?;
+        Ok((url, self.sealed(&pending)?))
+    }
+
+    async fn place(&self) -> Result<tokio::sync::SemaphorePermit<'_>, Error> {
+        match tokio::time::timeout(PLACE_TIMEOUT, self.places.acquire()).await {
+            Ok(Ok(place)) => Ok(place),
+            _ => Err(Error::unavailable(
+                "Many people are signing in at once. Try again in a minute.",
+            )),
+        }
+    }
+
+    /// Answers the browser that a provider sent back: signed in and on its way to the app, or told why not.
+    async fn signed_in(
+        &self,
+        engine: &Client,
+        name: &str,
+        query: &str,
+        headers: &HeaderMap,
+    ) -> Response<Full<Bytes>> {
+        // What the browser keeps of it: nothing once it has served, and what it was for when it came to nothing.
+        let mut again: Option<(String, i64)> = None;
+        let mut answer = match self.completed(engine, name, query, headers).await {
+            Ok((result, browser, back)) => {
+                let to = if result["already_in"] == true {
+                    "/app/sign-in#already-in".to_owned()
+                } else if result["added"] == true {
+                    "/app/sign-in#added".to_owned()
+                } else if let Some(team_ref) = result["team_ref"].as_str() {
+                    // Whom a link lets in goes to that team, and not to another one that was open in this browser.
+                    format!("/app/{team_ref}/home")
+                } else {
+                    // It was held to the same when the sign-in was begun, and the cookie is sealed.
+                    back.as_deref().and_then(way_back).unwrap_or("/app/").to_owned()
+                };
+                let mut sent = sent_to(&to);
+                if let Some(browser) = browser {
+                    keep(&mut sent, BROWSER_COOKIE, &browser, BROWSER_SECONDS);
+                }
+                sent
+            }
+            Err(sent) if sent.goes_on => return self.sent_back(name, &sent),
+            Err(sent) => {
+                let answer = self.sent_back(name, &sent);
+                again = sent.again.and_then(|pending| {
+                    let left = now().seconds_until(pending.ends_at);
+                    Some((self.sealed(&pending.for_another_try()).ok()?, left))
+                });
+                answer
+            }
+        };
+        match again {
+            Some((pending, left)) => keep(&mut answer, PENDING_COOKIE, &pending, left.max(0)),
+            None => keep(&mut answer, PENDING_COOKIE, "", 0),
+        }
+        answer
+    }
+
+    /// Completes a sign-in, and hands back the cookie of a browser that is signed in by it.
+    async fn completed(
+        &self,
+        engine: &Client,
+        name: &str,
+        query: &str,
+        headers: &HeaderMap,
+    ) -> Result<(Value, Option<String>, Option<String>), SentBack> {
+        let begin_again = || {
+            Error::conflict(
+                "This sign-in was not begun in this browser, or it took too long. Begin again.",
+                "begin_again",
+            )
+        };
+        let pending = self.pending(headers).ok_or_else(begin_again)?;
+        // An answer that is not to this sign-in leaves the browser what it had: whoever sent it here did not begin it.
+        if !pending.is_answered(asked_for(query, "state").as_deref(), name, now()) {
+            let (goes_on, was) = (pending.ends_at > now(), pending.is_of_one());
+            return Err(SentBack {
+                again: (goes_on && was.is_none()).then(|| Box::new(pending)),
+                was,
+                goes_on,
+                ..begin_again().into()
+            });
+        }
+        let mut who = String::new();
+        match self
+            .vouched(engine, name, query, headers, &pending, &mut who)
+            .await
+        {
+            Ok((result, browser)) => Ok((result, browser, pending.back)),
+            Err(error) => Err(SentBack {
+                error,
+                who: who.into(),
+                was: pending.is_of_one(),
+                again: pending.is_of_one().is_none().then(|| Box::new(pending)),
+                goes_on: false,
+            }),
+        }
+    }
+
+    /// Asks the provider whom it signed in, and signs them in here. `who` is their address there, once it is known.
+    async fn vouched(
+        &self,
+        engine: &Client,
+        name: &str,
+        query: &str,
+        headers: &HeaderMap,
+        pending: &Pending,
+        who: &mut String,
+    ) -> Result<(Value, Option<String>), Error> {
+        let begin_again = || {
+            Error::conflict(
+                "Somebody signed in or out in this browser meanwhile.",
+                "begin_again",
+            )
+        };
+        let provider = self.provider(name).ok_or_else(begin_again)?;
+        let Some(code) = asked_for(query, "code").filter(|code| !code.is_empty()) else {
+            let title = provider.kind.title();
+            return Err(Error::conflict(
+                &format!("{title} signed nobody in. If you stopped it, begin again."),
+                "stopped",
+            ));
+        };
+        let place = self.place().await?;
+        let identity = provider
+            .identity(
+                &self.outbound,
+                &self.redirect(provider),
+                (&code, &pending.nonce, &pending.verifier),
+                now(),
+            )
+            .await
+            .map_err(|refused| self.failed(provider, refused))?;
+        drop(place);
+        who.clone_from(&identity.address);
+        let had = browser(headers);
+        // Another account is for whoever is signed in here now, and not for who was when it was begun.
+        if pending.added_to.is_some() && pending.added_to != had {
+            return Err(begin_again());
+        }
+        let secret = unguessable()?;
+        let adds = pending.added_to.is_some();
+        let who = SignIn {
+            identity,
+            link: pending.link.clone(),
+            added_to: pending.added_to.clone(),
+            had,
+            browser: sha256_hex(&secret),
+        };
+        let result = engine.app(AppAsk::SignIn(Box::new(who))).await?;
+        Ok((result, (!adds).then_some(secret)))
+    }
+}
+
+/// The envelope of an answer, whose result is written already, with a refusal in words for a person.
+fn enveloped(answered: Result<String, Error>, pack: bool) -> Response<Full<Bytes>> {
+    let (status, text) = match answered {
+        Ok(result) => (
+            200,
+            format!("{{\"ok\":true,\"protocol_version\":\"{PROTOCOL_VERSION}\",\"result\":{result}}}\n"),
+        ),
+        Err(error) => {
+            let error = words::said(error);
+            (error.code.http_status(), format!("{}\n", envelope_error(&error)))
+        }
+    };
+    let long = pack && text.len() >= PACKED_FROM_BYTES;
+    match long
+        .then(|| files::packed(text.as_bytes(), Compression::fast()))
+        .flatten()
+    {
+        Some(packed) => {
+            let mut answer = response(status, packed);
+            head(&mut answer, CONTENT_ENCODING, "gzip");
+            answer
+        }
+        None => response(status, text),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_member_of_a_query_is_read_as_it_was_written() {
+        let query = "state=a%2Fb&code=4%2F0A+b&xcode=no&bad=%zz";
+        assert_eq!(asked_for(query, "state").as_deref(), Some("a/b"));
+        assert_eq!(asked_for(query, "code").as_deref(), Some("4/0A b"));
+        assert_eq!(asked_for(query, "bad"), None);
+        assert_eq!(asked_for(query, "de"), None);
+        assert_eq!(asked_for("code=%", "code").as_deref(), Some("%"));
+    }
+
+    /// The cookie's own end is the browser's to keep, so the server holds the end it wrote in it.
+    #[test]
+    fn a_sign_in_is_answered_by_its_provider_with_its_state_and_in_time() {
+        let pending = Pending {
+            provider: "google".into(),
+            state: "s".into(),
+            nonce: "n".into(),
+            verifier: "v".into(),
+            link: None,
+            added_to: None,
+            back: None,
+            is_said: false,
+            ends_at: Timestamp(100),
+        };
+        assert!(pending.is_answered(Some("s"), "google", Timestamp(99)));
+        assert!(!pending.is_answered(Some("s"), "google", Timestamp(100)));
+        assert!(!pending.is_answered(Some("s"), "microsoft", Timestamp(99)));
+        assert!(!pending.is_answered(Some("t"), "google", Timestamp(99)));
+        assert!(!pending.is_answered(None, "google", Timestamp(99)));
+        // What is left of one that came to nothing is no sign-in that anything answers.
+        let again = pending.for_another_try();
+        assert!(!again.is_answered(Some(""), "", Timestamp(99)));
+    }
+
+    #[test]
+    fn a_page_that_stopped_says_no_words() {
+        let said = stopped_at("TypeError", "1:58231", "app-0a1b2c3d");
+        assert_eq!(said, "TypeError at 1:58231 of app-0a1b2c3d");
+        let bare = "an error at no place of no build";
+        assert_eq!(stopped_at("", "", ""), bare);
+        assert_eq!(stopped_at("Kim's text", "1:2\nx", "app-kim"), bare);
+        assert_eq!(stopped_at("KimError", ":", "../app-1"), bare);
+    }
+
+    /// A browser may keep its cookie for longer than it was told, so the server holds to the ten minutes itself.
+    #[test]
+    fn a_sign_in_is_tried_again_in_its_ten_minutes_alone() {
+        let config = Config {
+            address: "https://b.example".into(),
+            providers: Vec::new(),
+        };
+        let app = App::new(config).unwrap();
+        let tried = |ends_at: Timestamp| {
+            let pending = Pending {
+                provider: "google".into(),
+                state: "s".into(),
+                nonce: "n".into(),
+                verifier: "v".into(),
+                link: Some("l".into()),
+                added_to: None,
+                back: None,
+                is_said: false,
+                ends_at,
+            };
+            let cookie = format!(
+                "{PENDING_COOKIE}={}",
+                app.sealed(&pending.for_another_try()).unwrap()
+            );
+            let mut headers = HeaderMap::new();
+            headers.insert(COOKIE, HeaderValue::from_str(&cookie).unwrap());
+            let asked = Asked(Document::parse(br#"{"again":true}"#).unwrap());
+            app.tried(&asked, &headers)
+        };
+        assert_eq!(
+            tried(now().plus_seconds(60)).unwrap().unwrap().link.as_deref(),
+            Some("l")
+        );
+        let refused = tried(now().minus_seconds(1)).map(|_| ()).unwrap_err();
+        assert_eq!(refused.details["reason"], "begin_again");
+    }
+
+    /// Whoever signs in goes back to where they were in the app, and to no other place that a link could name.
+    #[test]
+    fn the_way_back_is_an_address_of_the_app() {
+        for good in [
+            "/app/",
+            "/app/t/7c1d1c1e/board?list=doing&tag=a%20b",
+            "/app/t/7c1d1c1e/i/00000000000000b2",
+        ] {
+            assert_eq!(way_back(good), Some(good));
+        }
+        let long = format!("/app/{}", "x".repeat(MOST_BACK_BYTES));
+        for bad in [
+            "",
+            "/",
+            "/app",
+            "/apparently",
+            "//evil.example/app/",
+            "https://evil.example/app/",
+            "/app//evil.example",
+            "/app/?next=//evil.example",
+            "/app/\\evil.example",
+            "/\\evil.example",
+            "/app/../",
+            "/app/..",
+            "/app/%2e%2e/v1/info",
+            "/app/%2E%2E/",
+            "/app/a%2F..%2F",
+            "/app/%5cevil",
+            "/app/api/me",
+            "/app/signed-in/google?code=x",
+            "/app/\r\nSet-Cookie: a=b",
+            "/app/ x",
+            "/app/\u{e9}",
+            "/app/#x",
+            "javascript:alert(1)",
+            long.as_str(),
+        ] {
+            assert_eq!(way_back(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn gzip_is_for_a_browser_that_says_it_takes_it() {
+        let takes = |offered: &str| {
+            let mut headers = HeaderMap::new();
+            headers.insert(ACCEPT_ENCODING, HeaderValue::from_str(offered).unwrap());
+            takes_gzip(&headers)
+        };
+        assert!(takes("gzip, deflate, br, zstd") && takes("br;q=1.0,gzip;q=0.8"));
+        assert!(!takes("br") && !takes("gzip;q=0") && !takes("x-gzip") && !takes("identity"));
+        assert!(!takes_gzip(&HeaderMap::new()));
+    }
+
+    #[test]
+    fn a_cookie_is_found_by_its_whole_name() {
+        let mut headers = HeaderMap::new();
+        headers.append(
+            COOKIE,
+            HeaderValue::from_static("__Host-brigade-signing-in=p; x__Host-brigade=no"),
+        );
+        assert_eq!(cookie(&headers, BROWSER_COOKIE), None);
+        headers.append(COOKIE, HeaderValue::from_static("a=b; __Host-brigade=yes"));
+        assert_eq!(cookie(&headers, BROWSER_COOKIE), Some("yes"));
+        assert_eq!(cookie(&headers, PENDING_COOKIE), Some("p"));
+    }
+
+    #[test]
+    fn the_operator_is_told_of_a_secret_that_ends() {
+        const DAY: i64 = 24 * 60 * 60 * 1_000_000_000;
+        let ends = Timestamp(100 * DAY);
+        let provider = Provider::new(
+            provider::Kind::Microsoft,
+            "us".into(),
+            crate::gateway::config::Secret::of("s"),
+            Some(ends),
+            None,
+            false,
+            None,
+        );
+        let config = Config {
+            address: "https://b.example".into(),
+            providers: vec![provider],
+        };
+        let app = App::new(config).unwrap();
+        assert!(app.warnings(Timestamp(69 * DAY)).is_empty());
+        assert!(app.warnings(Timestamp(70 * DAY))[0].contains("Microsoft ends on 1970-04-11"));
+        assert!(app.warnings(Timestamp(100 * DAY))[0].contains("Microsoft ended on 1970-04-11"));
+    }
+}

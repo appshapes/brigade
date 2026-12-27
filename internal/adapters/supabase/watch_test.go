@@ -706,17 +706,18 @@ func (w *watchRun) send(line string) {
 func (w *watchRun) exit() int {
 	w.t.Helper()
 	_ = w.stdin.Close()
-	return w.wait(hangCatcher)
+	return w.wait()
 }
 
-// wait returns the exit status within d.
-func (w *watchRun) wait(d time.Duration) int {
+// wait returns the exit status, under the hang catcher: how soon a watch
+// exits is never held (work item 448).
+func (w *watchRun) wait() int {
 	w.t.Helper()
 	select {
 	case code := <-w.done:
 		return code
-	case <-time.After(d):
-		w.t.Fatalf("the watch did not exit within %s", d)
+	case <-time.After(hangCatcher):
+		w.t.Fatalf("the watch did not exit within the hang catcher's %s", hangCatcher)
 		return -1
 	}
 }
@@ -947,7 +948,7 @@ func TestWatchRevocationEndsTheWatch(t *testing.T) {
 	if object["code"] != string(protocol.CodeUnauthorized) || object["retryable"] != false || object["message"] != errNotMember().Message {
 		t.Fatalf("event = %v, want the uniform unauthorized with retryable false", event)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeUnauthorized.Exit() {
+	if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 		t.Fatalf("exit %d, want %d", code, protocol.CodeUnauthorized.Exit())
 	}
 	if got := r.be.calls(rpcPath + "fetch_inbox"); got != 3 {
@@ -994,7 +995,7 @@ func TestWatchSlowJoinStillSeesARevocationAfterReady(t *testing.T) {
 	if object["code"] != string(protocol.CodeUnauthorized) || object["retryable"] != false || object["message"] != errNotMember().Message {
 		t.Fatalf("event = %v, want the uniform unauthorized with retryable false", event)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeUnauthorized.Exit() {
+	if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 		t.Fatalf("exit %d, want %d", code, protocol.CodeUnauthorized.Exit())
 	}
 	if got := r.be.calls(rpcPath + "fetch_inbox"); got != 2 {
@@ -1065,7 +1066,7 @@ func TestWatchPreReadyFailureCancelsTheDial(t *testing.T) {
 	if event["event"] != protocol.EventError || object["code"] != string(protocol.CodeNotFound) || object["retryable"] != false || object["message"] != errNotFound().Message {
 		t.Fatalf("first event = %v, want the uniform not_found error", event)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeNotFound.Exit() {
+	if code := w.wait(); code != protocol.CodeNotFound.Exit() {
 		t.Fatalf("exit %d, want %d", code, protocol.CodeNotFound.Exit())
 	}
 	for line := range w.lines {
@@ -1354,7 +1355,7 @@ func TestWatchStdinCommands(t *testing.T) {
 	}
 
 	w.send(`{"type":"close"}`)
-	if code := w.wait(hangCatcher); code != 0 {
+	if code := w.wait(); code != 0 {
 		t.Fatalf("exit %d after close, want 0", code)
 	}
 	in.mu.Lock()
@@ -1406,7 +1407,7 @@ func TestWatchCommandRevocationIsFatal(t *testing.T) {
 	if object["retryable"] != false || object["code"] != string(protocol.CodeUnauthorized) {
 		t.Fatalf("event = %v, want a fatal unauthorized", event)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeUnauthorized.Exit() {
+	if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 		t.Fatalf("exit %d, want 5", code)
 	}
 }
@@ -1494,7 +1495,7 @@ func TestWatchPreReadyFailureWithAJoinPendingExitsAtOnce(t *testing.T) {
 	if event["event"] != protocol.EventError || object["code"] != string(protocol.CodeNotFound) {
 		t.Fatalf("first event = %v, want the uniform not_found error", event)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeNotFound.Exit() {
+	if code := w.wait(); code != protocol.CodeNotFound.Exit() {
 		t.Fatalf("exit %d, want %d", code, protocol.CodeNotFound.Exit())
 	}
 	testutil.Eventually(t, hangCatcher, 10*time.Millisecond, func() bool { return ph.closed.Load() >= 1 })
@@ -1601,8 +1602,12 @@ func TestWatchTokenCheckSurvivesATransientRefreshFailure(t *testing.T) {
 // lands between the two settling drains after a join — whatever lease it
 // asks for — leaves the second one armed, and it fires on time: the
 // settling drains are what find a hint lost right after a join (C-08;
-// runs 33696302372 and 33756168929). Real timers, 20 ms settles.
+// runs 33696302372 and 33756168929). Real timers, 20 ms settles. The
+// periodic drain is an hour off here, so a timer the heartbeat armed
+// again by mistake is told from the settling one by the hang catcher
+// alone, and not by a second on this machine's clock (work item 448).
 func TestWatchHeartbeatKeepsAnArmedSettlingDrain(t *testing.T) {
+	drainTiming(t, time.Hour, time.Hour)
 	settleTiming(t, 20*time.Millisecond)
 	r, _, _ := watchRig(t)
 	c := r.command("message", "watch", "--session", watchSession)
@@ -1622,8 +1627,8 @@ func TestWatchHeartbeatKeepsAnArmedSettlingDrain(t *testing.T) {
 	}
 	select {
 	case <-w.drainTimer.C:
-	case <-time.After(time.Second):
-		t.Fatal("the heartbeat cancelled the armed settling drain")
+	case <-time.After(hangCatcher):
+		t.Fatal("the armed settling drain did not fire: the heartbeat cancelled it, or armed the periodic drain in its place")
 	}
 }
 
@@ -1732,7 +1737,7 @@ func TestWatchSettleDrainFindsARevocationWhileTheJoinIsPending(t *testing.T) {
 			if object["code"] != string(protocol.CodeUnauthorized) || object["retryable"] != false {
 				t.Fatalf("event = %v, want the uniform unauthorized with retryable false", event)
 			}
-			if code := w.wait(hangCatcher); code != protocol.CodeUnauthorized.Exit() {
+			if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 				t.Fatalf("exit %d, want %d", code, protocol.CodeUnauthorized.Exit())
 			}
 			if got := r.be.calls(rpcPath + "fetch_inbox"); got != 2 {
@@ -1860,7 +1865,7 @@ func TestWatchOutageBudgetEndsTheWatch(t *testing.T) {
 	if object["retryable"] != false || object["code"] != string(protocol.CodeUnavailable) {
 		t.Fatalf("final event = %v, want a fatal unavailable", final)
 	}
-	if code := w.wait(hangCatcher); code != protocol.CodeUnavailable.Exit() {
+	if code := w.wait(); code != protocol.CodeUnavailable.Exit() {
 		t.Fatalf("exit %d, want 9", code)
 	}
 }
@@ -1878,7 +1883,7 @@ func TestWatchExitsZeroOnSIGTERM(t *testing.T) {
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	if code := w.wait(hangCatcher); code != 0 {
+	if code := w.wait(); code != 0 {
 		t.Fatalf("exit %d after SIGTERM, want 0", code)
 	}
 	if ph.leaves.Load() != 1 {
@@ -1924,7 +1929,7 @@ func TestWatchSIGTERMHandlerPrecedesReady(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	close(gate)
 	w.expect(protocol.EventMessage, hangCatcher)
-	if code := w.wait(hangCatcher); code != 0 {
+	if code := w.wait(); code != 0 {
 		t.Fatalf("exit %d after a SIGTERM sent on ready, want 0", code)
 	}
 }

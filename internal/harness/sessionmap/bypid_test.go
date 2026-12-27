@@ -154,6 +154,16 @@ func TestByPIDValidate(t *testing.T) {
 			withSync(m)
 			m.SyncFolders = []string{".context/plans", "docs/shared/deep"}
 		}},
+		// A board that the team's Brigade server exchanges (work item 584)
+		// stands with no sync adapter, and one that nothing carries does not.
+		{name: "a board the server exchanges", mutate: func(m *sessionmap.ByPID) { m.BoardFolder, m.BoardExchange = "/home/u/state/boards/b", true }},
+		{name: "a board the server exchanges beside file sync", mutate: func(m *sessionmap.ByPID) {
+			withSync(m)
+			m.BoardFolder, m.BoardExchange = "/home/u/state/boards/b", true
+		}},
+		{name: "a board nothing carries", mutate: func(m *sessionmap.ByPID) { m.BoardFolder = "/home/u/state/boards/b" }, wantField: "sync_adapter"},
+		{name: "an exchange of no board", mutate: func(m *sessionmap.ByPID) { m.BoardExchange = true }, wantField: "board_exchange"},
+		{name: "an exchanged board that is relative", mutate: func(m *sessionmap.ByPID) { m.BoardFolder, m.BoardExchange = "boards/"+evilMarker, true }, wantField: "board_folder"},
 		{name: "sync adapter without the rest", mutate: func(m *sessionmap.ByPID) { m.SyncAdapter = "syncthing" }, wantField: "sync_root"},
 		{name: "sync folders without an adapter", mutate: func(m *sessionmap.ByPID) {
 			withSync(m)
@@ -244,6 +254,8 @@ func TestByPIDValidate(t *testing.T) {
 			m.SyncFolders = nil
 			m.BoardFolder = "/home/u/.local/state/brigade/boards/0123456789abcdef0123456789abcdef"
 		}},
+		{name: "a person of the board", mutate: func(m *sessionmap.ByPID) { m.PersonID = "a11ce00000000001" }},
+		{name: "a person that can be none", mutate: func(m *sessionmap.ByPID) { m.PersonID = "../" + evilMarker }, wantField: "person_id"},
 		{name: "board folder without the rest", mutate: func(m *sessionmap.ByPID) { m.BoardFolder = "/home/u/boards/x" }, wantField: "sync_adapter"},
 		{name: "board folder relative", mutate: func(m *sessionmap.ByPID) {
 			withSync(m)

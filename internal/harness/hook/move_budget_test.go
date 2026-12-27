@@ -197,8 +197,8 @@ func TestAPromptDoesNotWaitOnAFollowWhoseBackendHangs(t *testing.T) {
 		t.Cleanup(release)
 
 		got, took := f.timed()
-		if !slices.Equal(got, []string{movedRetryLine, driftLine}) || ended.Load() != 0 || took >= within {
-			t.Fatalf("the retry that started the follow: lines %q in %v, and %d questions to the backend had ended when it was back; want its two lines in under %v of its %v and the question unanswered", got, took, ended.Load(), within, budget)
+		if !slices.Equal(got, []string{movedRetryLine}) || ended.Load() != 0 || took >= within {
+			t.Fatalf("the retry that started the follow: lines %q in %v, and %d questions to the backend had ended when it was back; want its one line in under %v of its %v and the question unanswered", got, took, ended.Load(), within, budget)
 		}
 		if n := len(f.spawner.followed()); n != 1 {
 			t.Fatalf("%d follow children started, want 1", n)

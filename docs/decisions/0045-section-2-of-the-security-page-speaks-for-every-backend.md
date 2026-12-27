@@ -4,6 +4,8 @@
 - **Date:** 2026-12-13
 - **Deciders:** the owner (Rjae)
 - **Supersedes:** none
+- **Corrected:** 2026-12-13: the Evidence section said that all four tests ran green under a simulated clock;
+  three did, and the feed test is driven by entry counts. It now says so.
 
 ## Context
 
@@ -32,12 +34,13 @@ teams and member labels with no time limit. Section 20's bridging sentence point
 ## Evidence
 
 The draft's evidence table (`.brigade/review/536/draft.md`, in the team's folder) names each claim's source and
-whether it was measured, read from code or assumed. On 2026-12-13 the server's tests ran green against its code
-under a simulated clock: `retention_lets_go_of_old_messages_and_long_closed_sessions` and
-`a_request_is_judged_as_if_retention_had_already_swept` (`server/crates/brigade-core/tests/rules.rs`),
-`the_feed_is_rolled_and_let_go_of_as_snapshots_cover_it` (`server/crates/brigade-server/tests/server.rs`) and
-`rows_older_than_ninety_days_are_let_go_of` (`server/crates/brigade-server/src/gateway/state.rs`). Assumed and
-not measured: how long a message stays on a quiet server's disk; no server has been watched for a week.
+whether it was measured, read from code or assumed. On 2026-12-13 the server's tests ran green against its code:
+under a simulated clock, `retention_lets_go_of_old_messages_and_long_closed_sessions` and
+`a_request_is_judged_as_if_retention_had_already_swept` (`server/crates/brigade-core/tests/rules.rs`) and
+`rows_older_than_ninety_days_are_let_go_of` (`server/crates/brigade-server/src/gateway/state.rs`); and, driven
+by entry counts (a small roll size and a snapshot every few entries),
+`the_feed_is_rolled_and_let_go_of_as_snapshots_cover_it` (`server/crates/brigade-server/tests/server.rs`).
+Assumed and not measured: how long a message stays on a quiet server's disk; no server has been watched for a week.
 
 ## Consequences
 

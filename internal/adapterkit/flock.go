@@ -96,8 +96,16 @@ func (l *FileLock) Unlock() error {
 // TryLockFile takes an exclusive, non-blocking lock on an already open
 // file, for a caller that opened it with its own flags and checks (the
 // Grok hook lock). LockWouldBlock tells a contended attempt from a
-// failure; the lock is released by closing the file.
+// failure, and UnlockFile releases it.
 func TryLockFile(f *os.File) error { return tryLock(f) }
+
+// UnlockFile releases a TryLockFile lock and closes the file. Closing alone
+// is not enough: a child this process is starting at that moment has the
+// descriptor too until it is another program, and the lock with it.
+func UnlockFile(f *os.File) {
+	_ = unlock(f)
+	_ = f.Close()
+}
 
 // LockWouldBlock reports whether a TryLockFile error means the lock is
 // held by someone else.

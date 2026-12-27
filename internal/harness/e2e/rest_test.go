@@ -92,10 +92,10 @@ func startRestBackend(t *testing.T) restBackend {
 
 // startStub runs the stand-in server, which prints its base url on one
 // line and serves until it is interrupted.
-func startStub(t *testing.T) restBackend {
+func startStub(t *testing.T, flags ...string) restBackend {
 	t.Helper()
 	//nolint:gosec // G204: a binary this test built; no shell is involved
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), testutil.Build(t, "./cmd/brigade-rest-stub"))
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), testutil.Build(t, "./cmd/brigade-rest-stub"), flags...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "TMPDIR=" + t.TempDir()}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -133,8 +133,8 @@ func startServer(t *testing.T, bin string) restBackend {
 }
 
 // startServerOn is startServer on a directory the caller made: the server's data are in its `data`, so a team
-// taken in there before the start is served by it.
-func startServerOn(t *testing.T, bin, dir string) restBackend {
+// taken in there before the start is served by it. more is further arguments of the server's.
+func startServerOn(t *testing.T, bin, dir string, more ...string) restBackend {
 	t.Helper()
 	data, addressFile := filepath.Join(dir, "data"), filepath.Join(dir, "address")
 	log, err := os.Create(filepath.Join(dir, "server.log"))
@@ -145,8 +145,9 @@ func startServerOn(t *testing.T, bin, dir string) restBackend {
 	// The file log: what is under test here is the member's side and the
 	// listener, and the server's own tests hold the Cavalry feed.
 	//nolint:gosec // G204: the server binary the caller named; no shell is involved
-	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), bin, "--data", data, "--listen", "127.0.0.1:0", "--log", "file",
-		"--tls-self-signed", "--address-file", addressFile)
+	cmd := exec.CommandContext(context.WithoutCancel(t.Context()), bin, append([]string{
+		"--data", data, "--listen", "127.0.0.1:0", "--log", "file", "--tls-self-signed", "--address-file", addressFile,
+	}, more...)...)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("%s: %v", bin, err)
@@ -405,7 +406,11 @@ func (r *rig) administerTheTeam(alice session) {
 // restHook runs one lifecycle hook for a session of a team on a server.
 func (r *rig) restHook(s session, sub, doc string) result {
 	r.t.Helper()
-	res := r.run(r.restEnv(s), doc, "hook", sub)
+	args := []string{"hook", sub}
+	if r.debug {
+		args = append(args, "--log-level", "debug")
+	}
+	res := r.run(r.restEnv(s), doc, args...)
 	r.mu.Lock()
 	r.lastHook[s.pid] = res
 	r.mu.Unlock()

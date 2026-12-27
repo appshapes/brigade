@@ -8,7 +8,7 @@ map. The reader uses `$HOME/.local/share/muse/sessions`: Muse strips `XDG_*` fro
 directories are unsupported. Missing/unsupported records preserve the last known name and leave unobserved
 context blank. See [format evidence, validation limits and read bounds](../../research/host-session-facts.md).
 
-The Muse Code package (`muse/brigade/`) ships the same fifteen skills, worded for Muse. They are the model's
+The Muse Code package (`muse/brigade/`) ships the same eighteen skills, worded for Muse. They are the model's
 documentation inside a team; this page names them and says what differs from Claude Code.
 
 | Skill | Who invokes it | What it carries |
@@ -17,7 +17,7 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`muse/brigade/skills/sessions/SKILL.md`](../../../muse/brigade/skills/sessions/SKILL.md) | the sessions command | print the roster verbatim |
 | [`muse/brigade/skills/whoami/SKILL.md`](../../../muse/brigade/skills/whoami/SKILL.md) | the whoami command | print `brigade whoami`, this session's identity, verbatim |
 | [`muse/brigade/skills/join/SKILL.md`](../../../muse/brigade/skills/join/SKILL.md) | the join command | run `brigade team join --secret-file <path>` on the file the user named |
-| [`muse/brigade/skills/move/SKILL.md`](../../../muse/brigade/skills/move/SKILL.md) | the move command, and the model when the team's administrator asks to move the team to a Brigade server | ask the administrator for the server's URL and the paths it needs, never a secret's content; run the one command of a move, `brigade team move --to <url> --secret-file <path>`, and print what it printed; the members run nothing |
+| [`muse/brigade/skills/move/SKILL.md`](../../../muse/brigade/skills/move/SKILL.md) | the move command, and the model when the team's administrator asks to move the team to a Brigade server | ask the administrator for the server's URL and the paths it needs, never a secret's content; run the one command of a move, `brigade team move --to <url> --secret-file <path>`, and print what it printed; turn the team's board on too when the administrator says so; the members run nothing |
 | [`muse/brigade/skills/update/SKILL.md`](../../../muse/brigade/skills/update/SKILL.md) | the update command | refresh the marketplace, remove and reinstall the package (the person approves the hooks), then a new session; a clone install pulls and updates |
 | [`muse/brigade/skills/setup/SKILL.md`](../../../muse/brigade/skills/setup/SKILL.md) | a person asking how to set Brigade up | the human's procedures, and that the `move` skill moves a team to a server |
 | [`muse/brigade/skills/email/SKILL.md`](../../../muse/brigade/skills/email/SKILL.md) | the email command | one `brigade send` to the mail gateway |
@@ -25,9 +25,12 @@ documentation inside a team; this page names them and says what differs from Cla
 | [`muse/brigade/skills/quiet/SKILL.md`](../../../muse/brigade/skills/quiet/SKILL.md) | the quiet command | make this one session quiet with `brigade inbound hold`, the roster line and a standing instruction; `off` returns it |
 | [`muse/brigade/skills/subscribe/SKILL.md`](../../../muse/brigade/skills/subscribe/SKILL.md) | the subscribe command | subscribe the user's own label to the project's digest with `brigade report subscribe`, or remove it with `unsubscribe`; nobody else's entry |
 | [`muse/brigade/skills/work-items/SKILL.md`](../../../muse/brigade/skills/work-items/SKILL.md) | the work-items command | print the Brigade Board, the team's board of work items, verbatim |
-| [`muse/brigade/skills/work-item/SKILL.md`](../../../muse/brigade/skills/work-item/SKILL.md) | the work-item command, and the model when the user asks about a work item | read, add or change one work item, or name, rename, hide or unhide the board's lists, with one `brigade work-item` command |
-| [`muse/brigade/skills/work-item-start/SKILL.md`](../../../muse/brigade/skills/work-item-start/SKILL.md) | the work-item-start command | take a work item and work it through, then comment and move it; with other sessions of the user's named after the number, lead them as followers, each with a part of its own |
+| [`muse/brigade/skills/work-item/SKILL.md`](../../../muse/brigade/skills/work-item/SKILL.md) | the work-item command, and the model when the user asks about a work item | read, add or change one work item, name, rename, hide or unhide the board's lists, or turn the team's board on when the user asks, with one `brigade work-item` command |
+| [`muse/brigade/skills/work-item-start/SKILL.md`](../../../muse/brigade/skills/work-item-start/SKILL.md) | the work-item-start command | take a work item and work it through, then remove its scratch, comment and move it; with other sessions of the user's named after the number, lead them as followers, each with a part of its own |
 | [`muse/brigade/skills/work-item-next/SKILL.md`](../../../muse/brigade/skills/work-item-next/SKILL.md) | the work-item-next command | say which work item to take next and why, from the board and the roster; it changes nothing |
+| [`muse/brigade/skills/board-people/SKILL.md`](../../../muse/brigade/skills/board-people/SKILL.md) | the board-people command, and the model when the user asks who is who on the board | say who the people of the board are and who opens it in a browser, with the `brigade board` commands, on the user's own ask alone |
+| [`muse/brigade/skills/project/SKILL.md`](../../../muse/brigade/skills/project/SKILL.md) | the project command, and the model when the user asks what a product must do or what holds | read or change what a product is to do, which of it holds and what each release carried, with `brigade project`, `brigade requirement` and `brigade release`; whether a requirement holds is only ever the user's word |
+| [`muse/brigade/skills/decision/SKILL.md`](../../../muse/brigade/skills/decision/SKILL.md) | the decision command, and the model when the user asks why something was decided or decides something | read or write down what was decided, what was turned down and why, and whose word it was, with `brigade decision`; whose word it is always has to be said, and a person's is only what they gave |
 
 What differs from Claude Code:
 

@@ -1,0 +1,124 @@
+{
+  "rule": "A hide is of a list the board has at that point; a list that is dropped comes back shown.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"hide\":{\"key\":\"todo\",\"hidden\":true}}"
+    },
+    {
+      "path": "lists/000000002-1767225601000-00000002.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:00:01Z\",\"hide\":{\"key\":\"doing\",\"hidden\":true}}"
+    },
+    {
+      "path": "lists/000000003-1767225602000-00000003.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:00:02Z\",\"hide\":{\"key\":\"doing\",\"hidden\":false}}"
+    },
+    {
+      "path": "lists/000000004-1767225603000-00000004.json",
+      "text": "{\"v\":1,\"seq\":4,\"at\":\"2026-01-01T00:00:03Z\",\"hide\":{\"key\":\"later\",\"hidden\":true}}"
+    },
+    {
+      "path": "lists/000000005-1767225604000-00000005.json",
+      "text": "{\"v\":1,\"seq\":5,\"at\":\"2026-01-01T00:00:04Z\",\"hide\":{\"key\":\"done\",\"hidden\":true}}"
+    },
+    {
+      "path": "lists/000000006-1767225605000-00000006.json",
+      "text": "{\"v\":1,\"seq\":6,\"at\":\"2026-01-01T00:00:05Z\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"later\",\"name\":\"Later\"}]}"
+    },
+    {
+      "path": "lists/000000007-1767225606000-00000007.json",
+      "text": "{\"v\":1,\"seq\":7,\"at\":\"2026-01-01T00:00:06Z\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"later\",\"name\":\"Later\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "hide-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "later",
+      "hidden": true,
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000008-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"hide\":{\"key\":\"later\",\"hidden\":true}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "hide-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "TODO",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000008-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"hide\":{\"key\":\"todo\",\"hidden\":false}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "rename-list",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "list": "todo",
+      "name": "Next",
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000008-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"rename\":{\"key\":\"todo\",\"name\":\"Next\"}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "todo",
+        "Doing"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000008-1770091506007-00112233.json",
+            "text": "{\"v\":1,\"seq\":8,\"at\":\"2026-02-03T04:05:06.007Z\",\"by\":\"dana@example.com\",\"session\":\"worker\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"doing\",\"name\":\"Doing\"}]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo",
+        "hidden": true
+      },
+      {
+        "key": "later",
+        "name": "Later"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

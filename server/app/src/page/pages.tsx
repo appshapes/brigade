@@ -1,0 +1,426 @@
+// The smaller pages: search in every text, the board's lists, and the team's people.
+
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
+import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
+import { keysOf, oneLine } from "../core/acts.ts";
+import { hasWords, isOff } from "../core/view.ts";
+import { useRows } from "./aim.ts";
+import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
+import { Empty } from "./bar.tsx";
+import { Icon } from "./icons.tsx";
+import { Face, ItemMark, ListMark, numbered, standWord, whereWord } from "./looks.tsx";
+import { Excerpt, Marked, useSearch } from "./over.tsx";
+import { useShown, useTeam, When } from "./team.tsx";
+import { useOpenItem, useQuery, useWhere, useWords } from "./ui.tsx";
+
+// Search
+
+export function SearchPage(): ReactNode {
+  const shown = useShown();
+  const open = useOpenItem();
+  const navigate = useNavigate();
+  const { team, item: beside } = useWhere();
+  const query = useQuery();
+  const box = useRef<HTMLInputElement>(null);
+  const hitsAt = useRef<HTMLUListElement>(null);
+  const asked = typeof query.words === "string" ? query.words : "";
+  const [words, type] = useWords(asked, (words) => {
+    void navigate({ to: "/$team/search", params: { team }, search: (words ? { words } : {}) as never, replace: true });
+  });
+  const { found, more, state } = useSearch(words);
+  const onKeyDown = useRows(hitsAt, box, state === "asks");
+  const byNumber = /^#?\d+$/.test(words.trim()) ? shown.items.filter((item) => hasWords(item, words)) : [];
+  const hits = [
+    ...byNumber.map((item) => ({ item, excerpt: undefined })),
+    ...found.flatMap((hit) => {
+      const item = shown.byId.get(hit.id);
+      return item && !byNumber.includes(item) ? [{ item, excerpt: hit.in === "title" ? undefined : hit }] : [];
+    }),
+  ];
+  return (
+    <div className="page" onKeyDown={onKeyDown}>
+      <h1 className="said">Search</h1>
+      <div className="search">
+        <Icon is="search" />
+        <input ref={box} type="search" autoFocus={!beside} aria-label="Words in titles, descriptions and comments, or a number" placeholder="Words in titles, descriptions and comments" value={words} onChange={({ target }) => type(target.value)} />
+        {words && <button type="button" className="quiet-act" aria-label="Take the words away" title="Take the words away" onClick={() => (type(""), box.current?.focus())}><Icon is="close" /></button>}
+      </div>
+      <p role="status" className={words.trim() ? "quiet" : "said"}>
+        {typeof state === "object" ? state.error : !words.trim() ? "" : state === "asks" ? "Searching…" : `${hits.length}${more ? " and more" : ""} found`}
+      </p>
+      {!words.trim() && (
+        <Empty icon="search" title="Search everything anybody wrote">
+          <p className="quiet">Titles, descriptions and comments, whatever became of the work item. Every word has to be somewhere in the work item.</p>
+        </Empty>
+      )}
+      {words.trim() && state !== "asks" && typeof state !== "object" && hits.length === 0 && (
+        <Empty icon="search" title="Nothing has all of these words"><p className="quiet">Try fewer words, or the beginning of one.</p></Empty>
+      )}
+      <ul className="hits" ref={hitsAt}>
+        {hits.map(({ item, excerpt }) => (
+          <li key={item.id}>
+            <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
+              <span className="number">{numbered(item)}</span>
+              <span className="title"><Marked text={item.title} words={words} /></span>
+              <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
+              {excerpt && <Excerpt of={excerpt} words={words} />}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// The lists
+
+export function ListsPage(): ReactNode {
+  const shown = useShown();
+  const { act } = useTeam();
+  const [name, setName] = useState("");
+  const [asks, setAsks] = useState<string>();
+  const { lists, past_lists, limits } = shown;
+  const keys = keysOf(lists);
+  const move = (from: number, to: number) => {
+    const next = [...keys];
+    next.splice(to, 0, ...next.splice(from, 1));
+    act({ do: "lists", was: keys, lists: next });
+  };
+  const count = (key: string) => shown.items.filter((item) => item.list === key && !isOff(item) && !item.kind).length;
+  const add = (event: FormEvent) => {
+    event.preventDefault();
+    if (!oneLine(name)) return;
+    act({ do: "lists", was: keys, lists: [...keys, oneLine(name)] });
+    setName("");
+  };
+  const asked = lists.find(({ key }) => key === asks);
+  // What the server goes by when it holds a list. A Brigade up to 0.65.0 put a roadmap item in one too, where no page shows it.
+  const held = shown.items.filter((item) => item.list === asks && !isOff(item));
+  const work = held.filter((item) => !item.kind).length;
+  const goals = held.length - work;
+  return (
+    <div className="page">
+      <h1 className="said">Lists</h1>
+      <p className="quiet">These are the columns of the board, for everyone in the team. A hidden list is left out until somebody asks for it.</p>
+      <ol className="settings">
+        {lists.map((list, at) => (
+          <li key={list.key}>
+            <ListMark shown={shown} list={list.key} />
+            <Named name={list.name} label={`The name of the list ${list.name}`} most={limits.list_name} save={(name) => act({ do: "rename-list", list: list.key, name })} />
+            <span className="quiet">{count(list.key)} open{list.key === shown.finished_list ? ", finished work" : ""}{list.hidden ? ", hidden" : ""}</span>
+            <span className="space" />
+            <button type="button" className="quiet-act" disabled={at === 0} aria-label={`Move ${list.name} up`} title={`Move ${list.name} up`} onClick={() => move(at, at - 1)}><Icon is="up" /></button>
+            <button type="button" className="quiet-act" disabled={at === lists.length - 1} aria-label={`Move ${list.name} down`} title={`Move ${list.name} down`} onClick={() => move(at, at + 1)}><Icon is="down" /></button>
+            <button type="button" className="plain" onClick={() => act({ do: list.hidden ? "unhide-list" : "hide-list", list: list.key })}>{list.hidden ? "Show" : "Hide"}<span className="said"> {list.name}</span></button>
+            <button type="button" className="plain" disabled={lists.length === 1} onClick={() => setAsks(list.key)}>Take off<span className="said"> the board: {list.name}</span></button>
+          </li>
+        ))}
+      </ol>
+      <form className="row" onSubmit={add}>
+        <label><span className="said">The name of a new list</span><input type="text" placeholder="A new list" maxLength={limits.list_name} value={name} onChange={({ target }) => setName(target.value)} /></label>
+        <button type="submit" disabled={!oneLine(name)}>Add</button>
+      </form>
+      {past_lists.length > 0 && (
+        <section>
+          <h2>Not on the board any more</h2>
+          <ul className="settings">
+            {past_lists.map((list) => (
+              <li key={list.key}>
+                {list.name} <span className="quiet">{count(list.key)} open</span><span className="space" />
+                <button type="button" onClick={() => act({ do: "lists", was: keys, lists: [...keys, list.key] })}>Bring back<span className="said"> {list.name}</span></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {asked && (
+        // The act names the list only where this said that work is in it: what comes to it meanwhile is for the server to refuse.
+        <Sure
+          label={`Take ${asked.name} off the board?`} yes="Take it off" close={() => setAsks(undefined)}
+          run={() => act({ do: "lists", was: keys, lists: keys.filter((key) => key !== asked.key), ...(held.length > 0 && { drop: [asked.key] }) })}
+        >
+          {work > 0
+            ? `The ${work} open work ${work === 1 ? "item in it stays, and is" : "items in it stay, and are"} shown under its name until somebody moves ${work === 1 ? "it" : "them"}.`
+            : "No open work item is in it."}{" "}
+          {goals > 0 && `An older Brigade put ${goals === 1 ? "a roadmap item in it, which stays" : `${goals} roadmap items in it, which stay`} on the roadmap. `}
+          It can be brought back.
+        </Sure>
+      )}
+    </div>
+  );
+}
+
+/** A name that can be changed where it stands. */
+function Named({ name, label, most, save }: { name: string; label: string; most: number; save: (name: string) => void }) {
+  const [text, setText] = useState(name);
+  useEffect(() => setText(name), [name]);
+  const end = () => {
+    const next = oneLine(text);
+    if (next && next !== name) save(next);
+    else setText(name);
+  };
+  return (
+    <label className="named">
+      <span className="as-wide" data-text={text}>
+        <input
+          type="text" size={1} aria-label={label} value={text} maxLength={most} onChange={({ target }) => setText(target.value)} onBlur={end}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") end();
+            if (event.key === "Escape") setText(name);
+          }}
+        />
+      </span>
+      <Icon is="edit" />
+    </label>
+  );
+}
+
+/** Asks once more before what cannot be taken back, or touches everyone. */
+function Sure({ label, yes, close, run, children }: { label: string; yes: string; close: () => void; run: () => void; children: ReactNode }) {
+  return (
+    <Dialog label={label} close={close}>
+      <h2>{label}</h2>
+      <p>{children}</p>
+      <div className="acts">
+        <button type="button" autoFocus onClick={close}>No</button>
+        <button type="button" className="first" onClick={() => (close(), run())}>{yes}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+// The people
+
+/** `line`: it is a line of the owner's list that joins the two. */
+type Asked = { is: "remove"; person: string } | { is: "same"; person: string; at: At } | { is: "join"; person: string; into: string; line?: string };
+
+export function PeoplePage(): ReactNode {
+  const { team } = useWhere();
+  const { me } = useTeam();
+  const shown = useShown();
+  const [people, setPeople] = useState<PeopleAnswer>();
+  const [error, setError] = useState<string>();
+  const [name, setName] = useState("");
+  const [link, setLink] = useState<InviteAnswer>();
+  const [copied, setCopied] = useState(false);
+  const [asks, setAsks] = useState<Asked>();
+  const own = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+
+  // A question that was answered since does not come back with what was asked before that.
+  const [next] = useState(inTurn);
+  const hear = useCallback((request: Promise<PeopleAnswer>) => {
+    const isNews = next();
+    return request.then((answer) => void (isNews() && setPeople(answer)));
+  }, [next]);
+  const read = useCallback(() => {
+    hear(ask("people", { team_ref: team })).catch((error) => setError(sentence(error)));
+  }, [hear, team]);
+  // A person who turned out to be another changes the board's people too.
+  useEffect(read, [read, shown.people]);
+
+  /** Asks the server for something, then reads who is there again. */
+  const run = async <Result,>(request: Promise<Result>, then?: (result: Result) => void) => {
+    setError(undefined);
+    try {
+      // On a line of its own: a call that is not made does not wait for what it would be given.
+      const result = await request;
+      then?.(result);
+      read();
+    } catch (error) {
+      setError(error instanceof Failed ? sentence(error) : String(error));
+    }
+  };
+  const invite = (event: FormEvent) => {
+    event.preventDefault();
+    if (!oneLine(name)) return;
+    void run(ask("invite", { team_ref: team, name: oneLine(name) }), (answer) => {
+      setLink(answer);
+      setCopied(false);
+      setName("");
+    });
+  };
+  const names = useMemo(() => callEach(people?.people ?? []), [people]);
+  const nameOf = (id: string) => names.get(id) ?? "somebody";
+  const lines = people?.waiting ?? [];
+  const alone = lines.filter(({ apart }) => !apart);
+  return (
+    <div className="page">
+      <h1 className="said">People</h1>
+      {error && <p role="alert" className="warn">{error}</p>}
+      {lines.length > 0 && (
+        <section>
+          <h2>These wait for your word</h2>
+          <p className="quiet">You own the team, so only you can say who somebody is. Leave what you do not know: nothing changes until you answer.</p>
+          <ul className="settings">
+            {lines.map((line) => (
+              <li key={line.line}>
+                <span>{askedOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span className="space" />
+                {line.principal_ref && (
+                  <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
+                    No, somebody new<span className="said"> is {line.human_label}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (line.into) setAsks({ is: "join", person: line.person_id, into: line.into, line: line.line });
+                    else void run(hear(ask("confirm-list", { team_ref: team, lines: [line.line] })));
+                  }}
+                >
+                  Yes<span className="said">, it is {nameOf(line.person_id)}{line.into && ` and ${nameOf(line.into)}`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {alone.length > 1 && (
+            <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) })))}>
+              Yes to the {alone.length} that can mean nobody else
+            </button>
+          )}
+        </section>
+      )}
+      {people?.move_done === false && (
+        <section>
+          <h2>The team is moving here</h2>
+          <p>Until you say that everyone has arrived, the name that a new member's computer gives says nothing about who they are.</p>
+          <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, move_done: true })))}>Everyone has arrived</button>
+        </section>
+      )}
+      <section>
+        <h2>{people?.people.length === 1 ? "You are the only one here so far. Who is next?" : "Invite somebody"}</h2>
+        <p className="quiet">Write a name, and you get a link to send to that person. It lets them in, once. They need a Google or Microsoft account, and nothing to install.</p>
+        <form className="row" onSubmit={invite}>
+          <label><span className="said">Their name</span><input type="text" placeholder="Their name" value={name} onChange={({ target }) => setName(target.value)} /></label>
+          <button type="submit" className="first" disabled={!oneLine(name)}>Make a link</button>
+        </form>
+        {link && (
+          <div className="link" role="status">
+            <p>This link is for {link.name}, and is shown only now. Send it to nobody else.</p>
+            <button
+              type="button" className="first"
+              onClick={() => navigator.clipboard.writeText(link.link).then(() => setCopied(true), () => setError("The browser did not let the link be copied. Select it, and copy it yourself."))}
+            >{copied ? "Copied" : "Copy the link"}</button>
+            <input type="text" readOnly aria-label={`The link for ${link.name}`} value={link.link} onFocus={({ target }) => target.select()} />
+          </div>
+        )}
+        {people?.invitations && (
+          <>
+            <h3>Nobody has opened these yet</h3>
+            <ul className="settings">
+              {people.invitations.map((one) => (
+                <li key={one.invitation_id}>
+                  {one.name} <span className="quiet">invited by {one.by.name}, until {new Date(one.ends_at).toLocaleDateString(undefined, { dateStyle: "long" })}</span>
+                  <span className="space" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (link?.invitation_id === one.invitation_id) setLink(undefined);
+                      void run(ask("withdraw", { team_ref: team, invitation_id: one.invitation_id }));
+                    }}
+                  >Withdraw<span className="said"> the invitation of {one.name}</span></button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+      <section>
+        <h2>In the team</h2>
+        {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
+        <ul className="settings">
+          {people?.people.map((person) => (
+            <li key={person.person_id} className={person.removed ? "removed" : undefined}>
+              <Face name={person.name} />
+              <span>
+                {nameOf(person.person_id)}{person.person_id === shown.you && " (you)"}
+                {person.owner && <span className="quiet"> owns the team</span>}
+                {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
+                {person.accounts?.map((account) => (
+                  <span key={account.address} className="quiet small">
+                    {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${account.invited_by.name}`}
+                  </span>
+                ))}
+                {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
+              </span>
+              <span className="space" />
+              {own && !person.owner && (
+                <>
+                  <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: person.person_id, at: atOf(event) })}>
+                    The same as…<span className="said"> Who {nameOf(person.person_id)} also is</span>
+                  </button>
+                  {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person: person.person_id })}>Remove<span className="said"> {nameOf(person.person_id)}</span></button>}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      {asks?.is === "same" && people && (
+        <Pick
+          label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
+          options={people.people.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), mark: <Face name={other.name} /> }))}
+          close={() => setAsks((now) => (now?.is === "same" ? undefined : now))}
+          pick={(into) => setAsks({ is: "join", person: asks.person, into })}
+        />
+      )}
+      {asks?.is === "remove" && (
+        <Sure
+          label={`Remove ${nameOf(asks.person)}?`} yes={`Remove ${nameOf(asks.person)}`} close={() => setAsks(undefined)}
+          run={() => void run(ask("remove", { team_ref: team, person_id: asks.person }))}
+        >
+          {nameOf(asks.person)} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
+        </Sure>
+      )}
+      {asks?.is === "join" && (
+        <Sure
+          label={`Is ${nameOf(asks.person)} the same person as ${nameOf(asks.into)}?`} yes="Yes, one person" close={() => setAsks(undefined)}
+          run={() => {
+            if (asks.line) void run(hear(ask("confirm-list", { team_ref: team, lines: [asks.line] })));
+            else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
+          }}
+        >
+          Everything {nameOf(asks.person)} did and is assigned to becomes {nameOf(asks.into)}'s. This cannot be undone.
+        </Sure>
+      )}
+    </div>
+  );
+}
+
+/** What each person is called on this page: with a number when several have one name, the same number everywhere on it. */
+function callEach(people: TeamPerson[]): Map<string, string> {
+  const seen = new Map<string, number>();
+  const names = people.map(({ name }) => name || "Somebody with no name");
+  return new Map(
+    people.map(({ person_id }, at) => {
+      const name = names[at]!;
+      const nth = (seen.get(name) ?? 0) + 1;
+      seen.set(name, nth);
+      return [person_id, names.filter((other) => other === name).length > 1 ? `${name} (${nth})` : name];
+    }),
+  );
+}
+
+const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });
+
+/**
+ * What the owner is asked. A label and a person are often called the same, so each side says what it is: a computer that
+ * joined on a day, work from before a day, or somebody in the list on this page.
+ */
+function askedOf(line: Line, nameOf: (id: string) => string): ReactNode {
+  const name = <b>{nameOf(line.person_id)}</b>;
+  if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
+  if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
+  return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
+}
+
+/** How somebody is known, beside their accounts, which only the owner is told. */
+function knownBy({ accounts, installations }: TeamPerson): string | undefined {
+  if (!installations) return undefined;
+  const computers = installations.filter(({ active }) => active).length;
+  if (computers > 0) return computers === 1 ? "1 computer in the team" : `${computers} computers in the team`;
+  if (accounts?.length) return undefined;
+  return installations.length > 0 ? "no computer in the team any more" : "known from work on the board alone";
+}

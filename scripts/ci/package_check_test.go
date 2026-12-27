@@ -120,7 +120,7 @@ func TestThePackageCheckIsAsStrictAsTheScriptsWere(t *testing.T) {
 		tr.write("codex/brigade/skills/my_skill/SKILL.md", "---\nname: my_skill\ndescription: a skill\n---\n")
 		tr.git("add", "codex")
 		r := runPackageCheck(t, "codex", tr.root, tr.env())
-		wantPass(t, r, "all checks passed", "16 skills")
+		wantPass(t, r, "all checks passed", "19 skills")
 
 		tr.write("codex/brigade/skills/my_skill/SKILL.md", "---\nname: my skill\ndescription: a skill\n---\n")
 		r = runPackageCheck(t, "codex", tr.root, tr.env())
@@ -136,7 +136,7 @@ func TestThePackageCheckIsAsStrictAsTheScriptsWere(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tr.write(wrapper, string(body)+"exec \"$dir/../bin/brigade\" hook session-end \"$@\"\n")
+		tr.write(wrapper, string(body)+"exec \"$dir/../bin/brigade\" hook session-end --host muse \"$@\"\n")
 		//nolint:gosec // G302: the wrapper fixture must stay executable for the check's own -x assertion
 		if err := os.Chmod(filepath.Join(tr.root, wrapper), 0o700); err != nil {
 			t.Fatal(err)

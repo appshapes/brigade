@@ -2,6 +2,7 @@ package adapterclient
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -15,12 +16,25 @@ import (
 // decoded result.
 
 // RegisterResult is the `session register` result (4.4.2): a SessionRecord
-// with the three registration-only members.
+// with the registration-only members.
 type RegisterResult struct {
 	protocol.SessionRecord
 	Resumed      bool      `json:"resumed"`
 	LeaseSeconds int       `json:"lease_seconds"`
 	ServerTime   time.Time `json:"server_time"`
+	// ServerCapabilities is what the backend the session registered with
+	// does beyond protocol v1, for an adapter whose backends differ
+	// (4.4.2); absent from any other.
+	ServerCapabilities []string `json:"server_capabilities,omitzero"`
+	// PersonID is who the member is on the team's board (4.4.12), absent
+	// until the backend knows it.
+	PersonID string `json:"person_id,omitzero"`
+}
+
+// KeepsBoards reports whether the backend keeps the board of its teams
+// (4.4.11): only then is either board command run.
+func (r *RegisterResult) KeepsBoards() bool {
+	return slices.Contains(r.ServerCapabilities, protocol.CapabilityBoardExchange)
 }
 
 // ListResult is the `session list` result (4.4.3).
@@ -78,7 +92,7 @@ func (c *Client) Register(ctx context.Context, reg *protocol.SessionRegistration
 	if derr := decodeResult(env, &out); derr != nil {
 		return nil, derr
 	}
-	if verr := out.Validate(); verr != nil {
+	if verr := out.Validate(); verr != nil || out.PersonID != "" && !protocol.ValidPersonID(out.PersonID) {
 		return nil, resultInvalid("session register")
 	}
 	return &out, nil
@@ -98,6 +112,74 @@ func (c *Client) Heartbeat(ctx context.Context, sessionID string, hb *protocol.H
 		return nil, resultInvalid("session heartbeat")
 	}
 	return &out, nil
+}
+
+// BoardPush runs `board push` (4.4.11). The stdin and the stdout of the
+// board's commands may have 8 MiB. The caller sets ctx's deadline.
+func (c *Client) BoardPush(ctx context.Context, req *protocol.BoardPush) (*protocol.BoardPushResult, error) {
+	return boardCall(ctx, c, "push", req, &protocol.BoardPushResult{})
+}
+
+// BoardChanges runs `board changes` (4.4.11).
+func (c *Client) BoardChanges(ctx context.Context, req *protocol.BoardChangesRequest) (*protocol.BoardChangesResult, error) {
+	return boardCall(ctx, c, "changes", req, &protocol.BoardChangesResult{})
+}
+
+// BoardPeople runs `board people` (4.4.12), which answers the team's owner
+// alone, as the three after it do.
+func (c *Client) BoardPeople(ctx context.Context) (*protocol.BoardPeopleResult, error) {
+	return boardCall(ctx, c, "people", nil, &protocol.BoardPeopleResult{})
+}
+
+// BoardConfirm runs `board confirm`.
+func (c *Client) BoardConfirm(ctx context.Context, req *protocol.BoardConfirm) (*protocol.BoardConfirmResult, error) {
+	return boardCall(ctx, c, "confirm", req, &protocol.BoardConfirmResult{})
+}
+
+// BoardJoin runs `board join`.
+func (c *Client) BoardJoin(ctx context.Context, req *protocol.BoardJoin) (*protocol.BoardJoinResult, error) {
+	return boardCall(ctx, c, "join", req, &protocol.BoardJoinResult{})
+}
+
+// BoardPart runs `board part`.
+func (c *Client) BoardPart(ctx context.Context, req *protocol.BoardPart) (*protocol.BoardPartResult, error) {
+	return boardCall(ctx, c, "part", req, &protocol.BoardPartResult{})
+}
+
+// BoardOpen runs `board open` (4.4.13).
+func (c *Client) BoardOpen(ctx context.Context) (*protocol.BoardOpenResult, error) {
+	return boardCall(ctx, c, "open", nil, &protocol.BoardOpenResult{})
+}
+
+// BoardInvite runs `board invite`.
+func (c *Client) BoardInvite(ctx context.Context, req *protocol.BoardInvite) (*protocol.BoardInviteResult, error) {
+	return boardCall(ctx, c, "invite", req, &protocol.BoardInviteResult{})
+}
+
+// BoardWithdraw runs `board withdraw`.
+func (c *Client) BoardWithdraw(ctx context.Context, req *protocol.BoardWithdraw) (*protocol.BoardWithdrawResult, error) {
+	return boardCall(ctx, c, "withdraw", req, &protocol.BoardWithdrawResult{})
+}
+
+// BoardRemove runs `board remove`.
+func (c *Client) BoardRemove(ctx context.Context, req *protocol.BoardRemove) (*protocol.BoardRemoveResult, error) {
+	return boardCall(ctx, c, "remove", req, &protocol.BoardRemoveResult{})
+}
+
+// boardCall runs one command of the board with its bounds.
+func boardCall[T protocol.Validator](ctx context.Context, c *Client, verb string, req any, out T) (T, error) {
+	var none T
+	env, err := c.callWithin(ctx, protocol.MaxBoardDocumentBytes, "board", verb, nil, req)
+	if err != nil {
+		return none, err
+	}
+	if derr := decodeResult(env, out); derr != nil {
+		return none, derr
+	}
+	if out.Validate() != nil {
+		return none, resultInvalid("board " + verb)
+	}
+	return out, nil
 }
 
 // Close runs `session close --session <id>` (SessionEnd; CloseTimeout).

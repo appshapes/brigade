@@ -12,7 +12,7 @@ is a new major version, not an edit to this one.
 
 - **Normative words.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as RFC 2119 defines them. Everything else
   is description.
-- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 54 cases: `C-01`..`C-52` plus `C-03b`,
+- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 61 cases: `C-01`..`C-59` plus `C-03b`,
   `C-19b` and `C-29b` (the numbering skips 09). A MUST that no case checks yet is marked `[no case: B-n]` and listed in
   Appendix B, which is an input to the suite's implementation (P1-6). No citation here names a case that does not
   exist; Appendix A is the index.
@@ -80,9 +80,9 @@ object, every NDJSON event and command.
 `["<command>", "<fixed arg>", …]` (D26). Third-party adapters are real executables (a script needs a shebang line);
 there is no shell form and no Windows form (D33).
 
-**Grammar.** `<group> <verb> [flags]`. The groups are `describe` (which takes no verb), `team`, `session`, `message`
-and `profile`. `describe`, `session *` and `message *` are the **frozen core**; `team *` and `profile *` are
-**conventions** (4.2). On a core command the flags are exactly:
+**Grammar.** `<group> <verb> [flags]`. The groups are `describe` (which takes no verb), `team`, `session`, `message`,
+`board` and `profile`. `describe`, `session *` and `message *` are the **frozen core**; `team *`, `board *` and
+`profile *` are **conventions** (4.2). On a core command the flags are exactly:
 
 | Flag | Applies to | Default |
 | --- | --- | --- |
@@ -100,8 +100,8 @@ refused with `usage` on every adapter (C-05). The convention flags are `team cre
 `--prompt` asks on a TTY, the secret without echo); the Supabase adapter's extras (`profile init --url <https-url>
 --key <publishable-key> [--force]`) are that adapter's own.
 
-**stdin.** One UTF-8 JSON document terminated by EOF (a trailing newline is allowed), at most 1 MiB; a longer stdin
-MUST be refused with `invalid_input` (C-02), an empty stdin on a command that takes input is `invalid_input`, and a
+**stdin.** One UTF-8 JSON document terminated by EOF (a trailing newline is allowed), at most 1 MiB (8 MiB for the two
+commands of 4.4.11); a longer stdin MUST be refused with `invalid_input` (C-02), an empty stdin on a command that takes input is `invalid_input`, and a
 malformed document is `invalid_input` (C-02). A command that takes no input MUST NOT read stdin at all — the harness
 spawns such commands with stdin ignored (the null device), and a read would block forever when a human runs the
 adapter by hand (C-01). For `message watch`, stdin is a stream of NDJSON commands (4.4.9) when the adapter
@@ -137,13 +137,13 @@ a result is never truncated by an early exit.
 
 ## 4.2 Command surface
 
-Only `describe`, `session *` and `message *` are the frozen core. `team *` and `profile *` are conventions: named here
+Only `describe`, `session *` and `message *` are the frozen core. `team *`, `board *` and `profile *` are conventions: named here
 so that every adapter uses the same words, gated by capability, and permitted extra flags under the rule of 4.1.
 
 | Command | stdin | stdout `result` | Required |
 | --- | --- | --- | --- |
 | `describe` | none | `DescribeResult` (4.4.1) | **core.** MUST work offline, without credentials, and MUST NOT create a principal or touch the network (C-01, C-07) |
-| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
+| `session register` | `SessionRegistration` (4.4.2) | `SessionRecord` (4.4.3) plus `resumed`, `lease_seconds`, `server_time`, `server_capabilities?`, `person_id?` | **core.** `conflict` with `details.reason = "session_live"` when `resume.session_id` names a session that is open with a valid lease (4.5.8, C-19b) |
 | `session heartbeat --session <id>` | `HeartbeatRequest` (4.4.4) | `{session_id, state, lease_until, server_time}` | **core** (C-13) |
 | `session list [--session <id>] [--include-offline]` | none | `{team_ref, team_name, server_time, sessions: SessionRecord[], truncated}` | **core.** Only the profile's team; offline sessions omitted without the flag; `is_self` set when `--session` is given (C-12) |
 | `session close --session <id>` | none | `{session_id, state: "offline"}` | **core.** Idempotent (C-15) |
@@ -163,6 +163,16 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `team take-in [--secret-file <path>] [--name <team_name>] [--label <human_label>]` | `{join_secret, team_name, human_label?, backend?}` (or the flags) | `{team_ref, team_name, principal_ref, taken_in, owner}` | convention, capability `team.take_in`; takes in a team that lives on another backend, under the `team_ref` inside its join secret, and makes the caller its owner; a team that is here under that secret is joined; binds the profile; exit 7 `conflict` with `details.reason = "other_join_secret"` when the backend holds that `team_ref` under another secret (4.4.10, C-53) |
 | `team open-move --ticket-file <path> [--ticket-days <n>]` | none | `{team_ref, team_name, ends_at, replaced, ticket_file}` | convention, capability `team.take_in`; the team's owner only; opens the team's move at this backend: a move ticket, written to the file with mode 0600 and to no output, admits a `team join` until `ends_at` (4.4.10, C-54) |
 | `team close-move` | none | `{team_ref, team_name, closed}` | convention, capability `team.take_in`; the team's owner only; the move ticket admits nobody from then on (4.4.10, C-55) |
+| `board push` | `{changes: [{path, content}]}` | `{accepted, known, differs, refused}` | convention, capability `board.exchange`; every active member; gives the backend change files of the team's board (4.4.11, C-56) |
+| `board changes` | `{after?, limit?}` | `{changes: [{path, content}], cursor, more, reset}` | convention, capability `board.exchange`; every active member; what the backend has after a cursor (4.4.11, C-56) |
+| `board people` | none | `{team_ref, move_done, people, waiting, invitations?}` | convention, capability `board.people`; the team's owner only; which person each installation is, and what waits for the owner's word (4.4.12, C-58) |
+| `board confirm` | `{lines?, all?, move_done?}` | `{team_ref, move_done, people, waiting, confirmed}` | convention, capability `board.people`; the team's owner only; confirms what waits (4.4.12, C-58) |
+| `board join` | `{into, person_id}` | `{team_ref, person_id}` | convention, capability `board.people`; the team's owner only; two persons are one, which cannot be undone (4.4.12, C-58) |
+| `board part` | `{principal_ref}` | `{team_ref, principal_ref, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on (4.4.12, C-58) |
+| `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
+| `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
+| `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
+| `board remove` | `{person_id}` | `{team_ref, person_id, name, changed, installations}` | convention, capability `board.app`; the team's owner only; the app lets that person in no more (4.4.13, C-59) |
 | `profile init` / `profile status` / `profile reset` / `profile revoke-credentials` | adapter-specific | adapter-specific, never a secret | convention, adapter-defined; `profile reset` invalidates the credential at the backend when the adapter can (best effort) and deletes the local credential and profile; `profile revoke-credentials` only invalidates the credential (so a leaked copy of the credential file stops working) and leaves the profile in place for a rejoin; `profile init` on a configured profile is `conflict` unless the adapter's own `--force` is given |
 
 Result objects that have a Go type in `internal/protocol` are named in the table; the composite results of
@@ -347,7 +357,11 @@ who chose a label keeps it forever (C-45).
 
 **Result** of `session register`: the `SessionRecord` of 4.4.3 with three more members — `resumed` (boolean, `true`
 when `resume.session_id` was honoured, C-10, C-19), `lease_seconds` (integer, the lease actually granted) and
-`server_time` (timestamp, the adapter's clock):
+`server_time` (timestamp, the adapter's clock) — and an optional fourth, `server_capabilities`: a list of strings, what
+the backend itself can do beyond what every backend of this adapter can. `describe` cannot say it, because it never asks
+the backend. A harness that finds `board.exchange` there exchanges the team's board (4.4.11, C-56); a string it does not
+know it ignores. An optional fifth, `person_id`, is who the member is on that board, once the backend knows it (4.4.12,
+C-58):
 
 ```json
 {
@@ -358,7 +372,7 @@ when `resume.session_id` was honoured, C-10, C-19), `lease_seconds` (integer, th
   "harness": "claude-code", "harness_version": "2.1.251", "workspace_label": null,
   "model": "claude-opus-5[1m]", "context_used_tokens": 189681, "brigade_version": "0.10.0", "sync_peer": "syncthing:MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD",
   "created_at": "2026-08-30T11:55:00Z", "is_self": false,
-  "resumed": false, "lease_seconds": 90, "server_time": "2026-08-30T12:00:00Z"
+  "resumed": false, "lease_seconds": 90, "server_time": "2026-08-30T12:00:00Z", "server_capabilities": ["board.exchange"]
 }
 ```
 
@@ -576,6 +590,10 @@ event carries an `event` discriminator.
 {"event": "error", "error": {"code": "unauthenticated", "message": "…", "retryable": false}}
 ```
 
+```json
+{"event": "board", "changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}], "cursor": "b.13", "more": false, "reset": false}
+```
+
 | Event | Members | Meaning |
 | --- | --- | --- |
 | `ready` | `protocol_version`, `session_id`, `mode` (all required) | emitted exactly once, first, when the initial catch-up starts (C-33). `mode` is `push` or `polling`: an adapter that advertises `message.watch.push` sends `push`; an adapter that omits that capability MUST send `polling` (C-33) |
@@ -584,6 +602,7 @@ event carries an `event` discriminator.
 | `acked` | `message_ids`, `unknown` (both always present, `[]` when empty) | the answer to a stdin `ack` command (C-41) |
 | `heartbeat_ok` | `session_id`, `state`, `lease_until`, `server_time` (all required; `state` is `active`, `idle` or `offline`) | the answer to a stdin `heartbeat` command (C-41) |
 | `error` | `error` (the 4.3 error object, `retryable` included) | a failure; an `error` with `retryable: false` is followed by process exit with the matching 4.6 status (C-37) |
+| `board` | `changes`, `more`, `reset` (always present), `cursor` | only after a `board_follow` command: what the board has after the cursor the watch follows from, as `board changes` answers it (4.4.11, C-57). Its line is at most 512 KiB; what does not fit comes as no changes, `more` `true` and the cursor as it was, absent for the beginning. The same line ends a following that cannot go on, as when the backend refuses the board for good: after `more` nothing comes until the next `board_follow` |
 
 **Commands on stdin** (only with `message.watch.stdin_commands`; each is one NDJSON line with a `type`
 discriminator):
@@ -600,11 +619,19 @@ discriminator):
 {"type": "close"}
 ```
 
+```json
+{"type": "board_follow", "after": "b.12"}
+```
+
 `ack` (`message_ids` required, non-empty) → an `acked` event; `heartbeat` (`activity`, `session_name`, `inbound`,
 `lease_seconds`, `model`, `context_used_tokens`, `brigade_version`, `sync_peer`, each optional with the 4.4.4 rules —
 absent means unchanged; there is
 no `session_description` on this command) → a `heartbeat_ok` event (C-41, C-44); `close` → the session is closed as
-by `session close`, then the process exits 0 (C-41).
+by `session close`, then the process exits 0 (C-41). `board_follow` (capability `board.exchange`; `after` optional) → a
+`board` event as soon as the board has a change after `after`, and one for every change from then on; without `after`,
+one at once with what the board has, though that be nothing. After an event whose `more` is `true` no other comes until
+the next `board_follow`: the harness asks for the rest itself and says from where to go on. A board the adapter cannot
+read never ends a watch and never holds up a message (C-57).
 
 **Rules.**
 
@@ -749,6 +776,11 @@ A rotation whose answer from the backend the adapter cannot use is `internal` an
   ```
 
   All four members are required.
+
+Either result has one more member, `let_out`, when the backend has an app for the board (4.4.13) and the revocation let
+somebody out of it: `[{"person_id", "name", "invited_by"?: {"person_id"?, "name"}}]`, those included whom a revoked
+member had invited. A revocation by version ends every invitation that a secret of that version or a lower one let in,
+through any number of others, except one that began at the owner's own installation (C-59).
 
 Both forms in one request, or `ban` with the second form, is `invalid_input` on stdin and `usage` as flags. A member
 that was revoked is refused as one that left: `unauthorized` on every command that touches the team, and a running
@@ -895,6 +927,322 @@ All three members are required.
 
 **`profile init`** on a configured profile is `conflict` unless the adapter's own `--force` is given.
 
+### 4.4.11 Board commands
+
+A team's Brigade Board is a set of **change files**, each a path and a content that never change. A backend with the
+capability `board.exchange` keeps every file it is given and hands each on to the team's members. What the files add up
+to is the harness's affair: an adapter hands a content on unread, and a backend refuses none for what it says. A backend
+with `board.people` adds files of its own, under `people/` (4.4.12).
+
+A **path** is one or two directories and a file's name, with `/` between them. A directory is 1 to 32 characters of
+`a-z`, `0-9` and `-`, and none of `con`, `prn`, `aux`, `nul`, or `com` or `lpt` with one digit. The file's name is nine
+digits, `-`, thirteen digits, `-`, eight characters of `0-9a-f`, and `.json`. A **content** is one whole JSON document of
+any shape, at most 1 MiB.
+
+The stdin and the stdout of the two commands are at most 8 MiB, where every other command's stdin is at most 1 MiB (4.1).
+
+**`board push`** gives the backend files: 1 to 500 of them, with at most 1 MiB of content together when they are two or
+more. One may have 1 MiB alone.
+
+```json
+{"changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}]}
+```
+
+Result (C-56):
+
+```json
+{"accepted": ["items/0123456789abcdef/000000001-1767225600000-0000000a.json"], "known": [], "differs": [], "refused": []}
+```
+
+All four lists are always present. `accepted` has the paths that are new, durably stored; `known` those the backend has
+with the same content, so that a push made twice does no harm; `differs` the changes it has under a path with another
+content, each with the content it has, which the caller takes for its own; `refused` each path it does not take, with
+`reason` `path`, `not_json` or `too_long`. A path in none of the lists did not fit in the answer, and is pushed again. A
+backend may bound what one principal pushes in an hour: over it the whole push is `rate_limited` with
+`details.reason = "board_bytes"`.
+
+**`board changes`** answers what the backend has after a cursor, in the order it got it. `after` and `limit` (1 to 500,
+default 500) are optional; without `after` the answer begins at the beginning.
+
+```json
+{"after": "b.12", "limit": 500}
+```
+
+Result (C-56):
+
+```json
+{"changes": [{"path": "items/0123456789abcdef/000000001-1767225600000-0000000a.json", "content": "{\"schema\":1}"}], "cursor": "b.13", "more": false, "reset": false}
+```
+
+All four members are required. `changes` has as many as fit in 1 MiB, and at least one when there is one. `cursor` is
+opaque, at most 256 characters, and stands for everything up to the last of `changes`. `more` says that there is more
+already. `reset` is `true` when the backend does not know `after`: the changes then begin at the beginning, and the
+caller forgets what it believed the backend has. What it believes is what these answers gave it, up to its cursor, and
+nothing else: neither `accepted` nor `known`. A content here replaces the caller's own under the same path.
+
+Both answer every active member, and `unauthorized` to anyone else (4.5.7, C-56). An adapter that advertises
+`board.exchange` for a backend that does not have it answers `config` with
+`details.reason = "server_lacks_board_exchange"`.
+
+### 4.4.12 The people of a board
+
+A label is free text, and two members can have the same one. So a backend with the capability `board.people` gives each
+**person** of the team an id, 16 characters of `0-9a-f`, that never changes. It makes the persons once the team's board
+is there, and writes each into the board as change files under `people/<id>/`, so every member reads their names and
+labels as they read the rest of the board (4.4.11). What these four commands answer is what no file says: which
+**installation** (a principal: one member on one machine) is which person. That is the backend's own record. No file of
+the board changes it, and neither does any member but the team's owner. A member's own id comes with the answer to
+`session register` (4.4.2).
+
+The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7).
+
+**`board people`** lists the persons, and what waits for the owner. No stdin. Result (C-58):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "move_done": true,
+  "people": [
+    {
+      "person_id": "0123456789abcdef",
+      "name": "dana",
+      "labels": ["dana", "dana@example.com"],
+      "installations": [
+        {"principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11", "human_label": "dana", "active": true, "confirmed": false}
+      ],
+      "accounts": [
+        {
+          "provider": "google", "name": "Dana Li", "address": "dana@example.com", "since": "2026-12-24T09:00:00Z",
+          "invited_by": {"person_id": "fedcba9876543210", "name": "sam"}
+        }
+      ]
+    }
+  ],
+  "waiting": [
+    {
+      "line": "3fa29c01",
+      "person_id": "0123456789abcdef",
+      "human_label": "dana",
+      "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+      "joined_at": "2026-12-23T09:00:00Z",
+      "apart": true
+    },
+    {
+      "line": "b7710c4e",
+      "person_id": "0123456789abcdef",
+      "human_label": "dana",
+      "before": "2026-11-13T09:00:00Z",
+      "apart": false
+    }
+  ],
+  "invitations": [
+    {
+      "invitation_id": "9c41d07e",
+      "name": "Kim Ortiz",
+      "by": {"person_id": "0123456789abcdef", "name": "dana"},
+      "ends_at": "2026-12-31T09:00:00Z"
+    }
+  ]
+}
+```
+
+`move_done` is `false` while the team is moving in from another backend: until then a label says nothing about who an
+installation is, and every one waits. A person's `labels` are those they go by or went by. `installations` are the
+principals that are this person: `active` for one that is a member now, `confirmed` for one that the owner, or a
+sign-in, said is this person, where a label did otherwise.
+
+`waiting` has one line for each thing the owner has to say, and `line` names it, the same for as long as it waits with that
+person. What a confirmation of the whole list takes comes first. A server may leave lines out of a long list, and says so
+with `"more": true`; they come when the others are confirmed. A line
+with `principal_ref` and `joined_at` says that this installation is this person. One with `before` says that what the
+label did on the board before that time was this person's. One with `into` says that this person is the person `into`:
+the board of a team that moved in says so, and that is a claim until the owner confirms it, which is a `board join`. A
+line has exactly one of `principal_ref`, `before` and `into`. `apart` is `true` for a line that a confirmation of the whole
+list leaves out, because someone else could be meant.
+
+A backend with `board.app` (4.4.13) says three things more, each absent where there is nothing to say. A person's
+`accounts` are what they sign in to the app with: the `provider`, the `name` and `address` it gave, which are shown and
+decide nothing, `since` when, and `invited_by` for one that came by an invitation. `"removed": true` is a person the owner
+lets in no more. `invitations` are the links that nobody has opened: `name` is whom each is for, `person_id` only for a
+person of the team, `by` who made it.
+
+**`board confirm`** confirms lines by their names, or with `all` every line that does not stand apart, and with
+`move_done` says that the team has moved in. At least one of the three is given.
+
+```json
+{
+  "lines": ["3fa29c01"],
+  "all": true,
+  "move_done": true
+}
+```
+
+A line that is not in the list is `invalid_input` naming `lines`, and then nothing is confirmed. Result: what
+`board people` answers from then on, and the lines that were confirmed (C-58):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "move_done": true,
+  "people": [],
+  "waiting": [],
+  "confirmed": [
+    {
+      "line": "b7710c4e",
+      "person_id": "0123456789abcdef",
+      "human_label": "dana",
+      "before": "2026-11-13T09:00:00Z",
+      "apart": false
+    }
+  ]
+}
+```
+
+**`board join`** says that `person_id` is the person `into`. Everything the one did reads as the other's, and its
+installations are the other's. It cannot be undone. A person that is nobody of the team, and two that are one already,
+are `invalid_input` naming the member.
+
+```json
+{
+  "into": "0123456789abcdef",
+  "person_id": "fedcba9876543210"
+}
+```
+
+Result, with the person both are now (C-58):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "person_id": "0123456789abcdef"
+}
+```
+
+**`board part`** makes an installation a new person, with its label and none of the past: one that was tied to the wrong
+person, or one that waits and is nobody the list names. An installation that is none of the team's is `invalid_input`
+naming `principal_ref`.
+
+```json
+{
+  "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22"
+}
+```
+
+Result, with the new person (C-58):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+  "person_id": "fedcba9876543210"
+}
+```
+
+A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
+`board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`.
+
+### 4.4.13 Who opens a board in a browser
+
+A backend with the capability `board.app` has an app: the team's board in a browser, for the team's persons (4.4.12). It
+lets nobody in by an email address or a label. It lets in an account, at a provider the backend names, that came by a
+**link**, and a link lets one person in, once. The app itself is the backend's own and no part of this protocol. These four
+commands are.
+
+A link is a secret until it is opened. An adapter puts it in its result and nowhere else: not in a log, not in `describe`
+(C-59).
+
+**`board open`** gives a member the app's address, and a link of their own when they need one: whoever opens that link
+signs in as this installation's person. No stdin. Result (C-59):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "app_url": "https://brigade.example.com/app/",
+  "link": "https://brigade.example.com/app/join#one-use-secret",
+  "ends_at": "2026-12-24T09:05:00Z"
+}
+```
+
+`link` and `ends_at` are there together. They are absent when the installation's person has an account and the owner, or a
+sign-in, said that the installation is theirs: they open `app_url`. A second link ends the first one.
+
+**`board invite`** makes a link for somebody who is no member. With `name` it is for a new person. With `person_id` it is
+for a person of the team, who then has that person's past, so only the team's owner names one: `unauthorized` to anyone
+else.
+
+```json
+{
+  "name": "Dana Li"
+}
+```
+
+Result, the one answer that has the link (C-59):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "invitation_id": "9c41d07e",
+  "name": "Dana Li",
+  "link": "https://brigade.example.com/app/join#one-use-secret",
+  "ends_at": "2026-12-31T09:00:00Z"
+}
+```
+
+**`board withdraw`** ends an invitation that nobody has opened, for the person who made it and for the owner. One that is
+not there, was opened, or is somebody else's is `invalid_input` naming `invitation_id`.
+
+```json
+{
+  "invitation_id": "9c41d07e"
+}
+```
+
+Result (C-59):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "invitation_id": "9c41d07e",
+  "name": "Dana Li"
+}
+```
+
+**`board remove`** lets a person in no more, for the team's owner alone: their accounts end,
+with the invitations they made and those made for them, and they are given no link until they have signed in with a new
+invitation of the owner's. It ends no membership: `installations` are those of the person that are members still, and each
+ends with `team revoke-member`. `changed` is `false` when nothing was left to end. The owner is `invalid_input` naming `person_id`.
+
+```json
+{
+  "person_id": "fedcba9876543210"
+}
+```
+
+Result (C-59):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "person_id": "fedcba9876543210",
+  "name": "Dana Li",
+  "changed": true,
+  "installations": [
+    {
+      "principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11",
+      "human_label": "dana"
+    }
+  ]
+}
+```
+
+What ends a member's access ends what stood on it: an invitation made by a member who left or was revoked opens nothing,
+and `team revoke-member` says in `let_out` whom it let out of the app (4.4.10).
+
+`conflict` has a `details.reason` of its own for each of these: `no_board` when the team's board has not reached the
+backend, `person_removed`, `has_account` when an invitation names a person who signs in already, and `too_many_links`. An
+adapter that advertises `board.app` for a backend without it answers `config` with `details.reason =
+"server_lacks_board_app"`, and `"app_not_set_up"` for a backend that has the app and nobody set up who signs in to it.
+
 ## 4.5 Semantics
 
 1. **Durable acceptance.** `message send` MUST return `ok: true` only after the message is persisted such that a
@@ -980,7 +1328,7 @@ All three members are required.
 | 0 | (none) | | success |
 | 1 | `internal` | `false` | unclassified failure (a bug); stack on stderr at debug |
 | 2 | `usage` | `false` | bad argv: unknown group, verb or flag; a secret on argv |
-| 3 | `invalid_input` | `false` | stdin missing, empty, over 1 MiB or failing the shape; oversize body, summary, name, label or description; a caller-supplied sender member; a malformed join secret; `details.field` names the member (4.3.1) |
+| 3 | `invalid_input` | `false` | stdin missing, empty, over 1 MiB (8 MiB for the two commands of 4.4.11) or failing the shape; oversize body, summary, name, label or description; a caller-supplied sender member; a malformed join secret; `details.field` names the member (4.3.1) |
 | 4 | `unauthenticated` | `false` | no usable local credential, or the credential was revoked; run `team join` again |
 | 5 | `unauthorized` | `false` | authenticated but not an active member of the team (including a revoked membership); watch join refused; join secret rejected (identical text for a wrong secret, an unknown team and a banned principal) |
 | 6 | `not_found` | `false` | unknown, foreign or not-owned session or message id (uniform text) |
@@ -1009,7 +1357,7 @@ itself caused rather than the deadline); and a **missing executable** to `unavai
 "adapter_not_found"`, detected with `errors.Is(err, os.ErrNotExist) || errors.Is(err, exec.ErrNotFound)` — the second
 half is not optional: `exec.ErrNotFound`, which a PATH search returns for a bare command name, does not wrap
 `fs.ErrNotExist` (measured on go1.27.0), so the `ErrNotExist` predicate alone catches only an absolute-path miss and
-would send an adapter that is merely not on `PATH` to `internal`. Stdout past 4 MiB (the child is cancelled), stdout
+would send an adapter that is merely not on `PATH` to `internal`. Stdout past 4 MiB (8 MiB for the two commands of 4.4.11; the child is cancelled), stdout
 that is not one JSON document, and stdout that is not a valid 4.3 envelope all map to `internal` (`details.reason`
 `stdout_overflow`, `stdout_not_json`, `stdout_invalid_envelope`). The harness never cross-checks an adapter's exit
 status against its envelope's code: an adapter that exits with its own 4.6 status and a well-formed error envelope is
@@ -1036,6 +1384,9 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `team.admin` | `team rotate-secret`, `team revoke-member`, `team transfer` | the team's owner only (4.4.10); `team members` then carries `joined_secret_version` where the backend answers it |
 | `team.move` | `team move`, `team moved` | the team's owner records where the team went and its move ticket; every active member reads the record (4.4.10) |
 | `team.take_in` | `team take-in`, `team open-move`, `team close-move` | the holder of a team's join secret takes the team in at this backend and owns it; the owner opens and closes the move whose ticket admits a `team join` (4.4.10) |
+| `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
+| `board.people` | `board people`, `board confirm`, `board join`, `board part`, and `person_id` in a registration's result | which person each installation is (4.4.12); the team's owner only. Advertised as `board.exchange` is |
+| `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |
 | `message.watch.stdin_commands` | NDJSON commands on `message watch` stdin (4.4.9) | without it the adapter ignores stdin's content and exits on its EOF |
@@ -1059,7 +1410,7 @@ section 12), which this document neither designs, stubs nor reserves beyond a me
 
 - task assignment;
 - broadcast messaging (one recipient per message; `delivery_state` is the only member that would change);
-- attachments or file transfer;
+- attachments or file transfer (the change files of 4.4.11 are the board's and nothing else's);
 - typing indicators;
 - threads or rich conversations (`reply_to` and `hop_count` exist only for reply addressing and loop control);
 - total message ordering;
@@ -1096,7 +1447,7 @@ The logical plan's ten freeze items and where this document freezes each; nothin
 
 ## Appendix A. Conformance case index
 
-Every case of plan 9.2 and the sections of this document that cite it. Every one of the 57 ids appears at least
+Every case of plan 9.2 and the sections of this document that cite it. Every one of the 61 ids appears at least
 once.
 
 | Case | Rule (9.2) | Cited in |
@@ -1158,6 +1509,10 @@ once.
 | C-53 | 4.4.10 team take-in (cap `team.take_in`) | 4.2 `team take-in`; 4.4.10 `team take-in` |
 | C-54 | 4.4.10 team open-move (cap `team.take_in`) | 4.2 `team open-move`; 4.4.10 `team open-move` |
 | C-55 | 4.4.10 team close-move (cap `team.take_in`) | 4.2 `team close-move`; 4.4.10 `team close-move` |
+| C-56 | 4.4.11 board push and board changes (cap `board.exchange`) | 4.2 `board push`, `board changes`; 4.4.2 result; 4.4.11 |
+| C-57 | 4.4.9 board events (caps `board.exchange`, `message.watch.stdin_commands`) | 4.4.9 `board`, `board_follow` |
+| C-58 | 4.4.12 the people of a board (caps `board.people`, `board.exchange`) | 4.2 `board people`, `board confirm`, `board join`, `board part`; 4.4.2 result; 4.4.12 |
+| C-59 | 4.4.13 who opens a board in a browser (caps `board.app`, `board.people`) | 4.2 `board open`, `board invite`, `board withdraw`, `board remove`; 4.4.10 `team revoke-member`; 4.4.12; 4.4.13 |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)
 

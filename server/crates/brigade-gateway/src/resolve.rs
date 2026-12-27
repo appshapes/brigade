@@ -90,7 +90,7 @@ pub struct Envelope {
 pub struct SessionRecord {
     /// The session's id.
     pub session_id: String,
-    /// The session's name. It is never an address.
+    /// The session's name: text its owner chose, and the last thing an address is looked for in.
     pub session_name: String,
     /// The session's own line about what it is doing.
     pub session_description: Option<String>,
@@ -258,10 +258,12 @@ pub enum How {
     Label,
     /// By the start of its member's principal reference.
     Principal,
+    /// By the session's own name.
+    Name,
 }
 
 impl How {
-    /// The rule's name, as the TypeScript spelled it.
+    /// The rule's name, as the TypeScript spelled the first four; it has no rule for a name.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -269,6 +271,7 @@ impl How {
             Self::Tail => "tail",
             Self::Label => "label",
             Self::Principal => "principal",
+            Self::Name => "name",
         }
     }
 }
@@ -313,8 +316,12 @@ pub struct TeamRecipient<'a> {
 /// the label the roster shows (case-insensitive, the whole string) or by the first eight or more characters
 /// of their principal reference, as `brigade sessions --member` does. A member is answered with the best
 /// of their sessions: the gateways and the sessions that refuse team messages left out, active before idle
-/// before offline, the most recently seen among equals. A session's name is never an address. A label is
-/// unverified text anyone can copy, so one that two members share is refused, not guessed at.
+/// before offline, the most recently seen among equals. A label is unverified text anyone can copy, so one
+/// that two members share is refused, not guessed at.
+///
+/// When none of these finds anything, an argument in quotes is read again without them, from the first rule
+/// on; and last of all a session is looked for by its name ([`by_name`]; ADR 0084). The TypeScript has
+/// neither rule.
 ///
 /// The lengths are counted in UTF-16 code units, as the TypeScript's `.length` counts them: a four-letter
 /// label with an accent is still too short to be a tail.
@@ -326,7 +333,16 @@ pub fn resolve_recipient<'a>(
     sessions: impl IntoIterator<Item = &'a SessionRecord>,
 ) -> Result<Recipient<'a>, String> {
     let sessions: Vec<&SessionRecord> = sessions.into_iter().collect();
-    let raw = js::trim(arg);
+    recipient_in(js::trim(arg), &sessions, true)
+}
+
+/// [`resolve_recipient`] of a trimmed argument. `quotes` says whether one in quotes is read again without
+/// them. That is done once: the argument is as long as a message may be, and it may be nothing but quotes.
+fn recipient_in<'a>(
+    raw: &str,
+    sessions: &[&'a SessionRecord],
+    quotes: bool,
+) -> Result<Recipient<'a>, String> {
     let wanted = raw.to_lowercase();
     if wanted.is_empty() {
         return Err("no session or member was named".to_owned());
@@ -366,7 +382,11 @@ pub fn resolve_recipient<'a>(
             .collect();
     }
     if mine.is_empty() {
-        return Err(nobody_named(raw));
+        if quotes && let Some((_, inside, "")) = quoted(raw) {
+            return recipient_in(inside, sessions, false);
+        }
+        let all: Vec<Named<'_>> = sessions.iter().map(|session| (*session, None)).collect();
+        return by_name(raw, &all).map(|(session, _)| found(session, How::Name));
     }
     let mut principals: Vec<&str> = Vec::new();
     for session in &mine {
@@ -401,7 +421,8 @@ pub fn resolve_recipient<'a>(
 /// per machine, so one person is one principal per team): when exactly one team has such a member, that
 /// team's rules decide; when several do, the answer lists each team's candidates, the best three, by the
 /// five characters that end their ids, which always go through. The gateway never picks a team for the
-/// person.
+/// person. An argument in quotes and a name are read here too as [`resolve_recipient`] reads them, a name over
+/// all the teams at once.
 ///
 /// # Errors
 /// The sentence the person is told, when the argument names nothing or names too much.
@@ -409,7 +430,15 @@ pub fn resolve_recipient_across<'a>(
     arg: &str,
     teams: &[TeamSessions<'a>],
 ) -> Result<TeamRecipient<'a>, String> {
-    let raw = js::trim(arg);
+    recipient_among(js::trim(arg), teams, true)
+}
+
+/// [`resolve_recipient_across`] of a trimmed argument; `quotes` is [`recipient_in`]'s.
+fn recipient_among<'a>(
+    raw: &str,
+    teams: &[TeamSessions<'a>],
+    quotes: bool,
+) -> Result<TeamRecipient<'a>, String> {
     let wanted = raw.to_lowercase();
     if wanted.is_empty() {
         return Err("no session or member was named".to_owned());
@@ -444,7 +473,20 @@ pub fn resolve_recipient_across<'a>(
         .filter(|team| team.sessions.iter().any(|s| names_member(&wanted, s)))
         .collect();
     match matching[..] {
-        [] => Err(nobody_named(raw)),
+        [] => {
+            if quotes && let Some((_, inside, "")) = quoted(raw) {
+                return recipient_among(inside, teams, false);
+            }
+            let several = teams.len() > 1;
+            let named: Vec<Named<'_>> = all()
+                .map(|(session, team)| (session, several.then_some(team.team_name)))
+                .collect();
+            let (_, at) = by_name(raw, &named)?;
+            all()
+                .nth(at)
+                .map(|named| in_team(named, How::Name))
+                .ok_or_else(|| nobody_named(raw))
+        }
         [team] => resolve_recipient(raw, team.sessions.iter().copied()).map(|recipient| TeamRecipient {
             recipient,
             team_id: team.team_id,
@@ -490,6 +532,127 @@ pub fn resolve_recipient_across<'a>(
     }
 }
 
+/// A session a name is looked for in, and its team's name when there are several teams.
+type Named<'a> = (&'a SessionRecord, Option<&'a str>);
+
+/// Finds the one session a name means, and its place in `sessions`: the whole name, in any case. A name is
+/// text its session's owner chose, so anybody can take the name of another member's session. Hence every
+/// session the caller gives counts, the offline ones and other gateways too:
+///
+/// - One session of that name is the one, whatever its state.
+/// - Several of one member are that member's session run again under its name: the one that is not offline
+///   is meant, when there is exactly one.
+/// - Every other name of several is refused with all of them, and so is any name that two members carry,
+///   also when one of the two is offline: while a session is on the roster, nobody else who takes its name
+///   gets what is meant for it. A member of two teams is another member in each, so a name on two teams is
+///   refused as well.
+///
+/// A gateway is never the one: a person cannot usefully write to it. And what has the form of another
+/// address is no name ([`like_an_address`]).
+fn by_name<'a>(raw: &str, sessions: &[Named<'a>]) -> Result<(&'a SessionRecord, usize), String> {
+    let wanted = name_key(raw);
+    let places: Vec<usize> = (0..sessions.len())
+        .filter(|&at| name_key(&sessions[at].0.session_name) == wanted)
+        .collect();
+    if !places.is_empty() && like_an_address(raw) {
+        return Err(format!(
+            "no session ends with \"{raw}\", and no member has that label; a session's name in the form of an id or of an email address is no address, so name that session by the five characters that end its id"
+        ));
+    }
+    let Some(&first) = places.first() else {
+        return Err(nobody_named(raw));
+    };
+    let one_member = places
+        .iter()
+        .all(|&at| sessions[at].0.principal_ref == sessions[first].0.principal_ref);
+    let there: Vec<usize> = places
+        .iter()
+        .copied()
+        .filter(|&at| sessions[at].0.state != "offline")
+        .collect();
+    let at = match (&places[..], &there[..]) {
+        (&[only], _) => only,
+        (_, &[only]) if one_member => only,
+        _ => return Err(shared_name(raw, places.iter().map(|&at| sessions[at]).collect())),
+    };
+    let session = sessions[at].0;
+    if is_gateway_session(session) {
+        return Err(format!(
+            "\"{raw}\" is the name of a gateway, which takes no message from a person"
+        ));
+    }
+    Ok((session, at))
+}
+
+/// A name as two names are compared: in lowercase, with no white space around it and no quotes.
+fn name_key(name: &str) -> String {
+    let name = js::trim(name);
+    let name = match quoted(name) {
+        Some((_, inside, "")) => inside,
+        _ => name,
+    };
+    name.to_lowercase()
+}
+
+/// Whether a text has the form of an address that is looked for before a name: five or more characters that
+/// are all hexadecimal digits or hyphens, as a session's id, its tail and the start of a principal reference
+/// are, or a text with an email address in it, as most labels are one. What stands around the characters
+/// does not count, because the gateway itself writes them as `…3f9a2`.
+///
+/// Such a text is never a name. The session or the member it was the address of can have left the roster: a
+/// thread remembers its session by its id, and people keep the five characters and the label they wrote to.
+/// And a person can miss an address that is still there by a dot or a quote. Somebody who took one of those
+/// as a name would otherwise get what is written to it.
+fn like_an_address(text: &str) -> bool {
+    let bare = text.trim_matches(|c: char| !c.is_alphanumeric());
+    let of_an_id = bare.len() >= 5 && bare.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    of_an_id
+        || text
+            .split(|c: char| js::is_space(c) || matches!(c, '<' | '>' | '|' | ',' | ';' | '(' | ')'))
+            .any(|piece| is_address(piece.trim_matches(|c: char| !c.is_alphanumeric())))
+}
+
+/// A text that begins with a quote, in three: the quotes with what is between them, what is between them, and
+/// what follows them. The quotes are straight or curly, because a phone and a word processor write curly
+/// ones, and the closing one ends the text or has white space after it. `None` when the text begins with no
+/// quote, when nothing closes it, or when nothing is between.
+pub(crate) fn quoted(text: &str) -> Option<(&str, &str, &str)> {
+    let inner = text.strip_prefix(['"', '“', '”', '„'])?;
+    let (at, close) = inner.char_indices().find(|&(at, c)| {
+        matches!(c, '"' | '“' | '”') && inner[at + c.len_utf8()..].chars().next().is_none_or(js::is_space)
+    })?;
+    let inside = js::trim(&inner[..at]);
+    let (whole, after) = text.split_at(text.len() - inner.len() + at + close.len_utf8());
+    (!inside.is_empty()).then_some((whole, inside, after))
+}
+
+/// The refusal of a name that several sessions carry: each of them, the best first, by the characters that
+/// end its id, with its state, its member's label and, among several teams, its team.
+fn shared_name(raw: &str, mut sessions: Vec<Named<'_>>) -> String {
+    sessions.sort_by(|(x, _), (y, _)| by_suitability(x, y));
+    let listed: Vec<String> = sessions
+        .iter()
+        .map(|(session, team)| {
+            let label = js::trim(session.human_label.as_deref().unwrap_or(""));
+            let facts: Vec<&str> = [Some(session.state.as_str()), Some(label), *team]
+                .into_iter()
+                .flatten()
+                .filter(|fact| !fact.is_empty())
+                .collect();
+            format!(
+                "{} ({})",
+                js::utf16_suffix(&session.session_id, 5),
+                facts.join(", ")
+            )
+        })
+        .collect();
+    format!(
+        "\"{raw}\" is the name of {} sessions; name one by the five characters that end its id: {}",
+        sessions.len(),
+        listed.join(", ")
+    )
+}
+
 fn found(session: &SessionRecord, how: How) -> Recipient<'_> {
     Recipient {
         session,
@@ -511,10 +674,10 @@ fn ambiguous_tail(tails: &[&SessionRecord]) -> String {
 fn nobody_named(raw: &str) -> String {
     if js::utf16_len(raw) < 5 {
         format!(
-            "\"{raw}\" is too short to name a session (give at least the last five characters of its id), and no member has that label"
+            "\"{raw}\" is too short to name a session by its id (give at least the last five characters), no session has that name, and no member has that label"
         )
     } else {
-        format!("no session ends with \"{raw}\", and no member has that label")
+        format!("no session ends with \"{raw}\", no session has that name, and no member has that label")
     }
 }
 
@@ -1027,7 +1190,7 @@ pub fn roster_text<'a>(
         String::new(),
         format!("To write to one, send an email to {inbox} whose first line is:"),
         String::new(),
-        "  to: <the five characters in the first column, or a member's label>".to_owned(),
+        "  to: <the five characters in the first column, the session's name, or a member's label>".to_owned(),
         String::new(),
     ]);
     lines.join("\n")
@@ -1292,7 +1455,7 @@ mod tests {
         // Three characters, five code units: long enough to be a tail.
         assert_eq!(
             error("a🙂🙂"),
-            "no session ends with \"a🙂🙂\", and no member has that label"
+            "no session ends with \"a🙂🙂\", no session has that name, and no member has that label"
         );
     }
 }

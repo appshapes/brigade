@@ -1,0 +1,158 @@
+# Open the board in a browser
+
+```sh
+brigade board open
+```
+
+It works on a team whose board is on, on a Brigade server of 0.11.0 or later whose operator has set up sign-in, with a
+plugin newer than 0.65.0. On any other team the command says in one sentence what is missing. Run it in your terminal, in a
+checkout of the team, or ask your session to: "open the board's app", or `/brigade:board-people open` in Claude Code.
+
+- **The first time**, your browser opens on a page that names your installation, by its label and the day it joined, and
+  asks whether it is yours. Say yes, and sign in with Google or Microsoft. From then on that account is you, in every team
+  where you do this with it.
+- **After that** the command opens the app, and so does the address itself, `https://<server>/app/`. A browser stays signed
+  in for 30 days.
+- **The link works once, for 5 minutes, and is yours alone**: whoever signs in with it is you. The page your browser opens
+  is a file that only your user can read. For somebody else make an invitation, never a link of your own:
+  `brigade board invite 'Dana Li'` ([Say who opens the board in a browser](../../team-admin/members/app.md)).
+- **When no tab shows**, copy the `file:` address that the command printed into the browser you use on that machine. The command
+  asks your default browser and cannot see what it does. A plugin of 0.66.1 or older says `opened:` and prints no address: run
+  `brigade board open --no-open`. On a Mac it could give the page to a browser that a test tool runs with no window; a newer
+  one has Chrome and Edge open it in your own window all the same.
+- **With no browser on the machine**, or with `--no-open`: a terminal prints the link, for the browser of another machine
+  of yours. A session prints the path of the file instead, because its output stays in the transcript.
+- **A second machine of yours**: run it there too and sign in with the same account. Then both are you, whatever their
+  labels are. If the labels differ, what the second one did before is yours once the team's owner has confirmed it.
+- **A second account of yours**, one at work and one of your own for example: `Add another account` in the app.
+- `Sign out` ends this browser, `Sign out everywhere` each one you are signed in with.
+
+## What the app shows
+
+- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments on your work items that wait for you,
+  your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
+  until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
+- **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
+  the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
+  is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
+  an address you send shows the same to a colleague who is let in. Each list is in the team's own order
+  ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
+  comments and its history.
+- **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
+  what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
+  give way to signs, and the number stands on `Later`.
+- **What a work item waits on**, on its card and on its page, where the work that waits for it stands too. When something it waits on
+  was dropped, the page asks whether it is still needed.
+- **What was decided**, among the comments of what it is about: the question, what was chosen and why, what was turned down, who said
+  it or that a session decided it by itself, and what is waited on since. One that was taken back, or that something else took the
+  place of, stays there and says so first.
+- **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments. Every word you typed is
+  marked in what was found; the down arrow goes from the words into it, Enter opens one, and Escape comes back to it.
+- **The roadmap as Now, Next and Later.** A roadmap item is under Now while work under it is in progress, with that work beneath
+  it; under Next, in the roadmap's order, until then; and under Later when it is put off. Nobody has to say which: it follows from
+  the work. One with nothing left on the lists stands above them, under "To settle", and the page asks whether it has ended.
+- **Each roadmap item's work in words**, `2 done, 10 later, 0 on the lists`; a click opens the list of what is left. Those that ended are
+  at the end of the page.
+- **A project's page**, under `Projects` in the side bar of a team that has one: what the project is for, what it is not to do,
+  and what it must do. Each requirement says in words how true it is, `Holds`, `In part`, `Not yet`, `No longer` or `Not said`,
+  since when and who said it, and which work serves it. What was decided on it, and what is asked there still, stand under it in a
+  line each: who decided and the day, and a click goes to where the decision stands in whole. What was decided in the work that serves
+  it is counted there, with a link to that work. A number over the requirements shows those of one kind alone. Beside them stand the
+  project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
+- **What changed**, below them: what was said of its requirements, what was decided on them and on the project, by whom, the comments
+  on both, which of the project's texts were changed, which requirements came into doubt and why, which are new, which releases
+  came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
+  seven days. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
+  can send it. A line under the project's name says how many changes there are, and goes to them.
+- **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
+  changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is
+  out. When several were said for one release, one answer above the requirements confirms them all.
+- **The roadmap of one project** is one press on the roadmap page, and has an address you can send.
+- **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Drag a star to another place, or
+  press Alt+Up or Alt+Down on it. `g 1` to `g 9` open the first nine. Your stars are in each browser you sign in to, and
+  nobody else in the team sees them; whoever runs the server can.
+- **Hide the side bar** (a Brigade server from 0.12.0) with the button beside the team's name, or with `b`, and the page has the whole width. `Where to go`, at the top
+  left, then brings it over the page. `b` again, or the same button in it, keeps it open. A phone's screen always has it behind
+  `Where to go`.
+- **Your first time** on a team's board: a few words on what it is, with one place to begin. On an empty board that is a box for
+  the first thing that has to be done. Later, when you have gone the long way a few times, the app tells you once each of the
+  command menu, the keys and the stars. Press `Got it`, and it is not said again, in any browser you sign in to. `?` has all three.
+- **It stays current by itself**: what a session or a colleague changes is there in under a second, in every tab.
+- **`?` lists the keys**, and Cmd+K or Ctrl+K finds every command. A key acts on the card that has the focus, else on the one
+  under the pointer, which stays closed. The arrows, `j` and `k` go from card to card, and from row to row on the roadmap and in a search.
+
+## What you can do there
+
+Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close, put off and reopen a
+work item, say what it waits on, order the roadmap, and name, order and hide the lists. Drag a card to another list
+or to another place in its own, or press the key that `?` shows. The other cards make room where the one you hold would go; where a
+list has an order that is not the team's, the card says so and which list it goes to. Escape puts it back. Once a card is
+placed the page says where it is, and with a filter on also where it is among all: `351 is 2 of the 3 shown in Todo, and 35 of
+36 in all`. After a move on the roadmap it says so too: `12 "Bill by the month" is 2 of 4 under Next on the roadmap`. A row
+there is dragged by all of it, and on a phone by its handle.
+
+- **`c` adds a work item** from anywhere: its title, its description, and below them its list, person, tags and roadmap item, each of
+  which opens what picks it. Cmd+Enter or Ctrl+Enter adds it. With `Add another after it` switched on, that empties the text, keeps the
+  rest and waits for the next one; `Shift+C` on a roadmap item, or the `+` beside `Under it`, begins so. When you leave it, with
+  Escape for instance, what you wrote and picked is there when you press `c` again; with nothing written, the next one begins anew.
+  When the board does not take one, it says why in the same place, with your text in its boxes, or beside them when you had begun the
+  next one.
+- **Your change is there at once**, and with everyone else in a moment. It has your name, and every session of the team reads it as it
+  reads any other.
+- **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
+  it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
+- **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
+  then on that person's Home.
+- **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its
+  options, or `Something else` for your own words; say why if you like, and what it waits on now. `q` goes to the question, 1 to 8 choose,
+  and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their
+  answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
+  An answer that somebody else's session wrote in a person's name says who wrote it.
+  A question to somebody else has `Answer it` among the comments: anybody in the team can.
+- **Write down a decision** that nobody had asked for on the board with `d`, or beside `Comment`: the question, what you decided, and
+  what you turned down. It is written down as your word; what somebody else said, their own session or yours writes down
+  ([Write down what was decided](decisions.md)). `Take it back` stands under what you decided, and `Withdraw the question` under what you asked;
+  `z` right after it has the question ask again.
+- **Say how true a requirement is** with `s`: it holds, it holds in part, with what it does and what it does not, it does not hold, or
+  it is dropped; since today, since another day, or since before anybody kept this. `Shift+Y` answers a doubt with "still so". When work
+  you close serves a requirement of which nobody has said anything, the page asks at once whether it holds.
+- **What was said of a requirement in error is taken back** with `z` right after it, or later with `Shift+Z` on its requirement, which shows
+  what was said last, each answer with who gave it and when. What was said before it counts again, and what it had settled is asked
+  again. With an answer on how true it is goes every "still so" said of it, and the page says whose those were. The history keeps all
+  of it. An older answer is taken back in a session ([a project and its requirements](projects.md)).
+- **Add a requirement** with `Shift+R`, and a project from Cmd+K or Ctrl+K. Edit a requirement with `e`, comment with `m`, say which
+  roadmap item serves it with `p`, and put it under a heading with `t`; Alt+Up and Alt+Down move it. When you edit one that holds, the
+  page asks what you changed: its words alone, and what was said of it stays, or what it asks for, and a new requirement takes its place.
+- **`z`, Cmd+Z or Ctrl+Z takes back** what you did last, but for a comment. The page says which work item that was and where it
+  is, with a button that opens it.
+- **Click a title or a description to edit it**, or press `e`: the cursor is where you clicked, and Markdown is read. Nothing
+  needs saving. Your text goes to the board when you leave it, with a click somewhere else, Escape, or Cmd+Enter or
+  Ctrl+Enter; when you go to another window or close the tab; and when you have not typed for half a minute. The top of the
+  work item says whether it is kept. `z` puts back the text from before the edit, all of it.
+- **When somebody changed a title or a description while you wrote**, nothing is lost: a line says so, and when you leave the
+  text you see both, and choose or put them together.
+- **When the board does not take a change**, it goes back to how it was, and the page says why. What you wrote is still
+  there to copy.
+- **A list that somebody took away** while it still held work stays on the board until that work has gone to another list. A card in it
+  says so when you try to place it there.
+- **With no connection** the page says so and sends what you did once it is back, for an hour. Leave the tab open until then.
+- **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
+  waits for the owner, every page of the app says so.
+
+## When it does not let you in
+
+| What you see | What to do |
+| --- | --- |
+| the invitation has been used, or is over | run the command again: a link works once, and yours for 5 minutes |
+| no team here knows this account yet | you signed in with another account than the first time, or never opened your own link: run `brigade board open` |
+| this installation's person signs in with another account | sign in with that one, or add this one in the app |
+| You are not in <team> any more | somebody took you out of the team, or the membership that let you in has ended: `Copy a line to send them` has the words to ask with |
+| the server takes no personal Microsoft account | sign in with one from work or school, or with Google |
+
+## When something goes wrong
+
+- **What you are writing is kept in your browser** until it is sent, for 30 days at most: also when you close the tab. When the
+  whole browser crashes, the last seconds of it can be lost. Open the same address in the same browser and it is there. Signing out deletes it, and nobody else who signs in there sees it.
+- **When the board does not answer**, the page tries again by itself, and opens as soon as there is an answer.
+- **"Something broke on our side"** has a time and a short reference in its last lines. Give both to whoever runs your server:
+  they find it in the server's log by the reference.

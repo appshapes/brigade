@@ -1,0 +1,1869 @@
+//! The board's app over HTTP: a link, a sign-in with a provider, and what a browser that is signed in may ask.
+//!
+//! The providers and the browser are `common/door.rs`'s. The rules of who is let in have their own
+//! tests in `brigade-core`; these hold that a browser meets them, and that nobody passes with a token that is not
+//! theirs.
+
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+#[allow(dead_code, reason = "shared with tests that need more of it")]
+mod common;
+#[allow(dead_code, reason = "shared with the test of what a release left")]
+#[path = "common/door.rs"]
+mod door;
+#[allow(dead_code, reason = "shared with the gateways' tests")]
+#[path = "common/standin.rs"]
+mod standin;
+
+use common::{Scratch, Server, log_arguments, text};
+use door::{ADDRESS, Browser, Providers, SECRET, Site, members, secret_of};
+
+const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+struct World {
+    server: Server,
+    scratch: Scratch,
+    arguments: Vec<String>,
+    address: &'static str,
+    providers: Providers,
+    owner: String,
+    team: String,
+}
+
+impl Browser {
+    /// The team let them go: they are told of that, and there is nothing else for them.
+    fn is_let_go(&mut self, world: &World) {
+        let me = self.me(world);
+        assert_eq!(
+            (&me["teams"], &me["left"][0]["team_name"]),
+            (&json!([]), &json!("ops")),
+            "{me}"
+        );
+        let (status, error) = self.ask(world, "board", json!({"team_ref": world.team}));
+        assert_eq!(
+            (status, error["code"].as_str()),
+            (403, Some("unauthorized")),
+            "{error}"
+        );
+    }
+
+    fn is_signed_out(&mut self, world: &World) {
+        let (status, error) = self.ask(world, "me", json!({}));
+        assert_eq!(
+            (status, error["code"].as_str()),
+            (401, Some("unauthenticated")),
+            "{error}"
+        );
+    }
+}
+
+impl Site for World {
+    fn url(&self) -> &str {
+        &self.server.url
+    }
+
+    fn providers(&self) -> &Providers {
+        &self.providers
+    }
+}
+
+impl World {
+    fn new(name: &str) -> Self {
+        let scratch = Scratch::new(name);
+        let providers = Providers::start();
+        let mut arguments = log_arguments("file", &scratch);
+        arguments.extend(providers.configured(&scratch));
+        let server = Server::start(&scratch, &arguments);
+        let made = server
+            .post(
+                None,
+                "/v1/team/create",
+                &json!({"team_name": "ops", "human_label": "dana"}),
+            )
+            .1;
+        let made = &made["result"];
+        let mut world = Self {
+            server,
+            scratch,
+            arguments,
+            address: ADDRESS,
+            providers,
+            owner: text(made, "credential"),
+            team: text(made, "team_ref"),
+        };
+        world.push("dana");
+        world
+    }
+
+    /// A first change of the board, with which the server knows who is who.
+    fn push(&mut self, label: &str) {
+        let content = json!({"v": 1, "at": "2026-12-24T00:00:00Z", "member": label, "id": "1767225600000-0000000a",
+                             "op": "add", "title": "One", "list": "todo"});
+        self.member(
+            "push",
+            json!({"changes": [{"path": "lists/000000001-1767225600000-0000000a.json",
+                                                "content": content.to_string()}]}),
+        );
+    }
+
+    fn member(&self, name: &str, mut body: Value) -> Value {
+        body["team_ref"] = json!(self.team);
+        self.server.ok(&self.owner, &format!("/v1/board/{name}"), &body)
+    }
+
+    /// Where somebody comes whom a link let in: the team it was for, whatever board they had open last.
+    fn home(&self) -> String {
+        format!("/app/{}/home", self.team)
+    }
+
+    /// A person who was invited and signed in.
+    fn invited(&self, who: &str) -> Browser {
+        let link = text(&self.member("invite", json!({"name": who})), "link");
+        let mut browser = Browser::default();
+        let page = browser.sign_in(self, who, json!({"provider": "google", "link": secret_of(&link)}));
+        assert_eq!(
+            (page.status, page.header("location")),
+            (303, Some(self.home().as_str())),
+            "{}",
+            page.body
+        );
+        browser
+    }
+
+    /// The owner, signed in by their installation's own link.
+    fn owner_in(&self) -> Browser {
+        let link = text(&self.member("open", json!({})), "link");
+        let mut browser = Browser::default();
+        let page = browser.sign_in(
+            self,
+            "dana",
+            json!({"provider": "microsoft", "link": secret_of(&link), "mine": true}),
+        );
+        assert_eq!(
+            (page.status, page.header("location")),
+            (303, Some(self.home().as_str())),
+            "{}",
+            page.body
+        );
+        browser
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.scratch.path("stderr")).unwrap()
+    }
+}
+
+#[test]
+fn an_invitation_and_an_account_let_one_person_in() {
+    let world = World::new("app-invited");
+    let invited = world.member("invite", json!({"name": "Kim Lee"}));
+    let link = text(&invited, "link");
+    assert!(
+        link.starts_with("https://brigade.example.com/app/join#"),
+        "{link}"
+    );
+    let mut kim = Browser::default();
+    let page = kim.get(&world, "/app/join");
+    assert_eq!(
+        (page.status, page.header("content-type")),
+        (200, Some("text/html; charset=utf-8"))
+    );
+    let looked = kim.ok(&world, "link", json!({"link": secret_of(&link)}));
+    assert_eq!(
+        (text(&looked, "team_name"), text(&looked, "name")),
+        ("ops".into(), "Kim Lee".into())
+    );
+    assert_eq!(looked["by"]["name"], "dana");
+    kim.is_signed_out(&world);
+
+    // Whoever opens the page, or goes to the provider and no further, has not used the link.
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    let url = text(&kim.ok(&world, "sign-in", what.clone()), "url");
+    let stopped = members(url.split_once('?').unwrap().1);
+    let page = kim.get(
+        &world,
+        &format!(
+            "/app/signed-in/google?state={}&error=access_denied",
+            stopped["state"]
+        ),
+    );
+    assert_eq!(page.status, 409);
+    assert!(page.body.contains("Google signed nobody in"), "{}", page.body);
+    // The way is open still, with no word of the link: the browser's cookie says which it was.
+    let said = page.said();
+    assert_eq!((&said["is"], &said["waits"]), (&json!("stopped"), &json!(true)));
+    let looked = kim.ok(&world, "link", json!({"again": true}));
+    assert_eq!(text(&looked, "name"), "Kim Lee");
+    let nobody = Browser::default().ask(&world, "link", json!({"again": true}));
+    assert_eq!(
+        (nobody.0, &nobody.1["details"]["reason"]),
+        (409, &json!("begin_again"))
+    );
+    // The emptied cookie is nobody's sign-in, though an answer with no state is what it holds.
+    let emptied = kim.get(&world, "/app/signed-in/google?state=&code=x");
+    assert_eq!(emptied.said()["is"], "begin_again", "{}", emptied.body);
+    let once_more = kim.ok(&world, "sign-in", json!({"provider": "google", "again": true}));
+    let url = text(&once_more, "url");
+    // The answer to another sign-in than the browser's own leaves that one as it is.
+    let forged = kim.get(&world, "/app/signed-in/google?state=&code=x");
+    assert_eq!(forged.said()["is"], "begin_again", "{}", forged.body);
+    let page = kim.at_the_provider(&world, &url, "lee", |_| {});
+    assert_eq!(
+        (page.status, page.header("location")),
+        (303, Some(world.home().as_str()))
+    );
+    kim.ok(&world, "sign-out", json!({"everywhere": true}));
+    // A new link for the rest: that one let its person in.
+    let invited = world.member("invite", json!({"name": "Kim Lee"}));
+    let what = json!({"provider": "google", "link": secret_of(&text(&invited, "link"))});
+
+    let page = kim.sign_in(&world, "kim", what.clone());
+    assert_eq!(
+        (page.status, page.header("location")),
+        (303, Some(world.home().as_str())),
+        "{}",
+        page.body
+    );
+    let me = kim.me(&world);
+    assert_eq!(
+        me["account"],
+        json!({"id": me["account"]["id"], "provider": "google", "name": "kim", "address": "kim@example.com"})
+    );
+    assert_eq!(me["teams"][0]["name"], "Kim Lee");
+    assert_eq!(me["teams"][0]["owner"], false);
+
+    // Used twice: by the next one it lets nobody in, before the provider is asked and after.
+    let (status, error) = Browser::default().ask(&world, "sign-in", what);
+    assert_eq!(
+        (status, error["details"]["reason"].as_str()),
+        (409, Some("link_used")),
+        "{error}"
+    );
+
+    // The account is known by its key, so another address is the same person.
+    let mut again = Browser::default();
+    let url = text(&again.ok(&world, "sign-in", json!({"provider": "google"})), "url");
+    let page = again.at_the_provider(&world, &url, "kim", |claims| {
+        claims["email"] = json!("kim@new.example")
+    });
+    assert_eq!(page.status, 303, "{}", page.body);
+    assert_eq!(again.me(&world)["account"]["address"], "kim@new.example");
+    assert_eq!(kim.me(&world)["account"]["address"], "kim@new.example");
+    // And somebody else with that address is nobody here.
+    let mut other = Browser::default();
+    let url = text(&other.ok(&world, "sign-in", json!({"provider": "google"})), "url");
+    let page = other.at_the_provider(&world, &url, "other", |claims| {
+        claims["email"] = json!("kim@new.example")
+    });
+    assert_eq!(page.status, 409);
+    assert!(
+        page.body.contains("This account is in no team here"),
+        "{}",
+        page.body
+    );
+    // It says which account that was.
+    let said = page.said();
+    assert_eq!(
+        (&said["is"], &said["who"], &said["title"], &said["waits"]),
+        (
+            &json!("unknown_account"),
+            &json!("kim@new.example"),
+            &json!("Google"),
+            &json!(false)
+        )
+    );
+    other.is_signed_out(&world);
+}
+
+/// The person who began it may have gone from that browser: neither is there for the next one to go on with.
+#[test]
+fn an_account_to_add_and_a_members_own_link_are_not_tried_again_unasked() {
+    let world = World::new("app-again");
+    let stops = |browser: &mut Browser, what: Value| {
+        let url = text(&browser.ok(&world, "sign-in", what), "url");
+        let state = members(url.split_once('?').unwrap().1)["state"].clone();
+        let target = format!("/app/signed-in/google?state={state}&error=access_denied");
+        browser.get(&world, &target).said()
+    };
+    let refused = |browser: &mut Browser, name: &str| {
+        let (status, error) = browser.ask(&world, name, json!({"provider": "google", "again": true}));
+        assert_eq!(
+            (status, &error["details"]["reason"]),
+            (409, &json!("begin_again")),
+            "{error}"
+        );
+    };
+
+    // Anna stops adding an account, and somebody else sits down there.
+    let link = text(&world.member("invite", json!({"name": "Anna"})), "link");
+    let mut anna = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    assert_eq!(anna.sign_in(&world, "anna", what).status, 303);
+    let said = stops(&mut anna, json!({"provider": "google", "add": true}));
+    assert_eq!(
+        (&said["is"], &said["was"], &said["waits"]),
+        (&json!("stopped"), &json!("add"), &json!(false))
+    );
+    refused(&mut anna, "sign-in");
+    let page = anna.sign_in(&world, "bert", json!({"provider": "google"}));
+    assert_eq!(
+        (page.status, page.said()["is"].as_str()),
+        (409, Some("unknown_account"))
+    );
+
+    // A member says that a link is theirs, and goes back from the provider before it answers.
+    let own = text(&world.member("open", json!({})), "link");
+    let mut dana = Browser::default();
+    let what = json!({"provider": "google", "link": secret_of(&own), "mine": true});
+    dana.ok(&world, "sign-in", what.clone());
+    refused(&mut dana, "sign-in");
+    refused(&mut dana, "link");
+    // They stop there.
+    let said = stops(&mut dana, what);
+    assert_eq!((&said["was"], &said["waits"]), (&json!("own"), &json!(false)));
+    refused(&mut dana, "sign-in");
+    refused(&mut dana, "link");
+    // Whoever opens the link itself is asked again.
+    let (status, error) = dana.ask(
+        &world,
+        "sign-in",
+        json!({"provider": "google", "link": secret_of(&own)}),
+    );
+    assert_eq!(
+        (status, &error["details"]["field"]),
+        (400, &json!("mine")),
+        "{error}"
+    );
+}
+
+/// Whoever is out hears that they are, by the team's name, and nothing else of it. Nobody else hears that they were in it.
+#[test]
+fn whom_a_team_let_go_is_told_so_and_is_let_in_nowhere() {
+    let world = World::new("app-left");
+    let mut kim = world.invited("kim");
+    let mut owner = world.owner_in();
+    let people = owner.ok(&world, "people", json!({"team_ref": world.team}));
+    let kims = people["people"].as_array().unwrap().iter();
+    let id = text(
+        kims.clone().find(|one| one["name"] == "kim").unwrap(),
+        "person_id",
+    );
+    assert!(kim.me(&world).get("left").is_none());
+    let after = kim.ok(&world, "board", json!({"team_ref": world.team}))["cursor"].clone();
+    owner.ok(&world, "remove", json!({"team_ref": world.team, "person_id": id}));
+
+    // The page that is open is refused the board, and asks who it is of.
+    let team = json!({"team_ref": world.team});
+    for name in ["board", "people", "changes", "invite"] {
+        let mut body = team.clone();
+        body["name"] = json!("Lee");
+        body["after"] = after.clone();
+        let (status, error) = kim.ask(&world, name, body);
+        assert_eq!(
+            (status, error["code"].as_str()),
+            (403, Some("unauthorized")),
+            "{name}: {error}"
+        );
+    }
+    let me = kim.me(&world);
+    assert_eq!(me["teams"], json!([]));
+    assert_eq!(me["left"], json!([{"team_ref": world.team, "team_name": "ops"}]));
+    let had: Vec<&String> = me["account"].as_object().unwrap().keys().collect();
+    assert_eq!(had, ["id"], "nothing of the person is kept");
+
+    // Signing in anew says the same, and an account that was never here hears nothing of the team.
+    let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(
+        (page.status, page.said()["is"].as_str()),
+        (409, Some("left_team"))
+    );
+    assert_eq!(page.said()["team"], "ops");
+    let page = Browser::default().sign_in(&world, "lou", json!({"provider": "google"}));
+    assert_eq!(page.said()["is"], "unknown_account");
+    assert!(!page.body.contains("ops"), "{}", page.body);
+
+    // Let in again, they are in.
+    let link = text(&world.member("invite", json!({"person_id": id})), "link");
+    kim.sign_in(
+        &world,
+        "kim",
+        json!({"provider": "google", "link": secret_of(&link)}),
+    );
+    let me = kim.me(&world);
+    assert_eq!(
+        (me["teams"][0]["team_name"].as_str(), me.get("left")),
+        (Some("ops"), None)
+    );
+}
+
+/// What went wrong is in the log alone, and both have the one reference.
+#[test]
+fn a_fault_says_a_reference_that_the_log_has() {
+    let world = World::new("app-fault");
+    let mut kim = world.invited("kim");
+    let boards = world.scratch.path("data").join("boards");
+    let files: Vec<_> = std::fs::read_dir(&boards)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
+    assert_eq!(files.len(), 1, "{files:?}");
+    let had = std::fs::read(&files[0]).unwrap();
+    std::fs::write(&files[0], vec![b'x'; had.len()]).unwrap();
+    let (status, error) = kim.ask(&world, "board", json!({"team_ref": world.team}));
+    assert_eq!(
+        (status, error["code"].as_str()),
+        (500, Some("internal")),
+        "{error}"
+    );
+    let reference = text(&error["details"], "reference");
+    assert!(
+        reference.len() == 9 && reference.as_bytes()[4] == b'-',
+        "{reference}"
+    );
+    assert_eq!(
+        error["message"],
+        format!(
+            "Something went wrong on the server. Whoever runs it finds what it was in its log, by the reference {reference}."
+        )
+    );
+    let log = world.log();
+    let line = log.lines().find(|line| line.contains(&reference)).unwrap();
+    assert!(line.contains("the board's app failed at board"), "{line}");
+    assert!(!line.contains("kim") && !line.contains(&world.team), "{line}");
+    let again = kim.ask(&world, "board", json!({"team_ref": world.team})).1;
+    // Every page that meets it asks again: in a minute it has one line, and all of them one reference.
+    assert_eq!(text(&again["details"], "reference"), reference);
+    assert_eq!(world.log().matches("the board's app failed at").count(), 1);
+}
+
+/// A page that stopped gets a reference for whoever is signed in, and the log says where it was and no word of theirs.
+#[test]
+fn a_page_that_stopped_is_in_the_log_by_its_reference() {
+    let world = World::new("app-stopped");
+    let what = json!({"kind": "TypeError", "place": "1:58231", "app": "app-0a1b2c3d", "words": "my text"});
+    let (status, _) = Browser::default().ask(&world, "fault", what.clone());
+    assert_eq!(status, 401);
+    let mut kim = world.invited("kim");
+    let reference = text(&kim.ok(&world, "fault", what.clone()), "reference");
+    let line = format!("stopped in a browser, reference {reference}: TypeError at 1:58231 of app-0a1b2c3d");
+    assert!(world.log().contains(&line), "{}", world.log());
+    assert!(!world.log().contains("my text"));
+    let more = (0..5).filter(|_| kim.ok(&world, "fault", what.clone()).get("reference").is_some());
+    assert_eq!(more.count(), 2, "so many of one person a minute");
+    let mut lou = world.invited("lou");
+    let hers = text(&lou.ok(&world, "fault", what), "reference");
+    assert_ne!(hers, reference, "and nobody else has fewer for it");
+}
+
+/// Whoever types the server's name comes to the app, and a wrong address has a page; what the contract says stays as it is.
+#[test]
+fn a_browser_at_any_address_of_the_server_gets_a_page() {
+    let world = World::new("app-anywhere");
+    let mut kim = Browser::default();
+    let mut ask = |method: &str, target: &str, accept: &str| {
+        kim.send(&world, method, target, &[("Accept", accept)], "")
+    };
+    let page = "text/html,application/xhtml+xml,*/*;q=0.8";
+    let start = ask("GET", "/", page);
+    assert_eq!((start.status, start.header("location")), (303, Some("/app/")));
+    for target in ["/board", "/index.php", "/app/none.txt", "/v2/info"] {
+        let wrong = ask("GET", target, page);
+        assert_eq!(
+            (wrong.status, wrong.said()["is"].as_str()),
+            (404, Some("not_there")),
+            "{target}"
+        );
+        assert_eq!(wrong.header("cache-control"), Some("no-store"), "{target}");
+    }
+    for (method, target, accept) in [
+        ("GET", "/", "*/*"),
+        ("GET", "/v1/none", page),
+        ("POST", "/board", page),
+        ("GET", "/favicon.ico", "image/png,*/*"),
+    ] {
+        let answer = ask(method, target, accept);
+        assert_eq!(
+            (answer.status, answer.json()["ok"].as_bool()),
+            (404, Some(false)),
+            "{method} {target}"
+        );
+    }
+}
+
+/// Whoever goes back to the page of a link after a sign-in without one, or whose mail cut the link off, is told to open it.
+#[test]
+fn a_sign_in_that_came_with_no_link_leaves_none_to_go_on_with() {
+    let world = World::new("app-no-link");
+    let mut kim = Browser::default();
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(page.said()["is"], "unknown_account", "{}", page.body);
+    for name in ["link", "refuse-link"] {
+        let (status, error) = kim.ask(&world, name, json!({"again": true}));
+        assert_eq!(
+            (status, &error["details"]["reason"]),
+            (409, &json!("begin_again")),
+            "{error}"
+        );
+    }
+    // It is tried again all the same as what it was.
+    kim.ok(&world, "sign-in", json!({"provider": "google", "again": true}));
+}
+
+#[test]
+fn a_link_that_ended_while_its_reader_was_at_the_provider_lets_nobody_in() {
+    let world = World::new("app-ended");
+    let invited = world.member("invite", json!({"name": "Kim"}));
+    let link = text(&invited, "link");
+    let (mut kim, mut second) = (Browser::default(), Browser::default());
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    let url = text(&kim.ok(&world, "sign-in", what.clone()), "url");
+    world.member("withdraw", json!({"invitation_id": invited["invitation_id"]}));
+    let page = kim.at_the_provider(&world, &url, "kim", |_| {});
+    assert_eq!(page.status, 409);
+    assert_eq!(page.said()["is"], "link_over", "{}", page.body);
+    kim.is_signed_out(&world);
+
+    // Two who opened one link: the first in has it.
+    let link = text(&world.member("invite", json!({"name": "Kim"})), "link");
+    let what = json!({"provider": "google", "link": secret_of(&link)});
+    let (first_url, second_url) = (
+        text(&kim.ok(&world, "sign-in", what.clone()), "url"),
+        text(&second.ok(&world, "sign-in", what), "url"),
+    );
+    assert_eq!(kim.at_the_provider(&world, &first_url, "kim", |_| {}).status, 303);
+    assert_eq!(
+        second.at_the_provider(&world, &second_url, "lou", |_| {}).status,
+        409
+    );
+    second.is_signed_out(&world);
+}
+
+#[test]
+fn a_token_that_does_not_hold_signs_nobody_in() {
+    let world = World::new("app-tokens");
+    let link = text(&world.member("invite", json!({"name": "Kim"})), "link");
+    let what = |provider: &str| json!({"provider": provider, "link": secret_of(&link)});
+    type Change = Box<dyn Fn(&mut Value)>;
+    let set = |member: &'static str, value: Value| -> Change {
+        Box::new(move |claims| claims[member] = value.clone())
+    };
+    let changes: Vec<(&str, &str, Change)> = vec![
+        (
+            "google",
+            "is for somebody else",
+            set("aud", json!("another-server")),
+        ),
+        ("google", "is of another sign-in", set("nonce", json!("another"))),
+        (
+            "google",
+            "is not Google",
+            set("iss", json!("https://accounts.example")),
+        ),
+        ("google", "has ended", set("exp", json!(1_700_000_000))),
+        (
+            "microsoft",
+            "is for somebody else",
+            set("aud", json!("us-at-google")),
+        ),
+        (
+            "microsoft",
+            "is of another sign-in",
+            set("nonce", json!("another")),
+        ),
+        (
+            "microsoft",
+            "is not Microsoft",
+            set("tid", json!("22222222-2222-2222-2222-222222222222")),
+        ),
+    ];
+    for (provider, why, change) in changes {
+        let mut browser = Browser::default();
+        let url = text(&browser.ok(&world, "sign-in", what(provider)), "url");
+        let page = browser.at_the_provider(&world, &url, "kim", change);
+        assert_eq!(page.status, 503, "{why}: {}", page.body);
+        assert!(page.body.contains("did not confirm who you are"), "{}", page.body);
+        browser.is_signed_out(&world);
+        assert!(world.log().contains(why), "{why}: {}", world.log());
+    }
+    let mut browser = Browser::default();
+    let url = text(&browser.ok(&world, "sign-in", what("google")), "url");
+    let page = browser.at_the_provider_signed(&world, &url, "kim", "another-key.der", |_| {});
+    assert_eq!(page.status, 503);
+    assert!(
+        world.log().contains("signature that does not hold"),
+        "{}",
+        world.log()
+    );
+
+    // A personal Microsoft account is refused in words of its own.
+    let url = text(&browser.ok(&world, "sign-in", what("microsoft")), "url");
+    let issuer = format!("{}/{PERSONAL}/v2.0", world.providers.microsoft.url);
+    let page = browser.at_the_provider(&world, &url, "kim", |claims| {
+        claims["tid"] = json!(PERSONAL);
+        claims["iss"] = json!(issuer);
+    });
+    assert_eq!(page.status, 409);
+    assert!(
+        page.body.contains("takes no personal Microsoft account"),
+        "{}",
+        page.body
+    );
+
+    // A sign-in is its own browser's, its own provider's and good once.
+    let url = text(&browser.ok(&world, "sign-in", what("google")), "url");
+    let page = Browser::default().at_the_provider(&world, &url, "kim", |_| {});
+    assert!(
+        page.status == 409 && page.body.contains("not begun in this browser"),
+        "{}",
+        page.body
+    );
+    let state = &members(url.split_once('?').unwrap().1)["state"];
+    let kept = browser.cookies.clone();
+    let page = browser.get(&world, &format!("/app/signed-in/microsoft?state={state}&code=x"));
+    assert!(
+        page.status == 409 && page.body.contains("not begun in this browser"),
+        "{}",
+        page.body
+    );
+    browser.cookies = kept;
+    let page = browser.get(&world, "/app/signed-in/google?state=another&code=x");
+    assert!(
+        page.status == 409 && page.body.contains("not begun in this browser"),
+        "{}",
+        page.body
+    );
+
+    // None of them used the link.
+    assert_eq!(browser.sign_in(&world, "kim", what("google")).status, 303);
+
+    // A secret the provider does not take any more is said to be that.
+    std::fs::write(world.scratch.path("secret"), "replaced").unwrap();
+    let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(page.status, 503);
+    assert!(
+        page.body.contains("does not take this server&#39;s own secret")
+            || page.body.contains("own secret any more"),
+        "{}",
+        page.body
+    );
+    // And the new one is used without a restart.
+    std::fs::write(world.scratch.path("secret"), SECRET).unwrap();
+    assert_eq!(
+        Browser::default()
+            .sign_in(&world, "kim", json!({"provider": "google"}))
+            .status,
+        303
+    );
+    // A file that holds nothing, or is not there, is not told as the provider's refusal of the one before.
+    std::fs::write(world.scratch.path("secret"), "\n").unwrap();
+    for _ in 0..2 {
+        let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
+        assert_eq!(page.status, 503);
+        assert!(page.body.contains("did not confirm who you are"), "{}", page.body);
+        let _ = std::fs::remove_file(world.scratch.path("secret"));
+    }
+    let log = world.log();
+    assert!(log.contains("client secret holds nothing"), "{log}");
+}
+
+#[test]
+fn a_members_own_link_asks_whether_it_is_theirs() {
+    let world = World::new("app-own");
+    let opened = world.member("open", json!({}));
+    assert_eq!(opened["app_url"], "https://brigade.example.com/app/");
+    let link = secret_of(&text(&opened, "link"));
+    let mut dana = Browser::default();
+    let looked = dana.ok(&world, "link", json!({"link": link}));
+    assert_eq!(looked["installation"]["human_label"], "dana");
+    // Without a yes nothing begins, and a no ends it.
+    let (status, error) = dana.ask(&world, "sign-in", json!({"provider": "google", "link": link}));
+    assert_eq!(
+        (status, error["details"]["field"].as_str()),
+        (400, Some("mine")),
+        "{error}"
+    );
+    dana.ok(&world, "refuse-link", json!({"link": link}));
+    let (status, _) = dana.ask(
+        &world,
+        "sign-in",
+        json!({"provider": "google", "link": link, "mine": true}),
+    );
+    assert_eq!(status, 409);
+
+    let mut dana = world.owner_in();
+    assert_eq!(dana.me(&world)["teams"][0]["owner"], true);
+    // The member needs no link from now on.
+    let opened = world.member("open", json!({}));
+    assert_eq!(opened.get("link"), None, "{opened}");
+
+    // Another account of hers, which signs in alone afterwards.
+    let page = dana.sign_in(&world, "dana-at-home", json!({"provider": "google", "add": true}));
+    assert_eq!(
+        page.header("location"),
+        Some("/app/sign-in#added"),
+        "{}",
+        page.body
+    );
+    let mut home = Browser::default();
+    assert_eq!(
+        home.sign_in(&world, "dana-at-home", json!({"provider": "google"}))
+            .status,
+        303
+    );
+    assert_eq!(
+        home.me(&world)["teams"][0]["person_id"],
+        dana.me(&world)["teams"][0]["person_id"]
+    );
+    // Out everywhere is out with every account of hers.
+    home.ok(&world, "sign-out", json!({"everywhere": true}));
+    dana.is_signed_out(&world);
+    let page = dana.sign_in(&world, "dana", json!({"provider": "microsoft"}));
+    assert_eq!(page.status, 303, "{}", page.body);
+    let (status, _) = Browser::default().ask(&world, "sign-in", json!({"provider": "google", "add": true}));
+    assert_eq!(status, 401);
+    // Begun by one and completed when another is signed in in the browser: it is added to neither.
+    let url = text(
+        &dana.ok(&world, "sign-in", json!({"provider": "google", "add": true})),
+        "url",
+    );
+    let kim = world.invited("kim");
+    dana.cookies.extend(kim.cookies.clone());
+    assert_eq!(
+        dana.at_the_provider(&world, &url, "dana-elsewhere", |_| {})
+            .status,
+        409
+    );
+}
+
+#[test]
+fn who_is_signed_in_invites_and_the_owner_removes() {
+    let mut world = World::new("app-acts");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let invited = kim.ok(&world, "invite", json!({"team_ref": team, "name": "Lou"}));
+    let link = secret_of(&text(&invited, "link"));
+    let mut lou = Browser::default();
+    assert_eq!(
+        lou.sign_in(&world, "lou", json!({"provider": "microsoft", "link": link}))
+            .status,
+        303
+    );
+    let waiting = kim.ok(&world, "invite", json!({"team_ref": team, "name": "Max"}));
+    let what = json!({"team_ref": team, "invitation_id": waiting["invitation_id"]});
+    let (status, _) = lou.ask(&world, "withdraw", what.clone());
+    assert_eq!(status, 400, "another's invitation is none that Lou can see");
+    kim.ok(&world, "withdraw", what);
+
+    // Kim opens an invitation of somebody else's: Kim is in the team, so it goes on waiting.
+    let link = text(&world.member("invite", json!({"name": "Pat"})), "link");
+    let page = kim.sign_in(
+        &world,
+        "kim",
+        json!({"provider": "google", "link": secret_of(&link)}),
+    );
+    assert_eq!(page.header("location"), Some("/app/sign-in#already-in"));
+    kim.ok(&world, "link", json!({"link": secret_of(&link)}));
+
+    // A restart signs nobody out, and only the owner removes.
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let person = |browser: &mut Browser| browser.me(&world)["teams"][0]["person_id"].clone();
+    let (kims, lous) = (person(&mut kim), person(&mut lou));
+    let (status, _) = kim.ask(&world, "remove", json!({"team_ref": team, "person_id": lous}));
+    assert_eq!(status, 403);
+    let removed = dana.ok(&world, "remove", json!({"team_ref": team, "person_id": kims}));
+    assert_eq!(
+        (&removed["name"], &removed["changed"]),
+        (&json!("kim"), &json!(true))
+    );
+    kim.is_let_go(&world);
+    lou.me(&world);
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google"}));
+    assert_eq!(page.status, 409);
+
+    // Out here, and out everywhere.
+    let mut elsewhere = Browser::default();
+    assert_eq!(
+        elsewhere
+            .sign_in(&world, "lou", json!({"provider": "microsoft"}))
+            .status,
+        303
+    );
+    let before = lou.cookies.clone();
+    lou.ok(&world, "sign-out", json!({}));
+    assert!(lou.cookies.is_empty());
+    lou.cookies = before;
+    lou.is_signed_out(&world);
+    elsewhere.me(&world);
+    assert_eq!(
+        lou.sign_in(&world, "lou", json!({"provider": "microsoft"}))
+            .status,
+        303
+    );
+    lou.ok(&world, "sign-out", json!({"everywhere": true}));
+    elsewhere.is_signed_out(&world);
+}
+
+#[test]
+fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser() {
+    let world = World::new("app-account");
+    let (mut kim, mut lou) = (world.invited("kim"), world.invited("lou"));
+    let id = |browser: &mut Browser| browser.me(&world)["account"]["id"].as_str().unwrap().to_owned();
+    let (kims, lous) = (id(&mut kim), id(&mut lou));
+    assert_ne!(kims, lous);
+    assert_eq!(kims.len(), 64, "{kims}");
+    // Lou signs in where Kim's page is open: the cookie is Lou's, and the page still says that it is Kim's.
+    let ask = |browser: &mut Browser, name: &str, body: &Value, account: &str| {
+        let headers = [
+            ("Origin", world.address),
+            ("Brigade-App", "1"),
+            ("Brigade-Account", account),
+        ];
+        let page = browser.send(
+            &world,
+            "POST",
+            &format!("/app/api/{name}"),
+            &headers,
+            &body.to_string(),
+        );
+        (page.status, page.json())
+    };
+    let team = json!({"team_ref": world.team});
+    let adds = act(&world, 7, json!({"do": "add", "title": "Of Kim's page"}));
+    let nothing = json!({});
+    // Whatever a page can ask for once it has an account.
+    for (name, body) in [
+        ("act", &adds),
+        ("board", &team),
+        ("people", &team),
+        ("sign-out", &nothing),
+        ("changes", &team),
+        ("item", &team),
+        ("project", &team),
+        ("requirement", &team),
+        ("search", &team),
+        ("sign-in", &nothing),
+        ("invite", &team),
+        ("withdraw", &team),
+        ("remove", &team),
+        ("join-persons", &team),
+        ("part-installation", &team),
+        ("confirm-list", &team),
+        ("star", &team),
+    ] {
+        for account in [kims.as_str(), "", "x"] {
+            let (status, answer) = ask(&mut lou, name, body, account);
+            assert_eq!(
+                (status, answer["error"]["code"].as_str()),
+                (401, Some("unauthenticated")),
+                "{name} {account}: {answer}"
+            );
+        }
+    }
+    assert!(!world.changes().keys().any(|path| path.starts_with("items/")));
+    // Lou is signed in still, `me` says to any page who is, and Lou's own page does what it asks.
+    assert_eq!(
+        ask(&mut lou, "me", &json!({}), &kims).1["result"]["account"]["id"],
+        lous.as_str()
+    );
+    let (status, answer) = ask(&mut lou, "act", &adds, &lous);
+    assert_eq!(status, 200, "{answer}");
+}
+
+#[test]
+fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
+    let world = World::new("app-guard");
+    let mut kim = world.invited("kim");
+    let ours = ("Origin", "https://brigade.example.com");
+    for headers in [
+        vec![],
+        vec![ours],
+        vec![("Brigade-App", "1")],
+        vec![("Origin", "https://evil.example"), ("Brigade-App", "1")],
+        vec![("Origin", "null"), ("Brigade-App", "1")],
+        vec![
+            ("Origin", "https://brigade.example.com.evil.example"),
+            ("Brigade-App", "1"),
+        ],
+    ] {
+        let page = kim.send(&world, "POST", "/app/api/sign-out", &headers, "{}");
+        assert_eq!(page.status, 400, "{headers:?}: {}", page.body);
+    }
+    kim.me(&world);
+    let headers = [ours, ("Brigade-App", "1")];
+    assert_eq!(kim.send(&world, "GET", "/app/api/me", &headers, "").status, 400);
+    assert_eq!(
+        kim.send(&world, "POST", "/app/api/nothing", &headers, "{}")
+            .status,
+        404
+    );
+    let anything = act(&world, 1, json!({"do": "add", "title": "x"})).to_string();
+    let forged = [("Origin", "https://evil.example"), ("Brigade-App", "1")];
+    assert_eq!(
+        kim.send(&world, "POST", "/app/api/act", &forged, &anything)
+            .status,
+        400
+    );
+    assert!(!world.changes().keys().any(|path| path.starts_with("items/")));
+    assert_eq!(
+        kim.send(&world, "POST", "/app/api/me", &headers, "[]").status,
+        400
+    );
+    for path in [
+        "/app/",
+        "/app/join",
+        "/app/sign-in",
+        "/app/google-light.png",
+        "/app/google-dark.png",
+        "/app/microsoft.svg",
+        "/app/google-sans.woff2",
+        "/app/licences.txt",
+        "/app/7c1d1c1e/board",
+    ] {
+        let page = kim.get(&world, path);
+        assert_eq!(page.status, 200, "{path}");
+        for (name, holds) in [
+            ("content-security-policy", "default-src 'none'; script-src 'self'"),
+            ("content-security-policy", "frame-ancestors 'none'"),
+            ("referrer-policy", "same-origin"),
+            ("x-content-type-options", "nosniff"),
+            ("cache-control", "no-store"),
+            ("strict-transport-security", "max-age="),
+        ] {
+            assert!(
+                page.header(name).is_some_and(|value| value.contains(holds)),
+                "{path}: {}",
+                page.head
+            );
+        }
+    }
+    assert_eq!(kim.get(&world, "/app").header("location"), Some("/app/"));
+    for path in [
+        "/app/nothing.js",
+        "/app/app-00000000.js",
+        "/application",
+        "/app/sign-in/x.html",
+    ] {
+        assert_eq!(kim.get(&world, path).status, 404, "{path}");
+    }
+
+    // A page says what the rules say, and never as HTML.
+    let info = world.server.post(None, "/v1/info", &json!({})).1;
+    let capabilities = info["result"]["capabilities"].as_array().unwrap();
+    assert!(capabilities.contains(&json!("board.app")), "{info}");
+
+    let log = world.log();
+    assert!(
+        log.contains("people sign in to it with Google and Microsoft"),
+        "{log}"
+    );
+    assert!(
+        log.contains("client secret at Microsoft ended on 2000-01-01, by the app"),
+        "{log}"
+    );
+    assert!(log.contains("invited somebody to the board of team ops"), "{log}");
+    assert!(
+        log.contains("a person signed in to the board of team ops"),
+        "{log}"
+    );
+    let cookie = &kim.cookies["__Host-brigade"];
+    for never in [
+        "kim",
+        "example.com/app/join",
+        SECRET,
+        "id of",
+        "code-",
+        cookie.as_str(),
+        "/authorize",
+    ] {
+        assert!(!log.contains(never), "{never}: {log}");
+    }
+    let data = std::fs::read_dir(world.scratch.path("data")).unwrap();
+    assert!(data.count() > 0);
+}
+
+/// A request with its headers, answered as bytes, on a connection that may be used again.
+struct Line {
+    stream: TcpStream,
+    head: String,
+}
+
+impl Line {
+    fn to(world: &World, browser: &Browser) -> Self {
+        let authority = world.server.url.strip_prefix("http://").unwrap();
+        let stream = TcpStream::connect(authority).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        let cookies: Vec<String> = browser
+            .cookies
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let head = format!(
+            "Host: {authority}\r\nOrigin: {}\r\nBrigade-App: 1\r\nCookie: {}\r\n",
+            world.address,
+            cookies.join("; ")
+        );
+        Self { stream, head }
+    }
+
+    fn sends(&mut self, target: &str, more: &str, body: &Value) {
+        let body = body.to_string();
+        let request = format!(
+            "POST {target} HTTP/1.1\r\n{}{more}Content-Length: {}\r\n\r\n{body}",
+            self.head,
+            body.len()
+        );
+        self.stream.write_all(request.as_bytes()).unwrap();
+    }
+
+    /// Sends a body whose control character is the byte `with` instead, and reads the answer.
+    fn sends_bytes(&mut self, target: &str, body: &[u8], with: u8) -> (u16, Value) {
+        let body: Vec<u8> = body
+            .iter()
+            .map(|byte| if *byte == 1 { with } else { *byte })
+            .collect();
+        assert!(body.contains(&with));
+        let head = format!(
+            "POST {target} HTTP/1.1\r\n{}Content-Length: {}\r\n\r\n",
+            self.head,
+            body.len()
+        );
+        self.stream.write_all(head.as_bytes()).unwrap();
+        self.stream.write_all(&body).unwrap();
+        let (head, body) = self.answer();
+        let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+        let envelope: Value = serde_json::from_slice(&body).unwrap();
+        (status, envelope["error"].clone())
+    }
+
+    /// The head and the body of one answer, and nothing of the next.
+    fn answer(&mut self) -> (String, Vec<u8>) {
+        let mut head = Vec::new();
+        let mut byte = [0];
+        while !head.ends_with(b"\r\n\r\n") {
+            self.stream.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length: "))
+            .unwrap();
+        let mut body = vec![0; length.parse().unwrap()];
+        self.stream.read_exact(&mut body).unwrap();
+        (head, body)
+    }
+
+    /// Whether the server has closed it.
+    fn is_closed(&mut self) -> bool {
+        matches!(self.stream.read(&mut [0]), Ok(0) | Err(_))
+    }
+}
+
+fn example(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../app/examples/{name}.json"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The members of a work item that do not say who a person is: a server gives its own ids.
+fn told(item: &Value) -> Value {
+    let mut item = item.clone();
+    for member in ["assignee_id", "assignee_may_be", "answered_by"] {
+        item.as_object_mut().unwrap().remove(member);
+    }
+    if let Some(commented) = item.get_mut("commented") {
+        let mut counts: Vec<_> = commented
+            .as_object()
+            .unwrap()
+            .values()
+            .map(|count| count.as_u64().unwrap())
+            .collect();
+        counts.sort_unstable();
+        *commented = counts.into();
+    }
+    item
+}
+
+/// The board that the app's examples are folded from, pushed by a member, reads over HTTP as they do.
+#[test]
+fn a_board_is_read_and_followed() {
+    let world = World::new("app-board");
+    let mut kim = world.invited("kim");
+    let team = json!({"team_ref": world.team});
+    let files = example("files");
+    let first = usize::try_from(files["board"].as_u64().unwrap()).unwrap();
+    let pushed = |files: &[Value]| {
+        let changes: Vec<Value> = files
+            .iter()
+            .filter(|file| !text(file, "path").starts_with("people/"))
+            .map(|file| json!({"path": file["path"], "content": file["text"]}))
+            .collect();
+        world.member("push", json!({"changes": changes}));
+    };
+    let files = files["files"].as_array().unwrap();
+    pushed(&files[..first]);
+
+    let board = kim.ok(&world, "board", team.clone());
+    let wanted = &example("board")[0]["answers"]["result"];
+    let items = |of: &Value| {
+        of["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(told)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(items(&board), items(wanted));
+    assert_eq!(board["limits"], wanted["limits"]);
+    assert_eq!(board["you"], kim.me(&world)["teams"][0]["person_id"]);
+    assert_eq!(board["team_name"], "ops");
+    let page = kim.get(&world, "/app/").body;
+    let build = text(&board, "app");
+    for name in [format!("/app/{build}.js"), format!("/app/{build}.css")] {
+        assert!(page.contains(&name), "{page}");
+        let page = kim.get(&world, &name);
+        assert_eq!(page.status, 200);
+        assert_eq!(
+            page.header("cache-control"),
+            Some("public, max-age=31536000, immutable")
+        );
+    }
+
+    // Nothing new: at once, and after a wait.
+    let mut asked = json!({"team_ref": world.team, "after": board["cursor"], "wait_seconds": 1});
+    let nothing = kim.ok(&world, "changes", asked.clone());
+    assert_eq!(
+        (&nothing["items"], &nothing["cursor"]),
+        (&json!([]), &board["cursor"])
+    );
+    assert_eq!(nothing.get("lists"), None, "{nothing}");
+
+    // What a member changes reaches a browser that waits.
+    asked["wait_seconds"] = json!(30);
+    let mut line = Line::to(&world, &kim);
+    line.sends("/app/api/changes", "", &asked);
+    std::thread::sleep(Duration::from_millis(200));
+    let began = std::time::Instant::now();
+    pushed(&files[first..]);
+    let (_, body) = line.answer();
+    assert!(began.elapsed() < Duration::from_secs(10));
+    let changed: Value = serde_json::from_slice(&body).unwrap();
+    let wanted = &example("changes")[0]["answers"]["result"];
+    assert_eq!(items(&changed["result"]), items(wanted));
+    let again = kim.ok(&world, "board", team.clone());
+    assert_eq!(changed["result"]["cursor"], again["cursor"]);
+    assert!(again["position"].as_u64() > board["position"].as_u64());
+
+    // A cursor that is nobody's has the board read whole again.
+    asked["after"] = json!("b1.1.00000000000000000000000000000000");
+    assert_eq!(kim.ok(&world, "changes", asked.clone()), json!({"reset": true}));
+
+    let id = text(&items(wanted)[0], "id");
+    let item = kim.ok(&world, "item", json!({"team_ref": world.team, "id": id}));
+    assert_eq!(
+        (&item["item"]["id"], &item["position"]),
+        (&json!(id), &again["position"])
+    );
+    let (status, error) = kim.ask(&world, "item", json!({"team_ref": world.team, "id": "nobody"}));
+    assert_eq!(
+        (status, error["message"].as_str()),
+        (404, Some("The board has no such work item."))
+    );
+    let found = kim.ok(
+        &world,
+        "search",
+        json!({"team_ref": world.team, "query": "field"}),
+    );
+    assert_eq!(found["found"][0]["in"], "title", "{found}");
+
+    // Nobody waits longer than half a minute.
+    let (status, _) = kim.ask(
+        &world,
+        "changes",
+        json!({"team_ref": world.team, "after": "x", "wait_seconds": 31}),
+    );
+    assert_eq!(status, 400);
+}
+
+/// An act of the app's, with an id of its own when `act_id` is a number.
+fn act(world: &World, act_id: u32, act: Value) -> Value {
+    json!({"team_ref": world.team, "act_id": format!("0b5c1a52-7d0e-4c55-9b1e-{act_id:012x}"), "act": act})
+}
+
+impl World {
+    /// The changes the server has of the board, by path.
+    fn changes(&self) -> BTreeMap<String, Value> {
+        let (mut had, mut after) = (BTreeMap::new(), Value::Null);
+        loop {
+            let read = self.member("changes", json!({"after": after}));
+            let changes = read["changes"].as_array().unwrap();
+            if changes.is_empty() {
+                return had;
+            }
+            for change in changes {
+                let content = serde_json::from_str(change["content"].as_str().unwrap()).unwrap();
+                had.insert(text(change, "path"), content);
+            }
+            after = read["cursor"].clone();
+        }
+    }
+}
+
+/// A person's act is one file of the board, whatever is sent again: a colleague's change and a server that was cut off
+/// may be between the two.
+#[test]
+fn an_act_is_done_once() {
+    let mut world = World::new("app-act");
+    let mut kim = world.invited("kim");
+    let you = kim.me(&world)["teams"][0]["person_id"].clone();
+    let add = act(&world, 1, json!({"do": "add", "title": "  Send   the mail "}));
+    let added = kim.ok(&world, "act", add.clone());
+    assert_eq!(
+        (&added["changed"], &added["item"]["title"]),
+        (&json!(true), &json!("Send the mail"))
+    );
+    let id = text(&added["item"], "id");
+    let path = |changes: &BTreeMap<String, Value>| {
+        let mut paths = changes.keys().filter(|path| path.starts_with("items/"));
+        (paths.next().unwrap().clone(), paths.count())
+    };
+    let changes = world.changes();
+    let (first, more) = path(&changes);
+    assert_eq!(more, 0);
+    let change = &changes[&first];
+    assert_eq!((&change["by"], &change["by_id"]), (&json!("kim"), &you));
+    assert_eq!(change.get("session"), None);
+    // Nobody changed this board's lists, so no file says which they are.
+    let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
+    let lists = board["lists"].as_array().unwrap().iter();
+    let keys: Vec<String> = lists.map(|list| text(list, "key")).collect();
+    assert_eq!(keys, ["todo", "doing", "done"]);
+    assert_eq!(added["item"]["list"], "todo");
+
+    // The colleague's change comes from their machine, and the server ends as in a power cut.
+    let closes = json!({"v": 1, "item": id, "seq": 2, "at": "2026-12-24T00:00:00Z", "by": "sam", "session": "s",
+                        "set": {"closed": true}});
+    let theirs = json!({"path": format!("items/{id}/000000002-1767225600000-00000001.json"), "content": closes.to_string()});
+    world.member("push", json!({"changes": [theirs]}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let mut upper = add.clone();
+    upper["act_id"] = json!(text(&add, "act_id").to_uppercase());
+    for again in [&add, &upper] {
+        let again = kim.ok(&world, "act", again.clone());
+        assert_eq!(
+            (&again["changed"], &again["item"]["id"], &again["item"]["state"]),
+            (&json!(true), &json!(id), &json!("ended"))
+        );
+        assert!(
+            again.get("lists").is_some(),
+            "it is told all it may have missed: {again}"
+        );
+    }
+    assert_eq!(path(&world.changes()).1, 1);
+
+    // The same id is another act of another person, on their own.
+    let mut lee = world.invited("lee");
+    let theirs = lee.ok(&world, "act", add.clone());
+    assert_ne!(theirs["item"]["id"], json!(id));
+    assert_eq!(theirs["item"]["number"], 2);
+
+    // What the server does not take, it says, and it writes nothing.
+    let entries = world.changes().len();
+    let comment = |body: &str| act(&world, 2, json!({"do": "comment", "id": id, "text": body}));
+    let headers = [("Origin", world.address), ("Brigade-App", "1")];
+    let half = comment("cut").to_string().replace("cut", "\\ud83d");
+    let page = kim.send(&world, "POST", "/app/api/act", &headers, &half);
+    assert_eq!(page.status, 400);
+    assert!(
+        text(&page.json()["error"], "message").contains("no character"),
+        "{}",
+        page.body
+    );
+    let mut line = Line::to(&world, &kim);
+    let (status, error) = line.sends_bytes(
+        "/app/api/act",
+        &comment("cut").to_string().replace("cut", "\u{1}").into_bytes(),
+        0xff,
+    );
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (400, &json!("malformed_json"))
+    );
+    let mut unnamed = comment("x");
+    unnamed["act_id"] = json!("not-a-uuid");
+    let unknown = act(&world, 3, json!({"do": "delete", "id": id}));
+    let nobody = act(&world, 3, json!({"do": "assign", "id": id}));
+    for (body, field) in [(unnamed, "act_id"), (unknown, "act"), (nobody, "act")] {
+        let (status, error) = kim.ask(&world, "act", body);
+        assert_eq!(
+            (status, &error["details"]["field"]),
+            (400, &json!(field)),
+            "{error}"
+        );
+    }
+    let (status, error) = kim.ask(&world, "act", comment(&"x".repeat(1 << 20)));
+    assert_eq!((status, &error["details"]["field"]), (400, &json!("body")));
+    let (status, error) = kim.ask(&world, "act", comment(" "));
+    assert_eq!(
+        (status, &error["message"]),
+        (400, &json!("The comment is empty."))
+    );
+    assert_eq!(world.changes().len(), entries);
+
+    // The longest text there can be, over the longest there was.
+    let long = |of: &str| of.repeat(65_536);
+    for (n, was, is) in [
+        (4, String::new(), long("\u{1d11e}")),
+        (5, long("\u{1d11e}"), long("\u{1d122}")),
+    ] {
+        let edit = json!({"do": "edit", "id": id, "description": {"was": was, "is": is}});
+        assert_eq!(kim.ok(&world, "act", act(&world, n, edit))["changed"], true);
+    }
+    let whole = kim.ok(&world, "item", json!({"team_ref": world.team, "id": id}));
+    assert_eq!(whole["item"]["description"], json!(long("\u{1d122}")));
+}
+
+/// The four acts on a decision, by two people: each is written down as the word of who is signed in, whoever the act
+/// says that it is of.
+#[test]
+fn a_decision_is_the_word_of_who_is_signed_in() {
+    let world = World::new("app-decision");
+    let (mut kim, mut lee) = (world.invited("kim"), world.invited("lee"));
+    let person = |of: &mut Browser| of.me(&world)["teams"][0]["person_id"].clone();
+    let (kims, lees) = (person(&mut kim), person(&mut lee));
+    let add = act(&world, 1, json!({"do": "add", "title": "Pick the colour"}));
+    let on = format!("items/{}", text(&kim.ok(&world, "act", add)["item"], "id"));
+    let ask = json!({"do": "add-decision", "in": on, "question": "Which colour?", "of": {"person_id": lees}});
+    let asked = kim.ok(&world, "act", act(&world, 2, ask));
+    let question = asked["decision"].clone();
+    assert_eq!(asked["asked"][0]["of_id"], lees);
+
+    let forged = json!({"do": "answer-decision", "in": on, "version": question, "answer": "Teal.",
+                        "given_by": "lee", "given_by_id": lees, "by_session": true});
+    let news = kim.ok(&world, "act", act(&world, 3, forged))["decision"].clone();
+    let back = json!({"do": "take-back-decision", "in": on, "version": news});
+    let open = kim.ok(&world, "act", act(&world, 4, back));
+    assert_eq!(open["asked"][0]["version"], question);
+    let own = json!({"do": "answer-decision", "in": on, "version": question, "answer": "Red."});
+    let settled = lee.ok(&world, "act", act(&world, 1, own));
+    assert_eq!(settled["asked"], json!([]));
+    let again = json!({"do": "add-decision", "in": on, "question": "How soon?"});
+    let second = kim.ok(&world, "act", act(&world, 5, again))["decision"].clone();
+    let withdrawn = json!({"do": "withdraw-decision", "in": on, "version": second, "why": "It is done."});
+    assert_eq!(
+        kim.ok(&world, "act", act(&world, 6, withdrawn))["asked"],
+        json!([])
+    );
+
+    let written: Vec<Value> = world.changes().into_values().collect();
+    let answers = written
+        .iter()
+        .filter(|change| change["decision"]["answer"].is_string());
+    let whose = |change: &Value| {
+        let decision = &change["decision"];
+        (
+            decision["answer"].clone(),
+            decision["given_by_id"].clone(),
+            change["by_id"].clone(),
+            decision.get("by_session").cloned(),
+        )
+    };
+    let mut whose: Vec<_> = answers.map(whose).collect();
+    whose.sort_by_key(|one| one.0.to_string());
+    assert_eq!(
+        whose,
+        [
+            (json!("Red."), lees.clone(), lees, None),
+            (json!("Teal."), kims.clone(), kims, None)
+        ]
+    );
+}
+
+/// Two people at one work item, and members' machines that push all the while: each act is there once, also one that
+/// had to be sent again, and what one wrote over the other's text is refused.
+#[test]
+fn acts_of_several_people_meet_the_pushes_of_members() {
+    const PUSHES: usize = 60;
+    let world = World::new("app-acts-meet");
+    let (mut kim, mut lee) = (world.invited("kim"), world.invited("lee"));
+    let added = kim.ok(
+        &world,
+        "act",
+        act(&world, 1, json!({"do": "add", "title": "Shared"})),
+    );
+    let id = text(&added["item"], "id");
+    let world = &world;
+    std::thread::scope(|scope| {
+        for (who, browser) in [(1, &mut kim), (2, &mut lee)] {
+            let id = &id;
+            scope.spawn(move || {
+                for n in 0..25 {
+                    let comment = json!({"do": "comment", "id": id, "text": format!("{who} {n}")});
+                    let said = browser.taken(world, PUSHES, &act(world, who * 100 + n, comment));
+                    assert_eq!(said["changed"], true);
+                }
+            });
+        }
+        scope.spawn(|| {
+            for n in 0..PUSHES {
+                let item = format!("{n:016x}");
+                let content = json!({"v": 1, "item": item, "seq": 1, "at": "2026-12-24T00:00:00Z", "by": "sam",
+                                     "set": {"number": 100 + n, "title": "t", "list": "todo"}});
+                let path = format!("items/{item}/000000001-1767225600000-00000001.json");
+                world.member("push", json!({"changes": [{"path": path, "content": content.to_string()}]}));
+            }
+        });
+    });
+    let whole = kim.ok(world, "item", json!({"team_ref": world.team, "id": id}));
+    let comments = whole["item"]["comments"].as_array().unwrap().iter();
+    let mut said: Vec<String> = comments.map(|comment| text(comment, "text")).collect();
+    said.sort();
+    let mut wanted: Vec<String> = (1..=2)
+        .flat_map(|who| (0..25).map(move |n| format!("{who} {n}")))
+        .collect();
+    wanted.sort();
+    assert_eq!(said, wanted);
+
+    let title = |n, was: &str, is: &str| {
+        act(
+            world,
+            n,
+            json!({"do": "edit", "id": id, "title": {"was": was, "is": is}}),
+        )
+    };
+    // Nobody pushes any more, so an act is taken the first time it is sent.
+    kim.ok(world, "act", title(2, "Shared", "Kim's"));
+    let (status, error) = lee.ask(world, "act", title(3, "Shared", "Lee's"));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("text_changed"))
+    );
+    lee.ok(world, "act", title(4, "Kim's", "Lee's"));
+}
+
+/// The owner settles in the browser who is who, and no line of the log says who that was.
+#[test]
+fn the_owner_settles_the_list_in_the_app() {
+    let world = World::new("app-owner");
+    let content = json!({"v": 1, "item": "00000000000000aa", "seq": 1, "at": "2026-12-24T00:00:00Z", "by": "sam",
+                         "set": {"number": 1, "title": "t", "list": "todo"}});
+    let path = "items/00000000000000aa/000000001-1767225600000-00000001.json";
+    world.member(
+        "push",
+        json!({"changes": [{"path": path, "content": content.to_string()}]}),
+    );
+    let mut dana = world.owner_in();
+    let mut kim = world.invited("kim");
+    let all = json!({"team_ref": world.team, "all": true, "move_done": true});
+    let (status, error) = kim.ask(&world, "confirm-list", all.clone());
+    assert_eq!(
+        (status, &error["message"]),
+        (403, &json!("Only the team's owner can do this."))
+    );
+    let confirmed = dana.ok(&world, "confirm-list", all);
+    assert_eq!(confirmed["move_done"], true, "{confirmed}");
+    assert!(confirmed["confirmed"].is_array());
+    let person = |name: &str| {
+        let people = confirmed["people"].as_array().unwrap();
+        people.iter().find(|person| person["name"] == name).unwrap()["person_id"].clone()
+    };
+    let join = json!({"team_ref": world.team, "person_id": person("sam"), "into": person("kim")});
+    let (status, _) = kim.ask(&world, "join-persons", join.clone());
+    assert_eq!(status, 403);
+    assert_eq!(
+        dana.ok(&world, "join-persons", join.clone())["person_id"],
+        person("kim")
+    );
+    let (status, error) = dana.ask(&world, "join-persons", join);
+    assert_eq!(status, 400, "{error}");
+    let part = json!({"team_ref": world.team, "principal_ref": "nobody"});
+    let (status, error) = dana.ask(&world, "part-installation", part);
+    assert_eq!(
+        (status, &error["details"]["field"]),
+        (400, &json!("principal_ref"))
+    );
+    let log = world.log();
+    assert!(
+        log.contains("the owner, in the app, said who is who on the board of"),
+        "{log}"
+    );
+}
+
+/// A page that is open is told every work item of somebody who turned out to be somebody else, though no file of any of
+/// them changed.
+#[test]
+fn an_open_page_follows_two_who_are_one() {
+    let world = World::new("app-two-are-one");
+    let mut dana = world.owner_in();
+    let (mut kim, mut pia) = (world.invited("kim"), world.invited("pia"));
+    let person = |browser: &mut Browser| text(&browser.me(&world)["teams"][0], "person_id");
+    let (kims, pias) = (person(&mut kim), person(&mut pia));
+    let mut hers: Vec<String> = Vec::new();
+    for n in 1..=5 {
+        let add = json!({"do": "add", "title": format!("t{n}"), "assignee": {"person_id": pias}});
+        hers.push(text(&kim.ok(&world, "act", act(&world, n, add))["item"], "id"));
+    }
+    kim.ok(
+        &world,
+        "act",
+        act(&world, 6, json!({"do": "add", "title": "nobody's"})),
+    );
+    let sent = act(&world, 7, json!({"do": "add", "title": "From Pia"}));
+    pia.ok(&world, "act", sent.clone());
+    let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
+    let mut after = board["cursor"].clone();
+    let mut told: BTreeMap<String, Value> = BTreeMap::new();
+    std::thread::scope(|scope| {
+        let waits = scope.spawn(|| {
+            let end = Instant::now() + Duration::from_secs(20);
+            while told.len() < hers.len() && Instant::now() < end {
+                let ask = json!({"team_ref": world.team, "after": after, "wait_seconds": 5});
+                let changed = kim.ok(&world, "changes", ask);
+                after = changed["cursor"].clone();
+                for item in changed["items"].as_array().into_iter().flatten() {
+                    told.insert(text(item, "id"), item["assignee_id"].clone());
+                }
+            }
+        });
+        let join = json!({"team_ref": world.team, "person_id": pias, "into": kims});
+        dana.ok(&world, "join-persons", join);
+        waits.join().unwrap();
+    });
+    // What she sent before the two were one, and sends again now, is done already.
+    let changes = world.changes().len();
+    let again = pia.ok(&world, "act", sent);
+    assert_eq!(
+        (&again["changed"], &again["item"]["title"]),
+        (&json!(true), &json!("From Pia"))
+    );
+    assert_eq!(world.changes().len(), changes);
+    hers.sort();
+    let wanted: BTreeMap<String, Value> = hers.into_iter().map(|id| (id, json!(kims))).collect();
+    assert_eq!(told, wanted);
+}
+
+#[test]
+fn a_board_is_for_whoever_is_let_in_to_its_team() {
+    let world = World::new("app-let-in");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!({"team_ref": world.team});
+    let elsewhere = world
+        .server
+        .post(None, "/v1/team/create", &json!({"team_name": "others"}))
+        .1;
+    let others = json!({"team_ref": elsewhere["result"]["team_ref"], "id": "x", "after": "x", "query": "x"});
+    for name in ["board", "item", "changes", "search", "people"] {
+        let mut asked = others.clone();
+        let (status, _) = kim.ask(&world, name, asked.clone());
+        assert_eq!(status, 403, "{name}");
+        asked["team_ref"] = json!(world.team);
+        let (status, _) = Browser::default().ask(&world, name, asked);
+        assert_eq!(status, 401, "{name}");
+    }
+    let board = kim.ok(&world, "board", team.clone());
+
+    // As many wait as may; the next one is told to come again, and the owner still gets a place.
+    let asked = json!({"team_ref": world.team, "after": board["cursor"], "wait_seconds": 30});
+    let mut lines: Vec<Line> = (0..16).map(|_| Line::to(&world, &kim)).collect();
+    for line in &mut lines {
+        line.sends("/app/api/changes", "", &asked);
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    let (status, error) = kim.ask(&world, "changes", asked.clone());
+    assert_eq!(
+        (status, error["code"].as_str()),
+        (429, Some("rate_limited")),
+        "{error}"
+    );
+    assert!(error["retry_after_ms"].as_u64().unwrap() > 0, "{error}");
+    let mut short = asked.clone();
+    short["wait_seconds"] = json!(1);
+    dana.ok(&world, "changes", short);
+
+    // Whoever is removed is let out of every request that waits, within a second.
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    let began = std::time::Instant::now();
+    dana.ok(
+        &world,
+        "remove",
+        json!({"team_ref": world.team, "person_id": kims}),
+    );
+    for line in &mut lines {
+        let (head, body) = line.answer();
+        assert!(head.starts_with("http/1.1 403"), "{head}");
+        let body = String::from_utf8(body).unwrap();
+        assert!(!body.contains("items"), "{body}");
+    }
+    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    kim.is_let_go(&world);
+}
+
+/// What the app says once stays away where a person put it away: in each of their browsers, and over a restart.
+#[test]
+fn what_is_put_away_stays_away_in_another_browser() {
+    let mut world = World::new("app-put-away");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let put = |what: &str| json!({"team_ref": world.team, "what": what});
+    kim.ok(&world, "put-away", put("welcome"));
+    let two = kim.ok(&world, "put-away", put("keys"));
+    assert_eq!(two["put_away"], json!(["keys", "welcome"]));
+    assert_eq!(kim.ask(&world, "put-away", put("the board")).0, 400);
+    let mut elsewhere = Browser::default();
+    elsewhere.sign_in(&world, "kim", json!({"provider": "google"}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let away = |browser: &mut Browser| browser.me(&world)["teams"][0]["put_away"].clone();
+    assert_eq!(away(&mut elsewhere), json!(["keys", "welcome"]));
+    assert_eq!(away(&mut dana), json!([]));
+    let mut nobody = Browser::default();
+    assert_eq!(
+        nobody
+            .ask(
+                &world,
+                "put-away",
+                json!({"team_ref": world.team, "what": "menu"})
+            )
+            .0,
+        401
+    );
+}
+
+/// What a person stars is with the server: in each of their browsers, over a restart, and nobody else's.
+#[test]
+fn stars_follow_the_person_to_another_browser() {
+    let mut world = World::new("app-stars");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let put = |star: &str, more: Value| {
+        let mut asked = json!({"team_ref": team, "star": star});
+        asked
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        asked
+    };
+    kim.ok(&world, "star", put("board/0123456789abcdef", json!({})));
+    let two = kim.ok(&world, "star", put("board?tag=web&words=%C3%A9", json!({})));
+    assert_eq!(
+        two["stars"],
+        json!(["board?tag=web&words=%C3%A9", "board/0123456789abcdef"])
+    );
+    // Behind the last is the last, however far.
+    kim.ok(
+        &world,
+        "star",
+        put("board/0123456789abcdef", json!({"place": 99})),
+    );
+    kim.ok(&world, "star", put("board/0123456789abcdef", json!({"place": 0})));
+    let mut elsewhere = Browser::default();
+    elsewhere.sign_in(&world, "kim", json!({"provider": "google"}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let stars = |browser: &mut Browser, world: &World| browser.me(world)["teams"][0]["stars"].clone();
+    assert_eq!(
+        stars(&mut elsewhere, &world),
+        json!(["board/0123456789abcdef", "board?tag=web&words=%C3%A9"])
+    );
+    assert_eq!(stars(&mut dana, &world), json!([]));
+    elsewhere.ok(
+        &world,
+        "star",
+        put("board/0123456789abcdef", json!({"gone": true})),
+    );
+    assert_eq!(stars(&mut kim, &world), json!(["board?tag=web&words=%C3%A9"]));
+    for (asked, status) in [
+        (json!({"team_ref": team}), 400),
+        (put("board/1", json!({"place": -1})), 400),
+        (put("board/1", json!({"place": "first"})), 400),
+        (put("board/1", json!({"gone": "yes"})), 400),
+        (json!({"team_ref": "another-team", "star": "board/1"}), 403),
+    ] {
+        assert_eq!(kim.ask(&world, "star", asked.clone()).0, status, "{asked}");
+    }
+    let mut nobody = Browser::default();
+    assert_eq!(nobody.ask(&world, "star", put("board/1", json!({}))).0, 401);
+}
+
+/// Who is in the team is everybody's to read, and how somebody signs in is only the owner's and theirs who let
+/// them in.
+#[test]
+fn everybody_reads_who_is_in_the_team() {
+    let world = World::new("app-people");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!({"team_ref": world.team});
+    let invited = kim.ok(&world, "invite", json!({"team_ref": world.team, "name": "Lou"}));
+    let mut lou = Browser::default();
+    lou.sign_in(
+        &world,
+        "lou",
+        json!({"provider": "google", "link": secret_of(&text(&invited, "link"))}),
+    );
+    world.member("invite", json!({"name": "Pat"}));
+    let read = |browser: &mut Browser| browser.ok(&world, "people", team.clone());
+    let all = read(&mut dana).to_string();
+    for one in ["kim@example.com", "lou@example.com", "dana@example.com", "Pat"] {
+        assert!(all.contains(one), "{one}: {all}");
+    }
+    let kims = read(&mut kim).to_string();
+    assert!(kims.contains("lou@example.com"), "{kims}");
+    let lous = read(&mut lou).to_string();
+    for said in [&kims, &lous] {
+        assert!(
+            said.contains("dana") && !said.contains("dana@example.com") && !said.contains("Pat"),
+            "{said}"
+        );
+    }
+    assert!(
+        lous.contains("kim") && !lous.contains("kim@example.com"),
+        "{lous}"
+    );
+}
+
+/// A connection is kept where asking twice does nothing twice, and nothing with a secret in it is compressed.
+#[test]
+fn a_connection_is_kept_and_a_board_is_compressed() {
+    let world = World::new("app-line");
+    let dana = world.owner_in();
+    let team = json!({"team_ref": world.team, "query": "x", "after": "x", "name": "Kim", "star": "board/1", "what": "menu"});
+    let mut line = Line::to(&world, &dana);
+    for name in [
+        "me",
+        "providers",
+        "people",
+        "star",
+        "put-away",
+        "board",
+        "changes",
+        "search",
+        "me",
+    ] {
+        line.sends(&format!("/app/api/{name}"), "", &team);
+        let (head, _) = line.answer();
+        assert!(
+            head.starts_with("http/1.1 200") && !head.contains("connection: close"),
+            "{name}: {head}"
+        );
+    }
+    let files = example("files");
+    let changes: Vec<Value> = files["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|file| !text(file, "path").starts_with("people/"))
+        .map(|file| json!({"path": file["path"], "content": file["text"]}))
+        .collect();
+    world.member("push", json!({"changes": changes}));
+    let gzip = "Accept-Encoding: gzip, br\r\n";
+    line.sends("/app/api/people", gzip, &team);
+    assert!(!line.answer().0.contains("content-encoding"));
+    line.sends("/app/api/board", "", &team);
+    let (_, plain) = line.answer();
+    line.sends("/app/api/board", gzip, &team);
+    let (head, packed) = line.answer();
+    assert!(plain.len() > 1024, "{} bytes are too few to show it", plain.len());
+    assert!(head.contains("content-encoding: gzip"), "{head}");
+    let mut read = Vec::new();
+    flate2::read::GzDecoder::new(packed.as_slice())
+        .read_to_end(&mut read)
+        .unwrap();
+    assert_eq!(read, plain);
+    line.sends("/app/api/invite", gzip, &team);
+    let (head, _) = line.answer();
+    assert!(
+        head.contains("connection: close") && !head.contains("content-encoding"),
+        "{head}"
+    );
+    assert!(line.is_closed());
+}
+
+/// Whoever signs in is sent back to the page they were on.
+#[test]
+fn a_sign_in_goes_back_to_where_it_was_begun() {
+    let world = World::new("app-back");
+    let mut kim = world.invited("kim");
+    let back = format!("/app/{}/board?tag=web", world.team);
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google", "back": back}));
+    assert_eq!(page.header("location"), Some(back.as_str()));
+    // Also when it was stopped, and tried again from the page that said so.
+    let what = json!({"provider": "google", "back": back});
+    let url = text(&kim.ok(&world, "sign-in", what), "url");
+    let state = members(url.split_once('?').unwrap().1)["state"].clone();
+    let target = format!("/app/signed-in/google?state={state}&error=access_denied");
+    assert_eq!(kim.get(&world, &target).said()["is"], "stopped");
+    let page = kim.sign_in(&world, "kim", json!({"provider": "google", "again": true}));
+    assert_eq!(page.header("location"), Some(back.as_str()));
+    // To no place that is not the app's, and signed in all the same.
+    for back in [
+        "https://evil.example/app/",
+        "//evil.example/app/",
+        "/app/../v1/info",
+        "",
+    ] {
+        let page = kim.sign_in(&world, "kim", json!({"provider": "google", "back": back}));
+        assert_eq!(page.header("location"), Some("/app/"), "{back}");
+        kim.me(&world);
+    }
+}
+
+#[test]
+fn a_server_with_no_sign_in_has_no_app() {
+    let scratch = Scratch::new("app-none");
+    let server = Server::start(&scratch, &log_arguments("file", &scratch));
+    let made = server
+        .post(None, "/v1/team/create", &json!({"team_name": "ops"}))
+        .1;
+    let (credential, team) = (
+        text(&made["result"], "credential"),
+        text(&made["result"], "team_ref"),
+    );
+    let body = json!({"team_ref": team});
+    for path in ["/app/", "/app/api/me"] {
+        let (status, envelope) = server.post(Some(&credential), path, &body);
+        assert_eq!(
+            (status, envelope["error"]["code"].as_str()),
+            (404, Some("not_found")),
+            "{path}"
+        );
+    }
+    for path in [
+        "/v1/board/open",
+        "/v1/board/invite",
+        "/v1/board/withdraw",
+        "/v1/board/remove",
+    ] {
+        let (status, envelope) = server.post(Some(&credential), path, &body);
+        let reason = envelope["error"]["details"]["reason"].as_str();
+        assert_eq!(
+            (status, reason),
+            (409, Some("app_not_set_up")),
+            "{path}: {envelope}"
+        );
+        assert_eq!(server.post(None, path, &body).0, 401, "{path}");
+    }
+    let info = server.post(None, "/v1/info", &json!({})).1;
+    assert!(!info.to_string().contains("app"), "{info}");
+    server.stop();
+
+    std::fs::write(
+        scratch.path("app.json"),
+        r#"{"address": "http://brigade.example.com", "providers": []}"#,
+    )
+    .unwrap();
+    let mut arguments = log_arguments("file", &scratch);
+    arguments.extend([
+        "--app-config".to_owned(),
+        scratch.path("app.json").display().to_string(),
+    ]);
+    let refused = Server::try_start(&scratch, &arguments).err().unwrap();
+    assert!(
+        refused.contains("address is the server's public address"),
+        "{refused}"
+    );
+}

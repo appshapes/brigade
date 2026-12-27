@@ -1,9 +1,12 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/notify"
@@ -16,12 +19,19 @@ import (
 // for. A page that --out names is not opened, and --no-open opens none.
 // A program that cannot be started is one line on stderr: the page is
 // written all the same, and the command succeeds.
+//
+// A program that started is all the command knows: which window has the
+// page, and whether anybody sees it, no platform says. So no line of
+// Brigade's says that a page is open, and each has the page's address, to
+// open by hand (work item 629, ADR 0082).
 
 // The program of each platform.
 const (
 	// darwinOpener is macOS's own program, at its fixed place: it gives
 	// the file to the application that opens HTML files.
 	darwinOpener = "/usr/bin/open"
+	// darwinScripter runs darwinBrowserScript.
+	darwinScripter = "/usr/bin/osascript"
 	// linuxOpener is the desktop's program, found on PATH.
 	linuxOpener = "xdg-open"
 	// windowsOpener is under SystemRoot, and windowsOpenerEntry the
@@ -43,20 +53,28 @@ const (
 // written and could not be opened; the reason follows it.
 const WorkItemPageNotOpened = "brigade: work-item page wrote the page and did not open it in a browser: "
 
+// PageOpenedNote ends the note of a --json result whose `opened` is true.
+const PageOpenedNote = "; opened says that the default browser was asked to open the page, not that a tab was shown"
+
 // pageOpener is the argument array that opens the page on this kind of
 // machine, or nil and the reason there is none. goos is runtime.GOOS;
 // path is the page's file and address the same as a file: URL; getenv
-// reads the caller's environment and lookPath searches its PATH. Nothing
-// here runs a program, so each platform's form is held by a test on
-// every platform.
+// reads the caller's environment and lookPath searches its PATH; browser
+// is the application that opens the page on macOS, and is asked for there
+// alone. Nothing here runs a program, so each platform's form is held by a
+// test on every platform.
 //
-// macOS takes the path. Linux and Windows take the address: xdg-open
-// wants a URL, and rundll32 gives the rest of its command line to the
-// function as it is, so a path with a space, which Go would put in
+// macOS takes the path, or for a browser of darwinOwnWindow the address,
+// as the browser's own argument. Linux and Windows take the address:
+// xdg-open wants a URL, and rundll32 gives the rest of its command line to
+// the function as it is, so a path with a space, which Go would put in
 // quotes, would not open. The address has no space: fileURL escapes it.
-func pageOpener(goos, path, address string, getenv func(name string) string, lookPath func(name string) (string, bool)) ([]string, string) {
+func pageOpener(goos, path, address string, getenv func(name string) string, lookPath func(name string) (string, bool), browser func() darwinBrowser) ([]string, string) {
 	switch goos {
 	case "darwin":
+		if b := browser(); slices.Contains(darwinOwnWindow, b.id) && strings.HasPrefix(b.path, "/") {
+			return []string{darwinOpener, "-n", "-a", b.path, "--args", address}, ""
+		}
 		return []string{darwinOpener, path}, ""
 	case "linux":
 		p, ok := lookPath(linuxOpener)
@@ -73,6 +91,74 @@ func pageOpener(goos, path, address string, getenv func(name string) string, loo
 	default:
 		return nil, WhyNoOpenerOS
 	}
+}
+
+// A darwinBrowser is an application of macOS: its bundle identifier and
+// where it is. The zero value is one that nobody could name.
+type darwinBrowser struct{ id, path string }
+
+// darwinOwnWindow is the browsers that are given a page as an argument of
+// a start of their own, and not by macOS.
+//
+// macOS gives a file to an application that runs, and when several
+// instances of it run, to the one that it lists first: mostly the one that
+// started first. A test tool that drives the installed browser starts it
+// with no window and with a profile of its own, and such an instance is
+// one more of the same application. When it started before the member's
+// own, it gets the page, and nobody sees it (measured in work item 629).
+//
+// A browser of this list that is started again looks for the instance that
+// has the member's own profile, gives it the address and ends; where none
+// runs, it is that instance itself. A hidden one has another profile, so it
+// is never asked. The list is the channels of Chrome and of Edge, which the
+// test tools drive. Every other browser gets the page from macOS, as
+// before: Safari has no hidden instance, and the others, Firefox and the
+// other browsers made of Chromium among them, were not measured.
+var darwinOwnWindow = []string{
+	"com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.dev", "com.google.Chrome.canary",
+	"com.microsoft.edgemac", "com.microsoft.edgemac.Beta", "com.microsoft.edgemac.Dev", "com.microsoft.edgemac.Canary",
+}
+
+// darwinBrowserScript asks macOS which application opens the file that is
+// its argument, and prints its bundle identifier and its path, a line
+// each. It asks a question of the system and sends nothing to another
+// application, so macOS asks the member for no permission.
+const darwinBrowserScript = `function run(argv) {
+  ObjC.import("AppKit");
+  const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.fileURLWithPath(argv[0]));
+  return app.isNil() ? "" : ObjC.unwrap($.NSBundle.bundleWithURL(app).bundleIdentifier) + "\n" + ObjC.unwrap(app.path);
+}`
+
+const (
+	// darwinBrowserWithin bounds the question, which takes about 0.1 s, and
+	// darwinBrowserEnds what is left for a program that does not end then.
+	darwinBrowserWithin = 2500 * time.Millisecond
+	darwinBrowserEnds   = 500 * time.Millisecond
+	// darwinBrowserMax is the most bytes its answer has.
+	darwinBrowserMax = 4096
+)
+
+// darwinBrowserOf is the application that opens the page on this Mac. One
+// that cannot be named is no failure: macOS then opens the page by itself.
+func darwinBrowserOf(path string, environ []string) darwinBrowser {
+	ctx, cancel := context.WithTimeout(context.Background(), darwinBrowserWithin)
+	defer cancel()
+	out, err := adapterkit.RunOutput(ctx, adapterkit.QuietSpec{
+		Argv: []string{darwinScripter, "-l", "JavaScript", "-e", darwinBrowserScript, path}, Env: pageOpenerEnv(environ), WaitDelay: darwinBrowserEnds,
+	}, darwinBrowserMax)
+	if err != nil {
+		return darwinBrowser{}
+	}
+	return darwinBrowserFrom(string(out))
+}
+
+// darwinBrowserFrom reads the answer of darwinBrowserScript.
+func darwinBrowserFrom(answer string) darwinBrowser {
+	id, path, ok := strings.Cut(strings.TrimSuffix(answer, "\n"), "\n")
+	if !ok || strings.Contains(path, "\n") {
+		return darwinBrowser{}
+	}
+	return darwinBrowser{id: id, path: path}
 }
 
 // onADrive reports whether a Windows path, with no separator at its
@@ -158,14 +244,20 @@ func pageOpenerEnv(environ []string) []string {
 // wait for it. A nil error says that the program started: what the
 // browser did after that, the command does not know.
 func startPageOpener(path string, environ []string) error {
-	pathVar := adapterkit.Getenv(environ, "PATH")
-	argv, why := pageOpener(runtime.GOOS, path, fileURL(path),
-		func(name string) string { return adapterkit.Getenv(environ, name) },
-		func(name string) (string, bool) { return notify.LookPath(pathVar, name) })
+	argv, why := pageOpenerHere(path, environ)
 	if argv == nil {
 		return errors.New(why)
 	}
 	return adapterkit.StartDetached(adapterkit.QuietSpec{Argv: argv, Env: pageOpenerEnv(environ)})
+}
+
+// pageOpenerHere is pageOpener on this machine. It opens nothing.
+func pageOpenerHere(path string, environ []string) ([]string, string) {
+	pathVar := adapterkit.Getenv(environ, "PATH")
+	return pageOpener(runtime.GOOS, path, fileURL(path),
+		func(name string) string { return adapterkit.Getenv(environ, name) },
+		func(name string) (string, bool) { return notify.LookPath(pathVar, name) },
+		func() darwinBrowser { return darwinBrowserOf(path, environ) })
 }
 
 // openPage is the opener of an invocation whose Deps name none. It is a

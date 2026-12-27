@@ -50,6 +50,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -184,6 +185,9 @@ const (
 	ItemRateNotice
 	// ItemDropNotice is the queue-drop notice line.
 	ItemDropNotice
+	// ItemBoardAnswer is an answer of the board that the session's own watcher
+	// found (Tell). No server has it, so it is never acknowledged.
+	ItemBoardAnswer
 )
 
 // String names the kind for logs and sink records.
@@ -195,6 +199,8 @@ func (k ItemKind) String() string {
 		return "rate_notice"
 	case ItemDropNotice:
 		return "drop_notice"
+	case ItemBoardAnswer:
+		return "board_answer"
 	default:
 		return "unknown"
 	}
@@ -217,6 +223,7 @@ type Item struct {
 	Content string
 
 	sender *senderState
+	told   *toldAnswer
 }
 
 // ErrNotInjected is the error a caller passes to Done for an item it chose
@@ -235,6 +242,7 @@ type Pipeline struct {
 	limiter   *limiter
 	deferrals *deferrals
 	notices   []*senderState
+	told      []*toldAnswer
 	drops     noticeWindow
 	// held is the `hold` state (3.3): the pending entries oldest first,
 	// each with its envelope once the server has delivered it to this
@@ -578,6 +586,26 @@ func (p *Pipeline) Pending() []PendingEntry {
 	return p.heldEntries()
 }
 
+// A toldAnswer is one answer of the board on its way into the session.
+type toldAnswer struct {
+	answer frame.BoardAnswer
+	done   func(error)
+	handed bool
+}
+
+// Tell queues an answer of the board for the session; done is called once with
+// what became of it. It takes none, and answers false, while the policy is not
+// Accept: a session that takes no messages now is not handed this one either.
+func (p *Pipeline) Tell(a frame.BoardAnswer, done func(error)) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cfg.Policy != policy.Accept {
+		return false
+	}
+	p.told = append(p.told, &toldAnswer{answer: a, done: done})
+	return true
+}
+
 // Next hands out the next pending injection: rate notices in the order
 // they arose, then the drop notice, then the oldest queued message,
 // framed. ok is false when nothing is pending. The caller injects
@@ -603,6 +631,17 @@ func (p *Pipeline) Next() (Item, bool) {
 	if p.drops.pending {
 		return Item{Kind: ItemDropNotice, Content: DropNotice(p.drops.count)}, true
 	}
+	for _, t := range p.told {
+		if t.handed {
+			continue
+		}
+		t.handed = true
+		content := frame.BuildAnswer(p.cfg.Host, t.answer, p.cfg.TeamName, p.cfg.Instruction)
+		if p.cfg.Wrap {
+			content = frame.Wrap(content, t.answer.SessionName)
+		}
+		return Item{Kind: ItemBoardAnswer, MessageID: frame.AnswerIDPrefix + t.answer.Version, SenderName: noticeName(t.answer.SessionName), Content: content, told: t}, true
+	}
 	q, ok := p.queue.pop()
 	if !ok {
 		return Item{}, false
@@ -627,6 +666,17 @@ func (p *Pipeline) Next() (Item, bool) {
 // leaves it unacknowledged and forgets it, so the server's redelivery is
 // treated afresh. For a notice, Done closes it either way.
 func (p *Pipeline) Done(item Item, err error) Decision {
+	if item.Kind == ItemBoardAnswer && item.told != nil {
+		p.mu.Lock()
+		p.told = slices.DeleteFunc(p.told, func(t *toldAnswer) bool { return t == item.told })
+		p.mu.Unlock()
+		// Outside the lock: the callback is the watcher's.
+		item.told.done(err)
+		if err != nil {
+			return Decision{Outcome: OutcomeNotInjected, MessageID: item.MessageID, Reason: "inject_failed"}
+		}
+		return Decision{Outcome: OutcomeInjected, MessageID: item.MessageID, Reason: item.Kind.String()}
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -640,6 +690,9 @@ func (p *Pipeline) Done(item Item, err error) Decision {
 		p.drops.pending = false
 		return Decision{Outcome: OutcomeNoticeDone, Reason: item.Kind.String()}
 	case ItemMessage:
+	case ItemBoardAnswer:
+		// One that Next did not hand out; the rest are answered above.
+		return Decision{Outcome: OutcomeUnknown, Reason: "not_handed_out"}
 	default:
 		return Decision{Outcome: OutcomeUnknown, Reason: "unknown_item"}
 	}

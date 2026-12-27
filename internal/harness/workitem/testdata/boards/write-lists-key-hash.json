@@ -1,0 +1,40 @@
+{
+  "rule": "The key of a list whose name has no letter of a to z is made of the name as it is written, capitals and all.",
+  "acts": [
+    {
+      "do": "set-lists",
+      "at": "2026-01-02T00:00:00Z",
+      "random": "0011223344556677",
+      "names": [
+        "Работа"
+      ],
+      "gives": {
+        "files": [
+          {
+            "path": "lists/000000001-1767312000000-00112233.json",
+            "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-02T00:00:00Z\",\"lists\":[{\"key\":\"list-e0cd2293\",\"name\":\"Работа\"}]}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

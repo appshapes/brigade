@@ -72,7 +72,7 @@ func TestRealSyncthingIntegration(t *testing.T) {
 	if ps := res["peers"].([]any); len(ps) != 1 || ps[0].(map[string]any)["connected"] != false {
 		t.Errorf("apply peers = %v", ps)
 	}
-	testutil.Eventually(t, 15*time.Second, 100*time.Millisecond, func() bool {
+	testutil.Eventually(t, hangCatcher, 100*time.Millisecond, func() bool {
 		_, err := os.Stat(filepath.Join(folder, ".stfolder"))
 		return err == nil
 	})
@@ -214,7 +214,7 @@ func TestRealSyncthingIntegration(t *testing.T) {
 	applyReq["folders"] = []map[string]string{legacyDocs}
 	call("apply", applyReq)
 	marker := filepath.Join(legacy["path"], ".stfolder")
-	testutil.Eventually(t, 15*time.Second, 100*time.Millisecond, func() bool {
+	testutil.Eventually(t, hangCatcher, 100*time.Millisecond, func() bool {
 		_, err := os.Stat(marker)
 		return err == nil
 	})
@@ -261,7 +261,7 @@ func TestRealSyncthingIntegration(t *testing.T) {
 	if got := readFile(t, filepath.Join(legacy["path"], "kept.md")); got != "a file the folder already holds\n" {
 		t.Errorf("the folder's file after the move = %q", got)
 	}
-	testutil.Eventually(t, 30*time.Second, 100*time.Millisecond, func() bool {
+	testutil.Eventually(t, hangCatcher, 100*time.Millisecond, func() bool {
 		_, err := os.Stat(marker)
 		return err == nil && c.FolderState(scoped["id"]) == "idle"
 	})

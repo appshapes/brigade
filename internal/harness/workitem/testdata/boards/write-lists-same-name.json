@@ -1,0 +1,50 @@
+{
+  "rule": "Two lists cannot have one name but for the case of its letters, when no key says so.",
+  "files": [
+    {
+      "path": "lists/000000001-1767225600001-00000001.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"}]}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "On hold",
+        "ON HOLD"
+      ],
+      "gives": {
+        "refused": "clash: ON HOLD"
+      }
+    },
+    {
+      "do": "set-lists",
+      "by": "dana@example.com",
+      "session": "worker",
+      "at": "2026-02-03T04:05:06.007Z",
+      "random": "00112233445566778899aabbccddeeff",
+      "names": [
+        "On hold",
+        "On hold"
+      ],
+      "gives": {
+        "refused": "clash: On hold"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "todo"
+  }
+}

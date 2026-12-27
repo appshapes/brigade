@@ -1,0 +1,285 @@
+{
+  "rule": "What is more than nine versions does not come back when the nine are settled; who read the same words from another writer has read them.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1767225601000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Number 1\",\"list\":\"todo\",\"description\":\"A.\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225602000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 0.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225603000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:03Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 1.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225604000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:04Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 2.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225605000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 3.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225606000-00000006.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:06Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 4.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225607000-00000007.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:07Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 5.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225608000-00000008.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:08Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 6.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225609000-00000009.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:09Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 7.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225610000-0000000a.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:10Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 8.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225611000-0000000b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:11Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 9.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225612000-0000000c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:12Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 10.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225613000-0000000d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:13Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Version 11.\",\"over\":{\"description\":[\"00000001\"]}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1767225614000-0000000e.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-01-01T00:00:14Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"The one.\",\"over\":{\"description\":[\"00000005\",\"00000006\",\"00000007\",\"00000008\",\"00000009\",\"0000000a\",\"0000000b\",\"0000000c\",\"0000000d\"]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1767225615000-0000000f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-01-01T00:00:15Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Number 2\",\"list\":\"todo\",\"description\":\"A.\"}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1767225616000-00000010.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":2,\"at\":\"2026-01-01T00:00:16Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Same.\",\"over\":{\"description\":[\"0000000f\"]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1767225617000-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":2,\"at\":\"2026-01-01T00:00:17Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Same.\",\"over\":{\"description\":[\"0000000f\"]}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1767225618000-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":3,\"at\":\"2026-01-01T00:00:18Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Kim's.\",\"over\":{\"description\":[\"00000010\"]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1767225619000-00000013.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-01-01T00:00:19Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Number 3\",\"list\":\"todo\",\"description\":\"A.\"}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1767225620000-00000014.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-01-01T00:00:20Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Same.\",\"over\":{\"description\":[\"00000013\"]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1767225621000-00000015.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-01-01T00:00:21Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Other.\",\"over\":{\"description\":[\"00000013\"]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1767225622000-00000016.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":3,\"at\":\"2026-01-01T00:00:22Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Same.\",\"over\":{\"description\":[\"00000015\"]}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000004-1767225623000-00000017.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":4,\"at\":\"2026-01-01T00:00:23Z\",\"by\":\"dana@example.com\",\"set\":{\"description\":\"Last.\",\"over\":{\"description\":[\"00000014\"]}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Number 1",
+        "description": "The one.",
+        "title_version": "00000001",
+        "description_version": "0000000e",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:14Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:03Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:04Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:06Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:07Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:08Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:09Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:11Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:12Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:13Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:14Z",
+            "by": "dana@example.com",
+            "what": "description changed; description settled"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Number 2",
+        "description": "Kim's.",
+        "title_version": "0000000f",
+        "description_version": "00000012",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:15Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:18Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:15Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T00:00:16Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:18Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Number 3",
+        "description": "Last.",
+        "title_version": "00000013",
+        "description_version": "00000017",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:19Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-01T00:00:23Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:19Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-01T00:00:20Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:21Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          },
+          {
+            "at": "2026-01-01T00:00:22Z",
+            "by": "dana@example.com",
+            "what": "description changed; description settled"
+          },
+          {
+            "at": "2026-01-01T00:00:23Z",
+            "by": "dana@example.com",
+            "what": "description changed"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 4,
+    "finished_list": "done"
+  }
+}

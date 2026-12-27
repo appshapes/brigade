@@ -5,6 +5,7 @@
 //! status: nothing a gateway answered with is repeated, because some of it comes from the request. No line
 //! carries a credential, a join secret, a token or a message's text (work item 313).
 
+use brigade_core::access::Maker;
 use brigade_core::record::Event;
 use brigade_core::{Entry, State};
 
@@ -29,6 +30,17 @@ fn team(state: &State, team_ref: &str) -> String {
     }
 }
 
+/// The line for an act of somebody in the app that met another change of its team's board at each of its `tries`. The
+/// app sends the act again and shows nobody the refusal, so the log alone says that a board is this busy (ADR 0066).
+#[must_use]
+pub fn of_a_busy_board(team_name: &str, team_ref: &str, tries: usize) -> String {
+    format!(
+        "the board of team {} ({}) changed during each of {tries} tries to put one change from the app on it; the app sends that one again",
+        plain(team_name),
+        plain(team_ref)
+    )
+}
+
 /// The owner of a team as a line names it: the member whose request the line is about, because only a
 /// team's owner is answered a request that opens or closes its move.
 fn owner(state: &State, team_ref: &str) -> String {
@@ -38,12 +50,21 @@ fn owner(state: &State, team_ref: &str) -> String {
     }
 }
 
+/// Who made a link, as a line names them: the member, or somebody in the app, of whom no line says who.
+fn maker(maker: &Maker) -> String {
+    match maker {
+        Maker::Installation(principal_ref) => format!("member {}", plain(principal_ref)),
+        Maker::Account(_) => "a person in the app".to_owned(),
+    }
+}
+
 /// The lines for the records of one request, read against the state those records were applied to: a team
 /// that a member created or took in from another backend, a member who joined, with the team's move ticket
 /// when that is what let it in, a take-in that its member made again with the key it kept, a team's new
 /// owner, a move that the team's owner opened, a move that its owner or a rotation of the team's join
-/// secret closed, and the record of where a team went, made or cleared by its owner. Every other record
-/// has none.
+/// secret closed, the record of where a team went, made or cleared by its owner, what the owner said of who
+/// is who on the team's board, an invitation to it, an account that was let in, and a person who was removed. Every
+/// other record has none, and no line has an account, an address, a name or a link.
 #[must_use]
 pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
     // One request alone makes a credential unknown and issues another in the same entry: a take-in made
@@ -92,6 +113,51 @@ pub fn of_entry(state: &State, entry: &Entry) -> Vec<String> {
                 "member {} made its take-in of {} again with the retry key of the first: it has a new \
                  credential, and the one it had is not known any more",
                 plain(principal_ref),
+                team(state, team_ref)
+            )),
+            Event::PeopleSettled {
+                team_ref,
+                principal_ref,
+                move_done,
+            } => {
+                let done = if *move_done {
+                    ", and that everyone has moved in"
+                } else {
+                    ""
+                };
+                let owner = if principal_ref.is_empty() {
+                    "the owner, in the app,".to_owned()
+                } else {
+                    format!("member {}", plain(principal_ref))
+                };
+                Some(format!(
+                    "{owner} said who is who on the board of {}{done}",
+                    team(state, team_ref)
+                ))
+            }
+            Event::LinkMade { team_ref, link, .. } if link.installation.is_empty() => Some(format!(
+                "{} invited somebody to the board of {}",
+                maker(&link.maker),
+                team(state, team_ref)
+            )),
+            // An account that was let in before is recorded again when its provider says something new of it.
+            Event::AccountLetIn {
+                team_ref, access, ..
+            } if access.since == record.at => Some(match &access.invited {
+                Some(invited) => format!(
+                    "a person signed in to the board of {}, invited by {}",
+                    team(state, team_ref),
+                    maker(&invited.by)
+                ),
+                None => format!(
+                    "a person signed in to the board of {}, as member {}",
+                    team(state, team_ref),
+                    access.through.iter().map(|of| plain(of)).collect::<Vec<_>>().join(" and ")
+                ),
+            }),
+            Event::PersonRemoved { team_ref, .. } => Some(format!(
+                "{} removed a person from the app of {}",
+                owner(state, team_ref),
                 team(state, team_ref)
             )),
             Event::MemberJoined {
@@ -209,6 +275,7 @@ pub fn of_gateway(gateway: &str, status: u16) -> String {
 
 #[cfg(test)]
 mod tests {
+    use brigade_core::people::People;
     use brigade_core::record::Record;
     use brigade_core::state::{Member, TakeInRetry, Team};
     use brigade_core::{Entry, State, Timestamp};
@@ -238,6 +305,10 @@ mod tests {
             move_ticket: None,
             take_in_retry: None,
             moved_to: None,
+            board: None,
+            settled: false,
+            people: People::default(),
+            access: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };
@@ -297,6 +368,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: "p-alice".to_owned(),
                     taken_in: false,
+                    began_here: false,
                 },
                 joined("p-alice", "alice@example.com"),
                 Event::TeamOwnerChanged {
@@ -376,6 +448,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: "p-alice".to_owned(),
                     taken_in: true,
+                    began_here: false,
                 },
                 joined("p-alice", "alice@example.com"),
             ]),
@@ -601,6 +674,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: String::new(),
                     taken_in: false,
+                    began_here: false,
                 },
                 // A caller that may not own takes a team in with no owner, and has no line either.
                 Event::TeamCreated {
@@ -609,6 +683,7 @@ mod tests {
                     join_secret_hash: "hash-of-the-secret".to_owned(),
                     created_by: String::new(),
                     taken_in: true,
+                    began_here: false,
                 },
                 Event::TeamOwnerChanged {
                     team_ref: "t-1".to_owned(),

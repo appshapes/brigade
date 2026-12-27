@@ -1,0 +1,276 @@
+{
+  "rule": "A text is refused when nothing is left of it, when it is past its cap and when it has a credential's shape, in that order; it is never cut.",
+  "acts": [
+    {
+      "do": "clean-line",
+      "text": "a sbp_x",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "ghp_",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "gho_",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "xgithub_pat_",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "sk-ant-",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "xoxb-",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "brg1.x",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "brg1. x",
+      "most": 60,
+      "gives": {
+        "text": "brg1. x"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "brg1.",
+      "most": 60,
+      "gives": {
+        "text": "brg1."
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "sb_secret_x",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "sb_secret_ x",
+      "most": 60,
+      "gives": {
+        "text": "sb_secret_ x"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "eyJab.c.",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "xeyJab.c.d",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "eyJa.c.",
+      "most": 60,
+      "gives": {
+        "text": "eyJa.c."
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "eyJab.c",
+      "most": 60,
+      "gives": {
+        "text": "eyJab.c"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "eyJab..",
+      "most": 60,
+      "gives": {
+        "text": "eyJab.."
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "eyJ eyJ=-.=.",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "SBP_ sb-secret_",
+      "most": 60,
+      "gives": {
+        "text": "SBP_ sb-secret_"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "brg1.\u000bx",
+      "most": 60,
+      "gives": {
+        "refused": "secret_shaped"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "brg1. x",
+      "most": 60,
+      "gives": {
+        "text": "brg1. x"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": " ​\n",
+      "most": 5,
+      "gives": {
+        "refused": "empty"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "12345",
+      "most": 5,
+      "gives": {
+        "text": "12345"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "123456",
+      "most": 5,
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "ééééé",
+      "most": 5,
+      "gives": {
+        "text": "ééééé"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "<channel",
+      "most": 8,
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "do": "clean-line",
+      "text": "sbp_123",
+      "most": 5,
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "\n\n",
+      "most": 5,
+      "gives": {
+        "refused": "empty"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": " a\nb ",
+      "most": 3,
+      "gives": {
+        "text": "a\nb"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "a\n\nb",
+      "most": 3,
+      "gives": {
+        "refused": "too_long"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "brg1.\nx",
+      "most": 30,
+      "gives": {
+        "text": "brg1.\nx"
+      }
+    },
+    {
+      "do": "clean-block",
+      "text": "<fill>",
+      "fill": {
+        "with": "漢",
+        "times": 65536
+      },
+      "most": 65535,
+      "gives": {
+        "refused": "too_long"
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done"
+  }
+}

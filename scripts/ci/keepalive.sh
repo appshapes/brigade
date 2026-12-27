@@ -85,13 +85,14 @@ hdr_auth=$tmp/headers.bearer             # 0600: apikey + the access token rung 
 printf 'apikey: %s\n' "$key" > "$hdr"
 
 # curl_status <output-file> <curl argument>... -> prints the HTTP status code on stdout.
-# Every request goes through here so the four flags that must never be forgotten are written once: -sS (no
-# progress meter, but a transport failure still reaches stderr), --max-time 30, -o (so no body reaches the
-# log) and -w '%{http_code}'. A transport failure prints 000, which no rung accepts.
+# Every request goes through here so the five flags that must never be forgotten are written once: -q first
+# (curl reads no .curlrc, whose `verbose` or `trace-ascii` would print the bearer; curl takes -q only as its
+# first argument), -sS (no progress meter, but a transport failure still reaches stderr), --max-time 30, -o
+# (so no body reaches the log) and -w '%{http_code}'. A transport failure prints 000, which no rung accepts.
 curl_status() {
   out=$1
   shift
-  curl -sS --max-time 30 -o "$out" -w '%{http_code}' "$@"
+  curl -q -sS --max-time 30 -o "$out" -w '%{http_code}' "$@"
 }
 
 # ---- 1. reachability ------------------------------------------------------------------------------------

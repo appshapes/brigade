@@ -82,6 +82,16 @@ impl SlackError {
             "ratelimited" | "internal_error" | "service_unavailable" | "fatal_error"
         ) || self.code.starts_with("http_5")
     }
+
+    /// Whether Slack read the request and said no to it, in a code of its own. A request that got no answer,
+    /// an answer that is not Slack's, and a word to come back later are none.
+    #[must_use]
+    pub fn refused(&self) -> bool {
+        !self.retryable()
+            && !self.code.starts_with("http_")
+            && self.code != UNREADABLE_ANSWER
+            && self.code != NO_ANSWER
+    }
 }
 
 impl fmt::Display for SlackError {

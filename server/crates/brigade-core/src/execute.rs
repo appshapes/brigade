@@ -42,11 +42,14 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use crate::access::{self, Account, LetIn, Maker};
 use crate::attempts::JoinFailures;
+use crate::board::{BEGINNING, Mark, pack};
 use crate::error::Error;
 use crate::hash::{Entropy, new_credential, new_ref, same, sha256_hex};
 use crate::json::Document;
 use crate::limits;
+use crate::people;
 use crate::record::{
     AcceptedMessage, Entry, Event, Idempotency, KeptTicket, Record, SessionChanges, SessionFacts,
 };
@@ -57,6 +60,23 @@ use crate::wire::{
     SessionList, TeamCreate, TeamJoin, TeamMove, TeamMoved, TeamOpenMove, TeamRevoke, TeamTakeIn,
     TeamTransfer, check_team_name,
 };
+
+/// What this server carries beyond the contract's required surface, as `/v1/info` and the answer to a
+/// registration name it: the endpoints of the contract's sections 3a, 3b, 3c, 3d and 3e.
+const CAPABILITIES: [&str; 5] = [
+    "team.admin",
+    "team.take_in",
+    "team.move",
+    "board.exchange",
+    "board.people",
+];
+
+/// What a server carries beyond the required surface: with an address for its app, people sign in to it there (section
+/// 3f).
+#[must_use]
+pub fn capabilities(app: Option<&str>) -> Vec<&'static str> {
+    CAPABILITIES.into_iter().chain(app.map(|_| "board.app")).collect()
+}
 
 /// One request as it arrived.
 #[derive(Clone, Copy, Debug)]
@@ -72,6 +92,8 @@ pub struct Request<'a> {
     /// itself (section 3b). A member's request over HTTP may; a gateway, which joins inside the server,
     /// never does.
     pub may_own: bool,
+    /// The address of the server's app, where the operator set up who signs in to it.
+    pub app: Option<&'a str>,
     /// The path of the request.
     pub path: &'a str,
     /// The body of the request.
@@ -86,11 +108,19 @@ pub struct Outcome {
     /// The entry to append and sync before the answer is sent, when the request changed something. Its
     /// records are already applied to the state.
     pub entry: Option<Entry>,
+    /// The entries after it, which say who is who by now ([`crate::people`]). They are appended with it.
+    pub more: Vec<Entry>,
 }
 
 impl Outcome {
-    fn read(result: Value) -> Self {
-        Self { result, entry: None }
+    /// An answer that changed nothing.
+    #[must_use]
+    pub fn read(result: Value) -> Self {
+        Self {
+            result,
+            entry: None,
+            more: Vec::new(),
+        }
     }
 }
 
@@ -137,8 +167,14 @@ pub fn answer(
         let team_ref = document.named_required_text("team_ref")?;
         owned_team(state, &team_ref, principal_ref.unwrap_or_default())?;
     }
+    if request.app.is_none() && Command::app_path(request.path) {
+        return Err(Error::conflict(
+            "nobody can sign in to an app of this server: whoever runs it sets that up",
+            "app_not_set_up",
+        ));
+    }
     let command = Command::read(request.path, &document)?;
-    execute(
+    let mut outcome = execute(
         state,
         failures,
         request.caller,
@@ -146,7 +182,18 @@ pub fn answer(
         &command,
         now,
         entropy,
-    )
+    )?;
+    if let Some(app) = request.app {
+        access::say_link(&mut outcome.result, app);
+        match command {
+            Command::BoardOpen(_) => outcome.result["app_url"] = json!(format!("{app}/app/")),
+            Command::SessionRegister(_) => {
+                outcome.result["server_capabilities"] = json!(capabilities(request.app));
+            }
+            _ => {}
+        }
+    }
+    Ok(outcome)
 }
 
 /// Answers one request that was already read. `may_own` is the request's own
@@ -176,6 +223,38 @@ pub fn execute(
         Command::TeamCloseMove(team_ref) => team_close_move(state, caller, team_ref, now),
         Command::TeamMove(request) => team_move(state, caller, request, now),
         Command::TeamMoved(request) => team_moved(state, caller, request),
+        Command::BoardPeople(team_ref) => board_people(state, caller, team_ref, now),
+        Command::BoardConfirm(team_ref, request) => {
+            board_confirm(state, caller, team_ref, request, now, entropy)
+        }
+        Command::BoardJoin {
+            team_ref,
+            into,
+            person_id,
+        } => board_join(state, caller, team_ref, (into, person_id), now, entropy),
+        Command::BoardPart {
+            team_ref,
+            principal_ref,
+        } => board_part(state, caller, team_ref, principal_ref, now, entropy),
+        Command::BoardOpen(team_ref) => {
+            let principal_ref = member_of(state, caller, team_ref)?;
+            access::open(state, team_ref, &principal_ref, now, entropy)
+        }
+        Command::BoardInvite(team_ref, asked) => {
+            let maker = Maker::Installation(member_of(state, caller, team_ref)?);
+            access::invite(state, team_ref, maker, asked, now, entropy)
+        }
+        Command::BoardWithdraw {
+            team_ref,
+            invitation_id,
+        } => {
+            let maker = Maker::Installation(member_of(state, caller, team_ref)?);
+            access::withdraw(state, team_ref, &maker, invitation_id, now)
+        }
+        Command::BoardRemove { team_ref, person_id } => {
+            let maker = Maker::Installation(member_of(state, caller, team_ref)?);
+            access::remove(state, team_ref, &maker, person_id, now)
+        }
         Command::SessionRegister(request) => session_register(state, caller, request, now, entropy),
         Command::SessionHeartbeat(request) => session_heartbeat(state, caller, request, now),
         Command::SessionList(request) => session_list(state, caller, request, now),
@@ -226,11 +305,13 @@ pub fn import_team(
         join_secret_hash,
         created_by: String::new(),
         taken_in: false,
+        began_here: false,
     };
     let entry = commit(state, now, vec![created]);
     Ok(Outcome {
         result: json!({"team_ref": team_ref, "team_name": team_name, "imported": true}),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -273,7 +354,11 @@ pub fn set_owner(
     } else {
         None
     };
-    Ok(Outcome { result, entry })
+    Ok(Outcome {
+        result,
+        entry,
+        more: Vec::new(),
+    })
 }
 
 /// Takes a team back from whoever holds it, for the server's operator.
@@ -336,7 +421,8 @@ pub fn take_back(
             team_ref: team_ref.to_owned(),
         });
     }
-    if revoked > 0 {
+    // Whom a member let in to the app may be there still when every member has left.
+    if revoked > 0 || team.sweeps_access(u32::MAX, "") {
         events.push(Event::MembersRevokedByVersion {
             team_ref: team_ref.to_owned(),
             max_version: u32::MAX,
@@ -361,7 +447,11 @@ pub fn take_back(
     if moved {
         result["move_cleared"] = json!(true);
     }
-    Ok(Outcome { result, entry })
+    Ok(Outcome {
+        result,
+        entry,
+        more: Vec::new(),
+    })
 }
 
 /// Removes a team from the server, for the server's operator, with everything the server holds of it.
@@ -411,7 +501,11 @@ pub fn remove_team(state: &mut State, team_ref: &str, now: Timestamp) -> Result<
         team_ref: team_ref.to_owned(),
     };
     let entry = commit(state, now, vec![removed]);
-    Ok(Outcome { result, entry })
+    Ok(Outcome {
+        result,
+        entry,
+        more: Vec::new(),
+    })
 }
 
 /// How many days a move ticket admits for when the request, or the operator, names no number.
@@ -488,6 +582,7 @@ fn open_a_move(
             "replaced": replaced,
         }),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -518,7 +613,11 @@ fn close_a_move(state: &mut State, team_ref: &str, by_owner: bool, now: Timestam
     } else {
         None
     };
-    Ok(Outcome { result, entry })
+    Ok(Outcome {
+        result,
+        entry,
+        more: Vec::new(),
+    })
 }
 
 /// Whether `presented`, the SHA-256 of what a join carried, is the hash of the team's move ticket, and the
@@ -560,14 +659,7 @@ fn commit(state: &mut State, now: Timestamp, events: Vec<Event>) -> Option<Entry
         return None;
     }
     let records: Vec<Record> = events.into_iter().map(|event| Record::new(now, event)).collect();
-    for record in &records {
-        state.apply(record);
-    }
-    state.entries += 1;
-    Some(Entry {
-        sequence: state.entries,
-        records,
-    })
+    Some(state.enter(records))
 }
 
 /// The principal a request acts for: the one its credential names.
@@ -648,6 +740,21 @@ fn member_team<'a>(state: &'a State, team_ref: &str, principal_ref: &str) -> Res
         .get(team_ref)
         .filter(|team| team.active(principal_ref))
         .ok_or_else(Error::not_member)
+}
+
+/// The caller, when it is an active member of that team.
+fn member_of(state: &State, caller: Option<&str>, team_ref: &str) -> Result<String, Error> {
+    let principal_ref = authenticate(state, caller)?;
+    member_team(state, team_ref, &principal_ref)?;
+    Ok(principal_ref)
+}
+
+/// Adds to an answer whom the act let out of the board's app, when it let anyone out.
+fn say_let_out(result: &mut Value, state: &State, team_ref: &str, before: &[LetIn]) {
+    let out = state.teams.get(team_ref).map(|team| team.let_out(before));
+    if let Some(out) = out.filter(|out| !out.is_empty()) {
+        result["let_out"] = json!(out);
+    }
 }
 
 /// The team an administration request names, when the caller is its owner and an active member of it.
@@ -736,6 +843,7 @@ fn team_create(
         join_secret_hash: sha256_hex(&join_secret),
         created_by: principal_ref.clone(),
         taken_in: false,
+        began_here: true,
     });
     events.push(Event::MemberJoined {
         team_ref: team_ref.clone(),
@@ -753,6 +861,7 @@ fn team_create(
     Ok(Outcome {
         result: with_credential(result, credential),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -898,7 +1007,10 @@ fn join(
             principal_ref: principal_ref.clone(),
         });
     }
+    let label = request.human_label.clone();
+    let relabelled = !label.is_empty() && label != state.teams[&team_ref].label(&principal_ref);
     let entry = commit(state, now, events);
+    let more = arrive(state, &team_ref, &principal_ref, relabelled, now, entropy);
     let mut result = Map::new();
     result.insert("team_ref".into(), json!(team_ref));
     result.insert("team_name".into(), json!(team_name));
@@ -907,6 +1019,7 @@ fn join(
     Ok(Outcome {
         result: with_credential(result, credential),
         entry,
+        more,
     })
 }
 
@@ -990,6 +1103,7 @@ fn team_take_in(
         return Ok(Outcome {
             result: Value::Object(result),
             entry: joined.entry,
+            more: joined.more,
         });
     }
     // A team that is taken in is one more team on the server, and counts against the principal that
@@ -1009,6 +1123,7 @@ fn team_take_in(
             String::new()
         },
         taken_in: true,
+        began_here: false,
     });
     events.push(Event::MemberJoined {
         team_ref: team_ref.clone(),
@@ -1031,6 +1146,7 @@ fn team_take_in(
     Ok(Outcome {
         result: with_credential(result, credential),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1127,6 +1243,7 @@ fn team_move(
     Ok(Outcome {
         result: moved_result(team, false),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1164,6 +1281,7 @@ fn team_leave(
     Ok(Outcome {
         result: json!({"team_ref": team_ref, "principal_ref": principal_ref, "left": true}),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1259,6 +1377,7 @@ fn team_rotate_secret(
             "join_secret": join_secret,
         }),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1288,6 +1407,7 @@ fn team_revoke_member(
                 .members
                 .get(principal_ref)
                 .is_some_and(|member| member.active || member.banned != *ban);
+            let in_before = team.all_let_in();
             // Only a membership that moves makes a record, and only a record closes a session.
             let (sessions_closed, entry) = if changed {
                 let open = team.open_sessions(|member| member == principal_ref, now);
@@ -1300,15 +1420,18 @@ fn team_revoke_member(
             } else {
                 (0, None)
             };
+            let mut result = json!({
+                "team_ref": team_ref,
+                "principal_ref": principal_ref,
+                "status": if *ban { "banned" } else { "revoked" },
+                "changed": changed,
+                "sessions_closed": sessions_closed,
+            });
+            say_let_out(&mut result, state, &team_ref, &in_before);
             Ok(Outcome {
-                result: json!({
-                    "team_ref": team_ref,
-                    "principal_ref": principal_ref,
-                    "status": if *ban { "banned" } else { "revoked" },
-                    "changed": changed,
-                    "sessions_closed": sessions_closed,
-                }),
+                result,
                 entry,
+                more: Vec::new(),
             })
         }
         Revocation::UpToVersion(max_version) => {
@@ -1317,7 +1440,9 @@ fn team_revoke_member(
             let revoked = team.joined_up_to(*max_version, &owner);
             let count = revoked.len();
             let sessions_closed = team.open_sessions(|member| revoked.contains(member), now);
-            let entry = if count == 0 {
+            let in_before = team.all_let_in();
+            // Whom such a secret let in to the app may be there still when every member it let in has left.
+            let entry = if count == 0 && !team.sweeps_access(*max_version, &owner) {
                 None
             } else {
                 let swept = Event::MembersRevokedByVersion {
@@ -1327,14 +1452,17 @@ fn team_revoke_member(
                 };
                 commit(state, now, vec![swept])
             };
+            let mut result = json!({
+                "team_ref": team_ref,
+                "max_version": max_version,
+                "revoked": count,
+                "sessions_closed": sessions_closed,
+            });
+            say_let_out(&mut result, state, &team_ref, &in_before);
             Ok(Outcome {
-                result: json!({
-                    "team_ref": team_ref,
-                    "max_version": max_version,
-                    "revoked": count,
-                    "sessions_closed": sessions_closed,
-                }),
+                result,
                 entry,
+                more: Vec::new(),
             })
         }
     }
@@ -1369,6 +1497,7 @@ fn team_transfer(
             "transferred": true,
         }),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1448,15 +1577,165 @@ fn session_register(
         }
     };
     let entry = commit(state, now, vec![event]);
+    let more = arrive(state, &request.team_ref, &principal_ref, false, now, entropy);
     let team = &state.teams[&request.team_ref];
     let mut result = team.session_record(&team.sessions[&session_id], now, false);
+    // Who the caller is on the team's board, once the server knows it.
+    if let Some(person_id) = team.people.person_of(&principal_ref) {
+        result.insert("person_id".into(), json!(person_id));
+    }
     result.insert("resumed".into(), json!(request.resume.is_some()));
     result.insert("lease_seconds".into(), json!(lease_seconds));
     result.insert("server_time".into(), json!(now.rfc3339()));
+    result.insert("server_capabilities".into(), json!(capabilities(None)));
     Ok(Outcome {
         result: Value::Object(result),
         entry,
+        more,
     })
+}
+
+/// What an installation that joined or registered a session changes about the team's people: by itself after the
+/// entry that brought it, because the next registration makes up for what a server that ended here left out.
+fn arrive(
+    state: &mut State,
+    team_ref: &str,
+    principal_ref: &str,
+    relabelled: bool,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Vec<Entry> {
+    let Some(team) = state.teams.get(team_ref) else {
+        return Vec::new();
+    };
+    let who = people::Arrival {
+        principal_ref,
+        label: team.label(principal_ref),
+        relabelled,
+        owner: team.owner() == Some(principal_ref),
+    };
+    let events = people::arrive(team, who, now, entropy);
+    pack(state, events, now)
+}
+
+/// `/v1/board/people`: who is who, and what waits for the owner's word.
+fn board_people(
+    state: &State,
+    caller: Option<&str>,
+    team_ref: &str,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let team = owned_team(state, team_ref, &authenticate(state, caller)?)?;
+    Ok(Outcome::read(Value::Object(people::listing(team, now))))
+}
+
+/// `/v1/board/confirm`: the owner confirms lines of that list, and that everyone has moved in.
+fn board_confirm(
+    state: &mut State,
+    caller: Option<&str>,
+    team_ref: &str,
+    request: &people::Confirmation,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let owner = authenticate(state, caller)?;
+    owned_team(state, team_ref, &owner)?;
+    let mut outcome = confirm_people(state, (team_ref, &owner), request, now, entropy)?;
+    let mut result = people::listing(&state.teams[team_ref], now);
+    result.insert("confirmed".into(), outcome.result["confirmed"].take());
+    outcome.result = Value::Object(result);
+    Ok(outcome)
+}
+
+/// `/v1/board/join`: one person turns out to be another.
+fn board_join(
+    state: &mut State,
+    caller: Option<&str>,
+    team_ref: &str,
+    persons: (&str, &str),
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let owner = authenticate(state, caller)?;
+    owned_team(state, team_ref, &owner)?;
+    join_people(state, (team_ref, &owner), persons, now, entropy)
+}
+
+/// `/v1/board/part`: an installation is a new person from now on.
+fn board_part(
+    state: &mut State,
+    caller: Option<&str>,
+    team_ref: &str,
+    principal_ref: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let owner = authenticate(state, caller)?;
+    owned_team(state, team_ref, &owner)?;
+    part_people(state, (team_ref, &owner), principal_ref, now, entropy)
+}
+
+/// Commits what the owner said of the team's people. The three acts after this one are the owner's alone, and whoever
+/// calls them has asked whether it is the owner: `by` is the installation that asks, and nobody for the app.
+fn settled(state: &mut State, events: Vec<Event>, result: Value, now: Timestamp) -> Outcome {
+    let mut more = pack(state, events, now).into_iter();
+    Outcome {
+        result,
+        entry: more.next(),
+        more: more.collect(),
+    }
+}
+
+pub(crate) fn confirm_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    request: &people::Confirmation,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let (events, confirmed) = people::confirm(&state.teams[team_ref], by, request, now, entropy)?;
+    let result = json!({"confirmed": people::waiting(&confirmed)});
+    Ok(settled(state, events, result, now))
+}
+
+pub(crate) fn join_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    (into, person_id): (&str, &str),
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let events = people::join(&state.teams[team_ref], by, (into, person_id), now, entropy)?;
+    let mut outcome = settled(state, events, Value::Null, now);
+    let person_id = state.teams[team_ref].people.now(into);
+    outcome.result = json!({"team_ref": team_ref, "person_id": person_id});
+    Ok(outcome)
+}
+
+pub(crate) fn part_people(
+    state: &mut State,
+    (team_ref, by): (&str, &str),
+    principal_ref: &str,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let team = &state.teams[team_ref];
+    let (mut events, person_id) = people::part(team, by, principal_ref, now, entropy)?;
+    // Whoever signed in with this installation's own link goes with it. The accounts are the new person's before the
+    // tie is, so that they stand on something throughout.
+    let accounts = team.accounts_with(principal_ref);
+    let accounts = accounts.into_iter().map(|(account, access)| Event::AccountLetIn {
+        team_ref: team_ref.to_owned(),
+        account,
+        access: Account {
+            person_id: person_id.clone(),
+            ..access
+        },
+    });
+    let at = events.len() - usize::from(matches!(events.last(), Some(Event::PersonTied { .. })));
+    events.splice(at..at, accounts);
+    let result = json!({"team_ref": team_ref, "principal_ref": principal_ref, "person_id": person_id});
+    Ok(settled(state, events, result, now))
 }
 
 fn session_heartbeat(
@@ -1500,6 +1779,7 @@ fn session_heartbeat(
             "server_time": now.rfc3339(),
         }),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1553,6 +1833,7 @@ fn session_close(
     Ok(Outcome {
         result: json!({"session_id": session_id, "state": "offline"}),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1762,6 +2043,7 @@ fn message_send(
     Ok(Outcome {
         result: answer,
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1789,7 +2071,7 @@ fn message_receive(
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let principal_ref = authenticate(state, caller)?;
-    let (_, session) = owned_session(state, &principal_ref, &request.session_id, now)?;
+    let (team, session) = owned_session(state, &principal_ref, &request.session_id, now)?;
     let floor = cursor_floor(session, request.after.as_deref());
     // Oldest first, and never an acknowledgement: receiving changes nothing.
     let messages: Vec<Value> = session
@@ -1798,9 +2080,18 @@ fn message_receive(
         .take(request.limit)
         .map(|(_, message)| message.envelope())
         .collect();
-    Ok(Outcome::read(
-        json!({"messages": messages, "cursor": cursor(&session.session_id, session.last_sequence)}),
-    ))
+    let mut result =
+        json!({"messages": messages, "cursor": cursor(&session.session_id, session.last_sequence)});
+    // A cursor that is not the board's own now is one the board has moved past, or one of another board: the
+    // caller asks for the changes either way.
+    if let Some(after) = &request.board_after {
+        let now = team
+            .board
+            .as_ref()
+            .map_or_else(|| BEGINNING.to_owned(), Mark::cursor);
+        result["board_moved"] = json!(*after != now);
+    }
+    Ok(Outcome::read(result))
 }
 
 fn message_ack(
@@ -1838,6 +2129,7 @@ fn message_ack(
     Ok(Outcome {
         result: json!({"acked": acked, "unknown": unknown}),
         entry,
+        more: Vec::new(),
     })
 }
 
@@ -1849,5 +2141,6 @@ fn credential_revoke(state: &mut State, caller: Option<&str>, now: Timestamp) ->
     Ok(Outcome {
         result: json!({"revoked": true}),
         entry,
+        more: Vec::new(),
     })
 }

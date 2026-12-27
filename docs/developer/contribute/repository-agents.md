@@ -21,7 +21,9 @@ was removed on 2026-11-24 ([ADR 0032](../../decisions/0032-run-each-scheduled-jo
   on the pull request starts it by hand, when you have write access, and so does the label `claude` put on the
   pull request. A comment on an issue starts nothing.
 - **The merge.** Label the pull request `auto-merge` and it is merged once the reviewer approved its current
-  head and the required checks are green (`auto-merge.yml`). Without the label it is yours to merge.
+  head and the required checks are green on that commit (`auto-merge.yml`). A push after the approval waits for
+  its own review. A required check that fails stops the merge, and a re-run that passes does not start it again:
+  merge by hand then. Without the label it is yours to merge.
 - **Whose review counts.** The reviewer agent reviews as `claude[bot]`, the Claude GitHub App, and the workflows
   compare that login whole, never by a prefix. Only its approval arms the merge, and only its requests for
   changes are counted against the fix cap of three.

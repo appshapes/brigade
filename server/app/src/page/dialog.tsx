@@ -1,0 +1,326 @@
+// A dialog, and the one that picks something from a list. The browser's own `<dialog>` keeps the focus inside, closes on
+// Escape and gives the focus back.
+
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
+import { Icon } from "./icons.tsx";
+import { useTelling, type Refused } from "./stores.ts";
+import { TeamContext } from "./team.tsx";
+
+export const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
+export const isSend = (event: { key: string; metaKey: boolean; ctrlKey: boolean }): boolean =>
+  event.key === "Enter" && (event.metaKey || event.ctrlKey);
+
+/** Where something opens: at what was clicked. Without it, in the middle of the page, as when a key opened it. */
+export interface At {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
+  const { left, top, right, bottom } = currentTarget.getBoundingClientRect();
+  return { left, top, right, bottom };
+};
+
+/** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
+export const focused = (change: (isOn: boolean) => void) => ({ target }: ChangeEvent<HTMLInputElement>): void => {
+  target.focus();
+  change(target.checked);
+};
+
+/** What is left free between a box and the edge of the page. */
+const EDGE = 8;
+
+/** Puts a box under what it belongs to, or over it where there is more room, and always whole on the page. */
+function stand(element: HTMLElement, at: At): void {
+  const { offsetWidth: width, offsetHeight: height } = element;
+  const [edge, gap] = [EDGE, 4];
+  // By its left side, or by its right one where it would leave the page.
+  const left = at.left + width > innerWidth - edge ? Math.max(edge, at.right - width) : at.left;
+  const under = at.bottom + gap;
+  const top = under + height <= innerHeight - edge || at.top < innerHeight - at.bottom ? under : Math.max(edge, at.top - gap - height);
+  element.style.left = `${left}px`;
+  element.style.top = `${Math.max(edge, Math.min(top, innerHeight - edge - height))}px`;
+}
+
+interface Frame {
+  label: string;
+  close: () => void;
+  /** What Cmd+Enter or Ctrl+Enter does. */
+  send?: () => void;
+  wide?: boolean;
+  /** Whether what is in it tells of that refusal itself. */
+  tells?: (refused: Refused) => boolean;
+  /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. */
+  as?: "picker" | undefined;
+  at?: At | undefined;
+  children: ReactNode;
+}
+
+export function Dialog({ label, close, send, wide, tells, as, at, children }: Frame) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  // Before anything in it is measured, and closed while it is still there, or the focus would not go back.
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    if (!element.open) element.showModal();
+    // The browser gives the focus to the first control in it, which is not always the one that is meant.
+    element.querySelector<HTMLElement>("[data-first]")?.focus();
+    // On a phone there is no room beside anything.
+    if (!at || innerWidth <= 760) return () => element.close();
+    stand(element, at);
+    // One that grows goes up as far as it has to: what it is sent with is at its end.
+    const grows = new ResizeObserver(() => {
+      const top = parseFloat(element.style.top);
+      const over = top + element.offsetHeight - (innerHeight - EDGE);
+      if (over > 0) element.style.top = `${Math.max(EDGE, top - over)}px`;
+    });
+    grows.observe(element);
+    return () => {
+      grows.disconnect();
+      element.close();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={label}
+      className={[as, at && "at", wide && "wide"].filter(Boolean).join(" ") || undefined}
+      // The browser lets a page hold back its own closing only once, so Escape never comes to it.
+      onKeyDown={(event) => {
+        // From anywhere in it, but not from one that was opened over it.
+        if (send && isSend(event) && (event.target as Element).closest("dialog") === dialog.current) return event.preventDefault(), send();
+        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        // One that was opened from another closes alone.
+        event.stopPropagation();
+        close();
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      // A phone's own way back can close it all the same: what is in it is not over with that.
+      onClose={() => dialog.current?.isConnected && dialog.current.showModal()}
+      // The dialog itself is hit only beside what is in it.
+      onPointerDown={(event) => event.target === dialog.current && close()}
+    >
+      <div className="inside">{children}</div>
+      <Refusals but={tells} />
+    </dialog>
+  );
+}
+
+/**
+ * What was refused while a dialog is open, for who hears the page: whatever is behind the uppermost one is not there for a screen
+ * reader, and neither is what it says. On the page it stays where it is, and nobody loses what they are just choosing.
+ */
+function Refusals({ but }: { but: Frame["tells"] }) {
+  const { refused } = useTelling();
+  const team = useContext(TeamContext);
+  const [before] = useState(() => new Set(refused.map(({ key }) => key)));
+  return (
+    <div role="alert" className="said">
+      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, store, notice: { act, kind, text }, kept }) => {
+        const where = store && store !== team?.store ? ` in ${store.shown?.team_name}` : "";
+        const what = act?.do === "add" || act?.do === "add-requirement" ? `“${act.title}” was not added${where}.` : kind === "refused" && `This was not done${where}.`;
+        return <p key={key}>{[what, text, kept].filter(Boolean).join(" ")}</p>;
+      })}
+    </div>
+  );
+}
+
+export interface Option {
+  key: string;
+  name: string;
+  /** Its name as it stands there, when more than the words are shown. */
+  shows?: ReactNode;
+  /** Words it is found by beside its name. */
+  also?: string;
+  mark?: ReactNode;
+  hint?: ReactNode;
+  group?: string;
+}
+
+interface Common {
+  label: string;
+  /** What the choice is for, when it is a work item: its number and its title. */
+  about?: string | undefined;
+  /** What stands in the box before anything is typed. */
+  hint?: string;
+  at?: At | undefined;
+  /** The first nine are taken by their digits, where nobody would type one to find something. */
+  digits?: boolean;
+  options: Option[];
+  close: () => void;
+  /** The words so far, for options that come from elsewhere. */
+  words?: (words: string) => void;
+  /** An option for words that no option has, such as a new tag. */
+  make?: (words: string) => Option | undefined;
+  /** Options that were found by the server and are shown whatever the words are. */
+  found?: Option[];
+  none?: string;
+  initial?: string;
+  /** The key that opens this, shown where the words are typed. */
+  keys?: ReactNode;
+}
+
+/** Picks one, at once. */
+export function Pick({ pick, chosen, ...common }: Common & { chosen?: string | undefined; pick: (key: string) => void }) {
+  return (
+    <Dialog label={common.label} close={common.close} as="picker" at={common.at}>
+      <Options
+        {...common}
+        chosen={chosen === undefined ? [] : [chosen]}
+        take={(key) => {
+          common.close();
+          pick(key);
+        }}
+      />
+    </Dialog>
+  );
+}
+
+/** Picks several, and hands them back when it is done. */
+/** `ticked` is told of what is chosen so far, where the options say something of it. */
+export function PickSome({ pick, chosen, ticked, ...common }: Common & { chosen: string[]; ticked?: (keys: string[]) => void; pick: (keys: string[], before: string[]) => void }) {
+  // What was chosen when this opened: somebody else can change it meanwhile, and that was not picked here.
+  const [before] = useState(chosen);
+  const [keys, setKeys] = useState(before);
+  const done = () => {
+    common.close();
+    pick(keys, before);
+  };
+  const options = [
+    ...common.options,
+    ...keys.filter((key) => !common.options.some((option) => option.key === key)).map((key) => ({ key, name: key })),
+  ];
+  return (
+    <Dialog label={common.label} close={common.close} as="picker" at={common.at}>
+      <div className="some" onKeyDown={(event) => isSend(event) && (event.preventDefault(), done())}>
+        <Options
+          {...common}
+          options={options}
+          many
+          chosen={keys}
+          take={(key) => {
+            const now = keys.includes(key) ? keys.filter((one) => one !== key) : [...keys, key];
+            setKeys(now);
+            ticked?.(now);
+          }}
+        />
+        <div className="foot">
+          <span className="quiet small">Enter picks, {isMac ? "⌘" : "Ctrl"}+Enter is done</span>
+          <span className="space" />
+          <button type="button" className="first" onClick={done}>Done</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+const SHOWN = 100;
+
+function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
+  chosen: string[];
+  take: (key: string) => void;
+  many?: boolean;
+}) {
+  const [words, setWords] = useState(initial);
+  const id = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const take = (key: string) => {
+    taken(key);
+    // Where several are picked, the next words take the place of these.
+    if (many) input.current?.select();
+  };
+  const shown = useMemo(() => {
+    const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
+    const fits = options.filter(({ name, also }) => {
+      const text = `${name} ${also ?? ""}`.toLowerCase();
+      return asked.every((word) => text.includes(word));
+    });
+    // What begins with the words is meant before what has them somewhere.
+    const begins = ({ name }: Option) => (name.toLowerCase().startsWith(words.trim().toLowerCase()) ? 0 : 1);
+    const groups = [...new Set(fits.map(({ group }) => group))];
+    const place = ({ group }: Option) => groups.indexOf(group);
+    if (asked.length > 0) fits.sort((a, b) => place(a) - place(b) || begins(a) - begins(b));
+    const made = asked.length > 0 ? make?.(words.trim()) : undefined;
+    const more = found.filter(({ key }) => !fits.some((option) => option.key === key));
+    return [...fits.slice(0, SHOWN), ...more, ...(made ? [made] : [])];
+  }, [options, words, make, found]);
+  const first = many ? 0 : Math.max(0, shown.findIndex(({ key }) => chosen.includes(key)));
+  const [at, setAt] = useState(first);
+  const active = Math.min(at, shown.length - 1);
+  useEffect(() => {
+    list.current?.children[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const digits = byDigit && words === "";
+  const onKeyDown = (event: KeyboardEvent) => {
+    const digit = digits && !event.metaKey && !event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key) ? shown[Number(event.key) - 1] : undefined;
+    if (digit) {
+      event.preventDefault();
+      setAt(Number(event.key) - 1);
+      return take(digit.key);
+    }
+    const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
+    if (move) {
+      event.preventDefault();
+      if (shown.length > 0) setAt(Math.abs(move) === 1 ? (active + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move)));
+    } else if (event.key === "Enter" && !isSend(event) && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      if (shown[active]) take(shown[active].key);
+    }
+  };
+  return (
+    <>
+      {about && <p className="about-it">{about}</p>}
+      <div className="asks">
+        <input
+          ref={input}
+          type="text"
+          role="combobox"
+          aria-label={label}
+          aria-expanded="true"
+          aria-controls={id}
+          aria-activedescendant={shown[active] ? `${id}-${active}` : undefined}
+          aria-autocomplete="list"
+          autoFocus
+          autoComplete="off"
+          placeholder={hint ?? label}
+          value={words}
+          onKeyDown={onKeyDown}
+          onChange={({ target }) => {
+            setWords(target.value);
+            setAt(0);
+            tell?.(target.value);
+          }}
+        />
+        {keys}
+      </div>
+      <ul id={id} ref={list} role="listbox" aria-label={label} aria-multiselectable={many} className="options">
+        {shown.map((option, index) => (
+          <li
+            key={option.key}
+            id={`${id}-${index}`}
+            role="option"
+            aria-selected={many ? chosen.includes(option.key) : index === active}
+            className={index === active ? "active" : undefined}
+            data-group={option.group !== shown[index - 1]?.group ? option.group : undefined}
+            onPointerMove={() => index !== active && setAt(index)}
+            onClick={() => take(option.key)}
+          >
+            {many && <span className={chosen.includes(option.key) ? "box done" : "box"} />}
+            {option.mark}
+            <span className="name">{option.shows ?? option.name}</span>
+            {option.hint !== undefined && <span className="hint">{option.hint}</span>}
+            {!many && chosen.includes(option.key) && <><Icon is="check" /><span className="said">now</span></>}
+            {digits && index < 9 && <kbd aria-hidden="true">{index + 1}</kbd>}
+          </li>
+        ))}
+      </ul>
+      {shown.length === 0 && <p className="quiet" role="status">{none}</p>}
+    </>
+  );
+}

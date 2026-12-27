@@ -214,7 +214,7 @@ const SIGNING_SECRET_CHARS: usize = 32;
 /// Reads a secret from the file a member of the configuration names: the file's text without the white
 /// space around it. `member` is the member's name, as `slack.bot_token_file`, and is all a failure says of
 /// where the secret was to be: the path is a value of the file's, and may be a secret pasted in its place.
-fn secret(path: &Path, member: &str, what: &str) -> Result<Secret, String> {
+pub fn secret(path: &Path, member: &str, what: &str) -> Result<Secret, String> {
     let text =
         fs::read_to_string(path).map_err(|error| format!("{member} could not be read: {}", error.kind()))?;
     let text = text.trim();
@@ -229,7 +229,7 @@ fn secret(path: &Path, member: &str, what: &str) -> Result<Secret, String> {
 
 /// Where a text stops reading as a configuration, and in which way: the line, the column and the kind of
 /// the failure, and nothing of the text itself.
-fn unread(error: &serde_json::Error) -> String {
+pub fn unread(error: &serde_json::Error) -> String {
     let how = match error.classify() {
         serde_json::error::Category::Syntax => "it is not JSON there",
         serde_json::error::Category::Eof => "it ends too soon",

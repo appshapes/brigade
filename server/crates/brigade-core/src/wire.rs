@@ -3,10 +3,12 @@
 //! The checks are BAP/1's `Validate` rules, in its order, with its `details`: the bundled adapter runs them
 //! before it sends, and the contract says a server never relies on that.
 
+use crate::access::Invitation;
 use crate::error::Error;
 use crate::execute::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 use crate::json::Document;
 use crate::limits;
+use crate::people::Confirmation;
 
 /// The fixed, case-sensitive prefix of a join secret (BAP/1 4.4.10).
 pub const JOIN_SECRET_PREFIX: &str = "brg1.";
@@ -428,6 +430,8 @@ pub struct Receive {
     pub after: Option<String>,
     /// How long to hold the request while the answer would be empty.
     pub wait_seconds: i64,
+    /// The cursor of the team's board the caller has, when it wants to hear that the board moved past it.
+    pub board_after: Option<String>,
 }
 
 /// `/v1/message/ack` (BAP/1 4.4.8).
@@ -466,6 +470,44 @@ pub enum Command {
     TeamMove(TeamMove),
     /// `/v1/team/moved`.
     TeamMoved(TeamMoved),
+    /// `/v1/board/people`, with the team.
+    BoardPeople(String),
+    /// `/v1/board/confirm`, with the team.
+    BoardConfirm(String, Confirmation),
+    /// `/v1/board/join`.
+    BoardJoin {
+        /// The team.
+        team_ref: String,
+        /// The person that stays.
+        into: String,
+        /// The person that turns out to be that one.
+        person_id: String,
+    },
+    /// `/v1/board/open`, with the team.
+    BoardOpen(String),
+    /// `/v1/board/invite`, with the team.
+    BoardInvite(String, Invitation),
+    /// `/v1/board/withdraw`.
+    BoardWithdraw {
+        /// The team.
+        team_ref: String,
+        /// The invitation.
+        invitation_id: String,
+    },
+    /// `/v1/board/remove`.
+    BoardRemove {
+        /// The team.
+        team_ref: String,
+        /// The person.
+        person_id: String,
+    },
+    /// `/v1/board/part`.
+    BoardPart {
+        /// The team.
+        team_ref: String,
+        /// The installation.
+        principal_ref: String,
+    },
     /// `/v1/session/register`.
     SessionRegister(Registration),
     /// `/v1/session/heartbeat`.
@@ -524,6 +566,33 @@ impl Command {
                 team_ref: document.named_required_text("team_ref")?,
                 with_ticket: document.named_boolean("with_ticket")?.unwrap_or(false),
             })),
+            "/v1/board/people" => Ok(Self::BoardPeople(document.named_required_text("team_ref")?)),
+            "/v1/board/confirm" => Ok(Self::BoardConfirm(
+                document.named_required_text("team_ref")?,
+                Confirmation::read(document)?,
+            )),
+            "/v1/board/join" => Ok(Self::BoardJoin {
+                team_ref: document.named_required_text("team_ref")?,
+                into: document.named_required_text("into")?,
+                person_id: document.named_required_text("person_id")?,
+            }),
+            "/v1/board/open" => Ok(Self::BoardOpen(document.named_required_text("team_ref")?)),
+            "/v1/board/invite" => Ok(Self::BoardInvite(
+                document.named_required_text("team_ref")?,
+                Invitation::read(document)?,
+            )),
+            "/v1/board/withdraw" => Ok(Self::BoardWithdraw {
+                team_ref: document.named_required_text("team_ref")?,
+                invitation_id: document.named_required_text("invitation_id")?,
+            }),
+            "/v1/board/remove" => Ok(Self::BoardRemove {
+                team_ref: document.named_required_text("team_ref")?,
+                person_id: document.named_required_text("person_id")?,
+            }),
+            "/v1/board/part" => Ok(Self::BoardPart {
+                team_ref: document.named_required_text("team_ref")?,
+                principal_ref: document.named_required_text("principal_ref")?,
+            }),
             "/v1/session/register" => session_register(document),
             "/v1/session/heartbeat" => session_heartbeat(document),
             "/v1/session/list" => session_list(document),
@@ -553,6 +622,14 @@ impl Command {
                 | "/v1/team/close-move"
                 | "/v1/team/move"
                 | "/v1/team/moved"
+                | "/v1/board/people"
+                | "/v1/board/confirm"
+                | "/v1/board/join"
+                | "/v1/board/part"
+                | "/v1/board/open"
+                | "/v1/board/invite"
+                | "/v1/board/withdraw"
+                | "/v1/board/remove"
                 | "/v1/session/register"
                 | "/v1/session/heartbeat"
                 | "/v1/session/list"
@@ -561,6 +638,16 @@ impl Command {
                 | "/v1/message/receive"
                 | "/v1/message/ack"
                 | "/v1/credential/revoke"
+        )
+    }
+
+    /// Whether the request at `path` is one of the app's (the contract's section 3f): a server where nobody can sign
+    /// in to an app says so to a member.
+    #[must_use]
+    pub fn app_path(path: &str) -> bool {
+        matches!(
+            path,
+            "/v1/board/open" | "/v1/board/invite" | "/v1/board/withdraw" | "/v1/board/remove"
         )
     }
 
@@ -586,13 +673,20 @@ impl Command {
     pub fn team_scoped_path(path: &str) -> bool {
         matches!(
             path,
-            "/v1/team/members" | "/v1/team/moved" | "/v1/session/register" | "/v1/session/list"
+            "/v1/team/members"
+                | "/v1/team/moved"
+                | "/v1/board/open"
+                | "/v1/board/invite"
+                | "/v1/board/withdraw"
+                | "/v1/session/register"
+                | "/v1/session/list"
         )
     }
 
     /// Whether the request at `path` is one of those that only a team's owner is answered: the three of
     /// the contract's section 3a, the two that open and close a team's move (section 3b), and the one
-    /// that records where a team went or clears that record (section 3c). It names its
+    /// that records where a team went or clears that record (section 3c), and the four that say who is who on
+    /// the team's board (section 3e). It names its
     /// team in a `team_ref`, and that the caller owns the team is checked before the rest of the request is
     /// read: a caller that is not the owner learns nothing from what else the request held.
     #[must_use]
@@ -605,6 +699,11 @@ impl Command {
                 | "/v1/team/open-move"
                 | "/v1/team/close-move"
                 | "/v1/team/move"
+                | "/v1/board/people"
+                | "/v1/board/confirm"
+                | "/v1/board/join"
+                | "/v1/board/part"
+                | "/v1/board/remove"
         )
     }
 }
@@ -925,6 +1024,7 @@ fn message_receive(document: &Document) -> Result<Command, Error> {
         limit: usize::try_from(limit).unwrap_or(limits::RECEIVE_DEFAULT_LIMIT),
         after,
         wait_seconds,
+        board_after: document.named_text("board_after")?,
     }))
 }
 

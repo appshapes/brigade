@@ -297,6 +297,29 @@ fn slack_asking_for_a_pause_and_the_platform_failing_are_retryable_and_nothing_e
 }
 
 #[test]
+fn a_no_of_slacks_own_is_none_when_nothing_was_answered_or_slack_says_to_come_back() {
+    for code in [
+        "invalid_name",
+        "message_not_found",
+        "unknown_error",
+        "a_code_nobody_has_seen",
+    ] {
+        assert!(SlackError::new(code, None).refused(), "{code}");
+    }
+    for code in [
+        "ratelimited",
+        "internal_error",
+        "http_429",
+        "http_404",
+        "http_503",
+        UNREADABLE_ANSWER,
+        NO_ANSWER,
+    ] {
+        assert!(!SlackError::new(code, None).refused(), "{code}");
+    }
+}
+
+#[test]
 fn an_answer_that_cannot_be_read_is_an_error_of_its_own_and_is_not_retryable() {
     let unreadable = |method: &str| {
         error(

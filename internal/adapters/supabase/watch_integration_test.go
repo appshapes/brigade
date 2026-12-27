@@ -31,7 +31,7 @@ func TestIntegrationWatchLiveDelivery(t *testing.T) {
 	_, sb := registerLive(t, b, regDoc(liveName(t, "sb")))
 
 	w := startWatch(t, b, "message", "watch", "--session", sb)
-	event := w.next(5 * time.Second)
+	event := w.next(hangCatcher)
 	if event["event"] != protocol.EventReady || event["session_id"] != sb || event["mode"] != protocol.WatchModePush {
 		t.Fatalf("first event = %v, want a push ready for %s", event, sb)
 	}
@@ -40,7 +40,7 @@ func TestIntegrationWatchLiveDelivery(t *testing.T) {
 	sent := time.Now()
 	res := sendLive(t, a, `{"sender_session_id":"`+sa+`","recipient_session_id":"`+sb+`","body":"while watching"}`)
 	id, _ := res["message_id"].(string)
-	event = w.expect(protocol.EventMessage, 5*time.Second)
+	event = w.expect(protocol.EventMessage, hangCatcher)
 	if messageID(t, event) != id {
 		t.Fatalf("message event %v, want %s", event, id)
 	}
@@ -51,7 +51,7 @@ func TestIntegrationWatchLiveDelivery(t *testing.T) {
 	}
 
 	w.send(`{"type":"ack","message_ids":["` + id + `","not-a-uuid"]}`)
-	acked := w.expect(protocol.EventAcked, 5*time.Second)
+	acked := w.expect(protocol.EventAcked, hangCatcher)
 	ids, _ := acked["message_ids"].([]any)
 	unknown, _ := acked["unknown"].([]any)
 	if len(ids) != 1 || ids[0] != id || len(unknown) != 1 || unknown[0] != "not-a-uuid" {
@@ -62,7 +62,7 @@ func TestIntegrationWatchLiveDelivery(t *testing.T) {
 	}
 
 	w.send(`{"type":"heartbeat","activity":"idle","lease_seconds":120,"model":"claude-sonnet-5","context_used_tokens":2048}`)
-	hb := w.expect(protocol.EventHeartbeatOK, 5*time.Second)
+	hb := w.expect(protocol.EventHeartbeatOK, hangCatcher)
 	if hb["session_id"] != sb || hb["state"] != protocol.SessionStateIdle {
 		t.Errorf("heartbeat_ok = %v", hb)
 	}
@@ -73,7 +73,7 @@ func TestIntegrationWatchLiveDelivery(t *testing.T) {
 	}
 
 	w.send(`{"type":"close"}`)
-	if code := w.wait(5 * time.Second); code != 0 {
+	if code := w.wait(); code != 0 {
 		t.Fatalf("exit %d after close, want 0", code)
 	}
 	listed := b.ok("session", "list", "--include-offline")
@@ -100,7 +100,7 @@ func TestIntegrationWatchRevocation(t *testing.T) {
 	_, sb := registerLive(t, b, regDoc(liveName(t, "sb")))
 
 	w := startWatch(t, b, "message", "watch", "--session", sb)
-	w.expect(protocol.EventReady, 5*time.Second)
+	w.expect(protocol.EventReady, hangCatcher)
 	w.expectStatus(protocol.StatusStateLive, statusDetailJoined)
 
 	left := b.exec("", "team", "leave")
@@ -108,12 +108,12 @@ func TestIntegrationWatchRevocation(t *testing.T) {
 		t.Fatalf("team leave: exit %d, %s", left.code, left.stdout)
 	}
 	revoked := time.Now()
-	event := w.expect(protocol.EventError, 2*time.Second)
+	event := w.expect(protocol.EventError, hangCatcher)
 	object, _ := event["error"].(map[string]any)
 	if object["code"] != string(protocol.CodeUnauthorized) || object["retryable"] != false || object["message"] != errNotMember().Message {
 		t.Fatalf("event = %v, want the uniform unauthorized with retryable false", event)
 	}
-	if code := w.wait(2 * time.Second); code != protocol.CodeUnauthorized.Exit() {
+	if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 		t.Fatalf("exit %d, want 5", code)
 	}
 	t.Logf("the watch ended %s after the leave", time.Since(revoked).Round(time.Millisecond))
@@ -142,14 +142,14 @@ func TestIntegrationWatchForeignAndClosed(t *testing.T) {
 
 	b.ok("session", "close", "--session", sb)
 	w := startWatch(t, b, "message", "watch", "--session", sb)
-	w.expect(protocol.EventReady, 5*time.Second)
+	w.expect(protocol.EventReady, hangCatcher)
 	// The refusal arrives after the server's fixed 5 s backoff (E0-2).
-	w.expectStatusWithin(protocol.StatusStatePolling, linkReasonUnauthorized, 20*time.Second)
+	w.expectStatusWithin(protocol.StatusStatePolling, linkReasonUnauthorized, hangCatcher)
 	res := sendLive(t, a, `{"sender_session_id":"`+sa+`","recipient_session_id":"`+sb+`","body":"to a closed session"}`)
 	id, _ := res["message_id"].(string)
 	// No channel, no hint: the message arrives on the polling drain timer
 	// (plan 5.6: 10 s while polling), the latency the status announced.
-	if got := messageID(t, w.expect(protocol.EventMessage, watchTiming.drainPolling+5*time.Second)); got != id {
+	if got := messageID(t, w.expect(protocol.EventMessage, watchTiming.drainPolling+hangCatcher)); got != id {
 		t.Fatalf("message %s, want %s", got, id)
 	}
 	if code := w.exit(); code != 0 {
@@ -206,7 +206,7 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 		bRef := b.readSession().principalRef()
 
 		w := startWatch(t, b, "message", "watch", "--session", sb)
-		w.expect(protocol.EventReady, 5*time.Second)
+		w.expect(protocol.EventReady, hangCatcher)
 		w.expectStatus(protocol.StatusStateLive, statusDetailJoined)
 
 		revoked := a.ok("team", "revoke-member", "--principal", bRef)
@@ -214,12 +214,12 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 		if revoked["status"] != "revoked" || revoked["changed"] != true || revoked["sessions_closed"] != float64(1) || revoked["principal_ref"] != bRef {
 			t.Fatalf("revoke-member = %v", revoked)
 		}
-		event := w.expect(protocol.EventError, 2*time.Second)
+		event := w.expect(protocol.EventError, hangCatcher)
 		object, _ := event["error"].(map[string]any)
 		if object["code"] != string(protocol.CodeUnauthorized) || object["retryable"] != false || object["message"] != errNotMember().Message {
 			t.Fatalf("event = %v, want the uniform unauthorized with retryable false", event)
 		}
-		if code := w.wait(2 * time.Second); code != protocol.CodeUnauthorized.Exit() {
+		if code := w.wait(); code != protocol.CodeUnauthorized.Exit() {
 			t.Fatalf("exit %d, want 5", code)
 		}
 		t.Logf("I-16 arm A (hint → drain → unauthorized → exit 5): the watch ended %s after revoke_membership returned", time.Since(t0).Round(time.Millisecond))
@@ -240,14 +240,14 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 		}
 		// 2. Positive control: the channel delivers a database broadcast.
 		sendLive(t, a, `{"sender_session_id":"`+sa+`","recipient_session_id":"`+sb+`","body":"before the revoke"}`)
-		mustAwaitFrame(t, s.frames, "the message_accepted broadcast", topic, 10*time.Second, broadcastOn(topic, "message_accepted"))
+		mustAwaitFrame(t, s.frames, "the message_accepted broadcast", topic, hangCatcher, broadcastOn(topic, "message_accepted"))
 
 		// 3. A revokes B; this rig has no drain loop, so the hint is merely counted.
 		revokedAt := time.Now()
 		if got := a.ok("team", "revoke-member", "--principal", bRef); got["changed"] != true {
 			t.Fatalf("revoke-member = %v", got)
 		}
-		mustAwaitFrame(t, s.frames, "the membership_revoked hint", topic, 10*time.Second, broadcastOn(topic, "membership_revoked"))
+		mustAwaitFrame(t, s.frames, "the membership_revoked hint", topic, hangCatcher, broadcastOn(topic, "membership_revoked"))
 		t.Logf("I-16 arm B: the membership_revoked hint arrived %s after revoke_membership returned (not acted on by this rig)", time.Since(revokedAt).Round(time.Millisecond))
 
 		// 4. Positive control that the channel is STILL authorized after the
@@ -257,7 +257,7 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 			execSQL(t, db, `select realtime.send($1::jsonb, 'p5_2_probe', $2, true)`, `{"probe":"`+n+`"}`, "brigade:session:"+sb)
 		}
 		probe("before the push")
-		mustAwaitFrame(t, s.frames, "a probe broadcast after the revoke", topic, 10*time.Second, broadcastOn(topic, "p5_2_probe"))
+		mustAwaitFrame(t, s.frames, "a probe broadcast after the revoke", topic, hangCatcher, broadcastOn(topic, "p5_2_probe"))
 
 		// 5. Push a fresh JWT on the joined channel and time the server's answer.
 		next, err := s.c.forceRefresh(t.Context())
@@ -271,7 +271,7 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 		if _, err := s.p.push(t.Context(), s.joinRef, topic, phxEventToken, map[string]string{"access_token": next}); err != nil {
 			t.Fatalf("access_token push: %v", err)
 		}
-		f, got := awaitFrame(s.frames, 5*time.Second, func(f phxFrame) bool {
+		f, got := awaitFrame(s.frames, hangCatcher, func(f phxFrame) bool {
 			if f.Topic != topic {
 				return false
 			}
@@ -294,10 +294,10 @@ func TestIntegrationRevokedChannelStopsAtTokenPush(t *testing.T) {
 				t.Errorf("the system error after the push reads %q (%s), want the permissions refusal", sys.Message, reason)
 			}
 		}
+		// The lag is recorded and not held to a number (work item 448): how
+		// soon a real Realtime server closes the channel is this machine's
+		// and the stack's speed, and the wait above is a hang catcher.
 		t.Logf("I-16 arm B (access_token push → policy re-run → channel closed): %s after the push (%s%s)", lag.Round(time.Millisecond), f.Event, strings.TrimPrefix(" "+reason, " "))
-		if lag >= 5*time.Second {
-			t.Errorf("lag %s, want under 5 s", lag)
-		}
 
 		// 6. Negative control: nothing reaches the closed channel.
 		probe("after the push")

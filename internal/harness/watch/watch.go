@@ -60,6 +60,7 @@ import (
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/backoff"
+	"github.com/appshapes/brigade/internal/harness/boardexchange"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
 	"github.com/appshapes/brigade/internal/harness/inbound"
@@ -621,6 +622,13 @@ func logPath(stateDir string, claudePID int) string {
 
 // A watcher is one running `brigade watch`.
 type watcher struct {
+	// page is the board's page this watcher writes again at its heartbeat
+	// when the board changed (ADR 0047); nil for a team with no board.
+	page *boardPage
+	// board exchanges the team's board with the team's Brigade server
+	// (board.go, work item 584); nil for every other team.
+	board *boardExchange
+
 	deps    Deps
 	rc      runConfig
 	environ []string
@@ -749,6 +757,9 @@ type watcher struct {
 	// stopReason names why ctx was cancelled ("signal", "stop",
 	// "claude_gone", "map_gone", …); "" while running.
 	stopReason string
+	// answers is the check of the board for this session's asks
+	// (boardanswer.go).
+	answers boardAnswers
 }
 
 // newWatcher reads the by-pid map (the trust boundary) and builds the
@@ -856,13 +867,18 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 		state: newShared(socketpost.Target{Path: rc.socketPath, Token: rc.token},
 			m.SessionName, m.Inbound, m.WorkspaceLabel, m.LabelOption, m.DoingMode, m.TranscriptPath, m.ClaudeSessionID),
 		sync: syncSetup{
-			adapter: m.SyncAdapter, folders: m.SyncFolders, root: m.SyncRoot, scope: m.SyncScope, pluginBin: m.PluginBin, board: m.BoardFolder,
+			adapter: m.SyncAdapter, served: m.BoardExchange, folders: m.SyncFolders, root: m.SyncRoot, scope: m.SyncScope, pluginBin: m.PluginBin, board: m.BoardFolder,
 			configDir: rc.env.ConfigDir,
 		},
 		stateFolder: m.StateFolder,
 		teamName:    m.TeamName,
 		startedAt:   d.Clock(),
 		idleClose:   m.IdleClose(),
+	}
+	w.page = newBoardPage(rc.env.StateDir, m.BoardFolder, m.TeamName)
+	if m.BoardExchange && m.BoardFolder != "" {
+		w.board = newBoardExchange(boardexchange.Place{Folder: m.BoardFolder, StateDir: rc.env.StateDir, TeamKey: m.TeamKey},
+			boardClient{client}, lg, d.Clock)
 	}
 	w.sound = newSoundAnnouncer(w)
 	w.banner = newBannerAnnouncer(w)
@@ -954,6 +970,16 @@ func (w *watcher) run() int {
 		w.goWriter("state", func() { w.runState(stctx) })
 	}
 	defer stcancel()
+	// The board goroutine (board.go, work item 584) writes the board's
+	// folder and what is kept beside the exchange's lock; the lock is given
+	// up as it returns, before the exit line.
+	bcancel := func() {}
+	if w.board != nil {
+		var bctx context.Context
+		bctx, bcancel = context.WithCancel(base)
+		w.goWriter("board", func() { w.board.loop(bctx) })
+	}
+	defer bcancel()
 	// The sound player and the notifier run under their own context so
 	// the exit can end one in progress and wait for it (bounded by the
 	// seam's SIGTERM-then-SIGKILL) before the pidfile is released.
@@ -967,6 +993,7 @@ func (w *watcher) run() int {
 	icancel()
 	scancel()
 	stcancel()
+	bcancel()
 	pcancel()
 	w.sound.join()
 	w.banner.join()

@@ -13,8 +13,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::access::{Access, Browser, Maker};
+use crate::board::{Mark, Pieces};
 use crate::error::PROTOCOL_VERSION;
 use crate::limits;
+use crate::people::People;
 use crate::record::{AcceptedMessage, Entry, Event, KeptTicket, Record, SessionChanges, SessionFacts};
 use crate::time::Timestamp;
 
@@ -48,6 +51,10 @@ pub struct State {
     pub teams: BTreeMap<String, Team>,
     /// The team each session is in, by the session's id.
     pub session_teams: BTreeMap<String, String>,
+    /// Every browser that is signed in to the board's app, by the SHA-256 of its cookie. There is none without an
+    /// account that a team with a board let in.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub browsers: BTreeMap<String, Browser>,
     /// The record time of the last sweep.
     pub swept_at: Timestamp,
     /// The latest time any record carried. The next record is never stamped earlier, whatever the machine's
@@ -56,6 +63,10 @@ pub struct State {
     /// The number of the last entry of the log that was applied. Entries are numbered from one with no gap,
     /// so a log that skipped or repeated one is refused instead of believed.
     pub entries: u64,
+    /// The change of a board whose pieces are being applied. It is in no snapshot: a snapshot is never taken
+    /// between the entries of one request, and what a server that ended there left becomes no change.
+    #[serde(skip_serializing)]
+    pub pieces: Pieces,
 }
 
 /// A state as it was written: the members of [`State`], as a snapshot holds them.
@@ -65,6 +76,8 @@ struct Written {
     credentials: BTreeMap<String, String>,
     teams: BTreeMap<String, Team>,
     session_teams: BTreeMap<String, String>,
+    #[serde(default)]
+    browsers: BTreeMap<String, Browser>,
     swept_at: Timestamp,
     latest_at: Timestamp,
     entries: u64,
@@ -77,6 +90,7 @@ impl From<Written> for State {
             credentials,
             teams,
             session_teams,
+            browsers,
             swept_at,
             latest_at,
             entries,
@@ -86,9 +100,11 @@ impl From<Written> for State {
             credentials,
             teams,
             session_teams,
+            browsers,
             swept_at,
             latest_at,
             entries,
+            pieces: Pieces::default(),
         };
         state.find_the_ways_back();
         state
@@ -165,6 +181,22 @@ pub struct Team {
     /// which a build that does not know the member passes over (the server's `snapshot` module).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub moved_to: Option<MovedTo>,
+    /// How far the team's board goes, once a member pushed a change of it (the contract's section 3d). The
+    /// changes themselves are in the file it names. A snapshot that holds it names a format of its own, which a
+    /// build that does not know the member passes over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Mark>,
+    /// Whether a label ties a new installation to its person: from the start in a team that began here, and once
+    /// its owner says that everyone has moved in in any other. A snapshot written before there were people reads
+    /// as a team that is moving in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled: bool,
+    /// Who the team's installations are, once it has a board here. No snapshot has any without a board.
+    #[serde(default, skip_serializing_if = "People::is_empty")]
+    pub people: People,
+    /// Who may open its board in a browser. No snapshot has any without a board.
+    #[serde(default, skip_serializing_if = "Access::is_empty")]
+    pub access: Access,
     /// Every membership the team has had, by principal.
     pub members: BTreeMap<String, Member>,
     /// Every session the team still holds, by id.
@@ -636,6 +668,18 @@ impl State {
         }
     }
 
+    /// Applies the records of one request and makes the entry that holds them, the next one of the log.
+    pub fn enter(&mut self, records: Vec<Record>) -> Entry {
+        for record in &records {
+            self.apply(record);
+        }
+        self.entries += 1;
+        Entry {
+            sequence: self.entries,
+            records,
+        }
+    }
+
     /// Applies the next entry of the log: the records one request made.
     ///
     /// # Errors
@@ -693,6 +737,13 @@ impl State {
                 // the join of a take-in made again keeps it once more.
                 if let Some(principal_ref) = self.credentials.remove(credential_hash) {
                     self.end_retry_key_of(&principal_ref);
+                    // An installation that has no credential left is nobody who could have made a link.
+                    if !self.credentials.values().any(|of| *of == principal_ref) {
+                        let maker = Maker::Installation(principal_ref);
+                        for team in self.teams.values_mut() {
+                            team.access.end_links(at, |_, link| link.maker == maker);
+                        }
+                    }
                 }
             }
             Event::TeamCreated {
@@ -702,6 +753,7 @@ impl State {
                 created_by,
                 // A team that was taken in by a request is the team it would be had it been created.
                 taken_in: _,
+                began_here,
             } => {
                 let mut created = false;
                 self.teams.entry(team_ref.clone()).or_insert_with(|| {
@@ -716,6 +768,10 @@ impl State {
                         move_ticket: None,
                         take_in_retry: None,
                         moved_to: None,
+                        board: None,
+                        settled: *began_here,
+                        people: People::default(),
+                        access: Access::default(),
                         members: BTreeMap::new(),
                         sessions: BTreeMap::new(),
                     }
@@ -775,6 +831,7 @@ impl State {
                     team.end_memberships(|member| member == principal_ref, at);
                     // Leaving is the member's own request.
                     self.end_retry_key_of(principal_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::MemberRevoked {
@@ -789,6 +846,7 @@ impl State {
                     }
                     // Only the team's owner revokes a member.
                     self.end_retry_key_of_team(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::MembersRevokedByVersion {
@@ -805,8 +863,10 @@ impl State {
                         .map(str::to_owned)
                         .collect();
                     team.end_memberships(|member| revoked.contains(member), at);
+                    team.sweep_access(*max_version, except, at);
                     // The team's owner did this, or the operator who takes the team back.
                     self.end_retry_key_of_team(team_ref);
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::TeamSecretRotated {
@@ -838,6 +898,7 @@ impl State {
                     {
                         self.end_retry_key_of_team(team_ref);
                     }
+                    self.prune_access(team_ref, at);
                 }
             }
             Event::TeamMoveOpened {
@@ -910,6 +971,7 @@ impl State {
                     {
                         principal.retry_key_in.clear();
                     }
+                    self.prune_browsers();
                 }
             }
             Event::SessionOpened {
@@ -970,6 +1032,150 @@ impl State {
                 {
                     session.closed_at = Some(at);
                 }
+            }
+            Event::BoardOpened { team_ref, file } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.board = Some(Mark::new(file));
+                }
+            }
+            Event::PersonWritten {
+                team_ref,
+                person_id,
+                person,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.numbers.remove(person_id);
+                    team.people.persons.insert(person_id.clone(), person.clone());
+                    if !person.into.is_empty() {
+                        self.prune_access(team_ref, at);
+                    }
+                }
+            }
+            Event::PersonNumbered {
+                team_ref,
+                person_id,
+                sequence,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.numbers.insert(person_id.clone(), *sequence);
+                }
+            }
+            Event::PersonTied {
+                team_ref,
+                principal_ref,
+                tie,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.ties.insert(principal_ref.clone(), tie.clone());
+                    self.prune_access(team_ref, at);
+                }
+            }
+            Event::LinkMade {
+                team_ref,
+                link_hash,
+                link,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.access.links.insert(link_hash.clone(), link.clone());
+                }
+                // An installation's request is made with its credential.
+                if let Maker::Installation(principal_ref) = &link.maker {
+                    self.end_retry_key_of(principal_ref);
+                }
+            }
+            Event::LinkEnded {
+                team_ref,
+                link_hash,
+                used,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.access.links.remove(link_hash);
+                    team.access.spend(link_hash, *used, at);
+                }
+            }
+            Event::AccountLetIn {
+                team_ref,
+                account,
+                access,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.end_links_for(&access.person_id, at);
+                    let people = &team.people;
+                    let person_id = people.now(&access.person_id);
+                    team.access.removed.retain(|id| people.now(id) != person_id);
+                    team.access.accounts.insert(account.clone(), access.clone());
+                    team.access.left.remove(account);
+                }
+            }
+            Event::PersonRemoved { team_ref, person_id } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.access.removed.insert(person_id.clone());
+                    team.end_links_for(person_id, at);
+                    self.prune_access(team_ref, at);
+                }
+                self.end_retry_key_of_team(team_ref);
+            }
+            Event::PersonPutAway {
+                team_ref,
+                person_id,
+                what,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.put_one_away(person_id, what);
+                }
+            }
+            Event::PersonStarred {
+                team_ref,
+                person_id,
+                star,
+                place,
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.put_star(person_id, star, *place);
+                }
+            }
+            Event::BrowserSignedIn {
+                browser_hash,
+                account,
+                ends_at,
+                had,
+            } => {
+                self.browsers.remove(had);
+                let browser = Browser {
+                    account: account.clone(),
+                    ends_at: *ends_at,
+                };
+                self.browsers.insert(browser_hash.clone(), browser);
+            }
+            Event::BrowserSignedOut {
+                browser_hash,
+                account,
+            } => {
+                self.browsers.remove(browser_hash);
+                self.browsers.retain(|_, browser| browser.account != *account);
+            }
+            Event::PeopleMade { team_ref } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.people.made = true;
+                }
+            }
+            Event::PeopleSettled {
+                team_ref, move_done, ..
+            } => {
+                if let Some(team) = self.teams.get_mut(team_ref) {
+                    team.settled |= move_done;
+                }
+                self.end_retry_key_of_team(team_ref);
+            }
+            Event::BoardChanged { principal_ref, .. } | Event::BoardPiece { principal_ref, .. } => {
+                let teams = &mut self.teams;
+                self.pieces.take(&record.event, &mut |team_ref, change| {
+                    if let Some(board) = teams.get_mut(team_ref).and_then(|team| team.board.as_mut()) {
+                        board.advance(change);
+                    }
+                });
+                // The member's own request, made with its credential.
+                self.end_retry_key_of(principal_ref);
             }
             Event::MessageAccepted { message } => self.accept(message, at),
             Event::MessageAcked {
@@ -1043,7 +1249,11 @@ impl State {
         // acknowledged for a day.
         let key_horizon = unacked_horizon.minus_seconds(limits::RETENTION_ACKED_MESSAGE_SECONDS);
         let rate_horizon = at.minus_seconds(LONGEST_RATE_WINDOW_SECONDS);
+        self.browsers.retain(|_, browser| browser.ends_at > at);
         for team in self.teams.values_mut() {
+            team.access.end_links(at, |_, link| link.ends_at <= at);
+            team.access.spent.retain(|_, spent| spent.until > at);
+            team.access.left.retain(|_, until| *until > at);
             let session_teams = &mut self.session_teams;
             team.sessions.retain(|session_id, session| {
                 let keep = session.retained(at);

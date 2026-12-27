@@ -91,9 +91,9 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	f.workItem(t, WorkItemOptions{List: "doing", To: "Bob@example.com", Tag: "API"}, "Add a board", "add")
 	f.workItem(t, WorkItemOptions{List: "doing", To: "bob@example.com", Tag: "api"}, "Old work", "add")
 	f.workItem(t, WorkItemOptions{}, "Done on staging.", "comment", "3")
-	f.workItem(t, WorkItemOptions{}, "", "close", "3")
+	f.workItem(t, WorkItemOptions{}, "", "close", "3", "done")
 	f.workItem(t, WorkItemOptions{}, "Parked idea", "add")
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Done", "Review")
+	f.workItem(t, WorkItemOptions{Drops: []string{"doing"}}, "", "set-lists", "Todo", "Done", "Review")
 	f.workItem(t, WorkItemOptions{}, "", "move", "4", "review")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "review")
 
@@ -121,6 +121,10 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 		}
 	}
 	data, _, _ := pageParts(t, string(page))
+	// A page --out named is the member's file and stays a snapshot (ADR 0047).
+	if data.Reload {
+		t.Fatal("a page --out named reloads itself")
+	}
 
 	if data.Team != fixtureTeamName || data.Generated != fixtureNow.UTC().Format(pageStamp) || data.Latest != fixtureNow.UTC().Format(pageStamp) {
 		t.Fatalf("team %q generated %q latest %q", data.Team, data.Generated, data.Latest)
@@ -153,8 +157,8 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	if !slices.Equal(data.Tags, []boardPageChoice{{"API", foldKey("api")}, {"bug", foldKey("bug")}, {"web", foldKey("web")}}) {
 		t.Fatalf("the tag choices = %q", data.Tags)
 	}
-	if card := data.Items[2]; card.AssigneeKey != foldKey("bob@example.com") || !slices.Equal(card.TagKeys, []string{foldKey("api")}) {
-		t.Fatalf("card 2's keys = %q %q", card.AssigneeKey, card.TagKeys)
+	if card := data.Items[2]; !slices.Equal(card.AssigneeKeys, []string{foldKey("bob@example.com")}) || !slices.Equal(card.TagKeys, []string{foldKey("api")}) {
+		t.Fatalf("card 2's keys = %q %q", card.AssigneeKeys, card.TagKeys)
 	}
 }
 
@@ -182,11 +186,31 @@ func TestWorkItemPageDefaultPathAndJSON(t *testing.T) {
 	want := filepath.Join(f.stateDir, PagesDir, "board-"+filepath.Base(folder)+".html")
 	res := env.Result
 	if res.Path != want || res.URL != fileURL(want) || res.Open != 1 || res.Closed != 0 || res.Lists != 3 ||
-		res.Verb != "page" || res.SelfSessionID != selfSessionID || res.Note != WorkItemPageNote {
+		res.Verb != "page" || res.SelfSessionID != selfSessionID || res.Note != WorkItemPageNote+PageOpenedNote {
 		t.Fatalf("result = %+v\nwant the path %s", res, want)
 	}
-	if _, err := os.Stat(want); err != nil {
+	raw, err := os.ReadFile(want)
+	if err != nil {
 		t.Fatalf("the page was not written: %v", err)
+	}
+	// The page under the state directory reloads itself, and carries the
+	// board's state and the page's format, which a watcher reads (ADR 0047).
+	if data, _, _ := pageParts(t, string(raw)); !data.Reload {
+		t.Fatal("the page under the state directory does not reload itself")
+	}
+	m, err := pageMarkOf(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err := workitem.State(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.state != pageState(board, fixtureTeamName) || m.format != pageFormat {
+		t.Fatalf("the page's mark = %+v, want the board's state and format %d", m, pageFormat)
+	}
+	if wrote, err := RefreshBoardPage(f.stateDir, folder, fixtureTeamName, fixtureNow); err != nil || wrote {
+		t.Fatalf("a watcher after the command: wrote %v, %v; want the page current", wrote, err)
 	}
 	if runtime.GOOS != "windows" {
 		// A pages directory made open before is made private again.
@@ -237,7 +261,7 @@ func TestWorkItemPageMarkupIsFixed(t *testing.T) {
 		Assignees: []boardPageChoice{},
 		Tags:      []boardPageChoice{{Name: "<b>", Key: "<b>"}},
 	}
-	raw, err := renderBoardPage(data)
+	raw, err := renderBoardPage(data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -569,9 +593,13 @@ func TestWorkItemPageScriptFilters(t *testing.T) {
 	t.Parallel()
 	node := pageNode(t)
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	item := func(n int, list, assignee string, closed bool, tags ...string) *workitem.Item {
+	item := func(n int, list, assignee string, ended bool, tags ...string) *workitem.Item {
+		state := workitem.StateOpen
+		if ended {
+			state = workitem.StateEnded
+		}
 		return &workitem.Item{ID: "i" + strconv.Itoa(n), Number: n, Title: "Item " + strconv.Itoa(n), List: list, Assignee: assignee,
-			Tags: tags, Closed: closed, CreatedAt: at, UpdatedAt: at}
+			Tags: tags, State: state, CreatedAt: at, UpdatedAt: at}
 	}
 	board := &workitem.Board{
 		Lists: []workitem.List{{Key: "todo", Name: "Todo"}, {Key: "parked", Name: "Parked", Hidden: true}, {Key: "done", Name: "Done"}},
@@ -682,7 +710,7 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	folder := f.withBoard(t)
-	f.workItem(t, WorkItemOptions{}, "", "lists", "Todo", "Parked", "Done")
+	f.workItem(t, WorkItemOptions{}, "", "set-lists", "Todo", "Parked", "Done")
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "parked")
 	for _, title := range []string{"one", "two", "three", "four", "five"} {
 		f.workItem(t, WorkItemOptions{}, title, "add")
@@ -698,12 +726,14 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "", "move", "2", "done")
 	f.workItem(t, WorkItemOptions{}, "", "move", "3", "parked")
 	f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "1")
-	f.workItem(t, WorkItemOptions{}, "", "close", "8")
+	f.workItem(t, WorkItemOptions{}, "", "close", "8", "done")
+	// Inside a group they are by list, and in each list's own order.
+	f.workItem(t, WorkItemOptions{}, "", "place", "5", "before", "4")
 
 	data := boardPageFrom(readBoard(t, folder), "ops", fixtureNow)
 	want := []boardPageRoadmap{
-		{Number: 7, Title: "Billing", List: "todo", Total: 1}, {Number: 6, Title: "Sign-in", List: "todo", Total: 2, Finished: 1},
-		{Number: 8, Title: "Retired", List: "todo", Total: 1, Closed: true},
+		{Number: 7, Title: "Billing", Total: 1, Counts: "0 done, 1 later, 0 on the lists", How: "to settle"}, {Number: 6, Title: "Sign-in", Total: 2, Counts: "1 done, 1 on the lists", How: "next"},
+		{Number: 8, Title: "Retired", Total: 1, Counts: "0 done, 1 on the lists", Closed: true, How: "done"},
 	}
 	if !reflect.DeepEqual(data.Roadmap, want) {
 		t.Fatalf("the roadmap of the page = %+v\nwant %+v", data.Roadmap, want)
@@ -716,8 +746,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 		t.Errorf("the cards' roadmap items: 1 under %d, 3 under %d, 4 under %d, 5 (under a closed one) under %d",
 			byNumber[1].Roadmap, byNumber[3].Roadmap, byNumber[4].Roadmap, byNumber[5].Roadmap)
 	}
-	if byNumber[6].Kind != "roadmap" || byNumber[1].Kind != "" || !byNumber[2].Finished || byNumber[1].Finished {
-		t.Errorf("kinds and finished: %+v %+v %+v", byNumber[6], byNumber[1], byNumber[2])
+	if byNumber[6].Kind != "roadmap" || byNumber[1].Kind != "" || byNumber[2].Closed || byNumber[8].How != "done" {
+		t.Errorf("kinds and how they stand: %+v %+v %+v", byNumber[6], byNumber[1], byNumber[8])
 	}
 
 	node := pageNode(t)
@@ -729,8 +759,8 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 		f    pageFilters
 		want pageRoadmapView
 	}{
-		{"no filter", pageFilters{}, pageRoadmapView{[]pageGroup{group(7), group(6, 1, 2), group(0, 4, 5)}, 1}},
-		{"the hidden lists", pageFilters{Hidden: true}, pageRoadmapView{[]pageGroup{group(7, 3), group(6, 1, 2), group(0, 4, 5)}, 0}},
+		{"no filter", pageFilters{}, pageRoadmapView{[]pageGroup{group(7), group(6, 1, 2), group(0, 5, 4)}, 1}},
+		{"the hidden lists", pageFilters{Hidden: true}, pageRoadmapView{[]pageGroup{group(7, 3), group(6, 1, 2), group(0, 5, 4)}, 0}},
 		{"a list named", pageFilters{List: "done"}, pageRoadmapView{[]pageGroup{group(7), group(6, 2), group(0)}, 0}},
 		{"an assignee", pageFilters{Assignee: "=" + foldKey("alice@example.com")}, pageRoadmapView{[]pageGroup{group(7), group(6, 1), group(0)}, 0}},
 		// A closed roadmap item is a group with the closed work items, and
@@ -764,7 +794,7 @@ func TestWorkItemPageRoadmapView(t *testing.T) {
 // their hashes, and nothing else.
 func TestWorkItemPageHasTheDialog(t *testing.T) {
 	t.Parallel()
-	raw, err := renderBoardPage(boardPageData{Lists: []boardPageList{}, Items: []boardPageItem{}, Assignees: []boardPageChoice{}, Tags: []boardPageChoice{}, Roadmap: []boardPageRoadmap{}})
+	raw, err := renderBoardPage(boardPageData{Lists: []boardPageList{}, Items: []boardPageItem{}, Assignees: []boardPageChoice{}, Tags: []boardPageChoice{}, Roadmap: []boardPageRoadmap{}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -917,7 +947,7 @@ func TestWorkItemPageScriptDialog(t *testing.T) {
 			{ID: "a", Number: 1, Title: "With text", List: "todo", Assignee: "alice@example.com", Tags: []string{"web"}, Description: long, CreatedAt: at, UpdatedAt: at,
 				Comments: []workitem.Comment{{At: at, By: "bob@example.com", Session: "billing", Text: "Looked at it."}}},
 			{ID: "b", Number: 2, Title: "Plain", List: "todo", CreatedAt: at, UpdatedAt: at},
-			{ID: "c", Number: 3, Title: "Closed one", List: "done", Closed: true, Description: "It is over.", CreatedAt: at, UpdatedAt: at},
+			{ID: "c", Number: 3, Title: "Closed one", List: "done", State: workitem.StateEnded, Description: "It is over.", CreatedAt: at, UpdatedAt: at},
 		},
 	}
 	data := boardPageFrom(board, "ops", at)
@@ -1008,7 +1038,7 @@ func TestWorkItemPageScriptDialog(t *testing.T) {
 	if got.StopsEscape != 0 {
 		t.Errorf("the script listens for the dialog's cancel or keys: Escape must stay the browser's own")
 	}
-	if got.RoadmapColumns != 1 || !got.Second.Open || got.Second.Title != "#3 Closed one" || got.Second.Meta != "nobodyDoneclosed" || got.Second.Body != "It is over.updated "+stamp {
+	if got.RoadmapColumns != 1 || !got.Second.Open || got.Second.Title != "#3 Closed one" || got.Second.Meta != "nobodyDonedone" || got.Second.Body != "It is over.updated "+stamp {
 		t.Errorf("the view by roadmap item, with the closed work items: %d columns, %+v", got.RoadmapColumns, got.Second)
 	}
 	if slices.Contains(got.Made, "details") || slices.Contains(got.Made, "summary") {

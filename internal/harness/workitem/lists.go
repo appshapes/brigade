@@ -253,6 +253,59 @@ func (b *Board) Named(names []string) (lists []List, clash string, ok bool) {
 	return lists, "", true
 }
 
+// Word is the word by which Named finds l, a list of were, which are the lists
+// that the board had until its lists were named anew: its name, or its key
+// where another list answers to the name now. ok is false where one on the
+// board answers to both, and l cannot be named until that one is gone.
+func (b *Board) Word(l List, were []List) (word string, ok bool) {
+	other := func(lists []List, is func(List) bool) bool {
+		return slices.ContainsFunc(lists, func(o List) bool { return o.Key != l.Key && is(o) })
+	}
+	called := func(word string) func(List) bool {
+		return func(o List) bool { return o.Key == strings.ToLower(word) || strings.EqualFold(o.Name, word) }
+	}
+	if !other(slices.Concat(b.Lists, b.past, were), called(l.Name)) {
+		return l.Name, true
+	}
+	return l.Key, !other(b.Lists, called(l.Key))
+}
+
+// A Dropped is a list that naming the lists anew would leave out though it
+// holds Open work items that nobody has ended, or Roadmap roadmap items: a
+// Brigade up to 0.65.0 put those in a list too, where no listing shows them.
+type Dropped struct {
+	List
+	Open    int `json:"open"`
+	Roadmap int `json:"roadmap"`
+}
+
+// Dropping is every list of the board that lists leaves out and that holds an
+// open work item or an open roadmap item, in the board's order, but for those
+// whose key is in may (ADR 0076). An item is open here until it ended or a
+// release carried it: one put off and one in a hidden list are too.
+func (b *Board) Dropping(lists []List, may []string) []Dropped {
+	var out []Dropped
+	for _, l := range b.Lists {
+		if _, kept := byKey(lists, l.Key); kept || slices.Contains(may, l.Key) {
+			continue
+		}
+		held := Dropped{List: l}
+		for _, it := range b.Items {
+			switch {
+			case it.List != l.Key || it.Ended() || b.Shipped(it):
+			case it.IsRoadmap():
+				held.Roadmap++
+			default:
+				held.Open++
+			}
+		}
+		if held.Open+held.Roadmap > 0 {
+			out = append(out, held)
+		}
+	}
+	return out
+}
+
 // newKey is the key of a new list named name: ListKey of the name, or
 // that and a number, so that it is no key and no name a list of the
 // board, now or before, or of set already answers to. A new list never

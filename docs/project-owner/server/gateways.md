@@ -3,8 +3,8 @@
 The mail and Slack gateways let people without a session take part: a person's mail or Slack message becomes a
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
-stay off until you name a configuration file. What people and sessions do is the same as with a Supabase project
-([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
+stay off until you name a configuration file. What people and sessions do is on one page for these and for the gateways
+of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
 from a Supabase project, open them here first and then take them out of that project
 ([After the move](move-from-supabase.md#after-the-move)).
 
@@ -82,7 +82,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: false
   bot_user:
-    display_name: brigade
+    display_name: Brigade
     always_online: false
   slash_commands:
     - command: /brigade
@@ -122,10 +122,55 @@ settings:
   token_rotation_enabled: false
 ```
 
-It is the manifest of the Slack gateway of a Supabase project with the server's address in it, and
+It is the manifest of the Slack gateway of a Supabase project with the server's address in it and a capital in the
+bot's name, and
 [what its scopes allow](../configure/slack-gateway.md#the-scopes-said-plainly) is said there. An app that already
 serves a Supabase project is moved by changing the two `url` lines in its manifest; its token and signing secret
 stay the same.
+
+People see the bot as Brigade and type `@brigade`. An app installed with another name keeps it, whatever its settings say
+later. A workspace's administrator changes it on the app's page in the workspace's own Slack Marketplace: Configuration,
+then Bot User, Edit, Edit bot name.
+
+### One app for the server's notices too
+
+A second machine can tell you in Slack that [a copy failed](keep-the-server.md#hear-when-a-copy-fails) or that
+[the server stopped answering](keep-the-server.md#watch-its-certificate). It needs an address to post to, an incoming webhook, and
+the app you have just made can have one. So there is one Brigade in Slack, for the messages and for the notices.
+
+1. At <https://api.slack.com/apps>, open the app, then Incoming Webhooks, and turn on Activate Incoming Webhooks. If the
+   switch still says Off, load the page again and do not press it twice. A yellow line about reinstalling the app is
+   answered by step 2.
+2. Click Add New Webhook to Workspace, pick the channel for the notices, and click Authorize. Slack asks for nothing but
+   the channel.
+3. Copy the new address under Webhook URLs for Your Workspace. On the second machine, put it on the first line of the
+   file that the notice reads its address from.
+
+Then check both. Start the notice once by hand, and its line arrives in the channel. And write `sessions` to the bot
+in a direct message, not as `/brigade sessions`, which answers even when the bot can no longer post. When the list
+comes, in the thread of your message, the gateway works as before; the bot's token stayed the same when we did this on
+2026-12-27. When nothing comes, copy the Bot User OAuth Token into its file again and restart the server.
+
+Each time you install the app again, Slack adds one more address for the channel you pick. The one in use goes on
+working; remove the spare one with the bin in its row on the Incoming Webhooks page.
+
+If you do not want notices, leave this out. The address is a secret: whoever has it can post to that channel, and can read
+nothing. If you made a second app for the notices earlier, put the new address in place of the old one, see a notice
+arrive, and delete that app.
+
+### The bot's reaction
+
+When the bot has sent a person's message on, it puts a reaction on it: the Brigade mark where the workspace has it as
+a custom emoji named `brigade`, and Slack's robot head (`:robot_face:`) where it has not. Nothing has to be done for
+the robot head. To have the mark, in Slack on a computer:
+
+1. Open the emoji menu in the message field, then Add Emoji, then Upload Image, and take
+   [`brand/slack/slack-emoji-128.png`](../../../brand/slack/slack-emoji-128.png) of this repository.
+2. Name it `brigade` and save.
+
+A workspace's owners can restrict who may add an emoji. The app needs no new scope and no reinstall, and the server no
+restart: a server that found no such emoji looks for it again after ten minutes. Whatever picture has the name
+`brigade` in the workspace is the one the bot uses.
 
 ## Mail
 
@@ -141,6 +186,9 @@ stay the same.
 The server says when each gateway has joined its team. `brigade sessions` in a checkout of the team then lists
 `slack-gateway` and `mail-gateway`, each with a line that says how to write to it. A direct message `sessions` to
 the bot is answered with the roster, and so is a mail whose only text is `sessions`.
+
+From 0.12.0 people can also write to a session by its name, on Slack and by mail; there is nothing to set
+([What a person does](../../team-member/use/people-on-email-and-slack.md#what-a-person-does)).
 
 ## After the join secret is rotated
 

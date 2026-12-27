@@ -1,0 +1,413 @@
+//! A work item: what its changes add up to.
+
+use serde::Serialize;
+
+use crate::board::Extent;
+use crate::change::{Change, Fields, ROADMAP};
+use crate::decisions::{Decision, DecisionRef, read_alone};
+use crate::lists::{List, by_key};
+use crate::marks::{Footing, Said, Written};
+use crate::people::{People, Who};
+use crate::place::Place;
+use crate::projects::MAX_LINKS_READ;
+use crate::releases::MAX_RELEASES_READ;
+use crate::stands::{OPEN, Wait, state_words};
+use crate::time::Instant;
+use crate::versions::{Over, TextVersion, Versions};
+
+/// One comment, or a decision, which has no text of its own.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Comment {
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<Box<Decision>>,
+}
+
+/// One change, said in a few fixed words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Event {
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+    pub what: String,
+    /// The decision that the change says it follows from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
+}
+
+/// One work item or roadmap item, in JSON as `brigade work-item show --json` has it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Item {
+    pub id: String,
+    pub number: i64,
+    /// The numbers it carried before, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub former_numbers: Vec<i64>,
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// The versions of both that are shown, and those written at the same time which nobody has settled
+    /// ([`crate::versions`]).
+    pub title_version: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description_version: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub title_beside: Vec<TextVersion>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub description_beside: Vec<TextVersion>,
+    /// The key of its list, and that list's name; no name for a list the board no longer has. A roadmap item is in none,
+    /// but for one from before that nobody has said how it stands since.
+    pub list: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub list_name: String,
+    /// The name of the person it is assigned to, or the label where that is no one person's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub assignee: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub assignee_id: String,
+    /// The people a label alone may stand for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assignee_may_be: Vec<String>,
+    pub tags: Vec<String>,
+    /// What was said of it last ([`crate::stands`]); [`Board::stands`](crate::Board::stands) says how it stands.
+    pub state: String,
+    /// What it waits on, as its last change wrote it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub waits_on: Vec<Wait>,
+    /// The decision that the state follows from, when whoever said it last named one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decided: Option<DecisionRef>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// The id of the roadmap item it is under, as its last change wrote it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub roadmap: String,
+    /// The project it says it is in: [`Board::project_of`](crate::Board::project_of) says which it is in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub project: String,
+    /// The ids of the requirements it serves, and of those it breaks: of any project, and one may not be on this
+    /// machine yet.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub serves: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub breaks: Vec<String>,
+    /// The ids of the releases it is to go out in, or did ([`crate::releases`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<String>,
+    /// Where it was last put by hand, which counts in the list it names alone ([`Item::standing`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<Place>,
+    pub created_at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub created_by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub created_by_id: String,
+    pub updated_at: Instant,
+    pub comments: Vec<Comment>,
+    pub history: Vec<Event>,
+    #[serde(skip)]
+    pub(crate) extent: Extent,
+    /// How it stood after each of its changes ([`crate::marks`]).
+    #[serde(skip)]
+    pub(crate) trail: Vec<Footing>,
+    /// Its changes, in their order.
+    #[serde(skip)]
+    pub(crate) written: Vec<Written>,
+    /// The decisions whose next a later list of what it waits on took the place of.
+    #[serde(skip)]
+    pub(crate) settled_next: Vec<String>,
+}
+
+fn shown(lists: &[List], key: &str) -> String {
+    by_key(lists, key).map_or(key, |list| &list.name).to_owned()
+}
+
+/// Puts `value` in `field` when it is another one, and says whether it was.
+fn replace<T: Clone + PartialEq>(field: &mut T, value: Option<&T>) -> bool {
+    match value {
+        Some(value) if value != field => {
+            field.clone_from(value);
+            true
+        }
+        _ => false,
+    }
+}
+
+impl Item {
+    /// The ids of the roadmap items that it is or once was under.
+    pub fn ever_under(&self) -> impl Iterator<Item = &str> {
+        let under = self.trail.iter().map(|had| had.roadmap.as_str());
+        under.filter(|id| !id.is_empty())
+    }
+
+    #[must_use]
+    pub fn is_roadmap(&self) -> bool {
+        self.kind == ROADMAP
+    }
+
+    /// The item its changes make, in the fold's order; `None` while they make none, because the first has
+    /// not arrived.
+    #[must_use]
+    pub(crate) fn fold(id: &str, changes: &[&Change], lists: &[List], people: &People) -> Option<Self> {
+        let first = changes.first()?;
+        let creator = people.who(&first.by, &first.by_id, first.at);
+        let mut item = Self {
+            id: id.to_owned(),
+            created_at: first.at,
+            created_by: creator.name,
+            created_by_id: creator.id,
+            updated_at: Instant::NONE,
+            state: OPEN.to_owned(),
+            extent: Extent::of(changes),
+            ..Self::default()
+        };
+        let (mut titles, mut descriptions) = (Versions::default(), Versions::default());
+        for (index, change) in changes.iter().enumerate() {
+            item.updated_at = item.updated_at.max(change.at);
+            let by = people.who(&change.by, &change.by_id, change.at);
+            let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
+                let id = set.assignee_id.as_deref().unwrap_or_default();
+                let to = set
+                    .assignee
+                    .as_ref()
+                    .map(|label| people.who(label, id, change.at));
+                let waits = set.waits_on.as_ref();
+                let waits = waits.map(|waits| people.name_each(waits, change.at));
+                item.apply(set, lists, to, waits)
+            });
+            if let Some(set) = &change.set {
+                let Over {
+                    title,
+                    description,
+                    next,
+                } = set.over.clone().unwrap_or_default();
+                if set.waits_on.is_some() {
+                    item.settled_next.extend(next);
+                }
+                if set.state.is_some() {
+                    item.decided.clone_from(&change.decided);
+                }
+                if titles.write(set.title.as_ref(), title.as_ref(), change, &by) {
+                    what.push("title settled".to_owned());
+                }
+                if descriptions.write(set.description.as_ref(), description.as_ref(), change, &by) {
+                    what.push("description settled".to_owned());
+                }
+            }
+            item.written.push(Written::new(change));
+            item.follow(change, Said::new(change, &by));
+            if index == 0 {
+                what = item.creation(lists);
+            }
+            if !change.comment.is_empty() {
+                item.comments.push(Comment {
+                    at: change.at,
+                    by: by.name.clone(),
+                    by_id: by.id.clone(),
+                    session: change.session.clone(),
+                    text: change.comment.clone(),
+                    decision: None,
+                });
+                what.push("commented".to_owned());
+            }
+            if let Some((comment, said)) = Decision::of(change, &format!("items/{id}"), people) {
+                item.comments.push(comment);
+                what.push(said.to_owned());
+            }
+            if !what.is_empty() {
+                item.history.push(Event {
+                    at: change.at,
+                    by: by.name,
+                    by_id: by.id,
+                    session: change.session.clone(),
+                    what: what.join("; "),
+                    decided: change.decided.clone(),
+                });
+            }
+        }
+        if item.number == 0 || item.title.is_empty() || item.list.is_empty() && !item.is_roadmap() {
+            return None;
+        }
+        (item.title_version, item.title_beside) = titles.told();
+        (item.description_version, item.description_beside) = descriptions.told();
+        item.list_name = by_key(lists, &item.list).map_or_else(String::new, |list| list.name.clone());
+        // A number the item carries now, or carried twice, is told once.
+        let mut former = Vec::new();
+        for number in item.former_numbers.drain(..) {
+            if number != item.number && !former.contains(&number) {
+                former.push(number);
+            }
+        }
+        item.former_numbers = former;
+        read_alone(&mut item.comments);
+        Some(item)
+    }
+
+    /// What the first change is said to be, whatever it set.
+    fn creation(&self, lists: &[List]) -> Vec<String> {
+        let mut created = "created".to_owned();
+        if !self.list.is_empty() {
+            created = format!("created in {}", shown(lists, &self.list));
+        }
+        if self.is_roadmap() {
+            created.push_str(" as a roadmap item");
+        }
+        let mut what = vec![created];
+        if !self.unassigned() {
+            what.push(format!("assigned to {}", self.assignee));
+        }
+        what
+    }
+
+    /// Whether the item is nobody's.
+    #[must_use]
+    pub fn unassigned(&self) -> bool {
+        self.assignee.is_empty() && self.assignee_id.is_empty()
+    }
+
+    /// Sets what a change sets, whom it assigns the item to among it, and says what is another than it was.
+    fn apply(
+        &mut self,
+        set: &Fields,
+        lists: &[List],
+        to: Option<Who>,
+        waits: Option<Vec<Wait>>,
+    ) -> Vec<String> {
+        let mut what = Vec::new();
+        let was = self.number;
+        if replace(&mut self.number, set.number.as_ref()) && was != 0 {
+            what.push(format!("renumbered from {was} to {}", self.number));
+            self.former_numbers.push(was);
+        }
+        let untitled = self.title.is_empty();
+        if replace(&mut self.title, set.title.as_ref()) && !untitled {
+            what.push("retitled".to_owned());
+        }
+        if replace(&mut self.description, set.description.as_ref()) {
+            what.push("description changed".to_owned());
+        }
+        let moved = replace(&mut self.list, set.list.as_ref());
+        if moved {
+            what.push(format!("moved to {}", shown(lists, &self.list)));
+        }
+        if let Some(place) = &set.place {
+            let next = Some(place).filter(|place| !place.at.is_empty()).cloned();
+            if next != self.place && !moved {
+                let done = if next.is_some() {
+                    "placed in"
+                } else {
+                    "put back by its number in"
+                };
+                what.push(format!("{done} {}", shown(lists, &place.list)));
+            }
+            self.place = next;
+        }
+        if let Some(to) = to {
+            // Two ids tell two people of one name apart; a label alone is told by what it shows.
+            let another = if to.id.is_empty() || self.assignee_id.is_empty() {
+                to.name != self.assignee
+            } else {
+                to.id != self.assignee_id
+            };
+            (self.assignee, self.assignee_id, self.assignee_may_be) = (to.name, to.id, to.may_be);
+            if another && self.unassigned() {
+                what.push("unassigned".to_owned());
+            } else if another {
+                what.push(format!("assigned to {}", self.assignee));
+            }
+        }
+        if replace(&mut self.tags, set.tags.as_ref()) {
+            what.push(match self.tags.as_slice() {
+                [] => "tags removed".to_owned(),
+                tags => format!("tagged {}", tags.join(", ")),
+            });
+        }
+        let state = set.state_of(&self.state);
+        if state != self.state {
+            what.push(state_words(&self.state, &state));
+            self.state = state;
+        }
+        if replace(&mut self.waits_on, waits.as_ref()) {
+            what.push(
+                if self.waits_on.is_empty() {
+                    "said that it waits on nothing now"
+                } else {
+                    "said what it waits on"
+                }
+                .to_owned(),
+            );
+        }
+        if replace(&mut self.kind, set.kind.as_ref()) {
+            what.push(
+                if self.is_roadmap() {
+                    "made a roadmap item"
+                } else {
+                    "made a work item"
+                }
+                .to_owned(),
+            );
+        }
+        if replace(&mut self.roadmap, set.roadmap.as_ref()) {
+            let text = if self.roadmap.is_empty() {
+                "taken off its roadmap item"
+            } else {
+                "put under a roadmap item"
+            };
+            what.push(text.to_owned());
+        }
+        if replace(&mut self.project, set.project.as_ref()) {
+            let text = if self.project.is_empty() {
+                "taken out of its project"
+            } else {
+                "put in a project"
+            };
+            what.push(text.to_owned());
+        }
+        if set.state.is_some() && set.list.is_none() && self.is_roadmap() && !self.list.is_empty() {
+            // The list of a roadmap item from before counts until somebody says how the item stands (`Board::parts`).
+            if what.is_empty() {
+                what.push("taken off the lists".to_owned());
+            }
+            (self.list, self.place) = (String::new(), None);
+        }
+        for (had, now, most, said, none) in [
+            (
+                &mut self.serves,
+                &set.serves,
+                MAX_LINKS_READ,
+                "said what it serves",
+                "said that it serves nothing now",
+            ),
+            (
+                &mut self.breaks,
+                &set.breaks,
+                MAX_LINKS_READ,
+                "said what it breaks",
+                "said that it breaks nothing now",
+            ),
+            (
+                &mut self.releases,
+                &set.releases,
+                MAX_RELEASES_READ,
+                "said which release it is for",
+                "said that it is for no release now",
+            ),
+        ] {
+            if let Some(links) = now {
+                what.extend(links.apply(had, most, said, none));
+            }
+        }
+        what
+    }
+}

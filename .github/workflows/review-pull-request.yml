@@ -112,6 +112,11 @@ jobs:
       # runs `shellcheck -s sh` over `scripts/ci/*.sh scripts/*.sh` only, the pinned shellcheck 0.9.0 container
       # rule is written against files, and ten Go drift tests open these scripts BY PATH. Twenty-five lines of
       # shell inlined in a workflow escapes all four.
+      #
+      # The script is the BASE's copy (`git show "$BASE_SHA:…"`), never the checkout's (work item 574, ADR 0052):
+      # the checkout is the pull request's tree, and this job holds the identity the action exchanges for the
+      # Claude App's token. This file itself is the pull request's copy, as for every pull request event (ADR 0052
+      # accepts it).
       - name: Guard the release pins, the go line and the protocol join
         id: guard
         env:
@@ -121,7 +126,8 @@ jobs:
           # `set -o pipefail` explicitly: Actions runs `run:` blocks as `bash -e {0}`, which does NOT set it, so
           # without this line `tee` would decide the step's exit status and a tripped guard would report green.
           set -o pipefail
-          scripts/ci/pr-guard.sh "$BASE_SHA" "$HEAD_SHA" 2>&1 | tee "$RUNNER_TEMP/pr-guard.log"
+          git show "$BASE_SHA:scripts/ci/pr-guard.sh" > "$RUNNER_TEMP/pr-guard.sh"
+          sh "$RUNNER_TEMP/pr-guard.sh" "$BASE_SHA" "$HEAD_SHA" 2>&1 | tee "$RUNNER_TEMP/pr-guard.log"
 
       # Open question 7.8, ADOPTED (converged with brigade-33 2026-09-10) and landed here in P9-2 rather than
       # deferred: a tripped guard must SAY WHY on the pull request. Without this step the PR parks with a red X,

@@ -1,0 +1,365 @@
+[
+  {
+    "shows": "What the owner is told.",
+    "request": "people",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "people": [
+          {
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz",
+            "accounts": [
+              {
+                "provider": "google",
+                "name": "Kim Ortiz",
+                "address": "kim@example.com",
+                "since": "2026-12-03T08:00:00Z",
+                "invited_by": {
+                  "person_id": "0123456789abcdef",
+                  "name": "dana@example.com"
+                }
+              }
+            ],
+            "labels": [],
+            "installations": []
+          },
+          {
+            "person_id": "00000000000000c2",
+            "name": "pat",
+            "labels": [
+              "pat"
+            ],
+            "installations": []
+          },
+          {
+            "person_id": "0123456789abcdef",
+            "name": "dana@example.com",
+            "owner": true,
+            "labels": [
+              "dana@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11",
+                "human_label": "dana@example.com",
+                "active": true,
+                "confirmed": true
+              }
+            ]
+          },
+          {
+            "person_id": "fedcba9876543210",
+            "name": "sam@example.com",
+            "labels": [
+              "sam@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "1b7e5d0c-3c55-4d0e-8a6f-90c4b2a7f133",
+                "human_label": "sam@example.com",
+                "active": true,
+                "confirmed": false
+              }
+            ]
+          }
+        ],
+        "invitations": [
+          {
+            "invitation_id": "9c41d07e",
+            "name": "Dana Li",
+            "ends_at": "2026-12-14T08:00:00Z",
+            "by": {
+              "person_id": "00000000000000c1",
+              "name": "Kim Ortiz"
+            }
+          }
+        ],
+        "move_done": false,
+        "waiting": [
+          {
+            "line": "3fa29c01",
+            "person_id": "00000000000000c2",
+            "human_label": "pat",
+            "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+            "joined_at": "2026-12-02T00:00:00Z",
+            "apart": true
+          },
+          {
+            "line": "b7710c4e",
+            "person_id": "fedcba9876543210",
+            "human_label": "sam@example.com",
+            "before": "2026-12-01T08:00:00Z",
+            "apart": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "What anyone else is told: who is there, and their own invitations.",
+    "request": "people",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "people": [
+          {
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz"
+          },
+          {
+            "person_id": "00000000000000c2",
+            "name": "pat"
+          },
+          {
+            "person_id": "0123456789abcdef",
+            "name": "dana@example.com",
+            "owner": true
+          },
+          {
+            "person_id": "fedcba9876543210",
+            "name": "sam@example.com"
+          }
+        ],
+        "invitations": [
+          {
+            "invitation_id": "9c41d07e",
+            "name": "Dana Li",
+            "ends_at": "2026-12-14T08:00:00Z",
+            "by": {
+              "person_id": "00000000000000c1",
+              "name": "Kim Ortiz"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Somebody new.",
+    "request": "invite",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "name": "Dana Li"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "invitation_id": "9c41d07e",
+        "name": "Dana Li",
+        "ends_at": "2026-12-14T08:00:00Z",
+        "link": "https://brigade.example.com/app/join#one-use-secret"
+      }
+    }
+  },
+  {
+    "shows": "The end of an invitation.",
+    "request": "withdraw",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "invitation_id": "9c41d07e"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "invitation_id": "9c41d07e",
+        "name": "Dana Li"
+      }
+    }
+  },
+  {
+    "shows": "Nobody can use the app any more who is removed.",
+    "request": "remove",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "fedcba9876543210"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "fedcba9876543210",
+        "name": "sam@example.com",
+        "changed": true,
+        "installations": [
+          {
+            "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+            "human_label": "sam@example.com"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Two persons who are one.",
+    "request": "join-persons",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "00000000000000c2",
+      "into": "fedcba9876543210"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "fedcba9876543210"
+      }
+    }
+  },
+  {
+    "shows": "An installation that is somebody else.",
+    "request": "part-installation",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+        "person_id": "00000000000000c3"
+      }
+    }
+  },
+  {
+    "shows": "Every line that does not stand apart, and that the move is done.",
+    "request": "confirm-list",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "all": true,
+      "move_done": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "people": [
+          {
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz",
+            "accounts": [
+              {
+                "provider": "google",
+                "name": "Kim Ortiz",
+                "address": "kim@example.com",
+                "since": "2026-12-03T08:00:00Z",
+                "invited_by": {
+                  "person_id": "0123456789abcdef",
+                  "name": "dana@example.com"
+                }
+              }
+            ],
+            "labels": [],
+            "installations": []
+          },
+          {
+            "person_id": "00000000000000c2",
+            "name": "pat",
+            "labels": [
+              "pat"
+            ],
+            "installations": []
+          },
+          {
+            "person_id": "0123456789abcdef",
+            "name": "dana@example.com",
+            "owner": true,
+            "labels": [
+              "dana@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11",
+                "human_label": "dana@example.com",
+                "active": true,
+                "confirmed": true
+              }
+            ]
+          },
+          {
+            "person_id": "fedcba9876543210",
+            "name": "sam@example.com",
+            "labels": [
+              "sam@example.com"
+            ],
+            "installations": [
+              {
+                "principal_ref": "1b7e5d0c-3c55-4d0e-8a6f-90c4b2a7f133",
+                "human_label": "sam@example.com",
+                "active": true,
+                "confirmed": false
+              }
+            ]
+          }
+        ],
+        "invitations": [
+          {
+            "invitation_id": "9c41d07e",
+            "name": "Dana Li",
+            "ends_at": "2026-12-14T08:00:00Z",
+            "by": {
+              "person_id": "00000000000000c1",
+              "name": "Kim Ortiz"
+            }
+          }
+        ],
+        "move_done": true,
+        "waiting": [
+          {
+            "line": "3fa29c01",
+            "person_id": "00000000000000c2",
+            "human_label": "pat",
+            "principal_ref": "e2c9a6a4-1f0b-4a53-9f6e-0d3b8c7a5e22",
+            "joined_at": "2026-12-02T00:00:00Z",
+            "apart": true
+          }
+        ],
+        "confirmed": [
+          {
+            "line": "b7710c4e",
+            "person_id": "fedcba9876543210",
+            "human_label": "sam@example.com",
+            "before": "2026-12-01T08:00:00Z",
+            "apart": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Not the owner.",
+    "request": "remove",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "fedcba9876543210"
+    },
+    "answers": {
+      "ok": false,
+      "protocol_version": "1",
+      "error": {
+        "code": "unauthorized",
+        "message": "Only the team's owner can do this.",
+        "retryable": false
+      }
+    }
+  }
+]

@@ -37,7 +37,8 @@
 - **The agents on a pull request.** A pull request from a branch of the repository is reviewed by the reviewer
   agent (`review-pull-request.yml`, `.claude/agents/reviewer.md`); its request for changes, or a person's
   `@claude` on the pull request, starts the fixer on the branch (`claude.yml`, `.claude/agents/developer.md`);
-  `auto-merge.yml` merges a pull request labelled `auto-merge` once the reviewer approved its head. A pull
+  `auto-merge.yml` merges a pull request labelled `auto-merge` at the head the reviewer approved, once the
+  required checks passed on that commit, and never a later one (work item 574, ADR 0052). A pull
   request whose branch begins `scheduled/` is a scheduled job's and gets none of the three. Agents commit with
   plain `git` and never run `make commit`, `make push` or `make release`. A PR labelled `maintenance` is exempt
   from the execution-log-row rule (owner ruling, 2026-09-09); its squash-merge title,
@@ -50,10 +51,14 @@
   jobs hold the App's token, each named in `scripts/ci/agent_token_test.go` with its reason and the wish its
   step sends: the reviewer (`review-pull-request.yml`), whose step asks for it at `contents: read` and
   `issues: read`, so that it reviews as `claude[bot]` and cannot push or merge; and the fixer (`claude.yml`),
-  whose `gh` and comments are `claude[bot]`'s. That token is the agent's `gh`'s: an agent's `git push` goes
-  with the job's own token, the checkout's credential, which is why the fixer's job is the one job with an
-  agent that grants `contents: write`, and why the reviewer's `contents: read` keeps its git from pushing:
-  never raise it. Never drop a line of the reviewer's `additional_permissions`, never grant `id-token` in
+  whose step asks for it at `contents: read` and `actions: read`, so that its `gh` and comments are
+  `claude[bot]`'s and write no contents; its pull requests stay at write, which its comments need (work
+  item 450, ADRs 0049 and 0050).
+  That token is the agent's `gh`'s: an
+  agent's `git push` goes with the job's own token, the checkout's credential, which is why the fixer's job is
+  the one job with an agent that grants `contents: write`, and why the reviewer's `contents: read` keeps its
+  git from pushing: never raise it. Never drop a line of the reviewer's or the fixer's
+  `additional_permissions`, never grant `id-token` in
   another job, and never add a job to that table without the owner: what such a token can do is set by
   Anthropic's exchange and was measured once (the ADR has what was and what was not).
 - **Pinned actions.** `anthropics/claude-code-action` is pinned by **full commit SHA**, the only action in this

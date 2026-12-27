@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -71,6 +72,10 @@ type SpawnSpec struct {
 	// A nil Stderr discards it. Stdout is never the caller's to redirect:
 	// it is the protocol channel and Spawn owns it.
 	Stderr io.Writer
+	// MaxStdout caps the child's stdout for a command whose result may be
+	// longer than [MaxAdapterStdout] (the two board commands, 4.4.11).
+	// Zero or negative means MaxAdapterStdout.
+	MaxStdout int
 	// WaitDelay bounds how long the child may outlive its context cancel
 	// (SIGTERM) or its own exit with the stdout pipe still open, before
 	// SIGKILL and forced pipe closure. Zero or negative means
@@ -111,7 +116,7 @@ type SpawnResult struct {
 //     SIGTERM death the cancel itself caused, plan 4.6 [verified, A.7]);
 //   - a child killed by a signal with the context still live →
 //     `unavailable`, details.signal naming the signal;
-//   - stdout past [MaxAdapterStdout] → the context is cancelled (SIGTERM,
+//   - stdout past [MaxAdapterStdout], or the spec's own cap → the context is cancelled (SIGTERM,
 //     then SIGKILL after WaitDelay) and the mapping is `internal`,
 //     details.reason "stdout_overflow";
 //   - stdout that is not one valid 4.3 envelope → `internal`.
@@ -144,7 +149,11 @@ func Spawn(ctx context.Context, spec SpawnSpec) (*SpawnResult, error) {
 	if spec.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(spec.Stdin)
 	}
-	out := &cappedStdout{limit: MaxAdapterStdout, cancel: cancel}
+	limit := spec.MaxStdout
+	if limit <= 0 {
+		limit = MaxAdapterStdout
+	}
+	out := &cappedStdout{limit: limit, cancel: cancel}
 	cmd.Stdout = out
 	if spec.Stderr != nil {
 		cmd.Stderr = spec.Stderr
@@ -173,7 +182,7 @@ func Spawn(ctx context.Context, spec SpawnSpec) (*SpawnResult, error) {
 	if out.truncated {
 		return nil, &protocol.Error{
 			Code:    protocol.CodeInternal,
-			Message: "adapter stdout exceeded the 4 MiB cap; the child was cancelled",
+			Message: "adapter stdout exceeded the " + strconv.Itoa(limit>>20) + " MiB cap; the child was cancelled",
 			Details: map[string]string{spawnDetailReasonKey: spawnReasonOverflow},
 		}
 	}
@@ -397,14 +406,36 @@ type QuietSpec struct {
 // same SIGTERM-then-SIGKILL cancel. The error is the raw one, for the
 // caller's redacting logger; nothing here parses, keeps or echoes output.
 func RunQuiet(ctx context.Context, spec QuietSpec) error {
+	return runQuiet(ctx, spec, io.Discard)
+}
+
+// RunOutput is RunQuiet for a program of the platform that answers a
+// question on stdout, in at most limit bytes (work item 629). A program
+// that writes more is ended, and that is an error, as an exit that is not
+// 0 is: a part of an answer is never returned.
+func RunOutput(ctx context.Context, spec QuietSpec, limit int) ([]byte, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	out := &cappedStdout{limit: limit, cancel: cancel}
+	err := runQuiet(ctx, spec, out)
+	if out.truncated {
+		return nil, errors.New("adapterkit: the program wrote more than its caller takes")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out.buf.Bytes(), nil
+}
+
+func runQuiet(ctx context.Context, spec QuietSpec, stdout io.Writer) error {
 	if len(spec.Argv) == 0 {
-		return errors.New("adapterkit: RunQuiet called with an empty argv")
+		return errors.New("adapterkit: a program is run with an empty argv")
 	}
 	//nolint:forbidigo // adapterkit/spawn.go IS the spawn seam the 7.3 forbidigo rule points callers at.
 	cmd := exec.CommandContext(ctx, spec.Argv[0], spec.Argv[1:]...)
 	// Never nil: a nil cmd.Env would inherit this process's environment.
 	cmd.Env = append(make([]string, 0, len(spec.Env)), spec.Env...)
-	cmd.Stdout = io.Discard
+	cmd.Stdout = stdout
 	cmd.Stderr = io.Discard
 	cmd.Cancel = func() error { return cancelProcess(cmd.Process) }
 	cmd.WaitDelay = spec.WaitDelay

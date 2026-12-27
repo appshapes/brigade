@@ -1150,7 +1150,9 @@ func TestAStartThatCouldNotAskSaysThatTheFileDoesNotMatchThroughTheRealBinary(t 
 //  1. The start while the server the team moved to is down says so.
 //  2. Revoked on the server he joined, his starts say that the file does
 //     not match and to run `brigade team join`, and nothing is left.
-//  3. A session's prompts say the same.
+//  3. A session's prompt starts the follow and says that Brigade is asking,
+//     and nothing of a mismatch (work item 594). The prompt after it, the
+//     follow having come back, says what the starts said, and starts none.
 //  4. His own join, with the team's secret, connects the session.
 func TestAMemberRevokedOnTheServerHeJoinedIsNotToldToWaitThroughTheRealBinary(t *testing.T) {
 	t.Parallel()
@@ -1193,21 +1195,26 @@ func TestAMemberRevokedOnTheServerHeJoinedIsNotToldToWaitThroughTheRealBinary(t 
 		}
 	}
 
-	// --- 3. a session's prompts say the same ------------------------------------------------------------------
+	// --- 3. a session's prompts: asking, and then the same -----------------------------------------------------
 	s := r.newSession("bob", bobName, "", "", "")
 	if res := r.restHook(s, "session-start", s.hookDoc("SessionStart", map[string]any{"source": "startup"})); r.mapExists(s) || !strings.Contains(res.stdout, "does not match") {
 		t.Fatalf("a session's start: stdout %q\nstderr %s", res.stdout, res.stderr)
 	}
 	moveLog := filepath.Join(r.stateDir, "logs", "team-move.log")
-	if res := r.promptedUntilAFollowStarts(s, r.configDirB, canon); r.mapExists(s) || !strings.Contains(res.stdout, "does not match") || strings.Contains(res.stdout, "did not answer") {
+	if res := r.promptedUntilAFollowStarts(s, r.configDirB, canon); r.mapExists(s) || !strings.Contains(res.stdout, "Brigade is asking the backend you joined it on") || strings.Contains(res.stdout, "does not match") || strings.Contains(res.stdout, "did not answer") {
 		t.Fatalf("the prompt after that start: stdout %q\nstderr %s", res.stdout, res.stderr)
 	}
 	testutil.Eventually(t, waitLong, pollEvery, func() bool {
 		logged, rerr := os.ReadFile(moveLog) //nolint:gosec // G304: a log under the test's own state directory
 		return rerr == nil && strings.Contains(string(logged), `"reason":"old_backend_refused"`)
 	})
+	r.aMinuteLater(s, r.configDirB, canon)
+	if res := r.restPrompt(s); r.mapExists(s) || !strings.Contains(res.stdout, "does not match") || !strings.Contains(res.stdout, join) ||
+		strings.Contains(res.stdout, "did not answer") || strings.Contains(res.stderr, "started the follow of the team's move") {
+		t.Fatalf("the prompt after the follow came back: stdout %q\nstderr %s", res.stdout, res.stderr)
+	}
 	if _, err := os.Stat(mark); !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("the prompt's follow left a mark: %v", err)
+		t.Fatalf("the word of a follow that came back is left after it was said: %v", err)
 	}
 
 	// --- 4. his own join, with the team's secret --------------------------------------------------------------

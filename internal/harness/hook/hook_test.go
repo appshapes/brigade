@@ -134,16 +134,17 @@ func TestParseArgsLogLevel(t *testing.T) {
 		// root, it is the working directory (work item 532), in either order.
 		{[]string{"session-start", "--host", "antigravity", "--plugin-root", "."}, SubSessionStart, "info", config.HostAntigravity, mustAbs(t, ".")},
 		{[]string{"stop", "--plugin-root", ".", "--host", "antigravity"}, SubStop, "info", config.HostAntigravity, mustAbs(t, ".")},
+		{[]string{"session-start", "--host", "muse"}, SubSessionStart, "info", config.HostMuse, ""},
 	} {
 		a, usage := parseArgs(tc.args)
 		if usage != "" || a.sub != tc.sub || a.level != tc.level || a.host != tc.host || a.pluginRoot != tc.root {
 			t.Errorf("parseArgs(%q) = %+v %q", tc.args, a, usage)
 		}
 	}
-	// Only a host whose hooks carry no marker of their own takes --host:
-	// Claude Code and Muse Code are named by their environment.
+	// Only a host whose hooks name it takes --host: Claude Code is named
+	// by its environment alone.
 	for _, args := range [][]string{
-		{"prompt", "--host", "muse"}, {"prompt", "--host", "claude-code"}, {"prompt", "--host"}, {"prompt", "--plugin-root"}, {"prompt", "--sink", "/x"},
+		{"prompt", "--host", "claude-code"}, {"prompt", "--host"}, {"prompt", "--plugin-root"}, {"prompt", "--sink", "/x"},
 	} {
 		if _, usage := parseArgs(args); usage == "" {
 			t.Errorf("parseArgs(%q) accepted", args)

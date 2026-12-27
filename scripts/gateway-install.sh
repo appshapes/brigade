@@ -152,7 +152,9 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT INT TERM
 printf 'Authorization: Bearer %s\n' "$SUPABASE_ACCESS_TOKEN" > "$work/sb.h"
-mapi() { curl -sS -H @"$work/sb.h" -H 'Content-Type: application/json' "$@"; }
+# Every curl call of this script starts with -q, so curl reads no .curlrc, whose `verbose` or a trace line
+# would print a credential (work item 550); curl takes -q only as its first argument.
+mapi() { curl -q -sS -H @"$work/sb.h" -H 'Content-Type: application/json' "$@"; }
 # sql runs one statement through the Management API as postgres and prints its JSON rows.
 sql() {
   jq -n --arg q "$1" '{query: $q}' | mapi -X POST "https://api.supabase.com/v1/projects/$ref/database/query" -d @-
@@ -178,7 +180,7 @@ secret_is() { [ -n "$2" ] && [ "$(secret_digest "$1")" = "$(sha256 "$2")" ]; }
 case "$provider" in
   resend)
     printf 'Authorization: Bearer %s\n' "$RESEND_API_KEY" > "$work/re.h"
-    resend() { curl -sS -H @"$work/re.h" -H 'Content-Type: application/json' "$@"; }
+    resend() { curl -q -sS -H @"$work/re.h" -H 'Content-Type: application/json' "$@"; }
     # resend_said prints "; Resend said: <message>" for an answer of Resend's that carries a message (an error
     # does: statusCode, message, name), on one line and at most 300 characters of it, and nothing for an answer
     # that carries none or is not JSON.
@@ -194,7 +196,7 @@ case "$provider" in
     ;;
   postmark)
     printf 'X-Postmark-Server-Token: %s\n' "$POSTMARK_SERVER_TOKEN" > "$work/pm.h"
-    postmark() { curl -sS -H @"$work/pm.h" -H 'Accept: application/json' -H 'Content-Type: application/json' "$@"; }
+    postmark() { curl -q -sS -H @"$work/pm.h" -H 'Accept: application/json' -H 'Content-Type: application/json' "$@"; }
     ;;
 esac
 
@@ -395,7 +397,7 @@ if [ -n "$existing" ]; then
 elif [ -n "$dry" ]; then
   say "would sign up one anonymous principal for the gateway and join it to team $team_name"
 else
-  uid=$(curl -sS -X POST "$url/auth/v1/signup" -H "apikey: $key" -H 'Content-Type: application/json' \
+  uid=$(curl -q -sS -X POST "$url/auth/v1/signup" -H "apikey: $key" -H 'Content-Type: application/json' \
     -d '{"data":{},"gotrue_meta_security":{}}' | jq -r '.user.id // empty')
   if [ -z "$uid" ]; then
     echo "gateway-install: the anonymous sign-up for the gateway principal failed (anonymous sign-ins must be on; make backend-install sets them)" >&2
@@ -500,7 +502,7 @@ fi
 if [ -z "$dry" ]; then
   jq --arg a "$public_address" '.gateway = ((.gateway // {}) + {email: $a})' "$team_file" > "$work/team.json" && cat "$work/team.json" > "$team_file"
   printf 'x-brigade-tick: %s\n' "$tick" > "$work/tick.h"
-  first=$(curl -sS -X POST "$fn_base/mail-out" -H @"$work/tick.h" -H 'Content-Type: application/json' -d '{}' || true)
+  first=$(curl -q -sS -X POST "$fn_base/mail-out" -H @"$work/tick.h" -H 'Content-Type: application/json' -d '{}' || true)
   say "first tick: $(printf '%s' "$first" | jq -c '{heartbeat, delivered, undeliverable, retry, error}' 2>/dev/null || printf '%s' "$first" | head -c 200)"
 fi
 

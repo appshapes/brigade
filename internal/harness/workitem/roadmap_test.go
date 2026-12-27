@@ -212,7 +212,7 @@ func TestAnOrderReadFromTheFolderIsCleaned(t *testing.T) {
 	}
 }
 
-func TestFinishedIsClosedOrInTheListForFinishedWork(t *testing.T) {
+func TestDoneIsSaidOrInTheListForFinishedWork(t *testing.T) {
 	c := newClock()
 	s := Store{Folder: t.TempDir(), Now: c.now}
 	open := add(t, s, "open", alice)
@@ -221,9 +221,15 @@ func TestFinishedIsClosedOrInTheListForFinishedWork(t *testing.T) {
 	change(t, s, done, &Fields{List: ptr("done")}, "", alice)
 	change(t, s, closed, &Fields{Closed: ptr(true)}, "", alice)
 	b := read(t, s.Folder)
-	if b.Finished(b.ByID(open)) || !b.Finished(b.ByID(done)) || !b.Finished(b.ByID(closed)) {
-		t.Error("with the default lists: open, done, closed did not read as not finished, finished, finished")
+	stands := func(what string, ids []string, want ...string) {
+		t.Helper()
+		for i, id := range ids {
+			if got := b.Stands(b.ByID(id)); got != want[i] {
+				t.Errorf("%s: %q stands as %q, want %q", what, b.ByID(id).Title, got, want[i])
+			}
+		}
 	}
+	stands("the default lists", []string{open, done, closed}, StandsOnLists, StateDone, StateEnded)
 	// A board with lists of its own and none keyed `done`: the last list.
 	setLists(t, s, alice, "Backlog", "Building", "Shipped")
 	change(t, s, open, &Fields{List: ptr("shipped")}, "", alice)
@@ -231,9 +237,7 @@ func TestFinishedIsClosedOrInTheListForFinishedWork(t *testing.T) {
 	if l, ok := b.FinishedList(); !ok || l.Key != "shipped" {
 		t.Errorf("the list for finished work = %+v", l)
 	}
-	if !b.Finished(b.ByID(open)) || b.Finished(b.ByID(done)) {
-		t.Error("with lists of the team's own: the last list is not the one for finished work")
-	}
+	stands("lists of the team's own", []string{open, done}, StateDone, StandsOnLists)
 	// A hidden list holds work set aside: the last list the board shows.
 	setLists(t, s, alice, "Backlog", "Building", "Shipped", "Parked")
 	if err := s.HideList(read(t, s.Folder), "parked", true, alice); err != nil {
@@ -244,9 +248,7 @@ func TestFinishedIsClosedOrInTheListForFinishedWork(t *testing.T) {
 	if l, ok := b.FinishedList(); !ok || l.Key != "shipped" {
 		t.Errorf("with the last list hidden, the list for finished work = %+v", l)
 	}
-	if !b.Finished(b.ByID(open)) || b.Finished(b.ByID(done)) {
-		t.Error("a work item in a hidden last list read as finished")
-	}
+	stands("the last list hidden", []string{open, done}, StateDone, StateLater)
 }
 
 func TestTheOrdersWriterRefusesAtACap(t *testing.T) {

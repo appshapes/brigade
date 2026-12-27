@@ -117,7 +117,10 @@ select pg_temp.logout();
 select is((select count(*) from realtime.messages where topic = :'topic1' and event = 'membership_revoked'), 1::bigint, 'leave_team: one membership_revoked row on the topic of the open session s1');
 select is((select count(*) from realtime.messages where topic = :'topic4' and event = 'membership_revoked'), 1::bigint, 'leave_team: one membership_revoked row on the topic of the open session s4');
 select is((select count(*) from realtime.messages where topic = :'topic5' and event = 'membership_revoked'), 0::bigint, 'leave_team: none on the topic of s5, closed before the leave');
-select is((select count(*) from realtime.messages where event = 'membership_revoked'), 2::bigint, 'leave_team: exactly one row per open session, nowhere else');
+-- 'Nowhere else' counts the rows this transaction wrote: inserted_at defaults to now(), the transaction's start, and
+-- realtime.send leaves it to the default. Every row of the event would count what the adapter's live tests left on
+-- the same stack that day as well (work item 448).
+select is((select count(*) from realtime.messages where event = 'membership_revoked' and inserted_at = now()), 2::bigint, 'leave_team: exactly one row per open session, nowhere else');
 select is((select array_agg(k order by k) from realtime.messages r, jsonb_object_keys(r.payload) k where r.topic = :'topic1' and r.event = 'membership_revoked'), array['id', 'session_id'],
           'leave_team: the payload carries exactly session_id (plus the id realtime.send adds), ids only (T4)');
 select is((select payload->>'session_id' from realtime.messages where topic = :'topic1' and event = 'membership_revoked'), :'s1', 'leave_team: session_id names the session whose topic carries the row');
@@ -127,7 +130,7 @@ select is((select count(*) from brigade.sessions where id in (:'s1'::uuid, :'s4'
 select pg_temp.login(:'a1', true, 'Alice');
 select is((brigade.leave_team(:'team_a'::uuid))->>'left', 'true', 'leave_team again: idempotent, left = true');
 select pg_temp.logout();
-select is((select count(*) from realtime.messages where event = 'membership_revoked'), 2::bigint, 'leave_team again: an already-revoked member''s leave writes no further row');
+select is((select count(*) from realtime.messages where event = 'membership_revoked' and inserted_at = now()), 2::bigint, 'leave_team again: an already-revoked member''s leave writes no further row');
 
 select * from finish();
 rollback;

@@ -46,6 +46,35 @@ func TestSourcesRender(t *testing.T) {
 	}
 }
 
+// TestSkillsThatOnlyLookAllowNoWrite holds ADR 0076: what such a skill
+// lets the model run unasked reads the board, and no word after it makes
+// it a write.
+func TestSkillsThatOnlyLookAllowNoWrite(t *testing.T) {
+	t.Parallel()
+	reads := []string{
+		"brigade work-item list:*", "brigade work-item lists", "brigade work-item show:*", "brigade work-item page",
+		"brigade roadmap", "brigade sessions:*", "brigade whoami:*",
+	}
+	root := testutil.RepoRoot(t)
+	for _, skill := range []string{"work-items", "work-item-next", "sessions", "whoami"} {
+		out, err := os.ReadFile(filepath.Join(root, "plugin", "skills", skill, "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, line, _ := strings.Cut(string(out), "\nallowed-tools: ")
+		line, _, _ = strings.Cut(line, "\n")
+		if line == "" {
+			t.Errorf("%s allows nothing beforehand", skill)
+		}
+		for rule := range strings.SplitSeq(line, ", ") {
+			command := strings.TrimSuffix(strings.TrimPrefix(rule, "Bash("), ")")
+			if !slices.Contains(reads, command) {
+				t.Errorf("%s allows %q beforehand, which is not known to read only", skill, rule)
+			}
+		}
+	}
+}
+
 // TestCopiesAreCurrent is the gate inside `make test`: every package's
 // copy of every skill is what its source renders, byte for byte. A copy
 // that was edited by hand, or a source changed without `make
@@ -61,8 +90,8 @@ func TestCopiesAreCurrent(t *testing.T) {
 		t.Error(s)
 	}
 	names, err := skillgen.Sources(root)
-	if err != nil || len(names) != 15 {
-		t.Fatalf("%d sources, %v; the five packages ship fifteen skills", len(names), err)
+	if err != nil || len(names) != 18 {
+		t.Fatalf("%d sources, %v; the five packages ship eighteen skills", len(names), err)
 	}
 }
 
@@ -309,10 +338,9 @@ func TestASkillThatRunsBrigadeSaysWhereItIs(t *testing.T) {
 			}
 		}
 	}
-	// The ten skills of the work item in three packages, join, move and
-	// update in Grok Build, and the same ten in Antigravity CLI (work item
-	// 532).
-	if said != 43 {
-		t.Errorf("%d copies carry the sentence, want 43", said)
+	// The skills of the work item, project, decision and board-people in four packages, and
+	// join, move and update in Grok Build.
+	if said != 55 {
+		t.Errorf("%d copies carry the sentence, want 55", said)
 	}
 }

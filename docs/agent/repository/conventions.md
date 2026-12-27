@@ -59,6 +59,20 @@
   Never a stray file in the repository root. `.context/plans/brigade-execution-log.md` is the single source of
   truth for where the work stands: a commit that finishes a piece of work adds its row in the same commit (a PR
   labelled `maintenance` is exempt, owner ruling 2026-09-09).
+- **Scratch leaves with its work item** (the owner's word of 2026-12-24, work item 593, ADR 0065). A work item's scratch
+  in `.ignored/` is named for its number: `.ignored/<number>/`, or a name that starts with `<number>-` or `<number>.`.
+  Nothing may depend on a path in `.ignored/`, because a new machine starts with it empty: no plan, rule, page, script
+  or code comment sends a reader to a file there, and no script needs a file there that it did not write in the same run
+  or in the run it is told to resume; a script may write its output there. A driver under `scripts/experiments/` from
+  before that day that still takes an input from there is changed when it is next run. What has to outlast the work item
+  is moved out before it lands: a check worth running again becomes a test or a script under `scripts/`, a document a
+  person reads goes to `.context/plans/` or `docs/`, an experiment's evidence into its report. Landing removes the rest
+  as step 6 of `work-item-start` says: what the session made for the work item, each entry by its literal absolute path
+  in an `rm` command of its own, a git worktree through `git worktree remove`; an entry named for the number that the
+  session did not make only where that step allows it, which a checkout that other sessions work in does not. Build
+  output (`bin/`, `dist/`, `server/target`) is not scratch. A path under `.ignored/` in a plan, a log or a report
+  written before 2026-12-24 names scratch, nearly all of it removed from the owner's machine on that day: it is no
+  source.
 - **Work items.** Brigade's own work is on the team's Brigade Board (owner, 2026-11-11, card 263). Since
   2026-11-13 (work item 272) the team is `appshapes`, on the Brigade server at `https://brigade.appshapes.com`,
   with the mail address `appshapes-team@appshapes.com`. This repository shares it with cavalry, muster, telder,
@@ -89,7 +103,8 @@
   2. **Agree** in a few lines what it asks for, the parts of the repository it touches (the binary, a package,
      `supabase/`, `server/`, the documentation), what is decided and what is still to confirm. Ask the user only
      about a reading that leads to materially different work, a departure from the work item or from a rule file,
-     a change to the frozen protocol, the frozen REST contract or `docs/security.md`, something to apply to a
+     a change to the frozen protocol or the frozen REST contract, a behaviour that makes a promise of
+     `docs/security.md` weaker or accepts a new risk (the bullet on that page below), something to apply to a
      hosted project or a running server before the user can test it, or a choice the rules leave to them; any
      other is a routine call, made and said.
   3. **Build** after `brigade sessions --here` and a clean `git status` (the commit chain stages every
@@ -109,32 +124,61 @@
      toolchain bump under its own work item, told to the user. Brigade has no development environment: on
      `master` with CI green is deployed. What **Agree** settled to apply to a hosted project or a server is
      applied now.
-  6. **Land** it: one comment saying where the work landed (the commits), what changed, every existing file
-     touched and why, how each done criterion was checked, what was applied to a hosted project or a server, what
-     is still open and whose, and that the next release carries the work, or that nothing ships (a decision, a
-     repository skill). Over the comment cap (`too_long`), say it in fewer words and leave the long account to
-     the execution-log row, which the comment names. Then the move to Done below, never a close, whoever says the
-     work is finished: closing is the owner's. The checkout is left on `master`, up to date (`make pull` reports
-     nothing new) and clean.
+  6. **Land** it: first the work item's scratch is removed, as the bullet on scratch above says; then one comment
+     saying where the work landed (the commits), what changed, every existing file touched and why, how each done
+     criterion was checked, what was applied to a hosted project or a server, what of its scratch was kept and
+     why, what is still open and whose, and which release carries the work, the next plugin release or the next
+     server release, or that nothing ships (a decision, a repository skill). Over the comment cap (`too_long`), say it in fewer words and
+     leave the long account to the execution-log row, which the comment names. Then the move to Done below, never a
+     close, whoever says the work is finished: a release closes it, as the paragraph below says. The checkout is left
+     on `master`, up to date (`make pull` reports nothing new) and clean.
 
   A work item is finished when its done criteria are met, the work is on `master` with CI green (a research or
   decision work item: its answer is on it) and nothing on it is open; the release that carries the work is not
   the work item's (the owner's ruling of 2026-10-31 for `/trello-start`). Then write the landing comment and move
   it to Done without being asked (2026-11-13, work item 265: the done check of the removed `trello-done`). When
   something is still open, say what it is and leave the work item where it is; never report one as finished
-  without having moved it. Done is not closed: closing is the owner's word, as it was for work item 264.
-- **Decisions** (ADRs 0001 and 0002; the file's own rules are in [documentation.md](documentation.md)). An ADR is required
-  for a change to the frozen protocol or the frozen REST contract, to what `docs/security.md` argues, to an
+  without having moved it. Done is not closed: a work item stays open there until a release of this repository closes
+  it (the owner's ruling of 2026-12-13, work item 569, ADR 0046). Once a release is published, whoever cut it, by
+  `make release` or `make server-tag`, closes with `brigade work-item close <n> done` each work item of this repository in
+  Done whose landing comment says that this release carries its work, or that nothing ships; one whose work waits for
+  the other release (a server change at a plugin release, or the reverse) stays until that release, and so does one
+  that also carries another repository's tag while part of its work waits on that repository's release. `brigade
+  work-item list --list done --tag brigade` shows them; one from before work item 289 carries no tag and is in
+  `brigade work-item list --list done` with none. `brigade roadmap` shows the roadmap items, which those listings
+  leave out, and `brigade work-item show <n>` a roadmap item's tags: a roadmap item is in no list (ADR 0070),
+  and one tagged `brigade` with nothing left on the lists closes when every
+  work item under it is closed, this pass's closes included (`brigade roadmap` counts an item in Done as done, so
+  its count is not the test). Once the board has the project Brigade with its releases, `brigade release publish` takes the
+  place of this pass. Both commands print the step at their end and run none of it. A pre-release closes
+  nothing, and the standing work items 434 to 436 are closed already. Outside a release, closing is still the owner's
+  word.
+- **What `docs/security.md` promises is the owner's; its wording is a session's** (the owner's ruling of 2026-12-25,
+  work item 614, ADR 0075). The owner is asked about a behaviour that makes a promise of that page weaker or accepts
+  a new risk, unless a ruling of his already says so: who can read, keep or do something; how long it stays; what a
+  session may do without its user. He is asked once, when the work is agreed and before it is built, and never about
+  a sentence. Every other wording is the session's: one that follows from such a ruling, from what the page already
+  argues or from code that is there, a list made complete, an untrue sentence put right, a promise made stronger.
+  When the true sentence promises less than the untrue one did, the behaviour behind it is a question for the owner.
+  The wording lands in the commit that changes the behaviour, and waits for nobody. The landing comment quotes each
+  sentence of the page that was removed or weakened, with the ruling behind it, or says "none"; the review reads the
+  removed lines first, and the new ones against the running thing. This is a session's rule: what an agent on a
+  runner may do with the page is in that agent's own file.
+- **Decisions** (ADRs 0001, 0002 and 0071; the file's own rules are in [documentation.md](documentation.md)). An ADR is required
+  for a change to the frozen protocol or the frozen REST contract, to what `docs/security.md` argues (not for a list there made longer
+  or a sentence put right), to an
   invariant in [invariants.md](invariants.md), to a default that every team gets, and for a new module in the
   shipped binary; it is encouraged for anything a newcomer would ask "why" about. A decision that waits on
   someone (the owner's own hand, another session, evidence not yet measured) is not a file: it is a work item
   tagged `decision` beside `brigade`, with the question, the options and the evidence in the ADR template's
-  sections and the ruling as a comment; the owner's ruling is asked for with
-  `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin; the session
-  that receives the answer records it with `brigade work-item comment <work item>`, the owner's words on stdin;
-  and the asking session, or another session of the member who asked, closes the ask with
-  `brigade decision --close <the ask's id>`, the ruling as its outcome on stdin (a session of another member that
-  receives the answer records it and tells the asker; ADR 0002). Once it is ruled, the ADR lands with the change
+  sections and the ruling as a decision on it; the owner's ruling is asked for with
+  `brigade decision --to <the owner's roster label> --card <work item>`, the question on stdin, which
+  writes it on the work item too; an answer that the owner gives on the board closes the ask; when it came another way, the asking
+  session, or another session of the member who asked, closes it with
+  `brigade decision --close <the ask's id> --given-by <the owner's roster label>`, the owner's words on stdin, which writes the
+  answer on the work item (a session of another member that receives the answer tells the asker; ADRs 0002 and 0071). With a
+  Brigade of 0.65.0 or older the record is a comment, `brigade work-item comment <work item>`, and the close has no `--given-by`. A
+  ruling that nobody asked for that way is written down with `brigade decision record <work item> --given-by <label>`. Once it is ruled, the ADR lands with the change
   it explains, its References name the work item, and the work item's landing
   comment names the ADR. A decision a session makes on its own inside a work item needs no work item of its own:
   its ADR lands in that work item's change. The rulings made before ADR 0001 stay where they were written (no

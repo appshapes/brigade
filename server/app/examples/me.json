@@ -1,0 +1,134 @@
+[
+  {
+    "shows": "Somebody in two teams.",
+    "request": "me",
+    "asks": {},
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "account": {
+          "id": "5f0c6d7c0a1b4e8f92d3c4b5a697887968574635241302f1e0dfcebdac9b8a79",
+          "provider": "google",
+          "name": "Kim Ortiz",
+          "address": "kim@example.com"
+        },
+        "teams": [
+          {
+            "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+            "team_name": "harbour",
+            "person_id": "00000000000000c1",
+            "name": "Kim Ortiz",
+            "owner": false,
+            "stars": [
+              "board?tag=web",
+              "board/b0a2000000000001"
+            ],
+            "put_away": [
+              "menu",
+              "welcome"
+            ]
+          },
+          {
+            "team_ref": "0d9e2f70-55a1-4a7c-8f0e-6f2c1b9d3a44",
+            "team_name": "lantern",
+            "person_id": "00000000000000e1",
+            "name": "Kim",
+            "owner": true,
+            "stars": [],
+            "put_away": []
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A star put at the second place.",
+    "request": "star",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "star": "board/b0a2000000000001",
+      "place": 1
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "stars": [
+          "board?tag=web",
+          "board/b0a2000000000001"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A star taken away; the ones that are left.",
+    "request": "star",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "star": "board?tag=web",
+      "gone": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "stars": [
+          "board/b0a2000000000001"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The keys were shown, and are not shown again.",
+    "request": "put-away",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "what": "keys"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "put_away": [
+          "keys",
+          "menu",
+          "welcome"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "Signed out in this browser.",
+    "request": "sign-out",
+    "asks": {
+      "everywhere": false
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "signed_out": true
+      }
+    }
+  },
+  {
+    "shows": "A page that stopped, and the reference that the server's log has it by.",
+    "request": "fault",
+    "asks": {
+      "kind": "TypeError",
+      "place": "1:58231",
+      "app": "app-0a1b2c3d"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "reference": "7F3K-Q2M4"
+      }
+    }
+  }
+]

@@ -32,7 +32,11 @@ const MaxInputBytes = 1 << 20
 //
 // The bytes are returned unparsed; protocol.Decode owns JSON and UTF-8
 // validity.
-func ReadInput(stdin io.Reader) ([]byte, error) {
+func ReadInput(stdin io.Reader) ([]byte, error) { return ReadInputWithin(stdin, MaxInputBytes) }
+
+// ReadInputWithin is ReadInput with another cap: the two board commands
+// have one of their own (4.4.11).
+func ReadInputWithin(stdin io.Reader, limit int) ([]byte, error) {
 	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		return nil, &protocol.Error{
 			Code:    protocol.CodeUsage,
@@ -40,7 +44,7 @@ func ReadInput(stdin io.Reader) ([]byte, error) {
 			Details: map[string]string{"field": "stdin", "reason": "terminal"},
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, MaxInputBytes+1))
+	data, err := io.ReadAll(io.LimitReader(stdin, int64(limit)+1))
 	if err != nil {
 		return nil, &protocol.Error{
 			Code:    protocol.CodeInvalidInput,
@@ -48,14 +52,14 @@ func ReadInput(stdin io.Reader) ([]byte, error) {
 			Details: map[string]string{"field": "stdin", "reason": "read_error"},
 		}
 	}
-	if len(data) > MaxInputBytes {
+	if len(data) > limit {
 		return nil, &protocol.Error{
 			Code:    protocol.CodeInvalidInput,
-			Message: "stdin exceeds the protocol cap of " + strconv.Itoa(MaxInputBytes) + " bytes",
+			Message: "stdin exceeds the protocol cap of " + strconv.Itoa(limit) + " bytes",
 			Details: map[string]string{
 				"field":  "stdin",
 				"reason": "too_long",
-				"limit":  strconv.Itoa(MaxInputBytes),
+				"limit":  strconv.Itoa(limit),
 				"unit":   "bytes",
 			},
 		}
