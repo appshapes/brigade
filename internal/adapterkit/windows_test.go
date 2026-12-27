@@ -4,10 +4,13 @@ package adapterkit
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 func TestLockFileExcludesASecondHandleInThisProcess(t *testing.T) {
@@ -157,5 +160,42 @@ func TestStartDetachedRefusesOnWindows(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "no-such-program.exe")
 	if err := StartDetached(QuietSpec{Argv: []string{missing}}); err == nil {
 		t.Error("a missing executable: nil error")
+	}
+}
+
+// TestOpenNoFollowWaitsOutARename: a file that another handle shares with
+// nobody, as a rename holds the one it replaces, opens once that is gone.
+func TestOpenNoFollowWaitsOutARename(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "page")
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It is made and held in one step, so that nothing else has it open before.
+	held, err := windows.CreateFile(name, windows.GENERIC_WRITE, 0, nil, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := windows.Write(held, []byte("whole")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openReparse(path, os.O_RDONLY, 0); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		t.Fatalf("a file that is held opens with %v", err)
+	}
+	gone := make(chan error, 1)
+	go func() {
+		time.Sleep(10 * heldStep)
+		gone <- windows.CloseHandle(held)
+	}()
+	f, err := OpenNoFollow(path, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if err := <-gone; err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(f); err != nil || string(got) != "whole" {
+		t.Errorf("read %q, %v", got, err)
 	}
 }

@@ -192,8 +192,9 @@ type hostRow struct {
 	processName func(command string) bool
 	// rename: the host can be told a session's name from inside it.
 	rename bool
-	// stop: the host runs a Stop hook, so the prompt hook need not carry
-	// what is asked at the end of a turn.
+	// stop: Brigade's Stop hook on this host carries what is asked at the
+	// end of a turn, so the prompt hook need not. Muse Code's asks for the
+	// monitor alone, and says no here.
 	stop bool
 	// promptDiscarded: the host shows nothing a prompt hook prints.
 	promptDiscarded bool
@@ -510,8 +511,8 @@ func (k HistoryKind) Root(environ []string) string {
 // inside it (card 174): Claude Code, whose prompt hook has a field for it.
 func (h Host) CanRename() bool { return h.row().rename }
 
-// HasStop reports whether the host runs a Stop hook of its own, so the
-// prompt hook need not carry what is asked at the end of a turn.
+// HasStop reports whether Brigade's Stop hook on this host carries what is
+// asked at the end of a turn, so the prompt hook need not.
 func (h Host) HasStop() bool { return h.row().stop }
 
 // DiscardsPromptOutput reports whether the host shows nothing that a

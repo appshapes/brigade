@@ -1,4 +1,4 @@
-# 0088. Tell a person of the work they were given, once for each command
+# 0089. Tell a person of the work they were given, once for each command
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

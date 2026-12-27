@@ -1,12 +1,14 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
-import { short } from "../core/named.ts";
+import { called } from "../core/called.ts";
 import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { above, hasEnded, isAsked, isLost, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
+
+export { called };
 
 /** A colour that is always the same for one text. */
 export function hue(text: string): number {
@@ -29,24 +31,6 @@ export function ListMark({ shown, list }: { shown: Pick<Shown, "lists" | "finish
       {!finished && part > 0 && <rect x="4.5" y={12 - high} width="7" height={high} rx="1" fill="currentColor" />}
     </svg>
   );
-}
-
-const shorts = new WeakMap<Shown["people"], Map<string, number>>();
-
-/**
- * What a person is called where they are named in passing: whoever has no name but an address, by what is before the at sign,
- * unless that is somebody else's too.
- */
-export function called<Name extends string | undefined>({ people }: Shown, name: Name): Name {
-  if (name === undefined) return name;
-  let times = shorts.get(people);
-  if (!times) {
-    shorts.set(people, (times = new Map()));
-    for (const one of new Set(people.map(({ name }) => name))) times.set(short(one), (times.get(short(one)) ?? 0) + 1);
-    // A name that somebody was given stands as it is.
-    for (const { name, named } of people) if (named) times.set(short(name), 2);
-  }
-  return ((times.get(short(name)) ?? 0) > 1 ? name : short(name)) as Name;
 }
 
 /**

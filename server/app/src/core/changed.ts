@@ -185,7 +185,10 @@ export function atFirst(days: Day[], most: number): Day[] {
   return linesOf(days) > shown + 1 ? some : days;
 }
 
-/** What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told that is older than what it did send. */
+/**
+ * What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told
+ * that is older than what it did send, and no work of an earlier day: `earlierWork` counts that.
+ */
 export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0, name?: NameOf, finished: readonly Finished[] = []): Day[] {
   const days = new Map<string, Told[]>();
   // Another demand that put a mark in doubt is told once, as that.
@@ -208,10 +211,18 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
     else days.set(day, [one]);
   }
   const work = new Map<string, Finished[]>();
+  const since = more > 0 ? asDay(new Date(last)) : "";
   for (const one of finished) {
     const day = asDay(new Date(one.at));
-    if (day >= from) work.set(day, [...(work.get(day) ?? []), one]);
+    if (day >= from && day >= since) work.set(day, [...(work.get(day) ?? []), one]);
   }
   const every = [...new Set([...days.keys(), ...work.keys()])].sort().reverse();
   return every.map((day) => ({ day, changed: withTalks(withWhatLeft(project, days.get(day) ?? [])), work: batchesOf(work.get(day) ?? []) }));
+}
+
+/** How much work was finished before the days that `byDay` tells of, where the server had `more` changes than it sent. */
+export function earlierWork(changed: readonly Changed[], more: number, finished: readonly Finished[]): number {
+  if (more === 0) return 0;
+  const since = asDay(new Date(Math.min(...changed.map(({ at }) => Date.parse(at)))));
+  return finished.filter(({ at }) => asDay(new Date(at)) < since).length;
 }

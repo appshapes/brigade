@@ -93,8 +93,10 @@ function Whole({ project }: { project: Project }) {
     if (!closed || beside || document.activeElement !== document.body) return;
     // What waits stands here twice, and one of the two is not drawn.
     const isDrawn = (one: HTMLElement | undefined) => !!one && one.isConnected && one.getClientRects().length > 0;
+    const drawn = (which: string, within: Document | HTMLElement | null) => [...(within?.querySelectorAll<HTMLElement>(`${which}:not(.beside *)`) ?? [])].find(isDrawn);
+    // Its line can be one of several in the meantime, which are folded.
     const link = (id: string, within: Document | HTMLElement | null) =>
-      [...(within?.querySelectorAll<HTMLElement>(`a[data-id="${CSS.escape(store.now(id))}"]:not(.beside *)`) ?? [])].find(isDrawn);
+      drawn(`a[data-id="${CSS.escape(store.now(id))}"]`, within) || drawn(`button[data-holds~="${CSS.escape(store.now(id))}"]`, within);
     const row = from?.row ? document.getElementById(from.row) : null;
     const to = (isDrawn(from?.link) && from!.link) || (from && link(from.id, row)) || link(from?.id ?? closed, document) || row;
     to?.focus({ preventScroll: true });

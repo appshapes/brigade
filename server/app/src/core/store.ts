@@ -5,7 +5,8 @@ import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDecidin
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
-import { bareId, onProject, ofRequirement, short } from "./named.ts";
+import { called } from "./called.ts";
+import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, dayOf, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
 import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
@@ -149,9 +150,12 @@ interface Own {
 const isTwice = ({ act, done }: Sent): boolean =>
   done === undefined && (isDeciding(act) || ["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
 
-/** The projects of which a work item that changed tells something that it did not: how it stands, what it is under, what it is to go out in, what it breaks. */
+/**
+ * The projects of which a work item that changed tells something that it did not: how it stands, what it is under, what it is to go
+ * out in, what it breaks. One that nobody has to do any more is told with its title and by whom, so whatever changes on it counts.
+ */
 function toldOf(had: Item | undefined, item: Item): string[] {
-  const of = (one: Item | undefined) => JSON.stringify([one?.stands, one?.in_project, one?.roadmap, one?.releases, one?.breaks]);
+  const of = (one: Item | undefined) => JSON.stringify([one?.stands, one?.in_project, one?.roadmap, one?.releases, one?.breaks, one?.stands !== "lists" && one?.updated_at]);
   return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
 }
 
@@ -314,7 +318,13 @@ export class Store {
     const all = changes.lists || changes.people;
     this.items.changed(all ? this.items.all() : changes.items.map(({ id }) => id), changes.position);
     if (changes.projects) this.readProjects(changes.position);
-    this.since.changed(this.since.all().filter((asked) => told.has(asked.split(" ")[0]!)), changes.position);
+    // Work in a list that is hidden is not told.
+    this.tellAgain(changes.lists ? undefined : told, changes.position);
+  }
+
+  /** Has what changed for these projects, or for every one, read again where a page shows it. */
+  private tellAgain(projects: ReadonlySet<string> | undefined, position: number): void {
+    this.since.changed(this.since.all().filter((asked) => !projects || projects.has(asked.split(" ")[0]!)), position);
   }
 
   /** A row says when its project's page last changed. One that has no row is dropped, or was never there. */
@@ -907,7 +917,9 @@ export class Store {
         this.onNamed?.(sent.id!, answer.item.id);
       }
       this.named.set(markOf(sent.act_id), answer.item.place);
+      const told = toldOf(this.rows.get(answer.item.id)?.item, answer.item);
       this.takeRow(answer.item, answer.position);
+      this.tellAgain(new Set(told), answer.position);
     }
     const made = sent.act.do === "add-requirement" || (sent.act.do === "edit" && sent.act.demand) ? this.madeBy(sent) : undefined;
     if (made && answer.requirement && answer.requirement.id !== bareId(sent.id!)) {
@@ -948,7 +960,7 @@ export class Store {
   private alsoGone({ id }: Sent, { gone_with = [] }: ActAnswer): void {
     const found = id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
     if (!found || gone_with.length === 0) return;
-    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${short(by || "somebody")} on ${dayOf(at)}`))}.`, false);
+    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${called(this.shown ?? { people: [] }, by || "somebody")} on ${dayOf(at)}`))}.`, false);
   }
 
   private ask({ to_say = [], item }: ActAnswer, { isOfSeveral }: How): void {

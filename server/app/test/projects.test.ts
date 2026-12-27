@@ -1583,7 +1583,7 @@ for (const browser of BROWSERS) {
     await page.route("**/project-since", async (route) => {
       const response = await route.fetch();
       const answer = (await response.json()) as { result: object };
-      await route.fulfill({ response, json: { ...answer, result: { ...answer.result, more: 3 } } });
+      await route.fulfill({ response, json: { ...answer, result: { ...answer.result, more: 3, finished: [] } } });
     });
     await session.open(AT);
     const part = page.getByRole("region", { name: "What changed", exact: true });

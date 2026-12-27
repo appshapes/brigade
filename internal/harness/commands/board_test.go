@@ -387,22 +387,30 @@ func TestBoardName(t *testing.T) {
 			t.Errorf("%q: the list was asked for %d times", c.args, n)
 		}
 	}
-	// A session's own label, or its person's id, is `me`: the list, which would say so, is the owner's.
+	// A session's own label, or its person's id, is `me` where the list, which would say so, is refused: it is the owner's.
 	for _, word := range []string{"ALICE@example.com", aliceID[:8]} {
 		f := boardFixture(t)
 		m := f.byPID()
 		m.PersonID, m.LabelOption = aliceID, "alice@example.com"
 		f.writeMap(t, m)
-		f.rec.on("board name", named("Alice", true))
+		f.rec.on("board name", named("Alice", true)).on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team"))
 		if err := Board(f.inv(f.sessionEnv(), "", "name", word, "Alice"), BoardOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		wantDoc(t, f.rec.specsOf("board name")[0].Stdin, map[string]any{"name": "Alice"})
-		if n := len(f.rec.specsOf("board people")); n != 0 {
-			t.Errorf("%s: the list was asked for %d times", word, n)
-		}
 	}
+	// The owner's own label names nobody where somebody else goes by it too.
 	f := boardFixture(t)
+	m := f.byPID()
+	m.PersonID, m.LabelOption = aliceID, "alice"
+	f.writeMap(t, m)
+	two := strings.Replace(people, `"name":"bob",`, `"name":"Alice",`, 1)
+	f.rec.on("board people", okAnswer(`{`+two+`,"waiting":[]}`))
+	wantBoardError(t, Board(f.inv(f.sessionEnv(), "", "name", "alice", "Old laptop"), BoardOptions{}), protocol.CodeInvalidInput, "no one person")
+	if n := len(f.rec.specsOf("board name")); n != 0 {
+		t.Errorf("a label of two people named one of them, %d times", n)
+	}
+	f = boardFixture(t)
 	_, err := f.board(BoardOptions{}, "name", "me", "\u200b")
 	wantBoardError(t, err, protocol.CodeInvalidInput, "nothing in it")
 	_, err = f.board(BoardOptions{}, "name", "nobody", "Kim")

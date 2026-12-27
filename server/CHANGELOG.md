@@ -26,11 +26,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
   box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
-- **What somebody gave you is marked as new on Home** (work item 640, ADR 0088). A dot stands at a work item that somebody else, or a session of theirs, assigned to
+- **What somebody gave you is marked as new on Home** (work item 640, ADR 0089). A dot stands at a work item that somebody else, or a session of theirs, assigned to
   you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands first, and both headings count it, as in "4, 1 new".
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
-- **A person has a name on the board** (work item 674, ADR 0089). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
+- **A person has a name on the board** (work item 674, ADR 0090). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
   everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
   A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`

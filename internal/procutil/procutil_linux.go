@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -51,4 +52,16 @@ func query(pid int) (state, error) {
 		zombie:  st.state == 'Z',
 		token:   st.startTicks,
 	}, nil
+}
+
+// queryArgs reads /proc/<pid>/cmdline: each argument ended by a zero.
+func queryArgs(pid int) ([]string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 {
+		return nil, errArgs
+	}
+	return strings.Split(strings.TrimSuffix(string(data), "\x00"), "\x00"), nil
 }

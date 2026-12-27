@@ -1,10 +1,10 @@
 // What changed for a project since a day, for whoever comes back to its page.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Mark, Project } from "../shapes.ts";
-import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, type Batch, type Told } from "../core/changed.ts";
+import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, earlierWork, isDay, linesOf, type Batch, type Told } from "../core/changed.ts";
 import { lineWords } from "../core/lines.ts";
 import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
@@ -36,7 +36,8 @@ function useChanged(project: Project) {
   const answer = useSyncExternalStore(store.subscribe, () => store.changedSince(project.id, from));
   // Until the answer is there nothing is told: what the page has itself is a part of it alone.
   const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more, (name, id) => whose(shown, name, id) ?? "somebody", answer.finished) : []), [project, answer, day, shown]);
-  return { answer, asked, day, days, count: linesOf(days), more: (answer?.more ?? 0) + (answer?.finished_more ?? 0) };
+  const { changed = [], more = 0, finished = [], finished_more = 0 } = answer ?? {};
+  return { answer, asked, day, days, count: linesOf(days), more: more + finished_more + earlierWork(changed, more, finished) };
 }
 
 /** How much changed, near the top of the page: a press goes to what it was. Nothing when nothing did. */
@@ -82,7 +83,7 @@ export function WhatChanged({ project }: { project: Project }): ReactNode {
             <h3>{dayWords(day)}</h3>
             <ul className="lines">
               {changed.map((one) => <li key={"says" in one ? [one.what, one.at, one.says].join() : [one.what, one.what === "commented" ? "" : one.at, one.requirement, one.item?.id, one.release, one.is, one.decision].join()}><Row project={project} one={one} /></li>)}
-              {work.map((one) => <li key={one.key}><OfWork batch={one} /></li>)}
+              {work.map((one) => <OfWork key={one.key} batch={one} />)}
             </ul>
           </section>
       ))}
@@ -160,6 +161,13 @@ function OfWork({ batch }: { batch: Batch }) {
   const [isOpen, setOpen] = useState(false);
   const { is, all } = batch;
   const { says, title } = batchWords(batch);
+  // One line becomes several, or one again, while somebody is at it: the focus stays.
+  const line = useRef<HTMLLIElement>(null);
+  const isAt = useRef(false);
+  useLayoutEffect(() => {
+    if (isAt.current && document.activeElement === document.body) line.current?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
+  });
+  const at = { ref: line, onFocus: () => void (isAt.current = true), onBlur: () => void (isAt.current = false) };
   const words = (
     <>
       {is === "done" && shown.finished_list ? <ListMark shown={shown} list={shown.finished_list} /> : <Icon is={BECAME_SIGN[is]} />}
@@ -170,16 +178,16 @@ function OfWork({ batch }: { batch: Batch }) {
     </>
   );
   const link = (id: string, inner: ReactNode) => <a href={open.address(id)} data-id={id} onClick={(event) => open.click(event, id)}>{inner}</a>;
-  if (all.length === 1) return link(all[0]!.item.id, words);
+  if (all.length === 1) return <li {...at}>{link(all[0]!.item.id, words)}</li>;
   return (
-    <>
-      <button type="button" className="batch" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
+    <li {...at}>
+      <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
           {all.map(({ item, by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span><span className="end quiet small">{called(shown, by) || "Somebody"}</span></>)}</li>)}
         </ul>
       )}
-    </>
+    </li>
   );
 }
 

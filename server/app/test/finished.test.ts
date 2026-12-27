@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import { atFirst, batchWords, byDay, linesOf, type Day } from "../src/core/changed.ts";
+import { atFirst, batchWords, byDay, earlierWork, linesOf, type Day } from "../src/core/changed.ts";
 import type { Changed, Finished, Project, Stands } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 
 const project = { ...(JSON.parse(await readFile(new URL("project.json", import.meta.url), "utf8")) as Project), comments: [] };
 const noon = (day: number, minute = 0) => new Date(2026, 11, day, 12, minute).toISOString();
@@ -48,6 +48,15 @@ test("work takes no place of what else changed in what the list opens with", () 
   assert.deepEqual(opens([], [...batches(19, 4), ...batches(18, 9)]), [[19, 0, 4], [18, 0, 2]]);
   assert.deepEqual(opens([], batches(19, 7)), [[19, 0, 7]]);
   assert.equal(linesOf(byDay(project, news(19, 2), "2026-12-01", 0, undefined, batches(19, 3))), 5);
+});
+
+test("where the server had more than it sent, no work is told of a day before that", () => {
+  const news: Changed[] = [{ what: "commented", requirement: project.requirements[0]!.id, at: noon(18), by: "kim" }];
+  const finished = [work(9, 19, "done"), work(8, 18, "done"), work(7, 17, "done"), work(6, 16, "done")];
+  assert.deepEqual(byDay(project, news, "2026-12-01", 3, undefined, finished).map(({ day }) => day), ["2026-12-19", "2026-12-18"]);
+  assert.equal(earlierWork(news, 3, finished), 2);
+  assert.equal(byDay(project, news, "2026-12-01", 0, undefined, finished).length, 4);
+  assert.equal(earlierWork(news, 0, finished), 0);
 });
 
 const changed = (page: Page): Locator => page.getByRole("region", { name: "What changed", exact: true });
@@ -121,6 +130,42 @@ for (const browser of BROWSERS) {
     await part.getByRole("button", { name: /^2 work items are done/ }).waitFor();
     elsewhere(session.board(), { do: "state", id: two!.id, is: "dropped" });
     await part.getByRole("link", { name: new RegExp(`^${two!.number} was dropped`) }).waitFor();
+  });
+
+  each("what the reader finishes and takes up again is told on their page, and the focus stays where a line becomes several", async (session, page) => {
+    await session.open(`projects/${LANTERN}`);
+    const part = changed(page);
+    await part.locator("header").waitFor();
+    const { work: [one, two, three] } = some(session);
+    // By the reader's own hand, beside the page.
+    await page.evaluate((id) => (location.href = `${location.pathname}/${id}`), one!.id);
+    await panel(page).getByText(one!.title).first().waitFor();
+    await panel(page).getByRole("button", { name: "Close work item" }).click();
+    await dialog(page).getByRole("option", { name: /^Done/ }).click();
+    await until(() => session.board().held.get(one!.id)!.whole.stands === "done", "it is done");
+    const alone = part.getByRole("link", { name: new RegExp(`^${one!.number} is done`) });
+    await alone.waitFor();
+    // Opened from its line, which is one of two when it is closed.
+    await page.keyboard.press("Escape");
+    await alone.click();
+    await panel(page).waitFor();
+    elsewhere(session.board(), { do: "state", id: two!.id, is: "done" });
+    const line = part.getByRole("button", { name: /^2 work items are done/ });
+    await line.waitFor();
+    await page.keyboard.press("Escape");
+    await until(() => line.evaluate((button) => document.activeElement === button), "the focus on the line that has it now");
+    // One again, and several again, with the focus on it.
+    elsewhere(session.board(), { do: "state", id: one!.id, is: "open" });
+    const other = part.getByRole("link", { name: new RegExp(`^${two!.number} is done`) });
+    await other.waitFor();
+    await until(() => other.evaluate((link) => document.activeElement === link), "the focus on the one that is left");
+    elsewhere(session.board(), { do: "state", id: three!.id, is: "done" });
+    await line.waitFor();
+    await until(() => line.evaluate((button) => document.activeElement === button), "the focus on the two");
+    // Another title is told too.
+    elsewhere(session.board(), { do: "edit", id: three!.id, title: { was: three!.title, is: "Another name for it" } } as never);
+    await line.click();
+    await part.getByText("Another name for it").waitFor();
   });
 
   for (const look of [{ width: 390 }, { width: 320, dark: true }, { width: 1280, dark: true }]) {

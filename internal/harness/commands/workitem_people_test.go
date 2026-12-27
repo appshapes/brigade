@@ -233,7 +233,7 @@ func boardText(t *testing.T, folder string) string {
 	return out.String()
 }
 
-// TestAGivenName (work item 674, ADR 0089): a person who was given a name is
+// TestAGivenName (work item 674, ADR 0090): a person who was given a name is
 // shown by it alone where they are named in passing, and with their label
 // beside it where a line says whose word something is. Every change still
 // says the label, by which an older plugin finds them.

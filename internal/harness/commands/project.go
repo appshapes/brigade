@@ -887,12 +887,17 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 		workUntil(dayOf(h.At))
 		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
 	}
-	workUntil("")
+	// Of the days before the oldest change that is printed no work is told alone, as if nothing else had been done then.
+	if c.res.ChangesMore > 0 {
+		workUntil(dayOf(c.res.Changes[len(c.res.Changes)-1].At.AddDate(0, 0, -1)))
+	} else {
+		workUntil("")
+	}
 	if c.res.ChangesMore > 0 {
 		out = append(out, "and "+itoa(c.res.ChangesMore)+" more before these")
 	}
-	if c.res.FinishedMore > 0 {
-		out = append(out, "and "+counted(c.res.FinishedMore, "work item", "work items")+" more that were finished, dropped or put off before these")
+	if earlier := c.res.FinishedMore + len(finished); earlier > 0 {
+		out = append(out, "and "+counted(earlier, "work item", "work items")+" more that were finished, dropped or put off before these")
 	}
 	return out
 }

@@ -245,8 +245,8 @@ func TestCodexPluginCheck(t *testing.T) {
 
 // TestCodexHookSubcommandListMatchesTheGoConstants is the Codex twin of
 // TestHookSubcommandListMatchesTheGoConstants: check 6's authority is the
-// hook package's three subcommands, which Muse Code's wrappers are held to
-// as well.
+// hook package's three subcommands, and Muse Code's wrappers are held to
+// those and its Stop hook (work item 679).
 func TestCodexHookSubcommandListMatchesTheGoConstants(t *testing.T) {
 	t.Parallel()
 	got := slices.Clone(packagecheck.PointedHookSubcommands)
@@ -254,7 +254,14 @@ func TestCodexHookSubcommandListMatchesTheGoConstants(t *testing.T) {
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Errorf("the package check's hook subcommands for Muse Code and Codex CLI = %v, want %v", got, want)
+		t.Errorf("the package check's hook subcommands for Codex CLI = %v, want %v", got, want)
+	}
+	muse := slices.Clone(packagecheck.MuseHookSubcommands)
+	want = append(want, hook.SubStop)
+	slices.Sort(muse)
+	slices.Sort(want)
+	if !slices.Equal(muse, want) {
+		t.Errorf("the package check's hook subcommands for Muse Code = %v, want %v", muse, want)
 	}
 }
 
