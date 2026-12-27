@@ -528,7 +528,7 @@ function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<C
         {under && <span className="tag under" title={`Under ${under}`}><Icon is="goal" /><span className="cut">{under}</span></span>}
       </span>
       <span className="who" title={item.assignee ?? "Nobody"}>
-        <Face name={item.assignee} /><span className="said">{item.assignee ? `Assigned to ${who}` : "Assigned to nobody"}</span>
+        <Face name={item.assignee} id={item.assignee_id} /><span className="said">{item.assignee ? `Assigned to ${who}` : "Assigned to nobody"}</span>
       </span>
     </>
   );

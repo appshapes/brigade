@@ -5,15 +5,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
-import { hasWords, isOff } from "../core/view.ts";
+import { dayOf } from "../core/project.ts";
+import type { Shown } from "../core/store.ts";
+import { hasWords, isOff, personNow } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { Face, ItemMark, ListMark, numbered, standWord, whereWord } from "./looks.tsx";
+import { called, Face, ItemMark, ListMark, numbered, standWord, whereWord, whose } from "./looks.tsx";
 import { Excerpt, Marked, useSearch } from "./over.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useQuery, useWhere, useWords } from "./ui.tsx";
+import { useOpenItem, useQuery, useUi, useWhere, useWords } from "./ui.tsx";
 
 // Search
 
@@ -200,6 +202,7 @@ export function PeoplePage(): ReactNode {
   const { team } = useWhere();
   const { me } = useTeam();
   const shown = useShown();
+  const ui = useUi();
   const [people, setPeople] = useState<PeopleAnswer>();
   const [error, setError] = useState<string>();
   const [name, setName] = useState("");
@@ -243,6 +246,10 @@ export function PeoplePage(): ReactNode {
   };
   const names = useMemo(() => callEach(people?.people ?? []), [people]);
   const nameOf = (id: string) => names.get(id) ?? "somebody";
+  /** Where the owner settles who somebody is: with the label, since a name can be anything. */
+  const fullOf = (id: string) => whose(shown, people?.people.find(({ person_id }) => person_id === id)?.name, id) ?? nameOf(id);
+  const namedOf = (id: string) => shown.people.find((one) => one.id === id)?.named;
+  const named = (id: string) => (namedOf(id) ? fullOf(id) : nameOf(id));
   const lines = people?.waiting ?? [];
   const alone = lines.filter(({ apart }) => !apart);
   return (
@@ -256,7 +263,7 @@ export function PeoplePage(): ReactNode {
           <ul className="settings">
             {lines.map((line) => (
               <li key={line.line}>
-                <span>{askedOf(line, nameOf)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
+                <span>{askedOf(line, named)}{line.apart && <span className="quiet"> Somebody else could be meant.</span>}</span>
                 <span className="space" />
                 {line.principal_ref && (
                   <button type="button" onClick={() => void run(ask("part-installation", { team_ref: team, principal_ref: line.principal_ref! }))}>
@@ -332,12 +339,13 @@ export function PeoplePage(): ReactNode {
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         <ul className="settings">
           {people?.people.map((person) => (
-            <li key={person.person_id} className={person.removed ? "removed" : undefined}>
-              <Face name={person.name} />
+            <li key={person.person_id} className={[person.removed && "removed", own && !person.owner && "has-acts"].filter(Boolean).join(" ") || undefined}>
+              <Face name={person.name} id={person.person_id} />
               <span>
                 {nameOf(person.person_id)}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
+                {namedBy(shown, person.person_id)}
                 {person.accounts?.map((account) => (
                   <span key={account.address} className="quiet small">
                     {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${account.invited_by.name}`}
@@ -346,6 +354,9 @@ export function PeoplePage(): ReactNode {
                 {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
               </span>
               <span className="space" />
+              {(own || person.person_id === shown.you) && !person.removed && shown.people.some(({ id }) => id === person.person_id) && (
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Name…<span className="said"> What the board shows {person.person_id === shown.you ? "you" : nameOf(person.person_id)} as</span></button>
+              )}
               {own && !person.owner && (
                 <>
                   <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: person.person_id, at: atOf(event) })}>
@@ -361,7 +372,7 @@ export function PeoplePage(): ReactNode {
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
-          options={people.people.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), mark: <Face name={other.name} /> }))}
+          options={people.people.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), also: namedOf(other.person_id)?.label ?? "", mark: <Face name={other.name} id={other.person_id} />, ...(namedOf(other.person_id)?.label && { hint: namedOf(other.person_id)!.label }) }))}
           close={() => setAsks((now) => (now?.is === "same" ? undefined : now))}
           pick={(into) => setAsks({ is: "join", person: asks.person, into })}
         />
@@ -371,7 +382,7 @@ export function PeoplePage(): ReactNode {
           label={`Remove ${nameOf(asks.person)}?`} yes={`Remove ${nameOf(asks.person)}`} close={() => setAsks(undefined)}
           run={() => void run(ask("remove", { team_ref: team, person_id: asks.person }))}
         >
-          {nameOf(asks.person)} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
+          {named(asks.person)} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
         </Sure>
       )}
       {asks?.is === "join" && (
@@ -382,7 +393,7 @@ export function PeoplePage(): ReactNode {
             else void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }));
           }}
         >
-          Everything {nameOf(asks.person)} did and is assigned to becomes {nameOf(asks.into)}'s. This cannot be undone.
+          Everything {named(asks.person)} did and is assigned to becomes {named(asks.into)}'s. This cannot be undone.
         </Sure>
       )}
     </div>
@@ -414,6 +425,20 @@ function askedOf(line: Line, nameOf: (id: string) => string): ReactNode {
   if (line.into) return <>Are {name} and <b>{nameOf(line.into)}</b>, both in the list below, one person?</>;
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below?</>;
+}
+
+/** The label of somebody who was given a name, and who gave it: their own hand, or the owner's. */
+function namedBy(shown: Shown, id: string): ReactNode {
+  const { name, named } = shown.people.find((one) => one.id === id) ?? {};
+  if (!named) return null;
+  const { label, by_id, at } = named;
+  const by = by_id === undefined ? undefined : personNow(shown, by_id);
+  const who = by === undefined ? undefined : called(shown, shown.people.find((one) => one.id === by)?.name);
+  return (
+    <span className="quiet small">
+      {label && label !== name && `${label}, `}{by === id ? "chose this name" : `named by ${by === shown.you ? "you" : who ?? "somebody"}`}{at && ` on ${dayOf(at)}`}
+    </span>
+  );
 }
 
 /** How somebody is known, beside their accounts, which only the owner is told. */

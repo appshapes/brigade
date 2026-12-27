@@ -76,6 +76,27 @@ brigade board part <installation>
 A session that is running goes on as it began, `/clear` included: with the id it had, or with the label alone. One that
 starts from then on writes with the new id.
 
+## Give somebody a name
+
+The board shows a person by their label, and the app shows an address without what follows the at sign: `rjae@example.com` is "rjae".
+You can give anybody in the team a name to show in its place, and everybody can give themselves one. It needs a server and a plugin that have
+`brigade board name` (server 0.15.0 or later).
+
+```sh
+brigade board name 484045be 'Alice Moreau'   # anybody's, for the team's owner
+brigade board name me 'Alice Moreau'         # your own, for every member
+brigade board name 484045be ''               # the label again
+```
+
+In the app it is `Name…` beside a person under `People`, and `Your name in <team>…` in the menu at your own name.
+
+- The name is shown everywhere on the board at once, in what they did before too: on cards, comments, Home and the filters, and in what `brigade work-item` prints.
+- **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
+- Where a line says whose word something is, such as a decision, the label stands beside the name: `Alice Moreau (alice)`. So it does under `People` and
+  in `brigade board people`, with who gave the name and when. Everybody can read that.
+- A name that somebody else on the board has, goes by or went by is refused (`conflict`, `name_taken`).
+- Somebody who joins later with a label that is a person's given name waits for your word, as with a label.
+
 ## In a session
 
 Ask your session: "who is who on the board?", "confirm the lines you showed me", "that second Bob is me". Or
@@ -88,7 +109,8 @@ costs, and has the rule that makes Claude Code ask you each time. `--json` gives
 
 | The refusal | What it means |
 | --- | --- |
-| `unauthorized` | you do not own the team, which is all a server says to anyone who does not |
+| `unauthorized` | you do not own the team, which is all a server says to anyone who does not. `name me` and `open` are every member's |
+| `config`, `server_lacks_board_name` | the server knows people and is older than names: its operator updates it |
 | `config`, `server_lacks_board_people` | the team is on another backend, or on a server that does not know people yet |
 | `invalid_input` | the word names no line, person or installation, or more than one: use more of the id |
 | `usage` | the words are none of the command's |

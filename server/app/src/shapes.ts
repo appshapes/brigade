@@ -139,6 +139,8 @@ export interface List {
 export interface Person {
   id: PersonId;
   name: string;
+  /** For one who was given that name: the label they go by, and who gave it, and when. */
+  named?: { label?: string; by_id?: PersonId; at?: Time };
   /** The ids of those who turned out to be this person, so that an address with one of them still finds them. */
   former_ids?: PersonId[];
 }
@@ -908,6 +910,22 @@ export interface Account {
   address: string;
 }
 
+/**
+ * `name-person`: what the board shows somebody as, in place of their label, and without a `name` that label again. Whoever asks
+ * names themselves, and the team's owner names anybody. A conflict `name_taken` when somebody else has the name, or had it.
+ */
+export interface NamePersonAsk {
+  team_ref: string;
+  person_id: PersonId;
+  name?: string;
+}
+export interface NamePersonAnswer {
+  team_ref: string;
+  person_id: PersonId;
+  name: string;
+  changed: boolean;
+}
+
 /** `sign-out`. */
 export interface SignOutAsk {
   everywhere: boolean;
@@ -934,6 +952,8 @@ export interface PeopleAnswer {
 export interface TeamPerson {
   person_id: PersonId;
   name: string;
+  /** Who gave them their name, which everyone is told; one who goes by their label has none. */
+  named?: { by_id: PersonId; at: Time };
   /** The team's owner, which everyone is told. */
   owner?: true;
   /** What they sign in with: for the owner, and for whoever invited them. */
@@ -1058,6 +1078,7 @@ export interface Requests {
   invite: { asks: InviteAsk; answers: InviteAnswer };
   withdraw: { asks: WithdrawAsk; answers: WithdrawAnswer };
   remove: { asks: RemoveAsk; answers: RemoveAnswer };
+  "name-person": { asks: NamePersonAsk; answers: NamePersonAnswer };
   "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
   "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
   "confirm-list": { asks: ConfirmListAsk; answers: ConfirmListAnswer };

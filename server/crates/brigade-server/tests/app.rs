@@ -852,6 +852,7 @@ fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser()
         ("invite", &team),
         ("withdraw", &team),
         ("remove", &team),
+        ("name-person", &team),
         ("join-persons", &team),
         ("part-installation", &team),
         ("confirm-list", &team),
@@ -1461,6 +1462,73 @@ fn acts_of_several_people_meet_the_pushes_of_members() {
         (409, &json!("text_changed"))
     );
     lee.ok(world, "act", title(4, "Kim's", "Lee's"));
+}
+
+/// Somebody gives themselves a name, the owner names anybody, and an open page of a project is told that it reads
+/// differently, because a mark on it says whose word it is.
+#[test]
+fn a_name_that_is_given_shows_on_an_open_project_page() {
+    let world = World::new("app-named");
+    let (mut kim, mut dana) = (world.invited("kim"), world.owner_in());
+    let made = kim.ok(
+        &world,
+        "act",
+        act(&world, 1, json!({"do": "add-project", "name": "Lantern"})),
+    );
+    let project = text(&made, "project");
+    let asks = json!({"do": "add-requirement", "project": project, "title": "Notes", "text": "Everywhere."});
+    let made = kim.ok(&world, "act", act(&world, 2, asks));
+    let requirement = text(&made["requirement"], "id");
+    let marks = json!({"do": "mark-requirement", "id": requirement, "is": "holds"});
+    kim.ok(&world, "act", act(&world, 3, marks));
+    let page =
+        |browser: &mut Browser| browser.ok(&world, "project", json!({"team_ref": world.team, "id": project}));
+    let before = page(&mut kim);
+    let mark = |page: &Value| page["project"]["requirements"][0]["mark"].clone();
+    assert_eq!(mark(&before)["by"], "kim");
+    let id = text(&mark(&before), "by_id");
+    let board = |browser: &mut Browser| browser.ok(&world, "board", json!({"team_ref": world.team}));
+    let had = board(&mut dana);
+
+    let name = |who: &str, name: &str| json!({"team_ref": world.team, "person_id": who, "name": name});
+    let named = kim.ok(&world, "name-person", name(&id, "Kim Lee"));
+    assert_eq!(
+        (&named["name"], &named["changed"]),
+        (&json!("Kim Lee"), &json!(true))
+    );
+    // A page that waits for what changes is told that the project's page is another one.
+    let after = dana.ok(
+        &world,
+        "changes",
+        json!({"team_ref": world.team, "after": had["cursor"], "wait_seconds": 1}),
+    );
+    let changed = after["projects"][0]["changed"].as_u64().unwrap();
+    assert!(changed > before["position"].as_u64().unwrap(), "{after}");
+    assert_eq!(mark(&page(&mut dana))["by"], "Kim Lee");
+    let people = after["people"].as_array().unwrap();
+    let person = people.iter().find(|person| person["id"] == id.as_str()).unwrap();
+    assert_eq!(
+        (
+            &person["name"],
+            &person["named"]["label"],
+            &person["named"]["by_id"]
+        ),
+        (&json!("Kim Lee"), &json!("kim"), &json!(id))
+    );
+
+    // Nobody but the owner names somebody else.
+    let owner = text(&after, "you");
+    let (status, error) = kim.ask(&world, "name-person", name(&owner, "Boss"));
+    let said = "Only they themselves or the team's owner can say what the board shows somebody as.";
+    assert_eq!((status, &error["message"]), (403, &json!(said)));
+    let (status, error) = dana.ask(&world, "name-person", name(&owner, "kim lee"));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("name_taken")),
+        "{error}"
+    );
+    dana.ok(&world, "name-person", name(&id, ""));
+    assert_eq!(mark(&page(&mut kim))["by"], "kim");
 }
 
 /// The owner settles in the browser who is who, and no line of the log says who that was.

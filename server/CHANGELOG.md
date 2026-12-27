@@ -25,8 +25,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
+- **A person has a name on the board** (work item 674, ADR 0089). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
+  everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
+  A name that somebody else on the board has, goes by or went by is refused. The label stands beside the name where a line says whose word something is. The contract gains
+  `/v1/board/name`, and a listed person may have `named`
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
 ### Changed
 
+- **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
+  stays when the name changes.
 - **"Waits for you" on Home says what is new** (work item 639): a dot stands at what you have not opened yet, that stands first, and the
   heading counts it, as in "4, 2 new".
 

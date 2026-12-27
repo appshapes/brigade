@@ -103,7 +103,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <dl>
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
-          <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
+          <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} id={item.assignee_id} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}

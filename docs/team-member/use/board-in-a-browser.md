@@ -150,6 +150,9 @@ there is dragged by all of it, and on a phone by its handle.
 - **A list that somebody took away** while it still held work stays on the board until that work has gone to another list. A card in it
   says so when you try to place it there.
 - **With no connection** the page says so and sends what you did once it is back, for an hour. Leave the tab open until then.
+- **You can say what the board shows you as.** Press your name at the foot of the side bar, then `Your name in <team>…`. Everybody in the team sees it, on
+  what you did before too. Your address stays on the page `People`, beside a decision that is yours, and as what teammates message you by. An empty name gives it back.
+  In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
 - **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
 

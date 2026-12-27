@@ -5,7 +5,7 @@ import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isAsked, isLost, PART_NAMES, partOf, releaseOf, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isAsked, isLost, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
 
 /** A colour that is always the same for one text. */
@@ -43,15 +43,27 @@ export function called<Name extends string | undefined>({ people }: Shown, name:
   if (!times) {
     shorts.set(people, (times = new Map()));
     for (const one of new Set(people.map(({ name }) => name))) times.set(short(one), (times.get(short(one)) ?? 0) + 1);
+    // A name that somebody was given stands as it is.
+    for (const { name, named } of people) if (named) times.set(short(name), 2);
   }
   return ((times.get(short(name)) ?? 0) > 1 ? name : short(name)) as Name;
 }
 
-export function Face({ name }: { name: string | undefined }) {
+/**
+ * Somebody where a line says whose word something is. A name can be anything, so for one who was given theirs the label they go by
+ * stands beside it.
+ */
+export function whose(shown: Shown, name: string | undefined, id: string | undefined): string | undefined {
+  const label = id === undefined ? undefined : shown.people.find((person) => person.id === personNow(shown, id) && person.name === name)?.named?.label;
+  return name && label && label.toLowerCase() !== name.toLowerCase() ? `${name} (${label})` : called(shown, name);
+}
+
+/** `id`: whose it is, by which the colour is the same whatever they are called. */
+export function Face({ name, id }: { name: string | undefined; id?: string | undefined }) {
   if (!name) return <span className="face nobody" aria-hidden="true" />;
   const letters = name.replace(/@.*/, "").split(/[\s._-]+/).filter(Boolean);
   const said = letters.length > 1 ? `${letters[0]![0]}${letters.at(-1)![0]}` : name.slice(0, 2);
-  return <span className="face" aria-hidden="true" style={{ "--hue": hue(name) } as React.CSSProperties}>{said.toUpperCase()}</span>;
+  return <span className="face" aria-hidden="true" style={{ "--hue": hue(id ?? name) } as React.CSSProperties}>{said.toUpperCase()}</span>;
 }
 
 export function Dot({ tag }: { tag: string }) {

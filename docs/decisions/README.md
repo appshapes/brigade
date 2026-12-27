@@ -96,6 +96,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0086. Offer early Codex registration through the status line](0086-offer-early-codex-registration-through-the-status-line.md)
 - [0087. Let a comment be for somebody, and stand on their Home until they put it away](0087-let-a-comment-be-for-somebody.md)
 - [0088. Tell a person of the work they were given, once for each command](0088-tell-a-person-of-the-work-they-were-given.md)
+- [0089. Show a person by a name of their own, which they or the team's owner give](0089-show-a-person-by-a-name-of-their-own.md)
 
 ## Record a decision
 

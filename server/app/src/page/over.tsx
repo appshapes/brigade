@@ -15,6 +15,7 @@ import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
+import { NameIt } from "./naming.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
 import { AddRequirement, MarkDialog, READS, RequirementOver, Sign } from "./requirement.tsx";
@@ -47,6 +48,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <Teams at={over.at} close={close} />;
     case "account":
       return <Account at={over.at} close={close} />;
+    case "name":
+      return <NameIt key={over.person} person={over.person} at={over.at} close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":
@@ -591,7 +594,7 @@ function Add({ roadmap: asRoadmap = false, list: given, under, serves, usually, 
         <Grows rows={4} aria-label="Description" placeholder="Add a description…" maxLength={shown.limits.description} value={description ?? ""} set={write(setDescription)} />
         <div className="chips">
           {!kind && <Chip name="List" open={picker("list")}><ListMark shown={shown} list={list} />{listed}</Chip>}
-          <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} />{called(shown, who_) ?? "Nobody"}</Chip>
+          <Chip name="Assigned to" open={picker("assignee")} none={!who_}><Face name={who_} id={assignee} />{called(shown, who_) ?? "Nobody"}</Chip>
           <Chip name="Tags" open={picker("tag")} none={all.length === 0}>{all.length > 0 ? all.map((tag) => <Tag key={tag} tag={tag} />) : <><Icon is="tag" />Tags</>}</Chip>
           {!kind && <Chip name="Under the roadmap item" open={picker("roadmap")} none={!above_}><Icon is="goal" /><span className="cut">{above_ ? `${numbered(above_)} ${above_.title}` : "Roadmap item"}</span></Chip>}
         </div>

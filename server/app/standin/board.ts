@@ -465,6 +465,28 @@ export class Board {
     this.wake();
   }
 
+  /** Shows a person by a name in place of their label, or with none by their label again: wherever they are named, as the fold has it. */
+  call(person: Person, name: string, by_id: string): void {
+    const label = person.named?.label ?? person.name;
+    if (name) person.named = { label, by_id, at: new Date().toISOString() };
+    else delete person.named;
+    const now = name || label;
+    const walk = (one: unknown): boolean => {
+      if (typeof one !== "object" || one === null) return false;
+      const all = one as Record<string, unknown>;
+      let isTheirs = false;
+      for (const key of Object.keys(all)) {
+        if (key.endsWith("_id") && all[key] === person.id && typeof all[key.slice(0, -3)] === "string") (all[key.slice(0, -3)] = now), (isTheirs = true);
+        else if (walk(all[key])) isTheirs = true;
+      }
+      return isTheirs;
+    };
+    const theirs = [...this.held.values()].filter(({ whole }) => walk(whole));
+    for (const one of this.projects.saying()) walk(one);
+    this.rename(person, now);
+    for (const held of theirs) held.at = this.position;
+  }
+
   /** The server's disk was put back: it knows no cursor from before. */
   forget(): void {
     this.era = randomBytes(8).toString("hex");

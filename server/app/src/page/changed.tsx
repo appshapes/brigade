@@ -10,7 +10,7 @@ import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, inShort } from "./looks.tsx";
+import { called, inShort, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -125,13 +125,13 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const who = names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
-  const whose = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name) => called(shown, name) ?? "somebody");
+  const word = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody");
   const words = (
     <>
       <Of one={one} />
       <span className="change">
         <span className="title">{"says" in one ? `“${inShort(says)}”` : says}</span>
-        <span className="quiet small">{"says" in one ? `${who} commented on the project` : [one.what === "decided" && whose ? whose : who, title, one.what !== "decided" && whose].filter(Boolean).join(" · ")}</span>
+        <span className="quiet small">{"says" in one ? `${who} commented on the project` : [one.what === "decided" && word ? word : who, title, one.what !== "decided" && word].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );

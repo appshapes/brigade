@@ -45,6 +45,12 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   one message. Nobody is told of what they did themselves
   ([Work items](docs/team-member/use/work-items.md)).
 
+- **A person has a name on the board** (work item 674, ADR 0089). `brigade board name me 'Rjae'`, or "call me Rjae on the board" to your session, shows you as "Rjae" in
+  place of your label, in everything you did too. The team's owner can name anybody: `brigade board name <person> '<name>'`. An empty name gives the label back.
+  Teammates still message you by your label, and `--to`, `--for` and `--given-by` take the name as well where it is one person's alone. Where a line says whose word something
+  is, such as a decision, the label stands beside the name. It needs a team on a Brigade server that has it, 0.15.0 or later
+  ([Say who is who on the board](docs/team-admin/members/people.md#give-somebody-a-name)).
+
 ### Changed
 
 - **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,

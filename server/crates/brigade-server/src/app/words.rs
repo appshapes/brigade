@@ -10,6 +10,9 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
     Some(match (code, reason, field) {
         (Code::Unauthenticated, _, _) => "Sign in to go on.",
         (Code::Unauthorized, "not_owner", _) => "Only the team's owner can do this.",
+        (Code::Unauthorized, "not_yours", _) => {
+            "Only they themselves or the team's owner can say what the board shows somebody as."
+        }
         (Code::Unauthorized, _, _) => {
             "You are not let in to this team's board. If somebody removed you, ask the team's owner for a new link."
         }
@@ -49,6 +52,10 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         }
         (Code::Conflict, "too_many_stars", _) => {
             "You have starred as much as the side bar holds. Take a star away first."
+        }
+        (Code::Conflict, "name_taken", _) => "Somebody else in the team has that name, or had it.",
+        (Code::Conflict, "nobody_yet", _) => {
+            "The board does not know yet who you are: the team's owner has to say so first."
         }
         (Code::Conflict, "people", _) => "The team has as many people as it can have.",
 
@@ -161,6 +168,7 @@ mod tests {
             Error::body_over(1),
             Error::not_member(),
             Error::not_owner(),
+            Error::not_yours(),
             Error::unknown_credential(),
             Error::no_such_endpoint(),
             Error::no_such_work_item(),
