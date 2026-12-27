@@ -107,3 +107,7 @@ directories stay as they are.
   (commit `e9c987fb`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
   file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
+- `0.12.0`: written on 2026-12-27 by the published `brigade-server_0.12.0_darwin_arm64` of the release `server-v0.12.0`
+  (commit `5870a680`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
