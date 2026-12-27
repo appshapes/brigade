@@ -139,6 +139,8 @@ function pointed({ x, y, id, had }: Pointer): string | undefined {
 export function aimed(beside: string | undefined): string | undefined {
   const at = document.activeElement;
   const focused = idOn(at);
+  // A row that is no work item: a key that acts on one is for nothing there.
+  if (at?.closest("[data-way]")) return undefined;
   // On another page nobody has pointed at anything yet.
   const by = pointer?.page === pageAt() && pointer.id !== undefined ? pointer : undefined;
   if (focused !== undefined) return (by?.leads && pointed(by)) || focused;
@@ -155,7 +157,7 @@ export function acted(id: string): void {
 const PLAIN = ({ metaKey, ctrlKey, altKey, shiftKey }: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) => !metaKey && !ctrlKey && !altKey && !shiftKey;
 
 /**
- * The rows of a page, each a link with its work item's id: the arrows, `j` and `k` go from one to the next, and closing a work
+ * The rows of a page, each a link with its work item's id, or with `data-way` where it leads to something else: the arrows, `j` and `k` go from one to the next, and closing a work
  * item gives the focus back to its row. `before` is what stands before the first, for the way back up. While `isDue` the rows are
  * still to come, and the way down waits for them.
  */
@@ -163,14 +165,15 @@ export function useRows(root: RefObject<HTMLElement | null>, before?: RefObject<
   const { item: beside } = useWhere();
   const { store } = useTeam();
   const last = useRef<string>(undefined);
-  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>("a[data-id]") ?? [])];
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>("a:is([data-id], [data-way])") ?? [])];
+  const nameOf = ({ dataset: { id, way } }: HTMLElement) => id ?? way!;
   const go = (row: HTMLElement | undefined | null) => {
     if (!row) return;
-    last.current = row.dataset.id;
+    last.current = nameOf(row);
     row.focus({ preventScroll: true });
     row.scrollIntoView({ block: "nearest" });
   };
-  const the = (id: string | undefined) => (id === undefined ? undefined : rows().find((row) => store.now(row.dataset.id!) === store.now(id)));
+  const the = (id: string | undefined) => (id === undefined ? undefined : rows().find((row) => store.now(nameOf(row)) === store.now(id)));
 
   // With the focus nowhere, an arrow goes to the row that had it last, else to the first.
   useEffect(() => {

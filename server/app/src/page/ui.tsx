@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { ofRequirement } from "../core/named.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
 import type { Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
@@ -118,6 +119,17 @@ export function useOpenItem(): OpenItem {
     [go, page, longWay],
   );
   return useMemo(() => ({ address, click, go }), [address, click, go]);
+}
+
+/** Goes to a project, or to a requirement on its page. */
+export function useToProject(): (project: string, requirement?: string) => void {
+  const { team, project: here } = useWhere();
+  const { seek } = useUi();
+  const navigate = useNavigate();
+  return (project, requirement) => {
+    if (requirement && project === here) return seek(ofRequirement(project, requirement));
+    void navigate({ to: "/$team/projects/$project", params: { team, project }, ...(requirement && { hash: requirement }) });
+  };
 }
 
 /** Goes to the board as it is asked for. A work item that is open beside it stays open. */

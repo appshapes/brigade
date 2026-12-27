@@ -185,6 +185,115 @@ fn a_search_takes_every_word_in_any_case_and_says_the_line_around_the_first() {
     );
 }
 
+/// The requirement's label, its title, its text and its comments are looked in, and its project's name counts for each.
+#[test]
+fn a_search_finds_requirements_of_every_project_that_is_not_dropped() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let project = |id: &str, name: &str| file("projects", id, 1, 1, json!({"project": {"name": name}}));
+    let (lantern, harbour, gone) = ("00000000000000d1", "00000000000000d2", "00000000000000d3");
+    let requirement = |id: &str, minute: usize, of: &str, label: &str, title: &str, text: &str| {
+        let more = json!({"requirement": {"project": of, "label": label, "title": title, "text": text, "place": "5"}});
+        file("requirements", id, 1, minute, more)
+    };
+    let board = made(&[
+        project(lantern, "Lantern"),
+        project(harbour, "Harbour"),
+        project(gone, "Gone"),
+        file("projects", gone, 2, 2, json!({"project": {"dropped": true}})),
+        requirement(
+            "00000000000000e1",
+            3,
+            lantern,
+            "R17",
+            "A note can be printed",
+            "On paper, like Harbour does.",
+        ),
+        requirement(
+            "00000000000000e2",
+            4,
+            harbour,
+            "R17",
+            "A berth is found at night",
+            "",
+        ),
+        requirement(
+            "00000000000000e3",
+            5,
+            harbour,
+            "R2",
+            "A receipt can be printed",
+            "",
+        ),
+        requirement("00000000000000e4", 6, gone, "R17", "A letter can be printed", ""),
+        requirement(
+            "00000000000000e5",
+            7,
+            "00000000000000df",
+            "R17",
+            "Of no project that is there",
+            "",
+        ),
+        file(
+            "requirements",
+            "00000000000000e2",
+            2,
+            8,
+            json!({"comment": "The lamp is broken."}),
+        ),
+        file(
+            "requirements",
+            "00000000000000e3",
+            2,
+            9,
+            json!({"mark": {"is": "dropped", "confirmed": true}}),
+        ),
+        change(
+            "00000000000000a1",
+            1,
+            9,
+            &json!({"set": {"number": 1, "title": "Say what R17 is", "list": "todo"}}),
+        ),
+        change(
+            "00000000000000a2",
+            1,
+            1,
+            &json!({"set": {"number": 2, "title": "Printed on both sides", "list": "todo"}}),
+        ),
+    ]);
+    let ids = |query: &str| -> Vec<String> {
+        let (found, _) = board.search(query, 50);
+        found.iter().map(|one| one.id[14..].to_owned()).collect()
+    };
+    // By its label, before what was changed later: in the order of the projects' names, and first where the name is typed too.
+    assert_eq!(ids("r17"), ["e2", "e1", "a1"]);
+    assert_eq!(ids("lantern R17"), ["e1"]);
+    assert_eq!(ids("R17 harbour"), ["e2", "e1"]);
+    assert_eq!(
+        ids("harbour R1"),
+        ["e2", "e1"],
+        "the beginning of a label is in the label"
+    );
+    // Among the work items by one rule.
+    assert_eq!(ids("printed"), ["e3", "e1", "a2"]);
+    assert_eq!(ids("paper"), ["e1"]);
+    assert_eq!(ids("lamp"), ["e2"]);
+    // The name of a project is nothing that somebody wrote in the requirement.
+    assert_eq!(ids("harbour"), ["e1"]);
+    let (found, _) = board.search("receipt", 50);
+    assert_eq!(
+        json!(found),
+        json!([{
+            "id": "00000000000000e3", "in": "title", "excerpt": ["A ", "receipt", " can be printed"],
+            "requirement": {"project": harbour, "label": "R2", "title": "A receipt can be printed", "reads": "dropped"},
+        }])
+    );
+    let (found, more) = board.search("printed", 1);
+    assert_eq!((found.len(), more), (1, true));
+}
+
 /// Somebody who turned out to be another is found by the address that had their id.
 #[test]
 fn a_person_is_shown_with_the_ids_they_had() {

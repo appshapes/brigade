@@ -22,7 +22,7 @@ import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
+import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
 import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
@@ -354,6 +354,7 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
 function Menu({ items, commands, close }: { items: boolean; commands: () => Command[]; close: () => void }) {
   const shown = useShown();
   const open = useOpenItem();
+  const to = useToProject();
   // What two keys do stands here once.
   const [all] = useState(() => commands().filter(({ isNot }) => !isNot).filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
   const [words, setWords] = useState("");
@@ -370,18 +371,31 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     // The words are held against the title here, and may be a number: they always fit what they found.
     return [...run, ...hits.slice(0, 20).map((item) => optionOf(item, "Work items", asked, asked))];
   }, [items, all, words, shown]);
-  const texts = useMemo(
-    () => found.flatMap((hit): Option[] => {
+  const texts = useMemo(() => [
+    ...found.flatMap((hit): Option[] => {
+      const one = hit.requirement;
+      if (!one) return [];
+      const project = shown.projects?.find(({ id }) => id === one.project)?.name;
+      return [{
+        key: ofRequirement(one.project, hit.id), name: [one.label, one.title].filter(Boolean).join(" "), shows: <Marked text={one.title} words={words} />, group: "Requirements", mark: <span className="number">{one.label}</span>,
+        hint: hit.in === "title" ? <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && ` · ${project}`}</span> : <>{project && `${project}: `}<Excerpt of={hit} words={words} /></>,
+      }];
+    }),
+    ...found.flatMap((hit): Option[] => {
       const item = shown.byId.get(hit.id);
       return item && hit.in !== "title" ? [{ ...optionOf(item, "In the texts", words), hint: <Excerpt of={hit} words={words} /> }] : [];
     }),
-    [found, shown, words],
-  );
+  ], [found, shown, words]);
+  const go = (key: string) => {
+    const one = onProject(key);
+    if (one) to(one.project, one.requirement);
+    else open.go(key);
+  };
   return (
     <Pick
       label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} words={setWords}
       none={words ? "Nothing has these words." : "Type a word or a number."}
-      pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : open.go(key))}
+      pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : go(key))}
     />
   );
 }

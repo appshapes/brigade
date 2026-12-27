@@ -75,6 +75,12 @@ export class Projects {
     return structuredClone(this.pageOf(this.of(id)));
   }
 
+  /** Each that is not dropped, by name, with its requirements whole: a search goes through their texts. */
+  wholes(): { name: string; requirements: RequirementWhole[] }[] {
+    const all = [...this.all.values()].filter(({ project }) => !project.dropped).sort((a, b) => (a.project.name < b.project.name ? -1 : 1));
+    return all.map(({ project, requirements }) => ({ name: project.name, requirements: requirements.map(({ id }) => this.requirement(id)) }));
+  }
+
   requirement(id: string): RequirementWhole {
     const { one, project } = this.find(id);
     const { held: _, hadHeld: __, marks: ___, demands: ____, ...kept } = one;

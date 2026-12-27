@@ -1,0 +1,138 @@
+// What the search finds of the projects: a requirement stands among the work items, says what it is and leads to its project's page
+// (work item 669).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { BrowserContextOptions, Locator, Page } from "playwright-core";
+import { LANTERN, requirement, withProjects } from "../standin/made.ts";
+import { elsewhere } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, saysToo, Session, until } from "./browser.ts";
+
+const box = (page: Page): Locator => page.getByRole("searchbox");
+const hits = (page: Page): Locator => page.locator(".hits a");
+const found = (page: Page, nth: number): Locator => page.locator(`.hits a[href$="projects/${LANTERN}#${requirement(nth)}"]`);
+const isAt = (page: Page, nth: number) => until(() => page.evaluate((id) => document.activeElement?.id === id, requirement(nth)), "the focus on the requirement");
+const words = (page: Page, text: string) => page.getByText(text, { exact: true });
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>, { hasProjects = true, context = {} }: { hasProjects?: boolean; context?: BrowserContextOptions } = {}) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened, context });
+      if (hasProjects) withProjects(session.board());
+      try {
+        await run(session, session.page);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+  /** What the page calls a requirement. */
+  const titleOf = (session: Session, nth: number) => session.board().projects.requirement(requirement(nth)).title.text;
+
+  each("a requirement is found by its label, says how it stands and of which project, and a press leads to it and Back to the words", async (session, page) => {
+    await session.open("search");
+    await words(page, "Search work items and requirements").waitFor();
+    await words(page, "Titles, descriptions and comments, whatever became of them. Every word has to be somewhere in the one work item or requirement.").waitFor();
+    assert.equal(await box(page).getAttribute("aria-label"), "Words in titles, descriptions and comments, or a number or label");
+    await box(page).fill("r7");
+    await found(page, 7).waitFor();
+    assert.equal(await hits(page).first().getAttribute("href"), await found(page, 7).getAttribute("href"), "it stands first");
+    assert.equal(await found(page, 7).locator(".number").innerText(), "R7");
+    assert.equal(await found(page, 7).locator(".title").innerText(), titleOf(session, 7));
+    assert.equal(await found(page, 7).locator(".in").innerText().then((text) => text.replace(/\s+/g, " ")), "Not yet · Lantern");
+    await found(page, 7).click();
+    await isAt(page, 7);
+    assert.equal(new URL(page.url()).hash, `#${requirement(7)}`);
+    await page.goBack();
+    await found(page, 7).waitFor();
+    assert.equal(await box(page).inputValue(), "r7");
+  });
+
+  each("it stands among the work items, and the keys go through both and act on a work item alone", async (session, page) => {
+    const text = titleOf(session, 1).split(" ").slice(0, 2).join(" ");
+    const item = session.some(({ list }) => list === "doing");
+    elsewhere(session.board(), { do: "edit", id: item.id, title: { was: item.title, is: `${titleOf(session, 1)} first` } });
+    await session.open("search");
+    await page.keyboard.type(text);
+    await found(page, 1).waitFor();
+    await page.locator(`.hits [data-id="${item.id}"]`).waitFor();
+    const all = await hits(page).evaluateAll((all) => all.map((one) => one.getAttribute("href")!));
+    const has = (nth: number) => until(() => page.evaluate((to) => document.activeElement?.getAttribute("href") === to, all[nth]!), `the focus on ${nth}`);
+    const at = all.findIndex((to) => to.endsWith(`#${requirement(1)}`));
+    await page.keyboard.press("ArrowDown");
+    await has(0);
+    for (let nth = 1; nth <= at; nth++) {
+      await page.keyboard.press("j");
+      await has(nth);
+    }
+    // The pointer rests on a work item: a key is still not for that one.
+    const other = (await page.locator(".hits [data-id]").first().boundingBox())!;
+    await page.mouse.move(other.x + 30, other.y + 10);
+    await page.keyboard.press("x");
+    await page.keyboard.press("a");
+    assert.equal(await dialog(page).count(), 0, "nothing opens for a requirement");
+    await page.keyboard.press("k");
+    await has(at - 1);
+    await page.keyboard.press("j");
+    await page.keyboard.press("Enter");
+    await isAt(page, 1);
+  });
+
+  each("a comment on it is searched, and one that was dropped is found and says so", async (session, page) => {
+    elsewhere(session.board(), { do: "comment-requirement", id: requirement(3), text: "The quillwort grows here" });
+    elsewhere(session.board(), { do: "mark-requirement", id: requirement(3), is: "dropped" });
+    await session.open("search?words=quillwort");
+    await found(page, 3).waitFor();
+    assert.equal(await hits(page).count(), 1);
+    assert.match(await found(page, 3).locator(".in").innerText(), /^Dropped/);
+    assert.equal(await found(page, 3).locator(".excerpt mark").innerText(), "quillwort");
+    await found(page, 3).click();
+    await isAt(page, 3);
+  });
+
+  each("the menu finds them too, from their own page as well, whatever that one leaves out", async (session, page) => {
+    await session.open("board");
+    await page.keyboard.press("/");
+    await page.keyboard.type("lantern r7");
+    const option = dialog(page).getByRole("option", { name: titleOf(session, 7) });
+    await option.waitFor();
+    assert.equal(await dialog(page).locator('[data-group="Requirements"]').count(), 1);
+    assert.match((await option.innerText()).replace(/\s+/g, " "), /^R7 .* Not yet · Lantern$/);
+    await option.click();
+    await isAt(page, 7);
+    // The filter of the page leaves the other one out.
+    await page.getByRole("group", { name: "Show only" }).getByRole("button", { name: /not yet/ }).click();
+    await until(async () => (await page.locator(`[id="${requirement(1)}"]`).count()) === 0, "the page with some alone");
+    await page.keyboard.press("/");
+    await page.keyboard.type("lantern r1");
+    await dialog(page).getByRole("option", { name: titleOf(session, 1) }).first().click();
+    await isAt(page, 1);
+  });
+
+  each("on a phone the end of a row is cut in the project's name and never in how it stands", async (session, page) => {
+    elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "Everything for the skippers of the north coast" });
+    await session.open("search?words=r7");
+    await found(page, 7).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing is wider than the phone");
+    const [end, row] = [await found(page, 7).locator(".in").boundingBox(), await found(page, 7).boundingBox()];
+    assert.ok(end!.x + end!.width <= row!.x + row!.width + 1, "it stays inside its row");
+    assert.ok(await found(page, 7).locator(".in").evaluate((end) => {
+      const range = document.createRange();
+      range.selectNode([...end.childNodes].find((one) => one.nodeType === Node.TEXT_NODE)!);
+      return range.getBoundingClientRect().right <= end.querySelector(".cut")!.getBoundingClientRect().left;
+    }), "the word is whole");
+    await found(page, 7).tap();
+    await isAt(page, 7);
+  }, { context: { viewport: { width: 390, height: 844 }, hasTouch: true } });
+
+  each("a team with no project has the search it had", async (session, page) => {
+    await session.open("search");
+    await words(page, "Search everything anybody wrote").waitFor();
+    await words(page, "Titles, descriptions and comments, whatever became of the work item. Every word has to be somewhere in the work item.").waitFor();
+    assert.equal(await box(page).getAttribute("aria-label"), "Words in titles, descriptions and comments, or a number");
+  }, { hasProjects: false });
+}

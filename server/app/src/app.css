@@ -624,7 +624,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .hits .title { font-weight: var(--strong); }
 .hits a:hover { background: var(--over); }
 .hits [aria-current] { background: var(--chosen); }
-.hits .in { min-width: 0; }
+.hits .in { min-width: 0; white-space: nowrap; }
+.hits .sign ~ .cut { margin-left: -3px; }
+/* The label of a requirement can be a word of its document. */
+.hits .number { overflow-wrap: anywhere; }
 .hits .excerpt { grid-column: 2 / -1; }
 .settings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; padding: 8px 2px; }
 /* A name is changed where it stands: the pencil says so to somebody who has no pointer. */

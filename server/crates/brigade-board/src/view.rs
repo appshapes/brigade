@@ -463,7 +463,7 @@ struct Links<'a> {
     breaking: BTreeMap<&'a str, Vec<Work<'a>>>,
 }
 
-/// Where a search found a work item.
+/// Where a search found a work item or a requirement: what a requirement asks for is its title, and so is its label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Place {
@@ -472,13 +472,80 @@ pub enum Place {
     Comment,
 }
 
-/// One work item that a search found.
+/// One work item or requirement that a search found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Found<'a> {
     pub id: &'a str,
     pub r#in: Place,
     /// What is before the first word found, the word as it is written, and what is after.
     pub excerpt: [String; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirement: Option<FoundRequirement<'a>>,
+}
+
+/// What the app says of a requirement it found, whose project it may not have read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct FoundRequirement<'a> {
+    pub project: &'a str,
+    pub label: &'a str,
+    pub title: &'a str,
+    /// How the page reads it.
+    pub reads: &'a str,
+}
+
+/// What a search found, before it is put in order and cut.
+struct Hit<'a> {
+    id: &'a str,
+    updated_at: Instant,
+    requirement: Option<&'a Requirement>,
+    /// Before everything else stands a requirement that was asked for by its project and its label, then one by its label
+    /// alone, in the order of the projects.
+    rank: (u8, usize),
+    place: Place,
+    text: &'a str,
+    at: usize,
+    length: usize,
+}
+
+const NOT_NAMED: (u8, usize) = (2, 0);
+
+/// The texts that a search looks in: the title's, the description's and each comment's.
+fn texts_of<'a>(titles: &[&'a str], description: &'a str, comments: &'a [Comment]) -> Vec<(Place, &'a str)> {
+    let titles = titles.iter().map(|text| (Place::Title, *text));
+    titles
+        .chain([(Place::Description, description)])
+        .chain(
+            comments
+                .iter()
+                .flat_map(said_in)
+                .map(|text| (Place::Comment, text)),
+        )
+        .collect()
+}
+
+/// Where the first of `words` stands in the first text that has any, and its length, when every word is somewhere in
+/// the texts or in `beside`, which is no text of its own and finds nothing alone.
+fn first_of<'a>(
+    texts: &[(Place, &'a str)],
+    words: &[&str],
+    beside: &str,
+) -> Option<(Place, &'a str, usize, usize)> {
+    // A character is one character without case too, so a place in the one text is that place in the other.
+    let plain: Vec<String> = texts.iter().map(|(_, text)| without_case(text)).collect();
+    let beside = without_case(beside);
+    if !words
+        .iter()
+        .all(|word| beside.contains(word) || plain.iter().any(|text| text.contains(word)))
+    {
+        return None;
+    }
+    texts.iter().zip(&plain).find_map(|((place, text), plain)| {
+        let (at, word) = words
+            .iter()
+            .filter_map(|word| Some((plain.find(word)?, word)))
+            .min_by_key(|(at, word)| (*at, std::cmp::Reverse(word.len())))?;
+        Some((*place, *text, plain[..at].chars().count(), word.chars().count()))
+    })
 }
 
 fn release_name(release: &Release) -> ReleaseName<'_> {
@@ -1012,9 +1079,11 @@ impl Board {
         asked
     }
 
-    /// The work items that have every word of `query`, letter case aside, in the title, the description or the
-    /// comments: `most` of them, those found in a title first, then in a description, then in a comment, and the last
-    /// changed first among each. It says too whether there are more.
+    /// The work items and the requirements that have every word of `query`, letter case aside, in the title, the
+    /// description or the comments: `most` of them, those found in a title first, then in a description, then in a
+    /// comment, and the last changed first among each. A requirement whose label is one of the words is before them all, and
+    /// first the one whose project is named with it. The name of its project counts for each: "Lantern R17" is one. Those of a dropped project,
+    /// whose page nothing leads to, are left out. It says too whether there are more.
     #[must_use]
     pub fn search(&self, query: &str, most: usize) -> (Vec<Found<'_>>, bool) {
         // The last word may be half a one then, which every text with the whole one has too.
@@ -1023,51 +1092,80 @@ impl Board {
         if words.is_empty() {
             return (Vec::new(), false);
         }
-        let mut hits = Vec::new();
+        let mut hits: Vec<Hit<'_>> = Vec::new();
         for item in self.items() {
-            let texts: Vec<(Place, &str)> = [
-                (Place::Title, item.title.as_str()),
-                (Place::Description, item.description.as_str()),
-            ]
-            .into_iter()
-            .chain(
-                item.comments
-                    .iter()
-                    .flat_map(said_in)
-                    .map(|text| (Place::Comment, text)),
-            )
-            .collect();
-            // A character is one character without case too, so a place in the one text is that place in the other.
-            let plain: Vec<String> = texts.iter().map(|(_, text)| without_case(text)).collect();
-            if !words
-                .iter()
-                .all(|word| plain.iter().any(|text| text.contains(word)))
-            {
-                continue;
+            let texts = texts_of(&[&item.title], &item.description, &item.comments);
+            if let Some((place, text, at, length)) = first_of(&texts, &words, "") {
+                hits.push(Hit {
+                    id: &item.id,
+                    updated_at: item.updated_at,
+                    requirement: None,
+                    rank: NOT_NAMED,
+                    place,
+                    text,
+                    at,
+                    length,
+                });
             }
-            let first = texts.iter().zip(&plain).find_map(|((place, text), plain)| {
-                let (at, word) = words
-                    .iter()
-                    .filter_map(|word| Some((plain.find(word)?, word)))
-                    .min_by_key(|(at, word)| (*at, std::cmp::Reverse(word.len())))?;
-                Some((*place, *text, plain[..at].chars().count(), word.chars().count()))
-            });
-            if let Some((place, text, at, length)) = first {
-                hits.push((place, item, text, at, length));
+        }
+        let projects = self.projects();
+        let projects: BTreeMap<&str, (usize, &str)> = projects
+            .iter()
+            .filter(|project| !project.dropped)
+            .enumerate()
+            .map(|(nth, project)| (project.record.id.as_str(), (nth, project.name.as_str())))
+            .collect();
+        for one in self.requirements() {
+            let Some((nth, project)) = projects.get(one.project.as_str()) else {
+                continue;
+            };
+            let texts = texts_of(
+                &[&one.label, &one.title.text],
+                &one.text.text,
+                &one.record.comments,
+            );
+            if let Some((place, text, at, length)) = first_of(&texts, &words, project) {
+                hits.push(Hit {
+                    id: &one.record.id,
+                    updated_at: one.record.updated_at,
+                    requirement: Some(one),
+                    rank: if !words.contains(&without_case(&one.label).as_str()) {
+                        NOT_NAMED
+                    } else if without_case(project)
+                        .split_whitespace()
+                        .any(|name| words.contains(&name))
+                    {
+                        (0, *nth)
+                    } else {
+                        (1, *nth)
+                    },
+                    place,
+                    text,
+                    at,
+                    length,
+                });
             }
         }
         hits.sort_by(|a, b| {
-            let of = |hit: &(Place, &Item, &str, usize, usize)| (hit.0, std::cmp::Reverse(hit.1.updated_at));
-            of(a).cmp(&of(b)).then_with(|| a.1.id.cmp(&b.1.id))
+            let of = |hit: &Hit<'_>| (hit.rank, hit.place, std::cmp::Reverse(hit.updated_at));
+            of(a).cmp(&of(b)).then_with(|| a.id.cmp(b.id))
         });
         let more = hits.len() > most;
+        hits.truncate(most);
+        let is_any = hits.iter().any(|hit| hit.requirement.is_some());
+        let behind = if is_any { self.behind() } else { Behind::default() };
         let found = hits
             .into_iter()
-            .take(most)
-            .map(|(place, item, text, at, length)| Found {
-                id: &item.id,
-                r#in: place,
-                excerpt: excerpt(text, at, length),
+            .map(|hit| Found {
+                id: hit.id,
+                r#in: hit.place,
+                excerpt: excerpt(hit.text, hit.at, hit.length),
+                requirement: hit.requirement.map(|one| FoundRequirement {
+                    project: &one.project,
+                    label: &one.label,
+                    title: &one.title.text,
+                    reads: self.reading(one, &behind).reads,
+                }),
             })
             .collect();
         (found, more)

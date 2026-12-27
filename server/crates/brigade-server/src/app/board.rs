@@ -53,7 +53,7 @@ const COME_AGAIN_MS: u64 = 15_000;
 /// How often an act is judged at most while changes of others come between.
 const TRIES: usize = 8;
 
-/// The most work items a search answers with.
+/// The most work items and requirements a search answers with.
 const MOST_FOUND: usize = 50;
 
 /// A part of an answer as it is written, and the position after which it reads so.
@@ -1378,6 +1378,7 @@ mod tests {
                 "item" => read(fold.item(asks["id"].as_str().unwrap())),
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "search" => read(fold.found(asks["query"].as_str().unwrap())),
                 "project-since" => {
                     read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
                 }

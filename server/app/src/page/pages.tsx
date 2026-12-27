@@ -1,8 +1,8 @@
 // The smaller pages: search in every text, the board's lists, and the team's people.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import type { InviteAnswer, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
+import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, TeamPerson } from "../shapes.ts";
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { hasWords, isOff } from "../core/view.ts";
@@ -10,12 +10,16 @@ import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
+import { ofRequirement } from "../core/named.ts";
 import { Face, ItemMark, ListMark, numbered, standWord, whereWord } from "./looks.tsx";
 import { Excerpt, Marked, useSearch } from "./over.tsx";
+import { READS, Sign } from "./requirement.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useOpenItem, useQuery, useWhere, useWords } from "./ui.tsx";
+import { useOpenItem, useQuery, useToProject, useWhere, useWords } from "./ui.tsx";
 
 // Search
+
+type Hit = { excerpt: Found | undefined } & ({ item: Item } | { id: string; one: FoundRequirement });
 
 export function SearchPage(): ReactNode {
   const shown = useShown();
@@ -32,45 +36,74 @@ export function SearchPage(): ReactNode {
   const { found, more, state } = useSearch(words);
   const onKeyDown = useRows(hitsAt, box, state === "asks");
   const byNumber = /^#?\d+$/.test(words.trim()) ? shown.items.filter((item) => hasWords(item, words)) : [];
-  const hits = [
+  const hits: Hit[] = [
     ...byNumber.map((item) => ({ item, excerpt: undefined })),
-    ...found.flatMap((hit) => {
+    ...found.flatMap((hit): Hit[] => {
+      const excerpt = hit.in === "title" ? undefined : hit;
+      if (hit.requirement) return [{ id: hit.id, one: hit.requirement, excerpt }];
       const item = shown.byId.get(hit.id);
-      return item && !byNumber.includes(item) ? [{ item, excerpt: hit.in === "title" ? undefined : hit }] : [];
+      return item && !byNumber.includes(item) ? [{ item, excerpt }] : [];
     }),
   ];
+  const hasProjects = !!shown.projects?.length;
+  const hitOf = ({ item, excerpt }: { item: Item; excerpt: Found | undefined }) => (
+    <li key={item.id}>
+      <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
+        <span className="number">{numbered(item)}</span>
+        <span className="title"><Marked text={item.title} words={words} /></span>
+        <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
+        {excerpt && <Excerpt of={excerpt} words={words} />}
+      </a>
+    </li>
+  );
   return (
     <div className="page" onKeyDown={onKeyDown}>
       <h1 className="said">Search</h1>
       <div className="search">
         <Icon is="search" />
-        <input ref={box} type="search" autoFocus={!beside} aria-label="Words in titles, descriptions and comments, or a number" placeholder="Words in titles, descriptions and comments" value={words} onChange={({ target }) => type(target.value)} />
+        <input ref={box} type="search" autoFocus={!beside} aria-label={`Words in titles, descriptions and comments, or a number${hasProjects ? " or label" : ""}`} placeholder="Words in titles, descriptions and comments" value={words} onChange={({ target }) => type(target.value)} />
         {words && <button type="button" className="quiet-act" aria-label="Take the words away" title="Take the words away" onClick={() => (type(""), box.current?.focus())}><Icon is="close" /></button>}
       </div>
       <p role="status" className={words.trim() ? "quiet" : "said"}>
         {typeof state === "object" ? state.error : !words.trim() ? "" : state === "asks" ? "Searching…" : `${hits.length}${more ? " and more" : ""} found`}
       </p>
       {!words.trim() && (
-        <Empty icon="search" title="Search everything anybody wrote">
-          <p className="quiet">Titles, descriptions and comments, whatever became of the work item. Every word has to be somewhere in the work item.</p>
+        <Empty icon="search" title={hasProjects ? "Search work items and requirements" : "Search everything anybody wrote"}>
+          <p className="quiet">
+            {hasProjects ? "Titles, descriptions and comments, whatever became of them. Every word has to be somewhere in the one work item or requirement." : "Titles, descriptions and comments, whatever became of the work item. Every word has to be somewhere in the work item."}
+          </p>
         </Empty>
       )}
       {words.trim() && state !== "asks" && typeof state !== "object" && hits.length === 0 && (
         <Empty icon="search" title="Nothing has all of these words"><p className="quiet">Try fewer words, or the beginning of one.</p></Empty>
       )}
       <ul className="hits" ref={hitsAt}>
-        {hits.map(({ item, excerpt }) => (
-          <li key={item.id}>
-            <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
-              <span className="number">{numbered(item)}</span>
-              <span className="title"><Marked text={item.title} words={words} /></span>
-              <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
-              {excerpt && <Excerpt of={excerpt} words={words} />}
-            </a>
-          </li>
-        ))}
+        {hits.map((hit) => "one" in hit ? <RequirementHit key={hit.id} {...hit} words={words} /> : hitOf(hit))}
       </ul>
     </div>
+  );
+}
+
+/** A requirement among what was found: a press goes to it on its project's page. */
+function RequirementHit({ id, one, excerpt, words }: { id: string; one: FoundRequirement; excerpt: Found | undefined; words: string }) {
+  const shown = useShown();
+  const { team } = useWhere();
+  const to = useToProject();
+  const project = shown.projects?.find(({ id }) => id === one.project)?.name;
+  const click = (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    to(one.project, id);
+  };
+  return (
+    <li>
+      <a href={`/app/${team}/projects/${one.project}#${id}`} data-way={ofRequirement(one.project, id)} onClick={click}>
+        <span className="number">{one.label}</span>
+        <span className="title"><Marked text={one.title} words={words} /></span>
+        <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· {project}</span>}</span>
+        {excerpt && <Excerpt of={excerpt} words={words} />}
+      </a>
+    </li>
   );
 }
 
