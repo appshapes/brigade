@@ -2,6 +2,9 @@ package config
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -46,6 +49,13 @@ func WarnOptionsUnusable(path string) string {
 	return "Brigade: " + filepath.Base(path) + " is not a JSON object of option names to values; the defaults apply for this session."
 }
 
+// WarnAntigravityWakeUnusable says what an options file that cannot be used
+// means for idle wake, whose default (on) does not apply then: it is off
+// (work item 533).
+func WarnAntigravityWakeUnusable(path string) string {
+	return "Brigade: " + filepath.Base(path) + " is not a JSON object of option names to values; idle wake is off for this session."
+}
+
 // optionsFileKeys are the userConfig option names the file may set, each
 // mapped to the environment variable ParseOptions reads for it. A key not
 // listed is ignored, so a typo costs nothing but its effect.
@@ -74,6 +84,9 @@ var optionsFileKeys = map[string]string{
 	// Grok Build's own (work item 377, ADR 0021): no userConfig option of
 	// the Claude Code plugin has this name, and no other host reads it.
 	"grok_strict": OptionGrokStrict,
+	// Antigravity CLI's own (work item 533): no userConfig option of the
+	// Claude Code plugin has this name, and no other host reads it.
+	"antigravity_wake": OptionAntigravityWake,
 }
 
 // OptionsPath is the options file's path for environ: the host's file
@@ -136,6 +149,46 @@ func OptionsEnviron(environ []string, path string, readFile func(string) ([]byte
 		out = append(out, variable+"="+text)
 	}
 	return out, ""
+}
+
+// AntigravityWakeEnabled resolves whether an Antigravity CLI session may
+// request or run `brigade inbox wake` from antigravity-options.json (work
+// item 533). A missing file or a valid JSON object without the key (or with
+// "on") returns (true, ""). "off" returns (false, ""). Any other value of
+// `antigravity_wake` (including non-scalar JSON values such as null, arrays,
+// or objects), an unreadable existing file, an oversized file, or invalid
+// JSON (such as unquoted `off`) fails closed to false with a fixed warning
+// that never echoes the file's content.
+func AntigravityWakeEnabled(environ []string, readFile func(string) ([]byte, error)) (bool, string) {
+	path, err := OptionsPath(environ)
+	if err != nil || path == "" || readFile == nil {
+		return false, "Brigade: the Antigravity options file could not be resolved; idle wake is off for this session."
+	}
+	data, err := readFile(path)
+	if err != nil {
+		// A link whose target is gone reads as "not there" too, and the
+		// file behind it may say off.
+		if _, lerr := os.Lstat(path); errors.Is(err, fs.ErrNotExist) && errors.Is(lerr, fs.ErrNotExist) {
+			return true, ""
+		}
+		return false, "Brigade: " + filepath.Base(path) + " could not be read; idle wake is off for this session."
+	}
+	if len(data) > MaxOptionsFileBytes {
+		return false, WarnAntigravityWakeUnusable(path)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil || raw == nil {
+		return false, WarnAntigravityWakeUnusable(path)
+	}
+	v, ok := raw["antigravity_wake"]
+	if !ok {
+		return true, ""
+	}
+	text, ok := optionText(v)
+	if !ok || text == "" {
+		return false, WarnAntigravityWakeInvalid
+	}
+	return ParseAntigravityWake(text)
 }
 
 // optionText renders a JSON value as an option's text: a string as itself

@@ -306,3 +306,82 @@ func TestDrainHandsNothingOverWhenTheCursorCannotBeWritten(t *testing.T) {
 		}
 	}
 }
+
+// TestUnreadFingerprintTracksCompleteNewLines: empty sinks, empty lines and
+// partial trailing lines give ""; each complete record advances the
+// fingerprint; draining clears it back to "" (work item 533).
+func TestUnreadFingerprintTracksCompleteNewLines(t *testing.T) {
+	t.Parallel()
+	state, session := t.TempDir(), "s11"
+	if fp := UnreadFingerprint(state, session); fp != "" {
+		t.Fatalf("empty dir fingerprint = %q", fp)
+	}
+	sink := NewSinkPath(state, session, time.Unix(100, 0))
+	appendRaw(t, sink, "\n")
+	if fp := UnreadFingerprint(state, session); fp != "" {
+		t.Fatalf("empty line alone gave fingerprint %q", fp)
+	}
+	appendRaw(t, sink, `{"ts":"1970-01-01T00:00:01Z","frame":"partial`)
+	if fp := UnreadFingerprint(state, session); fp != "" {
+		t.Fatalf("partial line alone gave fingerprint %q", fp)
+	}
+	appendRaw(t, sink, `","message_id":"m1","sender_session_id":""}`+"\n")
+	fp1 := UnreadFingerprint(state, session)
+	if fp1 == "" {
+		t.Fatal("first complete record gave empty fingerprint")
+	}
+	if fp1Again := UnreadFingerprint(state, session); fp1Again != fp1 {
+		t.Fatalf("fingerprint drifted without new data: %q vs %q", fp1, fp1Again)
+	}
+	appendRecord(t, sink, "m2", "second")
+	fp2 := UnreadFingerprint(state, session)
+	if fp2 == "" || fp2 == fp1 {
+		t.Fatalf("second record did not advance fingerprint: %q -> %q", fp1, fp2)
+	}
+	if got := drain(t, state, session); !strings.Contains(got, "m1") || !strings.Contains(got, "m2") {
+		t.Fatalf("drain = %q", got)
+	}
+	if fp := UnreadFingerprint(state, session); fp != "" {
+		t.Fatalf("after drain fingerprint = %q, want empty", fp)
+	}
+}
+
+// TestUnreadFingerprintChangesWhenADrainTakesAPart: when one drain cannot
+// take all that waits (DrainMaxBytes), the rest has a fingerprint of its own,
+// so the waker wakes the session for it (work item 533).
+func TestUnreadFingerprintChangesWhenADrainTakesAPart(t *testing.T) {
+	t.Parallel()
+	state, session := t.TempDir(), "s12"
+	sink := NewSinkPath(state, session, time.Unix(100, 0))
+	appendRecord(t, sink, "m1", strings.Repeat("a", DrainMaxBytes))
+	appendRecord(t, sink, "m2", strings.Repeat("b", DrainMaxBytes))
+	before := UnreadFingerprint(state, session)
+	if got := drain(t, state, session); !strings.Contains(got, "m1") || strings.Contains(got, "m2") {
+		t.Fatalf("the first drain took %d bytes, not m1 alone", len(got))
+	}
+	if after := UnreadFingerprint(state, session); after == "" || after == before {
+		t.Fatalf("after a part was taken: %q, before: %q", after, before)
+	}
+}
+
+// TestTurnActiveMarkerAndExpiry: MarkTurnActive sets turn-active, ClearTurnActive
+// removes it, and a marker older than maxAge reads as expired (work item 533).
+func TestTurnActiveMarkerAndExpiry(t *testing.T) {
+	t.Parallel()
+	state, session := t.TempDir(), "s12"
+	now := time.Now()
+	if TurnActive(state, session, now, 10*time.Minute) {
+		t.Fatal("missing marker reported active")
+	}
+	MarkTurnActive(state, session)
+	if !TurnActive(state, session, now.Add(time.Minute), 10*time.Minute) {
+		t.Fatal("fresh marker reported inactive")
+	}
+	if TurnActive(state, session, now.Add(11*time.Minute), 10*time.Minute) {
+		t.Fatal("expired marker reported active")
+	}
+	ClearTurnActive(state, session)
+	if TurnActive(state, session, now, 10*time.Minute) {
+		t.Fatal("cleared marker reported active")
+	}
+}

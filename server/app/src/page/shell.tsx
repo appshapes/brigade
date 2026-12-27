@@ -103,6 +103,9 @@ function Frame({ over }: { over: Open | undefined }) {
   const [, putKeys] = useOnce("keys");
   useKeys(isGone ? none : commands, item, (what) => (what === "menu" ? putMenu : putKeys)());
   useNewBuild(over !== undefined);
+  // What is chosen is chosen on the board, and for as long as it is there.
+  const { choice } = useTeam().store;
+  useEffect(() => (page === "board" ? () => choice.letGo() : undefined), [choice, page]);
   // As the page is drawn: what stands in its place has a title of its own, and it comes after this one is taken away.
   useLayoutEffect(() => {
     if (isGone) return;
@@ -214,13 +217,24 @@ function ToSay() {
     const ends = projects.split(",").filter(Boolean).map((id) => store.opened(ofProject(id)));
     return () => ends.forEach((end) => end());
   }, [store, projects]);
-  const asked = toSay.filter((one) => {
+  const all = toSay.filter((one) => {
     const now = requirementOf(shown.pages, one.id)?.one;
     // Its own page asks it already.
     return one.store === store && onProject(one.id)!.project !== project && !!now && ("done" in one.asks ? isDone(now) : !!now.doubt);
   });
+  // What was done to many asks many things: they are on their project's page, and this says that they are.
+  const of = projects.split(",").map((project) => [project, all.filter((one) => one.isOfSeveral && onProject(one.id)!.project === project)] as const);
+  const many = of.filter(([, some]) => some.length > 1);
+  const asked = all.filter((one) => !many.some(([, some]) => some.includes(one)));
   return (
     <>
+      {many.map(([id, some]) => (
+        <div key={id}>
+          <p>What you did may change {some.length} requirements of {shown.projects?.find((one) => one.id === id)?.name}.</p>
+          <OpenProject id={id} />
+          <button type="button" className="plain" aria-label="Leave them for later" onClick={() => read.toSay(...some.map(({ id }) => id))}><Icon is="close" /></button>
+        </div>
+      ))}
       {asked.map(({ id, asks }) => {
         const { label, title } = asks.requirement;
         const done = "done" in asks;
@@ -254,7 +268,8 @@ function Told() {
   const refused = all.filter(({ store: its, notice }) => !(over?.is === "add" && its === store && notice.act?.do === "add"));
   const [still, setStill] = useState(false);
   useEffect(() => {
-    if (!done || still) return;
+    // What was done to several is a lot to take back: it stays until something else is told, or it is put away.
+    if (!done || still || done.notice.several !== undefined) return;
     const timer = setTimeout(read.done, 6000);
     return () => clearTimeout(timer);
   }, [done, still]);
@@ -274,7 +289,7 @@ function Told() {
           <div key={key} className="refused">
             <div>
               <p>
-                {notice.kind === "refused" && <b>This was not done{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
+                {notice.kind === "refused" && <b>{notice.several ?? "This was not done"}{its === store ? "" : ` in ${its?.shown?.team_name}`}. </b>}
                 {notice.text} {kept}
                 {notice.kind === "refused" && its === store && <Which id={notice.id} />}
               </p>
@@ -301,6 +316,7 @@ function Told() {
             {done.notice.order && <button type="button" className="plain" onClick={() => (read.done(), set(inOrder(view)))}>Show the board's order</button>}
             {/* The press leaves the cursor where it is: to leave a text is to write it, and then there is another message here. */}
             {done.notice.undo && <button type="button" className="plain" onMouseDown={(event) => event.preventDefault()} onClick={() => (read.done(), store.undo(done.notice.undo))}>Undo <Keys keys="z" /></button>}
+            {done.notice.several !== undefined && <button type="button" className="plain" aria-label="Put this away" onClick={read.done}><Icon is="close" /></button>}
           </div>
         )}
       </div>

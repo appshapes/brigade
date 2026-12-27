@@ -45,6 +45,11 @@ const (
 	// and drainLockName the file its lock is taken on.
 	drainCursorName = "next-call.json"
 	drainLockName   = "next-call.lock"
+	// wakeLockName is the single-instance lock of the Antigravity CLI waker
+	// (`brigade inbox wake`, work item 533); turnActiveName marks an open turn so the waker waits while PreInvocation
+	// and Stop handle mid-turn arrivals.
+	wakeLockName   = "wake.lock"
+	turnActiveName = "turn-active"
 	// drainLockWait is how long a drain waits for another hook's.
 	drainLockWait = 2 * time.Second
 	// DrainMaxBytes caps what one drain hands over, in bytes of the sink
@@ -177,6 +182,78 @@ func HasNew(stateDir, sessionID string) bool {
 	return false
 }
 
+// WakeLockPath is the single-instance lock file of `brigade inbox wake`
+// for sessionID (work item 533).
+func WakeLockPath(stateDir, sessionID string) string {
+	return filepath.Join(SinkDir(stateDir, sessionID), wakeLockName)
+}
+
+// TurnActivePath is the marker file PreInvocation writes and Stop removes
+// so `brigade inbox wake` does not send redundant notices during a busy
+// turn (work item 533).
+func TurnActivePath(stateDir, sessionID string) string {
+	return filepath.Join(SinkDir(stateDir, sessionID), turnActiveName)
+}
+
+// MarkTurnActive creates or refreshes the session's turn-active marker.
+func MarkTurnActive(stateDir, sessionID string) {
+	dir := SinkDir(stateDir, sessionID)
+	if err := adapterkit.MkdirPrivate(dir); err != nil {
+		return
+	}
+	_ = adapterkit.WriteAtomicMode(filepath.Join(dir, turnActiveName), []byte("1\n"), 0o600)
+}
+
+// ClearTurnActive removes the session's turn-active marker when a turn ends.
+func ClearTurnActive(stateDir, sessionID string) {
+	_ = os.Remove(TurnActivePath(stateDir, sessionID))
+}
+
+// TurnActive reports whether the session's turn-active marker exists and is
+// younger than maxAge relative to now. A marker older than maxAge (for
+// example after a crash where Stop never ran) is treated as expired so idle
+// waking cannot stay wedged.
+func TurnActive(stateDir, sessionID string, now time.Time, maxAge time.Duration) bool {
+	f, err := adapterkit.OpenNoFollow(TurnActivePath(stateDir, sessionID), os.O_RDONLY, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	if maxAge <= 0 {
+		return true
+	}
+	return now.Sub(info.ModTime()) < maxAge
+}
+
+// UnreadFingerprint names each sink that holds at least one complete
+// non-empty line beyond the drain cursor, with the cursor and the offset
+// right after the last such line, or is "" when nothing unread waits. The
+// Antigravity CLI waker wakes once per fingerprint (work item 533): it
+// changes when a message arrives, and when a drain took a part only
+// (DrainMaxBytes) and left the rest.
+func UnreadFingerprint(stateDir, sessionID string) string {
+	dir := SinkDir(stateDir, sessionID)
+	cur := readDrainCursor(dir)
+	var b strings.Builder
+	for _, name := range sinkNames(dir) {
+		end, ok := lastCompleteBeyond(filepath.Join(dir, name), cur.Offsets[name])
+		if !ok {
+			continue
+		}
+		b.WriteString(name)
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(cur.Offsets[name], 10))
+		b.WriteByte(':')
+		b.WriteString(strconv.FormatInt(end, 10))
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
 // sinkNames are the names of the session's sink files, oldest first.
 func sinkNames(dir string) []string {
 	entries, err := os.ReadDir(dir)
@@ -286,6 +363,50 @@ func completeBeyond(path string, offset int64) bool {
 	}
 	_, err = bufio.NewReader(io.LimitReader(f, info.Size()-offset)).ReadSlice('\n')
 	return err == nil || errors.Is(err, bufio.ErrBufferFull)
+}
+
+// lastCompleteBeyond returns the byte offset right after the last complete
+// non-empty line strictly beyond offset in path, or (0, false) when no
+// complete non-empty line waits there. Partial trailing lines and empty
+// lines are ignored so neither triggers a spurious wake.
+func lastCompleteBeyond(path string, offset int64) (int64, bool) {
+	f, err := adapterkit.OpenNoFollow(path, os.O_RDONLY, 0)
+	if err != nil {
+		return 0, false
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return 0, false
+	}
+	if offset < 0 || offset > info.Size() {
+		offset = 0
+	}
+	if offset == info.Size() {
+		return 0, false
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return 0, false
+	}
+	r := bufio.NewReaderSize(io.LimitReader(f, info.Size()-offset), 64<<10)
+	pos := offset
+	var last int64
+	found := false
+	for {
+		line, whole, n, err := readLine(r)
+		if !whole {
+			break
+		}
+		pos += n
+		if len(line) > 0 {
+			last = pos
+			found = true
+		}
+		if err != nil {
+			break
+		}
+	}
+	return last, found
 }
 
 // readDrainCursor is the cursor in dir, the empty cursor when there is

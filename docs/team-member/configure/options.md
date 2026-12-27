@@ -4,7 +4,7 @@ Eighteen options, all optional, all with working defaults. The names and meaning
 how to set them is [Configure in Claude Code](claude-code.md), [Configure in Muse Code](muse-code.md),
 [Configure in Codex CLI](codex.md), [Configure in Grok Build](grok.md) and
 [Configure in Antigravity CLI](antigravity.md). Grok Build has one more of its own,
-`grok_strict`, described on its page. Option
+`grok_strict`, and Antigravity CLI has one of its own, `antigravity_wake`, each described on its page. Option
 values are read from your own settings only, never from a project.
 
 | Option | Default | Meaning |
@@ -55,7 +55,8 @@ says so. The four options whose values are `true` and `false` also take `1`/`0`,
 
 An options file that is not a JSON object is said in one line and the defaults apply; a key it does not know is
 ignored. Grok Build's own `grok_strict` is on [its page](grok.md): a value that is neither word is read as `on`
-there, with one line.
+there, with one line. Antigravity CLI's own `antigravity_wake` is on [its page](antigravity.md): a value that is
+neither word is read as `off` there, with one line, and so is a file that is not a JSON object.
 
 A session that is already running stays connected when its `/clear` meets a value that would leave a new session
 without Brigade: it goes on with the frame and the options it had, and says so in one line

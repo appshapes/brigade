@@ -7,10 +7,12 @@ import (
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/inbound"
@@ -112,7 +114,7 @@ func TestAntigravitySessionStart(t *testing.T) {
 		t.Fatalf("a start with no message waiting hands one over: %q", text)
 	}
 	if !strings.Contains(text, "Brigade: this session is") || !strings.Contains(text, "before its next model call") ||
-		!strings.Contains(text, f.pluginBin+" send") {
+		!strings.Contains(text, f.pluginBin+" send") || !strings.Contains(text, "\nBrigade: no idle waker is running for this session. Start `"+f.pluginBin+" inbox wake` once now") {
 		t.Fatalf("the start's message %q", text)
 	}
 	m := f.mustMap()
@@ -594,5 +596,179 @@ func TestAntigravityPromptDoesNotReplaceWatcherWhenMapWriteFails(t *testing.T) {
 	}
 	if m := f.mustMap(); m.HostProcessPID != firstHost {
 		t.Fatalf("read-only map unexpectedly changed to %d", m.HostProcessPID)
+	}
+}
+
+// TestAntigravityWakeNudgeOnResume: SessionStart already asks to start
+// `brigade inbox wake`, so the first PreInvocation in the same host process
+// stays silent; a resumed conversation in a new host process without a live
+// waker nudges once and does not repeat on the next turn; and a second resume
+// is asked again though the waker before it still holds its lock (work item
+// 533).
+func TestAntigravityWakeNudgeOnResume(t *testing.T) {
+	t.Parallel()
+	f := agyFixture(t)
+	if exit, out, errOut := agyRun(f, SubSessionStart, agyDoc(f, "SessionStart", nil)); exit != 0 {
+		t.Fatalf("start exit %d: %s %s", exit, out, errOut)
+	}
+	// Same host process after SessionStart: no repeated nudge.
+	_, out, _ := agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+	if strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
+		t.Fatalf("first prompt repeated wake nudge after SessionStart: %q", out)
+	}
+
+	// Resumed in a new agy process without a running waker: nudges once.
+	secondHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return secondHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+	if text := injected(t, agyAnswer(t, out)); !strings.Contains(text, f.pluginBin+" inbox wake") {
+		t.Fatalf("resumed prompt missing wake nudge: %q", text)
+	}
+	// Next turn in the same resumed process: never repeats.
+	_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+	if strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
+		t.Fatalf("second turn in same resumed process repeated wake nudge: %q", out)
+	}
+
+	// Resumed again at once, while the waker of the process before may still
+	// hold the lock: asked, because that waker gives it back.
+	m := f.mustMap()
+	lock, err := os.OpenFile(inbound.WakeLockPath(f.stateDir, m.BrigadeSessionID), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := adapterkit.TryLockFile(lock); err != nil {
+		t.Fatal(err)
+	}
+	defer adapterkit.UnlockFile(lock)
+	thirdHost := testutil.NewSleeper(t)
+	f.deps.Getppid = func() int { return thirdHost }
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+	if !strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
+		t.Fatalf("a second resume was not asked for a waker: %q", out)
+	}
+	// Back in the process before, which is still open: its waker stands by,
+	// so it is not asked a second time.
+	f.deps.Getppid = func() int { return secondHost }
+	_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+	if strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
+		t.Fatalf("a process that was asked before is asked again: %q", out)
+	}
+	stamps := wakeNudgeStamps(wakeNudgeStampPath(f.stateDir, m.ClaudePID))
+	if !slices.Contains(stamps, wakeNudgeStamp(secondHost, m.BrigadeSessionID)) || slices.Contains(stamps, wakeNudgeStamp(secondHost, "after-a-team-move")) {
+		t.Fatalf("the stamps do not name process and session: %q", stamps)
+	}
+
+	// PreInvocation marks the turn active; Stop keeps it active when it
+	// continues the turn for a waiting message, and clears it when the turn
+	// actually ends.
+	if !inbound.TurnActive(f.stateDir, m.BrigadeSessionID, time.Now(), time.Minute) {
+		t.Fatal("PreInvocation did not mark turn active")
+	}
+	seedSink(t, f, "msg-turn", "mid-turn message")
+	_, out, _ = agyRun(f, SubStop, agyDoc(f, "Stop", map[string]any{"terminationReason": "NO_TOOL_CALL"}))
+	if answer := agyAnswer(t, out); answer["decision"] != "continue" {
+		t.Fatalf("expected continue on waiting message: %v", answer)
+	}
+	if !inbound.TurnActive(f.stateDir, m.BrigadeSessionID, time.Now(), time.Minute) {
+		t.Fatal("Stop cleared turn-active while continuing the turn")
+	}
+	_, _, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 1}))
+	_, _, _ = agyRun(f, SubStop, agyDoc(f, "Stop", map[string]any{"terminationReason": "NO_TOOL_CALL"}))
+	if inbound.TurnActive(f.stateDir, m.BrigadeSessionID, time.Now(), time.Minute) {
+		t.Fatal("Stop did not clear turn-active marker when turn ended")
+	}
+}
+
+// TestAntigravityWakeOption: antigravity_wake "off" omits the waker request
+// from SessionStart and suppresses the resumed-session PreInvocation nudge;
+// a value that is neither "on" nor "off" fails closed to off and prints
+// WarnAntigravityWakeInvalid at SessionStart (work item 533).
+func TestAntigravityWakeOption(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		value    any
+		rawBody  string
+		wantWarn string
+	}{
+		{name: "off", value: "off"},
+		{name: "invalid_bool", value: true, wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "empty", value: "", wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "invalid_word", value: "sometimes", wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "invalid_null", value: nil, wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "invalid_array", value: []string{"off"}, wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "invalid_object", value: map[string]bool{"on": false}, wantWarn: config.WarnAntigravityWakeInvalid},
+		{name: "invalid_json", rawBody: `{"antigravity_wake": off}`, wantWarn: config.WarnAntigravityWakeUnusable(config.AntigravityOptionsFile)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := agyFixture(t)
+			var body []byte
+			if tc.rawBody != "" {
+				// Register the seam adapter in adapters.json so the session
+				// still connects when antigravity-options.json is invalid JSON.
+				f.seedTeamAdapter(t, "fake")
+				var argv []string
+				if err := json.Unmarshal([]byte(f.adapterOption()), &argv); err != nil {
+					t.Fatal(err)
+				}
+				if err := config.RegisterAdapter(f.configDir, "fake", argv); err != nil {
+					t.Fatal(err)
+				}
+				body = []byte(tc.rawBody)
+			} else {
+				body, _ = json.Marshal(map[string]any{
+					"adapter_command":  f.adapterOption(),
+					"sync":             "off",
+					"antigravity_wake": tc.value,
+				})
+			}
+			if err := os.WriteFile(filepath.Join(f.configDir, config.AntigravityOptionsFile), body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			exit, out, errOut := agyRun(f, SubSessionStart, agyDoc(f, "SessionStart", nil))
+			if exit != 0 {
+				t.Fatalf("start exit %d: %s %s", exit, out, errOut)
+			}
+			text := injected(t, agyAnswer(t, out))
+			if strings.Contains(text, "inbox wake") {
+				t.Fatalf("SessionStart asked for inbox wake when antigravity_wake=%v: %q", tc.value, text)
+			}
+			if !strings.Contains(text, "Idle wake is off") {
+				t.Fatalf("SessionStart missing idle-wake-off notice: %q", text)
+			}
+			if tc.wantWarn == "" && strings.Contains(text, config.WarnAntigravityWakeInvalid) {
+				t.Fatalf("unexpected warning for off: %q", text)
+			}
+			if tc.wantWarn != "" && !strings.Contains(text, tc.wantWarn) {
+				t.Fatalf("missing warning %q in %q", tc.wantWarn, text)
+			}
+
+			firstHost := f.deps.Getppid
+			// Resumed in a new host process without a live waker: still no nudge.
+			secondHost := testutil.NewSleeper(t)
+			f.deps.Getppid = func() int { return secondHost }
+			f.spawner.watcherPID = testutil.NewSleeper(t)
+			_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+			if strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake") {
+				t.Fatalf("resumed prompt nudged when antigravity_wake=%v: %q", tc.value, out)
+			}
+
+			// Switched on while the first process still runs: that process was
+			// not asked before, so it is asked now, once.
+			f.deps.Getppid = firstHost
+			if err := os.WriteFile(filepath.Join(f.configDir, config.AntigravityOptionsFile), []byte(`{"antigravity_wake":"on"}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for i, want := range []bool{true, false} {
+				_, out, _ = agyRun(f, SubPrompt, agyDoc(f, "PreInvocation", map[string]any{"invocationNum": 0}))
+				if got := strings.Contains(injected(t, agyAnswer(t, out)), "inbox wake"); got != want {
+					t.Fatalf("prompt %d after the switch to on: asked %v, want %v", i+1, got, want)
+				}
+			}
+		})
 	}
 }

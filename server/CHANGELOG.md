@@ -4,6 +4,27 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [0.13.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Do one thing to several work items at once** (work item 634). On the board in the browser a card or a row has a box, seen when the pointer or
+  the focus is on it and always on a tablet, and so has the head of a list, which chooses all of that list that the filters leave. What is chosen is closed, moved, assigned
+  or put under a roadmap item together, by the pickers that do it to one, which say how many it is. One message tells of it and one undo puts
+  it back; what cannot go back, for instance because somebody has changed it since, is counted. By key: Space, Shift with the arrows, and Cmd+A or Ctrl+A. A window of 760 pixels or
+  less has none of it ([What you can do there](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
+### Fixed
+
+- **An undo gives a work item its release back** (work item 634). Whoever drops a work item in the board's app, or puts it off, takes it out of the releases
+  that are still to come. The undo opened it again and left it out of them; now it is to go out in them again, unless its list or its roadmap item was put off meanwhile, which the page then says.
+
 ## [0.12.0] — 2026-12-27
 
 **Who must act**

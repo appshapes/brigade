@@ -1,6 +1,6 @@
 # 0039. Take Antigravity CLI in as a harness that gets a message at its next model call
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0085
 - **Date:** 2026-11-27
 - **Supersedes:** none
 

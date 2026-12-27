@@ -63,6 +63,8 @@ export type Reason =
   | "no_such_list"
   | "no_such_person"
   | "not_a_roadmap_item"
+  /** Work that is put off or dropped goes out in no release. */
+  | "not_on_the_lists"
   | "is_a_roadmap_item"
   | "roadmap_item_closed"
   /** It would wait on itself, directly or through others. */
@@ -723,6 +725,8 @@ export type Act =
   | { do: "waits"; id: ItemId; on: Wait[] }
   /** Under a roadmap item, or under none. */
   | { do: "put"; id: ItemId; roadmap: ItemId | null }
+  /** The releases it is to go out in. Whoever drops it or puts it off takes it out of those that are still to come. */
+  | { do: "releases"; id: ItemId; add: ReleaseId[]; remove: ReleaseId[] }
   /** The open roadmap items in order; one that is left out follows. */
   | { do: "order"; roadmap: ItemId[] }
   /**

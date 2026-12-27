@@ -13,6 +13,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, ListMark, listName, numbered, standWord, Tag, waitShort, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { holdClick, spotAt, whyNot } from "./placing.ts";
+import { Bar, Box, BoxOfAll, useChosen, useWide } from "./several.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useSetView, useUi, useView, useWhere, type OpenItem } from "./ui.tsx";
 
@@ -21,13 +22,15 @@ export function BoardPage(): ReactNode {
   const view = useView();
   const all = useMemo(() => columns(shown, view), [shown, view]);
   const out = useMemo(() => leftOut(shown, view, all), [shown, view, all]);
+  const chosen = useChosen(all);
   const found = all.reduce((sum, { items }) => sum + items.length, 0);
   return (
     <div className="board">
       <h1 className="said">The board of {shown.team_name}</h1>
       <BoardBar found={found} out={out} />
       <Pills found={found} />
-      {found === 0 && isFiltered(view) ? <Nothing you={shown.you} view={view} out={out} /> : <Lists shown={shown} view={view} all={all} />}
+      {found === 0 && isFiltered(view) ? <Nothing you={shown.you} view={view} out={out} /> : <Lists shown={shown} view={view} all={all} chosen={chosen} />}
+      <Bar count={chosen.length} />
     </div>
   );
 }
@@ -62,7 +65,7 @@ interface Place {
   index: number;
 }
 
-function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }) {
+function Lists({ shown, view, all, chosen: items }: { shown: Shown; view: View; all: Column[]; chosen: Item[] }) {
   const asList = view.as === "list";
   const open = useOpenItem();
   const { item: beside } = useWhere();
@@ -76,6 +79,8 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
   const dropped = useRef<{ id: string; card: HTMLElement } | undefined>(undefined);
   const sizes = useRef(new Map<string, number>()).current;
   const drag = useDrag(root, dropped, setHold, shown, view, all);
+  const chosen = useMemo(() => new Set(items.map(({ id }) => id)), [items]);
+  const isWide = useWide();
 
   // The one card that Tab goes to: the last that had the focus, else the first.
   const stop = tab !== undefined && all.some(({ items }) => items.some(({ id }) => id === tab)) ? tab : all.find(({ items }) => items.length > 0)?.items[0]!.id;
@@ -120,17 +125,49 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
     const to = event.relatedTarget as HTMLElement | null;
     // Nothing was focused in its place: the card is gone, or somebody clicked on nothing.
     if (!to && !event.target.isConnected) return;
-    if (to?.closest("dialog")) return;
+    // Nor has anybody gone on who does something to those that are chosen, or is on the way there past the other lists.
+    if (to?.closest("dialog, .several") || (to?.matches("button, input") && root.current?.contains(to))) return;
     if (!to && !document.hasFocus()) return;
     place.current = undefined;
   };
 
+  const choose = useCallback((id: string, isRun: boolean) => {
+    if (isRun) store.choice.runTo(id, now.current);
+    else store.choice.turn(id);
+    // The keys go on from the last one, whichever way it was chosen.
+    root.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  }, [store]);
+  // What had the focus as they were let go, the bar or a list's box, may have gone with them: it goes back to the card where it was.
+  const isChoosing = chosen.size > 0;
+  const had = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocusIn = ({ target }: FocusEvent) => void (had.current = target as Element);
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  useEffect(() => {
+    if (isChoosing || document.activeElement !== document.body || !had.current || had.current.isConnected) return;
+    const id = place.current ? store.now(place.current.id) : stop;
+    // It may be far down another list by now, and is brought in sight as one that was moved alone is.
+    if (all.some(({ items }) => items.some((item) => item.id === id))) go(id);
+    else root.current?.focus({ preventScroll: true });
+  }, [isChoosing]);
+
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
     const at = place.current;
     if (!at || !(event.target as HTMLElement).matches("[data-id]")) return;
     const items = all[at.column]?.items ?? [];
     const index = items.findIndex(({ id }) => id === at.id);
+    if (event.shiftKey) {
+      const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (!by || !isWide || index < 0) return;
+      event.preventDefault();
+      const { id } = items[index + by] ?? items[index]!;
+      store.choice.runTo(id, all, at.id);
+      // At the end it has the focus already.
+      return id === at.id ? undefined : go(id);
+    }
     let next: string | undefined;
     const beside = (by: 1 | -1) => {
       for (let column = at.column + by; all[column]; column += by) {
@@ -181,7 +218,7 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
     if (beside) showColumn(root.current?.querySelector(`[data-id="${CSS.escape(beside)}"]`) ?? null);
   }, [beside]);
 
-  const common = { shown, open, beside, stop, want, onFocus, start: drag.start, held, sizes };
+  const common = { shown, open, beside, stop, want, onFocus, start: drag.start, held, sizes, chosen, choose, isWide };
   return (
     <div
       ref={root}
@@ -189,6 +226,7 @@ function Lists({ shown, view, all }: { shown: Shown; view: View; all: Column[] }
       className={asList ? "lists as-list" : "lists as-columns"}
       style={{ "--lists": all.length } as React.CSSProperties}
       data-held={held && ""}
+      data-choosing={isChoosing ? "" : undefined}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
       onClickCapture={drag.click}
@@ -235,7 +273,13 @@ interface Common {
   held: Held | undefined;
   /** How high each card was when it was last on the page: one that comes from another list has the room it needs at once. */
   sizes: Map<string, number>;
+  chosen: ReadonlySet<string>;
+  choose(id: string, isRun: boolean): void;
+  isWide: boolean;
 }
+
+/** How much of a list lies under what is done to those that are chosen, so that no card with the focus is there. */
+const underBar = ({ chosen }: Common): number => (chosen.size > 0 ? 64 : 0);
 
 /** The card that is held, and where it would go. */
 interface Held {
@@ -330,7 +374,7 @@ function useFollowed({ mine }: Shown, items: (Item | undefined)[], scroll: (inde
     const before = had.current;
     had.current = items;
     const id = document.activeElement?.closest<HTMLElement>("[data-id]")?.dataset.id;
-    if (before === items || id === undefined || id !== mine) return;
+    if (before === items || id === undefined || !mine?.has(id)) return;
     const [was, is] = [before, items].map((all) => all.findIndex((item) => item?.id === id)) as [number, number];
     if (was >= 0 && is >= 0 && was !== is) scroll(is);
   });
@@ -354,6 +398,7 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
     },
     getItemKey: (at) => items[at]!.id,
     overscan: 4,
+    scrollPaddingEnd: underBar(common),
     rangeExtractor: withOne(stop),
   });
   const scroll = (at: number) => virtual.scrollToIndex(at, { align: "auto" });
@@ -375,6 +420,7 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
       <header>
         <ListMark shown={shown} list={list.key} />
         <h2 id={name}>{list.name} <span className="quiet">{items.length}</span></h2>
+        <BoxOfAll column={column} chosen={common.chosen} />
         {!past && (
           <button type="button" className="quiet-act" aria-label={`Add a work item to ${list.name}`} title={`Add a work item to ${list.name}`} onClick={() => ui.setOver({ is: "add", list: list.key })}><Icon is="add" /></button>
         )}
@@ -416,10 +462,10 @@ function PastList({ name }: { name: string }) {
   );
 }
 
-function cardOf({ shown, open, beside, stop, onFocus, start }: Common, item: Item) {
+function cardOf({ shown, open, beside, stop, onFocus, start, chosen, choose, isWide }: Common, item: Item) {
   return {
     under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), ...waitShort(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
-    isOpen: item.id === beside, isStop: item.id === stop,
+    isOpen: item.id === beside, isStop: item.id === stop, isChosen: chosen.has(item.id), choose, isWide,
   };
 }
 
@@ -434,32 +480,46 @@ function rest(then?: () => void): void {
   if (then) resting = window.setTimeout(then, 60);
 }
 
-const Card = memo(function Card({ item, under, who, waits, waitsOn, waitsMore, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+/** A click with Shift chooses all from the last one that was chosen to this one. Any other opens it. */
+const pressed = ({ click, choose, isWide }: CardOf, id: string) => (event: React.MouseEvent) => {
+  if (!isWide || !event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return click(event, id);
+  event.preventDefault();
+  choose(id, true);
+};
+/** Nothing is marked as text on the way from one card to another. */
+const marksNothing = (event: React.MouseEvent) => event.shiftKey && event.preventDefault();
+
+const Card = memo(function Card(of: CardOf) {
+  const { item, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
   const { store } = useTeam();
   return (
-    <a
-      href={address}
-      className={isOff(item) ? "card ended" : "card"}
-      data-id={item.id}
-      aria-current={isOpen || undefined}
-      tabIndex={isStop ? 0 : -1}
-      draggable={false}
-      onClick={(event) => click(event, item.id)}
-      onFocus={() => onFocus(item.id)}
-      onPointerEnter={() => rest(() => store.ahead(item.id))}
-      onPointerLeave={() => rest()}
-      onPointerDown={(event) => start(event, item)}
-    >
-      <About item={item} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
-    </a>
+    <>
+      <a
+        href={address}
+        className={isOff(item) ? "card ended" : "card"}
+        data-id={item.id}
+        aria-current={isOpen || undefined}
+        tabIndex={isStop ? 0 : -1}
+        draggable={false}
+        onMouseDown={marksNothing}
+        onClick={pressed(of, item.id)}
+        onFocus={() => onFocus(item.id)}
+        onPointerEnter={() => rest(() => store.ahead(item.id))}
+        onPointerLeave={() => rest()}
+        onPointerDown={(event) => start(event, item)}
+      >
+        <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
+      </a>
+      {isWide && <Box item={item} isChosen={isChosen} choose={choose} />}
+    </>
   );
 });
 
-function About({ item, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
+function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
   const word = standWord(item);
   return (
     <>
-      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}</span>
+      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
@@ -490,6 +550,7 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
     estimateSize: (at) => (rows[at]!.item ? 40 : 44),
     getItemKey: (at) => rows[at]!.item?.id ?? `list ${rows[at]!.list.list.key}`,
     overscan: 8,
+    scrollPaddingEnd: underBar(common),
     rangeExtractor: withOne(stop),
   });
   const wanted = rows.findIndex(({ item }) => item !== undefined && item.id === common.want);
@@ -516,7 +577,8 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
               key={key} ref={virtual.measureElement} data-index={index} data-list={past ? undefined : list.key} data-past={past ? list.key : undefined} data-aimed={index === aimed ? "" : undefined}
               data-at={start} data-held={index === own ? "" : undefined} style={{ transform: `translateY(${start + by(index)}px)` }}
             >
-              {row.item ? <Line item={row.item} {...cardOf(common, row.item)} /> : (
+              {row.item ? <Line item={row.item} {...cardOf(common, row.item)} /> : <BoxOfAll column={row.list} chosen={common.chosen} />}
+              {!row.item && (
                 <h2><ListMark shown={shown} list={list.key} />{list.name} <span className="quiet">{items.length}</span>{past && <PastList name={list.name} />}</h2>
               )}
             </li>
@@ -527,25 +589,30 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
   );
 }
 
-const Line = memo(function Line({ item, under, who, waits, waitsOn, waitsMore, address, click, onFocus, start, isOpen, isStop }: CardOf) {
+const Line = memo(function Line(of: CardOf) {
+  const { item, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
   const { store } = useTeam();
   return (
-    <a
-      href={address}
-      className={isOff(item) ? "line ended" : "line"}
-      data-id={item.id}
-      aria-current={isOpen || undefined}
-      tabIndex={isStop ? 0 : -1}
-      draggable={false}
-      onClick={(event) => click(event, item.id)}
-      onFocus={() => onFocus(item.id)}
-      onPointerEnter={() => rest(() => store.ahead(item.id))}
-      onPointerLeave={() => rest()}
-      onPointerDown={(event) => start(event, item)}
-    >
-      <About item={item} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
-      <span className="quiet changed"><When at={item.updated_at} /></span>
-    </a>
+    <>
+      {isWide && <Box item={item} isChosen={isChosen} choose={choose} />}
+      <a
+        href={address}
+        className={isOff(item) ? "line ended" : "line"}
+        data-id={item.id}
+        aria-current={isOpen || undefined}
+        tabIndex={isStop ? 0 : -1}
+        draggable={false}
+        onMouseDown={marksNothing}
+        onClick={pressed(of, item.id)}
+        onFocus={() => onFocus(item.id)}
+        onPointerEnter={() => rest(() => store.ahead(item.id))}
+        onPointerLeave={() => rest()}
+        onPointerDown={(event) => start(event, item)}
+      >
+        <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
+        <span className="quiet changed"><When at={item.updated_at} /></span>
+      </a>
+    </>
   );
 });
 

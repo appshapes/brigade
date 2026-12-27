@@ -20,13 +20,15 @@ CLI session: `brigade` is the bootstrap the session-start line named (the plugin
 works when it is on your PATH). Run it through the terminal tool, `run_command`, **one `brigade` command per
 call**.
 
-**A team message gets to this session before its next model call.** Brigade's watcher puts each message in a
-local sink. Before each model call, Antigravity's PreInvocation hook gives you the new messages as a user message:
-a `<brigade-message …>` frame that your user did not type. When a message comes during a turn that ended by
-itself, the Stop hook continues the turn one time with one line, and the message follows at the next model
-call. Brigade's own lines are user messages too; only that Stop line is a system message. Nothing wakes an idle
-session yet: a message waits for the next prompt of your user.
-There is no monitor to arm. Handle each frame as the Receiving section says.
+**A team message gets to this session before its next model call, and wakes it when idle.** Brigade's watcher puts
+each message in a local sink. Before each model call, Antigravity's PreInvocation hook gives you the new messages
+as a user message: a `<brigade-message …>` frame that your user did not type. When a message comes during a turn
+that ended by itself, the Stop hook continues the turn one time with one line, and the message follows at the next
+model call. Brigade's own lines are user messages too; only that Stop line and the waker's fixed notice arrive as
+system messages. When a line of Brigade's says that no idle waker is running, start `brigade inbox wake` once, by the
+path that line names, as a background daemon (`IsDaemon: true`) outside the command sandbox: it wakes the session when
+a message comes while it is idle, and it ends with this session. Handle each frame as the
+Receiving section says.
 
 | Need | Use |
 | --- | --- |
@@ -75,6 +77,7 @@ brigade decision --to <label> --options "a | b" <<'EOF' ... EOF   # a question o
 brigade decision --close <id> <<'EOF' ... EOF        # the outcome, once your user has acted on the answer
 brigade report show              # the digest your user would get now
 brigade work-item list           # the Brigade Board, the team's board of work items, for a team that turned it on (the other verbs: brigade:work-item)
+brigade inbox wake               # wake this idle session when a team message lands (start once as a background daemon outside the sandbox)
 ```
 
 The two commands print two different layouts.

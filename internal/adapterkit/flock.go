@@ -99,6 +99,10 @@ func (l *FileLock) Unlock() error {
 // failure, and UnlockFile releases it.
 func TryLockFile(f *os.File) error { return tryLock(f) }
 
+// ReleaseFile releases a TryLockFile lock and keeps the file open, for a
+// holder that may take it again.
+func ReleaseFile(f *os.File) error { return unlock(f) }
+
 // UnlockFile releases a TryLockFile lock and closes the file. Closing alone
 // is not enough: a child this process is starting at that moment has the
 // descriptor too until it is another program, and the lock with it.

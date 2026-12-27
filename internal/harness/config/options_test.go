@@ -60,6 +60,8 @@ func TestParseOptionsEveryOptionSet(t *testing.T) {
 		config.OptionStatus+"=off",
 		// `off` rather than `on`: the default is on (work item 273).
 		config.OptionFollowTeamMove+"=off",
+		// `off` rather than `on`: the default is on (work item 533).
+		config.OptionAntigravityWake+"=off",
 		// `off` rather than `on`: the default is on (work item 328).
 		config.OptionTeamMoveInSession+"=off",
 	)
@@ -767,5 +769,80 @@ func TestParseMessageInterval(t *testing.T) {
 	got, err = config.ParseOptions(d.environ("CLAUDE_PID=4242"))
 	if err != nil || got.MessageInterval != notify.DefaultInterval || got.MessageIntervalWarning != "" {
 		t.Fatalf("ParseOptions with message_interval unset: %+v, %v", got, err)
+	}
+}
+
+// TestParseAntigravityWake pins the antigravity_wake grammar (work item
+// 533): unset or "on" → true; "off" → false; anything else fails closed to
+// false with WarnAntigravityWakeInvalid (never echoing the offending value).
+func TestParseAntigravityWake(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		raw  string
+		on   bool
+		warn string
+	}{
+		{"", true, ""},
+		{"on", true, ""},
+		{" on ", true, ""},
+		{"off", false, ""},
+		{" off ", false, ""},
+		{"true", false, config.WarnAntigravityWakeInvalid},
+		{"false", false, config.WarnAntigravityWakeInvalid},
+		{"ON", false, config.WarnAntigravityWakeInvalid},
+		{evilMarker, false, config.WarnAntigravityWakeInvalid},
+	} {
+		on, warn := config.ParseAntigravityWake(c.raw)
+		if on != c.on || warn != c.warn {
+			t.Errorf("ParseAntigravityWake(%q) = (%v, %q), want (%v, %q)", c.raw, on, warn, c.on, c.warn)
+		}
+		if strings.Contains(warn, evilMarker) {
+			t.Errorf("ParseAntigravityWake(%q): the warning echoes the value", c.raw)
+		}
+	}
+	d := newDirs(t)
+	agyEnv := []string{"HOME=" + d.home, config.AntigravitySessionIDVar + "=503ea697-f737-41f1-82d3-168f4fbc2c00"}
+	// A link whose target is gone is not a missing file: the target may say
+	// off.
+	path, err := config.OptionsPath(agyEnv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if on, warn := config.AntigravityWakeEnabled(agyEnv, os.ReadFile); !on || warn != "" {
+		t.Fatalf("no options file: (%v, %q)", on, warn)
+	}
+	if err := os.Symlink(filepath.Join(d.home, "gone.json"), path); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	if on, warn := config.AntigravityWakeEnabled(agyEnv, os.ReadFile); on || warn == "" {
+		t.Fatalf("a link to a missing options file: (%v, %q), want off with a warning", on, warn)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name     string
+		readFile func(string) ([]byte, error)
+		wantOn   bool
+		wantWarn bool
+	}{
+		{name: "missing", readFile: func(string) ([]byte, error) { return nil, os.ErrNotExist }, wantOn: true},
+		{name: "absent_key", readFile: func(string) ([]byte, error) { return []byte(`{"sync":"off"}`), nil }, wantOn: true},
+		{name: "on", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake":"on"}`), nil }, wantOn: true},
+		{name: "off", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake":"off"}`), nil }, wantOn: false},
+		{name: "null", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake":null}`), nil }, wantOn: false, wantWarn: true},
+		{name: "array", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake":["off"]}`), nil }, wantOn: false, wantWarn: true},
+		{name: "object", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake":{}}`), nil }, wantOn: false, wantWarn: true},
+		{name: "invalid_json", readFile: func(string) ([]byte, error) { return []byte(`{"antigravity_wake": off}`), nil }, wantOn: false, wantWarn: true},
+		{name: "oversized", readFile: func(string) ([]byte, error) { return make([]byte, config.MaxOptionsFileBytes+1), nil }, wantOn: false, wantWarn: true},
+		{name: "read_error", readFile: func(string) ([]byte, error) { return nil, os.ErrPermission }, wantOn: false, wantWarn: true},
+	} {
+		on, warn := config.AntigravityWakeEnabled(agyEnv, tc.readFile)
+		if on != tc.wantOn || (warn != "") != tc.wantWarn {
+			t.Errorf("AntigravityWakeEnabled(%s) = (%v, %q), want on=%v wantWarn=%v", tc.name, on, warn, tc.wantOn, tc.wantWarn)
+		}
 	}
 }

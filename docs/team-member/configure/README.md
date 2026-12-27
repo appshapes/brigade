@@ -65,6 +65,8 @@ Details: [Configure in Grok Build](grok.md).
 
 1. Write `~/.config/brigade/antigravity-options.json`: a JSON object whose keys are the option names.
 2. Start a new `agy` session. With no file, the defaults apply.
+3. `"antigravity_wake": "off"` turns off Brigade's request to start `brigade inbox wake`; by default it is `on` so
+   team messages wake an idle session.
 
 Details: [Configure in Antigravity CLI](antigravity.md).
 

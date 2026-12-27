@@ -120,9 +120,9 @@ function Refusals({ but }: { but: Frame["tells"] }) {
   const [before] = useState(() => new Set(refused.map(({ key }) => key)));
   return (
     <div role="alert" className="said">
-      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, store, notice: { act, kind, text }, kept }) => {
+      {refused.filter((one) => !before.has(one.key) && !but?.(one)).map(({ key, store, notice: { act, kind, several, text }, kept }) => {
         const where = store && store !== team?.store ? ` in ${store.shown?.team_name}` : "";
-        const what = act?.do === "add" || act?.do === "add-requirement" ? `“${act.title}” was not added${where}.` : kind === "refused" && `This was not done${where}.`;
+        const what = act?.do === "add" || act?.do === "add-requirement" ? `“${act.title}” was not added${where}.` : kind === "refused" && `${several ?? "This was not done"}${where}.`;
         return <p key={key}>{[what, text, kept].filter(Boolean).join(" ")}</p>;
       })}
     </div>

@@ -63,8 +63,9 @@ Details: [Grok Build](grok.md).
 ## Antigravity CLI
 
 1. The package loads the same eighteen skills from `antigravity/brigade/skills/`, worded for Antigravity CLI.
-2. Nothing to arm: before the next model call, the PreInvocation hook adds each new team message as a user
-   message, a `<brigade-message>` frame your user did not type. Nothing wakes an idle session yet.
+2. Before the next model call, the PreInvocation hook adds each new team message as a user message, a
+   `<brigade-message>` frame your user did not type. When a line of Brigade's says that no idle waker is running, start
+   the command it names once, as a background daemon outside the command sandbox: it wakes this session when idle.
 3. `brigade` is the bootstrap the session-start line names: run it by that path.
 
 Details: [Antigravity CLI](antigravity.md).

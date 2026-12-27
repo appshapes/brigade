@@ -155,6 +155,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .has-beside > .board { min-width: min-content; }
 .has-beside > .board > :not(.board-bar) { contain: inline-size; }
 .has-beside > .board > .empty { width: 100%; }
+.has-beside > .board > .several { contain: none; }
 .has-beside .board-bar { min-width: 240px; }
 .has-beside .hidden-ones { max-width: 212px; }
 .instead { height: 100%; overflow: auto; }
@@ -213,7 +214,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 
 /* The board's bar and the filters */
 
-.board { display: flex; flex-direction: column; min-height: 0; }
+.board { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .board > .empty { margin-top: 14vh; }
 /* What form the bar has is the window's to say, and never whether a work item is open: the lists stay where they are when one is. */
 .board-bar { display: flex; flex: none; align-items: center; gap: 4px; min-height: 44px; padding: 4px 10px 4px 14px; }
@@ -312,6 +313,61 @@ li[data-goes] { z-index: 1; }
 .line .under { max-width: 220px; }
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
+/* The box that chooses a card. Its room is always there, so that nothing moves when it is seen. */
+.pick { display: grid; flex: none; place-content: center; width: 24px; height: 24px; margin: 0; appearance: none; cursor: pointer; opacity: 0; }
+.pick::before { content: ""; width: 14px; height: 14px; border: 1.5px solid var(--edge); border-radius: var(--round-in); background: var(--raised); }
+.pick:hover::before { border-color: var(--act); }
+/* All is a tick and some is a dash, both on a full box. */
+.pick::before, .pick::after { grid-area: 1 / 1; }
+.pick:is(:checked, :indeterminate)::before { border-color: var(--act); background: var(--act); }
+.pick:checked:not(:indeterminate)::after {
+  content: ""; place-self: center; width: 3.5px; height: 7px; border: solid var(--on-act); border-width: 0 1.75px 1.75px 0; transform: translateY(-1px) rotate(42deg);
+}
+.pick:indeterminate::after { content: ""; place-self: center; width: 7px; height: 1.75px; background: var(--on-act); }
+/* A chosen card gets nothing more under the pointer: its quiet text would be too faint. A row is fainter, so that the open one differs. */
+li:has(> .pick:checked) > .card { background: linear-gradient(var(--chosen), var(--chosen)) var(--raised); }
+li:has(> .pick:checked) > .line:not([aria-current]) { background: var(--over); }
+li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--chosen); }
+.pick:focus-visible { outline-offset: -2px; }
+.lists[data-choosing] .pick, :is(li, .column > header):is(:hover, :has(:focus-visible)) > .pick { opacity: 1; }
+.lists[data-held] .pick { visibility: hidden; }
+.cards .pick { position: absolute; top: 8px; right: 41px; }
+.rows .pick { position: absolute; top: calc(50% - 12px); left: 18px; }
+.rows .pick.of-list { top: 12px; }
+.column > header > .pick { margin-inline: -2px; }
+.column[data-past] > header > .pick { margin-right: 34px; }
+/* A finger shows nothing by being over it, so there the boxes are always seen, and have more room to be pressed. */
+@media (hover: none) {
+  .pick { opacity: 1; }
+  .cards .pick { top: 2px; width: 40px; height: 36px; padding-right: 5px; place-content: center end; }
+  .rows .pick, .rows .pick.of-list { left: 12px; width: 36px; height: 36px; }
+  .rows .pick { top: calc(50% - 18px); }
+  .rows .pick.of-list { top: 6px; }
+  .column > header > .pick { width: 36px; height: 36px; margin-inline: -8px; }
+  .column[data-past] > header > .pick { margin-right: 28px; }
+}
+@media (min-width: 761px) {
+  .card .who { margin-left: 24px; }
+  .rows :is(h2, .line) { padding-left: 36px; }
+  .lists[data-choosing] :is(.cards, .rows) { padding-bottom: 64px; }
+}
+@media (forced-colors: active) {
+  .pick:is(:checked, :indeterminate)::before { forced-color-adjust: none; border-color: Highlight; background: Highlight; }
+  .pick:checked::after { forced-color-adjust: none; border-color: HighlightText; }
+  .pick:indeterminate::after { forced-color-adjust: none; background: HighlightText; }
+}
+/* What is done to those that are chosen. */
+.several {
+  position: absolute; z-index: 3; bottom: 16px; left: 50%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; width: max-content; max-width: calc(100% - 16px); min-height: 44px;
+  padding: 7px 8px 7px 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--floats); transform: translateX(-50%);
+}
+.several b { font-variant-numeric: tabular-nums; }
+.several .bound { align-self: stretch; margin: 2px 6px; border-left: 1px solid var(--line); }
+.several button.plain { font-weight: var(--strong); }
+/* Where the two would meet, what is told stands clear above it. */
+@media (min-width: 761px) and (max-width: 1800px) {
+  .app:has(.several) .told { bottom: 84px; }
+}
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; }
 .ghost, .flight { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; }
 .flight { right: 0; bottom: 0; overflow: hidden; }

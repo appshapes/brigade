@@ -27,9 +27,12 @@ A member installs one release by its tag, in a terminal:
 
 ## What is different from the Claude Code package, and why
 
-- **A message arrives at the next model call.** The watcher keeps each message in a private local file. The
-  PreInvocation hook adds the new messages to the conversation as user messages before each model call. A hook
-  does not get what `agy agentapi send-message` needs, so nothing wakes an idle session yet (work item 533).
+- **A message arrives at the next model call, and wakes an idle session via `brigade inbox wake`.** The watcher
+  keeps each message in a private local file. The PreInvocation hook adds the new messages to the conversation as
+  user messages before each model call. Because hooks do not receive `ANTIGRAVITY_LS_ADDRESS` or
+  `ANTIGRAVITY_CSRF_TOKEN`, the agent starts `brigade inbox wake` once as a background daemon outside the command
+  sandbox; it wakes the idle session with a short fixed notice (no message text on argv), and the woken turn's
+  PreInvocation hook delivers the framed message.
 - **No marketplace entry.** `agy plugin install` installs a folder at a tag, so a push to `master` reaches no
   member. A change here reaches a member when they install a newer release.
 - **A session is one conversation**, and the `agy` process tells if it is alive. There is no session-end hook:
