@@ -176,6 +176,7 @@ function namesOf(shown: Shown, view: View, by: Many): string[] {
 /** What a view leaves, in a few words. */
 export function saying(shown: Shown, view: View): string {
   const parts = EACH.flatMap((by) => (view[by] ? [namesOf(shown, view, by).join(" or ")] : []));
+  if (view.urgent) parts.unshift("Urgent");
   if (view.words) parts.unshift(`“${view.words}”`);
   if (view.state) parts.push({ later: "put off", ended: "ended", all: "whatever became of it" }[view.state]);
   return parts.join(", ") || "Board";
@@ -243,6 +244,18 @@ export function Pills({ found }: { found: number }) {
       {/* A browser leaves one that is half in sight where it is. */}
       <div className="on-now" onFocus={({ target }) => target.scrollIntoView({ block: "nearest", inline: "nearest" })}>
         {view.words !== undefined && <TitleHas view={view} />}
+        {view.urgent && (
+          <span className="pill">
+            <span className="kind"><Icon is="urgent" />Urgent</span>
+            <button
+              type="button" aria-label="Take off the filter: Urgent"
+              onClick={() => {
+                const { urgent: _, ...others } = view;
+                set(others);
+              }}
+            ><Icon is="close" /></button>
+          </span>
+        )}
         {EACH.filter((by) => view[by]).map((by) => {
           const names = namesOf(shown, view, by);
           return (

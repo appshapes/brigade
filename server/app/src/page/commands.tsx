@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
-import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
+import { besideOf, canBeUrgent, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
@@ -15,6 +15,7 @@ import { ofProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
 import { isMac } from "./dialog.tsx";
 import { actsOn } from "./requirement.tsx";
+import { markFor } from "../core/several.ts";
 import { spotAt, whyNot } from "./placing.ts";
 import { chosenOn, DEEDS, isWide } from "./several.tsx";
 import { notesAwayOf } from "../core/stars.ts";
@@ -39,7 +40,7 @@ export interface Command {
 
 /** The commands that make sense now. Asked anew each time, so that a key acts on what is there when it is pressed. */
 export function useCommands(): () => Command[] {
-  const { store, act, me } = useTeam();
+  const { store, act, actOnAll, me } = useTeam();
   const ui = useUi();
   const open = useOpenItem();
   const { team, page, item: beside, project } = useWhere();
@@ -75,6 +76,8 @@ export function useCommands(): () => Command[] {
     if (some.length > 0 && !document.activeElement?.closest(".beside")) {
       const on = forAll;
       for (const { what, keys } of DEEDS) on(NAMES[what], keys, () => ui.setOver({ is: "several", what }));
+      const mark = markFor(some);
+      if (mark !== undefined) on(mark ? "Mark as urgent" : "No longer urgent", "u", () => actOnAll({ do: "urgent", is: mark }, some.map(({ id }) => id)), true);
       on(NAMES.end, "l", () => ui.setOver({ is: "several", what: "end" }));
       letGo();
       for (const keys of FOR_ONE) all.push({ name: "", keys, group: "The chosen", isNot: true, run: () => store.say("That is for one work item at a time.", false) });
@@ -84,8 +87,8 @@ export function useCommands(): () => Command[] {
         all.push({ name: "Copy its address", keys: "y", group: "This work item", about, run: () => copyAddress(item) });
       }
     } else if (item) {
-      const on = (name: string, keys: string, run: () => void) => all.push({
-        name, keys, group: "This work item", about: `${numbered(item)} ${item.title}`,
+      const on = (name: string, keys: string, run: () => void, once?: true) => all.push({
+        name, keys, group: "This work item", about: `${numbered(item)} ${item.title}`, ...(once && { once }),
         run: () => {
           acted(id!);
           run();
@@ -125,6 +128,7 @@ export function useCommands(): () => Command[] {
       on("Assign to somebody", "a", over("assign"));
       if (item.assignee_id === shown.you) on("Take my name off", "i", () => act({ do: "assign", id: item.id, to: null }));
       else on("Assign to me", "i", () => act({ do: "assign", id: item.id, to: { person_id: shown.you } }));
+      if (canBeUrgent(item)) on(item.urgent ? "No longer urgent" : "Mark as urgent", "u", () => act({ do: "urgent", id: item.id, is: !item.urgent }), true);
       on("Change the tags", "t", over("tag"));
       if (!item.kind) on("Put under a roadmap item", "p", over("put"));
       if (hasProjects) {
@@ -198,6 +202,7 @@ export function useCommands(): () => Command[] {
       for (const [by, name] of [
         ["list", "Filter by list"], ["assignee", "Filter by who it is assigned to"], ["tag", "Filter by tag"], ["roadmap", "Filter by roadmap item"],
       ] as const) on(name, undefined, () => ui.setOver({ is: "filter", by }));
+      if (!view.urgent) on("Show only what is urgent", "Shift+U", () => seen({ ...view, urgent: true }));
       on("Show only mine", "Shift+I", () => seen({ ...view, assignee: [shown.you] }));
       if (isFiltered(view)) on("Take every filter off", "Shift+F", () => seen(unfiltered(view)));
       on("How the board is shown", "Shift+V", () => ui.setOver({ is: "display" }));

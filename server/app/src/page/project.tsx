@@ -7,6 +7,7 @@ import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { isToAnswer, listed, released, releaseName, saidWith, toConfirmTogether, underHeadings } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
+import { useFocusBack } from "./back.ts";
 import { Empty } from "./bar.tsx";
 import { HowMuchChanged, WhatChanged } from "./changed.tsx";
 import { asksYou } from "./decision.tsx";
@@ -14,7 +15,7 @@ import { Dialog } from "./dialog.tsx";
 import { useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
-import { numbered } from "./looks.tsx";
+import { numbered, Title } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { Question, READS, RequirementRow, Sign, type Wanted } from "./requirement.tsx";
 import { Story, Write } from "./story.tsx";
@@ -83,27 +84,7 @@ function Whole({ project }: { project: Project }) {
   useLayoutEffect(() => {
     if (focused.current && document.activeElement === document.body) document.getElementById(bareId(store.now(focused.current)))?.focus({ preventScroll: true });
   });
-  // A work item that was opened beside gives the focus back to where it was opened: the link that had it last, or was pressed.
-  const { item: beside } = useWhere();
-  const was = useRef(beside);
-  const opened = useRef<{ link: HTMLElement; id: string; row: string | undefined }>(undefined);
-  useEffect(() => {
-    const [closed, from] = [was.current, opened.current];
-    was.current = beside;
-    if (!closed || beside || document.activeElement !== document.body) return;
-    // What waits stands here twice, and one of the two is not drawn.
-    const isDrawn = (one: HTMLElement | undefined) => !!one && one.isConnected && one.getClientRects().length > 0;
-    const link = (id: string, within: Document | HTMLElement | null) =>
-      [...(within?.querySelectorAll<HTMLElement>(`a[data-id="${CSS.escape(store.now(id))}"]:not(.beside *)`) ?? [])].find(isDrawn);
-    const row = from?.row ? document.getElementById(from.row) : null;
-    const to = (isDrawn(from?.link) && from!.link) || (from && link(from.id, row)) || link(from?.id ?? closed, document) || row;
-    to?.focus({ preventScroll: true });
-    to?.scrollIntoView({ block: "nearest" });
-  }, [beside, store]);
-  const opens = (at: Element) => {
-    const link = at.closest<HTMLElement>("a[data-id]");
-    opened.current = link ? { link, id: link.dataset.id!, row: link.closest("[data-requirement]")?.id } : undefined;
-  };
+  const opens = useFocusBack();
   // A way to one that the filter leaves out shows them all again, and goes to it then. One that is not here is said.
   const { sought, seek } = ui;
   const [lost, setLost] = useState<{ id: string; nth: number }>();
@@ -331,7 +312,7 @@ function Waits({ project }: { project: Project }) {
         {waits.map(({ item, requirement, key, name, words }) => {
           const says = (
             <span className="change">
-              <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : requirement ? <>{requirement.label && <><span className="number">{requirement.label}</span> </>}{requirement.title.text}</> : project.name}</span>
+              {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{requirement ? <>{requirement.label && <><span className="number">{requirement.label}</span> </>}{requirement.title.text}</> : project.name}</span>}
               {words && <span className="small"><span className="quiet">{name}</span> {words}</span>}
             </span>
           );

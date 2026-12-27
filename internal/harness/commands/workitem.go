@@ -41,6 +41,8 @@ type WorkItemOptions struct {
 	// Tag is a new work item's tags, separated by commas, or the one tag
 	// a listing shows.
 	Tag string
+	// Urgent makes a listing show the urgent ones alone (work item 677).
+	Urgent bool
 	// Closed makes a listing show the work items that ended instead of the
 	// open ones, Later those put off, and Waiting those that wait.
 	Closed, Later, Waiting bool
@@ -73,7 +75,8 @@ type WorkItemOptions struct {
 	Earlier     *int
 	// Project is the project an added work item is in, by its name or its id.
 	Project string
-	// Not makes serves, breaks and release take away.
+	// Not makes serves, breaks and release take away, and urgent take the
+	// mark off.
 	Not bool
 	// Drops is each --drop of `set-lists`: a list that may go though it
 	// holds open work items.
@@ -216,6 +219,8 @@ type workItemRow struct {
 	ListName string   `json:"list_name,omitzero"`
 	Assignee string   `json:"assignee,omitzero"`
 	Tags     []string `json:"tags"`
+	// Urgent is whether it is urgent now: a mark on what ended is none.
+	Urgent bool `json:"urgent,omitzero"`
 	// State is what was said of it last, and Stands how it stands: lists,
 	// later, done, dropped, or ended for one that ended and nobody said how.
 	State  string `json:"state"`
@@ -235,7 +240,7 @@ type workItemRow struct {
 func workItemRowOf(board *workitem.Board, it *workitem.Item, roadmap int) workItemRow {
 	return workItemRow{
 		ID: it.ID, Number: it.Number, Title: it.Title, List: it.List, ListName: it.ListName, Assignee: it.Assignee, Tags: it.Tags,
-		State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
+		Urgent: board.Urgent(it), State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
 	}
 }
 
@@ -249,6 +254,7 @@ const (
 	workItemPlace   = "place"
 	workItemAssign  = "assign"
 	workItemTag     = "tag"
+	workItemUrgent  = "urgent"
 	workItemComment = "comment"
 	workItemClose   = "close"
 	workItemReopen  = "reopen"
@@ -263,10 +269,10 @@ const (
 const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
-	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
+	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--urgent] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
-		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
+		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
 		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
@@ -322,6 +328,8 @@ const workItemTitleCell = 72
 // workItemAsk is one call of `brigade work-item` once its words are
 // read: the verb, and what the caller gave it, cleaned.
 type workItemAsk struct {
+	// urgent is the listing's --urgent, and not urgent's --not.
+	urgent, not bool
 	// partial is set where this machine holds a part of the board only.
 	partial bool
 	verb    string
@@ -861,6 +869,11 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		} else {
 			done, same = "tagged: "+name+": "+workItemNames(ask.tags), "unchanged: "+name+" already carries "+workItemNames(ask.tags)
 		}
+	case workItemUrgent:
+		var err error
+		if set, done, same, more, err = workItemUrgentAsked(ask, board, it, name); err != nil {
+			return nil, err
+		}
 	case workItemComment:
 		comment = ask.comment
 		done = "commented: " + name
@@ -1179,7 +1192,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		leftOut[i] = l.Hidden && !ask.all && !ask.closed && !ask.later && !ask.waiting && only == ""
 	}
 	withheld := make([]int, len(board.Lists))
-	filtered := ask.nobody || ask.to != "" || ask.tag != ""
+	filtered := ask.nobody || ask.to != "" || ask.tag != "" || ask.urgent
 	rank := func(key string) int {
 		if i := slices.IndexFunc(board.Lists, func(l workitem.List) bool { return l.Key == key }); i >= 0 {
 			return i
@@ -1197,6 +1210,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		// passes is whether the listing's own filters take the item.
 		passes := (only == "" || it.List == only) &&
 			(!ask.nobody || it.Unassigned()) &&
+			(!ask.urgent || board.Urgent(it)) &&
 			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to})) &&
 			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) }))
 		if it.IsRoadmap() {
@@ -1268,6 +1282,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		}
 		if left := releaseLeft(board, it); left != "" && !ask.closed {
 			words = strings.TrimPrefix(words+"; "+left, "; ")
+		}
+		if board.Urgent(it) {
+			words = strings.TrimSuffix("urgent; "+words, "; ")
 		}
 		if words != "" {
 			waits[len(rows)-1] = words
@@ -1387,6 +1404,9 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	} else {
 		out = append(out, "list: "+state)
 	}
+	if board.Urgent(it) {
+		out = append(out, "urgent: yes")
+	}
 	if it.Decided != nil {
 		out = append(out, "by decision "+(&boardCall{board: board, res: &projectResult{}}).because(it.Decided))
 	}
@@ -1428,6 +1448,9 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 			state := workItemText(w.ListShown())
 			if words := workItemStandsWords(board, w); words != "" {
 				state += ", " + words
+			}
+			if board.Urgent(w) {
+				state += ", urgent"
 			}
 			out = append(out, "  "+itoa(w.Number)+" ("+state+") "+protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell))
 		}
@@ -1771,7 +1794,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		return nil, usage(WorkItemUsage)
 	}
 	ask := &workItemAsk{
-		verb: inv.Args[0], closed: opts.Closed, later: opts.Later, waiting: opts.Waiting, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
+		verb: inv.Args[0], closed: opts.Closed, later: opts.Later, waiting: opts.Waiting, urgent: opts.Urgent, not: opts.Not, all: opts.All, mine: opts.Mine, nobody: opts.Nobody,
 		noDescription: opts.NoDescription, over: valueOf(opts.Over), settle: valueOf(opts.Settle), versions: opts.Beside, alone: opts.Description || opts.Earlier != nil,
 	}
 	if opts.Earlier != nil {
@@ -1787,7 +1810,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			on   bool
 		}{
 			{"list", opts.List != ""}, {"to", opts.To != ""}, {"project", opts.Project != ""}, {"not", opts.Not}, {"release", len(opts.Releases) > 0}, {"mine", opts.Mine}, {"nobody", opts.Nobody},
-			{"tag", opts.Tag != ""}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
+			{"tag", opts.Tag != ""}, {"urgent", opts.Urgent}, {"closed", opts.Closed}, {"later", opts.Later}, {"waiting", opts.Waiting}, {"comment", opts.Comment}, {"all", opts.All}, {"out", opts.Out != ""}, {"no-open", opts.NoOpen},
 			{"no-description", opts.NoDescription}, {"over", opts.Over != nil}, {"settle", opts.Settle != nil}, {"beside", opts.Beside}, {"description", opts.Description}, {"earlier", opts.Earlier != nil}, {"decided", opts.Decided != ""}, {"drop", len(opts.Drops) > 0},
 			{"for", opts.For != nil}, {"answers", opts.Answers},
 		}
@@ -1850,7 +1873,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item list takes flags only; " + WorkItemUsage)
 		}
-		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "closed", "later", "waiting", "all"), assignee(), list()); err != nil {
+		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "urgent", "closed", "later", "waiting", "all"), assignee(), list()); err != nil {
 			return nil, err
 		}
 		if opts.Closed && opts.Later || opts.Closed && opts.Waiting || opts.Later && opts.Waiting {
@@ -2005,6 +2028,10 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			return nil, err
 		}
 		ask.tags = tags
+	case workItemUrgent:
+		if err := cmp.Or(uses("not"), numbered(false)); err != nil {
+			return nil, err
+		}
 	case workItemRename:
 		if err := uses(); err != nil {
 			return nil, err

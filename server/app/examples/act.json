@@ -588,6 +588,60 @@
     }
   },
   {
+    "shows": "Marked as urgent.",
+    "request": "act",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "act_id": "0b5c1a52-7d0e-4c55-9b1e-0000000000f6",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b2",
+        "is": true
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "position": 21,
+        "changed": true,
+        "item": {
+          "id": "00000000000000b2",
+          "number": 3,
+          "title": "Say which field of the sign-up form is wrong",
+          "list": "doing",
+          "place": "500000000200000000000000b2",
+          "assignee": "sam@example.com",
+          "assignee_id": "fedcba9876543210",
+          "tags": [
+            "web"
+          ],
+          "urgent": true,
+          "state": "open",
+          "stands": "lists",
+          "roadmap": "00000000000000a1",
+          "created_at": "2026-12-01T09:20:00Z",
+          "updated_at": "2026-12-07T08:00:00Z",
+          "comments": 2,
+          "commented": {
+            "fedcba9876543210": 1,
+            "00000000000000c1": 1
+          },
+          "answered_by": "00000000000000c1",
+          "notes": {
+            "fedcba9876543210": [
+              {
+                "version": "0000000e",
+                "at": "2026-12-05T08:15:00Z",
+                "by_id": "00000000000000c1"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
     "shows": "A comment.",
     "request": "act",
     "asks": {

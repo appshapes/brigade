@@ -1,6 +1,6 @@
 # 0089. Tell a person of the work they were given, once for each command
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0090
 - **Date:** 2026-12-27
 - **Supersedes:** [0087](0087-let-a-comment-be-for-somebody.md) in part: what counts toward the ten comments a day
 

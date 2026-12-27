@@ -7,7 +7,7 @@ import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { underHeadings } from "../core/project.ts";
-import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { AnswerDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
@@ -15,7 +15,7 @@ import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } fro
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, waitName } from "./looks.tsx";
+import { called, Dot, Face, ListMark, numbered, standing, standWord, Tag, takenUpBy, Urgent, waitName } from "./looks.tsx";
 import { AddProject, useProject } from "./project.tsx";
 import { Several, useWide } from "./several.tsx";
 import { AddRequirement, MarkDialog, READS, RequirementOver, Sign } from "./requirement.tsx";
@@ -284,12 +284,13 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
     // It takes the place of who is chosen.
     const { assignee: _, ...unchosen } = view;
     const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, unchosen, "assignee").get(shown.you) ?? 0 };
+    const urgent: Option = { key: "urgent", name: "Urgent", mark: <Icon is="urgent" />, hint: onBoard(shown, { ...view, urgent: true }).length };
     const kinds = (Object.keys(BY) as Many[]).map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
-    if (!typed) return [mine, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
+    if (!typed) return [mine, urgent, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
     const title: Option = {
       key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: onBoard(shown, { ...view, words: typed }).length,
     };
-    return [title, mine, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
+    return [title, mine, urgent, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
   }, [typed, shown, view, values]);
   return (
     <Pick
@@ -297,6 +298,7 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
       close={close}
       pick={(key) => {
         if (key === "mine") return set({ ...view, assignee: [shown.you] });
+        if (key === "urgent") return set({ ...view, urgent: true });
         if (key === "title") {
           if (typed || view.words === undefined) return set({ ...view, words: typed });
           // They are there already and are changed in their pill, once this has closed and given the focus back.
@@ -406,7 +408,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
 }
 
 const optionOf = (item: Item, group: string, words: string, also = ""): Option => ({
-  key: item.id, name: item.title, shows: <Marked text={item.title} words={words} />, also, group, mark: <span className="number">{numbered(item)}</span>, ...(standWord(item) ? { hint: standWord(item) } : {}),
+  key: item.id, name: item.title, shows: <><Marked text={item.title} words={words} />{isUrgent(item) && <> <Urgent /></>}</>, also, group, mark: <span className="number">{numbered(item)}</span>, ...(standWord(item) ? { hint: standWord(item) } : {}),
 });
 
 /** A text with every one of the words marked that somebody looks for. */

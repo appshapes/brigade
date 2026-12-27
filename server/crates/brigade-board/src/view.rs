@@ -123,6 +123,9 @@ pub struct Row<'a> {
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub assignee_may_be: &'a [String],
     pub tags: &'a [String],
+    /// The mark as it was put on last: it counts while the item stands on the lists or as put off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub urgent: bool,
     /// What was said of it last, and how it stands.
     pub state: &'a str,
     pub stands: &'a str,
@@ -633,6 +636,7 @@ impl Board {
             assignee_id: &item.assignee_id,
             assignee_may_be: &item.assignee_may_be,
             tags: &item.tags,
+            urgent: item.urgent,
             state: &item.state,
             stands: self.stands(item),
             waits_on: self.waits_shown(item),

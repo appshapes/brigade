@@ -78,7 +78,7 @@
     },
     {
       "path": "items/00000000000000b7/000000001-1767225620000-00000014.json",
-      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:20Z\",\"item\":\"00000000000000b7\",\"by\":\"alice@example.com\",\"set\":{\"number\":10,\"title\":\"Pat's, for sure\",\"list\":\"todo\",\"assignee\":\"pat\",\"assignee_id\":\"00000000000000c3\"}}"
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:00:20Z\",\"item\":\"00000000000000b7\",\"by\":\"alice@example.com\",\"set\":{\"number\":10,\"title\":\"Pat's, for sure\",\"list\":\"todo\",\"assignee\":\"pat\",\"assignee_id\":\"00000000000000c3\",\"urgent\":true}}"
     },
     {
       "path": "items/00000000000000b8/000000001-1767225640000-00000015.json",
@@ -1683,6 +1683,183 @@
             ]
           }
         }
+      }
+    },
+    {
+      "rule": "Marked as urgent.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b1",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "4"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "urgent": true
+          }
+        }
+      }
+    },
+    {
+      "rule": "Marked, and it is marked already.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b7",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "10"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "The mark taken off.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b7",
+        "is": false
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "10"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "in": "items/00000000000000b7",
+        "change": {
+          "item": "00000000000000b7",
+          "seq": 2,
+          "set": {
+            "urgent": false
+          }
+        }
+      }
+    },
+    {
+      "rule": "Taken off, and there is none.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b1",
+        "is": false
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "4"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {}
+    },
+    {
+      "rule": "What is put off is marked too.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b8",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "11"
+      ],
+      "gives": {
+        "in": "items/00000000000000b8",
+        "change": {
+          "item": "00000000000000b8",
+          "seq": 2,
+          "set": {
+            "urgent": true
+          }
+        }
+      }
+    },
+    {
+      "rule": "What was dropped keeps the mark for when it is open again.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000b9",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "12"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "item": "00000000000000b9",
+          "seq": 2,
+          "set": {
+            "urgent": true
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item is not urgent.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000a1",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "1"
+      ],
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
+      "rule": "And it has no mark to take off.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000a1",
+        "is": false
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "1"
+      ],
+      "flags": {
+        "not": true
+      },
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
+      "rule": "A work item that is not there is not urgent.",
+      "act": {
+        "do": "urgent",
+        "id": "00000000000000ff",
+        "is": true
+      },
+      "command": [
+        "work-item",
+        "urgent",
+        "99"
+      ],
+      "gives": {
+        "refused": "no_such_work_item"
       }
     },
     {

@@ -15,6 +15,8 @@ export interface View {
   assignee?: string[];
   tag?: string[];
   roadmap?: string[];
+  /** Those alone that are urgent now. */
+  urgent?: true;
   /** Without it, what is on the board: neither put off nor ended. */
   state?: (typeof STATES)[number];
   /** Words in the title, or a number. */
@@ -38,6 +40,7 @@ export function viewOf(asked: Record<string, unknown>): View {
     const values = [asked[name]].flat().filter((value): value is string => typeof value === "string" && value !== "");
     if (values.length > 0) view[name] = [...new Set(values)];
   }
+  if (asked.urgent === "1" || asked.urgent === true) view.urgent = true;
   // An address from before the board said how something ended.
   const state = asked.state === "closed" ? "ended" : STATES.find((state) => state === asked.state);
   if (state) view.state = state;
@@ -75,7 +78,7 @@ export function written(members: Record<string, unknown>): string {
 }
 
 export function isFiltered(view: View): boolean {
-  return MANY.some((name) => view[name]) || view.words !== undefined;
+  return MANY.some((name) => view[name]) || !!view.urgent || view.words !== undefined;
 }
 
 /** A view without its filters. */
@@ -108,6 +111,16 @@ export const isOff = (item: Pick<Item, "state" | "shipped">): boolean => hasEnde
 
 /** Whether it is work now, wherever it is. */
 export const isWork = ({ stands }: Pick<Item, "stands">): boolean => stands === "lists";
+
+/**
+ * Whether it is urgent now: it is marked so, and is work or put off. The mark stays on what is over, and counts again once that
+ * is opened. A roadmap item takes none.
+ */
+export const isUrgent = (item: Pick<Item, "urgent" | "kind" | "stands">): boolean => !!item.urgent && canBeUrgent(item);
+export const canBeUrgent = ({ kind, stands }: Pick<Item, "kind" | "stands">): boolean => !kind && (stands === "lists" || stands === "later");
+
+/** The urgent ones before the others, and each of the two in the order they had: for what is short. On the board the mark moves nothing. */
+export const urgentFirst = (items: Item[]): Item[] => [...items.filter(isUrgent), ...items.filter((item) => !isUrgent(item))];
 
 /**
  * The roadmap with an item at a place among some others of it: right before the one that is there, or right after the last. The
@@ -337,6 +350,7 @@ export function seenIn(shown: Shown, view: View): Item[] {
   const fits = (item: Item): boolean => {
     if (item.kind || !inState(item)) return false;
     if (view.list && !view.list.includes(item.list)) return false;
+    if (view.urgent && !isUrgent(item)) return false;
     if (view.tag && !view.tag.some((tag) => item.tags.includes(tag))) return false;
     if (view.roadmap && !view.roadmap.includes(above(shown, item)?.id ?? NONE)) return false;
     if (people && !people.some((id) => (id === NOBODY ? !item.assignee && !item.assignee_id : isOf(item, id)))) return false;

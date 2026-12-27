@@ -100,6 +100,9 @@ pub struct Fields {
     /// What it changes of the releases it is to go out in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub releases: Option<Links>,
+    /// Marks the work item as urgent, or takes the mark off. A reader from before work item 677 shows none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub urgent: Option<bool>,
 }
 
 /// One change.
@@ -256,6 +259,7 @@ impl Fields {
             serves: Links::read(members, "serves")?,
             breaks: Links::read(members, "breaks")?,
             releases: Links::read(members, "releases")?,
+            urgent: members.get("urgent")?,
         })
     }
 
