@@ -32,6 +32,8 @@ pub enum Kind {
     Email,
     /// The Slack gateway.
     Slack,
+    /// The Microsoft Teams gateway. Its rows are never in `state.json` ([`Store::open_named`]).
+    MsTeams,
 }
 
 /// Which way a carried message went.
@@ -104,6 +106,25 @@ pub struct Thread {
     pub created_at: Timestamp,
 }
 
+/// Where a person is reached on Microsoft Teams: what Microsoft said once, when they added the app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Place {
+    /// The person's id in the directory, in lower case.
+    pub person: String,
+    /// The id Teams gives the person for the bot.
+    pub user: String,
+    /// The name beside them.
+    pub name: String,
+    /// Their chat with the bot.
+    pub conversation: String,
+    /// The address of Microsoft's service for that chat.
+    pub service_url: String,
+    /// Their email address and the name they sign in with, in lower case.
+    pub addresses: Vec<String>,
+    /// When Microsoft last said who they are; none until it has.
+    pub looked_up_at: Option<Timestamp>,
+}
+
 /// What a provider delivered already.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Received {
@@ -118,6 +139,9 @@ struct Content {
     memberships: Vec<Membership>,
     threads: Vec<Thread>,
     received: Vec<Received>,
+    /// Microsoft Teams' alone, so `state.json` never has the member and an earlier server reads that file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    places: Vec<Place>,
 }
 
 /// The gateways' bookkeeping, held in memory and written through on every change.
@@ -127,19 +151,28 @@ pub struct Store {
 }
 
 impl Store {
-    /// Opens the store under `data`, empty when there is none yet.
+    /// Opens the Slack and mail gateways' store under `data`, empty when there is none yet.
+    ///
+    /// # Errors
+    /// [`Store::open_named`]'s.
+    pub fn open(data: &Path) -> Result<Self, String> {
+        Self::open_named(data, "state.json")
+    }
+
+    /// Opens a store of that name under `data`, empty when there is none yet. The Teams gateway has one of its own: a
+    /// server from before it refuses a file with a kind it does not know, and would not start on `state.json`.
     ///
     /// # Errors
     /// A sentence for the operator. A file that does not read, or that another format wrote, is refused and
     /// never replaced: it holds the credential a gateway is a member by.
-    pub fn open(data: &Path) -> Result<Self, String> {
+    pub fn open_named(data: &Path, name: &str) -> Result<Self, String> {
         let dir = data.join("gateway");
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(&dir)
             .map_err(|error| format!("{} could not be created: {error}", dir.display()))?;
-        let path = dir.join("state.json");
+        let path = dir.join(name);
         let content = match fs::read(&path) {
             Ok(bytes) => {
                 let content: Content = serde_json::from_slice(&bytes).map_err(|error| {
@@ -314,6 +347,68 @@ impl Store {
                 && thread.address == channel
                 && thread.thread_id.as_deref() == Some(root)
         })
+    }
+
+    /// Every person's place.
+    #[must_use]
+    pub fn places(&self) -> &[Place] {
+        &self.content.places
+    }
+
+    /// Writes down where a person is reached, in place of what was known of them. What Microsoft said of who they are
+    /// is kept: a person who writes again is the same one. The file is written only when something changed.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn learn(&mut self, place: Place) -> Result<(), String> {
+        let places = &mut self.content.places;
+        let Some(known) = places.iter_mut().find(|known| known.person == place.person) else {
+            places.push(place);
+            return self.save();
+        };
+        let learned = Place {
+            addresses: known.addresses.clone(),
+            looked_up_at: known.looked_up_at,
+            ..place
+        };
+        if *known == learned {
+            return Ok(());
+        }
+        *known = learned;
+        self.save()
+    }
+
+    /// Writes down what Microsoft says of who a person is.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn identify(&mut self, person: &str, addresses: Vec<String>, now: Timestamp) -> Result<(), String> {
+        let Some(known) = self
+            .content
+            .places
+            .iter_mut()
+            .find(|known| known.person == person)
+        else {
+            return Ok(());
+        };
+        known.addresses = addresses;
+        known.looked_up_at = Some(now);
+        self.save()
+    }
+
+    /// Lets go of a person's place by their chat, with all that was kept of them there.
+    ///
+    /// # Errors
+    /// The file could not be written.
+    pub fn forget(&mut self, conversation: &str) -> Result<(), String> {
+        let before = self.content.places.len();
+        self.content
+            .places
+            .retain(|place| place.conversation != conversation);
+        if before == self.content.places.len() {
+            return Ok(());
+        }
+        self.save()
     }
 
     /// The newest row that `wanted` accepts: the last one written among those with the latest time.

@@ -483,6 +483,7 @@ mod tests {
             crate::gateway::config::Gateways {
                 slack: Some(crate::gateway::testing::slack(&api, join_secret)),
                 mail: None,
+                msteams: None,
             }
         })
         .await;

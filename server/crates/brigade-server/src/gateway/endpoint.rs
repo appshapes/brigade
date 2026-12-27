@@ -1,6 +1,7 @@
 //! The gateways' endpoints on the server's own listener, outside `/v1/`.
 //!
-//! `POST /gateway/slack` is Slack's: the Events API and the slash command. `POST /gateway/mail/resend` and
+//! `POST /gateway/slack` is Slack's: the Events API and the slash command. `POST /gateway/msteams` is Microsoft's, for
+//! the bot in Teams. `POST /gateway/mail/resend` and
 //! `POST /gateway/mail/postmark` are the mail provider's webhook, the one the operator configured. A path
 //! that is none of these, or that is a gateway's the operator did not configure, is not an endpoint at all:
 //! the HTTP layer answers it as it answers any path the contract does not know.
@@ -15,16 +16,19 @@
 use brigade_gateway::{Answer, notes};
 use serde_json::json;
 
-use super::{Gateways, mail_in, slack_in};
+use super::{Gateways, mail_in, msteams_in, slack_in};
 use crate::note;
 
 /// Slack's endpoint.
 const SLACK_PATH: &str = "/gateway/slack";
 
+/// The endpoint of the bot in Microsoft Teams.
+const MSTEAMS_PATH: &str = "/gateway/msteams";
+
 /// What every mail provider's endpoint begins with; the provider's name follows.
 const MAIL_PATH: &str = "/gateway/mail/";
 
-/// The most of a request from Slack that is read: an event or a slash command is a few kilobytes.
+/// The most of a request from Slack or from Microsoft that is read: what either says is a few kilobytes.
 const SLACK_BYTES: usize = 1 << 20;
 
 /// Which endpoint a request is for.
@@ -34,6 +38,8 @@ pub enum Route {
     Slack,
     /// The mail provider's webhook.
     Mail,
+    /// What Microsoft sends the bot in Teams.
+    MsTeams,
 }
 
 impl Route {
@@ -42,6 +48,9 @@ impl Route {
     pub fn of(gateways: &Gateways, path: &str) -> Option<Self> {
         if path == SLACK_PATH {
             return gateways.slack.is_some().then_some(Self::Slack);
+        }
+        if path == MSTEAMS_PATH {
+            return gateways.msteams.is_some().then_some(Self::MsTeams);
         }
         let mail = gateways.mail.as_ref()?;
         // What follows the provider's name is the provider's own: Postmark may carry its secret there.
@@ -55,6 +64,7 @@ impl Route {
         match self {
             Self::Slack => "slack",
             Self::Mail => "mail",
+            Self::MsTeams => "msteams",
         }
     }
 
@@ -110,6 +120,7 @@ pub fn before_body(gateways: &Gateways, route: Route, received: &Received) -> Op
         return Some(notes::answer_method_not_allowed());
     }
     match (route, &gateways.mail) {
+        (Route::MsTeams, _) => msteams_in::refused_before_body(gateways, received, note::now()),
         (Route::Mail, Some(mail)) => mail_in::refused_before_body(gateways, mail, received, note::now()),
         _ => None,
     }
@@ -119,6 +130,9 @@ pub fn before_body(gateways: &Gateways, route: Route, received: &Received) -> Op
 pub async fn answer(gateways: &Gateways, route: Route, received: &Received) -> Answer {
     // The clock is read once for a request, as the engine reads it once.
     let now = note::now();
+    if let (Route::MsTeams, Some(msteams)) = (route, &gateways.msteams) {
+        return msteams_in::answer(gateways, msteams, received, now).await;
+    }
     match (route, &gateways.slack, &gateways.mail) {
         (Route::Slack, Some(slack), _) => slack_in::answer(gateways, slack, received, now).await,
         (Route::Mail, _, Some(mail)) => mail_in::answer(gateways, mail, received, now).await,
@@ -195,6 +209,7 @@ mod tests {
                     "http://127.0.0.1:1",
                     &ops.join_secret,
                 )),
+                msteams: None,
             },
         );
         assert_eq!(Route::of(&both, "/gateway/slack"), Some(Route::Slack));
@@ -227,6 +242,7 @@ mod tests {
             config::Gateways {
                 slack: None,
                 mail: Some(mail(MailProvider::Resend, "http://127.0.0.1:1", &ops.join_secret)),
+                msteams: None,
             },
         );
         assert_eq!(Route::of(&mail_only, "/gateway/slack"), None);
@@ -264,6 +280,7 @@ mod tests {
                     "http://127.0.0.1:1",
                     &ops.join_secret,
                 )),
+                msteams: None,
             },
         );
         let head = |method: &str, path: &str, authorization: Option<&str>| Received {
@@ -331,6 +348,7 @@ mod tests {
             config::Gateways {
                 slack: None,
                 mail: Some(mail(MailProvider::Resend, "http://127.0.0.1:1", &ops.join_secret)),
+                msteams: None,
             },
         );
         assert_eq!(

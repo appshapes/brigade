@@ -23,6 +23,7 @@ pub fn label(kind: Kind) -> &'static str {
     match kind {
         Kind::Email => "mail gateway",
         Kind::Slack => "slack gateway",
+        Kind::MsTeams => "Microsoft Teams gateway",
     }
 }
 

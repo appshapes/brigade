@@ -124,6 +124,8 @@ pub enum ThreadKind {
     Email,
     /// The Slack gateway.
     Slack,
+    /// The Microsoft Teams gateway.
+    MsTeams,
 }
 
 /// What a gateway remembers of one Brigade message it relayed, so that an answer finds its way back.
