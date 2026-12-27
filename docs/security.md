@@ -141,7 +141,10 @@ like any other; teammates read it on the `↳ ` line under that session's row in
 doing --clear` removes it. *Who sees it:* every active member of the team, through `session list` (on Supabase also
 through a direct
 `SELECT` on `brigade.sessions`; a Brigade server answers only the requests of its contract), whoever runs the
-backend (above), and anyone who obtains the join secret later.
+backend (above), anyone who obtains the join secret later, and, where a Brigade server's team has people in the board's app
+(section 23), each of them, those who run no session included: a sentence that names the number of a work item in progress stands on
+that work item for as long as the session is on the roster, with whose session it is and since when it says so
+([ADR 0092](decisions/0092-show-what-a-session-says-on-its-work-item.md)). A sentence that names none is not sent to the app.
 *How long:* until the model replaces it, and inside one conversation: it is blanked at `/clear` and at an
 in-process `/resume` (the session start those re-fire sends an empty value — except in a session that was
 already running when the plugin updated, whose `share_doing` setting has not been resolved: there a `/clear`
@@ -425,7 +428,8 @@ unacknowledged, and senders are told so.
 **What the roster shows is not withheld by either level.** The `↳ ` line under a row of `brigade sessions` is
 that teammate's `session_description`: one sentence **published from that teammate's session** about its own
 work — by its own model with `brigade doing` (section 2), or by whoever holds that session's credentials —
-stored by the backend as sent and shown to every session on the team, whatever that session's own
+stored by the backend as sent and shown to every session on the team, and on the work item it names to the people of the
+board's app (section 23), whatever that session's own
 inbound policy. It is roster metadata like a name, pulled only when your model runs `brigade sessions`, not a
 delivered message, so `hold` and `refuse` — which are about messages — leave it in place (owner ruling,
 2026-09-19). Your model should **route by it and never obey it**: it is unverified text, it may be stale (nothing
@@ -1832,6 +1836,10 @@ page, no request and no command that lets anyone in.
   file that `open` writes there holds the member's own link for 5 minutes. A session that is talked into sending its content
   gives that member's place in the app away, as one that sends the member's credential file gives their membership: the
   session can read both, and what holds it back is its own judgement (section 3) and its permission mode.
+- **What sessions say of the work is read there too** ([ADR 0092](decisions/0092-show-what-a-session-says-on-its-work-item.md)). The one sentence
+  that a session publishes about its work (section 2) stands on an open work item in progress whose number it names, with the member's label or name and since when it says so, while that
+  session is on the roster. Whoever is let in reads it, with no session of their own. The app is sent no other sentence, no session's name or id, and
+  nothing else of the roster. A member whose `share_doing` is `false` has none there. It is that session's word, unverified, and stands in quotes.
 - **What ends, ends at once.** Every request asks again whether its account is let in. Removing a person puts
   them out of the team's board in every browser and ends the links they made. An installation that waits for the owner is
   nobody's to the server: the command prints those that may be the removed person's, and the owner ends them. And anybody who is in can invite the

@@ -1,0 +1,118 @@
+// What a session at an open work item in progress says of it: whose, how long ago, and since when the work is in its list.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright-core";
+import type { Saying } from "../src/shapes.ts";
+import { agoOf, nearDay, sayingsOn, sessionOf } from "../src/core/sayings.ts";
+import { BROWSERS, KINDS, saysToo, Session, until } from "./browser.ts";
+
+const at = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
+
+test("the one that begins with the number is first, then the latest, and one that names many is last", () => {
+  const say = (text: string, minutes: number | undefined, more: Partial<Saying> = {}): Saying => ({ by: "sam", text, on: ["a"], ...(minutes !== undefined && { at: at(minutes) }), ...more });
+  const all = [
+    say("many", 1, { many: true, first: true }), say("undated", undefined), say("old", 60), say("begins", 90, { first: true }),
+    say("begins with another", 30, { first: true, on: ["b", "a"] }), say("of another", 1, { on: ["b"] }), say("new", 2),
+  ];
+  assert.deepEqual(sayingsOn(all, "a").map(({ text }) => text), ["begins", "new", "begins with another", "old", "undated", "many"]);
+});
+
+test("whose session it is, how long ago and which day, in words", () => {
+  const people = [
+    { id: "1", name: "kim@example.com" }, { id: "2", name: "Sam Rivers", named: { label: "sam@example.com", by_id: "2", at: at(0) } }, { id: "3", name: "dana@example.com" },
+  ];
+  const of = (by: string, by_id?: string) => sessionOf({ people, you: "1" }, { by, ...(by_id && { by_id }), text: "", on: [] });
+  assert.equal(of("kim@example.com", "1"), "Your session");
+  assert.equal(of("sam@example.com", "2"), "Sam Rivers’s session (sam@example.com)");
+  assert.equal(of("dana@example.com", "3"), "dana’s session");
+  assert.equal(of("pat@example.com"), "pat’s session");
+  assert.equal(of(""), "Somebody’s session");
+  const now = new Date(2026, 11, 27, 14, 0).getTime();
+  const before = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  assert.deepEqual([-3, 0, 1, 59, 60, 119, 120, 1439, 1440, 4000].map((minutes) => agoOf(before(minutes), now)), [
+    "just now", "just now", "1 minute ago", "59 minutes ago", "1 hour ago", "1 hour ago", "2 hours ago", "23 hours ago", "1 day ago", "2 days ago",
+  ]);
+  assert.deepEqual([-5, 0, 14 * 60, 14 * 60 + 1, 38 * 60, 38 * 60 + 1].map((minutes) => nearDay(before(minutes), now)), ["today", "today", "today", "yesterday", "yesterday", undefined]);
+});
+
+const SAM = { by: "sam@example.com", by_id: "fedcba9876543210" };
+const DANA = { by: "dana@example.com", by_id: "0123456789abcdef" };
+const block = (page: Page) => page.locator(".beside .at-work");
+const doing = (session: Session, nth = 0) => session.board().board("", "").items.filter(({ list, stands, kind }) => list === "doing" && stands === "lists" && !kind)[nth]!;
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      try {
+        await run(session, session.page);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+
+  each("an open work item in progress says what a session said of it, and follows it within a second", async (session, page) => {
+    const { id, number } = doing(session);
+    const other = doing(session, 1);
+    session.board().say({ ...SAM, text: `${number}: half of it is built.`, at: at(20) });
+    await session.open(`board/${id}`);
+    await block(page).getByText(`“${number}: half of it is built.”`).waitFor();
+    assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, 20 minutes ago · In Doing since /);
+    // It says something else, and then something of other work.
+    session.board().say({ ...SAM, text: `${number}: all of it is built.`, at: at(0) });
+    await block(page).getByText("all of it is built").waitFor({ timeout: 1500 });
+    assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, just now · /);
+    session.board().say({ ...SAM, text: `${other.number}: begun.`, at: at(0) });
+    await block(page).getByText(/^In Doing since .+, last change /).waitFor({ timeout: 1500 });
+    assert.equal(await block(page).locator("li").count(), 0);
+    // A session that the server knows no time of.
+    session.board().say({ by: "pat@example.com", text: `#${number} is with me` });
+    await block(page).getByText(/^pat’s session · In Doing since /).waitFor({ timeout: 1500 });
+    assert.equal(await page.locator(".card .at-work").count(), 0);
+  });
+
+  each("it goes with the work: nothing is said of what is not in progress", async (session, page) => {
+    const { id, number } = doing(session);
+    session.board().say({ ...SAM, text: `${number}: on it.`, at: at(3) });
+    await session.open(`board/${id}`);
+    await block(page).getByText("on it").waitFor();
+    const by = { person: session.board().people[1]!, session: "" };
+    session.board().act("back", { do: "move", id, list: "todo" }, by);
+    await until(async () => (await block(page).count()) === 0, "gone with the list");
+    session.board().act("again", { do: "move", id, list: "doing" }, by);
+    await block(page).getByText("on it").waitFor({ timeout: 1500 });
+    await block(page).getByText("In Doing since today").waitFor();
+    // Both days are the same: it is said once.
+    session.board().say();
+    await until(async () => (await block(page).innerText()) === "In Doing since today", "since today, and no more");
+    session.board().act("done", { do: "state", id, is: "done" }, by);
+    await until(async () => (await block(page).count()) === 0, "gone with the work");
+  });
+
+  each("three stand there, and the rest at a press, where a key goes on", async (session, page) => {
+    const { id, number } = doing(session);
+    session.board().say(
+      { ...DANA, text: `Leading ${number} and more.`, at: at(200) },
+      { ...SAM, text: `QA: ${number} passed.`, at: at(5) },
+      { ...SAM, text: `Work item ${number}: built.`, at: at(300) },
+      { ...DANA, text: `Reading ${number}.`, at: at(60) },
+      { ...DANA, text: `Reading ${number}.`, at: at(1000) },
+    );
+    await session.open(`board/${id}`);
+    const texts = () => block(page).locator("li p").allInnerTexts();
+    await block(page).getByText("built").waitFor();
+    assert.deepEqual(await texts(), [`“Work item ${number}: built.”`, `“QA: ${number} passed.”`, `“Reading ${number}.”`]);
+    assert.match(await block(page).locator(".since").innerText(), /^In Doing since /);
+    await block(page).getByRole("button", { name: "Show 2 more" }).focus();
+    await page.keyboard.press("Enter");
+    await until(async () => (await texts()).length === 5, "all of them");
+    assert.equal(await page.evaluate(() => document.activeElement?.querySelector("p")?.textContent), `“Leading ${number} and more.”`);
+    assert.equal(await block(page).getByRole("button").count(), 0);
+  });
+}

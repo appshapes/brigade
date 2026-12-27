@@ -1,6 +1,6 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, Saying, Sessions, ToSay } from "../shapes.ts";
 import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
@@ -22,6 +22,8 @@ export interface Shown extends Seen {
   items: Item[];
   /** The projects that were read whole. */
   pages: ReadonlyMap<string, Project>;
+  /** What sessions say of the work in progress. */
+  sayings: Saying[];
   /** How many acts the server has not answered. */
   unsent: number;
   /** The work items that acts of this tab's, or their answer, have just changed. None when somebody else's change came. */
@@ -171,6 +173,7 @@ export class Store {
   /** The position and the cursor up to which this tab has every change. */
   position = -1;
   cursor = "";
+  sessions: Sessions = { name: "", say: [] };
 
   private rows = new Map<string, { item: Item; at: number }>();
   private frame: Frame = { lists: [], past_lists: [], finished_list: null, roadmap: [], people: [] };
@@ -278,6 +281,7 @@ export class Store {
     this.aside = [];
     for (const name of FRAME) this.takeFrame(name, board, board.position);
     this.team = { team_name: board.team_name, you: board.you, limits: board.limits };
+    this.sessions = board.sessions;
     this.stand(board);
     this.changed();
     this.items.changed(this.items.all(), board.position);
@@ -309,6 +313,9 @@ export class Store {
     for (const name of FRAME) if (name in changes) this.takeFrame(name, changes, changes.position);
     if (this.team) this.team.you = changes.you;
     this.stand(changes);
+    const had = JSON.stringify(this.sessions.say);
+    this.sessions = changes.sessions ?? this.sessions;
+    if (JSON.stringify(this.sessions.say) !== had) this.changed();
     if (changes.items.length === 0 && !FRAME.some((name) => name in changes)) return;
     this.changed();
     // The names of the lists and of the people are in every history.
@@ -399,7 +406,7 @@ export class Store {
       const { one, at } = this.steady(this.projects, id)!;
       pages.set(id, this.pageLaid(id, this.withDropped(id, one), at, byId));
     }
-    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, unsent };
+    this.shown = { team_ref: this.team_ref, ...this.team, ...frame, byId, items, pages, sayings: this.sessions.say, unsent };
   }
 
   /** What was read of one, as it was before anything that would then be there twice. */

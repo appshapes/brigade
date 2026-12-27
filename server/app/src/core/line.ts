@@ -169,7 +169,7 @@ export class Line {
       try {
         // After a time with no server the first answer comes at once, and says that it is back.
         const wait_seconds = this.state === "live" ? WAIT_SECONDS : 0;
-        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds };
+        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, sessions: this.store.sessions.name, wait_seconds };
         const answer = await ask("changes", asks, this.wait.signal);
         if (this.turn !== turn) break;
         pause = 500;
@@ -227,7 +227,7 @@ export class Line {
     this.catching ??= (async () => {
       const from = this.store.position;
       try {
-        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, wait_seconds: 0 };
+        const asks = { team_ref: this.store.team_ref, after: this.store.cursor, sessions: this.store.sessions.name, wait_seconds: 0 };
         await this.hearAnswer(from, await ask("changes", asks, AbortSignal.timeout(10_000)));
       } catch (error) {
         this.out(error);

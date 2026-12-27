@@ -667,6 +667,59 @@ fn a_heartbeat_changes_what_it_names_and_keeps_the_rest() {
     assert!(session.get("brigade_version").is_none());
 }
 
+/// What the board's app shows of a session: the sentence as long as it is said and by whom, and since when, which no answer of
+/// the contract has.
+#[test]
+fn a_sentence_is_as_old_as_it_is_and_goes_with_its_session() {
+    let mut rig = Rig::new();
+    let (alice, secret) = rig.create("alice");
+    let bob = rig.join(&secret, "bob");
+    let mut request = registration(&alice, "alpha");
+    request["lease_seconds"] = json!(300);
+    let id = text(
+        &rig.ok(&alice, "/v1/session/register", request.clone()),
+        "session_id",
+    );
+    let mut gateway = registration(&bob, "slack");
+    gateway["harness"] = json!("gateway-slack");
+    gateway["session_description"] = json!("a gateway, for 7");
+    rig.ok(&bob, "/v1/session/register", gateway);
+    let said = |rig: &Rig| -> Vec<(String, String, i64)> {
+        let all = rig.state.teams[&alice.team_ref].sentences(rig.now).into_iter();
+        all.map(|one| (one.label, one.text, rig.now.0 - one.at.unwrap().0))
+            .collect()
+    };
+    assert_eq!(said(&rig), vec![], "one with no sentence, and a gateway");
+    let beat = |rig: &mut Rig, heartbeat: Value| {
+        let ask = json!({"session_id": id, "heartbeat": heartbeat});
+        rig.ok(&alice, "/v1/session/heartbeat", ask);
+    };
+    let second = 1_000_000_000;
+    let of = |text: &str, age: i64| vec![("alice".to_owned(), text.to_owned(), age * second)];
+    beat(&mut rig, json!({"session_description": "7: half of it"}));
+    rig.advance(20);
+    // Neither a heartbeat that says nothing of it nor one that says it again makes it newer.
+    beat(&mut rig, json!({"activity": "busy"}));
+    beat(&mut rig, json!({"session_description": "7: half of it"}));
+    assert_eq!(said(&rig), of("7: half of it", 20));
+    beat(&mut rig, json!({"session_description": "7: all of it"}));
+    rig.advance(5);
+    assert_eq!(said(&rig), of("7: all of it", 5));
+    // A lease that ran out ends it with no close, and a watcher that comes back says it on.
+    rig.advance(400);
+    assert_eq!(said(&rig), vec![]);
+    request["resume"] = json!({"session_id": id});
+    request["session_description"] = json!("7: all of it");
+    rig.ok(&alice, "/v1/session/register", request);
+    assert_eq!(said(&rig), of("7: all of it", 405));
+    beat(&mut rig, json!({"session_description": ""}));
+    assert_eq!(said(&rig), vec![]);
+    beat(&mut rig, json!({"session_description": "7: all of it"}));
+    assert_eq!(said(&rig), of("7: all of it", 0));
+    rig.ok(&alice, "/v1/session/close", json!({"session_id": id}));
+    assert_eq!(said(&rig), vec![]);
+}
+
 #[test]
 fn close_is_idempotent_and_a_closed_session_neither_beats_nor_sends() {
     let mut rig = Rig::new();

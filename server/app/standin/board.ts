@@ -5,10 +5,10 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
-import { isOff } from "../src/core/view.ts";
+import { isInProgress, isOff } from "../src/core/view.ts";
 import { Decisions } from "./decisions.ts";
 import { PROJECT_LIMITS, Projects } from "./projects.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -83,11 +83,38 @@ export class Board {
     const frame = this.framed();
     const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
     const stand = { you, app, position: this.position, cursor: this.cursor(), limits: LIMITS };
-    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, items };
+    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), items };
   }
 
   item(id: string): ItemAnswer {
-    return { position: this.position, item: structuredClone(this.of(id).whole) };
+    const { whole } = this.of(id);
+    const came = whole.history.findLast(({ what }) => what.includes(` in ${whole.list_name}`) || what.includes(` to ${whole.list_name}`));
+    const in_progress_since = isInProgress({ ...this.framed(), byId: new Map() }, whole) && !whole.kind && (came?.at ?? whole.created_at);
+    return { position: this.position, item: { ...structuredClone(whole), ...(in_progress_since && { in_progress_since }) } };
+  }
+
+  /** What sessions on the roster say of their work, as `say` puts it there. */
+  private saying: Omit<Saying, "on" | "first" | "many">[] = [];
+
+  say(...all: Omit<Saying, "on" | "first" | "many">[]): void {
+    this.saying = all;
+    this.wake();
+  }
+
+  /** `Board::sayings` of the crate, which has the rule for what is a number in whole. */
+  private sessions(): Sessions {
+    const say = this.saying.flatMap((one): Saying[] => {
+      const found = [...one.text.matchAll(/(?<![\w.-])\d+(?!\w|[.-]\w)/g)].flatMap(({ 0: number, index }) => {
+        const held = [...this.held.values()].find(({ whole }) => whole.number === Number(number));
+        return held ? [{ whole: held.whole, index }] : [];
+      });
+      const named = found.filter(({ whole }, nth) => found.findIndex((other) => other.whole === whole) === nth);
+      const on = named.filter(({ whole }) => !whole.kind && isInProgress({ ...this.framed(), byId: new Map() }, whole));
+      if (on.length === 0) return [];
+      const isFirst = /^(work items? )?#?$/i.test(one.text.slice(0, on[0]!.index));
+      return [{ ...one, on: on.map(({ whole }) => whole.id), ...(isFirst && { first: true }), ...(named.length > 3 && { many: true }) }];
+    });
+    return { name: createHash("sha256").update(JSON.stringify(this.saying)).digest("hex").slice(0, 16), say };
   }
 
   project(id: string): ProjectAnswer {
@@ -103,10 +130,10 @@ export class Board {
   }
 
   /** What changed after a cursor, once something has or the time is up. */
-  async changes(after: string, seconds: number, you: string, app: string, ended: AbortSignal): Promise<ChangesAnswer> {
+  async changes(after: string, seconds: number, you: string, app: string, ended: AbortSignal, heard?: string): Promise<ChangesAnswer> {
     const [, from] = /^b1\.(\d+)\.(\w+)$/.exec(after) ?? [];
     if (from === undefined || after !== this.cursor(Number(from))) return { reset: true };
-    if (this.position === Number(from) && seconds > 0) {
+    if (this.position === Number(from) && (heard === undefined || heard === this.sessions().name) && seconds > 0) {
       await new Promise<void>((moved) => {
         const go = () => {
           clearTimeout(timer);
@@ -128,7 +155,9 @@ export class Board {
       const part = this.frame[name];
       if (part && part.at > Number(from)) Object.assign(frame, { [name]: JSON.parse(part.said) });
     }
-    return { you, app, position: this.position, cursor: this.cursor(), ...frame, items };
+    const sessions = this.sessions();
+    const isNew = heard !== undefined && (this.position > Number(from) || heard !== sessions.name);
+    return { you, app, position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions }), items };
   }
 
   search(query: string): SearchAnswer {

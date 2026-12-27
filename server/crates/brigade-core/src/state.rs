@@ -273,6 +273,10 @@ pub struct Session {
     pub principal_ref: String,
     /// What its harness last reported.
     pub facts: SessionFacts,
+    /// When its sentence became the one it is. The contract says nothing of it: it is for the board's app. None without a
+    /// sentence, and for one that a snapshot from before server 0.16.0 holds: nobody knows that one's time any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub described_at: Option<Timestamp>,
     /// When its lease runs out.
     pub lease_until: Timestamp,
     /// When it last registered, renewed its lease or sent.
@@ -293,6 +297,18 @@ pub struct Session {
     pub idempotency: BTreeMap<String, IdempotencyEntry>,
     /// When it sent, within the longest budget window.
     pub sent_at: VecDeque<Timestamp>,
+}
+
+/// What a session of a member's says of its work, for the people of the board's app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sentence {
+    /// The person of the board that the member is; none for one who waits for the owner's word.
+    pub person_id: Option<String>,
+    /// The label of the membership.
+    pub label: String,
+    pub text: String,
+    /// When it became this one, when that is known.
+    pub at: Option<Timestamp>,
 }
 
 /// One message a session received.
@@ -375,6 +391,21 @@ impl Session {
     fn renew(&mut self, at: Timestamp) {
         self.last_seen_at = at;
         self.lease_until = at.plus_seconds(self.facts.lease_seconds);
+    }
+
+    /// The session's sentence about its work; empty when it says none.
+    #[must_use]
+    pub fn sentence(&self) -> &str {
+        self.facts.session_description.as_deref().unwrap_or("").trim()
+    }
+
+    /// Its sentence was `had` until `at`. One that is written again as it stood is as old as it was: a watcher that starts
+    /// again registers with the sentence it finds.
+    fn described(&mut self, had: &str, at: Timestamp) {
+        let now = self.sentence();
+        if now != had {
+            self.described_at = (!now.is_empty()).then_some(at);
+        }
     }
 
     fn change(&mut self, changes: &SessionChanges) {
@@ -515,6 +546,25 @@ impl Team {
                 session.closed_at = Some(at);
             }
         }
+    }
+
+    /// What the sessions of the active members say of their work at `now`, in the order of the sessions' ids. A session that is
+    /// closed or whose lease has run out says nothing, and a gateway's is no work of anybody's.
+    #[must_use]
+    pub fn sentences(&self, now: Timestamp) -> Vec<Sentence> {
+        let said = self.sessions.values().filter(|session| {
+            !session.sentence().is_empty()
+                && !session.offline(now)
+                && !session.facts.harness.starts_with("gateway-")
+                && self.active(&session.principal_ref)
+        });
+        said.map(|session| Sentence {
+            person_id: self.people.person_of(&session.principal_ref).map(str::to_owned),
+            label: self.label(&session.principal_ref).to_owned(),
+            text: session.sentence().to_owned(),
+            at: session.described_at,
+        })
+        .collect()
     }
 
     /// A session as the record of BAP/1 4.4.3. The label is the membership's when it is read, so a label
@@ -989,6 +1039,7 @@ impl State {
                         created_at: at,
                         ..Session::default()
                     };
+                    session.described("", at);
                     session.renew(at);
                     team.sessions.insert(session_id.clone(), session);
                     team.adopt_label(principal_ref, human_label.as_ref());
@@ -1010,7 +1061,9 @@ impl State {
                     && let Some(session) = team.sessions.get_mut(session_id)
                 {
                     session.closed_at = None;
+                    let had = session.sentence().to_owned();
                     session.facts = facts.clone();
+                    session.described(&had, at);
                     session.renew(at);
                     let principal_ref = session.principal_ref.clone();
                     team.adopt_label(&principal_ref, human_label.as_ref());
@@ -1022,7 +1075,12 @@ impl State {
                 changes,
             } => {
                 if let Some(session) = self.session_mut(team_ref, session_id) {
+                    let had = changes.session_description.as_ref();
+                    let had = had.map(|_| session.sentence().to_owned());
                     session.change(changes);
+                    if let Some(had) = had {
+                        session.described(&had, at);
+                    }
                     session.renew(at);
                 }
             }

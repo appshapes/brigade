@@ -400,6 +400,8 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .beside { display: flex; flex: 0 1 clamp(400px, 36%, 620px); min-width: 0; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
 .beside > header { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 44px; padding: 0 8px 0 20px; }
 .beside > header .number { margin-right: 6px; }
+/* The narrowest phone: the button that closes it stays in the row. */
+@media (max-width: 339px) { .beside > header { gap: 2px; } }
 .state { padding: 1px 8px; border-radius: var(--pill); background: var(--chosen); font-size: var(--small); }
 .beside .body { flex: 1; min-height: 0; padding: 6px 20px 28px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .beside .body > * + * { margin-top: 18px; }
@@ -422,6 +424,18 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .what-for { display: grid; gap: 8px; padding: 10px; }
 .what-for input { width: 100%; }
 .what-for button { justify-self: end; }
+/* What sessions say of it: words of others, set apart from the work item's own. */
+.at-work { padding: 4px 12px; border-radius: var(--round-card); background: var(--sunk); }
+p.at-work { padding-block: 9px; }
+.at-work ul { margin: 0; padding: 0; list-style: none; }
+.at-work li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 9px; padding: 8px 0; }
+.at-work li + li, .at-work .since { border-top: 1px solid var(--line); }
+.at-work .icon { margin-top: 2px; color: var(--quiet); }
+.at-work p, .at-work li .quiet { margin: 0; overflow-wrap: anywhere; }
+.at-work li .quiet { grid-column: 2; }
+.at-work time, .at-work .day { white-space: nowrap; }
+.at-work .since { padding: 8px 0; }
+.at-work .more { margin: 0 0 6px 17px; padding-inline: 8px; }
 .lost { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: var(--round-card); background: var(--sunk); }
 .lost p { flex: 1 0 100%; }
 .story { margin-top: 10px; }

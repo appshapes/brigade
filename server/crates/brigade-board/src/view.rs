@@ -710,6 +710,9 @@ impl Board {
         if self.shipped(item) {
             whole["shipped"] = true.into();
         }
+        if let Some(since) = self.in_progress_since(item) {
+            whole["in_progress_since"] = json!(since);
+        }
         whole
     }
 

@@ -343,7 +343,7 @@ export interface TextVersion {
   text: string;
 }
 
-/** One work item whole, as `brigade work-item show --json` has it. */
+/** One work item whole, as `brigade work-item show --json` has it, and since when it is in its list, for one that is in progress. */
 export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes" | "given"> {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
@@ -354,6 +354,7 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answer
   description_beside?: TextVersion[];
   /** The name of its list; absent for a list the board no longer has. */
   list_name?: string;
+  in_progress_since?: Time;
   created_by?: string;
   created_by_id?: PersonId;
   comments: Comment[];
@@ -608,6 +609,30 @@ export interface Stand {
   cursor: string;
 }
 
+/** What a session of a member's says of its work, for the work in progress that it names by number. */
+export interface Saying {
+  /** The label of the member, and the person of the board where that is one. */
+  by: string;
+  by_id?: PersonId;
+  text: string;
+  /** Since when it says so; absent when the server does not know. */
+  at?: Time;
+  /** The work items in progress that it names, in its order. */
+  on: ItemId[];
+  /** It begins with the number of the first of them. */
+  first?: true;
+  /** It names more than three work items, whatever becomes of them. */
+  many?: true;
+}
+/**
+ * What all of them say now. They are on the team's roster and not on the board, so they change with no change of its `position`:
+ * `name` is another whenever a sentence is.
+ */
+export interface Sessions {
+  name: string;
+  say: Saying[];
+}
+
 /** The most characters a text may have, and the most of each: `brigade-board`'s own numbers. */
 export interface Limits {
   title: number;
@@ -642,6 +667,7 @@ export interface BoardAnswer extends Stand, Frame {
   /** Which build of the app this server has. The page has its own in its `<meta>`, and loads itself anew when they differ. */
   app: string;
   limits: Limits;
+  sessions: Sessions;
   /** Every work item and roadmap item, the closed ones too, by number. */
   items: Item[];
 }
@@ -660,11 +686,15 @@ export interface ItemAnswer {
 export interface ChangesAsk {
   team_ref: string;
   after: string;
+  /** The `name` of what sessions say that the app has: what they say from then on is a change too. */
+  sessions?: string;
   wait_seconds: number;
 }
 export type ChangesAnswer = Changes | Reset;
 /** A member of `Frame` is here, whole, when it changed. */
 export interface Changes extends Stand, Partial<Frame> {
+  /** Whole, when they were asked for and may say something else. */
+  sessions?: Sessions;
   /** As in `BoardAnswer`. */
   you: PersonId;
   app: string;

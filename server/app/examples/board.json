@@ -32,6 +32,21 @@
           "links": 8,
           "link": 512
         },
+        "sessions": {
+          "name": "5d0c8a4be1f27396",
+          "say": [
+            {
+              "by": "sam@example.com",
+              "by_id": "fedcba9876543210",
+              "text": "3: the answer names the field; its test waits for the new server.",
+              "at": "2026-12-05T08:00:00Z",
+              "on": [
+                "00000000000000b2"
+              ],
+              "first": true
+            }
+          ]
+        },
         "lists": [
           {
             "key": "later",
