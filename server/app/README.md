@@ -49,7 +49,7 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 | `src/mark.css` | The product's mark, and which drawing of it goes where. The drawings are the logo's own files in [`brand/`](../../brand/README.md), which `build.ts` puts into the style, as it puts the tab's icon into the pages: there is no copy here ([Change the logo](../../docs/developer/change/logo.md)). |
 | `src/door/` | The pages before the board: signing in, a link, and what a provider sent back. One script with no React in it, `main.ts`, and the marks and letters of the providers' buttons, whose sources `files/README.md` names (ADR 0077). |
 | `standin/` | The stand-in server: `board.ts` a board in memory, `made.ts` the made-up ones, `projects.ts` its projects and their requirements, `decisions.ts` its questions and what was decided, `server.ts` the answers, and what a test can have go wrong. It answers the pages before the board too: `/app/sign-in` and `/app/join`. |
-| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser, and `deciding.test.ts` what is of questions and decisions. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
+| `test/` | `node --test`. Three files run at once, and the tests of one file one after the other, so a file that grows long is split (work item 607). `app.test.ts`, `acts.test.ts`, `others.test.ts` and `texts.test.ts` share `chromium.ts`: a browser for the file and a session for each test. `projects.test.ts` tries what is of projects in each browser, and `deciding.test.ts` what is of questions and decisions. `side.test.ts` tries the side bar, hidden and brought back. `browser.ts` is what all tests of the page share, and `real.ts` starts the built server, with a stand-in for Google, for `server.test.ts`. |
 | `built/` | What `build.ts` made and the server serves: the page, the script, the style, and the licences of the packages in the script. Never edited or merged by hand. |
 
 ## Rules
@@ -105,6 +105,9 @@ Nothing else names a colour, a size or weight of type, a corner, a shadow or a t
 
 - **Two planes.** `--ground` has the side bar; `--sheet` is the one page on it. What lies on the sheet is `--raised` (a card,
   a menu), what is let into it is `--sunk` (a column). Every colour is a pair, for light and for dark.
+- **The side bar is beside the page or away** (work item 633), and `src/page/sidebar.ts` alone says which: away in a narrow window, and in a wide one
+  where somebody hid it. The style has one set of rules for both, under `data-side-away`, so what is changed for the one is
+  changed for the other. What brings it over the page, puts it away and keeps the focus is `useDrawer` in `src/page/shell.tsx`.
 - **Colour says something.** Navy (`--act`) is the act of the page, what is chosen and the ring of the focus. Amber is a star,
   what is new, and a list that is under way. Green is finished. The rest is grey: `--text` and `--quiet` for words, `--faint`
   for signs alone. A person and a tag have a hue of their own, all at one lightness.
@@ -126,7 +129,7 @@ Nothing else names a colour, a size or weight of type, a corner, a shadow or a t
   arrows. A digit takes a choice only where nobody would type one to find something (`digits`).
 - **Nothing of another product is in it**: no icon, picture, wording, colour or code.
 
-What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: when they last looked at
+What is a person's own here is in their browser (`src/core/own.ts`), and the board has nothing of it: whether they hid the side bar, when they last looked at
 Home, whether questions waited for the owner then, and which comments they have seen, as a mark of each with no text and no name.
 It stays there when they sign out. Their stars are with the server, beside their sign-in (`src/core/stars.ts`, ADR 0072), and come
 with `me`. A star is an address in the team: a work item's id, or a board's filters, which are the ids of people, the names of tags

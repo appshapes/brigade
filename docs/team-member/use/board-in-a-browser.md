@@ -71,6 +71,9 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **What you star**, in the side bar: a work item, a roadmap item, or the board with a filter. Drag a star to another place, or
   press Alt+Up or Alt+Down on it. `g 1` to `g 9` open the first nine. Your stars are in each browser you sign in to, and
   nobody else in the team sees them; whoever runs the server can.
+- **Hide the side bar** with the button beside the team's name, or with `b`, and the page has the whole width. `Where to go`, at the top
+  left, then brings it over the page. `b` again, or the same button in it, keeps it open. A phone's screen always has it behind
+  `Where to go`.
 - **Your first time** on a team's board: a few words on what it is, with one place to begin. On an empty board that is a box for
   the first thing that has to be done. Later, when you have gone the long way a few times, the app tells you once each of the
   command menu, the keys and the stars. Press `Got it`, and it is not said again, in any browser you sign in to. `?` has all three.

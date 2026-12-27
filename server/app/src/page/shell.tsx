@@ -1,7 +1,7 @@
 // The frame around every page: where to go, what is being told, and what is open over it.
 
-import { Outlet, useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
@@ -16,6 +16,7 @@ import { Icon } from "./icons.tsx";
 import { Hints } from "./hints.tsx";
 import { useOnce } from "./once.ts";
 import { SideBar } from "./side.tsx";
+import { useSide } from "./sidebar.ts";
 import { listName, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
@@ -31,13 +32,64 @@ export function Shell() {
 
 const none = () => [];
 
+/**
+ * The side bar while it is away: whether it is over the page now, what brings it and what puts it away again. The focus is never
+ * left in it when it goes, nor on the button that brings it when it stays for good.
+ */
+function useDrawer() {
+  const isAway = useSide() !== "beside";
+  const [isOver, setOver] = useState(false);
+  // Shown for good it is over nothing, and hidden once more it does not come by itself.
+  if (isOver && !isAway) setOver(false);
+  const out = isOver && isAway;
+  const side = useRef<HTMLElement>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const isIn = () => !!side.current?.contains(document.activeElement);
+  const putAway = () => (setOver(false), menu.current?.focus());
+  /** Somebody went somewhere, and goes on there. */
+  const leave = () => {
+    if (!out) return;
+    setOver(false);
+    if (isIn() || document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+  };
+  // By a key or a command as well as by a press in it.
+  const address = useLocation({ select: ({ href }) => href });
+  useEffect(leave, [address]);
+  useLayoutEffect(() => {
+    if (isAway && isIn()) menu.current?.focus();
+    if (!isAway && document.activeElement === menu.current) side.current?.querySelector<HTMLElement>(".turns")?.focus();
+  }, [isAway]);
+  // Wherever the focus is. Before the page's own keys, and after what holds a star, which Escape lets go of first.
+  useEffect(() => {
+    if (!out) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      putAway();
+    };
+    // Nobody goes on with the keys behind it. A dialog that was opened from it gives the focus back.
+    const onFocusOut = ({ relatedTarget: to }: FocusEvent) => {
+      if (to instanceof Element && !side.current?.contains(to) && !to.closest("dialog")) setOver(false);
+    };
+    const bar = side.current;
+    document.addEventListener("keydown", onKeyDown, true);
+    bar?.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      bar?.removeEventListener("focusout", onFocusOut);
+    };
+  }, [out]);
+  return { out, side, menu, bring: () => setOver(true), putAway, leave };
+}
+
 function Frame({ over }: { over: Open | undefined }) {
   const { again, line } = useTeam();
   const shown = useShown();
   const { state } = useLine();
   const isAnother = useAnother();
   const { page, item, project } = useWhere();
-  const [out, setOut] = useState(false);
+  const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
   const [wasGone, setWasGone] = useState(false);
@@ -61,10 +113,10 @@ function Frame({ over }: { over: Open | undefined }) {
   return (
     <div className="app">
       <a className="skip" href="#main">To the page</a>
-      <SideBar out={out} close={() => setOut(false)} />
-      {out && <div className="behind" onClick={() => setOut(false)} />}
+      <SideBar out={out} bar={side} leave={leave} />
+      {out && <div className="behind" onClick={putAway} />}
       <main id="main" tabIndex={-1}>
-        <TopBar menu={() => setOut(true)} />
+        <TopBar menu={menu} bring={bring} />
         <State />
         <Asked />
         <div className={item ? "stage has-beside" : "stage"}><Outlet /></div>

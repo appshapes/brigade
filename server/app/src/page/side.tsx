@@ -1,6 +1,6 @@
 // The side bar: the team, where to go, what is starred, and the person at its foot.
 
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, sentence } from "../core/ask.ts";
 import { starsOf } from "../core/stars.ts";
@@ -15,6 +15,7 @@ import { Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
+import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -24,7 +25,8 @@ const isMineAlone = (search: Record<string, unknown>, you: string): boolean => {
   return Object.keys(rest).length === 0 && [assignee].flat().join() === you;
 };
 
-export function SideBar({ out, close }: { out: boolean; close: () => void }) {
+/** `out`: it is away, and over the page now. `leave`: what is done there when somebody goes somewhere. */
+export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTMLElement | null>; leave: () => void }) {
   const { me } = useTeam();
   const shown = useShown();
   const ui = useUi();
@@ -32,7 +34,6 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
   const search = useQuery();
   const navigate = useNavigate();
   const longWay = useLongWay();
-  const bar = useRef<HTMLElement>(null);
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -40,7 +41,7 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
     if (!isPlain(event)) return;
     longWay("menu");
     event.preventDefault();
-    close();
+    leave();
     void navigate({ href: `/app/${team}/${to}` });
   };
   const mine = page === "board" && isMineAlone(search, shown.you);
@@ -54,13 +55,13 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
   const of = (key: Page) => link(key, PAGES[key].name, PAGES[key].icon, page === key && !(key === "board" && mine));
   const { account } = me;
   return (
-    <nav
-      ref={bar} aria-label="The board" className={out ? "side out" : "side"}
-      onKeyDown={(event) => event.key === "Escape" && out && (event.preventDefault(), close())}
-    >
-      <button type="button" className="plain team" aria-haspopup="dialog" aria-label={`Team: ${shown.team_name}`} onClick={(event) => ui.setOver({ is: "team", at: atOf(event) })}>
-        <Mark /><b className="cut">{shown.team_name}</b><Icon is="open" />
-      </button>
+    <nav ref={bar} aria-label="The board" className={out ? "side out" : "side"}>
+      <div className="its-head">
+        <button type="button" className="plain team" aria-haspopup="dialog" aria-label={`Team: ${shown.team_name}`} onClick={(event) => ui.setOver({ is: "team", at: atOf(event) })}>
+          <Mark /><b className="cut">{shown.team_name}</b><Icon is="open" />
+        </button>
+        <Turns />
+      </div>
       <ul>
         {of("home")}
         {of("board")}
@@ -84,6 +85,15 @@ export function SideBar({ out, close }: { out: boolean; close: () => void }) {
       </button>
     </nav>
   );
+}
+
+/** Hides the side bar, or keeps the one that was brought over the page. A narrow window has no room to keep it. */
+function Turns() {
+  const side = useSide();
+  if (side === "narrow") return null;
+  const does = side === "hidden" ? "Keep the side bar open" : "Hide the side bar";
+  // Safari gives a button that is clicked no focus, and where it goes on from here is the focus's to say.
+  return <button type="button" className="quiet-act turns" aria-label={does} title={`${does} (B)`} onClick={(event) => (event.currentTarget.focus(), turnSide())}><Icon is="side" /></button>;
 }
 
 function Stars({ go }: { go: (event: MouseEvent, to: string) => void }) {

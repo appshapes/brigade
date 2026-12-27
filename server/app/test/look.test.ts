@@ -97,6 +97,15 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: /^Display/ }).click();
       await over(page);
     });
+    await see("side hidden", "board", async (page) => {
+      await page.getByRole("button", { name: "Hide the side bar" }).click();
+      await page.locator(".side").waitFor({ state: "hidden" });
+    });
+    await see("side brought over", "board", async (page) => {
+      await page.getByRole("button", { name: "Where to go" }).click();
+      await page.getByRole("button", { name: "Keep the side bar open" }).waitFor();
+    });
+    await on.page.keyboard.press("b");
     await see("teams", "board", async (page) => {
       await page.locator(".side .team").click();
       await over(page);

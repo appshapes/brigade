@@ -321,7 +321,12 @@ for (const browser of BROWSERS) {
       await session.open(`board?tag=${encodeURIComponent(tag)}`);
       await until(() => page.evaluate((nth) => Object.values(JSON.parse(localStorage.getItem(Object.keys(localStorage).find((key) => key.startsWith("brigade-once "))!) ?? "{}").times ?? {})[0] === nth, nth + 1), "it counted");
     }
-    await hint(page).getByText(/You come to this filter often/).waitFor();
+    await hint(page).getByText("You come to this filter often. With a star it stands in the side bar.").waitFor();
+    // Nobody is sent to a side bar that they hid. A phone has it behind the same button, and no key.
+    if (await page.getByRole("button", { name: "Hide the side bar" }).isVisible()) {
+      await page.keyboard.press("b");
+      await hint(page).getByText("With a star it stands in the side bar, which “Where to go” brings.").waitFor();
+    }
     await hint(page).getByRole("button", { name: "Star it" }).click();
     await hint(page).waitFor({ state: "detached" });
     await isOnMain(page);

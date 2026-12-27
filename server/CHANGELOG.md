@@ -4,6 +4,27 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **The side bar of the board's app can be hidden** (work item 633). On a wide screen a button beside the team's name hides it, and so does
+  the key `b`; the page then has the whole width. "Where to go" at the top brings it over the page, as on a phone, and it goes away again
+  when you choose a place, press beside it or press Escape. The same button in it, or `b`, keeps it open for good. Your browser keeps
+  what you chose. On a phone it is as it was.
+
+### Fixed
+
+- **The side bar that is brought over the page keeps to the keyboard** (work item 633). When it went away, the focus was lost. It now goes back
+  to "Where to go", or on to the page that was chosen. Escape puts it away wherever the focus is, and so does Tab past its end, which
+  went on behind it.
+
 ## [0.11.1] — 2026-12-26
 
 **Who must act**

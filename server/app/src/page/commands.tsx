@@ -14,6 +14,7 @@ import { requirementOf } from "../core/project.ts";
 import { isMac } from "./dialog.tsx";
 import { actsOn } from "./requirement.tsx";
 import { spotAt, whyNot } from "./placing.ts";
+import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
 import { useOpenItem, useQuery, useSetView, useUi, useView, useWhere, type ChangeOf, type Page, type Writing } from "./ui.tsx";
@@ -25,6 +26,8 @@ export interface Command {
   group: "This work item" | "This requirement" | "The board" | "Go to" | "The page";
   /** Which work item, for one of the first group: it need not be the one that is open. */
   about?: string;
+  /** Its key held down does it once: again it would only take it back. */
+  once?: true;
   run(): void;
 }
 
@@ -244,6 +247,9 @@ export function useCommands(): () => Command[] {
       if (rows[at + 1]) about("The next requirement", "j", step(rows[at + 1]!));
       if (rows[at - 1]) about("The requirement before", "k", step(rows[at - 1]!));
     }
+    // In a narrow window it has no other place than over the page.
+    const side = sideNow();
+    if (side !== "narrow") all.push({ name: side === "hidden" ? "Show the side bar" : "Hide the side bar", keys: "b", group: "The page", once: true, run: turnSide });
     about("Every command", "mod+k", () => ui.setOver({ is: "menu", items: false }));
     about("The keys", "?", () => ui.setOver({ is: "keys" }));
     about({ auto: "Dark or light: as the system", light: "Dark or light: light", dark: "Dark or light: dark" }[theme], "g d", next);
@@ -302,6 +308,7 @@ export function useKeys(commands: () => Command[], beside: string | undefined, u
         // Enter on a card is its link's, and on a button the button's.
         if (command.keys === "Enter" && (event.target as Element).closest("a, button")) return;
         event.preventDefault();
+        if (command.once && event.repeat) return;
         // Whoever goes the short way need not be told of it.
         if (command.keys === "mod+k") heard.current("menu");
         else if (command.group === "This work item" && command.keys !== "Enter") heard.current("keys");

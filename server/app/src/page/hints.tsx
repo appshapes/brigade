@@ -6,13 +6,14 @@ import { useStarOf } from "./bar.tsx";
 import { Keys } from "./commands.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { isFor, useOnce } from "./once.ts";
+import { useSide, whereStars, type Side } from "./sidebar.ts";
 import { useLastShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
-const QUICK: Record<Quick, { icon: IconName; says: ReactNode }> = {
+const QUICK: Record<Quick, { icon: IconName; says: ReactNode | ((side: Side) => ReactNode) }> = {
   menu: { icon: "menu", says: <>There is a quicker way: <Keys keys="mod+k" /> finds any work item, and does whatever you can do here.</> },
   keys: { icon: "keys", says: <>Point at a card and press a key: <Keys keys="]" /> moves it on, <Keys keys="i" /> makes it yours, <Keys keys="m" /> comments. <Keys keys="?" /> shows them all.</> },
-  stars: { icon: "star", says: <>You come to this filter often. With a star it stands in the side bar.</> },
+  stars: { icon: "star", says: (side) => <>You come to this filter often. With a star it stands {whereStars(side)}.</> },
 };
 
 /** So long, in milliseconds, one is due before it is on the page. */
@@ -27,6 +28,7 @@ export function Hints() {
   const account = me.account.id;
   const { page, item } = useWhere();
   const star = useStarOf();
+  const side = useSide();
   const isEmpty = useLastShown().items.length === 0;
   const [isWelcomed] = useOnce("welcome");
   const isAway = useSyncExternalStore(away.subscribe, () => (["menu", "keys", "stars"] as const).filter((what) => away.has(store.team_ref, what)).join());
@@ -55,12 +57,13 @@ export function Hints() {
   }, [account, due, to]);
   // The button goes with what it puts away, and the focus goes on at the page.
   const done = (act: () => void) => () => (act(), document.getElementById("main")?.focus({ preventScroll: true }));
+  const says = due && QUICK[due].says;
   return (
     <div className="hints" aria-live={due && due === heard ? "off" : "polite"}>
       {due && due === on && (
         <aside className="hint" role="note" aria-label="A quicker way">
           <Icon is={QUICK[due].icon} />
-          <p>{QUICK[due].says}</p>
+          <p>{typeof says === "function" ? says(side) : says}</p>
           {due === "stars" && <button type="button" className="first" onClick={done(() => star!.toggle())}>Star it</button>}
           <button type="button" onClick={done(() => away.put(store.team_ref, due))}>Got it</button>
         </aside>

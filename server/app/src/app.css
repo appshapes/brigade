@@ -106,7 +106,8 @@ kbd {
 
 .app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100%; }
 .side { display: flex; flex-direction: column; gap: 2px; padding: 12px 10px 10px 12px; overflow-y: auto; }
-.side .team { flex: none; align-self: flex-start; max-width: 100%; margin-bottom: 10px; min-width: 0; padding: 0 6px; gap: 8px; font-size: var(--read); }
+.its-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 10px; }
+.side .team { flex: 0 1 auto; min-width: 0; padding: 0 6px; gap: 8px; font-size: var(--read); }
 .side :is(.team, .account) > .icon { width: 12px; height: 12px; }
 .side h2 { padding: 16px 8px 4px; color: var(--quiet); font-size: var(--small); font-weight: var(--plain); }
 .side li { display: flex; align-items: center; border-radius: var(--round); }
@@ -145,7 +146,7 @@ main { display: flex; flex-direction: column; position: relative; min-width: 0; 
 .crumbs li:not(.of-team) { flex: 0 1 auto; }
 .crumbs li > a { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumbs .of-item > span { max-width: 34rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.on-phone { display: none; }
+.brings { display: none; }
 .state-bar { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 40px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--found); }
 .stage { display: flex; flex: 1; min-height: 0; }
 .stage > :first-child { flex: 1; min-width: 0; }
@@ -713,20 +714,30 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .board-bar > .space ~ button { order: 1; }
 }
 
+/* The side bar while it is away: on a phone, and wherever somebody hid it. These rules are the same for both, and `page/sidebar.ts`
+   alone says when they hold. `:where` leaves each of them as strong as the rule it stands in for, so those of a phone go over them. */
+
+:where([data-side-away]) .app { --side: 8px; grid-template-columns: minmax(0, 1fr); }
+:where([data-side-away]) .side {
+  position: fixed; z-index: 7; inset: 0 auto 0 0; width: min(300px, 84vw); background: var(--ground); box-shadow: var(--floats); visibility: hidden; transform: translateX(-102%);
+  transition: transform var(--opens), visibility 0s var(--opens-in);
+}
+:where([data-side-away]) .side.out { visibility: visible; transform: none; transition: transform var(--opens); }
+.behind { position: fixed; z-index: 6; inset: 0; background: var(--veil); }
+:where([data-side-away]) .brings { display: inline-flex; }
+:where([data-side-away]) main { margin-left: 8px; }
+:where([data-side-away]) .top { padding-left: 8px; }
+/* Paper can be as narrow as a phone, and no script is told of that. */
+@media print and (max-width: 760px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side, .behind { display: none; }
+}
+
 /* A phone */
 
-.behind { display: none; }
 @media (max-width: 760px) {
   :root { --control: 38px; --bar: 52px; }
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .side {
-    position: fixed; z-index: 7; inset: 0 auto 0 0; width: min(300px, 84vw); background: var(--ground); box-shadow: var(--floats); visibility: hidden; transform: translateX(-102%);
-    transition: transform var(--opens), visibility 0s var(--opens-in);
-  }
-  .side.out { visibility: visible; transform: none; transition: transform var(--opens); }
-  .behind { display: block; position: fixed; z-index: 6; inset: 0; background: var(--veil); }
   main { margin: 0; border-radius: 0; box-shadow: none; }
-  .on-phone { display: inline-flex; }
   .on-desk, .crumbs .of-team, .crumbs li:has(+ .of-item) { display: none; }
   .crumbs .of-team + li::before, .crumbs .of-item::before { display: none; }
   .top { padding: 0 8px; }

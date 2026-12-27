@@ -1,6 +1,6 @@
 // What stands over every page: where the person is and what can be done there; and over the board, what it leaves out.
 
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { onOwn, seenOf } from "../core/own.ts";
 import { starsOf } from "../core/stars.ts";
@@ -13,6 +13,7 @@ import { Icon, type IconName } from "./icons.tsx";
 import type { LeftOut } from "./board.tsx";
 import { called, listName, numbered } from "./looks.tsx";
 import { useLongWay, useOnce } from "./once.ts";
+import { useSide, whereStars } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useQuery, useSetView, useUi, useView, useWhere, useWords, type Page } from "./ui.tsx";
 
@@ -68,6 +69,7 @@ const STANDS = 1500;
 
 function Starred() {
   const { filter, one } = useStarred();
+  const side = useSide();
   const longWay = useLongWay();
   // One that stands is one that somebody came for, and not a word that is being written.
   useEffect(() => {
@@ -78,7 +80,7 @@ function Starred() {
   if (!one) return null;
   const { name, on, toggle } = one;
   return (
-    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : "Star it: it stands in the side bar"} onClick={toggle}>
+    <button type="button" className={on ? "quiet-act starred" : "quiet-act"} aria-pressed={on} aria-label={`Star ${name}`} title={on ? "Take the star away" : `Star it: it stands ${whereStars(side)}`} onClick={toggle}>
       <Icon is="star" filled={on} />
     </button>
   );
@@ -117,7 +119,8 @@ export function useStarOf(): Star | undefined {
 
 // The top bar
 
-export function TopBar({ menu }: { menu: () => void }) {
+/** `bring`: brings the side bar over the page while it is away, by the button `menu`. */
+export function TopBar({ menu, bring }: { menu: RefObject<HTMLButtonElement | null>; bring: () => void }) {
   const shown = useShown();
   const ui = useUi();
   const navigate = useNavigate();
@@ -133,7 +136,7 @@ export function TopBar({ menu }: { menu: () => void }) {
   };
   return (
     <header className="top">
-      <button type="button" className="quiet-act on-phone" aria-label="Where to go" onClick={menu}><Icon is="menu" /></button>
+      <button ref={menu} type="button" className="quiet-act brings" aria-label="Where to go" onClick={bring}><Icon is="menu" /></button>
       <nav aria-label="Where you are" className="crumbs">
         <ol>
           <li className="of-team"><a href={`/app/${team}/home`} onClick={(event) => go(event, "home")}>{shown.team_name}</a></li>
