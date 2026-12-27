@@ -1,8 +1,7 @@
 //! The bot in Microsoft Teams: whether a request is Microsoft's and for it, its token, and who a person is.
 //!
 //! A request carries a token that Microsoft signed. [`MsTeamsSide::checked`] is the one place that says whether it
-//! holds, and it takes nothing on trust: the signature against the keys Microsoft publishes, that the key signs for
-//! Teams, who issued it, that it is for this bot, and the time. The address of the service it names is what a request's
+//! holds, and it takes nothing on trust: the signature against the keys Microsoft publishes for Teams, who issued it, that it is for this bot, and the time. The address of the service it names is what a request's
 //! own has to equal, and it is one of Microsoft's hosts, because the bot's token is sent there.
 
 use std::collections::HashMap;
@@ -151,10 +150,8 @@ impl MsTeamsSide {
     }
 
     fn read(&self, keys: &[Key], token: &str, now: Timestamp) -> Result<String, &'static str> {
-        let (key, claims) = jwt::signed(keys, token)?;
-        if !key.endorsements.iter().any(|channel| channel == rules::CHANNEL) {
-            return Err("is signed with a key that is not for Teams");
-        }
+        // Only the keys that sign for Teams are among these.
+        let (_, claims) = jwt::signed(keys, token)?;
         let claims: Claims = jwt::part(claims).ok_or("does not say what a request needs")?;
         if claims.iss != rules::ISSUER {
             return Err("was issued by somebody else");
@@ -220,7 +217,8 @@ impl MsTeamsSide {
         let metadata: Metadata = serde_json::from_str(&reply.body).ok()?;
         let reply = answered(gateways.asked(&get(metadata.jwks_uri)).await)?;
         let mut keys: Keys = serde_json::from_str(&reply.body).ok()?;
-        // It publishes the keys of every channel, some two hundred of them.
+        // It publishes the keys of every channel, some two hundred of them. One that signs for another is none here:
+        // whoever holds it cannot speak for Teams.
         keys.keys
             .retain(|key| key.endorsements.iter().any(|channel| channel == rules::CHANNEL));
         Some(keys.keys).filter(|keys| !keys.is_empty())

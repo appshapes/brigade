@@ -80,6 +80,7 @@ choose, or place them again after a loss:
 | The sign-in's configuration and its client secrets | `--app-config` | Written again, with a new secret made at the provider ([Let people sign in to the board](sign-in.md)). |
 | Each team's join secret | `join_secret_file` | The file the Team Admin has. |
 | Slack's bot token and signing secret | `bot_token_file`, `signing_secret_file` | Copied again from the Slack app's pages. |
+| The Teams bot's secret | `app_secret_file` | A new one from Microsoft ([Microsoft Teams](gateways.md#microsoft-teams)). |
 | The mail provider's key | `api_key_file` | A key from the provider. |
 | The mail webhook's secret | `webhook_secret_file` | From the provider. One that does not show a webhook's secret again needs a new webhook at the same address. |
 
