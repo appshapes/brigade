@@ -217,3 +217,25 @@ func TestProjectSinceTellsOfFinishedWork(t *testing.T) {
 		t.Errorf("in JSON: %v, %+v", err, said.Result)
 	}
 }
+
+// TestWholeDays: where there is more finished work than is there, a day whose
+// work may be there in part is not told.
+func TestWholeDays(t *testing.T) {
+	t.Parallel()
+	at := func(days ...int) []workitem.Finished {
+		var out []workitem.Finished
+		for n, day := range days {
+			out = append(out, workitem.Finished{At: time.Date(2026, 12, day, 23-n, 0, 0, 0, time.UTC)})
+		}
+		return out
+	}
+	for _, c := range []struct {
+		days []int
+		more int
+		want int
+	}{{[]int{19, 19, 18, 18}, 0, 4}, {[]int{19, 19, 18, 18}, 3, 2}, {[]int{19, 19, 18}, 1, 2}, {[]int{19, 19}, 7, 2}, {nil, 0, 0}} {
+		if got := wholeDays(at(c.days...), c.more); len(got) != c.want {
+			t.Errorf("of %v with %d more, %d are told, not %d", c.days, c.more, len(got), c.want)
+		}
+	}
+}

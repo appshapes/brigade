@@ -1,6 +1,6 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Comment, Finished, Mark, Project } from "../shapes.ts";
+import type { Cause, Changed, Comment, Finished, Mark, Project, ProjectSinceAnswer } from "../shapes.ts";
 import { textOf } from "./decided.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
@@ -187,7 +187,7 @@ export function atFirst(days: Day[], most: number): Day[] {
 
 /**
  * What changed from a day on, by the reader's own days, the latest first. Where the server had `more` than it sent, nothing is told
- * that is older than what it did send, and no work of an earlier day: `earlierWork` counts that.
+ * that is older than what it did send. The work is what `workTold` leaves of it.
  */
 export function byDay(project: Project, changed: readonly Changed[], from: string, more = 0, name?: NameOf, finished: readonly Finished[] = []): Day[] {
   const days = new Map<string, Told[]>();
@@ -211,18 +211,24 @@ export function byDay(project: Project, changed: readonly Changed[], from: strin
     else days.set(day, [one]);
   }
   const work = new Map<string, Finished[]>();
-  const since = more > 0 ? asDay(new Date(last)) : "";
   for (const one of finished) {
     const day = asDay(new Date(one.at));
-    if (day >= from && day >= since) work.set(day, [...(work.get(day) ?? []), one]);
+    if (day >= from) work.set(day, [...(work.get(day) ?? []), one]);
   }
   const every = [...new Set([...days.keys(), ...work.keys()])].sort().reverse();
   return every.map((day) => ({ day, changed: withTalks(withWhatLeft(project, days.get(day) ?? [])), work: batchesOf(work.get(day) ?? []) }));
 }
 
-/** How much work was finished before the days that `byDay` tells of, where the server had `more` changes than it sent. */
-export function earlierWork(changed: readonly Changed[], more: number, finished: readonly Finished[]): number {
-  if (more === 0) return 0;
-  const since = asDay(new Date(Math.min(...changed.map(({ at }) => Date.parse(at)))));
-  return finished.filter(({ at }) => asDay(new Date(at)) < since).length;
+/**
+ * The work that is told, and how much older work is not. A day is told whole or not at all: where the server had more work than it
+ * sent, the oldest day of it is left out, unless there is no other; and where it had more changes, so are the days before them.
+ */
+export function workTold({ changed, more = 0, finished = [], finished_more = 0 }: Pick<ProjectSinceAnswer, "changed" | "more" | "finished" | "finished_more">): { finished: readonly Finished[]; older: number } {
+  const dayOf = ({ at }: { at: string }) => asDay(new Date(at));
+  const since = more > 0 ? changed.map(dayOf).sort()[0] ?? "" : "";
+  const oldest = finished_more > 0 ? finished.map(dayOf).sort()[0] ?? "" : "";
+  const whole = finished.filter((one) => dayOf(one) >= since);
+  const rest = whole.filter((one) => dayOf(one) > oldest);
+  const told = rest.length > 0 ? rest : whole;
+  return { finished: told, older: finished.length - told.length + finished_more };
 }

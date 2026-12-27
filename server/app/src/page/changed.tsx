@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { Mark, Project } from "../shapes.ts";
-import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, earlierWork, isDay, linesOf, type Batch, type Told } from "../core/changed.ts";
+import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type Told } from "../core/changed.ts";
 import { lineWords } from "../core/lines.ts";
 import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
@@ -35,24 +35,25 @@ function useChanged(project: Project) {
   useEffect(() => store.openedSince(project.id, from), [store, project.id, from]);
   const answer = useSyncExternalStore(store.subscribe, () => store.changedSince(project.id, from));
   // Until the answer is there nothing is told: what the page has itself is a part of it alone.
-  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more, (name, id) => whose(shown, name, id) ?? "somebody", answer.finished) : []), [project, answer, day, shown]);
-  const { changed = [], more = 0, finished = [], finished_more = 0 } = answer ?? {};
-  return { answer, asked, day, days, count: linesOf(days), more: more + finished_more + earlierWork(changed, more, finished) };
+  const work = useMemo(() => (answer ? workTold(answer) : { finished: [], older: 0 }), [answer]);
+  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more, (name, id) => whose(shown, name, id) ?? "somebody", work.finished) : []), [project, answer, day, shown, work]);
+  return { answer, asked, day, days, count: linesOf(days), more: answer?.more ?? 0, olderWork: work.older };
 }
 
 /** How much changed, near the top of the page: a press goes to what it was. Nothing when nothing did. */
 export function HowMuchChanged({ project }: { project: Project }): ReactNode {
-  const { asked, count, more } = useChanged(project);
-  const all = count + more;
-  if (all === 0) return null;
-  return <a href={`#${PLACE}`} className="quiet-link how-much" onClick={() => document.getElementById(PLACE)?.focus()}>{all === 1 ? "1 change" : `${all} changes`} {asked ? `since ${dayOf(asked)}` : `in the last ${DAYS} days`}</a>;
+  const { asked, count, more, olderWork } = useChanged(project);
+  if (count === 0) return null;
+  // It counts the lines there, and what is not among them is no line yet.
+  const all = more + olderWork > 0 ? `More than ${count} ${count === 1 ? "change" : "changes"}` : count === 1 ? "1 change" : `${count} changes`;
+  return <a href={`#${PLACE}`} className="quiet-link how-much" onClick={() => document.getElementById(PLACE)?.focus()}>{all} {asked ? `since ${dayOf(asked)}` : `in the last ${DAYS} days`}</a>;
 }
 
 export function WhatChanged({ project }: { project: Project }): ReactNode {
   const { store } = useTeam();
   const { team, item } = useWhere();
   const navigate = useNavigate();
-  const { answer, asked, day, days, count, more } = useChanged(project);
+  const { answer, asked, day, days, count, more, olderWork } = useChanged(project);
   const [all, setAll] = useState(false);
   const [at, setAt] = useState<At>();
   const some = all ? days : atFirst(days, AT_FIRST);
@@ -88,7 +89,8 @@ export function WhatChanged({ project }: { project: Project }): ReactNode {
           </section>
       ))}
       {isShort && <button type="button" className="plain more" onClick={showAll}>Show all {count}<Icon is="open" /></button>}
-      {!isShort && more > 0 && <p className="nothing quiet small">And {more} older ones, which are not shown.</p>}
+      {!isShort && more > 0 && <p className="nothing quiet small">And {more} older {more === 1 ? "one, which is" : "ones, which are"} not shown.</p>}
+      {!isShort && olderWork > 0 && <p className="nothing quiet small">And {olderWork} older {olderWork === 1 ? "work item that was finished, put off or dropped, which is" : "work items that were finished, put off or dropped, which are"} not shown.</p>}
       {at && (
         <Pick
           label="Since when" hint="Since when? A day, as 2026-12-24" at={at} close={() => setAt(undefined)} options={daysOf(project)} chosen={asked ?? EVERY}

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import { atFirst, batchWords, byDay, earlierWork, linesOf, type Day } from "../src/core/changed.ts";
+import { atFirst, batchWords, byDay, linesOf, workTold, type Day } from "../src/core/changed.ts";
 import type { Changed, Finished, Project, Stands } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
@@ -50,13 +50,20 @@ test("work takes no place of what else changed in what the list opens with", () 
   assert.equal(linesOf(byDay(project, news(19, 2), "2026-12-01", 0, undefined, batches(19, 3))), 5);
 });
 
-test("where the server had more than it sent, no work is told of a day before that", () => {
+test("where the server had more than it sent, a day has all of its work or none, and the rest is counted", () => {
   const news: Changed[] = [{ what: "commented", requirement: project.requirements[0]!.id, at: noon(18), by: "kim" }];
   const finished = [work(9, 19, "done"), work(8, 18, "done"), work(7, 17, "done"), work(6, 16, "done")];
-  assert.deepEqual(byDay(project, news, "2026-12-01", 3, undefined, finished).map(({ day }) => day), ["2026-12-19", "2026-12-18"]);
-  assert.equal(earlierWork(news, 3, finished), 2);
-  assert.equal(byDay(project, news, "2026-12-01", 0, undefined, finished).length, 4);
-  assert.equal(earlierWork(news, 0, finished), 0);
+  const numbers = (more: number, finished_more: number, all = finished) => {
+    const { finished: told, older } = workTold({ changed: news, more, finished: all, finished_more });
+    return [told.map(({ item }) => item.number), older];
+  };
+  assert.deepEqual(numbers(0, 0), [[9, 8, 7, 6], 0]);
+  assert.deepEqual(numbers(3, 0), [[9, 8], 2]);
+  // The oldest day that came can lack some of its work, so it is not told either.
+  assert.deepEqual(numbers(0, 5), [[9, 8, 7], 6]);
+  assert.deepEqual(numbers(3, 5), [[9, 8], 7]);
+  // One day alone is told as far as it came.
+  assert.deepEqual(numbers(0, 5, [work(9, 19, "done"), work(8, 19, "done")]), [[9, 8], 5]);
 });
 
 const changed = (page: Page): Locator => page.getByRole("region", { name: "What changed", exact: true });
@@ -166,6 +173,27 @@ for (const browser of BROWSERS) {
     elsewhere(session.board(), { do: "edit", id: three!.id, title: { was: three!.title, is: "Another name for it" } } as never);
     await line.click();
     await part.getByText("Another name for it").waitFor();
+  });
+
+  each("what is not told is counted by its kind, and the link at the top says that there is more", async (session, page) => {
+    const { work: [one, two] } = some(session);
+    for (const { id } of [one!, two!]) elsewhere(session.board(), { do: "state", id, is: "done" });
+    await page.route("**/project-since", async (route) => {
+      const response = await route.fetch();
+      const answer = (await response.json()) as { result: { finished: Finished[] } };
+      const { finished } = answer.result;
+      // The last one is of an earlier day, which may have had more.
+      const earlier = { ...finished.at(-1)!, at: new Date(Date.parse(finished[0]!.at) - 2 * 86_400_000).toISOString() };
+      await route.fulfill({ response, json: { ...answer, result: { ...answer.result, finished: [finished[0], earlier], finished_more: 7 } } });
+    });
+    await session.open(`projects/${LANTERN}`);
+    const part = changed(page);
+    await part.locator(".lines li").first().waitFor();
+    const all = part.getByRole("button", { name: /^Show all/ });
+    if (await all.count()) await all.click();
+    await part.getByText("And 8 older work items that were finished, put off or dropped, which are not shown.").waitFor();
+    const lines = await part.locator(".day > .lines > li").count();
+    await page.locator("header").getByRole("link", { name: `More than ${lines} ${lines === 1 ? "change" : "changes"} in the last 7 days` }).waitFor();
   });
 
   for (const look of [{ width: 390 }, { width: 320, dark: true }, { width: 1280, dark: true }]) {

@@ -871,7 +871,8 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 		return []string{"nothing changed for " + name + " since " + day}
 	}
 	out := []string{"what changed for " + name + " since " + day + ", the latest first:"}
-	finished := c.res.Finished
+	finished := wholeDays(c.res.Finished, c.res.FinishedMore)
+	told := len(finished)
 	workUntil := func(day string) {
 		for len(finished) > 0 && dayOf(finished[0].At) > day {
 			of := finished[0].At
@@ -896,10 +897,24 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	if c.res.ChangesMore > 0 {
 		out = append(out, "and "+itoa(c.res.ChangesMore)+" more before these")
 	}
-	if earlier := c.res.FinishedMore + len(finished); earlier > 0 {
+	if earlier := len(work) - told + len(finished); earlier > 0 {
 		out = append(out, "and "+counted(earlier, "work item", "work items")+" more that were finished, dropped or put off before these")
 	}
 	return out
+}
+
+// wholeDays is the work that is told where there is more than is there: a day
+// is told whole or not at all, so its oldest day is left out, unless there is
+// no other.
+func wholeDays(finished []workitem.Finished, more int) []workitem.Finished {
+	if more == 0 || len(finished) == 0 {
+		return finished
+	}
+	oldest := dayOf(finished[len(finished)-1].At)
+	if first := slices.IndexFunc(finished, func(f workitem.Finished) bool { return dayOf(f.At) == oldest }); first > 0 {
+		return finished[:first]
+	}
+	return finished
 }
 
 // dayOf is the day of UTC a moment is in.
