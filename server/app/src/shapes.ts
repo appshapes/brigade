@@ -676,23 +676,37 @@ export interface Reset {
 }
 
 /**
- * `search`: every word, letter case aside, somewhere in the title, the description or the comments of one work item.
- * Titles come first, then descriptions, then comments; within each the last changed first.
+ * `search`: every word, letter case aside, somewhere in the title, the description or the comments of one work item, or in the
+ * label, one it had before, the title, the text or the comments of one requirement, for which the name of its project counts too. Titles come
+ * first, then descriptions, then comments; within each the last changed first. Before them all stand the requirements whose
+ * label is one of the words, or was: the more of the others its project's name has the sooner, and else in the order of the projects, the dropped ones last.
  */
 export interface SearchAsk {
   team_ref: string;
   query: string;
 }
 export interface SearchAnswer {
-  /** At most 50. */
+  /** At most 50 work items and 50 requirements. */
   found: Found[];
+  /** There are more work items. */
   more?: true;
+  more_requirements?: true;
 }
 export interface Found {
-  id: ItemId;
+  id: ItemId | RequirementId;
   in: "title" | "description" | "comment";
   /** One line of the text around the first word found: what is before it, the word as it is written, what is after. */
   excerpt: [before: string, word: string, after: string];
+  /** What it is where it is a requirement, whose project the app may not have read. */
+  requirement?: FoundRequirement;
+}
+export interface FoundRequirement {
+  project: ProjectId;
+  label: string;
+  title: string;
+  reads: Reads;
+  /** The name of its project where that is dropped: the frame has the names of the others. */
+  dropped_project?: string;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

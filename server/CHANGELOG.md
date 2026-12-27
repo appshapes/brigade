@@ -14,17 +14,22 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **A comment can be for somebody, and stands on their Home until they put it away** (work item 639, ADR 0087). `For…` under the box of a
-  comment, or `@` in the empty box, says whom it is for: a teammate, or yourself. It stands on that person's Home, whoever has the work item, until they write a comment there or
-  put it away with `Put away` or the key `h`; `z` brings it back, and it is away in each of their browsers. What a session writes for somebody with a Brigade plugin newer than 0.67.0
-  stands there too. The app sends nothing to Slack or mail, and says so before you send
-  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
-
+- **A long work item that is done says where its ending is** (work item 668). In the board's app one line above the description leads to the comment that was
+  written when the work item was moved to the list for finished work, and says how many came after it. It stands on one with five comments or
+  more, where that comment is not the last and was written by the same session or person within ten minutes of the move
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **The search finds requirements too** (work item 669). In the board's app the page `Search`, and the box that `/` and Cmd+K or Ctrl+K open, look in the
+  label, the title, the text and the comments of every requirement as they do in a work item's. What is found says which it is: a
+  requirement has its label, how it stands and its project, and leads to its place on the project's page. On the page `Search`, `R17`, or the project's name with it, finds
+  that one first; in the box, requirements stand under a heading of their own after the work items.
+  They take no work item's place: each kind has its own fifty and its own count. A requirement of a dropped project is found and says so. Whatever way
+  leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
+  box says that, where it said that nothing has the words. A team with no project has the search it had
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **What somebody gave you is marked as new on Home** (work item 640, ADR 0088). A dot stands at a work item that somebody else, or a session of theirs, assigned to
   you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands first, and both headings count it, as in "4, 1 new".
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
-
 - **A person has a name on the board** (work item 674, ADR 0089). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
   everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
   A name that somebody else on the board has, goes by or went by is refused. The label stands beside the name where a line says whose word something is. The contract gains
@@ -35,8 +40,30 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
+
+## [0.14.0] — 2026-12-27
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A comment can be for somebody, and stands on their Home until they put it away** (work item 639, ADR 0087). `For…` under the box of a
+  comment, or `@` in the empty box, says whom it is for: a teammate, or yourself. It stands on that person's Home, whoever has the work item, until they write a comment there or
+  put it away with `Put away` or the key `h`; `z` brings it back, and it is away in each of their browsers. What a session writes for somebody with a Brigade plugin newer than 0.67.0
+  stands there too. The app sends nothing to Slack or mail, and says so before you send
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
+### Changed
+
 - **"Waits for you" on Home says what is new** (work item 639): a dot stands at what you have not opened yet, that stands first, and the
   heading counts it, as in "4, 2 new".
+- **Going back to 0.13.0** (work item 639): what a person put away is a kind of record that 0.13.0 does not know. After a normal stop
+  0.13.0 starts on the directory. After a server that was killed it may not; start this release once, stop it, and then start 0.13.0
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ## [0.13.0] — 2026-12-27
 

@@ -150,6 +150,12 @@ There are two ways back:
 
 No board is lost for good with either: the machines of the team's members have it, and push it again.
 
+From 0.14.0: a comment that somebody put away from their Home is an entry of the log that a server before 0.14.0 does not
+know. A server that is stopped writes a snapshot that covers it, and 0.13.0 starts on that. After a 0.14.0 that was killed the
+entry may be in no snapshot yet; 0.13.0 then ends with status 1: `the log could not be read from the snapshot's position, <n>:
+not an entry: unknown variant `person.put_note_away`, expected one of …`. To go back all the same, start the 0.14.0 once, stop
+it, and then start the 0.13.0. An older server does not keep what was put away: those comments may stand on Home again.
+
 ## Move it
 
 **To another machine, at the same URL.** Stop the server, copy the data directory to the new machine, and start

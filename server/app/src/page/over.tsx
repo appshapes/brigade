@@ -1,7 +1,8 @@
 // What opens over the page: the command menu, what picks a value, a new work item, two texts that disagree, the keys.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import type { Found, Item, Wait } from "../shapes.ts";
+import type { Shown } from "../core/store.ts";
+import type { Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
@@ -23,7 +24,7 @@ import { Account, Teams } from "./side.tsx";
 import { useSide, whereStars } from "./sidebar.ts";
 import { read, useTelling, type Choice, type Refused } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
-import { useOpenItem, useSetView, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
+import { useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Over as Open } from "./ui.tsx";
 import { peopleOf, WhatFor, workFor } from "./waiting.tsx";
 
 export function Over({ commands }: { commands: () => Command[] }) {
@@ -357,10 +358,11 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
 function Menu({ items, commands, close }: { items: boolean; commands: () => Command[]; close: () => void }) {
   const shown = useShown();
   const open = useOpenItem();
+  const to = useToProject();
   // What two keys do stands here once.
   const [all] = useState(() => commands().filter(({ isNot }) => !isNot).filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
   const [words, setWords] = useState("");
-  const { found } = useSearch(words);
+  const { found, state } = useSearch(words);
   const options = useMemo(() => {
     const run = items ? [] : all.map((command, at): Option => ({
       key: `do ${at}`, name: command.name, group: command.about ?? command.group, ...(command.keys ? { hint: <Keys keys={command.keys} /> } : {}),
@@ -373,18 +375,35 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     // The words are held against the title here, and may be a number: they always fit what they found.
     return [...run, ...hits.slice(0, 20).map((item) => optionOf(item, "Work items", asked, asked))];
   }, [items, all, words, shown]);
-  const texts = useMemo(
-    () => found.flatMap((hit): Option[] => {
+  const texts = useMemo(() => [
+    ...found.flatMap((hit): Option[] => {
+      const one = hit.requirement;
+      if (!one) return [];
+      const project = projectOf(shown, one);
+      const isTitle = hit.in === "title";
+      const title = <Marked text={one.title} words={words} />;
+      const stands = <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>;
+      return [{
+        key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
+        shows: isTitle ? <span className="and-how"><span>{title}</span>{stands}</span> : title,
+        ...(!isTitle && { hint: <>{project && <><Marked text={project} words={words} />: </>}<Excerpt of={hit} words={words} /></> }),
+      }];
+    }),
+    ...found.flatMap((hit): Option[] => {
       const item = shown.byId.get(hit.id);
       return item && hit.in !== "title" ? [{ ...optionOf(item, "In the texts", words), hint: <Excerpt of={hit} words={words} /> }] : [];
     }),
-    [found, shown, words],
-  );
+  ], [found, shown, words]);
+  const go = (key: string) => {
+    const one = onProject(key);
+    if (one) to(one.project, one.requirement);
+    else open.go(key);
+  };
   return (
     <Pick
-      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} words={setWords}
-      none={words ? "Nothing has these words." : "Type a word or a number."}
-      pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : open.go(key))}
+      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} isDue={state === "asks"} words={setWords}
+      none={!words ? "Type a word or a number." : typeof state === "object" ? state.error : state === "asks" ? "Searching…" : "Nothing has these words."}
+      pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : go(key))}
     />
   );
 }
@@ -402,20 +421,25 @@ export function Excerpt({ of: { excerpt: [before, word, after] }, words }: { of:
   return <span className="excerpt"><Marked text={before} words={words} /><mark>{word}</mark><Marked text={after} words={words} /></span>;
 }
 
+/** What a requirement that was found says of its project. */
+export function projectOf(shown: Shown, { project, dropped_project }: FoundRequirement): string | undefined {
+  return dropped_project === undefined ? shown.projects?.find(({ id }) => id === project)?.name : `dropped project ${dropped_project}`;
+}
+
 /** What the server finds in every text, a moment after the last word was typed. */
-export function useSearch(words: string): { found: Found[]; more: boolean; state: "done" | "asks" | { error: string } } {
+export function useSearch(words: string): { found: Found[]; more: boolean; moreRequirements: boolean; state: "done" | "asks" | { error: string } } {
   const { team } = useWhere();
-  const [answer, setAnswer] = useState<{ words: string; found: Found[]; more: boolean; error?: string }>({ words: "", found: [], more: false });
+  const [answer, setAnswer] = useState<{ words: string; found: Found[]; more?: true; more_requirements?: true; error?: string }>({ words: "", found: [] });
   const asked = words.trim();
   useEffect(() => {
-    if (!asked) return setAnswer({ words: "", found: [], more: false });
+    if (!asked) return setAnswer({ words: "", found: [] });
     const ended = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const { found, more } = await ask("search", { team_ref: team, query: asked }, ended.signal);
-        if (!ended.signal.aborted) setAnswer({ words: asked, found, more: more ?? false });
+        const answer = await ask("search", { team_ref: team, query: asked }, ended.signal);
+        if (!ended.signal.aborted) setAnswer({ words: asked, ...answer });
       } catch (error) {
-        if (!ended.signal.aborted) setAnswer({ words: asked, found: [], more: false, error: sentence(error) });
+        if (!ended.signal.aborted) setAnswer({ words: asked, found: [], error: sentence(error) });
       }
     }, 120);
     return () => {
@@ -424,7 +448,7 @@ export function useSearch(words: string): { found: Found[]; more: boolean; state
     };
   }, [asked, team]);
   const state = answer.words !== asked ? "asks" : answer.error ? { error: answer.error } : "done";
-  return { found: answer.found, more: answer.more, state };
+  return { found: answer.found, more: !!answer.more, moreRequirements: !!answer.more_requirements, state };
 }
 
 function AllKeys({ commands, close }: { commands: () => Command[]; close: () => void }) {
