@@ -147,6 +147,9 @@ func (g *generator) fields(ids []string, first bool) map[string]any {
 		}
 		set["tags"] = pick[any](g, tags, tags, tags, nil)
 	}
+	if g.one(0.2) {
+		set["urgent"] = pick[any](g, true, true, true, false, nil)
+	}
 	if g.one(0.15) {
 		set["closed"] = pick[any](g, true, true, false, nil)
 	}
@@ -922,6 +925,9 @@ func (g *generator) set() *workitem.Fields {
 			tags = append(tags, g.text(2))
 		}
 		set.Tags = &tags
+	}
+	if g.one(0.2) {
+		set.Urgent = ptr(g.one(0.6))
 	}
 	if g.one(0.3) {
 		set.State = ptr(pick(g, workitem.StateOpen, workitem.StateLater, workitem.StateDone, workitem.StateDropped))

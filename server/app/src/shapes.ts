@@ -252,6 +252,8 @@ export interface Item {
   /** The people a label alone may stand for: a filter by one of them finds it. */
   assignee_may_be?: PersonId[];
   tags: string[];
+  /** The mark as it was put on last. It counts on work and on what is put off, and stays unseen on what is over. */
+  urgent?: true;
   state: State;
   stands: Stands;
   /** As its last change wrote it: one on an item that stands as `done` is over, and what ended waits on nothing. */
@@ -762,6 +764,8 @@ export type Act =
   | { do: "assign"; id: ItemId; to: Assignee }
   /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
   | { do: "tag"; id: ItemId; add: string[]; remove: string[] }
+  /** Marked as urgent, or no longer. A roadmap item takes no mark: `is_a_roadmap_item`. */
+  | { do: "urgent"; id: ItemId; is: boolean }
   /** `for`: whose Home it stands on, until they put it away or answer. */
   /** `answers`: the comments for its writer that the page showed them, by their versions. One it had not yet still waits. */
   | { do: "comment"; id: ItemId; text: string; for?: PersonId; answers?: string[] }

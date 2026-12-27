@@ -97,6 +97,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0087. Let a comment be for somebody, and stand on their Home until they put it away](0087-let-a-comment-be-for-somebody.md)
 - [0088. Ask Muse Code for its monitor at the end of the first turn](0088-ask-muse-code-for-its-monitor-at-the-end-of-the-first-turn.md)
 - [0089. Tell a person of the work they were given, once for each command](0089-tell-a-person-of-the-work-they-were-given.md)
+- [0090. Mark urgent work with one mark, and no scale](0090-mark-urgent-work-with-one-mark-and-no-scale.md)
 
 ## Record a decision
 

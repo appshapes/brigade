@@ -94,6 +94,9 @@ pub struct Item {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub assignee_may_be: Vec<String>,
     pub tags: Vec<String>,
+    /// The mark as it was put on last: it counts while the item stands on the lists or as put off (`Board.Urgent` in Go).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub urgent: bool,
     /// What was said of it last ([`crate::stands`]); [`Board::stands`](crate::Board::stands) says how it stands.
     pub state: String,
     /// What it waits on, as its last change wrote it.
@@ -358,6 +361,14 @@ impl Item {
                 [] => "tags removed".to_owned(),
                 tags => format!("tagged {}", tags.join(", ")),
             });
+        }
+        if replace(&mut self.urgent, set.urgent.as_ref()) {
+            let text = if self.urgent {
+                "marked this urgent"
+            } else {
+                "took the mark Urgent off"
+            };
+            what.push(text.to_owned());
         }
         let state = set.state_of(&self.state);
         if state != self.state {

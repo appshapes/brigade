@@ -215,6 +215,10 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     }
     case "tag":
       return { ...item, tags: tagged(item.tags, act) };
+    case "urgent": {
+      const { urgent: _, ...rest } = item;
+      return (act.is ? { ...rest, urgent: true } : rest) as Of;
+    }
     case "comment":
       if (typeof item.comments !== "number") return item;
       return commentedBy(item as Item, seen.you, act.answers) as Of;
@@ -446,6 +450,10 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       const remove = act.add.filter((tag) => !hasTag(was.tags, tag) || hasTag(act.remove, tag));
       if (add.length + remove.length === 0) return { not: "It changed nothing, so there is nothing to put back." };
       return { acts: [{ do: "tag", id: act.id, add, remove }] };
+    case "urgent":
+      if (!was || !is || !!is.urgent !== act.is) return since;
+      if (!!was.urgent === act.is) return { not: "It changed nothing, so there is nothing to put back." };
+      return { acts: [{ do: "urgent", id: act.id, is: !act.is }] };
     case "state": {
       if (!was || is?.state !== act.is) return since;
       if (isByItsList(was) && is.list === "") return { not: "It stood in a list from before, and a roadmap item is in none now. Say how it stands instead." };
@@ -578,6 +586,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "tag":
       if (act.add.length === 0) return `${act.remove.join(", ")} taken off ${name}`;
       return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
+    case "urgent":
+      return act.is ? `${name} marked as urgent` : `${name} is no longer urgent`;
     case "comment":
       return `Commented on ${name}${act.for === undefined ? "" : act.for === seen.you ? ", for yourself" : `, for ${assigned({ person_id: act.for }, seen).assignee}`}`;
     case "state":
