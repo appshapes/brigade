@@ -59,6 +59,16 @@ func (r *run) prompt() int {
 
 	store := sessionmap.Store{StateDir: f.stateDir}
 	m, err := store.ReadByPID(f.pid)
+	// Serialize only the missing-map retry with early registration. A
+	// prompt with a map must still repair an interrupted team move.
+	if f.host.Dialect() == config.DialectThread && errors.Is(err, fs.ErrNotExist) {
+		release, ok := r.registrationGate(ctx, f, in, codexEnd(f), 3*time.Second)
+		if !ok {
+			return 0
+		}
+		defer release()
+		m, err = store.ReadByPID(f.pid)
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		// SessionStart failed (or the plugin was enabled mid-session):
 		// the "retrying at your next prompt" of the context line.

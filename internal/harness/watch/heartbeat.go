@@ -67,11 +67,11 @@ func (w *watcher) heartbeat(s *session) {
 		n := snap.name
 		name = &n
 	}
-	if model == nil && w.model != "" {
+	if model == nil && snap.model != "" {
 		// A host that names its model in the hook document (Muse Code,
 		// card 88) has no transcript to read it from: the map's value
 		// rides every heartbeat instead.
-		m := w.model
+		m := snap.model
 		model = &m
 	}
 	peer := w.syncPeer.Load()

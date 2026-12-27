@@ -680,13 +680,12 @@ type watcher struct {
 	// harnessVersion is the map's harness_version, carried on a re-open
 	// registration (reopen.go); reopening keeps two re-open triggers —
 	// the RPC path's error and an error event — from racing. harness is
-	// the map's harness ("" reads as claude-code) and model the map's
+	// the map's harness ("" reads as claude-code). The shared state keeps the
 	// model, the host-named one a heartbeat carries when no transcript
 	// supplies it (card 88).
 	grokReceiver   *sessionmap.ByPID
 	harnessVersion string
 	harness        string
-	model          string
 	reopening      atomic.Bool
 	// brigadeVersion is THIS binary's own version as it reports it on the
 	// wire (brigade_version, C-46), or nil when it has none to claim
@@ -860,7 +859,6 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 			return "unknown"
 		}(),
 		harness:        m.Harness,
-		model:          m.Model,
 		brigadeVersion: d.BrigadeVersion(),
 		pidPath:        pidfile.Path(rc.env.StateDir, rc.env.ClaudePID),
 		releasePath:    inbound.ReleasePath(rc.env.StateDir, m.BrigadeSessionID),
@@ -884,6 +882,7 @@ func newWatcher(rc runConfig, environ []string, d Deps, lg *slog.Logger) (*watch
 	w.banner = newBannerAnnouncer(w)
 	w.sound.apply(m.MessageSound, m.Interval())
 	w.banner.apply(m.MessageNotification, m.Interval())
+	w.state.model = m.Model
 	if d.SyncPeer != nil {
 		w.syncPeer.Store(d.SyncPeer())
 	}

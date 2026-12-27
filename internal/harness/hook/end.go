@@ -6,7 +6,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"time"
 
+	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
 	"github.com/appshapes/brigade/internal/harness/config"
@@ -39,6 +42,24 @@ func (r *run) sessionEnd() int {
 		r.log.Warn("session-end: session facts", log.Err(err))
 		return 0
 	}
+	// Publish before waiting. Even if this hook times out, the start
+	// holding the gate will observe the replacement and finish the close.
+	if f.host.Dialect() == config.DialectThread {
+		path := codexEndPath(f)
+		if adapterkit.MkdirPrivate(filepath.Dir(path)) == nil {
+			if err := adapterkit.WriteAtomic(path, nil); err != nil {
+				r.log.Warn("session-end: cannot mark end", log.Err(err))
+			}
+		}
+	}
+	release, ok := codexGate(f, time.Second)
+	if !ok {
+		return 0
+	}
+	defer release()
+	return r.finishEnd(f, in)
+}
+func (r *run) finishEnd(f facts, in input) int {
 	ctx, cancel := context.WithTimeout(context.Background(), r.deps.EndBudget)
 	defer cancel()
 

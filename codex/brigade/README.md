@@ -38,6 +38,8 @@ The procedures are in the documentation tree: [install](../../docs/team-member/i
   idle session from outside; the watcher runs it for each frame, after checking the Codex process is still alive,
   because the command's exit 0 means stored, not delivered. The frame arrives as a turn the person did not type,
   and says so. Nothing is armed; nothing is polled.
+- **Optional early registration.** A separately selected [status line provider](https://github.com/appshapes/brigade/blob/master/docs/team-member/install/codex.md#register-before-the-first-prompt)
+  can run before hook trust. After local trust checks, a team message can start the first turn before you type.
 - **The hooks run at the first prompt**, not at launch, from Codex's shared background daemon in daemon mode: so a
   session is keyed by its thread, not by a process, `/new` is a new thread and a new session, and `/quit` leaves
   the Brigade session `idle` until Codex ends the thread (archive, delete, or 30 minutes after the quit, measured),

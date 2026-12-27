@@ -33,7 +33,7 @@ last release's package by itself, and asks for the hooks review once if the two 
 
 Installing a plugin does not trust its hooks. The first `codex` you start after the install asks about them:
 choose **Trust all and continue**. Later, `/hooks` in a session lists them (SessionStart, UserPromptSubmit,
-SessionEnd, each "needs review") and `t` trusts all three. Until they are trusted nothing of Brigade runs: a
+SessionEnd, each "needs review") and `t` trusts all three. Until they are trusted the hooks stay off. A
 prompt registers nothing and `brigade whoami` says the session is not registered. Do not use
 `--dangerously-bypass-hook-trust` for this: it runs the hooks, but it also puts Codex in embedded mode (below).
 
@@ -57,7 +57,7 @@ names the new one after an update. No symlink and no copy: both go stale at the 
 1. Join the project's team in a terminal, in the checkout: [Join in Codex CLI](../join/codex.md).
 2. Open `codex` in the checkout and type one prompt, any prompt; `brigade sessions` is a good one.
 
-Codex runs Brigade's SessionStart hook at that first prompt, not at launch. That is when the session registers;
+Codex runs Brigade's SessionStart hook at that first prompt, not at launch. By default the session registers then;
 from then on every team message wakes the idle session as a turn of its own, within a second of the send. A
 session is unknown to the team until that prompt; a resumed session (`codex resume`) registers again at its first
 prompt, and the new thread `/new` opens is a new session; `/compact` needs nothing.
@@ -69,6 +69,40 @@ the session was offline at 30:00). A message sent to it meanwhile is accepted an
 appears as a turn when you `codex resume` that thread. The same holds for the thread you leave behind with `/new`. (In embedded mode `/quit` ends the session at
 once.)
 
+## Register before the first prompt
+
+Optional on a Mac with Codex CLI 0.180.0 in daemon mode. Linux has the same checks but is untested.
+Windows keeps first-prompt registration. This works in a checkout already joined to a team.
+
+**Decide first.** This replaces your custom footer. Codex can start the local provider even if you decline
+hook trust. It receives status data including account and usage, uses only the thread id and working directory
+and checks trust locally. With inbound accepted a teammate can start a turn under your existing permissions
+before you type. Read [Security, section 16](../../security.md) before enabling it.
+
+1. Install and trust the plugin and run a first prompt once to populate the binary cache. Find the executable
+   for that plugin version under `~/.local/share/brigade/bin/` (or `$XDG_DATA_HOME/brigade/bin/`).
+   Use the compiled `brigade-<version>-<os>-<arch>` file. Keep its version in step with the plugin on upgrades.
+2. In your own `~/.codex/config.toml`, add the server below and put the provider setting in your existing
+   `[tui]` table if you have one. Replace the example command with the absolute path from step 1.
+   With a custom Codex home, use its config and pass its absolute path as `CODEX_HOME` in the server's `env`.
+
+   ```toml
+   [mcp_servers.brigade_status]
+   command = "/absolute/path/to/brigade-<version>-<os>-<arch>"
+   args = ["hook", "codex-statusline"]
+
+   [tui]
+   status_line_provider = { server = "brigade_status", tool = "footer" }
+   ```
+
+3. Restart Codex in the exact directory you already trust. Leave the prompt empty and check `brigade sessions`
+   from another terminal. The footer alone does not confirm registration. A new thread, including `/new`, gets
+   its own session. Resume uses the same thread. The first turn supplies the model and normal startup context.
+
+If the local daemon, thread, directory trust, provider selection or plugin hooks cannot be verified, use a
+first prompt as usual. To turn this off, remove both additions or restore your previous provider and restart.
+Already registered threads keep their normal lifetime.
+
 ## Known gaps
 
 It works: a message sent to an idle Codex session starts a turn there and is answered (Codex CLI 0.166.0 on macOS
@@ -77,8 +111,8 @@ follows 0.57.0: 10 seconds). On a team that lives on a Brigade server the same w
 server on the same machine: the session registered, stood on the server's roster and answered another member's
 message; the reply was stored 88 seconds after the send, two approvals included).
 
-- **Codex asks you to review Brigade's hooks again once for every release**, and until you trust them nothing
-  of Brigade runs: no registration, no message. Its trust covers every file of the installed package (measured
+- **Codex asks you to review Brigade's hooks again once for every release**, and until you trust them the hooks
+  stay off. There is no new registration through the provider either. Its trust covers every file of the installed package (measured
   2026-11-22), and every release changes the package. Between two releases nothing changes it
   ([What you get, and when](#what-you-get-and-when)). The start in which Codex fetches the changed package may
   not ask: on 2026-11-23 one such start showed `Hook failed: plugin contents changed; hook approval required`
