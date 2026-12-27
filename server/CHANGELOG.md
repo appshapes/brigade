@@ -21,7 +21,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 - **The search finds requirements too** (work item 669). In the board's app the page `Search`, and the box that `/` and Cmd+K or Ctrl+K open, look in the
   label, the title, the text and the comments of every requirement as they do in a work item's. What is found says which it is: a
   requirement has its label, how it stands and its project, and leads to its place on the project's page. On the page `Search`, `R17`, or the project's name with it, finds
-  that one first; in the box, requirements stand under a heading of their own after the work items. A team with no project has the search it had
+  that one first; in the box, requirements stand under a heading of their own after the work items.
+  They take no work item's place: each kind has its own fifty and its own count. A requirement of a dropped project is found and says so. Whatever way
+  leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
+  box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ## [0.14.0] — 2026-12-27

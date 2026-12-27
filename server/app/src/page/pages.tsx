@@ -12,7 +12,7 @@ import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
 import { Face, ItemMark, ListMark, numbered, standWord, whereWord } from "./looks.tsx";
-import { Excerpt, Marked, useSearch } from "./over.tsx";
+import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
 import { READS, Sign } from "./requirement.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useWhere, useWords } from "./ui.tsx";
@@ -33,7 +33,7 @@ export function SearchPage(): ReactNode {
   const [words, type] = useWords(asked, (words) => {
     void navigate({ to: "/$team/search", params: { team }, search: (words ? { words } : {}) as never, replace: true });
   });
-  const { found, more, state } = useSearch(words);
+  const { found, more, moreRequirements, state } = useSearch(words);
   const onKeyDown = useRows(hitsAt, box, state === "asks");
   const byNumber = /^#?\d+$/.test(words.trim()) ? shown.items.filter((item) => hasWords(item, words)) : [];
   const hits: Hit[] = [
@@ -46,6 +46,10 @@ export function SearchPage(): ReactNode {
     }),
   ];
   const hasProjects = !!shown.projects?.length;
+  const requirements = hits.filter((hit) => "one" in hit).length;
+  const items = hits.length - requirements;
+  const counted = (count: number, isMore: boolean, name: string) => count > 0 && `${count}${isMore ? " and more" : ""} ${name}${count === 1 ? "" : "s"}`;
+  const all = requirements === 0 ? `${items}${more ? " and more" : ""}` : [counted(items, more, "work item"), counted(requirements, moreRequirements, "requirement")].filter(Boolean).join(", ");
   const hitOf = ({ item, excerpt }: { item: Item; excerpt: Found | undefined }) => (
     <li key={item.id}>
       <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
@@ -65,7 +69,7 @@ export function SearchPage(): ReactNode {
         {words && <button type="button" className="quiet-act" aria-label="Take the words away" title="Take the words away" onClick={() => (type(""), box.current?.focus())}><Icon is="close" /></button>}
       </div>
       <p role="status" className={words.trim() ? "quiet" : "said"}>
-        {typeof state === "object" ? state.error : !words.trim() ? "" : state === "asks" ? "Searching…" : `${hits.length}${more ? " and more" : ""} found`}
+        {typeof state === "object" ? state.error : !words.trim() ? "" : state === "asks" ? "Searching…" : `${all} found`}
       </p>
       {!words.trim() && (
         <Empty icon="search" title={hasProjects ? "Search work items and requirements" : "Search everything anybody wrote"}>
@@ -89,7 +93,7 @@ function RequirementHit({ id, one, excerpt, words }: { id: string; one: FoundReq
   const shown = useShown();
   const { team } = useWhere();
   const to = useToProject();
-  const project = shown.projects?.find(({ id }) => id === one.project)?.name;
+  const project = projectOf(shown, one);
   const click = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();

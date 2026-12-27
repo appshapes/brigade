@@ -142,6 +142,73 @@ for (const browser of BROWSERS) {
     await dialog(page).waitFor();
   });
 
+  each("one of a dropped project says so, and its page still opens there", async (session, page) => {
+    elsewhere(session.board(), { do: "drop-project", id: LANTERN, dropped: true });
+    await session.open("search?words=r7");
+    await found(page, 7).waitFor();
+    assert.equal(await found(page, 7).locator(".in").innerText().then((text) => text.replace(/\s+/g, " ")), "Not yet · dropped project Lantern");
+    await found(page, 7).click();
+    await isAt(page, 7);
+  });
+
+  each("one that cannot come to the top of the page is ringed, by the mouse and by a key", async (session, page) => {
+    const isRinged = () => page.evaluate(() => getComputedStyle(document.activeElement!, "::after").borderTopStyle === "solid");
+    await session.open("search?words=r12");
+    await found(page, 12).click();
+    await isAt(page, 12);
+    assert.ok(await isRinged(), "by the mouse");
+    await page.goBack();
+    await found(page, 12).focus();
+    await page.keyboard.press("Enter");
+    await isAt(page, 12);
+    assert.ok(await isRinged(), "by a key");
+  });
+
+  each("one that is the first under a heading is shown with it, and another clear of the line over it", async (session, page) => {
+    for (const [nth, part] of [[5, "h2"], [6, ".need"]] as const) {
+      await session.open(`search?words=lantern r${nth}`);
+      await found(page, nth).click();
+      await isAt(page, nth);
+      const [over, first] = await page.evaluate((part) => {
+        const [line, row] = [document.querySelector(".tally")!, document.activeElement!.closest("li")!];
+        return [line.getBoundingClientRect().bottom, row.querySelector(part)!.getBoundingClientRect().top];
+      }, part);
+      assert.ok(first! >= over! + 8 && first! < over! + 40, `${nth}: ${first} under ${over}`);
+    }
+  });
+
+  each("each kind is counted in its own number", async (session, page) => {
+    elsewhere(session.board(), { do: "comment-requirement", id: requirement(2), text: "The quillwort grows here" });
+    await session.open("search?words=quillwort");
+    await words(page, "1 requirement found").waitFor();
+    elsewhere(session.board(), { do: "comment-requirement", id: requirement(3), text: "The quillwort grows here" });
+    await box(page).fill("quillwort grows");
+    await words(page, "2 requirements found").waitFor();
+    elsewhere(session.board(), { do: "comment", id: session.some(({ list }) => list === "doing").id, text: "The moonwort grows here" });
+    elsewhere(session.board(), { do: "comment-requirement", id: requirement(4), text: "The moonwort grows here" });
+    await box(page).fill("moonwort");
+    await words(page, "1 work item, 1 requirement found").waitFor();
+  });
+
+  each("requirements take no work item's place, and each kind is counted", async (session, page) => {
+    const board = session.board();
+    const items = [...board.held.values()].slice(0, 45);
+    for (const { whole } of items) elsewhere(board, { do: "comment", id: whole.id, text: "The quillwort grows here" });
+    for (let nth = 1; nth <= 12; nth++) elsewhere(board, { do: "comment-requirement", id: requirement(nth), text: "The quillwort grows here" });
+    await session.open("search?words=quillwort");
+    await words(page, "45 work items, 12 requirements found").waitFor();
+    assert.equal(await page.locator(".hits [data-id]").count(), 45);
+  });
+
+  each("with the line lost the menu says so", async (session, page) => {
+    await session.open("board");
+    await page.route("**/app/api/search", (route) => route.abort());
+    await page.keyboard.press("/");
+    await page.keyboard.type("quillwort");
+    await dialog(page).getByText("The server could not be reached.").waitFor();
+    assert.equal(await dialog(page).getByText("Nothing has these words.").count(), 0);
+  });
+
   each("on a phone the end of a row is cut in the project's name and never in how it stands", async (session, page) => {
     elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "Everything for the skippers of the north coast" });
     await session.open("search?words=r7");

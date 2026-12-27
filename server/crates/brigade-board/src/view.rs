@@ -472,6 +472,17 @@ pub enum Place {
     Comment,
 }
 
+/// What a search found, and of which kind there is more than it answers with.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Search<'a> {
+    pub found: Vec<Found<'a>>,
+    /// More work items.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub more_requirements: bool,
+}
+
 /// One work item or requirement that a search found.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Found<'a> {
@@ -491,13 +502,17 @@ pub struct FoundRequirement<'a> {
     pub title: &'a str,
     /// How the page reads it.
     pub reads: &'a str,
+    /// The name of its project where that is dropped: the app has the names of the others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dropped_project: Option<&'a str>,
 }
 
 /// What a search found, before it is put in order and cut.
 struct Hit<'a> {
     id: &'a str,
     updated_at: Instant,
-    requirement: Option<&'a Requirement>,
+    /// With the name of its project where that is dropped.
+    requirement: Option<(&'a Requirement, Option<&'a str>)>,
     /// Before everything else stand the requirements whose label is one of the words: the more of the words the name of
     /// its project has the sooner, and else in the order of the projects.
     rank: Rank,
@@ -1081,17 +1096,17 @@ impl Board {
     }
 
     /// The work items and the requirements that have every word of `query`, letter case aside, in the title, the
-    /// description or the comments: `most` of them, those found in a title first, then in a description, then in a
-    /// comment, and the last changed first among each. A requirement whose label is one of the words, or
-    /// was, is before them all, and first the one whose project's name has the most of the others. The name of its project counts for each: "Lantern R17" is one. Those of a dropped project,
-    /// whose page nothing leads to, are left out. It says too whether there are more.
+    /// description or the comments: `most` of each, those found in a title first, then in a description, then in a
+    /// comment, and the last changed first among each. The name of its project counts for a requirement: "Lantern R17"
+    /// is one. One whose label is one of the words, or was, is before them all, and first the one whose project's name
+    /// has the most of the others; the dropped projects come last there.
     #[must_use]
-    pub fn search(&self, query: &str, most: usize) -> (Vec<Found<'_>>, bool) {
+    pub fn search(&self, query: &str, most: usize) -> Search<'_> {
         // The last word may be half a one then, which every text with the whole one has too.
         let query = without_case(&query.chars().take(MAX_QUERY).collect::<String>());
         let words: Vec<&str> = query.split_whitespace().collect();
         if words.is_empty() {
-            return (Vec::new(), false);
+            return Search::default();
         }
         let mut hits: Vec<Hit<'_>> = Vec::new();
         for item in self.items() {
@@ -1109,12 +1124,12 @@ impl Board {
                 });
             }
         }
-        let projects = self.projects();
-        let projects: BTreeMap<&str, (usize, &str)> = projects
-            .iter()
-            .filter(|project| !project.dropped)
+        let mut projects = self.projects();
+        projects.sort_by_key(|project| project.dropped);
+        let projects: BTreeMap<&str, (usize, &Project)> = projects
+            .into_iter()
             .enumerate()
-            .map(|(nth, project)| (project.record.id.as_str(), (nth, project.name.as_str())))
+            .map(|(nth, project)| (project.record.id.as_str(), (nth, project)))
             .collect();
         for one in self.requirements() {
             let Some((nth, project)) = projects.get(one.project.as_str()) else {
@@ -1127,13 +1142,13 @@ impl Board {
                 .any(|label| words.contains(&without_case(label).as_str()));
             titles.push(&one.title.text);
             let texts = texts_of(&titles, &one.text.text, &one.record.comments);
-            if let Some((place, text, at, length)) = first_of(&texts, &words, project) {
+            if let Some((place, text, at, length)) = first_of(&texts, &words, &project.name) {
                 hits.push(Hit {
                     id: &one.record.id,
                     updated_at: one.record.updated_at,
-                    requirement: Some(one),
+                    requirement: Some((one, project.dropped.then_some(project.name.as_str()))),
                     rank: if is_named {
-                        let name = without_case(project);
+                        let name = without_case(&project.name);
                         let names: Vec<&str> = name.split_whitespace().collect();
                         let named = words.iter().filter(|word| names.contains(word)).count();
                         (false, std::cmp::Reverse(named), *nth)
@@ -1151,24 +1166,35 @@ impl Board {
             let of = |hit: &Hit<'_>| (hit.rank, hit.place, std::cmp::Reverse(hit.updated_at));
             of(a).cmp(&of(b)).then_with(|| a.id.cmp(b.id))
         });
-        let more = hits.len() > most;
-        hits.truncate(most);
-        let is_any = hits.iter().any(|hit| hit.requirement.is_some());
+        // Each kind has its own `most`: a requirement takes no work item's place.
+        let (mut items, mut requirements) = (0, 0);
+        hits.retain(|hit| {
+            let nth = if hit.requirement.is_some() {
+                &mut requirements
+            } else {
+                &mut items
+            };
+            *nth += 1;
+            *nth <= most
+        });
+        let is_any = requirements > 0;
         let behind = if is_any { self.behind() } else { Behind::default() };
-        let found = hits
-            .into_iter()
-            .map(|hit| Found {
-                id: hit.id,
-                r#in: hit.place,
-                excerpt: excerpt(hit.text, hit.at, hit.length),
-                requirement: hit.requirement.map(|one| FoundRequirement {
-                    project: &one.project,
-                    label: &one.label,
-                    title: &one.title.text,
-                    reads: self.reading(one, &behind).reads,
-                }),
-            })
-            .collect();
-        (found, more)
+        let found = hits.into_iter().map(|hit| Found {
+            id: hit.id,
+            r#in: hit.place,
+            excerpt: excerpt(hit.text, hit.at, hit.length),
+            requirement: hit.requirement.map(|(one, dropped_project)| FoundRequirement {
+                project: &one.project,
+                label: &one.label,
+                title: &one.title.text,
+                reads: self.reading(one, &behind).reads,
+                dropped_project,
+            }),
+        });
+        Search {
+            found: found.collect(),
+            more: items > most,
+            more_requirements: requirements > most,
+        }
     }
 }

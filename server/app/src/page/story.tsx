@@ -12,7 +12,7 @@ import { called, Face } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
-import { useUi } from "./ui.tsx";
+import { show, useUi } from "./ui.tsx";
 
 type Told = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
 /** A comment, or what happened between two of them. */
@@ -23,12 +23,6 @@ const IN_A_ROW = 2;
 const THERE: ReadonlySet<string> = new Set([
   "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
 ]);
-
-/** It is seen which one was meant, until the focus goes on: a browser draws that by itself only for whoever pressed a key. */
-function show(at: HTMLElement): void {
-  at.dataset.ledTo = "";
-  at.addEventListener("blur", () => delete at.dataset.ledTo, { once: true });
-}
 
 /** What somebody pressed elsewhere on the page, a decision by its version or a comment itself, and what had the focus then. */
 export interface Sought {

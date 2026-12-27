@@ -161,18 +161,21 @@ export class Board {
       });
     };
     for (const { whole } of this.held.values()) look(whole.id, [whole.title], whole.description ?? "", whole.comments, whole.updated_at);
-    this.projects.wholes().forEach(({ name, requirements }, nth) => {
+    this.projects.wholes().forEach(({ name, dropped, requirements }, nth) => {
       const project = name.toLowerCase();
       const named = words.filter((word) => project.split(/\s+/).includes(word)).length;
       for (const { id, label, former_labels = [], title, text, comments, history, ...one } of requirements) {
         const labels = [label, ...former_labels];
         const rank = labels.some((label) => words.includes(label.toLowerCase())) ? [0, -named, nth] : [1, 0, 0];
-        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads } });
+        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads, ...(dropped && { dropped_project: name }) } });
       }
     });
     hits.sort((a, b) => a.rank.reduce((so, one, nth) => so || one - b.rank[nth]!, 0) || a.place - b.place || (a.updated < b.updated ? 1 : -1));
-    const found = hits.slice(0, 50).map(({ rank: _, place: __, updated: ___, ...hit }) => hit);
-    return hits.length > 50 ? { found, more: true } : { found };
+    // So many of each kind: a requirement takes no work item's place.
+    const all = { items: hits.filter(({ requirement }) => !requirement), requirements: hits.filter(({ requirement }) => requirement) };
+    const kept = new Set([...all.items.slice(0, 50), ...all.requirements.slice(0, 50)]);
+    const found = hits.filter((hit) => kept.has(hit)).map(({ rank: _, place: __, updated: ___, ...hit }) => hit);
+    return { found, ...(all.items.length > 50 && { more: true }), ...(all.requirements.length > 50 && { more_requirements: true }) };
   }
 
   // What changes it

@@ -1,7 +1,8 @@
 // What opens over the page: the command menu, what picks a value, a new work item, two texts that disagree, the keys.
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import type { Found, Item, Wait } from "../shapes.ts";
+import type { Shown } from "../core/store.ts";
+import type { Found, FoundRequirement, Item, Wait } from "../shapes.ts";
 import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
@@ -375,7 +376,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
     ...found.flatMap((hit): Option[] => {
       const one = hit.requirement;
       if (!one) return [];
-      const project = shown.projects?.find(({ id }) => id === one.project)?.name;
+      const project = projectOf(shown, one);
       return [{
         key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, shows: <Marked text={one.title} words={words} />, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
         hint: hit.in === "title" ? <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span> · <Marked text={project} words={words} /></span>}</span> : <>{project && <><Marked text={project} words={words} />: </>}<Excerpt of={hit} words={words} /></>,
@@ -394,7 +395,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   return (
     <Pick
       label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} isDue={state === "asks"} words={setWords}
-      none={words ? "Nothing has these words." : "Type a word or a number."}
+      none={!words ? "Type a word or a number." : typeof state === "object" ? state.error : state === "asks" ? "Searching…" : "Nothing has these words."}
       pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : go(key))}
     />
   );
@@ -413,20 +414,25 @@ export function Excerpt({ of: { excerpt: [before, word, after] }, words }: { of:
   return <span className="excerpt"><Marked text={before} words={words} /><mark>{word}</mark><Marked text={after} words={words} /></span>;
 }
 
+/** What a requirement that was found says of its project. */
+export function projectOf(shown: Shown, { project, dropped_project }: FoundRequirement): string | undefined {
+  return dropped_project === undefined ? shown.projects?.find(({ id }) => id === project)?.name : `dropped project ${dropped_project}`;
+}
+
 /** What the server finds in every text, a moment after the last word was typed. */
-export function useSearch(words: string): { found: Found[]; more: boolean; state: "done" | "asks" | { error: string } } {
+export function useSearch(words: string): { found: Found[]; more: boolean; moreRequirements: boolean; state: "done" | "asks" | { error: string } } {
   const { team } = useWhere();
-  const [answer, setAnswer] = useState<{ words: string; found: Found[]; more: boolean; error?: string }>({ words: "", found: [], more: false });
+  const [answer, setAnswer] = useState<{ words: string; found: Found[]; more?: true; more_requirements?: true; error?: string }>({ words: "", found: [] });
   const asked = words.trim();
   useEffect(() => {
-    if (!asked) return setAnswer({ words: "", found: [], more: false });
+    if (!asked) return setAnswer({ words: "", found: [] });
     const ended = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const { found, more } = await ask("search", { team_ref: team, query: asked }, ended.signal);
-        if (!ended.signal.aborted) setAnswer({ words: asked, found, more: more ?? false });
+        const answer = await ask("search", { team_ref: team, query: asked }, ended.signal);
+        if (!ended.signal.aborted) setAnswer({ words: asked, ...answer });
       } catch (error) {
-        if (!ended.signal.aborted) setAnswer({ words: asked, found: [], more: false, error: sentence(error) });
+        if (!ended.signal.aborted) setAnswer({ words: asked, found: [], error: sentence(error) });
       }
     }, 120);
     return () => {
@@ -435,7 +441,7 @@ export function useSearch(words: string): { found: Found[]; more: boolean; state
     };
   }, [asked, team]);
   const state = answer.words !== asked ? "asks" : answer.error ? { error: answer.error } : "done";
-  return { found: answer.found, more: answer.more, state };
+  return { found: answer.found, more: !!answer.more, moreRequirements: !!answer.more_requirements, state };
 }
 
 function AllKeys({ commands, close }: { commands: () => Command[]; close: () => void }) {

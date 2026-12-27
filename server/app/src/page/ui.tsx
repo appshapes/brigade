@@ -121,6 +121,12 @@ export function useOpenItem(): OpenItem {
   return useMemo(() => ({ address, click, go }), [address, click, go]);
 }
 
+/** It is seen which one was meant, until the focus goes on: a browser draws that by itself only for whoever pressed a key. */
+export function show(at: HTMLElement): void {
+  at.dataset.ledTo = "";
+  at.addEventListener("blur", () => delete at.dataset.ledTo, { once: true });
+}
+
 /** Goes to a project, or to a requirement on its page. */
 export function useToProject(): (project: string, requirement?: string) => void {
   const { team, project: here } = useWhere();

@@ -21,7 +21,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
-import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
 export function useProject(id: string | undefined): Project | null | undefined {
@@ -112,8 +112,13 @@ function Whole({ project }: { project: Project }) {
     if (!to?.requirement || to.project !== project.id) return;
     const row = document.getElementById(to.requirement);
     if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
-    row?.scrollIntoView();
-    row?.focus({ preventScroll: true });
+    if (row) {
+      // One near the end of the page cannot come to its top, so where it stands does not say that it was meant.
+      show(row);
+      // With the heading over it, where it is the first there.
+      (row.closest("li") ?? row).scrollIntoView();
+      row.focus({ preventScroll: true });
+    }
     setLost((had) => (row ? undefined : { id: to.requirement!, nth: (had?.nth ?? 0) + 1 }));
     seek(undefined);
   }, [sought, seek, only, requirements, project.id]);
