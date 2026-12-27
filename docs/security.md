@@ -1195,9 +1195,18 @@ Claude Code one, with these differences in what stands between a teammate's mess
   write Brigade makes under `~/.claude` (section 6) do not run for a Codex session; the inbound option
   (`team_inbound` in `codex-options.json`) is the one knob, accept by default.
 - **Trusting the hooks is yours.** Installing the plugin does not trust its hooks; the first launch afterwards
-  asks, and `/hooks` in a session does the same, once. Until then nothing of Brigade runs in Codex. The
+  asks, and `/hooks` in a session does the same, once. Until then the plugin hooks stay off by default. The
   `--dangerously-bypass-hook-trust` flag runs them without that review and puts Codex in embedded mode, where a
   queued message waits for a poll of a few seconds (measured 3 s) instead of starting the turn at once.
+- **The optional status line runs before hook trust** (ADR 0086). Configuring its local MCP server allows the
+  process to start even if you decline hook trust. Selecting its footer gives it status data including account,
+  usage, model and workspace fields. It takes only the thread id and working directory. Local replies can
+  include configuration and a thread preview. Unrelated data is neither logged nor forwarded.
+  Before any team access the provider checks that the local socket peer is its Codex parent, the thread is an
+  idle local interactive thread in the same directory, the user and effective settings select this provider and
+  trust that directory, and the thread has all three enabled, trusted Brigade plugin commands. A failed check
+  leaves registration to the hooks. These checks are at registration, with the same local-user limit as above.
+  With inbound accepted, a teammate can start the first turn under your existing permissions before you type.
 - **`SessionEnd` does not fire on `/quit`** in daemon mode, so the close is the watcher's liveness poll of the
   Codex process and the lease, never the hook's.
 

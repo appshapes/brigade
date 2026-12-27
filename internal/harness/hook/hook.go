@@ -416,6 +416,9 @@ func noSyncPeer() *string { return nil }
 // for a missing or unknown subcommand or flag, which no hooks.json ever
 // produces.
 func Run(args []string, streams cli.Streams, environ []string, deps Deps) int {
+	if len(args) == 1 && args[0] == "codex-statusline" {
+		return codexStatus(streams, func(ctx context.Context, t footerThread) { attachCodex(ctx, t, environ, deps) })
+	}
 	a, perr := parseArgs(args)
 	if perr != "" {
 		cmd, _ := cli.Lookup("hook")
@@ -573,6 +576,7 @@ func followFlag(name string) bool {
 
 // A run is one hook invocation.
 type run struct {
+	codexEnded   func() bool
 	grokDeadline time.Time
 	// grokOpened is what this run found of a Grok Build session that
 	// Brigade did not expect and went on over, each once, in the order

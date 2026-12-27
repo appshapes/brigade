@@ -4,6 +4,7 @@ package hook
 
 import (
 	"encoding/json/v2"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -430,4 +432,83 @@ func TestCodexPromptRefreshesHostProcessPIDOnResume(t *testing.T) {
 	if f.spawner.count() != 2 {
 		t.Fatalf("steady-state prompt spawned again: %d, want 2", f.spawner.count())
 	}
+}
+func TestCodexRegistrationHandoff(t *testing.T) {
+	for _, source := range []string{"startup", "resume"} {
+		t.Run(source, func(t *testing.T) {
+			f := newCodexFixture(t)
+			f.spawner.watcherPID = testutil.NewSleeper(t)
+			seam := f.useSeam(map[string][]fakeadapterResponse{"session register": {okResp(registerDoc("brigade-sess-1", "checkout", false))}, "session heartbeat": {okResp(heartbeatDoc()), okResp(heartbeatDoc())}})
+			for i := range 2 {
+				document := f.codexDoc("SessionStart", source)
+				if i == 0 {
+					document = f.doc(map[string]any{"session_id": f.nativeID, "cwd": f.cwd, "hook_event_name": "SessionStart", "source": "startup"})
+				}
+				exit, out, e := f.run(SubSessionStart, document)
+				if exit != 0 || !strings.Contains(out, "brigade-sess-1") {
+					t.Fatalf("start: %d %s %s", exit, out, e)
+				}
+			}
+			if exit, _, e := f.run(SubPrompt, f.codexDoc("UserPromptSubmit", "")); exit != 0 {
+				t.Fatal(e)
+			}
+			if m := f.mustMap(); m.Model != "gpt-5.6-sol" || m.BrigadeSessionID != "brigade-sess-1" || m.HostProcessPID != f.pid || len(seam.callsFor("session register")) != 1 || f.spawner.count() != 1 {
+				t.Fatalf("calls %v spawns %d", seam.verbs(), f.spawner.count())
+			}
+		})
+	}
+}
+
+func TestCodexEndDuringRegistration(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	f.useSeam(map[string][]fakeadapterResponse{"session register": {okResp(registerDoc("brigade-sess-1", "checkout", false))}})
+	f.run(SubSessionStart, f.codexDoc("SessionStart", "startup"))
+	f.mustMap()
+	facts := facts{host: f.host, pid: f.key(), stateDir: f.stateDir, hostProcessPID: f.pid}
+	r := newRun(cli.Streams{Out: io.Discard, Err: io.Discard}, f.env(), f.deps.withDefaults(), hookArgs{host: f.host})
+	in := input{SessionID: f.nativeID}
+	before := codexEnd(facts)
+	release, ok := r.registrationGate(t.Context(), facts, in, before, 0)
+	if !ok {
+		t.Fatal("gate")
+	}
+	f.run(SubSessionEnd, f.codexDoc("SessionEnd", ""))
+	ended := r.codexEnded()
+	release()
+	if !ended || f.mapExists() {
+		t.Fatal("lost an end during registration")
+	}
+	if unlock, ok := r.registrationGate(t.Context(), facts, in, before, 0); ok {
+		unlock()
+		t.Fatal("late attach won after end")
+	}
+	if unlock, ok := r.registrationGate(t.Context(), facts, in, codexEnd(facts), 0); !ok {
+		t.Fatal("blocked later resume")
+	} else {
+		unlock()
+	}
+}
+
+func TestCodexFooterResumeUsesHookState(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	f.useSeam(nil)
+	f.run(SubSessionEnd, f.codexDoc("SessionEnd", ""))
+	target := footerThread{ID: f.nativeID}
+	target.Workspace.Cwd = f.cwd
+	r, in, got, err := footerRun(target, f.env("XDG_STATE_HOME="+t.TempDir()), f.deps, f.host, filepath.Join(f.dirs.Home, ".codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := codexEnd(got)
+	if before == nil || got.stateDir != f.stateDir {
+		t.Fatal("provider missed the previous end")
+	}
+	release, ok := r.registrationGate(t.Context(), got, in, before, 0)
+	if !ok {
+		t.Fatal("previous end blocked resume")
+	}
+	release()
 }

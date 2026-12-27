@@ -70,6 +70,11 @@ func Check(path string, lookup LookupFunc) (Verdict, error) {
 // 3.2). It is what goes in Entry.TokenSHA256 and what the next hook
 // computes from its own environment to detect a rotated token.
 func TokenSHA256(token string) string {
+	// A watcher without a messaging token writes an empty field. Keep the
+	// same representation on both sides of the first-prompt handoff.
+	if token == "" {
+		return ""
+	}
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }

@@ -23,6 +23,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
+- **Codex CLI can register before the first prompt** (work item 662, ADR 0086). The optional
+  [Brigade status line](docs/team-member/install/codex.md#register-before-the-first-prompt) runs locally before
+  hook trust. Once it verifies trust, a teammate can start the first turn. The default stays the same.
+
 - **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0085). The agent starts
   `brigade inbox wake` in the background when Brigade's line at the start asks for it. When a message comes and no turn
   runs, it wakes the session with a short fixed notice, and the message follows as it does on any turn. The waker

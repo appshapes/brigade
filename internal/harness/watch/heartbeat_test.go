@@ -691,3 +691,18 @@ func TestOneShotCommandsWithoutStdinCommands(t *testing.T) {
 		t.Errorf("an adapter child received a messaging variable")
 	}
 }
+
+func TestCodexFirstPromptSuppliesModel(t *testing.T) {
+	t.Parallel()
+	fx := newFixture(t, fixtureOptions{host: "codex"})
+	record := filepath.Join(t.TempDir(), "commands.ndjson")
+	fx.useHelper("record=" + record)
+	fx.writeMapWith(func(m *sessionmap.ByPID) { m.Model = "" })
+	deps := fx.deps()
+	deps.HeartbeatInterval = 150 * time.Millisecond
+	r := fx.start(deps, fx.args()...)
+	defer r.stopAndWait()
+	testutil.Await(t, waitShort, pollEvery, "initial heartbeat", func() bool { return len(recordedHeartbeats(t, record)) > 0 }, nil)
+	fx.writeMapWith(func(m *sessionmap.ByPID) { m.Model = "first-turn" })
+	testutil.Await(t, waitShort, pollEvery, "first real model", func() bool { return strings.HasPrefix(lastHeartbeatFacts(t, record), "first-turn/") }, nil)
+}

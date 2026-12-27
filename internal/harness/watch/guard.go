@@ -38,16 +38,12 @@ func (w *watcher) acquire() (bool, int) {
 		w.log.Error("cannot read this process's start token", adlog.Err(err))
 		return false, protocol.CodeInternal.Exit()
 	}
-	tokenSHA := ""
-	if w.rc.token != "" {
-		tokenSHA = pidfile.TokenSHA256(w.rc.token)
-	}
 	w.entry = pidfile.Entry{
 		PID:              self,
 		StartToken:       info.StartToken,
 		BrigadeSessionID: w.sessionID,
 		SocketPath:       w.rc.socketPath,
-		TokenSHA256:      tokenSHA,
+		TokenSHA256:      pidfile.TokenSHA256(w.rc.token),
 		Version:          buildinfo.String(),
 	}
 	for attempt := range guardAttempts {

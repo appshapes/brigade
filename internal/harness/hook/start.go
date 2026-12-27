@@ -48,6 +48,13 @@ func (r *run) sessionStart() int {
 		r.fail("session-start: session facts", err, notConnected(code))
 		return 0
 	}
+	ctx, cancel := r.hookContext(startBudget)
+	defer cancel()
+	release, ok := r.registrationGate(ctx, f, in, codexEnd(f), 12*time.Second)
+	if !ok {
+		return 0
+	}
+	defer release()
 	if in.Source == sourceCompact {
 		// /compact re-fires SessionStart in the same process with the
 		// same native id: refresh the map, no network.
@@ -55,8 +62,7 @@ func (r *run) sessionStart() int {
 		r.zeroDoingStamp(f)
 		return 0
 	}
-	ctx, cancel := r.hookContext(startBudget)
-	defer cancel()
+
 	r.starting = true
 	r.connect(ctx, f, in, r.deps.PidfileWait)
 	return 0
