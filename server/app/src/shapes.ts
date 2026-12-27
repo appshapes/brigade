@@ -368,7 +368,11 @@ export interface ProjectRow {
   holds: number;
   in_part: number;
   does_not_hold: number;
+  /** Of those that do not hold, how many did before. Absent for none. */
+  no_longer?: number;
   unsaid: number;
+  /** Of the `unsaid`, how many were said to hold with a release that is still to come. Absent for none. */
+  awaits?: number;
   in_doubt: number;
   /** The position of the last change after which its page may read differently: a page that was read before that is read again. */
   changed: number;
@@ -390,6 +394,8 @@ export interface Work {
   stands: Stands | ListKey;
   assignee?: string;
   waits_on?: Wait[];
+  /** When it was done, on work that serves a requirement of which nobody has said whether it holds. */
+  done_at?: Time;
 }
 
 /** An answer that a mark is still so. The server gives its `version`, which the page does not know of one it has just sent. */
@@ -695,6 +701,8 @@ export interface FoundRequirement {
   label: string;
   title: string;
   reads: Reads;
+  /** It was said to hold with a release that is still to come, and nobody has said how it is today. */
+  awaits?: true;
   /** The name of its project where that is dropped: the frame has the names of the others. */
   dropped_project?: string;
 }

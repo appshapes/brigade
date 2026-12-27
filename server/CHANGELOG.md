@@ -26,6 +26,14 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
   box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **Every project on one page, with all that waits for an answer** (work item 667). `Projects` in the side bar of the board's app is a link now, to a page that
+  has each project with how many of its requirements hold, hold in part, do not hold, await a release or were never spoken of, its last release and the
+  next, and what is in progress. Below stands every requirement of every project that waits for an answer, under what caused the question, the newest
+  first: a release that came out, a work item that was done. Each is answered there, or all of one cause at once, with one undo.
+  A requirement that was said to hold with a release that is not out yet is counted as awaiting it, there, on its project's page and in the
+  search, and no longer among those of which nothing was said; when its work is done, nobody is asked about it before the release is out.
+  `Yes, all 3 are so` on a project's page has an undo too. A team with no project sees nothing of it
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ## [0.14.0] — 2026-12-27
 

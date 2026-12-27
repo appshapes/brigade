@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import type {
   ActAnswer, Cause, Changed, Comment, DecisionLine, Event, Mark, Project, ProjectAct, ProjectLimits, ProjectRow, Requirement, RequirementWhole, Still, ToSay, Wait, Work,
 } from "../src/shapes.ts";
+import { isAwaiting } from "../src/core/project.ts";
 import { checked, now, oneLine, refuse, said, block, type Author, type Whole } from "./board.ts";
 
 export const PROJECT_LIMITS: ProjectLimits = {
@@ -62,10 +63,12 @@ export class Projects {
       if (isDecided || said !== one.said) Object.assign(one, { said, at: position });
     }
     return [...this.all.values()].filter(({ project }) => !project.dropped).map((one) => {
-      const { id, name, requirements } = this.pageOf(one, links);
+      const page = this.pageOf(one, links);
+      const { id, name, requirements } = page;
       const count = (...reads: Requirement["reads"][]) => requirements.filter((one) => reads.includes(one.reads)).length;
       return {
         id, name, releases: one.project.releases.map(({ id, line, name, published, dropped }) => ({ id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }) })), requirements: requirements.length, holds: count("holds"), in_part: count("in_part"), does_not_hold: count("not_yet", "no_longer"), unsaid: count("unsaid"),
+        ...(count("no_longer") > 0 && { no_longer: count("no_longer") }), ...(requirements.some((one) => isAwaiting(page, one)) && { awaits: requirements.filter((one) => isAwaiting(page, one)).length }),
         in_doubt: requirements.filter(({ doubt }) => doubt).length, changed: one.at,
       };
     }).sort((a, b) => (a.name < b.name ? -1 : 1));
@@ -73,6 +76,12 @@ export class Projects {
 
   page(id: string): Project {
     return structuredClone(this.pageOf(this.of(id)));
+  }
+
+  /** Whether it was said to hold with a release that is still to come. */
+  awaits(id: string): boolean {
+    const page = this.pageOf(this.find(id).project);
+    return isAwaiting(page, page.requirements.find((one) => one.id === id)!);
   }
 
   /** Each by name, the dropped ones last, with its requirements whole: a search goes through their texts. */
@@ -247,8 +256,11 @@ export class Projects {
     const stands = ({ decision: one }: Comment) => (one?.kind === "question" ? one.reads === "answered" : one?.kind === "decision" && (one.reads === "stands" || one.reads === "apart"));
     const under = new Map([...this.items()].map((item) => [item.id, item.comments.filter(stands).length]));
     const decided_in = (links.serves.get(one.id) ?? []).flatMap(({ id }) => (under.get(id) ? [{ item: id, count: under.get(id)! }] : []));
-    const [served_by, broken_by] = [links.serves.get(one.id) ?? [], links.breaks.get(one.id) ?? []];
-    return { ...one, reads: this.reads(project, kept), comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }), ...(decisions.length > 0 && { decisions }), ...(decided_in.length > 0 && { decided_in }) };
+    const reads = this.reads(project, kept);
+    // The day of the last change does for the one that it was done on.
+    const doneAt = ({ id, stands }: Work) => (reads === "unsaid" && stands === "done" ? { done_at: [...this.items()].find((item) => item.id === id)!.updated_at } : {});
+    const [served_by, broken_by] = [(links.serves.get(one.id) ?? []).map((work): Work => ({ ...work, ...doneAt(work) })), links.breaks.get(one.id) ?? []];
+    return { ...one, reads, comments: comments.length, ...(served_by.length > 0 && { served_by }), ...(broken_by.length > 0 && { broken_by }), ...(decisions.length > 0 && { decisions }), ...(decided_in.length > 0 && { decided_in }) };
   }
 
   private reads({ requirements }: One, { mark, replaced_by, held }: Kept): Requirement["reads"] {

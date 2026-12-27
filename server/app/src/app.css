@@ -116,6 +116,12 @@ kbd {
 .side .team { flex: 0 1 auto; min-width: 0; padding: 0 6px; gap: 8px; font-size: var(--read); }
 .side :is(.team, .account) > .icon { width: 12px; height: 12px; }
 .side h2 { padding: 16px 8px 4px; color: var(--quiet); font-size: var(--small); font-weight: var(--plain); }
+/* A heading that leads to a page of its own. */
+.side h2:has(a) { padding-block: 12px 2px; }
+.side h2 a { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin: 0 -8px; padding: 0 8px; border-radius: var(--round); color: inherit; text-decoration: none; }
+.side h2 a:hover { background: var(--over); color: var(--text); }
+.side h2 a[aria-current] { background: var(--chosen); color: var(--text); }
+.side h2 a .icon { width: 12px; height: 12px; }
 .side li { display: flex; align-items: center; border-radius: var(--round); }
 .side li a {
   display: flex; flex: 1; align-items: center; gap: 9px; min-width: 0; min-height: var(--control); padding: 0 8px; border-radius: var(--round); color: var(--quiet); text-decoration: none;
@@ -655,6 +661,30 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .link { display: grid; gap: 8px; justify-items: start; padding: 14px; border-radius: var(--round-card); background: var(--raised); box-shadow: 0 0 0 1.5px var(--act); }
 .link input { width: 100%; }
 
+/* Every project: how each stands, and what of them waits for an answer. */
+.projects > section { max-width: 54rem; }
+.lines .standing { flex-wrap: wrap; gap: 5px 9px; padding-block: 10px; }
+.lines .standing .title { flex: 1 0 60%; overflow-wrap: anywhere; white-space: normal; }
+.standing > .small:not(.to-answer) { flex: 1 0 100%; }
+.standing .counts { display: flex; flex-wrap: wrap; gap: 3px 16px; font-variant-numeric: tabular-nums; }
+.counts > span { display: inline-flex; align-items: center; gap: 6px; }
+.standing .to-answer { color: var(--warn); font-weight: var(--strong); }
+.cause { padding: 0 10px; }
+.cause h3 { margin: 0; font-size: var(--body); overflow-wrap: anywhere; }
+.cause h3 .quiet { white-space: nowrap; }
+.projects .nothing { padding: 0 10px; }
+.projects .part > .cause + .lines { margin-top: 6px; }
+.projects .part > * + .cause { margin-top: 20px; }
+.projects .part > header + .cause { margin-top: 2px; }
+.projects .lines .unsure { align-items: flex-start; }
+.projects .lines .unsure > a { align-items: flex-start; padding-block: 8px; }
+.projects .lines .unsure > a > .sign { margin-top: 2px; }
+.projects .lines .unsure .change { gap: 2px; overflow-wrap: anywhere; }
+.projects .lines .unsure .title { white-space: normal; }
+.projects .lines .unsure > .acts { flex: none; flex-wrap: nowrap; gap: 4px; padding-top: 6px; }
+.projects .lines .unsure > .quiet { padding: 10px 11px 0 0; }
+.for-all { display: flex; padding: 4px 5px 5px; }
+
 /* A project: its PRD reads as a page, and beside it stands the order in which the rest is made. */
 .page.project { display: grid; grid-template-columns: minmax(0, 44rem) minmax(16rem, 21rem); justify-content: center; gap: 48px; padding-top: 28px; }
 .page.project > * { width: 100%; margin: 0; }
@@ -711,7 +741,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .sign.holds .drawn { stroke: var(--sheet); }
 .sign.in_part { color: var(--amber); }
 .sign.no_longer { color: var(--bad); }
-.sign.unsaid .ring { stroke-dasharray: 2.4 2.5; }
+.sign:is(.unsaid, .awaits) .ring { stroke-dasharray: 2.4 2.5; }
 .front { align-self: start; }
 .front .label { display: block; margin-left: 22px; }
 .on-narrow { display: none; }
@@ -818,8 +848,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 @media (max-width: 760px) {
   :root { --control: 38px; --bar: 52px; }
   main { margin: 0; border-radius: 0; box-shadow: none; }
-  .on-desk, .crumbs .of-team, .crumbs li:has(+ .of-item) { display: none; }
-  .crumbs .of-team + li::before, .crumbs .of-item::before { display: none; }
+  .on-desk, .crumbs :is(.of-team, .of-projects), .crumbs li:has(+ .of-item) { display: none; }
+  .crumbs :is(.of-team, .of-projects) + li::before, .crumbs .of-item::before { display: none; }
   .top { padding: 0 8px; }
   .top .first { width: var(--control); justify-content: center; padding: 0; }
   .in-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -981,6 +1011,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .decides .its-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .decides .its-name { min-height: 0; }
   .waits-for .has-act a .end { display: none; }
+  .projects .lines .unsure { flex-wrap: wrap; gap: 0 8px; }
+  .projects .lines .unsure > a { flex: 1 0 100%; }
+  .projects .lines .unsure > .acts, .projects .lines .unsure > .quiet { padding: 0 0 8px 34px; }
+  /* As high as the buttons that stood there: the next row stays under the finger that pressed one. */
+  .projects .lines .unsure > .quiet { display: flex; align-items: center; gap: .35em; min-height: calc(var(--control) + 8px); }
   .by .put-away { top: -9px; min-height: 38px; }
   .cut.the-asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }

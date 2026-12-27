@@ -1,7 +1,7 @@
 // What a project's page says of its requirements and its releases, worked out of the rows and of nothing else.
 
-import type { Cause, Item, Mark, Project, ProjectText, Release, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
-import { placeOf, type Act } from "./acts.ts";
+import type { Cause, Item, Mark, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
+import { placeOf, type Act, type ActOn } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { bareId, onProject } from "./named.ts";
 
@@ -81,7 +81,7 @@ export function toConfirmTogether(project: Project): Together[] {
   return [...all.values()];
 }
 
-const SAID: [Mark["is"], says: string][] = [["holds", "to hold"], ["in_part", "to hold in part"], ["does_not_hold", "not to hold"], ["dropped", "to be dropped"]];
+export const SAID: [Mark["is"], says: string][] = [["holds", "to hold"], ["in_part", "to hold in part"], ["does_not_hold", "not to hold"], ["dropped", "to be dropped"]];
 const NAMED = 6;
 
 /** "R5 and R7 were said to hold with 1.4, and R9 to hold in part". */
@@ -99,10 +99,33 @@ export function saidWith(names: readonly string[], asked: readonly { label: stri
 export const promised = (project: Project, { coming = [] }: Requirement): Mark[] =>
   coming.filter(({ since }) => releasesOf(project, since).some(({ dropped }) => !dropped));
 
-/** Whether nobody has said if it holds, and work that serves it is done: the server asks at each one that is. */
-export const isDone = ({ reads, served_by = [] }: Requirement): boolean => reads === "unsaid" && served_by.some(({ stands }) => stands === "done");
+/** How a requirement stands on the page: as it reads, or that it awaits a release. */
+export type Standing = Reads | "awaits";
 
-export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(one) || toConfirm(project, one).length > 0;
+/**
+ * Whether it was said to hold, in part too, with a release that is still to come, and nobody has said how it is today. The server
+ * counts them for a project's row. Once the release is out it is asked about, and one that names a dropped release awaits nothing.
+ */
+export function isAwaiting(project: Project, one: Requirement): boolean {
+  if (one.reads !== "unsaid" || toConfirm(project, one).length > 0) return false;
+  return (one.coming ?? []).some(({ is, since }) => {
+    const releases = releasesOf(project, since);
+    if (is !== "holds" && is !== "in_part") return false;
+    return releases.length > 0 && releases.length === (since as { releases: string[] }).releases.length && releases.every(({ dropped }) => !dropped) && releases.some(({ published }) => !published);
+  });
+}
+
+export const standingOf = (project: Project, one: Requirement): Standing => (isAwaiting(project, one) ? "awaits" : one.reads);
+
+/** Whether nobody has said if it holds, today or with a release to come, and work that serves it is done. */
+export const isDone = (project: Project, one: Requirement): boolean =>
+  one.reads === "unsaid" && !!one.served_by?.some(({ stands }) => stands === "done") && !isAwaiting(project, one);
+
+export const isToAnswer = (project: Project, one: Requirement): boolean => one.doubt !== undefined || isDone(project, one) || toConfirm(project, one).length > 0;
+
+/** The act that confirms what was said for a release, now that it is out. */
+export const confirming = (id: string, { is, does, does_not, since }: Mark): ActOn<"mark-requirement"> =>
+  ({ do: "mark-requirement", id, is, ...(is === "in_part" && { does: does ?? "", does_not: does_not ?? "" }), ...(since && { since }) });
 
 /** What put a mark in doubt, as the end of "In doubt since …, after …". */
 export function causeWords(project: Project, { cause, item, release }: Cause): string {
@@ -125,7 +148,10 @@ export function causeWords(project: Project, { cause, item, release }: Cause): s
 }
 
 /** A release that says a day alone came out at the end of it, as the board orders them. */
-const out = ({ published = "" }: Pick<Release, "published">): number => Date.parse(published.length === 10 ? `${published}T23:59:59Z` : published);
+/** Whether two are the same cause of a doubt. */
+export const isCause = (one: Cause, other: Cause): boolean => one.cause === other.cause && one.at === other.at && one.item?.id === other.item?.id;
+
+export const out = ({ published = "" }: Pick<Release, "published">): number => Date.parse(published.length === 10 ? `${published}T23:59:59Z` : published);
 
 /**
  * Whether the board would go by a mark that is said now, and no more by the one it goes by: of several, the one that is true from
@@ -144,9 +170,9 @@ function isLast(project: Project, now: Pick<Mark, "since" | "at">, had: Mark): b
 }
 
 /** What came out last, of each line of releases the project has, and what comes next. */
-export function released(project: Project): { last: Release[]; next: Release[] } {
-  const last = new Map<string, Release>();
-  const next = new Map<string, Release>();
+export function released(project: { releases: readonly ReleaseName[] }): { last: ReleaseName[]; next: ReleaseName[] } {
+  const last = new Map<string, ReleaseName>();
+  const next = new Map<string, ReleaseName>();
   for (const one of project.releases) {
     const line = one.line ?? "";
     if (one.dropped) continue;

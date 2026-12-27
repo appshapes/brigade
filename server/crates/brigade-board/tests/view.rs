@@ -516,3 +516,82 @@ fn a_decision_is_a_line_where_it_is_listed() {
     );
     assert!(lines.iter().all(|line| line.get("took").is_none()));
 }
+
+/// What was said for a release to come is counted apart from what nobody ever said, until that release is out or dropped.
+#[test]
+fn a_project_counts_what_awaits_a_release() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let (lantern, next, other) = ("00000000000000d1", "00000000000000f1", "00000000000000f2");
+    let requirement = |nth: usize| {
+        let more =
+            json!({"requirement": {"project": lantern, "label": format!("R{nth}"), "title": "One", "place": "5"}});
+        file("requirements", &format!("00000000000000e{nth}"), 1, 2, more)
+    };
+    let mark = |nth: usize, n: usize, mark: Value| {
+        file(
+            "requirements",
+            &format!("00000000000000e{nth}"),
+            n,
+            3 + n,
+            json!({ "mark": mark }),
+        )
+    };
+    let release = |id: &str, name: &str| {
+        file("releases", id, 1, 1, json!({"release": {"project": lantern, "name": name}}))
+    };
+    let mut changes = vec![
+        file("projects", lantern, 1, 1, json!({"project": {"name": "Lantern"}})),
+        release(next, "1.0"),
+        release(other, "1.1"),
+    ];
+    changes.extend((1..=7).map(requirement));
+    changes.extend([
+        mark(1, 2, json!({"is": "holds", "since": {"releases": [next]}})),
+        mark(
+            2,
+            2,
+            json!({"is": "in_part", "does": "This.", "does_not": "That.", "since": {"releases": [next, other]}}),
+        ),
+        // It is not said to hold with it.
+        mark(3, 2, json!({"is": "does_not_hold", "since": {"releases": [next]}})),
+        // It is said how it is today, and what is to come changes no count.
+        mark(4, 2, json!({"is": "does_not_hold", "confirmed": true})),
+        mark(4, 3, json!({"is": "holds", "since": {"releases": [next]}})),
+        mark(5, 2, json!({"is": "holds", "confirmed": true})),
+        mark(5, 3, json!({"is": "does_not_hold", "confirmed": true})),
+    ]);
+    changes.push(change(
+        "00000000000000a1",
+        1,
+        6,
+        &json!({"set": {"number": 1, "title": "Serves R6", "list": "todo", "serves": {"add": ["00000000000000e6"]}}}),
+    ));
+    changes.push(change("00000000000000a1", 2, 7, &json!({"set": {"state": "done"}})));
+    changes.push(change("00000000000000a1", 3, 9, &json!({"comment": "Well done."})));
+    let row = |changes: &[(String, String)]| {
+        let row = json!(made(changes).frame().projects[0]);
+        ["does_not_hold", "no_longer", "unsaid", "awaits"].map(|count| row[count].as_u64().unwrap_or(0))
+    };
+    assert_eq!(row(&changes), [2, 1, 5, 2]);
+    let board = made(&changes);
+    let found = json!(board.search("R1", 50).found);
+    assert_eq!(found[0]["requirement"]["awaits"], true, "and a search says so");
+    let page = board.whole_project(board.project(lantern).unwrap());
+    let work = &page["requirements"][5]["served_by"][0];
+    assert_eq!(
+        json!([work["done_at"], work["stands"]]),
+        json!(["2026-12-01T09:07:00Z", "done"]),
+        "the day it was done, and not that of the last comment"
+    );
+    // One of the two releases is out: what was said for it alone is asked about, and what names both waits still.
+    let mut out = changes.clone();
+    out.push(file("releases", next, 2, 8, json!({"release": {"published": "2026-12-01"}})));
+    assert_eq!(row(&out), [2, 1, 5, 1]);
+    // What names a release that was dropped can be confirmed by nobody.
+    let mut dropped = changes.clone();
+    dropped.push(file("releases", other, 2, 8, json!({"release": {"dropped": true}})));
+    assert_eq!(row(&dropped), [2, 1, 5, 1]);
+}

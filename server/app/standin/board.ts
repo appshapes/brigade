@@ -167,7 +167,7 @@ export class Board {
       for (const { id, label, former_labels = [], title, text, comments, history, ...one } of requirements) {
         const labels = [label, ...former_labels];
         const rank = labels.some((label) => words.includes(label.toLowerCase())) ? [0, -named, nth] : [1, 0, 0];
-        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads, ...(dropped && { dropped_project: name }) } });
+        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads, ...(this.projects.awaits(id) && { awaits: true as const }), ...(dropped && { dropped_project: name }) } });
       }
     });
     hits.sort((a, b) => a.rank.reduce((so, one, nth) => so || one - b.rank[nth]!, 0) || a.place - b.place || (a.updated < b.updated ? 1 : -1));
