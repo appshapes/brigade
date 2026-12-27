@@ -949,6 +949,7 @@ for (const browser of BROWSERS) {
     // It opens where it is, with the focus on the whole of it.
     await line.click();
     await until(() => page.evaluate(() => !!document.activeElement?.matches("[data-version]") && document.activeElement.textContent!.includes("Who may book?")), "the focus on the decision");
+    assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none", "it is seen which one was meant");
     // One that comes while the page is open is there, and a question that is asked says of whom.
     const asked = decide(`requirements/${requirement(4)}`, "Is it kept?", { of: { person_id: kim.id } });
     await four.getByRole("button", { name: `Is it kept? Asked of ${kim.name}` }).waitFor();

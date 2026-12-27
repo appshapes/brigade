@@ -22,7 +22,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
-import { useOpenItem, useUi, useWhere } from "./ui.tsx";
+import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
 export function useProject(id: string | undefined): Project | null | undefined {
@@ -93,8 +93,14 @@ function Whole({ project }: { project: Project }) {
     if (!to?.requirement || to.project !== project.id) return;
     const row = document.getElementById(to.requirement);
     if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
-    row?.scrollIntoView();
-    row?.focus({ preventScroll: true });
+    if (row) {
+      // One near the end of the page cannot come to its top, so where it stands does not say that it was meant.
+      // The address can name a part of the page as well, which needs no ring.
+      if (row.dataset.requirement) show(row);
+      // With the heading over it, where it is the first there.
+      (row.closest("li") ?? row).scrollIntoView();
+      row.focus({ preventScroll: true });
+    }
     setLost((had) => (row ? undefined : { id: to.requirement!, nth: (had?.nth ?? 0) + 1 }));
     seek(undefined);
   }, [sought, seek, only, requirements, project.id]);
@@ -110,11 +116,12 @@ function Whole({ project }: { project: Project }) {
   useEffect(() => {
     const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));
     goes();
-    // Or it is typed over the one of this page. To what is there the browser went itself, and this is told later: whoever is elsewhere
-    // by now stays there.
+    // Or it is typed over the one of this page, or pressed there. To what is there the browser went itself, and this is told later:
+    // whoever is there still is shown it, and whoever is elsewhere by now stays there.
     const changes = ({ oldURL, newURL }: HashChangeEvent) => {
       if (oldURL.split("#")[0] !== newURL.split("#")[0]) return;
-      if (document.getElementById(location.hash.slice(1))) setLost(undefined);
+      const row = document.getElementById(location.hash.slice(1));
+      if (row && (row !== document.activeElement || !row.dataset.requirement)) setLost(undefined);
       else goes();
     };
     addEventListener("hashchange", changes);
@@ -138,11 +145,19 @@ function Whole({ project }: { project: Project }) {
       // It went elsewhere, or somebody clicked on nothing. When a button goes, nothing else has it; a dialog gives it back.
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
       onPointerDown={() => (focused.current = undefined)}
-      onClick={({ target, metaKey, ctrlKey, shiftKey }) => {
+      onClick={(event) => {
+        const { target, metaKey, ctrlKey, shiftKey } = event;
         // Safari gives a link that is clicked no focus.
         if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
-        if (to && !document.getElementById(to)) seek(ofRequirement(project.id, to));
+        if (!to || metaKey || ctrlKey || shiftKey) return;
+        const row = document.getElementById(to);
+        if (!row) seek(ofRequirement(project.id, to));
+        // The address has it already, so nothing tells of going there again.
+        else if (row.dataset.requirement && location.hash === `#${to}`) {
+          event.preventDefault();
+          seek(ofRequirement(project.id, to));
+        }
       }}
     >
       <div>

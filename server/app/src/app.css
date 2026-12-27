@@ -20,7 +20,13 @@ h1 { font-size: var(--title); line-height: 1.3; letter-spacing: -0.01em; }
 h2, h3, legend { font-size: var(--body); }
 a { color: var(--act); text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
-[tabindex="-1"]:focus-visible:not(.card, .line, .comment) { outline: none; }
+[tabindex="-1"]:focus-visible:not(.card, .line, .comment, [data-led-to]) { outline: none; }
+/* What a press elsewhere on the page led to, by the mouse too. */
+[data-led-to]:focus { outline: 2px solid var(--act); outline-offset: 1px; }
+/* A requirement has no box of its own that a ring could follow: this one stands off its words, and under a heading over them. */
+[data-requirement][data-led-to]:focus { position: relative; outline: none; }
+[data-requirement][data-led-to]:focus::after { content: ""; position: absolute; inset: -9px; border: 2px solid var(--act); border-radius: var(--round); pointer-events: none; }
+h2 + [data-requirement][data-led-to]:focus::after { top: 3px; }
 
 /* Controls */
 
@@ -396,6 +402,9 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .beside dl > div { display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); align-items: center; }
 .beside dt { color: var(--quiet); }
 .beside dd button { flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; margin-left: -8px; padding-block: 3px; font-weight: var(--strong); white-space: normal; text-align: left; overflow-wrap: anywhere; }
+/* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
+.when-done button { display: inline; min-height: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
+.when-done button:hover:not(:disabled) { background: none; }
 .description { display: grid; justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
 .beside .head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }
@@ -482,6 +491,10 @@ dialog [role="combobox"] { flex: 1; min-width: 0; min-height: 42px; padding: 0 1
 .options .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .options .box { margin: 0; }
 .options .hint { color: var(--quiet); font-size: var(--small); font-variant-numeric: tabular-nums; }
+/* How a requirement stands and its project: under what it asks for where the two have no room beside each other. */
+.options .and-how { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; }
+.options .and-how > :first-child { flex: 1 1 55%; min-width: 0; }
+.options .and-how .in { max-width: 100%; color: var(--quiet); font-size: var(--small); white-space: nowrap; }
 .options .hint .icon { display: block; width: 14px; height: 14px; }
 .options + p { padding: 4px 14px 16px; }
 .foot { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--line); }
@@ -642,10 +655,17 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .handle:empty { cursor: default; }
 [data-part="later"] .goal .title { font-weight: var(--plain); }
 .hits a { display: grid; grid-template-columns: 3rem minmax(0, 1fr) fit-content(11rem); gap: 2px 10px; padding: 9px 10px; border-radius: var(--round); color: var(--text); text-decoration: none; }
+/* What a requirement asks for, and how it stands with the name of its project: each has what it needs, and at least half of the room. */
+.hits a[data-way] { grid-template-columns: 3rem minmax(0, auto) minmax(0, auto); }
+.hits a[data-way] .in { justify-self: end; max-width: 100%; }
+.hits a[data-way] .excerpt { width: 0; min-width: 100%; }
 .hits .title { font-weight: var(--strong); }
 .hits a:hover { background: var(--over); }
 .hits [aria-current] { background: var(--chosen); }
-.hits .in { min-width: 0; }
+.hits .in { min-width: 0; white-space: nowrap; }
+:is(.hits, .options) .sign ~ .cut { margin-left: -3px; }
+/* The label of a requirement can be a word of its document. */
+.hits .number { overflow-wrap: anywhere; }
 .hits .excerpt { grid-column: 2 / -1; }
 .settings li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 46px; padding: 8px 2px; }
 /* A name is changed where it stands: the pencil says so to somebody who has no pointer. */
@@ -684,6 +704,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .tally .to-answer::before { content: ""; position: absolute; left: -7px; height: 16px; border-left: 1px solid var(--line); }
 .page.project .needs h2 { margin-top: 30px; color: var(--quiet); font-size: var(--body); }
 .need { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: 4px 12px; padding: 14px 0 16px; }
+/* Room for the ring of one that was gone to. */
+.needs > li { scroll-margin-top: 10px; }
 .needs > li + li > .need:first-child { border-top: 1px solid var(--line); }
 .need button.how-true { justify-content: flex-start; justify-self: start; min-height: 24px; margin-left: -8px; color: var(--text); font-weight: var(--strong); }
 .page .need h3 { margin: 1px 0 0; font-size: var(--read); line-height: 1.45; }
@@ -858,8 +880,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }
   .quiet-link { display: inline-flex; align-items: center; min-height: var(--control); }
-  .hits a { grid-template-columns: 2.6rem minmax(0, 1fr); }
+  .when-done button { padding-block: 8px; }
+  .hits a, .hits a[data-way] { grid-template-columns: 2.6rem minmax(0, 1fr); }
   .hits .in { grid-area: 2 / 2; }
+  .hits a[data-way] .in { justify-self: start; }
   dialog.picker, dialog.at { width: calc(100vw - 16px); margin: 8px auto auto; }
   .options li, .one-of, .account-menu li > * { min-height: 42px; }
   kbd { display: none; }

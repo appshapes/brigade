@@ -12,7 +12,7 @@ import { called, Face } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
-import { useUi } from "./ui.tsx";
+import { show, useUi } from "./ui.tsx";
 
 type Told = { comment: Comment; event?: undefined } | { event: Event; comment?: undefined };
 /** A comment, or what happened between two of them. */
@@ -24,11 +24,13 @@ const THERE: ReadonlySet<string> = new Set([
   "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
 ]);
 
-/** The version of a decision that somebody pressed elsewhere on the page, and what had the focus then. */
+/** What somebody pressed elsewhere on the page, a decision by its version or a comment itself, and what had the focus then. */
 export interface Sought {
-  version: string;
+  version?: string;
+  comment?: Comment;
   from: Element | null;
 }
+const isSought = (one: Comment, { version, comment }: Sought): boolean => (comment ? one === comment : one.decision?.version === version);
 
 /** The comments, with what else happened between them. `on` is what they are of, `isAsked` whether its questions to whoever reads are open there already, and `hasNotes` whether a comment there can be for somebody. */
 export function Story({ on, comments, history, isAsked, hasNotes, sought, found }: { on: string; comments: readonly Comment[]; history: readonly Event[]; isAsked?: boolean; hasNotes?: boolean; sought?: Sought; found?: () => void }) {
@@ -61,9 +63,13 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
   useLayoutEffect(() => {
     if (!sought) return;
     if (document.activeElement !== sought.from) return found?.();
-    const at = list.current!.querySelector<HTMLElement>(`[data-version="${CSS.escape(sought.version)}"]`);
-    if (at) at.focus(), found?.();
-    else if (short && comments.some(({ decision }) => decision?.version === sought.version)) setEverything(true);
+    const at = list.current!.querySelector<HTMLElement>("[data-sought]");
+    // A comment may be longer than the panel, so it is read from its first line.
+    if (at && sought.comment) at.scrollIntoView({ block: "start" });
+    if (at) at.focus({ preventScroll: !!sought.comment }), show(at), found?.();
+    else if (short && comments.some((one) => isSought(one, sought))) setEverything(true);
+    // It was read anew just now, and is another object: whoever pressed can press again.
+    else if (sought.comment) found?.();
   }, [sought, found, comments, short]);
   const before = parts.slice(0, parts.length - seen.length).reduce((sum, { events }) => sum + (events?.length ?? 1), 0);
   // The first that a session wrote says what a session is.
@@ -79,7 +85,7 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
           const isFor = !!hasNotes && !!(comment.for || comment.for_id);
           const note = isFor ? waitingKey(on, comment, shown.you, away) : undefined;
           return (
-          <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-note={note}>
+          <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-sought={(sought && isSought(comment, sought)) || undefined} data-note={note}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
                 <div className="by"><Face name={comment.by} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>

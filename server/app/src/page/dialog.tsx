@@ -175,6 +175,8 @@ interface Common {
   make?: (words: string) => Option | undefined;
   /** Options that were found by the server and are shown whatever the words are. */
   found?: Option[];
+  /** The server has not said yet what it finds for these words: `found` is of earlier ones. */
+  isDue?: boolean;
   none?: string;
   initial?: string;
   /** The key that opens this, shown where the words are typed. */
@@ -237,7 +239,7 @@ export function PickSome({ pick, chosen, ticked, ...common }: Common & { chosen:
 
 const SHOWN = 100;
 
-function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], none = "Nothing has these words.", many, initial = "" }: Common & {
+function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], isDue, none = "Nothing has these words.", many, initial = "" }: Common & {
   chosen: string[];
   take: (key: string) => void;
   many?: boolean;
@@ -273,8 +275,19 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
+  // Enter on what was found for earlier words means what these find, and waits for that: the first, or the one that was gone to.
+  const waits = useRef<{ key: string | undefined }>(undefined);
+  useEffect(() => {
+    const waited = waits.current;
+    waits.current = undefined;
+    if (isDue || !waited) return;
+    const one = waited.key === undefined ? shown[0] : shown.find(({ key }) => key === waited.key);
+    if (one) take(one.key);
+  }, [isDue]);
+
   const digits = byDigit && words === "";
   const onKeyDown = (event: KeyboardEvent) => {
+    waits.current = undefined;
     const digit = digits && !event.metaKey && !event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key) ? shown[Number(event.key) - 1] : undefined;
     if (digit) {
       event.preventDefault();
@@ -287,7 +300,9 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
       if (shown.length > 0) setAt(Math.abs(move) === 1 ? (active + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move)));
     } else if (event.key === "Enter" && !isSend(event) && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (shown[active]) take(shown[active].key);
+      const one = shown[active];
+      if (isDue && (!one || found.includes(one))) waits.current = { key: active > 0 ? one!.key : undefined };
+      else if (one) take(one.key);
     }
   };
   return (

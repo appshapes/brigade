@@ -1,8 +1,9 @@
 // One work item, beside the page it was opened from.
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { Item, ItemWhole } from "../shapes.ts";
-import { labelOf } from "../core/project.ts";
+import { commentAtMove, type AtMove } from "../core/ending.ts";
+import { dayOf, labelOf } from "../core/project.ts";
 import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
@@ -11,7 +12,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
-import { Story, Write } from "./story.tsx";
+import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
 import { useOpenItem, useUi, useWhere, type ChangeOf } from "./ui.tsx";
@@ -79,6 +80,9 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
+  const atMove = useMemo(() => (whole ? commentAtMove(whole, shown) : undefined), [whole, shown]);
+  const [sought, setSought] = useState<Sought>();
+  const found = useCallback(() => setSought(undefined), []);
   return (
     <>
       <header>
@@ -110,15 +114,25 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
         </dl>
+        {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {item.kind && <Carried item={item} />}
-        <Said item={item} whole={whole} />
+        <Said item={item} whole={whole} {...(sought && { sought })} found={found} />
         <Write on={item.id} draft={`${draft} comment`} most={shown.limits.comment} box={comment} isForSomebody send={(text, person) => act({ do: "comment", id: item.id, text, ...(person && { for: person }) })} />
       </div>
     </>
+  );
+}
+
+/** The way to the comment that was written when it was moved to the list for finished work, where others stand after it. */
+function WhenDone({ comment, after, list, go }: AtMove & { list: string; go: () => void }) {
+  return (
+    <p className="quiet when-done">
+      <button type="button" className="quiet-link how-much" onClick={go}>The comment when it was moved to {list}</button>, {dayOf(comment.at)}, and {after === 1 ? "1 comment" : `${after} comments`} after it
+    </p>
   );
 }
 
@@ -252,11 +266,11 @@ function Carried({ item }: { item: Item }) {
 }
 
 /** What was said of it and what happened to it. */
-function Said({ item, whole }: { item: Item; whole: ItemWhole | null | undefined }) {
+function Said({ item, whole, sought, found }: { item: Item; whole: ItemWhole | null | undefined; sought?: Sought; found: () => void }) {
   return (
     <section aria-labelledby="said">
       <h2 id="said">Comments and history <span className="quiet">{item.comments}</span></h2>
-      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} hasNotes />
+      <Story on={item.id} comments={whole?.comments ?? NOTHING} history={whole?.history ?? NOTHING} isAsked={item.stands === "lists"} hasNotes {...(sought && { sought })} found={found} />
     </section>
   );
 }
