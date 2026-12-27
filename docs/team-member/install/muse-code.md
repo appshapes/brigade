@@ -76,8 +76,12 @@ What may not work for you yet:
   arming line had led the model to a command that failed once, and a reminder had named a command the session's
   shell does not have. In the second session, once the model was asked, its arming command succeeded at the
   first attempt, and the session set its doing line by the path the reminder names.
-- **One platform.** The measurements are on macOS arm64. Linux was measured once, on an earlier Muse Code and
-  with no model.
+- **Linux is measured in part.** On Ubuntu 24.04 (x86_64, Muse Code 1.5.5, 2026-12-27) a session armed its monitor and a
+  message woke it, with `master`'s package and not a release's ([the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). The package does not run on Windows.
+- **A woken session can stay silent.** In one of two sessions with the model `muse-wonder-1.0`, four test messages each
+  started a turn with no answer. The other session answered.
+- **A Brigade server on the same machine is out of reach of Muse's shell** under the default profile on Linux: messages
+  arrive, and a `brigade send` fails with `unavailable`.
 - **An update is a removal and an install**, and the hooks are approved again each time
   ([Update in Muse Code](../update/muse-code.md)).
 
