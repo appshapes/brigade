@@ -7,6 +7,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** on Muse Code: the update brings a fourth hook, and `muse plugins approve brigade` approves all four.
+  After it, a team message starts a turn in your idle session more often, with nobody at the prompt. To keep messages
+  waiting instead, set `"team_inbound": "hold"` in `~/.config/brigade/muse-options.json`
+  ([Configure in Muse Code](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/muse-code.md)).
+  The entry is "A Muse Code session arms its monitor after its first turn". Every other member: nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Fixed
+
+- **A Muse Code session arms its monitor after its first turn** (work item 679, ADR 0088). A team message reaches a Muse
+  Code session through a monitor that the model starts. The model often left that undone, and then no message arrived.
+  Brigade now asks once more at the end of the first turn, in a resumed session too. On Muse Code 1.5.5, 5 of 5 new
+  sessions then had the monitor, where 1 of 4 had it before, and a message woke each of them when idle. A headless `muse exec` is not asked and keeps
+  its own answer. The same day's measurements on the latest Codex CLI, Antigravity CLI and Grok Build are in
+  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three.
+
 ## [0.68.0] — 2026-12-27
 
 **Who must act**

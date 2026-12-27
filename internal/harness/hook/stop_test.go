@@ -674,7 +674,7 @@ func TestCommandInLeavesClaudeCodeAlone(t *testing.T) {
 }
 
 // TestPromptCarriesTheAskOnAPointedHost (the parity rule): a Muse Code
-// session, which has no Stop hook, gets the same ask as a context line at
+// session, whose Stop hook asks for the monitor alone, gets the same ask as a context line at
 // its next prompt, judged on the turn that ended there, under the same
 // stamp; a Claude Code prompt never prints it.
 func TestPromptCarriesTheAskOnAPointedHost(t *testing.T) {

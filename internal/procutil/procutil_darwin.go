@@ -3,6 +3,8 @@
 package procutil
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 
@@ -42,4 +44,35 @@ func query(pid int) (state, error) {
 		zombie:  kp.Proc.P_stat == szomb,
 		token:   fmt.Sprintf("%d.%06d", tv.Sec, tv.Usec),
 	}, nil
+}
+
+// queryArgs reads the kern.procargs2 sysctl: the argument count as a
+// native int32, the executable's path, padding zeros, then each argument
+// ended by a zero. The kernel puts the environment behind them in the same
+// buffer, and nothing here looks for it. An empty first argument cannot be
+// told from the padding: the list then starts one later and ends with the
+// environment's first string.
+func queryArgs(pid int) ([]string, error) {
+	data, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) < 4 {
+		return nil, errArgs
+	}
+	count := binary.NativeEndian.Uint32(data)
+	_, rest, ok := bytes.Cut(data[4:], []byte{0})
+	if !ok {
+		return nil, errArgs
+	}
+	rest = bytes.TrimLeft(rest, "\x00")
+	var args []string
+	for range count {
+		arg, after, ok := bytes.Cut(rest, []byte{0})
+		if !ok {
+			return nil, errArgs
+		}
+		args, rest = append(args, string(arg)), after
+	}
+	return args, nil
 }

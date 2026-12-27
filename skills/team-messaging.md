@@ -85,7 +85,8 @@ machine. This is a Muse Code session: `brigade` is the bootstrap the session-sta
 command per call**. **Team messages reach this session through your Monitor tool**: the session-start line asks you
 to arm it once — persistent, `wake_delay_ms` 0 — on `brigade inbox follow`; each message it prints stands
 between a `Brigade: team message … follows` line and a `Brigade: end of message …` line, and is handled as
-the Receiving section says. Never stop that monitor; a resumed session asks you to arm it again.
+the Receiving section says. Never stop that monitor. The end of a turn can ask for it
+once more: do nothing where it is running now. A resumed session asks you to arm it again.
 
 | Need | Use |
 | --- | --- |

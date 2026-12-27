@@ -4,6 +4,7 @@ package ci_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func (tr *tree) museTree() {
 	tr.write("muse/brigade/bin/VERSION", "0.0.0\n")
 	tr.write("muse/brigade/bin/checksums.txt", "")
 	for _, rel := range []string{
-		"muse/brigade/hooks/session-start.sh", "muse/brigade/hooks/prompt.sh", "muse/brigade/hooks/session-end.sh",
+		"muse/brigade/hooks/session-start.sh", "muse/brigade/hooks/prompt.sh", "muse/brigade/hooks/session-end.sh", "muse/brigade/hooks/stop.sh",
 		"muse/brigade/skills/team-messaging/SKILL.md", "muse/brigade/skills/sessions/SKILL.md",
 		"muse/brigade/skills/setup/SKILL.md", "muse/brigade/skills/join/SKILL.md", "muse/brigade/skills/update/SKILL.md",
 		"muse/brigade/skills/email/SKILL.md", "muse/brigade/skills/slack/SKILL.md", "muse/brigade/skills/quiet/SKILL.md", "muse/brigade/skills/subscribe/SKILL.md", "muse/brigade/README.md",
@@ -53,7 +54,7 @@ func (tr *tree) museTree() {
 	tr.write("marketplace.json", catalogJSON("0.0.0", digestA))
 	tr.git("add", "plugin", "muse", "marketplace.json")
 	for _, exe := range []string{"plugin/bin/brigade", "muse/brigade/bin/brigade",
-		"muse/brigade/hooks/session-start.sh", "muse/brigade/hooks/prompt.sh", "muse/brigade/hooks/session-end.sh"} {
+		"muse/brigade/hooks/session-start.sh", "muse/brigade/hooks/prompt.sh", "muse/brigade/hooks/session-end.sh", "muse/brigade/hooks/stop.sh"} {
 		tr.git("update-index", "--add", "--chmod=+x", exe)
 		//nolint:gosec // G302: the fixtures must be executable for the check's own -x assertion
 		if err := os.Chmod(filepath.Join(tr.root, exe), 0o700); err != nil {
@@ -294,4 +295,34 @@ func TestMusePluginCheck(t *testing.T) {
 		wantFail(t, r, `carries no "digest"`)
 	})
 
+}
+
+// TestMuseStopWrapperWaitsForItsRelease (work item 679, ADR 0088): Muse
+// installs the package from master, so the stop hook can stand beside the
+// binary of 0.68.0, which has no ask for the monitor. The wrapper runs
+// nothing until the pin moves.
+func TestMuseStopWrapperWaitsForItsRelease(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile(filepath.Join(testutil.RepoRoot(t), "muse/brigade/hooks/stop.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for version, want := range map[string]string{"0.68.0": "", "0.69.0": "hook stop --host muse\n"} {
+		dir := t.TempDir()
+		for _, sub := range []string{"hooks", "bin"} {
+			if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "bin/VERSION"), []byte(version+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		testutil.WriteExecutable(t, filepath.Join(dir, "bin/brigade"), []byte("#!/bin/sh\necho \"$@\"\n"))
+		wrapper := filepath.Join(dir, "hooks/stop.sh")
+		testutil.WriteExecutable(t, wrapper, body)
+		out, err := exec.CommandContext(t.Context(), "/bin/sh", wrapper).CombinedOutput() //nolint:gosec // G204: the wrapper's copy under this test's own temp directory
+		if err != nil || string(out) != want {
+			t.Errorf("beside %s: %q, %v; want %q", version, out, err, want)
+		}
+	}
 }

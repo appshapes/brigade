@@ -8,10 +8,12 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 )
 
-// PointedHookSubcommands are the `brigade hook` subcommands a Muse Code
-// wrapper or a Codex CLI hook command may name: neither host has a Stop
-// hook of Brigade's.
+// PointedHookSubcommands are the `brigade hook` subcommands a Codex CLI hook
+// command may name: that host has no Stop hook of Brigade's.
 var PointedHookSubcommands = []string{"prompt", "session-end", "session-start"}
+
+// MuseHookSubcommands are those a Muse Code wrapper may name.
+var MuseHookSubcommands = []string{"prompt", "session-end", "session-start", "stop"}
 
 var (
 	museSchemaRE     = re(`^_"schemaVersion":_1_,?_$`)
@@ -50,7 +52,7 @@ func (c *checker) muse() {
 	// the package into its digest.
 	c.allowed(dir, func(rel string) bool {
 		return oneOf(rel, "bin/brigade", "bin/VERSION", "bin/checksums.txt", ".muse-plugin/plugin.json", "README.md",
-			"hooks/session-start.sh", "hooks/prompt.sh", "hooks/session-end.sh") || underSkills(rel)
+			"hooks/session-start.sh", "hooks/prompt.sh", "hooks/session-end.sh", "hooks/stop.sh") || underSkills(rel)
 	})
 	if !c.inGit() {
 		c.die("not a git repository: cannot tell which files under %s/ are tracked", dir)
@@ -106,11 +108,11 @@ func (c *checker) muse() {
 	}
 	c.ok("no symlink under muse/")
 
-	// 6. Three hooks, each its own wrapper, which execs the bootstrap with
+	// 6. Four hooks, each its own wrapper, which execs the bootstrap with
 	// a subcommand the binary has and names its host, so that a Muse Code
 	// session started from another harness's session is Muse's (work
 	// item 539).
-	known := strings.Join(PointedHookSubcommands, " ")
+	known := strings.Join(MuseHookSubcommands, " ")
 	cmds := museCommandRE.FindAllStringSubmatch(text, -1)
 	if len(cmds) == 0 {
 		c.die("%s declares no hook \"command\"", manifest)
@@ -157,7 +159,7 @@ func (c *checker) muse() {
 		if sub == "" {
 			c.die("%s does not end in exec \"$dir/../bin/brigade\" hook <subcommand> --host muse \"$@\"", wrapper)
 		}
-		if !oneOf(sub, PointedHookSubcommands...) {
+		if !oneOf(sub, MuseHookSubcommands...) {
 			c.die("%s names the hook subcommand '%s', which the binary does not implement (known: %s)", wrapper, sub, known)
 		}
 		if first != "hooks/"+sub+".sh" {
@@ -167,10 +169,10 @@ func (c *checker) muse() {
 	if dups := repeated(firsts); len(dups) > 0 {
 		c.die("two hooks share one source, which Muse refuses: %s", strings.Join(dups, "\n"))
 	}
-	if len(cmds) != 3 {
-		c.die("%s declares %d hooks, want exactly 3 (SessionStart, UserPromptSubmit, SessionEnd)", manifest, len(cmds))
+	if len(cmds) != 4 {
+		c.die("%s declares %d hooks, want exactly 4 (SessionStart, UserPromptSubmit, Stop, SessionEnd)", manifest, len(cmds))
 	}
-	c.ok("the three hooks each name their own wrapper, which execs the bootstrap with a subcommand the binary implements")
+	c.ok("the four hooks each name their own wrapper, which execs the bootstrap with a subcommand the binary implements")
 
 	// 7. The wrappers parse, and shellcheck has nothing to say of them.
 	wrappers := c.glob(dir + "/hooks/*.sh")

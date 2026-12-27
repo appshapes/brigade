@@ -1134,10 +1134,14 @@ Claude Code one, with these differences in what stands between a teammate's mess
   tool on `brigade inbox follow`, which prints the file's records. Whoever can write that file can put text in
   front of the model, exactly as whoever can write the by-pid map can choose the session's team: the state
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
-- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor; a model
-  that does not leaves the session a mailbox until the next prompt (the prompt hook's poll still delivers
-  then, if `poll_on_prompt` is on). A monitor the model stops is the same. Nothing outside the session can arm
-  or re-arm it.
+- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
+  asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
+  message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
+  next prompt (the prompt hook's poll still delivers then, if `poll_on_prompt` is on). A monitor the model stops is the
+  same. Nothing outside the session can arm or re-arm it.
+- **The Stop hook reads the arguments of the Muse process that runs it**, to leave a headless run (`muse exec`) alone.
+  They can hold a prompt. They are compared in memory, and never logged, kept or sent. macOS hands over the process's
+  environment in the same read, and nothing looks at it.
 - **Identity.** `MUSE_SESSION_ID` is a UUID Muse sets in hooks, in the shell tool and in monitors; Brigade keys
   the session's map by the hook's parent pid and points the UUID at it. It is as strong as `CLAUDE_PID` and no
   stronger — an environment variable a model can unset or set — and section 4's rule holds unchanged: the
