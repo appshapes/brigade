@@ -867,6 +867,14 @@ fn a_name_that_is_given_is_no_label() {
     rig.join_again(&dana, "Reed");
     assert!(label(&rig, &dana_id, "Reed").unwrap().shared_from.is_some());
     assert_eq!(waits.each_ref().map(|who| rig.person(who)), [None, None]);
+    // A name that somebody had is not given to another, and they may have it again.
+    let owner_id = rig.person(&owner).unwrap();
+    let body = json!({"person_id": owner_id, "name": "DANA"});
+    let error = rig.owner(&owner, "/v1/board/name", body).unwrap_err();
+    assert_eq!(
+        error.details.get("reason").map(String::as_str),
+        Some("name_taken")
+    );
     // So it is when the owner says that one of two is her.
     rig.clock = 500;
     name(&mut rig, "Kim");
@@ -928,6 +936,74 @@ fn a_name_that_is_given_is_no_label() {
         _ => false,
     });
     assert!(brought, "{events:?}");
+    rig.done();
+}
+
+/// Nobody is shown by what a colleague was given as a name, nor by that with the colleague's label beside it.
+#[test]
+fn nobody_else_is_shown_as_somebody_who_was_given_a_name() {
+    let (mut rig, owner) = Rig::new("owner");
+    let (bob, sam) = (rig.join("bob"), rig.join("sam"));
+    rig.push(&owner, vec![item(1, 150, "owner", None, None)]);
+    let [bob_id, sam_id] = [&bob, &sam].map(|who| rig.person(who).unwrap());
+    let name = |rig: &mut Rig, id: &str, name: &str| {
+        let body = json!({"person_id": id, "name": name});
+        let answered = rig.owner(&owner, "/v1/board/name", body);
+        answered.map_err(|error| error.details.get("reason").cloned().unwrap_or_default())
+    };
+    name(&mut rig, &bob_id, "Rob").unwrap();
+    // A newcomer waits for the owner, whichever of the two their label is.
+    for label in ["ROB (bob)", "rob"] {
+        let newcomer = rig.join(label);
+        assert_eq!(rig.person(&newcomer), None, "{label}");
+        line_of(&mut rig, &owner, &newcomer);
+        rig.leave(&newcomer);
+    }
+    // One who is in already has the label, and goes on being shown by the one before.
+    rig.join_again(&sam, "Rob (bob)");
+    let shown = listed(&mut rig, &owner, &sam_id);
+    assert_eq!(
+        (&shown["name"], &shown["labels"]),
+        (&json!("sam"), &json!(["sam", "Rob (bob)"]))
+    );
+    rig.join_again(&sam, "sam@example.com");
+    assert_eq!(
+        listed(&mut rig, &owner, &sam_id)["name"],
+        json!("sam@example.com")
+    );
+    // One whom the owner parts from somebody is shown by no such label either.
+    let parted = rig.ask(
+        Some(&owner.credential),
+        "/v1/board/part",
+        json!({"team_ref": rig.team.clone(), "principal_ref": sam.principal}),
+    );
+    assert_eq!(parted["person_id"].as_str(), rig.person(&sam).as_deref());
+    // Nobody is given a name that somebody's label reads as, with their own beside it.
+    let ann = rig.join("Ann (carl)");
+    let carl = rig.join("carl");
+    let carl_id = rig.person(&carl).unwrap();
+    assert!(rig.person(&ann).is_some());
+    assert_eq!(name(&mut rig, &carl_id, "Ann").unwrap_err(), "name_taken");
+    // And nobody is invited as somebody who is there, or named as one who was invited and is not there yet.
+    for taken in ["rob", "Rob (Bob)"] {
+        let error = rig
+            .owner(&owner, "/v1/board/invite", json!({"name": taken}))
+            .unwrap_err();
+        assert_eq!(
+            error.details.get("reason").map(String::as_str),
+            Some("name_taken"),
+            "{taken}"
+        );
+    }
+    rig.owner(&owner, "/v1/board/invite", json!({"name": "Kim"}))
+        .unwrap();
+    assert_eq!(name(&mut rig, &carl_id, "kim").unwrap_err(), "name_taken");
+    // Once the name is no more, neither is what it read as.
+    name(&mut rig, &bob_id, "Robin").unwrap();
+    let waits = rig.join("Robin (bob)");
+    assert_eq!(rig.person(&waits), None);
+    rig.join_again(&bob, "bobby");
+    assert!(rig.person(&waits).is_some_and(|id| id != bob_id));
     rig.done();
 }
 

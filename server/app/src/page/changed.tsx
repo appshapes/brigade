@@ -26,6 +26,7 @@ const PLACE = "what-changed";
 /** What changed since the day that the address names, read now and whenever it is more. */
 function useChanged(project: Project) {
   const { store } = useTeam();
+  const shown = useShown();
   const { since } = useQuery();
   const asked = isDay(since) ? since : undefined;
   const day = asked ?? daysAgo(DAYS);
@@ -33,7 +34,7 @@ function useChanged(project: Project) {
   useEffect(() => store.openedSince(project.id, from), [store, project.id, from]);
   const answer = useSyncExternalStore(store.subscribe, () => store.changedSince(project.id, from));
   // Until the answer is there nothing is told: what the page has itself is a part of it alone.
-  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more) : []), [project, answer, day]);
+  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more, (name, id) => whose(shown, name, id) ?? "somebody") : []), [project, answer, day, shown]);
   return { answer, asked, day, days, count: days.reduce((sum, { changed }) => sum + changed.length, 0) };
 }
 

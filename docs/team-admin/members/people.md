@@ -94,7 +94,7 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
 - Where a line says whose word something is, such as a decision, the label stands beside the name: `Alice Moreau (alice)`. So it does under `People` and
   in `brigade board people`, with who gave the name and when. Everybody can read that.
-- A name that somebody else on the board has, goes by or went by is refused (`conflict`, `name_taken`).
+- A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`).
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label.
 
 ## In a session

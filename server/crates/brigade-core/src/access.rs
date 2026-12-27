@@ -933,7 +933,14 @@ pub fn invite(
     }
     let mut name = asked.name.clone();
     let mut person_id = String::new();
-    if !asked.person_id.is_empty() {
+    if asked.person_id.is_empty() {
+        if people::is_given(team, &name) {
+            return Err(Error::conflict(
+                "somebody on the board has that name",
+                "name_taken",
+            ));
+        }
+    } else {
         if !team.is_owner(&maker) {
             return Err(Error::not_member());
         }

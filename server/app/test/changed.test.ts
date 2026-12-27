@@ -102,6 +102,10 @@ test("a decision is told with what was chosen and what it is on, once, and never
   const said = (version: string, kind: "question" | "decision" | "taken_back") => ({ at, ...by, text: "", decision: { version, kind, question: "Which colour?", ...(kind === "decision" && { answer: "Teal", given_by: "Kim" }) } });
   const told = byDay({ ...project, comments: [said("0000000a", "decision"), said("0000000b", "question"), said("0000000c", "taken_back")] }, [{ what: "decided", is: "decision", decision: line.version, line, at, ...by }], "2026-12-01");
   assert.deepEqual(told.flatMap(({ changed }) => changed.map(({ what }) => what)).sort(), ["commented", "decided"]);
+  // Whom a question asks is called as the page calls whose word something is.
+  const asks = { at, ...by, text: "", decision: { version: "0000000d", kind: "question" as const, question: "Which colour?", of: "Kim", of_id: "00000000000000c1" } };
+  const [day] = byDay({ ...project, comments: [asks] }, [], "2026-12-01", 0, (name, id) => `${name} (${id})`);
+  assert.match((day!.changed[0] as { says: string }).says, /Asked Kim \(00000000000000c1\)/);
 });
 
 test("the comments of one day on a requirement are one line, and those of another day another", () => {

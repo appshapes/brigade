@@ -318,7 +318,8 @@ func (inv Invocation) assignment(ask *workItemAsk, board *workitem.Board, it *wo
 	if ask.to == "" {
 		return set, "unassigned: " + name, "unchanged: " + name + " is assigned to nobody"
 	}
-	return set, "assigned: " + name + " to " + labelLine(to.Label), "unchanged: " + name + " is already assigned to " + labelLine(to.Label)
+	whose := labelLine(shownName(board, to))
+	return set, "assigned: " + name + " to " + whose, "unchanged: " + name + " is already assigned to " + whose
 }
 
 // assignSeveral is `assign` of more than one work item: each is a change of its

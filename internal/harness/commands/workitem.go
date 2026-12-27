@@ -1060,6 +1060,15 @@ func workItemMember(ask *workItemAsk, board *workitem.Board) workitem.Member {
 	return to
 }
 
+// shownName is the name a member was given, or the label the command was
+// told.
+func shownName(board *workitem.Board, m workitem.Member) string {
+	if who := board.Person(m.ID); who != nil && who.Named != nil {
+		return who.Name
+	}
+	return m.Label
+}
+
 // assigns reports whether assigning the work item to that member changes
 // whose it is.
 func (inv Invocation) assigns(it *workitem.Item, to workitem.Member, ask *workItemAsk, board *workitem.Board) bool {

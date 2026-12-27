@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -165,7 +166,7 @@ func Board(inv Invocation, opts BoardOptions) error {
 			Details: map[string]string{"reason": protocol.ReasonServerLacksPeople},
 		}
 	}
-	if verb == boardName && strings.EqualFold(args[0], givenByMe) {
+	if verb == boardName && (strings.EqualFold(args[0], givenByMe) || inv.isOwnWord(t.session, args[0])) {
 		return inv.namePerson(t.client, "", args[1])
 	}
 	list, err := call(func(ctx context.Context) (*protocol.BoardPeopleResult, error) { return t.client.BoardPeople(ctx) })
@@ -553,6 +554,16 @@ func (inv Invocation) namePerson(c *adapterclient.Client, id, name string) error
 		line += " from now on, in everything they did too"
 	}
 	return writeLines(inv.Out, line+"; teammates are still messaged by their label")
+}
+
+// isOwnWord reports whether a word is this session's own member: their label,
+// or their person's id. The list, which would say so too, is the owner's.
+func (inv Invocation) isOwnWord(m *sessionmap.ByPID, word string) bool {
+	if m == nil {
+		return false
+	}
+	who := inv.workItemAuthor(m)
+	return workitem.SameMember(labelLine(word), who.Member) || who.ID != "" && named(who.ID, word)
 }
 
 // named reports whether a word is an id, or enough of its beginning.

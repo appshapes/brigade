@@ -303,7 +303,7 @@ func TestAGivenNameIsNoLabel(t *testing.T) {
 	namePerson(t, folder, noteBob, "Bobby", "bob@example.com")
 
 	// Whoever is given work by that name is told as who they are.
-	if got := f.workItem(t, WorkItemOptions{To: "bobby"}, "", "assign", "1"); !strings.Contains(got, "told: Bobby at @bob through") {
+	if got := f.workItem(t, WorkItemOptions{To: "bobby"}, "", "assign", "1"); !strings.HasPrefix(got, "assigned: 1 \"Export\" to Bobby\ntold: Bobby at @bob through") {
 		t.Errorf("assign printed %q", got)
 	}
 	sendDoc(t, f)

@@ -18,11 +18,11 @@ for the join secret on every machine (ADR 0029). The server has held since ADR 0
 - **Who gives it: each their own, and the team's owner anybody's** (the owner's ruling, `674 f71f9ed3`). A teammate cannot name a colleague. Who gave a name
   and when is told to everybody who reads the board. It is done with `Name…` on the app's page People, "Your name in <team>" in the account's menu, or
   `brigade board name me <name>` and `brigade board name <person> <name>` in a session. An empty name gives the label back.
-- **A name that somebody else on the board has, goes by or went by is refused**, letter case aside. Somebody who joins later under a label that is a person's given name is a new
+- **A name that somebody else on the board has or goes by, or did, is refused**, letter case aside. The server keeps up to 32 names a person had; they do not go along when a team moves to another server. Somebody who joins later under a label that is a person's given name is a new
   person and waits for the owner's word, as with a label; and nothing that asks who somebody is, such as whose work it is or whose answer, takes a given name for a label. When the name is taken back
   while they wait, they are a person of their own.
-- **A label stays its member's own choice.** A member who is in the team already, or whoever makes an invitation, can take a label that reads as a colleague's given name, as they could copy a colleague's
-  label before. The two are shown alike then, but for the label beside the name of the one who was given it.
+- **Nobody else is shown by a name that was given, nor by that name with the label beside it**, `Rjae (rjae@example.com)`. Whoever joins with such a label waits as above.
+  A member who takes one later has it as a label, for messages and the roster, and is shown on the board by the label they had before. An invitation in such a name is refused.
 - **Where a line says whose word something is, the label stands beside the name**: `Rjae (rjae@example.com)`, on a decision, a mark and a question that asks
   somebody, and wherever the owner settles who is who. In passing (an assignee, a comment, the story) the name stands alone.
 - **What a change on the board says of its writer stays the label**, with the id, so an older plugin finds the person as it did.

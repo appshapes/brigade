@@ -103,7 +103,7 @@ type workItemWait struct {
 func workItemWaitsOf(board *workitem.Board, it *workitem.Item) []workItemWait {
 	var out []workItemWait
 	for _, w := range board.Waits(it) {
-		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: w.Member, MemberID: w.MemberID, For: w.For, Decision: w.Decision, Question: w.Question, Apart: w.Apart}
+		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: shownName(board, workitem.Member{ID: w.MemberID, Label: w.Member}), MemberID: w.MemberID, For: w.For, Decision: w.Decision, Question: w.Question, Apart: w.Apart}
 		if on := board.ByID(w.Item); on != nil {
 			wait.Number, wait.Title, wait.Stands = on.Number, on.Title, board.Stands(on)
 		}

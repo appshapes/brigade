@@ -1163,11 +1163,11 @@ Result, with what the person is shown with now, and whether that is another than
 }
 ```
 
-A name that somebody else on the board has, or goes or went by, without regard to case, is `conflict` with
-`details.reason = "name_taken"`; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
+A name that somebody else on the board has or goes by, or did, without regard to case, is `conflict` with
+`details.reason = "name_taken"`, and so is a `board invite` in a name that somebody was given; one for somebody else by a member who is not the owner is `unauthorized` with `not_yours`;
 one by a member whose person nobody knows yet, `conflict` with `nobody_yet`. A name changes nothing but what is shown: the
-labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label waits for
-the owner as one with their label does.
+labels stay, a message still goes to a session, and an installation that joins with somebody's name as its label, alone or
+with their label beside it in brackets, waits for the owner as one with their label does.
 
 A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
 `board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`, and to

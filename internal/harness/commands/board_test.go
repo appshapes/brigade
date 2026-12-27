@@ -387,6 +387,21 @@ func TestBoardName(t *testing.T) {
 			t.Errorf("%q: the list was asked for %d times", c.args, n)
 		}
 	}
+	// A session's own label, or its person's id, is `me`: the list, which would say so, is the owner's.
+	for _, word := range []string{"ALICE@example.com", aliceID[:8]} {
+		f := boardFixture(t)
+		m := f.byPID()
+		m.PersonID, m.LabelOption = aliceID, "alice@example.com"
+		f.writeMap(t, m)
+		f.rec.on("board name", named("Alice", true))
+		if err := Board(f.inv(f.sessionEnv(), "", "name", word, "Alice"), BoardOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		wantDoc(t, f.rec.specsOf("board name")[0].Stdin, map[string]any{"name": "Alice"})
+		if n := len(f.rec.specsOf("board people")); n != 0 {
+			t.Errorf("%s: the list was asked for %d times", word, n)
+		}
+	}
 	f := boardFixture(t)
 	_, err := f.board(BoardOptions{}, "name", "me", "\u200b")
 	wantBoardError(t, err, protocol.CodeInvalidInput, "nothing in it")

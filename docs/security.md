@@ -1430,10 +1430,11 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   shown with them, and such a line is confirmed only by itself.
 - **A person can be shown by a name in place of their label** ([ADR 0089](decisions/0089-show-a-person-by-a-name-of-their-own.md)).
   On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
-  free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as, goes
-  by or went by, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
-  settles who is who, the label stands beside a given name. A label is still its member's own choice: one who is in the team can take a label that
-  reads as a colleague's given name, as they can copy a colleague's label, and an invitation can have such a name too. Then only the label beside the colleague's name tells the two apart. Who gave a name and when is told to everybody who reads the board, and the label with it.
+  free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
+  goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
+  settles who is who, the label stands beside a given name. Nobody else is shown on the board by a name that a colleague was given, nor
+  by that name with the colleague's label beside it: whoever joins with such a label waits for the owner, a member who takes it later is still shown by the
+  label they had before, and the server refuses it for an invitation. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
   Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the
   owner's session into it changes what a person is shown as and nothing that they are, and another `name` takes it back.
 - **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):

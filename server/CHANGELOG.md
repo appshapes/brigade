@@ -32,7 +32,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **A person has a name on the board** (work item 674, ADR 0089). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
   everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
-  A name that somebody else on the board has, goes by or went by is refused. The label stands beside the name where a line says whose word something is. The contract gains
+  A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
 
