@@ -112,25 +112,26 @@ export function steady(page: Page): void {
   };
   const saying = (to: Point, told: Point | undefined) => `the Mac moved the pointer: sent to ${to.join(", ")}, and the page was told of ${told?.join(", ") ?? "none"}`;
   /**
-   * Sends the pointer to and fro at a place, with nothing of it for the app, until the page has been told of nothing else for a while, or
-   * until `end`. Leaves it at the place itself, or beside it, from where a move to that place can be heard.
+   * Takes a press or a letting go back, if there is one, and sends the pointer to and fro at its place until the page has been told of nothing
+   * else for a while, or until `end`. The app hears of none of it. The pointer is then at the place, or beside it for a move, which can be heard from there.
    */
-  const steadies = (to: Point, end: number, isAt: boolean): Promise<unknown> => {
+  const steadies = (to: Point, end: number, back?: () => Promise<void>): Promise<unknown> => {
     const near: Point = [to[0], beside(to[1])];
     return heardOf("nothing", undefined, async () => {
-      /** Whether the page is told of just this place soon. A page that has gone tells nothing any more, and is not waited for. */
+      /** Whether the page is told of just this place soon. When the page has gone, or another one is there, nothing is waited for. */
       const isHeard = async (at: Point): Promise<boolean> => {
         await page.evaluate(() => void ((window as Hears).pointerHeard!.kept = undefined)).catch(() => {});
         await raw.move(...at);
         for (const until = Date.now() + 250; Date.now() < until; await new Promise((over) => setTimeout(over, 10))) {
-          const kept = await page.evaluate(() => (window as Hears).pointerHeard?.kept).catch(() => at);
-          if (kept) return isSame(kept, at);
+          const kept = await page.evaluate(() => { const heard = (window as Hears).pointerHeard; return heard?.way ? heard.kept : "gone"; }).catch(() => "gone" as const);
+          if (kept) return kept === "gone" || isSame(kept, at);
         }
         return false;
       };
+      await back?.();
       for (let since = Date.now(); Date.now() - since < STEADY && Date.now() < end; )
         if (!(await isHeard(near)) || !(await isHeard(to))) since = Date.now();
-      if (!isAt) await raw.move(...near);
+      if (!back) await raw.move(...near);
     }, 0);
   };
   /** Makes a step until it arrives. `back` takes back a press, or a letting go, that went elsewhere: the app hears of neither. */
@@ -144,8 +145,7 @@ export function steady(page: Page): void {
       console.log(said);
       // A pointer that is there already tells of nothing, so it comes from beside.
       begins = back ? to : [to[0], beside(to[1])];
-      if (back) await heardOf("nothing", undefined, back, 0);
-      await steadies(to, end, !!back);
+      await steadies(to, end, back);
     }
   };
   const beside = (y: number) => (y < 6 ? y + 6 : y - 6);
