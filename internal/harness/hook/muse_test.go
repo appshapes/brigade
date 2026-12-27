@@ -3,6 +3,7 @@
 package hook
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"os"
 	"path/filepath"
@@ -245,5 +246,135 @@ func TestMuseOptionsFileReachesTheHook(t *testing.T) {
 	}
 	if strings.Contains(out, config.WarnOptionsUnusable(path)) {
 		t.Fatalf("a usable file earned the warning: %q", out)
+	}
+}
+
+// museStopDoc is a Stop document as Muse Code 1.5.5 writes it (measured,
+// docs/experiments/idle-wake-on-the-latest-versions.md).
+func (f *fixture) museStopDoc(active bool) string {
+	return f.doc(map[string]any{
+		"session_id": f.nativeID, "cwd": f.cwd, "hook_event_name": "Stop", "stop_hook_active": active,
+		"last_assistant_message": "Hello.", "turn_id": "t1", "permission_mode": "default",
+		"model": "muse-spark-1.3", "model_provider": "meta", "transcript_path": nil,
+	})
+}
+
+// museServed are the arguments of the process an open Muse session's hooks
+// run under, and museExec those of a headless run (measured on 1.5.5).
+var (
+	museServed = []string{"/u/.local/bin/muse-bin-1.5.5", "serve", "--per-run-startup-input", "/u/run/startup.input"}
+	museExec   = []string{"/u/.local/bin/muse-bin-1.5.5", "exec", "--per-run-startup-input", "Say hello."}
+)
+
+// TestMuseStopAsksForTheMonitor (work item 679, ADR 0088): the first turn's
+// end asks for the monitor, once for each conversation and Brigade session,
+// and the ask names the package's command whole.
+func TestMuseStopAsksForTheMonitor(t *testing.T) {
+	t.Parallel()
+	f := newMuseFixture(t)
+	f.spawner.watcherPID = testutil.NewSleeper(t)
+	asked := 0
+	f.deps.Args = func(pid int) ([]string, error) {
+		asked = pid
+		return museServed, nil
+	}
+	if exit, out, _ := f.run(SubStop, f.museStopDoc(false)); exit != 0 || out != "" {
+		t.Fatalf("a session that is not registered: exit %d out %q", exit, out)
+	}
+	if exit, _, errOut := f.run(SubSessionStart, f.museStartDoc("default")); exit != 0 {
+		t.Fatalf("session-start exit %d: %s", exit, errOut)
+	}
+	exit, out, errOut := f.run(SubStop, f.museStopDoc(false))
+	var answer struct{ Decision, Reason string }
+	if err := json.Unmarshal([]byte(out), &answer, json.MatchCaseInsensitiveNames(true)); exit != 0 || err != nil {
+		t.Fatalf("exit %d out %q err %v: %s", exit, out, err, errOut)
+	}
+	if answer.Decision != "block" || !strings.Contains(answer.Reason, "`"+f.pluginBin+" inbox follow` is running now, do nothing") ||
+		!strings.Contains(answer.Reason, "persistent, wake_delay_ms 0") ||
+		!strings.Contains(answer.Reason, "a monitor armed before a resume ended with that run") {
+		t.Fatalf("answer %+v", answer)
+	}
+	if asked != f.pid {
+		t.Fatalf("the arguments of pid %d were read, want the session's %d", asked, f.pid)
+	}
+	if _, out, _ = f.run(SubStop, f.museStopDoc(false)); out != "" {
+		t.Fatalf("asked again in the same session: %q", out)
+	}
+	// A new Brigade session of the same process (a team move) needs a
+	// monitor of its own.
+	m := f.mustMap()
+	m.BrigadeSessionID = "brigade-sess-2"
+	if err := f.store().WriteByPID(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ = f.run(SubStop, f.museStopDoc(false)); !strings.Contains(out, "inbox follow") {
+		t.Fatalf("a new Brigade session was not asked: %q", out)
+	}
+	// So does a new conversation in it: the follower ends with the old id.
+	f.nativeID = "11111111-2222-4333-8444-555555555555"
+	m.ClaudeSessionID = f.nativeID
+	if err := f.store().WriteByPID(m); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ = f.run(SubStop, f.museStopDoc(false)); !strings.Contains(out, "inbox follow") {
+		t.Fatalf("a new conversation was not asked: %q", out)
+	}
+}
+
+// TestMuseStopKeepsQuiet holds the Stops that ask nothing, and that none of
+// them uses up the one ask.
+func TestMuseStopKeepsQuiet(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		args    []string
+		argsErr error
+		active  bool
+		other   bool
+		inbound string
+		request string
+		noStamp bool
+	}{
+		"a headless run":               {args: museExec},
+		"a form that is not known":     {args: []string{"muse"}},
+		"arguments that are not read":  {argsErr: os.ErrPermission},
+		"a turn a Stop answer goes on": {args: museServed, active: true},
+		"another session's document":   {args: museServed, other: true},
+		"a server of another form":     {args: []string{"muse", "serve", "--listen"}},
+		"a member who holds":           {args: museServed, inbound: "hold"},
+		"a session asked to hold":      {args: museServed, request: "hold"},
+		"a stamp that is not written":  {args: museServed, noStamp: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newMuseFixture(t)
+			f.spawner.watcherPID = testutil.NewSleeper(t)
+			f.deps.Args = func(int) ([]string, error) { return tc.args, tc.argsErr }
+			if exit, _, errOut := f.run(SubSessionStart, f.museStartDoc("default")); exit != 0 {
+				t.Fatalf("session-start exit %d: %s", exit, errOut)
+			}
+			if tc.inbound != "" || tc.request != "" {
+				m := f.mustMap()
+				m.Inbound, m.InboundRequest = cmp.Or(tc.inbound, m.Inbound), tc.request
+				m.InboundDecided = ""
+				if err := f.store().WriteByPID(m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.noStamp {
+				if err := os.MkdirAll(armAskStampPath(f.stateDir, f.pid), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			doc := f.museStopDoc(tc.active)
+			if tc.other {
+				doc = strings.Replace(doc, f.nativeID, "11111111-2222-4333-8444-555555555555", 1)
+			}
+			if exit, out, _ := f.run(SubStop, doc); exit != 0 || out != "" {
+				t.Fatalf("exit %d out %q, want nothing said", exit, out)
+			}
+			if _, err := os.Stat(armAskStampPath(f.stateDir, f.pid)); err == nil && !tc.noStamp {
+				t.Fatal("a Stop that asked nothing left the stamp")
+			}
+		})
 	}
 }

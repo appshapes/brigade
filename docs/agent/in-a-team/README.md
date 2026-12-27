@@ -33,8 +33,8 @@ Details: [Claude Code](claude-code.md).
 ## Muse Code
 
 1. The package loads the same eighteen skills from `muse/brigade/skills/`, worded for Muse.
-2. At the first prompt Brigade's session-start line asks you to arm Muse's Monitor tool on `brigade inbox follow`;
-   every team message then wakes the idle session through that monitor.
+2. At the first prompt Brigade's session-start line asks you to arm Muse's Monitor tool on `brigade inbox follow`,
+   and the end of that turn asks once more; every team message then wakes the idle session through that monitor.
 3. `brigade` is the bootstrap the session-start line names: run it by that path. The bare word works only where
    the person put it on PATH themselves, and a symlink goes stale at the next update.
 

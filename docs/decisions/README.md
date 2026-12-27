@@ -95,7 +95,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0085. Wake an idle Antigravity CLI session from an agent-started waker](0085-wake-an-idle-antigravity-cli-session-from-an-agent-started-waker.md)
 - [0086. Offer early Codex registration through the status line](0086-offer-early-codex-registration-through-the-status-line.md)
 - [0087. Let a comment be for somebody, and stand on their Home until they put it away](0087-let-a-comment-be-for-somebody.md)
-- [0088. Tell a person of the work they were given, once for each command](0088-tell-a-person-of-the-work-they-were-given.md)
+- [0088. Ask Muse Code for its monitor at the end of the first turn](0088-ask-muse-code-for-its-monitor-at-the-end-of-the-first-turn.md)
+- [0089. Tell a person of the work they were given, once for each command](0089-tell-a-person-of-the-work-they-were-given.md)
 
 ## Record a decision
 

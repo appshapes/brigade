@@ -17,7 +17,7 @@ import (
 )
 
 // Whoever is given a work item, or is waited for, hears of it (work item 640,
-// ADR 0088): the way a question reaches them, once for one command, and never
+// ADR 0089): the way a question reaches them, once for one command, and never
 // of what they did themselves.
 
 const (

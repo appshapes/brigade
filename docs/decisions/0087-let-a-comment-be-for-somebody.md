@@ -1,6 +1,6 @@
 # 0087. Let a comment be for somebody, and stand on their Home until they put it away
 
-- **Status:** Accepted; superseded in part by 0088
+- **Status:** Accepted; superseded in part by 0089
 - **Date:** 2026-12-27
 - **Supersedes:** none
 
