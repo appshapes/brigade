@@ -452,6 +452,7 @@ impl Decision {
             session: said.session,
             text: String::new(),
             decision: Some(Box::new(decision)),
+            ..Comment::default()
         };
         Some((comment, words))
     }

@@ -59,6 +59,10 @@ pub const MAX_STAR_BYTES: usize = 2048;
 /// What the app says once to somebody new, and a person puts away: the welcome, and what makes the app quick.
 pub const SAID_ONCE: [&str; 4] = ["welcome", "menu", "keys", "stars"];
 
+/// How many comments that are for a person they have put away in a team, the last ones: with more, the first is on
+/// their Home again.
+pub const MAX_NOTES_AWAY: usize = 2000;
+
 /// How much of a link's hash is its name.
 const LINK_ID_CHARS: usize = 8;
 
@@ -206,6 +210,10 @@ pub struct Access {
     /// What each person put away of what is said once, by the id the person had then. Only they are shown it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub put_away: BTreeMap<String, BTreeSet<String>>,
+    /// Which comments that are for them each person put away, the last one last, by the id the person had then: a
+    /// work item's id and the comment's version, and nothing of what it says. Only they are shown it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes_away: BTreeMap<String, Vec<String>>,
     /// The persons the owner removed.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub removed: BTreeSet<String>,
@@ -293,15 +301,25 @@ impl Team {
 
     /// What a person starred. Two who turned out to be one have the stars of both, with nothing twice.
     fn stars(&self, person_id: &str) -> Vec<String> {
+        self.kept(&self.access.stars, person_id)
+    }
+
+    /// Which comments that are for them a person put away. Of two who turned out to be one, what either did.
+    fn notes_away(&self, person_id: &str) -> Vec<String> {
+        self.kept(&self.access.notes_away, person_id)
+    }
+
+    /// What a person keeps, in order: their own, then that of whoever turned out to be them, with nothing twice.
+    fn kept(&self, all: &BTreeMap<String, Vec<String>>, person_id: &str) -> Vec<String> {
         let person_id = self.people.now(person_id);
-        let theirs = self.access.stars.iter();
-        let mut theirs: Vec<_> = theirs
+        let mut theirs: Vec<_> = all
+            .iter()
             .filter(|(id, _)| self.people.now(id) == person_id)
             .collect();
         theirs.sort_by_key(|(id, _)| id.as_str() != person_id);
         let mut seen = BTreeSet::new();
-        let all = theirs.into_iter().flat_map(|(_, stars)| stars);
-        all.filter(|star| seen.insert(star.as_str())).cloned().collect()
+        let all = theirs.into_iter().flat_map(|(_, kept)| kept);
+        all.filter(|one| seen.insert(one.as_str())).cloned().collect()
     }
 
     /// Puts a star at a place among a person's others, or takes it away.
@@ -330,6 +348,17 @@ impl Team {
         let person_id = self.people.now(person_id).to_owned();
         let all = self.access.put_away.entry(person_id).or_default();
         all.insert(what.to_owned());
+    }
+
+    /// Puts away a comment that is for a person, or takes it back.
+    pub(crate) fn put_note_away(&mut self, person_id: &str, note: &str, back: bool) {
+        let person_id = self.people.now(person_id).to_owned();
+        let notes = noted(self.notes_away(&person_id), note, back);
+        let people = &self.people;
+        self.access.notes_away.retain(|id, _| people.now(id) != person_id);
+        if !notes.is_empty() {
+            self.access.notes_away.insert(person_id, notes);
+        }
     }
 
     /// Whether a link for that person waits to be opened.
@@ -445,6 +474,9 @@ impl Team {
         let gone = access.accounts.len() < before;
         access.stars.retain(|person_id, _| self.has_account(person_id));
         access.put_away.retain(|person_id, _| self.has_account(person_id));
+        access
+            .notes_away
+            .retain(|person_id, _| self.has_account(person_id));
         self.access = access;
         gone
     }
@@ -737,6 +769,36 @@ fn placed(mut stars: Vec<String>, star: &str, place: Option<usize>) -> Vec<Strin
         stars.insert(place.min(stars.len()), star.to_owned());
     }
     stars
+}
+
+/// The comments a person put away, with one more behind the others, or without it.
+fn noted(mut notes: Vec<String>, note: &str, back: bool) -> Vec<String> {
+    let had = notes.iter().position(|other| other == note);
+    match (had, back) {
+        (Some(at), true) => drop(notes.remove(at)),
+        (None, false) => {
+            notes.push(note.to_owned());
+            notes.drain(..notes.len().saturating_sub(MAX_NOTES_AWAY));
+        }
+        _ => {}
+    }
+    notes
+}
+
+/// Whether a text names a comment: the work item's id and the comment's version. Whether there is such a comment is
+/// the board's to know.
+fn check_note(note: &str) -> Result<(), Error> {
+    let named = note.split_once(' ').is_some_and(|(item, version)| {
+        let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+        item.len() == 16 && version.len() == 8 && item.bytes().chain(version.bytes()).all(hex)
+    });
+    if named {
+        return Ok(());
+    }
+    Err(Error::invalid_value(
+        "note",
+        "a work item's id and the version of a comment on it",
+    ))
 }
 
 /// Whether a text can be a star: an address within the team, as the app writes it. What it leads to is the app's to
@@ -1291,6 +1353,8 @@ pub enum Act {
     Star(String, String, Option<usize>),
     /// Put away one of what the app says once: the team, and which.
     PutAway(String, String),
+    /// Put away a comment that is for the person, or take it back: the team, the comment and whether it comes back.
+    NoteAway(String, String, bool),
     /// Who is in the team.
     People(String),
     /// Confirm who is who.
@@ -1391,6 +1455,21 @@ pub fn act(
                 what: what.clone(),
             });
             let result = json!({"team_ref": team_ref, "put_away": all});
+            Ok(outcome(state, changed.into_iter().collect(), result, now))
+        }
+        Act::NoteAway(team_ref, note, back) => {
+            check_note(note)?;
+            let team = team(state, team_ref)?;
+            let person_id = team.person_of_account(&account).ok_or_else(Error::not_member)?;
+            let had = team.notes_away(person_id);
+            let notes = noted(had.clone(), note, *back);
+            let changed = (notes != had).then(|| Event::PersonPutNoteAway {
+                team_ref: team_ref.clone(),
+                person_id: person_id.to_owned(),
+                note: note.clone(),
+                back: *back,
+            });
+            let result = json!({"team_ref": team_ref, "notes_away": notes});
             Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
         Act::People(team_ref) => {
@@ -1516,6 +1595,7 @@ fn me(state: &State, account: &str, now: Timestamp) -> Value {
             "owner": team.is_owner(&maker),
             "stars": team.stars(&of_team.person_id),
             "put_away": team.put_away(&of_team.person_id),
+            "notes_away": team.notes_away(&of_team.person_id),
         }));
     }
     let mut result = json!({"account": shown, "teams": teams});

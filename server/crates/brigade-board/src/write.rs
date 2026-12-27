@@ -50,6 +50,15 @@ pub struct Author<'a> {
     pub random: &'a mut dyn FnMut(&mut [u8]),
 }
 
+/// A comment with whom it is for, by name and id, and the versions of the notes that it answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Note {
+    pub text: String,
+    pub r#for: String,
+    pub for_id: String,
+    pub answers: Vec<String>,
+}
+
 /// A change file: its path below the board's folder, and its content.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct File {
@@ -174,6 +183,22 @@ impl Author<'_> {
     /// # Errors
     /// When the work item is at a cap, or the change is too large.
     pub fn change(&mut self, item: &Item, set: Option<Fields>, comment: &str) -> Result<File, Refused> {
+        let text = comment.to_owned();
+        self.change_note(
+            item,
+            set,
+            Note {
+                text,
+                ..Note::default()
+            },
+        )
+    }
+
+    /// [`Author::change`] with a comment that is for somebody, or an answer.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the change is too large.
+    pub fn change_note(&mut self, item: &Item, set: Option<Fields>, note: Note) -> Result<File, Refused> {
         let set = set.map(|mut set| {
             if set.over.is_none() {
                 set.over = Over::shown(item, &set);
@@ -183,7 +208,10 @@ impl Author<'_> {
         let change = Change {
             item: item.id.clone(),
             set,
-            comment: comment.to_owned(),
+            comment: note.text,
+            r#for: note.r#for,
+            for_id: note.for_id,
+            answers: note.answers,
             ..Change::default()
         };
         self.write(&format!("items/{}", item.id), item.extent, change)

@@ -7,6 +7,7 @@ use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
+use crate::notes::read_notes;
 use crate::people::{People, Who};
 use crate::place::Place;
 use crate::projects::MAX_LINKS_READ;
@@ -16,7 +17,7 @@ use crate::time::Instant;
 use crate::versions::{Over, TextVersion, Versions};
 
 /// One comment, or a decision, which has no text of its own.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Comment {
     pub at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -28,6 +29,18 @@ pub struct Comment {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decision: Option<Box<Decision>>,
+    /// The name of a comment that is for somebody, whom it is for, and whether they have answered it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub r#for: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub for_id: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub answered: bool,
+    /// The versions of the notes that it answers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<String>,
 }
 
 /// One change, said in a few fixed words.
@@ -211,14 +224,7 @@ impl Item {
                 what = item.creation(lists);
             }
             if !change.comment.is_empty() {
-                item.comments.push(Comment {
-                    at: change.at,
-                    by: by.name.clone(),
-                    by_id: by.id.clone(),
-                    session: change.session.clone(),
-                    text: change.comment.clone(),
-                    decision: None,
-                });
+                item.comments.push(Comment::of(change, by.clone(), people));
                 what.push("commented".to_owned());
             }
             if let Some((comment, said)) = Decision::of(change, &format!("items/{id}"), people) {
@@ -251,6 +257,7 @@ impl Item {
         }
         item.former_numbers = former;
         read_alone(&mut item.comments);
+        read_notes(&mut item.comments);
         Some(item)
     }
 

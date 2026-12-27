@@ -157,7 +157,10 @@
               "at": "2026-12-05T08:15:00Z",
               "by": "Kim Ortiz",
               "by_id": "00000000000000c1",
-              "text": "A phone number with spaces should be right, too."
+              "text": "A phone number with spaces should be right, too.",
+              "version": "0000000e",
+              "for": "sam@example.com",
+              "for_id": "fedcba9876543210"
             },
             {
               "at": "2026-12-07T09:40:00Z",
@@ -609,7 +612,16 @@
             "web"
           ],
           "title": "Say which field of the sign-up form is wrong",
-          "updated_at": "2026-12-08T09:00:00Z"
+          "updated_at": "2026-12-08T09:00:00Z",
+          "notes": {
+            "fedcba9876543210": [
+              {
+                "version": "0000000e",
+                "at": "2026-12-05T08:15:00Z",
+                "by_id": "00000000000000c1"
+              }
+            ]
+          }
         },
         "position": 39,
         "projects": [
@@ -1263,7 +1275,16 @@
               "member_id": "00000000000000c1",
               "question": "00000032"
             }
-          ]
+          ],
+          "notes": {
+            "fedcba9876543210": [
+              {
+                "version": "0000000e",
+                "at": "2026-12-05T08:15:00Z",
+                "by_id": "00000000000000c1"
+              }
+            ]
+          }
         },
         "position": 39,
         "projects": [

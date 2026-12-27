@@ -159,8 +159,14 @@ type Change struct {
 	// Rename, in another, the new name of the one list whose key it
 	// carries; and Hide, in a third, whether the list with that key is
 	// left out of the default listing (lists.go says how the three fold).
-	Set     *Fields    `json:"set,omitzero"`
-	Comment string     `json:"comment,omitzero"`
+	Set     *Fields `json:"set,omitzero"`
+	Comment string  `json:"comment,omitzero"`
+	// For and ForID are whom the comment is for, and Answers the versions of
+	// the notes for its member that it answers (notes.go). A reader
+	// from before work item 639 shows the comment without them.
+	For     string     `json:"for,omitzero"`
+	ForID   string     `json:"for_id,omitzero"`
+	Answers []string   `json:"answers,omitempty"`
 	Lists   []ListName `json:"lists,omitzero"`
 	Rename  *ListName  `json:"rename,omitzero"`
 	Hide    *Hide      `json:"hide,omitzero"`
@@ -328,6 +334,14 @@ type Comment struct {
 	Session  string    `json:"session,omitzero"`
 	Text     string    `json:"text"`
 	Decision *Decision `json:"decision,omitzero"`
+	// Version names a comment that is for somebody, For and ForID; Answered
+	// says that they have answered it. Answers is the versions of the notes
+	// that this comment answers.
+	Version  string   `json:"version,omitzero"`
+	For      string   `json:"for,omitzero"`
+	ForID    string   `json:"for_id,omitzero"`
+	Answered bool     `json:"answered,omitzero"`
+	Answers  []string `json:"answers,omitempty"`
 }
 
 // An Event is one change of a work item, said in a few fixed words.
@@ -623,6 +637,7 @@ func (c *Change) sanitize() {
 	c.By = protocol.SanitizeLabel(Line(c.By))
 	c.Session = protocol.OneLineName(c.Session)
 	c.Comment = protocol.TruncateRunes(Block(c.Comment), MaxCommentChars)
+	c.sanitizeNote()
 	c.Lists = cleanLists(c.Lists)
 	c.Order = cleanOrder(c.Order)
 	c.ByID = personID(c.ByID)
@@ -830,7 +845,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			}
 		}
 		if c.Comment != "" {
-			it.Comments = append(it.Comments, Comment{At: c.At, By: by, ByID: byID, Session: c.Session, Text: c.Comment})
+			it.Comments = append(it.Comments, b.comment(c, by, byID))
 			what = append(what, "commented")
 		}
 		if d, said := b.decision(c, ItemsDir+"/"+id); d != nil {
@@ -859,6 +874,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	}
 	it.Former = former
 	readDecisions(Decisions(it.Comments))
+	readNotes(it.Comments)
 	return it
 }
 

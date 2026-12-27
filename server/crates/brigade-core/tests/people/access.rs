@@ -2,7 +2,8 @@
 //! also holds that the log alone gives the same state.
 
 use brigade_core::access::{
-    Act, Identity, Invitation, MAX_LINKS, MAX_STAR_BYTES, MAX_STARS, SignIn, act, look, refuse, sign_in,
+    Act, Identity, Invitation, MAX_LINKS, MAX_NOTES_AWAY, MAX_STAR_BYTES, MAX_STARS, SignIn, act, look,
+    refuse, sign_in,
 };
 use brigade_core::people::Confirmation;
 use brigade_core::{Outcome, remove_team, take_back};
@@ -1469,6 +1470,79 @@ fn what_a_person_starred_is_theirs_alone_in_their_own_order_and_goes_with_them()
     let back = invites_as(&mut rig, &dana, &kim);
     rig.sign_in("kim", Some(&back)).unwrap();
     assert_eq!(mine(&mut rig, "kim"), json!([]));
+    rig.done();
+}
+
+#[test]
+fn a_comment_a_person_put_away_stays_away_for_them_alone_until_they_take_it_back() {
+    let (mut rig, dana, sam) = with_a_board();
+    let ids = ["kim", "lou"].map(|name| rig.lets_in(&sam, name));
+    let link = rig.open(&dana).unwrap();
+    rig.sign_in("dana", Some(&link)).unwrap();
+    let team = rig.team.clone();
+    let note = |n: usize| format!("00000000000000a1 {n:08x}");
+    let put = |note: &str, back: bool| Act::NoteAway(team.clone(), note.to_owned(), back);
+    let mine =
+        |rig: &mut Rig, account: &str| rig.act(account, &Act::Me).unwrap()["teams"][0]["notes_away"].clone();
+    assert_eq!(mine(&mut rig, "kim"), json!([]));
+    rig.act("kim", &put(&note(2), false)).unwrap();
+    let answer = rig.act("kim", &put(&note(1), false)).unwrap();
+    assert_eq!(answer["notes_away"], json!([note(2), note(1)]));
+    // What is so already writes nothing.
+    let entries = rig.log.len();
+    rig.act("kim", &put(&note(2), false)).unwrap();
+    rig.act("kim", &put(&note(3), true)).unwrap();
+    assert_eq!(rig.log.len(), entries);
+    let answer = rig.act("kim", &put(&note(2), true)).unwrap();
+    assert_eq!(answer["notes_away"], json!([note(1)]));
+    for what in [
+        "",
+        "00000000000000a1",
+        "00000000000000a1 ",
+        "00000000000000A1 00000001",
+        "00000000000000a1 00000001 ",
+        "00000000000000a1  0000001",
+    ] {
+        assert_eq!(
+            reason(&rig.act("kim", &put(what, false)).unwrap_err()),
+            "invalid_value"
+        );
+    }
+    for other in ["lou", "dana"] {
+        assert_eq!(mine(&mut rig, other), json!([]));
+        let people = rig.act(other, &Act::People(team.clone())).unwrap();
+        assert!(!people.to_string().contains("notes_away"));
+    }
+    assert!(
+        rig.files()
+            .iter()
+            .all(|file| !file.content.contains("notes_away"))
+    );
+    // Two who turn out to be one have away what either put away, and one of them takes it back for both.
+    rig.act("lou", &put(&note(4), false)).unwrap();
+    rig.act("dana", &Act::Join(team.clone(), ids[1].clone(), ids[0].clone()))
+        .unwrap();
+    assert_eq!(mine(&mut rig, "kim"), json!([note(4), note(1)]));
+    rig.act("lou", &put(&note(1), true)).unwrap();
+    assert_eq!(mine(&mut rig, "kim"), json!([note(4)]));
+    // The last ones are kept.
+    let all = MAX_NOTES_AWAY;
+    for n in 10..10 + all {
+        rig.act("kim", &put(&note(n), false)).unwrap();
+    }
+    let kept = mine(&mut rig, "kim");
+    let kept = kept.as_array().unwrap();
+    assert_eq!(
+        (kept.len(), &kept[0], &kept[all - 1]),
+        (all, &json!(note(10)), &json!(note(9 + all)))
+    );
+    // Whoever is let in no more leaves none, and is somebody new when they come back.
+    rig.act("dana", &Act::Remove(team.clone(), ids[1].clone()))
+        .unwrap();
+    assert!(rig.state.teams[&team].access.notes_away.is_empty());
+    let back = invites_as(&mut rig, &dana, &ids[1]);
+    rig.sign_in("lou", Some(&back)).unwrap();
+    assert_eq!(mine(&mut rig, "lou"), json!([]));
     rig.done();
 }
 

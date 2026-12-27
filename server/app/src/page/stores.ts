@@ -9,7 +9,7 @@ import { isOut } from "../core/ask.ts";
 import { bareId, ofRequirement, onProject } from "../core/named.ts";
 import { RESUMED_FOR, Store, type Notice } from "../core/store.ts";
 import type { ToSay, Wait } from "../shapes.ts";
-import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow } from "./drafts.ts";
+import { choose, chosen, conflictKey, forgetDrafts, hasBox, isOnlyHere, isWriting, keep, keepBoxes, keepsAlso, moved, onDraft, onTaken, takeActs, takeDrafts, takeLeft, writerNow, type ForWhom } from "./drafts.ts";
 import { goOn, onKept, undone } from "./keeping.ts";
 import { numbered } from "./looks.tsx";
 
@@ -277,6 +277,7 @@ function keepText(store: Store, { act, draft, reason }: Notice): Pick<Refused, "
   // A work item that was not added has no box.
   const isThere = !act || !("id" in act) || store.isThere(act.id);
   if (!isThere || !keep(texts)) return { written: texts.flatMap(({ text }) => text || []) };
+  if (act?.do === "comment" && act.for) choose(`${team_ref} ${act.id} comment`, { person: act.for } satisfies ForWhom);
   if (act?.do === "mark-requirement") choose(markKeys(team_ref, act.id, draft).is, { is: act.is, ...(act.since && { since: act.since }) });
   if (act?.do === "add-decision") choose(decideKeys(team_ref, act.id).is, { not: Math.max(0, (act.options?.length ?? 0) - 1), ...nextOf(act.next) } satisfies Deciding);
   if (act?.do === "add") {

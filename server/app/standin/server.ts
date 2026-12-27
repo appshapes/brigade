@@ -116,7 +116,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ...(switches.letGo.size > 0 && { left: [...boards.values()].flatMap(({ ref, name }) => (switches.letGo.has(ref) ? { team_ref: ref, team_name: name } : [])) }),
       teams: [...boards.values()].filter(({ ref }) => !switches.letGo.has(ref)).map((board) => ({
         team_ref: board.ref, team_name: board.name, person_id: you(board).id, name: you(board).name,
-        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board),
+        owner: owner(board) === you(board), stars: starsOf(board), put_away: awayOf(board), notes_away: notesAwayOf(board),
       })),
     }),
     board: (_, board) => board.board(you(board).id, switches.app ?? built.app),
@@ -144,6 +144,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (stars.length > 50) refuse("conflict", "too_many_stars", "You have starred as much as the side bar holds. Take a star away first.");
       starred.set(`${board.ref} ${you(board).id}`, stars);
       return { team_ref: board.ref, stars };
+    },
+    "note-away": ({ note, back }, board) => {
+      const others = notesAwayOf(board).filter((other) => other !== note);
+      const notes_away = back ? others : [...others, note];
+      notesAway.set(`${board.ref} ${you(board).id}`, notes_away);
+      return { team_ref: board.ref, notes_away };
     },
     "put-away": ({ what }, board) => {
       const put_away = [...new Set([...awayOf(board), what])].sort();
@@ -219,6 +225,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const away = new Map<string, Once[]>();
   // Whoever reads was here before, unless a test says that it is their first time.
   const awayOf = (board: Board): Once[] => away.get(`${board.ref} ${you(board).id}`) ?? (switches.isFirst ? [] : ["keys", "menu", "stars", "welcome"]);
+  const notesAway = new Map<string, string[]>();
+  const notesAwayOf = (board: Board): string[] => notesAway.get(`${board.ref} ${you(board).id}`) ?? [];
   const starsOf = (board: Board): string[] => starred.get(`${board.ref} ${you(board).id}`) ?? [];
   const settled = new Set<string>();
   const person = (board: Board, id: string): Person =>

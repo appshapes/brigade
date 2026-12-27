@@ -329,6 +329,13 @@ func (inv Invocation) sendDecision(t *target, sub *state.Subscriber, d *state.De
 		route, _ = digest.PickRoute(nil, pick.session.SessionID, sessions)
 	}
 	body, summary := digest.AskMessage(d, route)
+	return inv.sendAlong(t, route, body, summary)
+}
+
+// sendAlong sends a message for a person over the route that was picked, once
+// more after a pause when the backend was away, and answers what was sent or
+// why nothing was.
+func (inv Invocation) sendAlong(t *target, route digest.Delivery, body, summary string) (*decisionSent, string) {
 	sent := decisionSent{How: route.How, To: route.To, SessionID: route.SessionID}
 	req := &protocol.SendRequest{SenderSessionID: t.selfSessionID(), RecipientSessionID: sent.SessionID, Body: body, Summary: summary}
 	req.IdempotencyKey = IdempotencyKey(req, inv.Deps.now())
@@ -338,7 +345,7 @@ func (inv Invocation) sendDecision(t *target, sub *state.Subscriber, d *state.De
 		resp, err = call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
 	}
 	if err != nil {
-		inv.logger().Warn("decision: the ask was not sent", log.Err(err), slog.String("how", sent.How))
+		inv.logger().Warn("a message for a person was not sent", log.Err(err), slog.String("how", sent.How))
 		return nil, "the send failed (" + string(codeOf(err)) + ")"
 	}
 	sent.MessageID = sanitizeID(resp.MessageID)

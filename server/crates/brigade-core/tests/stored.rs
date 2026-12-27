@@ -39,8 +39,9 @@ fn releases() -> Vec<String> {
 /// The kinds of record no kept release's log holds, each with why. A kind that is new since the last
 /// release is named here until a release has written it; the two of a recorded move hold a move ticket
 /// whole, which is the shape of a join secret, and no file of the repository holds one. `record.rs` has
-/// their bytes, written by hand.
-const HELD_BY_NO_RELEASE: [&str; 2] = ["team.move_cleared", "team.move_recorded"];
+/// their bytes, written by hand. `person.put_note_away` is new since 0.13.0 (work item 639): the scenario makes one, so
+/// the next release's directory holds it, and it leaves this list then.
+const HELD_BY_NO_RELEASE: [&str; 3] = ["person.put_note_away", "team.move_cleared", "team.move_recorded"];
 
 fn kept(release: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

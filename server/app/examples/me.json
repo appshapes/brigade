@@ -27,6 +27,9 @@
             "put_away": [
               "menu",
               "welcome"
+            ],
+            "notes_away": [
+              "00000000000000b2 0000000e"
             ]
           },
           {
@@ -36,7 +39,8 @@
             "name": "Kim",
             "owner": true,
             "stars": [],
-            "put_away": []
+            "put_away": [],
+            "notes_away": []
           }
         ]
       }
@@ -97,6 +101,44 @@
           "keys",
           "menu",
           "welcome"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "A comment that is for them, put away behind the others.",
+    "request": "note-away",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "note": "00000000000000b3 0000001f"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "notes_away": [
+          "00000000000000b2 0000000e",
+          "00000000000000b3 0000001f"
+        ]
+      }
+    }
+  },
+  {
+    "shows": "The same, taken back.",
+    "request": "note-away",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "note": "00000000000000b3 0000001f",
+      "back": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "notes_away": [
+          "00000000000000b2 0000000e"
         ]
       }
     }

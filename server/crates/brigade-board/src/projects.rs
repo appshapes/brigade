@@ -458,7 +458,7 @@ pub(crate) fn record(
                 by_id: by.id.clone(),
                 session: change.session.clone(),
                 text: change.comment.clone(),
-                decision: None,
+                ..Comment::default()
             });
             what.push("commented".to_owned());
         }

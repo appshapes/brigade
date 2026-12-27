@@ -1087,6 +1087,18 @@ fn told(item: &Value) -> Value {
         counts.sort_unstable();
         *commented = counts.into();
     }
+    if let Some(notes) = item.get_mut("notes") {
+        let all: Vec<Value> = notes.as_object().unwrap().values().cloned().collect();
+        *notes = all.into();
+        for note in notes
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .flat_map(|of| of.as_array_mut().unwrap())
+        {
+            note.as_object_mut().unwrap().remove("by_id");
+        }
+    }
     item
 }
 
@@ -1633,6 +1645,39 @@ fn what_is_put_away_stays_away_in_another_browser() {
             .0,
         401
     );
+}
+
+/// A comment that is for a person stays away where they put it away, in each of their browsers and over a restart, until
+/// they take it back.
+#[test]
+fn a_comment_that_is_put_away_stays_away_in_another_browser() {
+    let mut world = World::new("app-note-away");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let team = json!(world.team);
+    let put = |note: &str, back: bool| json!({"team_ref": team, "note": note, "back": back});
+    let (one, two) = ("0123456789abcdef 00000001", "0123456789abcdef 00000002");
+    kim.ok(&world, "note-away", json!({"team_ref": team, "note": one}));
+    let both = kim.ok(&world, "note-away", put(two, false));
+    assert_eq!(both["notes_away"], json!([one, two]));
+    let mut elsewhere = Browser::default();
+    elsewhere.sign_in(&world, "kim", json!({"provider": "google"}));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let away = |browser: &mut Browser| browser.me(&world)["teams"][0]["notes_away"].clone();
+    assert_eq!(away(&mut elsewhere), json!([one, two]));
+    assert_eq!(away(&mut dana), json!([]));
+    elsewhere.ok(&world, "note-away", put(one, true));
+    assert_eq!(away(&mut kim), json!([two]));
+    for (asked, status) in [
+        (json!({"team_ref": team}), 400),
+        (put("the note", false), 400),
+        (json!({"team_ref": team, "note": one, "back": "yes"}), 400),
+        (json!({"team_ref": "another-team", "note": one}), 403),
+    ] {
+        assert_eq!(kim.ask(&world, "note-away", asked.clone()).0, status, "{asked}");
+    }
+    let mut nobody = Browser::default();
+    assert_eq!(nobody.ask(&world, "note-away", put(one, false)).0, 401);
 }
 
 /// What a person stars is with the server: in each of their browsers, over a restart, and nobody else's.

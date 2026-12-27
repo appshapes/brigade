@@ -1,4 +1,4 @@
-// What a person starred in a team. The server keeps it, for the person alone (ADR 0072), so it is there in each of their
+// What a person starred in a team, and which comments that are for them they put away (ADR 0087). The server keeps it, for the person alone (ADR 0072), so it is there in each of their
 // browsers. A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is
 // called is the board's to say.
 
@@ -30,11 +30,13 @@ export class Stars {
   private readonly team_ref: string;
   /** Hears that the server took a change. */
   private readonly taken: () => void;
+  private readonly are: string;
 
-  constructor(team_ref: string, send: (star: StarAsk) => Promise<StarAnswer> = (star) => ask("star", star, undefined, true), taken = () => {}) {
+  constructor(team_ref: string, send: (star: StarAsk) => Promise<StarAnswer> = (star) => ask("star", star, undefined, true), taken = () => {}, are = "Your stars are") {
     this.team_ref = team_ref;
     this.send = send;
     this.taken = taken;
+    this.are = are;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -86,7 +88,7 @@ export class Stars {
           throw error;
         }));
       } catch (error) {
-        say(`Your stars are as they were. ${sentence(error)}`);
+        say(`${this.are} as they were. ${sentence(error)}`);
       }
       this.waiting.shift();
       this.moves++;
@@ -115,25 +117,40 @@ export function starsOf(team_ref: string): Stars {
   return stars;
 }
 
+const allAway = new Map<string, Stars>();
+/** Which comments that are for them a person put away: kept as stars are, each behind the others. */
+export function notesAwayOf(team_ref: string): Stars {
+  const send = async ({ star, gone }: StarAsk): Promise<StarAnswer> => {
+    const { notes_away } = await ask("note-away", { team_ref, note: star, ...(gone && { back: true }) }, undefined, true);
+    return { team_ref, stars: notes_away };
+  };
+  const away = allAway.get(team_ref) ?? new Stars(team_ref, send, () => elsewhere().postMessage(""), "The notes that wait for you are");
+  allAway.set(team_ref, away);
+  return away;
+}
+
 export function leaveStars(): void {
-  for (const stars of all.values()) stars.leave();
+  for (const stars of [...all.values(), ...allAway.values()]) stars.leave();
 }
 
 const next = inTurn();
 
 /**
- * Asks who is signed in, and takes from the answer what the person put away, and each team's stars: not from one that is older than another that was taken, not
+ * Asks who is signed in, and takes from the answer what the person put away, and each team's stars and notes: not from one that is older than another that was taken, not
  * those that were changed here meanwhile, and none of somebody who is not the one that this page is of.
  */
-export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[] }[] }>(
+export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[]; notes_away?: string[] }[] }>(
   asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
 ): Promise<Answer> {
-  const before = new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
+  const movesOf = (all: Map<string, Stars>) => new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
+  const [before, awayBefore] = [movesOf(all), movesOf(allAway)];
   const isNews = next();
   const answer = await asking();
   if (!(await isTheirs(answer)) || !isNews()) return answer;
   away.read(answer.teams);
-  for (const { team_ref, stars } of answer.teams) {
+  for (const { team_ref, stars, notes_away = [] } of answer.teams) {
+    const away = notesAwayOf(team_ref);
+    if (away.moves === (awayBefore.get(team_ref) ?? 0)) away.read(notes_away);
     const here = starsOf(team_ref);
     if (here.moves === (before.get(team_ref) ?? 0)) here.read(stars);
   }

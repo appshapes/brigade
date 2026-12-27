@@ -40,6 +40,8 @@ export type Over = { at?: At | undefined } & (
   /** A question to answer or to withdraw, by its version and what it stands on; and a decision to write down there. */
   | { is: "answer" | "withdraw"; id: string; version: string }
   | { is: "decide"; id: string }
+  /** Whom the comment is for that somebody writes on this one. */
+  | { is: "for"; id: string; person?: string | undefined; pick(person: string): void }
   | { is: "account" }
 );
 

@@ -1,6 +1,6 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act as Sent, Assignee, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Act as Sent, Assignee, Comment, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
 import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, releaseOf, roadmapOf, standsOf, waitsOf, type Part } from "./view.ts";
@@ -156,8 +156,15 @@ function leaves<Of extends Item | ItemWhole>(item: Of, is: State, seen: Seen): O
   return planned.length === 0 ? item : goingOut(item, item.releases!.filter((id) => !planned.includes(id)));
 }
 
-const commentedBy = (item: Item, you: string | undefined): Item =>
-  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you }) });
+const commentedBy = (item: Item, you: string | undefined, answers: string[] = []): Item =>
+  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you, ...(item.notes?.[you] && { notes: { ...item.notes, [you]: item.notes[you].filter(({ version }) => !answers.includes(version)) } }) }) });
+
+/** What a comment by the person's own hand answers of these: what is for them there and waits, unless they wrote that themselves. */
+export const answersOf = (comments: Comment[], you: string | undefined): string[] =>
+  comments.flatMap(({ version, for_id, by_id, answered }) => (you && version && for_id === you && by_id !== you && !answered ? [version] : []));
+/** The comments once one more has answered those. */
+export const answeredBy = (comments: Comment[], answers: string[] = []): Comment[] =>
+  comments.map((one) => (one.version && answers.includes(one.version) ? { ...one, answered: true } : one));
 
 /** What an item waits on after an act on a decision, whose version stands for it until the server gives it one. */
 function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
@@ -207,7 +214,7 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       return { ...item, tags: tagged(item.tags, act) };
     case "comment":
       if (typeof item.comments !== "number") return item;
-      return commentedBy(item as Item, seen.you) as Of;
+      return commentedBy(item as Item, seen.you, act.answers) as Of;
     case "state":
       if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
       // Whoever says how a roadmap item stands takes it out of the list from before.
@@ -569,7 +576,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (act.add.length === 0) return `${act.remove.join(", ")} taken off ${name}`;
       return `${name} tagged ${act.add.join(", ")}${act.remove.length > 0 ? `, and ${act.remove.join(", ")} taken off` : ""}`;
     case "comment":
-      return `Commented on ${name}`;
+      return `Commented on ${name}${act.for === undefined ? "" : act.for === seen.you ? ", for yourself" : `, for ${assigned({ person_id: act.for }, seen).assignee}`}`;
     case "state":
       if (act.is === "open") {
         const is = then.byId.get(act.id);

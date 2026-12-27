@@ -3,6 +3,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type {
+  Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
   Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
@@ -328,7 +329,9 @@ export class Board {
       case "comment": {
         const held = this.of(act.id);
         const text = checked(act.text, LIMITS.comment, "text", block);
-        held.whole.comments.push({ at: now(), ...said(by), text });
+        const whom = act.for === undefined ? undefined : this.people.find(({ id }) => id === act.for) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.", "for");
+        answers(held.whole.comments, by, act.answers);
+        held.whole.comments.push({ at: now(), ...said(by), text, ...(whom && { version: randomBytes(4).toString("hex"), for: whom.name, for_id: whom.id }) });
         return this.write(held, by, "commented");
       }
       case "state": {
@@ -712,9 +715,16 @@ function itemOf(whole: Whole): Item {
   const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
   const commented: Record<string, number> = {};
   for (const { by_id } of whole.comments) if (by_id) commented[by_id] = (commented[by_id] ?? 0) + 1;
+  const notes: Record<string, NoteWaiting[]> = {};
+  for (const { version, for_id, answered, at, by_id } of whole.comments) if (version && for_id && !answered) (notes[for_id] ??= []).push({ version, at, ...(by_id && { by_id }) });
   const last = whole.comments.at(-1);
   const answered_by = last?.session ? undefined : last?.by_id;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }) };
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }) };
+}
+
+/** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */
+function answers(comments: Comment[], { person, session }: Author, showed: string[] = []): void {
+  for (const one of comments) if (person && !session && one.version && showed.includes(one.version) && one.for_id === person.id && one.by_id !== person.id) one.answered = true;
 }
 
 export function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {

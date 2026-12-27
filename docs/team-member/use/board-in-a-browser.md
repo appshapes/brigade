@@ -29,9 +29,10 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 
 ## What the app shows
 
-- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments on your work items that wait for you,
+- **Home**, where the app starts: the questions that ask you, the work that waits on you and what for, the comments that are for you or on your work items,
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
+  A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
   is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
@@ -115,6 +116,11 @@ there is dragged by all of it, and on a phone by its handle.
   answer beside yours, which is still there, and `Answer` first takes you to theirs: press it again if yours is to take its place. When two answers are not alike, the question asks again.
   An answer that somebody else's session wrote in a person's name says who wrote it.
   A question to somebody else has `Answer it` among the comments: anybody in the team can.
+- **Say whom a comment is for** with `For…` under its box, or by typing `@` in the empty box: a teammate, or yourself. It stands on that person's Home,
+  whoever has the work item, until they put it away or write a comment there. What you write in the app is not sent to Slack or mail; what a session writes for
+  somebody is. The whole team can read it, whomever it is for. One for yourself stays until you put it away, and nothing is sent.
+- **Put away a comment that is for you** with `Put away` beside it, on Home or in its work item, or with `h`. `z` brings it back. It is
+  away in every browser you sign in with. Nobody is told that you put it away.
 - **Write down a decision** that nobody had asked for on the board with `d`, or beside `Comment`: the question, what you decided, and
   what you turned down. It is written down as your word; what somebody else said, their own session or yours writes down
   ([Write down what was decided](decisions.md)). `Take it back` stands under what you decided, and `Withdraw the question` under what you asked;

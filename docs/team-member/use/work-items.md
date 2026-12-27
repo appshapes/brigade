@@ -100,6 +100,9 @@ brigade work-item tag 41 bug web             # exactly these (bug,web is the sam
 brigade work-item comment 41 <<'EOF'
 Reproduced on staging with a fresh invite.
 EOF
+brigade work-item comment 41 --for <label> <<'EOF'   # for one person, or `me`: it stands on their Home of the board's app
+The invite link you asked about is the one in the mail.
+EOF
 brigade work-item close 41 done              # how it ended: done, or dropped for work that is not going to be done
 brigade work-item later 41                   # put off: not for now, and not ended
 brigade work-item reopen 41                  # open again, from any of the three
@@ -117,6 +120,13 @@ brigade work-item page                       # the whole board as one read-only 
 Every verb runs inside a session, `page` in a terminal too, and every verb takes `--json`. A title, a description and a comment travel on stdin; the
 first line of an `add` or an `edit` is the title and the description follows a blank line. A title holds 200
 characters, a description 65,536, a comment 16,384 and what is waited for from a member 120. A text that carries a credential's shape is refused.
+
+A comment can be for one person, `--for <label>`, or `--for me`. It stands on that person's Home of the board's app, whoever has the work
+item, until they put it away or answer it there ([The board in a browser](board-in-a-browser.md)). A session's comment also goes
+out to them: to Slack or mail where they subscribed to the digest, or else to a session of theirs. The command says which, or that nobody was told.
+One for yourself is sent to nobody. The whole team can read it, like any comment. A day has room for ten to one person. When you
+have told your session your answer, it writes it with `--answers`, and the comment leaves your Home; without that it stays, and the
+command says so. A Brigade from before this shows the comment without saying whom it is for.
 
 An `edit` changes what it is sent. A title alone changes the title and keeps the description; a description
 after the title replaces the whole description; `--no-description`, with the title alone, removes it. To change

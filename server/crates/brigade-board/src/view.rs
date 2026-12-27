@@ -20,6 +20,7 @@ use crate::lists::List;
 use crate::marks::{
     Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Said, Still,
 };
+use crate::notes::{Waiting, waiting};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -158,6 +159,9 @@ pub struct Row<'a> {
     /// person has answered.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub answered_by: &'a str,
+    /// The comments that are for somebody and that they have not answered, by their versions.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub notes: BTreeMap<&'a str, Vec<Waiting<'a>>>,
 }
 
 /// Somebody a work item can be assigned to.
@@ -563,6 +567,7 @@ impl Board {
                 .last()
                 .filter(|last| last.session.is_empty())
                 .map_or("", |last| &last.by_id),
+            notes: waiting(&item.comments),
         }
     }
 

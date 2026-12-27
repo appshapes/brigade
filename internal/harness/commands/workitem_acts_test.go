@@ -60,6 +60,7 @@ type actCase struct {
 		Given         string   `json:"given,omitzero"`
 		Over          string   `json:"over,omitzero"`
 		Replaces      []string `json:"replaces,omitzero"`
+		For           *string  `json:"for,omitzero"`
 	} `json:"flags,omitzero"`
 	Gives actGives `json:"gives"`
 }
@@ -92,7 +93,7 @@ func (c *actCase) run(f *fixture) error {
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,
-		Not: c.Flags.Not, Releases: c.Flags.Releases, Project: c.Flags.Project, Drops: c.Flags.Drops,
+		Not: c.Flags.Not, Releases: c.Flags.Releases, Project: c.Flags.Project, Drops: c.Flags.Drops, For: c.Flags.For,
 	})
 }
 

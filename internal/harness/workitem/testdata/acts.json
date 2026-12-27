@@ -1764,6 +1764,118 @@
       }
     },
     {
+      "rule": "A comment that is for a person.",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b1",
+        "text": "For the other workspace too.",
+        "for": "00000000000000c1"
+      },
+      "command": [
+        "work-item",
+        "comment",
+        "4"
+      ],
+      "stdin": "For the other workspace too.",
+      "flags": {
+        "for": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "comment": "For the other workspace too.",
+          "for": "alice@example.com",
+          "for_id": "00000000000000c1",
+          "item": "00000000000000b1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A comment for a person whose name is no label of theirs.",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b1",
+        "text": "For the other workspace too.",
+        "for": "00000000000000c2"
+      },
+      "command": [
+        "work-item",
+        "comment",
+        "4"
+      ],
+      "stdin": "For the other workspace too.",
+      "flags": {
+        "for": "bob@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "comment": "For the other workspace too.",
+          "for": "bob@example.com",
+          "for_id": "00000000000000c2",
+          "item": "00000000000000b1",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A comment for a person who has no label.",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b3",
+        "text": "For the other workspace too.",
+        "for": "00000000000000c5"
+      },
+      "command": [
+        "work-item",
+        "comment",
+        "6"
+      ],
+      "stdin": "For the other workspace too.",
+      "flags": {
+        "for": "Kim Ortiz"
+      },
+      "gives": {
+        "in": "items/00000000000000b3",
+        "change": {
+          "comment": "For the other workspace too.",
+          "for": "Kim Ortiz",
+          "for_id": "00000000000000c5",
+          "item": "00000000000000b3",
+          "seq": 2
+        }
+      }
+    },
+    {
+      "rule": "A comment for somebody who turned out to be another.",
+      "act": {
+        "do": "comment",
+        "id": "00000000000000b1",
+        "text": "For the other workspace too.",
+        "for": "00000000000000c6"
+      },
+      "command": [
+        "work-item",
+        "comment",
+        "4"
+      ],
+      "stdin": "For the other workspace too.",
+      "flags": {
+        "for": "alice@example.com"
+      },
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "comment": "For the other workspace too.",
+          "for": "alice@example.com",
+          "for_id": "00000000000000c1",
+          "item": "00000000000000b1",
+          "seq": 2
+        }
+      }
+    },
+    {
       "rule": "Put under a roadmap item.",
       "act": {
         "do": "put",

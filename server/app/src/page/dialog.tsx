@@ -43,6 +43,21 @@ function stand(element: HTMLElement, at: At): void {
   element.style.top = `${Math.max(edge, Math.min(top, innerHeight - edge - height))}px`;
 }
 
+/**
+ * Puts the cursor back in the box that a dialog was opened from. The browser gives that box the focus again, but once the dialog
+ * is off the page Chrome has no cursor in it, and what is typed goes nowhere.
+ */
+function cursorOf(box: Element | null): () => void {
+  if (!(box instanceof HTMLTextAreaElement || (box instanceof HTMLInputElement && box.selectionStart !== null))) return () => {};
+  const [start, end, had] = [box.selectionStart, box.selectionEnd, box.value];
+  return () => queueMicrotask(() => {
+    if (document.activeElement !== box) return;
+    // What is in it by now may be another text.
+    if (box.value === had) box.setSelectionRange(start, end);
+    else box.setSelectionRange(box.value.length, box.value.length);
+  });
+}
+
 interface Frame {
   label: string;
   close: () => void;
@@ -62,11 +77,12 @@ export function Dialog({ label, close, send, wide, tells, as, at, children }: Fr
   // Before anything in it is measured, and closed while it is still there, or the focus would not go back.
   useLayoutEffect(() => {
     const element = dialog.current!;
+    const keepsCursor = cursorOf(document.activeElement);
     if (!element.open) element.showModal();
     // The browser gives the focus to the first control in it, which is not always the one that is meant.
     element.querySelector<HTMLElement>("[data-first]")?.focus();
     // On a phone there is no room beside anything.
-    if (!at || innerWidth <= 760) return () => element.close();
+    if (!at || innerWidth <= 760) return () => (element.close(), keepsCursor());
     stand(element, at);
     // One that grows goes up as far as it has to: what it is sent with is at its end.
     const grows = new ResizeObserver(() => {
@@ -78,6 +94,7 @@ export function Dialog({ label, close, send, wide, tells, as, at, children }: Fr
     return () => {
       grows.disconnect();
       element.close();
+      keepsCursor();
     };
   }, []);
   return (

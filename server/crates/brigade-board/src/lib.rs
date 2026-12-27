@@ -21,6 +21,7 @@ pub mod item;
 mod json;
 pub mod lists;
 pub mod marks;
+pub mod notes;
 pub mod people;
 pub mod place;
 pub mod projects;

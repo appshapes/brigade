@@ -1334,7 +1334,7 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   branch, the host, when it started, last prompted and ended, its inbound policy, the hashes and subjects of the
   commits your git author made since it started, the doing lines it published and the notes and decisions its model
   recorded. It goes into the folder, which folder sync carries to **every teammate's machine**; and from there each
-  subscriber's digest, and each decision's ask, go to that person through the team's Slack or mail gateway
+  subscriber's digest, each decision's ask, and each comment on a work item that is for a person (section 19) go to that person through the team's Slack or mail gateway
   (section 14) or to their own session as a team message, and **from Slack or a mail provider to whatever
   assistant that person lets read them**. Nothing from a prompt, an answer, a tool call or a transcript: the hooks
   read git's own files and the roster, and the model writes a note or a decision on purpose, under the doing line's
@@ -1379,7 +1379,12 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   teammate's session, whatever repository that session is in**: the repository match of section 12 keeps a
   project's listed folders apart and does not apply to the board, so a member who works in one of the team's
   repositories holds the work items of all of them. On Supabase, and on any other backend but the one below, nothing
-  of it goes to the backend, which sees the `sync_peer` it already saw, and nowhere does any of it go to a gateway.
+  of it goes to the backend, which sees the `sync_peer` it already saw, but for what a session sends of it as a message. Two
+  things are sent that way, on every backend, each when a session says whom it is for: a question that is asked of a person on a work item
+  (`brigade decision --to` with `--card`), and a comment that is for a person (`brigade work-item comment --for`), with the work item's number
+  and title and up to 3,000 characters of the comment. They go to that person through the team's Slack or mail gateway where they
+  subscribed, so that text is then with Slack or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
+  and neither is one that is written in the board's app.
 - **On a Brigade server all of it goes to the server** (work item 584,
   [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin
   releases newer than 0.65.0. A team whose board is on has every change of it on the server, those made before included,
@@ -1857,7 +1862,8 @@ page, no request and no command that lets anyone in.
   since they are persons of the board; only the owner is shown an address. Of a person in a team it also keeps what
   they starred: addresses within the board, which hold the ids of work items and what a filter asks for: its words,
   people, lists, tags, roadmap items and states; and which of the four things that the app says once they have put away:
-  the welcome, the command menu, the keys and the stars. Nobody else is shown them, the owner included; whoever runs the
+  the welcome, the command menu, the keys and the stars; and which comments that are for them they put away, each as the id of its
+  work item and of the comment, the last 2,000 of them. Nobody else is shown them, the owner included; whoever runs the
   server can read them in the data directory. They end when the person is let in no more; the data directory keeps
   what was once written to it, as it does of an account. When something breaks, the server's log has a line with a reference made by
   chance, which the page shows. For a fault of the server it says what was asked for, by the request's name, and what broke. For a page of the app

@@ -752,7 +752,7 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 	if g.one(0.05) {
 		c["not_known"] = map[string]any{"x": []any{1, "y"}}
 	}
-	if g.one(0.3) {
+	if _, ok := c["by_id"]; !ok && g.one(0.3) {
 		c["by_id"] = g.who()
 	}
 	data, err := json.Marshal(c, json.Deterministic(true))
@@ -802,6 +802,8 @@ func (g *generator) board() error {
 		}
 	}
 	for _, id := range ids {
+		// The comments of the work item that are for somebody, each its version and whom it is for.
+		var notes [][2]any
 		for i := range g.r.IntN(14) + 1 {
 			c := map[string]any{"item": id}
 			if g.one(0.02) {
@@ -819,11 +821,32 @@ func (g *generator) board() error {
 					c["comment"] = g.long(workitem.MaxCommentChars)
 				}
 			}
+			if g.one(0.3) {
+				c["for"] = pick(g, "dana@example.com", g.text(3), g.long(128))
+			}
+			if g.one(0.3) {
+				c["for_id"] = g.who()
+			}
+			if g.one(0.2) && len(g.versions) > 0 {
+				c["answers"] = []any{pick(g, g.versions...), pick(g, g.versions...), pick[any](g, "nope", nil, g.versions[0])}
+			}
+			if g.one(0.4) && len(notes) > 0 {
+				// The one it is for answers it, or now and then somebody else.
+				note := pick(g, notes...)
+				c["comment"], c["answers"], c["by_id"] = g.text(20), []any{note[0], pick(g, g.versions...)}, note[1]
+				if g.one(0.2) {
+					c["by_id"] = g.who()
+				}
+			}
 			if i > 0 {
 				g.decides(c, "items/"+id, ids, decisions)
 			}
+			had := len(g.versions)
 			if err := g.change("items/"+id, pick(g, i+1, i+1, i+1, max(i, 1)), c); err != nil {
 				return err
+			}
+			if c["comment"] != nil && c["for_id"] != nil && len(g.versions) > had {
+				notes = append(notes, [2]any{g.versions[len(g.versions)-1], c["for_id"]})
 			}
 		}
 	}

@@ -9,6 +9,7 @@ import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
 import { numbered, standing, takenUpBy } from "./looks.tsx";
+import { notesOn, usePutAway } from "./notes.tsx";
 import { placeOf } from "../core/acts.ts";
 import { ofProject } from "../core/named.ts";
 import { requirementOf } from "../core/project.ts";
@@ -16,6 +17,7 @@ import { isMac } from "./dialog.tsx";
 import { actsOn } from "./requirement.tsx";
 import { spotAt, whyNot } from "./placing.ts";
 import { chosenOn, DEEDS, isWide } from "./several.tsx";
+import { notesAwayOf } from "../core/stars.ts";
 import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
@@ -49,6 +51,7 @@ export function useCommands(): () => Command[] {
   const seen = useSetView();
 
   const { stars, put } = useStars();
+  const putAway = usePutAway();
 
   return () => {
     const shown = store.shown!;
@@ -136,6 +139,12 @@ export function useCommands(): () => Command[] {
       };
       on("Edit the title and the description", "e", write("edit"));
       on("Comment", "m", write("comment"));
+      // Of several the one with the focus, as `aimed` has it, else the one that is pointed at, else the last.
+      const notes = notesOn([item], shown.you, notesAwayOf(store.team_ref).shown, {});
+      const line = document.activeElement?.closest<HTMLElement>("[data-note]");
+      const lines = [line?.matches(":focus-visible, :has(:focus-visible), .beside *") ? line : null, document.querySelector<HTMLElement>("[data-note]:hover"), line];
+      const note = lines.flatMap((one) => notes.find(({ key }) => key === one?.dataset.note) ?? [])[0] ?? notes.at(-1);
+      if (note) on("Put away the comment for you", "h", () => putAway(note.key));
       const state = (is: "open" | "later") => () => act({ do: "state", id: item.id, is });
       if (hasEnded(item) || (isByItsList(item) && item.stands === "done")) on("Reopen", "x", state("open"));
       else on("Close, as done, dropped or for later", "x", over("end"));
