@@ -52,3 +52,11 @@ Read from Rjae's own repositories under `/Users/rjae/Development/thinktech/` (re
 | File | What it is |
 | --- | --- |
 | `house-conventions.md` | The P6-1 convention digest: Rjae's eight stated conventions confirmed / refined / contradicted against `thinktech-web`, `thinktech-app`, `thinktech-php` and `thinktech-api` (every one cited `repo/path:line`), plus the full Brigade target-and-script inventory with each script's caller and inlineability, the collisions with the constraints the execution log fixes, and the branch-vs-tag release analysis for P6-2/P5-10 |
+
+## Microsoft Teams as a gateway (2026-12-27)
+
+Read for the plan of a Teams gateway (work items 685 and 681). Microsoft's public pages only, nothing tried.
+
+| File | What it is |
+| --- | --- |
+| `teams-gateway.md` | [What Microsoft Teams asks of a gateway](teams-gateway.md): who the bot is, what an admin does, sending, receiving, cost, who can read it, a parity table against the Slack gateway, where Microsoft's pages contradict each other, and the questions for the owner |
