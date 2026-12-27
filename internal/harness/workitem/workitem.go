@@ -237,6 +237,9 @@ type Fields struct {
 	Breaks  *Links  `json:"breaks,omitzero"`
 	// Releases changes which releases it is to go out in (releases.go).
 	Releases *Links `json:"releases,omitzero"`
+	// Urgent marks the work item as urgent, or takes the mark off (urgent.go).
+	// A reader from before work item 677 does not know it and shows none.
+	Urgent *bool `json:"urgent,omitzero"`
 }
 
 // An Item is one work item, folded from its changes.
@@ -305,6 +308,8 @@ type Item struct {
 	// the list it names alone (Standing); zero for one that never was, or
 	// that stands by its number again.
 	Place Place `json:"place,omitzero"`
+	// Urgent is what was said last: Board.Urgent says whether it is urgent now.
+	Urgent bool `json:"urgent,omitzero"`
 	// CreatedAt and CreatedBy are the first change's time and writer, by
 	// name as Assignee is; UpdatedAt the latest change's time.
 	CreatedAt   time.Time `json:"created_at"`
@@ -1004,6 +1009,7 @@ func (it *Item) apply(s *Fields, shown func(key string) string, to *assignee) []
 		}
 		it.Tags = *s.Tags
 	}
+	what = append(what, s.applyUrgent(it)...)
 	if state := s.stateOf(it.State); state != it.State {
 		what = append(what, stateWords(it.State, state))
 		it.State = state

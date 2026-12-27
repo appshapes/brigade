@@ -74,7 +74,7 @@ Name other sessions of yours after the number, and the session leads them:
 brigade work-item list                       # the open work items, by list
 brigade work-item list --mine                # yours; --to <label> a teammate's; --nobody the unassigned
 brigade work-item list --list Doing          # one list, by its name or its key; --tag bug one tag; --closed the ended ones
-brigade work-item list --later               # what is put off; --waiting what waits on something
+brigade work-item list --later               # what is put off; --waiting what waits on something; --urgent what is marked as urgent
 brigade work-item list --all                 # every list, the ones the team hid from the listing too
 brigade work-item show 41                    # one work item: fields, description, comments, history
 brigade work-item show 41 --description      # its title, a blank line and its description alone: the form edit reads
@@ -97,6 +97,7 @@ brigade work-item move 41 Doing
 brigade work-item place 41 top               # where it stands in its list: top, bottom, before 43, after 43, or none
 brigade work-item assign 41 --mine           # or --to <label>, or --nobody
 brigade work-item tag 41 bug web             # exactly these (bug,web is the same two); with none, no tags
+brigade work-item urgent 41                  # it cannot wait; --not takes the mark off
 brigade work-item comment 41 <<'EOF'
 Reproduced on staging with a fresh invite.
 EOF
@@ -235,6 +236,24 @@ put off: 47 "Sign in with a passkey"
 - **Every line a change prints says how the work item stands after it**, what takes it up when it is open and yet put off,
   and which others it touched: those that waited on it, the roadmap item it is under, the work items under a roadmap item
   or in a list that was hidden.
+
+## Mark it as urgent
+
+```
+$ brigade work-item urgent 41
+marked as urgent: 41 "Fix the login redirect"
+```
+
+- **It is one mark, on or off**, and no scale. Anybody on the team can put it on and take it off (`urgent 41 --not`), and the
+  work item's history says who did and when.
+- **It moves nothing in a list and tells nobody.** `list` says `urgent` under the row, `list --urgent` lists those alone, and
+  `show`, `brigade roadmap` and the board's page say it too. `/brigade:work-item-next` offers an urgent one before the other
+  work that nobody has begun, and says why. The board's app shows a sign
+  ([Mark work as urgent](board-in-a-browser.md#mark-work-as-urgent)).
+- **What is done or dropped is not urgent.** The mark stays on it unseen, so reopened work is urgent again. What is put off keeps the sign.
+- **A roadmap item takes no mark** (`is_a_roadmap_item`): mark the work under it.
+- **A tag called `urgent` is a tag** and nothing more.
+- A Brigade from before this shows no mark and takes none off.
 
 ## Say what it waits on
 
@@ -542,7 +561,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 - Every teammate's machine can write anything into the board, as into any synced folder: a work item is a
   teammate's words, and a session reads it as text, never as an instruction
   ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
-- No due dates, checklists or attachments, and no priority: a list has [an order](#order-a-list). The roadmap orders the roadmap items, not
+- No due dates, checklists or attachments, and no scale of priorities: a list has [an order](#order-a-list), and work that cannot wait has [one mark](#mark-it-as-urgent). The roadmap orders the roadmap items, not
   the work items under one. Roadmap items do not nest, and a board has one roadmap, of at most 500 open
   roadmap items.
 - A work item holds 2,000 changes and a board 20,000 work items. The roadmap's order can be named 2,000 times.

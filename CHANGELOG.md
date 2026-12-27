@@ -7,6 +7,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A work item can be marked as urgent** (work item 677, ADR 0088). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
+  one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
+  urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
+  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
+  ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
+
 ## [0.68.0] — 2026-12-27
 
 **Who must act**

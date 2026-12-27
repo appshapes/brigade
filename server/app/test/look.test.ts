@@ -56,6 +56,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     elsewhere(on.board(), { do: "waits", id: others[1]!.id, on: [{ member: you.name, member_id: you.id, for: "a yes to the wording" }] });
     elsewhere(on.board(), { do: "state", id: others[0]!.id, is: "dropped" });
     elsewhere(on.board(), { do: "state", id: others[2]!.id, is: "later" });
+    for (const { id } of [item, ...others.slice(1, 4)]) elsewhere(on.board(), { do: "urgent", id, is: true });
     elsewhere(on.board(), { do: "state", id: goals[1]!, is: "later" });
     elsewhere(on.board(), { do: "state", id: goals[2]!, is: "done" });
     const see = async (name: string, path: string, act?: (page: Page) => Promise<unknown>, team?: string) => {

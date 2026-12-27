@@ -4,13 +4,13 @@ import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type Rea
 import { useNavigate } from "@tanstack/react-router";
 import type { Item } from "../shapes.ts";
 import type { Shown } from "../core/store.ts";
-import { above, besideOf, countsOf, inWords, isInProgress, isWork, PART_NAMES, reordered, roadmapOf, type Part, type Roadmap } from "../core/view.ts";
+import { above, besideOf, countsOf, inWords, isInProgress, isUrgent, isWork, PART_NAMES, reordered, roadmapOf, urgentFirst, type Part, type Roadmap } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { Icon } from "./icons.tsx";
-import { called, Face, ItemMark, listName, numbered, standWord, whereWord } from "./looks.tsx";
+import { called, Face, ItemMark, listName, numbered, standWord, Title, whereWord } from "./looks.tsx";
 import { useProject } from "./project.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useOpenItem, useQuery, useUi, useWhere } from "./ui.tsx";
@@ -188,9 +188,10 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
   const under = shared.under.get(item.id) ?? [];
   const ui = useUi();
   const counts = countsOf(under);
-  const doing = under.filter((one) => isInProgress(shown, one));
+  // Urgent work is shown before anybody has begun it: folded away, nobody would see that it is.
+  const first = urgentFirst(under.filter((one) => isInProgress(shown, one) || (isWork(one) && isUrgent(one))));
   // What is over is looked for by who wants it, on the item itself.
-  const rest = [...under.filter((one) => isWork(one) && !doing.includes(one)), ...under.filter(({ stands }) => stands === "later")];
+  const rest = [...under.filter((one) => isWork(one) && !first.includes(one)), ...under.filter(({ stands }) => stands === "later")];
   const words = under.length === 0 ? "Nothing under it" : inWords(counts);
   const all = under.length - counts.dropped;
   return (
@@ -218,7 +219,7 @@ function Goal({ item, start, ...shared }: Shared & { item: Item; start?: ((event
       {isWork(item) && under.length > 0 && counts.lists === 0 && (
         <p className="over-yet"><button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "state", id: item.id, at: atOf(event) })}>Has it ended?</button></p>
       )}
-      {doing.length > 0 && <Short name={`In progress under ${item.title}`} items={doing} />}
+      {first.length > 0 && <Short name={`${first.some(isUrgent) ? "Urgent or in progress" : "In progress"} under ${item.title}`} items={first} />}
       {wide && <Short name={`What else is left under ${item.title}`} items={rest} />}
     </li>
   );
@@ -239,7 +240,7 @@ function Short({ name, items }: { name: string; items: Item[] }) {
       {items.map((one) => (
         <li key={one.id}>
           <a href={open.address(one.id)} data-id={one.id} onClick={(event) => open.click(event, one.id)}>
-            <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+            <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <Title item={one}>{one.title}</Title>
             {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {listName(shown, one.list)}</span>}
             <span className="space" /><Face name={one.assignee} /><Whose item={one} />
           </a>

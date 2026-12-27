@@ -14,7 +14,7 @@ import { Dialog } from "./dialog.tsx";
 import { useDraft, useDraftOf } from "./drafts.ts";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
-import { numbered } from "./looks.tsx";
+import { numbered, Title } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { Question, READS, RequirementRow, Sign, type Wanted } from "./requirement.tsx";
 import { Story, Write } from "./story.tsx";
@@ -316,7 +316,7 @@ function Waits({ project }: { project: Project }) {
         {waits.map(({ item, requirement, key, name, words }) => {
           const says = (
             <span className="change">
-              <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : requirement ? <>{requirement.label && <><span className="number">{requirement.label}</span> </>}{requirement.title.text}</> : project.name}</span>
+              {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{requirement ? <>{requirement.label && <><span className="number">{requirement.label}</span> </>}{requirement.title.text}</> : project.name}</span>}
               {words && <span className="small"><span className="quiet">{name}</span> {words}</span>}
             </span>
           );

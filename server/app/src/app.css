@@ -96,6 +96,10 @@ kbd {
 .mark .tick-of { stroke: var(--sheet); }
 .dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%; background: oklch(0.65 0.16 var(--hue)); }
 .tag { display: inline-flex; align-items: center; gap: 5px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); box-shadow: inset 0 0 0 1px var(--line); color: var(--quiet); font-size: var(--small); }
+/* The only filled one among the tags, so it is another thing without its colour too. */
+.urgent { display: inline-flex; flex: none; align-items: center; gap: 4px; min-height: 20px; padding: 0 8px 0 7px; border-radius: var(--pill); background: var(--bad); color: var(--raised); font-size: var(--small); font-weight: var(--strong); white-space: nowrap; }
+.signed .words { margin-right: 3px; }
+.signed .urgent { vertical-align: middle; }
 .face {
   display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%;
   background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--tiny); font-weight: var(--strong); line-height: 1; letter-spacing: 0;
@@ -569,6 +573,10 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .lines a:hover { background: var(--over); }
 .lines a[aria-current] { background: var(--chosen); }
 .lines .title { flex: 1; min-width: 0; font-weight: var(--strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The words are cut before the sign is. */
+.lines .signed { display: flex; align-items: center; }
+.lines .signed .words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lines .signed .urgent { margin-left: 8px; }
 .lines .is-read .title { font-weight: var(--plain); }
 .lines .end { flex: none; margin-left: auto; padding-left: 8px; }
 .lines .more { padding: 6px 9px; }
@@ -823,6 +831,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .line .about { grid-area: 2 / 2; }
   .line :is(.changed, .under) { display: none; }
   .line .who { grid-area: 1 / 3; }
+  /* Beside a title there it would leave the words no room. */
+  .signed .urgent, .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
+  .lines .signed { display: block; white-space: normal; }
+  .lines .signed .words { display: block; white-space: nowrap; }
   .page { padding: 16px 14px 60px; }
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }

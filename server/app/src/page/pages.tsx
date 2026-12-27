@@ -10,7 +10,7 @@ import { useRows } from "./aim.ts";
 import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { Face, ItemMark, ListMark, numbered, standWord, whereWord } from "./looks.tsx";
+import { Face, ItemMark, ListMark, numbered, standWord, Title, whereWord } from "./looks.tsx";
 import { Excerpt, Marked, useSearch } from "./over.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useWhere, useWords } from "./ui.tsx";
@@ -63,7 +63,7 @@ export function SearchPage(): ReactNode {
           <li key={item.id}>
             <a href={open.address(item.id)} data-id={item.id} aria-current={beside === item.id || undefined} onClick={(event) => open.click(event, item.id)}>
               <span className="number">{numbered(item)}</span>
-              <span className="title"><Marked text={item.title} words={words} /></span>
+              <Title item={item}><Marked text={item.title} words={words} /></Title>
               <span className="in"><ItemMark shown={shown} item={item} /><span className="cut">{standWord(item) ?? whereWord(shown, item)}</span></span>
               {excerpt && <Excerpt of={excerpt} words={words} />}
             </a>

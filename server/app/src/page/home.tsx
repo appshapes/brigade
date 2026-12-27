@@ -10,14 +10,14 @@ import { textOf } from "../core/decided.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
-import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, waitsOf, written } from "../core/view.ts";
+import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, urgentFirst, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { useDraft } from "./drafts.ts";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { called, Face, inShort, ListMark, listName, numbered, waitWords } from "./looks.tsx";
+import { called, Face, inShort, ListMark, listName, numbered, Title, waitWords } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useUi, useWhere } from "./ui.tsx";
 
@@ -170,7 +170,7 @@ function Waited({ shown, line: { id, words, is } }: { shown: Shown; line: AskedL
     <Row item={item}>
       <Face name={item.assignee} />
       <span className="change">
-        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
       </span>
       <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
@@ -214,7 +214,7 @@ function Question({ shown, line: { id: place, words, is }, version }: { shown: S
     <>
       <Face name={asked?.by} />
       <span className="change">
-        <span className="title">{item ? <><span className="number">{numbered(item)}</span> {item.title}</> : one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>
+        {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>}
         <span className="small cut the-asked">
           {is === "over" ? <span className="quiet">asks you no longer</span> : <><span className="quiet">{called(shown, asked?.by) ?? "Somebody"} asks{asked?.needed_by && `, by ${dayOf(asked.needed_by, "short")}`}:</span> {words}</>}
         </span>
@@ -482,7 +482,7 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
     <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
       <Face name={by} />
       <span className="change">
-        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
       </span>
       {isNew && <span className="fresh-dot"><span className="said">new</span></span>}
@@ -513,11 +513,11 @@ function Where({ shown, item }: { shown: Shown; item: Item }) {
   return <span className={isAsked ? "warn small end cut waits" : "quiet small end cut waits"} title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on </span>{waits}</span>;
 }
 
-/** The person's own work, what is furthest along first: that is what they are at. */
+/** The person's own work: what is urgent, or this short list could leave it out, then what is furthest along, for that is what they are at. */
 function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   const lists = shown.lists.filter(({ key }) => items.some(({ list }) => list === key)).reverse();
   const past = items.filter(({ list }) => !shown.lists.some(({ key }) => key === list));
-  const inLists = [...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past];
+  const inLists = urgentFirst([...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past]);
   const isAllOff = items.length === 0 && shown.items.some((item) => isOf(item, shown.you) && !item.kind && item.stands === "later");
   return (
     <Part name="Your work" icon="mine" count={items.length} to={`board${written({ assignee: shown.you })}`} all="On the board">
@@ -525,7 +525,7 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
         <ul className="lines">
           {inLists.slice(0, MINE).map((item) => (
             <Row key={item.id} item={item}>
-              <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><span className="title">{item.title}</span>
+              <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><Title item={item}>{item.title}</Title>
               <Where shown={shown} item={item} />
             </Row>
           ))}
@@ -585,7 +585,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
     <Row item={item} fresh={fresh}>
       <Face name={last?.by} />
       <span className="change">
-        <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
+        <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="quiet small cut">{last ? <><b>{called(shown, last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <span className="fresh-dot"><span className="said">new</span></span>}

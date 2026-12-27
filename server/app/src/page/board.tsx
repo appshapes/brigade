@@ -6,11 +6,11 @@ import {
 } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import { keysOf } from "../core/acts.ts";
-import { above, columns, isFiltered, isOff, seenIn, unfiltered, type Column, type View } from "../core/view.ts";
+import { above, columns, isFiltered, isOff, isUrgent, seenIn, unfiltered, type Column, type View } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, standWord, Tag, waitShort, waitWords } from "./looks.tsx";
+import { called, Face, ListMark, listName, numbered, standWord, Tag, Urgent, waitShort, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { holdClick, spotAt, whyNot } from "./placing.ts";
 import { Bar, Box, BoxOfAll, useChosen, useWide } from "./several.tsx";
@@ -522,6 +522,7 @@ function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<C
       <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
+        {isUrgent(item) && <Urgent />}
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
         {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
         {waits && <span className="talk waits-on" title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on {waits}</span><bdi className="cut" aria-hidden="true">{waitsOn}</bdi>{!!waitsMore && <span aria-hidden="true">+{waitsMore}</span>}</span>}

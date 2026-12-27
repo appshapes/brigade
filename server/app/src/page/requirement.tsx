@@ -7,7 +7,7 @@ import { isSaidOf, oneLine, type ActOn } from "../core/acts.ts";
 import { isBare, isOver, lineWords, outcomeOf } from "../core/lines.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { causeWords, dayOf, goingOf, isDone, labelOf, listed, promised, releaseName, releasesOf, requirementOf, sinceWords, toConfirm, underHeadings } from "../core/project.ts";
-import { countsOf, inWords, roadmapOf } from "../core/view.ts";
+import { countsOf, inWords, isUrgent, roadmapOf } from "../core/view.ts";
 import type { Shown, Store } from "../core/store.ts";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At as Place, type Option } from "./dialog.tsx";
@@ -15,7 +15,7 @@ import { choose, chosen, draftOf, useDraft, useDraftOf, writtenOn } from "./draf
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
 import { isUnkept, keyOf } from "./keeping.ts";
-import { called, ItemMark, numbered, standWord } from "./looks.tsx";
+import { called, ItemMark, numbered, standWord, Urgent } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { markKeys } from "./stores.ts";
@@ -213,7 +213,7 @@ function Of({ work, breaks }: { work: Work; breaks?: boolean }) {
   return (
     <a href={open.address(work.id)} data-id={work.id} className={breaks ? "of-goal breaks" : "of-goal"} onClick={(event) => open.click(event, work.id)}>
       {item ? <ItemMark shown={shown} item={item} /> : <Icon is="goal" />}
-      {breaks && <b>Broken by</b>}<span className="number">{numbered(item ?? work)}</span> <span className="cut">{title}</span>
+      {breaks && <b>Broken by</b>}<span className="number">{numbered(item ?? work)}</span> <span className="cut">{title}</span>{item && isUrgent(item) && <Urgent />}
       {words && <span className="quiet small">{words}</span>}
     </a>
   );

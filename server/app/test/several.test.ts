@@ -7,7 +7,7 @@ import { ask } from "../src/core/ask.ts";
 import { canBe, Choice, type Deed } from "../src/core/several.ts";
 import { Store, type Notice } from "../src/core/store.ts";
 import type { Changes, Item } from "../src/shapes.ts";
-import { columns, hasEnded, isOff } from "../src/core/view.ts";
+import { columns, hasEnded, isOff, isWork } from "../src/core/view.ts";
 import { LANTERN } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
 
@@ -53,7 +53,7 @@ async function until(isSo: () => boolean, what: string): Promise<void> {
 const answered = () => until(() => store.shown!.unsent === 0, "every act answered");
 const texts = () => notices.map(({ kind, several, text }) => [kind, several, text].filter(Boolean).join(": "));
 /** What of a work item somebody can say, and so what an undo has to give back. */
-const said = ({ list, state, assignee, assignee_id, roadmap, releases, tags, place }: Item) => ({ list, state, assignee, assignee_id, roadmap, releases, tags, place });
+const said = ({ list, state, assignee, assignee_id, roadmap, releases, tags, place, urgent }: Item) => ({ list, state, assignee, assignee_id, roadmap, releases, tags, place, urgent });
 
 const DEEDS: [name: string, deed: () => Deed, says: RegExp, isDone: (item: Item) => boolean][] = [
   ["done", () => ({ do: "state", is: "done" }), /^12 work items closed as done\.$/, ({ state }) => state === "done"],
@@ -61,13 +61,14 @@ const DEEDS: [name: string, deed: () => Deed, says: RegExp, isDone: (item: Item)
   ["later", () => ({ do: "state", is: "later" }), /^12 work items put off\.$/, ({ state }) => state === "later"],
   ["moved", () => ({ do: "move", list: "doing" }), /^12 work items moved to Doing\.$/, ({ list }) => list === "doing"],
   ["assigned", () => ({ do: "assign", to: { person_id: store.shown!.you } }), /^12 work items assigned to .+\.$/, ({ assignee_id }) => assignee_id === store.shown!.you],
+  ["urgent", () => ({ do: "urgent", is: true }), /^12 work items marked as urgent\.$/, ({ urgent }) => urgent === true],
   ["put", () => ({ do: "put", roadmap: goal() }), /^12 work items put under \d+ ".+"\.$/, ({ roadmap }) => roadmap === goal()],
 ];
 const goal = () => store.shown!.roadmap[0]!;
 
 for (const [name, deed, says, isDone] of DEEDS) {
   test(`one deed on twelve is there at once, is told of once, and one undo gives all of them back: ${name}`, async () => {
-    const ids = some(12, (item) => !isDone(item));
+    const ids = some(12, (item) => isWork(item) && !isDone(item));
     const before = ids.map((id) => said(shown(id)));
     let changes = 0;
     store.subscribe(() => changes++);

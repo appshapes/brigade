@@ -4,6 +4,21 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Work can be marked as urgent** (work item 677, ADR 0088). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
+  takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
+  work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
+  ([Mark work as urgent](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#mark-work-as-urgent)).
+
 ## [0.14.0] — 2026-12-27
 
 **Who must act**
