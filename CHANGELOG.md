@@ -23,6 +23,13 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
   ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
 
+### Changed
+
+- **A session gets its own name back when its work item is finished** (work item 683). `/brigade:work-item-start` names a session after the work
+  item, and until now it kept that name for good. It now takes back the name it had before, from your next prompt on; one that had none is named
+  after its repository. A name you gave it meanwhile stays
+  ([Start a work item](docs/team-member/use/work-items.md#start-a-work-item-alone-or-with-your-other-sessions)).
+
 ## [0.68.0] — 2026-12-27
 
 **Who must act**

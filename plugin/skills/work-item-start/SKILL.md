@@ -37,7 +37,9 @@ through to the list for finished work, and go back to your user only where their
    on, in one sentence that names the work item: `brigade doing <<'EOF'`, the sentence, `EOF`.
 3. **Name the session.** Run `brigade whoami`: its first line carries this session's name in quotes. A name
    that already begins with `<number>-` stays as it is: it is your user's name for this work item. Any other
-   name is replaced: `brigade rename <<'EOF'`, the new name, `EOF`. The new name is `<number>-<slug>`, the slug
+   name is replaced: `brigade rename <<'EOF'`, the new name, `EOF`. **Keep the name it had**, for step 7, and say it in
+   your reply beside the new one, so that it is still known at the end. A name that begins with another work item's
+   number and a hyphen is left over from that work: it counts as no name. The new name is `<number>-<slug>`, the slug
    being the work item's title in lowercase, with apostrophes dropped, every other run of characters that are
    not letters or digits made one hyphen, no hyphen at either end, and cut at a hyphen to at most 35 characters:
    work item 12, "Add the tenant's export to the nightly job", gives `12-add-the-tenants-export-to-the`.
@@ -91,6 +93,16 @@ through to the list for finished work, and go back to your user only where their
    on this one, a roadmap item with nothing left on the lists) belongs in your report. A line that begins `to say:` or `in doubt:` asks
    whether a requirement holds, or still does: it goes to your user with what you checked of it, and only their answer is written
    (`brigade:project`); it holds nothing up. Then run `brigade doing` again, with a sentence that says where the work item now stands.
+   **Give the session its name back** once the work item is in the list for finished work or closed; while something
+   is still open, the name stays. Run `brigade whoami`:
+   - It shows the name you gave in step 3: run `brigade rename` with the name the session had before. When it had none, or
+     you no longer know it, use the repository's name, from the `repo:` line, because a name can be replaced from inside a session and not
+     taken off; with no such line, leave it and tell your user that `/rename` gives it another.
+   - It shows a name of an earlier work item, which begins with that one's number and a hyphen: the same.
+   - It shows any other name: that is the session's own, or one your user gave meanwhile, and it stays. Run `brigade rename --clear`, so that
+     the name of step 3 is not applied after all.
+
+   Where step 3 said `not recorded:`, there is nothing to give back. The earlier name is on the roster from your user's next prompt.
 8. **Report** to your user. Lead with the list the work item is in and the commits, then what was done, then
    what is still open and whose it is.
 
@@ -132,7 +144,8 @@ roster, and its SESSION cell there is its address. The command's rules are in `b
   report is all the work waits on, say so to your user and stop: the report wakes you, and they may tell you
   to wait, to do that part here, or to go on without it.
 - **At the end.** The comment of step 7 carries each follower's part: its repository, its commits or its files,
-  and how they were checked. Then tell each follower that the work item is finished, and to remove the scratch
+  and how they were checked. Then tell each follower that the work item is finished, that a session which was named after it takes
+  its earlier name back, as step 7 says, and to remove the scratch
   it made for it where it worked: only its own for this work item, each entry by name, a git worktree with
   `git worktree remove`, and a copy of the repository with work in it not at all. A follower's scratch is the
   follower's to remove: never delete it for a session that still runs, and nothing in a working tree that is

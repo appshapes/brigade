@@ -34,6 +34,11 @@ slug made from the title (work item 12, "Add the tenant's export to the nightly 
 Code the name is applied at your next prompt and the roster follows; Muse Code, Codex CLI, Grok Build and Antigravity
 CLI cannot name a session from inside it, and the session keeps the name it has.
 
+Once the work item is in the list for finished work, or closed, the session takes back the name it had before, from your next
+prompt on. One that had none is then named after its repository, because a name can be replaced from inside a session and
+not taken off; `/rename` gives it any other. A name left over from an earlier work item counts as none, and a name you gave it
+meanwhile stays. A session that it led and that was named after the work item does the same.
+
 When the work is finished, the session removes the scratch files it made for the work item before it comments: notes,
 logs, screenshots, test output, a copy of the repository with what was built inside it. While it works it keeps them
 where your project's rules say scratch goes, under a name that begins with the work item's number. An entry of that
