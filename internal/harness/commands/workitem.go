@@ -141,7 +141,7 @@ type workItemResult struct {
 	Told  []workItemTold `json:"told,omitzero"`
 	given []given
 	// stopped is why only some of several were written.
-	stopped error
+	stopped *protocol.Error
 	// Renumbered is the work items this call gave another number, because
 	// two machines had taken one number at the same moment.
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
@@ -456,6 +456,9 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 			if err := writeLines(inv.Out, lines...); err != nil {
 				return err
 			}
+		} else if len(toldLines) > 0 {
+			// The error is all that --json prints.
+			res.stopped.Details["told"] = strings.Join(toldLines, "\n")
 		}
 		return res.stopped
 	}

@@ -485,7 +485,7 @@ function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   );
 }
 
-const withNew = (count: number, fresh: number): string => (fresh > 0 ? `${count}, ${fresh} new` : `${count}`);
+const withNew = (count: number, fresh: number): string => (fresh === 0 ? `${count}` : fresh === count ? `${fresh} new` : `${count}, ${fresh} new`);
 
 function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown; line: Line; all: readonly Comment[] | undefined }) {
   const one = last ?? all?.find(({ version }) => version === note?.version);
@@ -538,6 +538,7 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   for (const item of items) if (isFresh(item)) wasNew.current.add(item.id);
   const all = [...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past];
   const inTurn = [...all.filter(({ id }) => wasNew.current.has(id)), ...all.filter(({ id }) => !wasNew.current.has(id))];
+  const unseen = inTurn.slice(MINE).filter(isFresh).length;
   const isAllOff = items.length === 0 && shown.items.some((item) => isOf(item, shown.you) && !item.kind && item.stands === "later");
   return (
     <Part name="Your work" icon="mine" count={withNew(items.length, items.filter(isFresh).length)} to={`board${written({ assignee: shown.you })}`} all="On the board">
@@ -550,7 +551,7 @@ function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
               <Where shown={shown} item={item} />
             </Row>
           ))}
-          {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board</li>}
+          {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board{unseen > 0 && `, ${unseen} new`}</li>}
         </ul>
       )}
     </Part>

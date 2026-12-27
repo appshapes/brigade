@@ -34,7 +34,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
   The same dot stands at a work item that somebody else, or a session of theirs, assigned to you, at one that waits on you, and at a question that asks you, until you open it.
-  In your own work what is new stands first, and the heading counts it: "4, 1 new". A browser that is new to you marks what you were given in the last week.
+  In your own work what is new stands first, and the heading counts it: "4, 1 new". The line under the first eight says how many more are new. A browser that is new to you marks what you were given in the last week.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
   is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so

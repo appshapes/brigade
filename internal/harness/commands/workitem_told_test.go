@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/digest"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
 )
 
 // withGiver is alice's session on a board that knows its people, with three
@@ -267,5 +269,14 @@ func TestAssignStoppedOnTheWay(t *testing.T) {
 	}
 	if doc := sendDoc(t, f); doc["summary"] != "Work item 1 Export is yours now" {
 		t.Fatalf("sent %q", doc["summary"])
+	}
+	// With --json the error says it.
+	f.workItem(t, WorkItemOptions{Nobody: true}, "", "assign", "1")
+	f.out.Reset()
+	inv := f.inv(f.sessionEnv(), "", "assign", "1", "2")
+	inv.JSON = true
+	var e *protocol.Error
+	if err := WorkItem(inv, WorkItemOptions{To: "bob@example.com"}); !errors.As(err, &e) || !strings.HasPrefix(e.Details["told"], "told: Bob Berg ") || f.out.Len() != 0 {
+		t.Fatalf("err = %+v, printed %q", err, f.out.String())
 	}
 }

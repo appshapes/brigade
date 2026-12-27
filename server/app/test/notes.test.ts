@@ -114,7 +114,7 @@ for (const browser of BROWSERS) {
     await session.open("home");
     await waiting(page, "“Look at the second page”");
     await waiting(page, "“Which one?”");
-    assert.equal(await heading(page).innerText(), "Waits for you 2, 2 new");
+    assert.equal(await heading(page).innerText(), "Waits for you 2 new");
     assert.equal(await waits(page).getByRole("button", { name: /^Put away/ }).count(), 1, "a comment on their own work item goes when it is opened");
     await lines(page).locator("a").click();
     await panel(page).getByText("Look at the second page").waitFor();
@@ -159,9 +159,9 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("h");
     await until(async () => (await older.count()) === 0, "the older one gone");
     assert.equal(await lines(page).filter({ hasText: "The newer" }).count(), 1);
-    await until(async () => (await heading(page).innerText()) === "Waits for you 1, 1 new", "the count without it");
+    await until(async () => (await heading(page).innerText()) === "Waits for you 1 new", "the count without it");
     await page.keyboard.press("z");
-    await until(async () => (await heading(page).innerText()) === "Waits for you 2, 2 new", "it is new still");
+    await until(async () => (await heading(page).innerText()) === "Waits for you 2 new", "it is new still");
   });
 
   each("a comment of their own answers it, one of their session does not, and it is put away where it is read", async (session, page) => {

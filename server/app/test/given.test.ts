@@ -42,6 +42,16 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
+  each("more new ones than their Home shows are counted in its last line", async (session, page, you) => {
+    // Ten that stand on the lists: neither finished nor put off, and under no roadmap item that may be.
+    const free = () => session.some(({ assignee_id, list, roadmap }) => !assignee_id && ["todo", "doing", "review"].includes(list) && !roadmap);
+    for (let n = 0; n < 10; n++) elsewhere(session.board(), { do: "assign", id: free().id, to: { person_id: you } });
+    await session.open("home");
+    await until(async () => (await heading(page, YOURS)) === "Your work 12, 10 new", "all to be counted");
+    assert.equal(await dots(page, YOURS).count(), 8);
+    assert.equal(await part(page, YOURS).locator(".more").innerText(), "4 more on the board, 2 new");
+  });
+
   each("a work item that somebody assigned to them stands first and is new until they open it", async (session, page, you) => {
     const item = session.some(({ assignee_id }) => !assignee_id);
     await session.open("home");
@@ -73,7 +83,7 @@ for (const browser of BROWSERS) {
     elsewhere(session.board(), { do: "waits", id: item.id, on: [{ member: "", member_id: you, for: "a yes to the design" }] });
     elsewhere(session.board(), { do: "add-decision", in: `items/${other.id}`, question: "One page or two?", options: [], of: { person_id: you } });
     await page.reload();
-    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2, 2 new", "both to be new");
+    await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2 new", "both to be new");
     await part(page, WAITS).locator(`a[data-id="${item.id}"]`).click();
     await until(async () => (await heading(page, WAITS)) === "Work that waits on you 2, 1 new", "one of them opened");
     await page.keyboard.press("Escape");
