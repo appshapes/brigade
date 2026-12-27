@@ -28,7 +28,6 @@ use brigade_core::people::instant;
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
-use serde_json::json;
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
 use crate::boards::Stand;
@@ -53,7 +52,7 @@ const COME_AGAIN_MS: u64 = 15_000;
 /// How often an act is judged at most while changes of others come between.
 const TRIES: usize = 8;
 
-/// The most work items a search answers with.
+/// The most work items a search answers with, and the most requirements beside them.
 const MOST_FOUND: usize = 50;
 
 /// A part of an answer as it is written, and the position after which it reads so.
@@ -555,12 +554,7 @@ impl Fold {
     }
 
     fn found(&self, query: &str) -> Result<String, Error> {
-        let (found, more) = self.board.search(query, MOST_FOUND);
-        let mut answer = json!({"found": found});
-        if more {
-            answer["more"] = json!(true);
-        }
-        text(&answer)
+        text(&self.board.search(query, MOST_FOUND))
     }
 }
 
@@ -1382,6 +1376,7 @@ mod tests {
                 "item" => read(fold.item(asks["id"].as_str().unwrap())),
                 "project" => read(fold.project(asks["id"].as_str().unwrap())),
                 "requirement" => read(fold.requirement(asks["id"].as_str().unwrap())),
+                "search" => read(fold.found(asks["query"].as_str().unwrap())),
                 "project-since" => {
                     read(fold.changed(asks["id"].as_str().unwrap(), asks["since"].as_str().unwrap()))
                 }

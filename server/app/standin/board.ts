@@ -134,33 +134,48 @@ export class Board {
   search(query: string): SearchAnswer {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return { found: [] };
-    const places = ["title", "description", "comment"] as const;
-    const hits: (Found & { place: number; updated: string })[] = [];
-    for (const { whole } of this.held.values()) {
-      const texts = [whole.title, whole.description ?? "", ...whole.comments.map(({ text }) => text)];
+    const hits: (Found & { rank: number[]; place: number; updated: string })[] = [];
+    const look = (id: string, titles: string[], description: string, comments: Comment[], updated: string, project = "", more?: Pick<Found, "requirement"> & { rank: number[] }) => {
+      const texts = [...titles, description, ...comments.map(({ text }) => text)];
       const lower = texts.map((text) => text.toLowerCase());
-      if (!words.every((word) => lower.some((text) => text.includes(word)))) continue;
+      if (!words.every((word) => project.includes(word) || lower.some((text) => text.includes(word)))) return;
       const at = lower.findIndex((text) => words.some((word) => text.includes(word)));
+      if (at < 0) return;
       const word = words.find((word) => lower[at]!.includes(word))!;
       const start = lower[at]!.indexOf(word);
       const text = texts[at]!;
       const flat = (part: string) => part.replace(/\s+/g, " ");
-      const place = Math.min(at, 2);
+      const place = at < titles.length ? 0 : at === titles.length ? 1 : 2;
       hits.push({
-        id: whole.id,
-        in: places[place]!,
+        id,
+        in: (["title", "description", "comment"] as const)[place]!,
         excerpt: [
           (start > 40 ? "…" : "") + flat(text.slice(Math.max(0, start - 40), start)),
           text.slice(start, start + word.length),
           flat(text.slice(start + word.length, start + 100)),
         ],
+        rank: [1, 0, 0],
         place,
-        updated: whole.updated_at,
+        updated,
+        ...more,
       });
-    }
-    hits.sort((a, b) => a.place - b.place || (a.updated < b.updated ? 1 : -1));
-    const found = hits.slice(0, 50).map(({ id, in: where, excerpt }) => ({ id, in: where, excerpt }));
-    return hits.length > 50 ? { found, more: true } : { found };
+    };
+    for (const { whole } of this.held.values()) look(whole.id, [whole.title], whole.description ?? "", whole.comments, whole.updated_at);
+    this.projects.wholes().forEach(({ name, dropped, requirements }, nth) => {
+      const project = name.toLowerCase();
+      const named = words.filter((word) => project.split(/\s+/).includes(word)).length;
+      for (const { id, label, former_labels = [], title, text, comments, history, ...one } of requirements) {
+        const labels = [label, ...former_labels];
+        const rank = labels.some((label) => words.includes(label.toLowerCase())) ? [0, -named, nth] : [1, 0, 0];
+        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads, ...(dropped && { dropped_project: name }) } });
+      }
+    });
+    hits.sort((a, b) => a.rank.reduce((so, one, nth) => so || one - b.rank[nth]!, 0) || a.place - b.place || (a.updated < b.updated ? 1 : -1));
+    // So many of each kind: a requirement takes no work item's place.
+    const all = { items: hits.filter(({ requirement }) => !requirement), requirements: hits.filter(({ requirement }) => requirement) };
+    const kept = new Set([...all.items.slice(0, 50), ...all.requirements.slice(0, 50)]);
+    const found = hits.filter((hit) => kept.has(hit)).map(({ rank: _, place: __, updated: ___, ...hit }) => hit);
+    return { found, ...(all.items.length > 50 && { more: true }), ...(all.requirements.length > 50 && { more_requirements: true }) };
   }
 
   // What changes it

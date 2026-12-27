@@ -6,7 +6,7 @@ use std::path::Path;
 
 use brigade_board::Board;
 use brigade_board::time::Instant;
-use brigade_board::view::LIMITS;
+use brigade_board::view::{LIMITS, Search};
 use serde_json::{Value, json};
 
 fn example(name: &str) -> Value {
@@ -81,7 +81,7 @@ fn a_changed_row_is_the_examples() {
 fn a_search_is_the_examples() {
     for (asks, wanted) in results("search") {
         let board = board(first());
-        let (found, more) = board.search(asks["query"].as_str().unwrap(), 50);
+        let Search { found, more, .. } = board.search(asks["query"].as_str().unwrap(), 50);
         assert_eq!(json!(found), wanted["found"], "{asks}");
         assert!(!more);
     }
@@ -157,16 +157,16 @@ fn a_search_takes_every_word_in_any_case_and_says_the_line_around_the_first() {
         ),
     ]);
     let ids = |query: &str| -> Vec<String> {
-        let (found, _) = board.search(query, 50);
+        let found = board.search(query, 50).found;
         found.iter().map(|one| one.id.to_owned()).collect()
     };
     // Two words in two texts of one work item; of two found in a title the last changed is first.
     assert_eq!(ids("Closed street"), ["00000000000000a1", "00000000000000a3"]);
     assert_eq!(ids("street nowhere"), [""; 0]);
     assert_eq!(ids(" \n "), [""; 0]);
-    let (found, more) = board.search("STRASSE", 50);
+    let Search { found, more, .. } = board.search("STRASSE", 50);
     assert!(found.is_empty() && !more);
-    let (found, _) = board.search("straße", 50);
+    let found = board.search("straße", 50).found;
     let [before, word, after] = &found[0].excerpt;
     assert!(
         before.starts_with('…') && before.ends_with("word the "),
@@ -174,15 +174,162 @@ fn a_search_takes_every_word_in_any_case_and_says_the_line_around_the_first() {
     );
     assert_eq!(word, "Straße");
     assert!(after.starts_with(" is closed and so on "), "{after}");
-    let (found, _) = board.search("istiklal", 50);
+    let found = board.search("istiklal", 50).found;
     assert!(found.is_empty() || found[0].excerpt[1] == "İstiklal");
-    let (found, more) = board.search("street", 1);
+    let Search { found, more, .. } = board.search("street", 1);
     assert_eq!((found.len(), more), (1, true));
     // A question is read up to its two hundredth character, in the middle of a word too.
     assert_eq!(
         ids(&format!("{}street and nothing else", "closed ".repeat(28))),
         ["00000000000000a1", "00000000000000a3"]
     );
+}
+
+/// The requirement's label, its title, its text and its comments are looked in, and its project's name counts for each.
+#[test]
+fn a_search_finds_requirements_of_every_project() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let project = |id: &str, name: &str| file("projects", id, 1, 1, json!({"project": {"name": name}}));
+    let (lantern, harbour, gone) = ("00000000000000d1", "00000000000000d2", "00000000000000d3");
+    let requirement = |id: &str, minute: usize, of: &str, label: &str, title: &str, text: &str| {
+        let more = json!({"requirement": {"project": of, "label": label, "title": title, "text": text, "place": "5"}});
+        file("requirements", id, 1, minute, more)
+    };
+    let board = made(&[
+        project(lantern, "Lantern"),
+        project(harbour, "Harbour"),
+        project(gone, "Gone"),
+        file("projects", gone, 2, 2, json!({"project": {"dropped": true}})),
+        requirement(
+            "00000000000000e1",
+            3,
+            lantern,
+            "R17",
+            "A note can be printed",
+            "On paper, like Harbour does.",
+        ),
+        requirement(
+            "00000000000000e2",
+            4,
+            harbour,
+            "R17",
+            "A berth is found at night",
+            "",
+        ),
+        requirement(
+            "00000000000000e3",
+            5,
+            harbour,
+            "R2",
+            "A receipt can be printed",
+            "",
+        ),
+        requirement("00000000000000e4", 6, gone, "R17", "A letter can be printed", ""),
+        requirement(
+            "00000000000000e5",
+            7,
+            "00000000000000df",
+            "R17",
+            "Of no project that is there",
+            "",
+        ),
+        file(
+            "requirements",
+            "00000000000000e2",
+            2,
+            8,
+            json!({"comment": "The lamp is broken."}),
+        ),
+        file(
+            "requirements",
+            "00000000000000e3",
+            2,
+            9,
+            json!({"mark": {"is": "dropped", "confirmed": true}}),
+        ),
+        change(
+            "00000000000000a1",
+            1,
+            9,
+            &json!({"set": {"number": 1, "title": "Say what R17 is", "list": "todo"}}),
+        ),
+        change(
+            "00000000000000a2",
+            1,
+            1,
+            &json!({"set": {"number": 2, "title": "Printed on both sides", "list": "todo"}}),
+        ),
+    ]);
+    let ids = |query: &str| -> Vec<String> {
+        let found = board.search(query, 50).found;
+        found.iter().map(|one| one.id[14..].to_owned()).collect()
+    };
+    // By its label, before what was changed later: in the order of the projects' names, and first where the name is typed too.
+    assert_eq!(
+        ids("r17"),
+        ["e2", "e1", "e4", "a1"],
+        "that of a dropped project last"
+    );
+    assert_eq!(ids("lantern R17"), ["e1"]);
+    assert_eq!(ids("R17 harbour"), ["e2", "e1"]);
+    assert_eq!(
+        ids("harbour R1"),
+        ["e2", "e1"],
+        "the beginning of a label is in the label"
+    );
+    // Of two projects that share a word, first the one that has more of what was typed, though its name comes later.
+    let shared = made(&[
+        project(lantern, "Brigade app"),
+        project(harbour, "Brigade server"),
+        requirement(
+            "00000000000000e1",
+            3,
+            lantern,
+            "R17",
+            "Shows what the server said",
+            "",
+        ),
+        requirement("00000000000000e2", 4, harbour, "R17", "Answers in time", ""),
+        file(
+            "requirements",
+            "00000000000000e2",
+            2,
+            5,
+            json!({"requirement": {"label": "P3"}}),
+        ),
+    ]);
+    let found = shared.search("brigade server r17", 50).found;
+    let ids_of: Vec<&str> = found.iter().map(|one| one.id).collect();
+    assert_eq!(
+        ids_of,
+        ["00000000000000e2", "00000000000000e1"],
+        "and by a label that it had before"
+    );
+    // Among the work items by one rule.
+    assert_eq!(ids("printed"), ["e3", "e4", "e1", "a2"]);
+    // One of a dropped project says so.
+    let letter = json!(board.search("letter", 50).found);
+    assert_eq!(letter[0]["requirement"]["dropped_project"], "Gone");
+    assert_eq!(ids("paper"), ["e1"]);
+    assert_eq!(ids("lamp"), ["e2"]);
+    // The name of a project is nothing that somebody wrote in the requirement.
+    assert_eq!(ids("harbour"), ["e1"]);
+    let found = board.search("receipt", 50).found;
+    assert_eq!(
+        json!(found),
+        json!([{
+            "id": "00000000000000e3", "in": "title", "excerpt": ["A ", "receipt", " can be printed"],
+            "requirement": {"project": harbour, "label": "R2", "title": "A receipt can be printed", "reads": "dropped"},
+        }])
+    );
+    // So many of each kind, and said of each whether there are more.
+    let one = board.search("printed", 1);
+    let ids: Vec<&str> = one.found.iter().map(|one| one.id).collect();
+    assert_eq!(ids, ["00000000000000e3", "00000000000000a2"]);
+    assert_eq!((one.more, one.more_requirements), (false, true));
 }
 
 /// Somebody who turned out to be another is found by the address that had their id.
@@ -236,9 +383,9 @@ fn a_search_finds_a_question_its_options_and_its_answer() {
         ),
     ]);
     for query in ["colour", "teal", "calm", "soon spring", "paint teal spring"] {
-        assert_eq!(board.search(query, 50).0.len(), 1, "{query}");
+        assert_eq!(board.search(query, 50).found.len(), 1, "{query}");
     }
-    assert!(board.search("winter", 50).0.is_empty());
+    assert!(board.search("winter", 50).found.is_empty());
 }
 
 /// What the app's page lists under a requirement and in what changed: a question with what came of it, a decision that its

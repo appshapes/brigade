@@ -115,3 +115,8 @@ directories stay as they are.
   (commit `80214e20`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
   file log, 75 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
   in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 140416.
+- `0.14.0`: written on 2026-12-27 by the published `brigade-server_0.14.0_darwin_arm64` of the release `server-v0.14.0`
+  (commit `465fb2c9`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by one run of the writer. On the
+  file log, 78 entries and three snapshots of format 5. On the feed: recordings 10 to 12 of thirteen with the last live,
+  in the format of Cavalry at `d265af82` and with its 1 MiB terms, three snapshots, and the feed's end at position 141280.
+  It is the first with `person.put_note_away`, a comment that somebody put away from their Home.

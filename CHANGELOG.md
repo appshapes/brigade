@@ -11,6 +11,27 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Whoever is given a work item is told** (work item 640, ADR 0088). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
+  a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
+  waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
+  one message. Nobody is told of what they did themselves
+  ([Work items](docs/team-member/use/work-items.md)).
+
+### Changed
+
+- **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
+  and your own keep nobody from writing to you.
+
+## [0.68.0] — 2026-12-27
+
+**Who must act**
+
 - **Team Member:** on Antigravity CLI: after the update, a team message starts a turn in your idle `agy` session with
   nobody at the prompt. To keep messages waiting for your next prompt, set `"antigravity_wake": "off"` in
   `~/.config/brigade/antigravity-options.json`
@@ -37,18 +58,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   they put it away or answer it, whoever has the work item. It also goes out to them, by Slack or mail where they subscribed to the digest, or else to a
   session of theirs, and the command says which, or that nobody was told. `--for me` leaves one for yourself, and sends nothing. The whole team can read it, like any
   comment. When you have told your session what you answer, it writes that with `--answers`, and the comment leaves your Home.
-  Home needs a Brigade server newer than 0.13.0; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
+  Home needs a Brigade server of 0.14.0 or later; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
   without the name ([Work items](docs/team-member/use/work-items.md)).
-- **Whoever is given a work item is told** (work item 640, ADR 0088). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
-  a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
-  waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
-  one message. Nobody is told of what they did themselves
-  ([Work items](docs/team-member/use/work-items.md)).
-
-### Changed
-
-- **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
-  and your own keep nobody from writing to you.
 
 ## [0.67.0] — 2026-12-26
 
