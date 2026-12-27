@@ -119,9 +119,10 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
     await page.mouse.move(400, 230);
     let nth = 0;
     let goes: Promise<unknown> | undefined;
-    ownMouse(page).down = async () => {
-      if (nth++ === 0) goes = new Promise((over) => setTimeout(over, 600)).then(() => page.goto("http://bare.test/second"));
-    };
+    const own = ownMouse(page);
+    own.down = async () => void nth++;
+    // As Firefox has it, whose move never comes back when another page comes meanwhile. A real one would leave its whole browser without a mouse.
+    own.move = () => ((goes ??= page.goto("http://bare.test/second")), new Promise<void>(() => {}));
     const over = await Promise.race([page.mouse.down().then(() => "over"), new Promise((then) => setTimeout(then, 5000, "hangs"))]);
     await goes;
     assert.deepEqual([over, nth, new URL(page.url()).pathname], ["over", 1, "/second"]);
