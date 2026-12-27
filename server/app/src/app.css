@@ -851,7 +851,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .quiet-link { display: inline-flex; align-items: center; min-height: var(--control); }
   .when-done button { padding-block: 8px; }
   .hits a, .hits a[data-way] { grid-template-columns: 2.6rem minmax(0, 1fr); }
-  .hits .in, .hits a[data-way] .in { grid-area: 2 / 2; justify-self: start; }
+  .hits .in { grid-area: 2 / 2; }
+  .hits a[data-way] .in { justify-self: start; }
   dialog.picker, dialog.at { width: calc(100vw - 16px); margin: 8px auto auto; }
   .options li, .one-of, .account-menu li > * { min-height: 42px; }
   kbd { display: none; }

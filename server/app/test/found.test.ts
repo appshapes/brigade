@@ -180,6 +180,21 @@ for (const browser of BROWSERS) {
     await isRinged(5);
   });
 
+  each("a way to a part of the page gives it the focus and no ring", async (session, page) => {
+    for (const part of ["comments", "what-changed"]) {
+      const isPlain = async (how: string) => {
+        await until(() => page.evaluate((id) => document.activeElement?.id === id, part), `the focus on ${part}, ${how}`);
+        assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).dataset.ledTo), undefined, `${part}, ${how}`);
+      };
+      await session.open(`projects/${LANTERN}`);
+      await page.locator(`[id="${part}"]`).waitFor();
+      await page.evaluate((id) => void (location.hash = id), part);
+      await isPlain("typed");
+      await session.open(`projects/${LANTERN}#${part}`);
+      await isPlain("opened there");
+    }
+  });
+
   each("the name of the project is whole where there is room", async (session, page) => {
     elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "The harbour master's office" });
     elsewhere(session.board(), { do: "drop-project", id: LANTERN, dropped: true });

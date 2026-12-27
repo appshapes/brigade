@@ -114,7 +114,8 @@ function Whole({ project }: { project: Project }) {
     if (!row && only && requirements.some(({ id }) => id === to.requirement)) return setOnly(undefined);
     if (row) {
       // One near the end of the page cannot come to its top, so where it stands does not say that it was meant.
-      show(row);
+      // The address can name a part of the page as well, which needs no ring.
+      if (row.dataset.requirement) show(row);
       // With the heading over it, where it is the first there.
       (row.closest("li") ?? row).scrollIntoView();
       row.focus({ preventScroll: true });
@@ -139,7 +140,7 @@ function Whole({ project }: { project: Project }) {
     const changes = ({ oldURL, newURL }: HashChangeEvent) => {
       if (oldURL.split("#")[0] !== newURL.split("#")[0]) return;
       const row = document.getElementById(location.hash.slice(1));
-      if (row && row !== document.activeElement) setLost(undefined);
+      if (row && (row !== document.activeElement || !row.dataset.requirement)) setLost(undefined);
       else goes();
     };
     addEventListener("hashchange", changes);
