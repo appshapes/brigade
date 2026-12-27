@@ -161,6 +161,7 @@ impl Person {
             id: String::new(),
             name: self.shown_name().to_owned(),
             named: self.called.as_ref().map(|called| board::Named {
+                label: self.name.clone(),
                 by_id: called.by.clone(),
                 at: Some(instant(called.at)),
             }),
@@ -333,6 +334,11 @@ impl<'a> Work<'a> {
                 let key = without_case(&label.label);
                 holders.entry(key).or_default().insert(id.clone());
             }
+            // Whoever arrives with a name that was given to somebody waits for the owner, as with a label of theirs.
+            if let Some(called) = &person.called {
+                let key = without_case(&called.name);
+                holders.entry(key).or_default().insert(id.clone());
+            }
         }
         Self {
             holders,
@@ -503,6 +509,12 @@ impl<'a> Work<'a> {
         labels && without_case(&person.name) == key && person.said.is_empty() && !self.is_somebody(id)
     }
 
+    /// Whether the person has the label, or one who turned out to be them: a name that they were given is none.
+    fn goes_by(&self, id: &str, key: &str) -> bool {
+        let mut holders = self.holders.get(key).into_iter().flatten();
+        holders.any(|of| self.people.now(of) == id && self.people.persons[of].label(key).is_some())
+    }
+
     /// Whether some installation is that person.
     fn is_tied(&self, id: &str) -> bool {
         let mut ties = self.people.ties.values();
@@ -552,10 +564,7 @@ impl<'a> Work<'a> {
                 by: named.by_id.clone(),
                 at: named.at.map_or(self.now, timestamp),
             });
-            // The label they joined with last is what a given name stands before.
-            let label = brought.labels.last().filter(|_| brought.named.is_some());
-            let name = label.map_or(&brought.name, |label| &label.label);
-            person.name.clone_from(name);
+            brought.label().clone_into(&mut person.name);
         }
         for theirs in &brought.labels {
             let room = person.labels.len() < board::MAX_PERSON_LABELS;
@@ -830,14 +839,19 @@ impl<'a> Work<'a> {
         // By label, how many persons go by it, and from when the first of them has it.
         let mut called: BTreeMap<&str, (usize, Option<Timestamp>)> = BTreeMap::new();
         for (key, holders) in &self.holders {
-            let from = |id: &String| self.people.persons[id].label(key).and_then(|label| label.from);
-            let first = holders.iter().map(from).min().flatten();
+            let theirs = holders.iter().filter_map(|id| self.people.persons[id].label(key));
+            let first = theirs.map(|label| label.from).min().flatten();
             called.insert(key, (self.called(key).len(), first));
         }
         // How many labels each person has, those of the persons that turned out to be them included.
         let mut labels: BTreeMap<&str, usize> = BTreeMap::new();
-        for holders in self.holders.values() {
-            let of: BTreeSet<&str> = holders.iter().map(|id| self.people.now(id)).collect();
+        for (key, holders) in &self.holders {
+            let goes_by = |id: &&String| self.people.persons[*id].label(key).is_some();
+            let of: BTreeSet<&str> = holders
+                .iter()
+                .filter(goes_by)
+                .map(|id| self.people.now(id))
+                .collect();
             of.into_iter().for_each(|id| *labels.entry(id).or_default() += 1);
         }
         for (principal_ref, of) in &self.installations {
@@ -849,6 +863,7 @@ impl<'a> Work<'a> {
                 lines.push(Line {
                     apart: installed[of.key.as_str()] > 1
                         || called.len() > 1
+                        || !self.goes_by(id, &of.key)
                         || labels.get(id.as_str()).is_some_and(|labels| *labels > 1)
                         || self.is_said(id).is_some(),
                     ..Line::new(principal_ref, id, &of.label, of.joined_at)
@@ -1022,7 +1037,7 @@ pub fn invited(
 /// A name for a person.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Naming {
-    /// The person.
+    /// The person; empty for whoever asks.
     pub person_id: String,
     /// The name; empty to take the one they have from them.
     pub name: String,
@@ -1034,7 +1049,7 @@ impl Naming {
     /// # Errors
     /// `invalid_input` when it names nobody, or its name has nothing to read in it.
     pub fn read(document: &Document) -> Result<Self, Error> {
-        let person_id = document.named_required_text("person_id")?;
+        let person_id = document.named_text("person_id")?.unwrap_or_default();
         let asked = document.named_text("name")?.unwrap_or_default();
         let name = clean_label(&asked);
         if name.is_empty() && !asked.is_empty() {
@@ -1056,7 +1071,7 @@ impl Naming {
 pub fn name(
     team: &Team,
     (by, by_person): (&str, &str),
-    Naming { person_id, name }: &Naming,
+    (person_id, name): (&str, &str),
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Vec<Event>, Error> {
@@ -1087,7 +1102,7 @@ pub fn name(
         && person.shown_name() != name
     {
         // Their own label is no given name.
-        person.called = (!name.is_empty() && person.name != *name).then(|| Called {
+        person.called = (!name.is_empty() && person.name != name).then(|| Called {
             name: name.to_owned(),
             by: by_person.to_owned(),
             at: now,
@@ -1278,6 +1293,18 @@ pub fn confirm(
         } else {
             let person_id = work.people.now(&line.person_id).to_owned();
             work.tie(&line.principal_ref, &person_id, true);
+            // It had the name they were given, and is a label of theirs from now on.
+            if !work.goes_by(&person_id, &key)
+                && let Some(person) = work.people.persons.get_mut(&person_id)
+                && person.labels.len() < board::MAX_PERSON_LABELS
+            {
+                person.labels.push(Label {
+                    label: line.label.clone(),
+                    from: Some(line.at),
+                    ..Label::default()
+                });
+                person.name.clone_from(&line.label);
+            }
         }
         keys.insert(key);
         confirmed.push(line);

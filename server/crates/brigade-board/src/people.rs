@@ -27,9 +27,12 @@ pub struct PersonLabel {
     pub shared_from: Option<Instant>,
 }
 
-/// That the name of a person was given to them, and is not only their label: who did it, by the person's id, and when.
+/// That the name of a person was given to them: the label it stands in front of, who gave it, by the person's id, and
+/// when.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Named {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub by_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -80,6 +83,7 @@ impl Person {
                 .get::<Members<'_>>("named")?
                 .map(|named| {
                     Ok(Named {
+                        label: named.text("label")?,
                         by_id: named.text("by_id")?,
                         at: named.time("at")?,
                     })
@@ -100,10 +104,20 @@ impl Person {
         if !valid_id(&self.into) {
             self.into.clear();
         }
-        if let Some(named) = &mut self.named
-            && !valid_id(&named.by_id)
-        {
-            named.by_id.clear();
+        if let Some(named) = &mut self.named {
+            named.label = clean_label(&named.label);
+            if !valid_id(&named.by_id) {
+                named.by_id.clear();
+            }
+        }
+    }
+
+    /// The label they go by now, which is their name for one who was given none.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        match &self.named {
+            Some(named) if !named.label.is_empty() => &named.label,
+            _ => &self.name,
         }
     }
 

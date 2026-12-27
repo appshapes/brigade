@@ -49,6 +49,25 @@ type Person struct {
 	// Into is the person this one turned out to be: all that is this one's
 	// is that one's.
 	Into string `json:"into,omitzero"`
+	// Named is there for one who was given a name.
+	Named *PersonNamed `json:"named,omitzero"`
+}
+
+// A PersonNamed says that the name of a person was given to them: the label
+// it stands in front of, who gave it, by the person's id, and when.
+type PersonNamed struct {
+	Label string    `json:"label,omitzero"`
+	ByID  string    `json:"by_id,omitzero"`
+	At    time.Time `json:"at,omitzero"`
+}
+
+// Label is the one they go by now, which is their name for one who was
+// given none.
+func (p *Person) Label() string {
+	if p.Named != nil && p.Named.Label != "" {
+		return p.Named.Label
+	}
+	return p.Name
 }
 
 // A PersonLabel is one label of a person.
@@ -76,6 +95,9 @@ func (p *Person) sanitize() {
 	}
 	if !ValidID(p.Into) {
 		p.Into = ""
+	}
+	if p.Named != nil {
+		p.Named.Label, p.Named.ByID = protocol.SanitizeLabel(Line(p.Named.Label)), personID(p.Named.ByID)
 	}
 }
 

@@ -20,6 +20,14 @@ const CapabilityBoardPeople = "board.people"
 // one of the four commands at a server without them (4.4.12).
 const ReasonServerLacksPeople = "server_lacks_board_people"
 
+// ReasonServerLacksNames is that of `board name` at a server that keeps the
+// people of a board and gives nobody a name (4.4.12).
+const ReasonServerLacksNames = "server_lacks_board_name"
+
+// ReasonNameTaken is the details.reason of the `conflict` that a name gets
+// which somebody else on the board has, or goes by (4.4.12).
+const ReasonNameTaken = "name_taken"
+
 var (
 	personID   = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	boardLine  = regexp.MustCompile(`^[0-9a-f]{8}$`)
@@ -47,14 +55,24 @@ type BoardPeopleResult struct {
 // A BoardPerson is one person of the team. One that turned out to be
 // another is not listed, and what it had is that one's.
 type BoardPerson struct {
-	PersonID      string              `json:"person_id"`
-	Name          string              `json:"name"`
-	Labels        []string            `json:"labels"`
+	PersonID string   `json:"person_id"`
+	Name     string   `json:"name"`
+	Labels   []string `json:"labels"`
+	// Named says who gave them the name they are shown with, and when. It
+	// is absent for one who is shown with their label.
+	Named         *BoardNamed         `json:"named,omitzero"`
 	Installations []BoardInstallation `json:"installations"`
 	// Accounts are what they sign in to the board's app with, and Removed
 	// says that the owner lets them in no more (4.4.13).
 	Accounts []BoardAccount `json:"accounts,omitzero"`
 	Removed  bool           `json:"removed,omitzero"`
+}
+
+// A BoardNamed says who gave a person their name, and when. ByID is absent
+// where it is not known who the installation that did it was.
+type BoardNamed struct {
+	ByID string    `json:"by_id,omitzero"`
+	At   time.Time `json:"at"`
 }
 
 // A BoardInstallation is an installation that is a person: a principal, one
@@ -100,6 +118,9 @@ func (r *BoardPeopleResult) Validate() error {
 		}
 		if !utf8.ValidString(p.Name) {
 			return errNotUTF8("people")
+		}
+		if p.Named != nil && p.Named.ByID != "" && !ValidPersonID(p.Named.ByID) {
+			return errInvalidValue("people", personForm)
 		}
 		for _, in := range p.Installations {
 			if err := requireString("people", in.PrincipalRef); err != nil {
@@ -238,6 +259,46 @@ func (r *BoardPartResult) Validate() error {
 	}
 	if err := requireString("principal_ref", r.PrincipalRef); err != nil {
 		return err
+	}
+	return requirePersonID("person_id", r.PersonID)
+}
+
+// BoardName is the stdin of `board name`: the name a person is shown with
+// from now on. An empty one gives their label back, and no PersonID is
+// whoever asks.
+type BoardName struct {
+	PersonID string `json:"person_id,omitzero"`
+	Name     string `json:"name"`
+}
+
+// Validate implements Validator.
+func (n *BoardName) Validate() error {
+	if !utf8.ValidString(n.Name) {
+		return errNotUTF8("name")
+	}
+	if n.PersonID != "" && !ValidPersonID(n.PersonID) {
+		return errInvalidValue("person_id", personForm)
+	}
+	return nil
+}
+
+// BoardNameResult is the result of `board name`: what the person is shown
+// with now, which is their label for one with no name.
+type BoardNameResult struct {
+	TeamRef  string `json:"team_ref"`
+	PersonID string `json:"person_id"`
+	Name     string `json:"name"`
+	// Changed says that they were shown with another before.
+	Changed bool `json:"changed"`
+}
+
+// Validate implements Validator.
+func (r *BoardNameResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	if !utf8.ValidString(r.Name) {
+		return errNotUTF8("name")
 	}
 	return requirePersonID("person_id", r.PersonID)
 }

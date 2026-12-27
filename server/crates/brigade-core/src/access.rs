@@ -991,7 +991,18 @@ pub fn name(
 ) -> Result<Outcome, Error> {
     let team = team(state, team_ref)?;
     let by_person = team.person_of_maker(by).unwrap_or_default().to_owned();
-    let is_own = !by_person.is_empty() && team.people.now(&asked.person_id) == by_person;
+    // Whoever asks and names nobody means themselves.
+    let person_id = match asked.person_id.as_str() {
+        "" if by_person.is_empty() => {
+            return Err(Error::conflict(
+                "nobody on the board is known as you yet: the team's owner says who you are",
+                "nobody_yet",
+            ));
+        }
+        "" => &by_person,
+        named => named,
+    };
+    let is_own = !by_person.is_empty() && team.people.now(person_id) == by_person;
     if !is_own && !team.is_owner(by) {
         return Err(Error::not_yours());
     }
@@ -999,11 +1010,17 @@ pub fn name(
         Maker::Installation(principal_ref) => principal_ref,
         Maker::Account(_) => "",
     };
-    let events = people::name(team, (installation, &by_person), asked, now, entropy)?;
+    let events = people::name(
+        team,
+        (installation, &by_person),
+        (person_id, &asked.name),
+        now,
+        entropy,
+    )?;
     let changed = !events.is_empty();
     let mut outcome = settled(state, events, Value::Null, now);
     let people = &state.teams[team_ref].people;
-    let person_id = people.now(&asked.person_id);
+    let person_id = people.now(person_id);
     let shown = people.persons[person_id].shown_name();
     outcome.result = json!({"team_ref": team_ref, "person_id": person_id, "name": shown, "changed": changed});
     Ok(outcome)

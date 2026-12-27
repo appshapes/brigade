@@ -166,6 +166,11 @@ type boardPartBody struct {
 	protocol.BoardPart
 }
 
+type boardNameBody struct {
+	TeamRef string `json:"team_ref"`
+	protocol.BoardName
+}
+
 // The bodies of section 3f, but for a member's own link, which is a
 // teamRequest.
 type boardInviteBody struct {

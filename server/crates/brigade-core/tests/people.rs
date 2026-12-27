@@ -766,6 +766,20 @@ fn a_person_or_the_teams_owner_gives_the_name_they_are_shown_with() {
     assert_eq!(refused(&nothing), (Code::InvalidInput, "name"));
     let nobody = name(&mut rig, &owner, "ffffffffffffffff", "Kim").unwrap_err();
     assert_eq!(refused(&nobody), (Code::InvalidInput, "person_id"));
+    // Whoever names nobody means themselves, and one who is nobody yet is told so.
+    let mine = json!({"name": "Dana"});
+    let mine = rig.owner(&dana, "/v1/board/name", mine).unwrap();
+    assert_eq!(
+        (&mine["person_id"], &mine["changed"]),
+        (&json!(dana_id), &json!(false))
+    );
+    let nobody = rig
+        .owner(&waits, "/v1/board/name", json!({"name": "Kim"}))
+        .unwrap_err();
+    assert_eq!(
+        nobody.details.get("reason").map(String::as_str),
+        Some("nobody_yet")
+    );
     // Joining again under another label leaves the name; without the name that label is shown.
     rig.join_again(&dana, "dana.reed@example.com");
     assert_eq!(listed(&mut rig, &owner, &dana_id)["name"], json!("Dana"));
@@ -780,6 +794,34 @@ fn a_person_or_the_teams_owner_gives_the_name_they_are_shown_with() {
     assert_eq!(listed(&mut rig, &owner, &sam_id)["name"], json!("Rjae"));
     let error = name(&mut rig, &dana, &dana_id, "Rjae").unwrap_err();
     assert_eq!(error.code, Code::Conflict);
+    // Whoever arrives with a name that was given to somebody is not shown as them: the owner says who it is.
+    let stranger = rig.join("RJAE");
+    let other = rig.join("Dana Reed");
+    name(&mut rig, &owner, &dana_id, "Kim").unwrap();
+    let kim = rig.join("kim");
+    assert_eq!(rig.person(&stranger).or(rig.person(&kim)), None);
+    assert!(
+        rig.person(&other).is_some(),
+        "a label that is nobody's name is a person's at once"
+    );
+    let waiting = rig.people(&owner)["waiting"].clone();
+    let waits = waiting.as_array().unwrap();
+    let line = waits
+        .iter()
+        .find(|line| line["principal_ref"] == json!(kim.principal))
+        .unwrap();
+    assert_eq!(
+        (&line["person_id"], &line["apart"]),
+        (&json!(dana_id), &json!(true))
+    );
+    let confirmed = json!({"lines": [line["line"]]});
+    rig.owner(&owner, "/v1/board/confirm", confirmed).unwrap();
+    assert_eq!(rig.person(&kim), Some(dana_id.clone()));
+    let shown = listed(&mut rig, &owner, &dana_id);
+    assert!(
+        shown["labels"].as_array().unwrap().contains(&json!("kim")),
+        "{shown}"
+    );
     // Whoever has left the team names nobody.
     rig.leave(&dana);
     assert_eq!(

@@ -1051,9 +1051,11 @@ func workItemMember(ask *workItemAsk, board *workitem.Board) workitem.Member {
 	}
 	to.ID = who.ID
 	// A label the person went by before is written as the one of now, which
-	// is what an older plugin of theirs looks for.
-	if !ask.mine && slices.ContainsFunc(who.Labels, func(l workitem.PersonLabel) bool { return workitem.SameMember(l.Label, who.Name) }) {
-		to.Label = who.Name
+	// is what an older plugin of theirs looks for, and so is one in place of
+	// the name they were given.
+	now := who.Label()
+	if !ask.mine && slices.ContainsFunc(who.Labels, func(l workitem.PersonLabel) bool { return workitem.SameMember(l.Label, now) }) {
+		to.Label = now
 	}
 	return to
 }
