@@ -435,6 +435,31 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
     (Client { jobs, changes }, thread)
 }
 
+/// A stand-in for an engine that writes nothing any more, with one session that says a sentence until its lease is over.
+#[cfg(test)]
+pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -> Client {
+    let (jobs, mut asked) = mpsc::channel::<Job>(1);
+    let (writes, changes) = watch::channel(0);
+    std::thread::spawn(move || {
+        while let Some(Job { reply, .. }) = asked.blocking_recv() {
+            let board = Board {
+                reader: reader(),
+                stand: Some(Stand {
+                    board: "1".into(),
+                    position: 1,
+                    cursor: "c".into(),
+                    from: Some(1),
+                }),
+                unread: None,
+                sentences: Vec::from_iter((crate::note::now() <= said.until).then(|| said.clone())),
+            };
+            let _ = reply.send(Ok(Done::Board(Box::new(board))));
+        }
+        drop(writes);
+    });
+    Client { jobs, changes }
+}
+
 /// A running engine.
 pub struct Started {
     /// The way to it.

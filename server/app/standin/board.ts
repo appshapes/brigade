@@ -111,8 +111,9 @@ export class Board {
       const named = found.filter(({ whole }, nth) => found.findIndex((other) => other.whole === whole) === nth);
       const on = named.filter(({ whole }) => !whole.kind && isInProgress({ ...this.framed(), byId: new Map() }, whole));
       if (on.length === 0) return [];
+      const open = named.filter(({ whole }) => !whole.kind && !hasEnded(whole));
       const isFirst = /^(work items? )?#?$/i.test(one.text.slice(0, on[0]!.index));
-      return [{ ...one, on: on.map(({ whole }) => whole.id), ...(isFirst && { first: true }), ...(named.length > 3 && { many: true }) }];
+      return [{ ...one, on: on.map(({ whole }) => whole.id), ...(isFirst && { first: true }), ...(open.length > 3 && { many: true }) }];
     });
     return { name: createHash("sha256").update(JSON.stringify(this.saying)).digest("hex").slice(0, 16), say };
   }

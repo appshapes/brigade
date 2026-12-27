@@ -95,6 +95,43 @@ for (const browser of BROWSERS) {
     await until(async () => (await block(page).count()) === 0, "gone with the work");
   });
 
+  each("what is said while another tab opens is in that tab too", async (session, page) => {
+    const { id, number } = doing(session);
+    session.board().say({ ...SAM, text: `${number}: begun.`, at: at(3) });
+    await session.open(`board/${id}`);
+    await block(page).getByText("begun").waitFor();
+    // The second tab has its answer, and listens to nobody yet.
+    const other = await session.context.newPage();
+    await other.route("**/app/api/board", async (route) => {
+      const response = await route.fetch();
+      session.board().say({ ...SAM, text: `${number}: finished.`, at: at(0) });
+      await block(page).getByText("finished").waitFor();
+      await route.fulfill({ response });
+    });
+    await session.open(`board/${id}`, undefined, other);
+    await block(other).getByText("finished").waitFor({ timeout: 3000 });
+  });
+
+  each("work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
+    const { id } = doing(session);
+    await session.open(`board/${id}`);
+    await block(page).getByText(/^In Doing since (?!today)/).waitFor();
+    let go = () => {};
+    const held = new Promise<void>((over) => (go = over));
+    await page.route("**/app/api/act", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.locator(".beside").getByRole("button", { name: "Doing" }).click();
+    await page.keyboard.type("Review");
+    await page.keyboard.press("Enter");
+    await until(async () => (await block(page).innerText()).startsWith("In Review since today"), "since today");
+    assert.equal(session.there(id).list, "doing");
+    go();
+    await until(() => session.there(id).list === "review", "moved");
+    assert.match(await block(page).innerText(), /^In Review since today/);
+  });
+
   each("three stand there, and the rest at a press, where a key goes on", async (session, page) => {
     const { id, number } = doing(session);
     session.board().say(

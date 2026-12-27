@@ -51,6 +51,9 @@ const WAITING_OF_ALL: usize = 512;
 /// How long somebody is told to wait who has more waiting than that, in milliseconds.
 const COME_AGAIN_MS: u64 = 15_000;
 
+/// How long after a session's lease somebody who waits looks again.
+const ONCE_OVER: Duration = Duration::from_millis(50);
+
 /// How often an act is judged at most while changes of others come between.
 const TRIES: usize = 8;
 
@@ -99,6 +102,7 @@ fn name_of(sentences: &[Sentence]) -> String {
         label,
         text,
         at,
+        ..
     } in sentences
     {
         all.push_str(&json!([person_id, label, text, at.map(|at| at.0)]).to_string());
@@ -375,6 +379,7 @@ impl Fold {
                 label,
                 text,
                 at,
+                ..
             } = one.clone();
             (person_id, label, text, at.map(instant))
         });
@@ -1100,6 +1105,11 @@ impl Folds {
             if place.is_none() {
                 place = Some(self.place(team_ref, &board.reader.person_id)?);
             }
+            // A session that is heard of no more goes from the roster, and nothing is written for it.
+            let ends = heard.and_then(|_| board.sentences.iter().map(|said| said.until.0).min());
+            let ends = ends.map_or(wait, |until| {
+                Duration::from_nanos(u64::try_from(until - now().0).unwrap_or_default()) + ONCE_OVER
+            });
             tokio::select! {
                 changed = changes.changed() => {
                     if changed.is_err() {
@@ -1107,6 +1117,7 @@ impl Folds {
                     }
                 }
                 () = tokio::time::sleep_until(deadline) => {}
+                () = tokio::time::sleep(ends) => {}
                 _ = stopping.changed() => {}
             }
         }
@@ -1456,6 +1467,36 @@ mod tests {
             plain(&mut wanted);
             assert_eq!(answer, wanted, "{}", example["shows"]);
         }
+    }
+
+    /// A session that died writes nothing: whoever waits hears that it is gone when its lease is over, and not at the end of
+    /// the wait. One that asks for no sentences waits on.
+    #[tokio::test]
+    async fn a_sentence_goes_with_the_lease_of_its_session() {
+        let said = Sentence {
+            person_id: None,
+            label: "dana".into(),
+            text: "3: on it.".into(),
+            at: None,
+            until: now().plus_seconds(1),
+        };
+        let name = name_of(std::slice::from_ref(&said));
+        let engine = engine::that_says(reader, said);
+        let (_stop, mut stopping) = tokio::sync::watch::channel(false);
+        let folds = Folds::new("app");
+        let began = Instant::now();
+        let mut moved = async |heard: Option<&str>, wait| {
+            let wait = Duration::from_secs(wait);
+            folds
+                .moved(&engine, None, ("t", "c", heard), wait, &mut stopping)
+                .await
+                .unwrap();
+            began.elapsed()
+        };
+        let took = moved(Some(&name), 20).await;
+        assert!((1..4).contains(&took.as_secs()), "{took:?}");
+        let took = moved(None, 5).await;
+        assert!(took >= Duration::from_secs(5), "{took:?}");
     }
 
     /// An act is done once, whatever came after it, and only where its own person did it.

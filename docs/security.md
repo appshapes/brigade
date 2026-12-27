@@ -1839,7 +1839,7 @@ page, no request and no command that lets anyone in.
 - **What sessions say of the work is read there too** ([ADR 0092](decisions/0092-show-what-a-session-says-on-its-work-item.md)). The one sentence
   that a session publishes about its work (section 2) stands on an open work item in progress whose number it names, with the member's label or name and since when it says so, while that
   session is on the roster. Whoever is let in reads it, with no session of their own. The app is sent no other sentence, no session's name or id, and
-  nothing else of the roster. A member whose `share_doing` is `false` has none there. It is that session's word, unverified, and stands in quotes.
+  no other word of the roster: a page can tell that some session said something new, and not what. A member who set `share_doing` to `false` has none there, from the session's next start (section 2). It is that session's word, unverified, and stands in quotes.
 - **What ends, ends at once.** Every request asks again whether its account is let in. Removing a person puts
   them out of the team's board in every browser and ends the links they made. An installation that waits for the owner is
   nobody's to the server: the command prints those that may be the removed person's, and the owner ends them. And anybody who is in can invite the

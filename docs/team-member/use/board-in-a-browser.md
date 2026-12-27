@@ -45,7 +45,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
 - **Who is at a work item in Doing**, between its facts and its description: what a session last said of it, in its own words, with whose
   session it is, how long ago, and since when the work is in Doing. It is what the session shows on the roster, there as long as it names the work item's number
   ([The sentence under your row](your-session-on-the-roster.md#the-sentence-under-your-row)). Three stand there at most until you press `Show 1 more`. With
-  no such session it says since when the work is in Doing and when it last changed.
+  no such session it says since when the work is in Doing, and which day it last changed when that is another.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
   give way to signs, and the number stands on `Later`.

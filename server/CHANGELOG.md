@@ -49,7 +49,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
 - **An open work item in Doing says what the session at it last said** (work item 678, ADR 0092). Between its facts and its description stands the sentence that
   a session shows on the roster, when it names the work item's number: in quotes, with whose session it is, how long ago it was written and since when the work is
-  in Doing. It follows the session within a second and goes with it. With no such session it says since when the work is in Doing and when it last changed.
+  in Doing. It follows the session within a second and goes when that ends. With no such session it says since when the work is in Doing, and which day it last changed when that is another.
   So everybody who is let in to the app reads such a sentence, with a session of their own or without; a member who set `share_doing` to `false` shows none
   ([Know what teammates see about your session](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/your-session-on-the-roster.md#the-sentence-under-your-row)).
 

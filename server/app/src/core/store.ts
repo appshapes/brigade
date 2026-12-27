@@ -568,7 +568,9 @@ export class Store {
     for (const sent of over) {
       const { at } = sent;
       const act = isDeciding(sent.act) ? withIds(sent.act, this.now) : sent.act;
+      const { list, state } = whole;
       whole = after(whole, act, { ...this.frame, byId: this.shown?.byId ?? new Map(), you: this.team?.you }, this.now(saidOf(sent.act_id)));
+      if (whole.list !== list || whole.state !== state) whole = { ...whole, in_progress_since: at };
       if (isDeciding(act)) whole = { ...whole, comments: this.decided(whole.comments, sent) };
       if (act.do === "comment") {
         const you = this.frame.people.find((person) => person.id === this.team?.you);

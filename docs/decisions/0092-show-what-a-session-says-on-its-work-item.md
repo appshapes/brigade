@@ -14,10 +14,10 @@ which sessions are at work, and on what (work item 676).
 ## Decision
 
 - **An open work item in progress says what the sessions that name it say**, in quotes, with whose session it is, how long ago it was written and since when the work item is in its list.
-  With no such session it says since when it is there and when it last changed. The people of the board's app read it, those who run no session among them
+  With no such session it says since when it is there, and which day it last changed when that is another. The people of the board's app read it, those who run no session among them
   (the owner's ruling, `676 97232cb9`).
 - **Nobody declares anything.** A sentence belongs to a work item when it names its number, the work item is in progress and the session is on the roster now. A session's name,
-  its state and what it wrote on the board decide nothing. The one that begins with the number is first, then the latest; one that names more than three work items is last.
+  its state and what it wrote on the board decide nothing. The one that begins with the number is first, then the latest; one that names more than three open work items is last.
 - **The server sends the app those sentences alone.** One that names no work in progress stays among the sessions. It goes with the session, with the work item's list and with the sentence.
 - **The server keeps since when a session says its sentence**, in its own state. The protocol and the REST contract have no field for it and get none.
 

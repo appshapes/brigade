@@ -274,7 +274,7 @@ pub struct Session {
     /// What its harness last reported.
     pub facts: SessionFacts,
     /// When its sentence became the one it is. The contract says nothing of it: it is for the board's app. None without a
-    /// sentence, and for one that a snapshot from before server 0.16.0 holds: nobody knows that one's time any more.
+    /// sentence, and for one that a snapshot holds from before the server kept it: nobody knows that one's time any more.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub described_at: Option<Timestamp>,
     /// When its lease runs out.
@@ -309,6 +309,8 @@ pub struct Sentence {
     pub text: String,
     /// When it became this one, when that is known.
     pub at: Option<Timestamp>,
+    /// Until when its session is on the roster when nothing more is heard of it.
+    pub until: Timestamp,
 }
 
 /// One message a session received.
@@ -563,6 +565,7 @@ impl Team {
             label: self.label(&session.principal_ref).to_owned(),
             text: session.sentence().to_owned(),
             at: session.described_at,
+            until: session.lease_until,
         })
         .collect()
     }

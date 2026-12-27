@@ -11,11 +11,12 @@ use serde::Serialize;
 
 use crate::board::Board;
 use crate::item::Item;
-use crate::stands::{ON_THE_LISTS, OPEN};
+use crate::stands::{DONE, DROPPED, ENDED, ON_THE_LISTS, OPEN};
 use crate::text::line;
 use crate::time::Instant;
 
-/// A sentence that names more work items than this is about all of them, and says little of one.
+/// A sentence that names more open work items than this is about all of them, and says little of one. The small numbers of a
+/// sentence, "3 of 5 checks", are those of work that was done long ago.
 const MANY: usize = 3;
 
 /// A session's sentence, with the work in progress that it names.
@@ -34,7 +35,7 @@ pub struct Saying {
     /// Whether it begins with the first of them.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub first: bool,
-    /// Whether it names many.
+    /// Whether it names many that are open.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub many: bool,
 }
@@ -96,7 +97,11 @@ impl Board {
         &self,
         said: impl Iterator<Item = (Option<String>, String, String, Option<Instant>)>,
     ) -> Vec<Saying> {
-        let numbered: BTreeMap<i64, &Item> = self.items().map(|item| (item.number, item)).collect();
+        // Of two that have one number the older one keeps it.
+        let by_number = self.by_number().into_iter().rev();
+        let numbered: BTreeMap<i64, &Item> = by_number.map(|item| (item.number, item)).collect();
+        let is_open =
+            |item: &Item| !item.is_roadmap() && ![DONE, DROPPED, ENDED].contains(&self.stands(item));
         let one = |(by_id, by, text, at): (Option<String>, String, String, Option<Instant>)| {
             let text = line(&text);
             let mut named_here: Vec<(usize, &Item)> = Vec::new();
@@ -115,7 +120,7 @@ impl Board {
             let (first, _) = on.first()?;
             Some(Saying {
                 first: begins(&text[..*first]),
-                many: named_here.len() > MANY,
+                many: named_here.iter().filter(|(_, item)| is_open(item)).count() > MANY,
                 on: on.into_iter().map(|(_, id)| id.to_owned()).collect(),
                 by: line(&by),
                 by_id,

@@ -155,9 +155,23 @@ fn a_sentence_is_of_the_work_in_progress_that_it_names() {
         Some((ids(&[3, 1]), false, false))
     );
     assert_eq!(
-        say(&changes, "Leading 1, 2, 3 and 5"),
-        Some((ids(&[1, 3]), false, true))
+        say(&changes, "Leading 1, 2, 3 and 4"),
+        Some((ids(&[1, 3, 4]), false, true))
     );
+    // What is over and what is no work item does not make them many.
+    assert_eq!(
+        say(&changes, "1: 5 of 6 are built, 2 and 3 are next"),
+        Some((ids(&[1, 3]), true, false))
+    );
+    // Of two that have one number the older one keeps it.
+    let mut twice = changes.clone();
+    twice.push(change(
+        &id(7),
+        1,
+        7,
+        &json!({"set": {"number": 1, "title": "t7", "list": "doing"}}),
+    ));
+    assert_eq!(say(&twice, "1: it is built"), Some((ids(&[1]), true, false)));
     for other in [
         "2: soon",
         "5 is done",
