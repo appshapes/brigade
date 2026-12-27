@@ -160,6 +160,10 @@ type projectResult struct {
 	// at most workitem.MaxHappened, and ChangesMore how many more there are.
 	Changes     []workitem.Happened `json:"changes,omitzero"`
 	ChangesMore int                 `json:"changes_more,omitzero"`
+	// Finished is what work was finished, dropped or put off from that day on,
+	// with a cap of its own.
+	Finished     []workitem.Finished `json:"finished,omitzero"`
+	FinishedMore int                 `json:"finished_more,omitzero"`
 	// Import is what a document added, or with --dry-run would add.
 	Import *workitem.Import `json:"import,omitzero"`
 	// ToAnswer is the requirements this call left with a question.
@@ -859,16 +863,89 @@ func (c *boardCall) changedSince(p *workitem.Project, day string) []string {
 	all := c.board.Changed(p.ID, from)
 	c.res.Changes = all[:min(len(all), workitem.MaxHappened)]
 	c.res.ChangesMore = len(all) - len(c.res.Changes)
+	work := c.board.FinishedSince(p.ID, from)
+	c.res.Finished = work[:min(len(work), workitem.MaxHappened)]
+	c.res.FinishedMore = len(work) - len(c.res.Finished)
 	name := strconv.Quote(workItemText(p.Name))
-	if len(all) == 0 {
+	if len(all)+len(work) == 0 {
 		return []string{"nothing changed for " + name + " since " + day}
 	}
 	out := []string{"what changed for " + name + " since " + day + ", the latest first:"}
+	finished := c.res.Finished
+	workUntil := func(day string) {
+		for len(finished) > 0 && dayOf(finished[0].At) > day {
+			of := finished[0].At
+			n := 1
+			for n < len(finished) && dayOf(finished[n].At) == dayOf(of) {
+				n++
+			}
+			out = append(out, c.finishedLines(finished[:n])...)
+			finished = finished[n:]
+		}
+	}
 	for _, h := range c.res.Changes {
+		workUntil(dayOf(h.At))
 		out = append(out, "  "+h.At.UTC().Format(workItemStamp)+workItemBy(h.By, h.Session)+": "+c.happened(p, h)+c.becauseOf(h.Decided))
 	}
+	workUntil("")
 	if c.res.ChangesMore > 0 {
 		out = append(out, "and "+itoa(c.res.ChangesMore)+" more before these")
+	}
+	if c.res.FinishedMore > 0 {
+		out = append(out, "and "+counted(c.res.FinishedMore, "work item", "work items")+" more that were finished, dropped or put off before these")
+	}
+	return out
+}
+
+// dayOf is the day of UTC a moment is in.
+func dayOf(at time.Time) string { return at.UTC().Format(time.DateOnly) }
+
+// finishedSays is what became of work, of one and of several, in the order a
+// day has them.
+var finishedSays = []struct{ is, one, many string }{
+	{workitem.StateDone, "is done", "are done"}, {workitem.StateEnded, "ended, not said how", "ended, not said how"},
+	{workitem.StateLater, "was put off", "were put off"}, {workitem.StateDropped, "was dropped", "were dropped"},
+}
+
+// finishedLines is the work of one day, the latest first: a line for each
+// roadmap item, and for what is under none, with whoever said so.
+func (c *boardCall) finishedLines(day []workitem.Finished) []string {
+	var out []string
+	for _, says := range finishedSays {
+		var order []string
+		under := map[string][]workitem.Finished{}
+		for _, one := range day {
+			if one.Is != says.is {
+				continue
+			}
+			if under[one.Under] == nil {
+				order = append(order, one.Under)
+			}
+			under[one.Under] = append(under[one.Under], one)
+		}
+		for _, id := range order {
+			all := under[id]
+			if one := all[0]; len(all) == 1 {
+				it := c.board.ByID(one.Item)
+				out = append(out, "  "+one.At.UTC().Format(workItemStamp)+workItemBy(one.By, one.Session)+": "+itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" "+says.one)
+				continue
+			}
+			var who, numbers []string
+			for _, one := range all {
+				if by := labelLine(one.By); by != "" && !slices.Contains(who, by) {
+					who = append(who, by)
+				}
+				numbers = append(numbers, itoa(c.board.ByID(one.Item).Number))
+			}
+			head, place := "  "+dayOf(all[0].At), " under no roadmap item"
+			if len(who) > 0 {
+				head += " by " + strings.Join(who, ", ")
+			}
+			if above := c.board.ByID(id); above != nil {
+				place = " under " + itoa(above.Number) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(above.Title), workItemTitleCell))
+			}
+			out = append(out, head+": "+itoa(len(all))+" work items"+place+" "+says.many+": "+strings.Join(numbers, ", "))
+		}
 	}
 	return out
 }

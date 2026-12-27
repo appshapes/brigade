@@ -317,7 +317,8 @@
             "by_id": "0123456789abcdef",
             "session": "lead"
           }
-        ]
+        ],
+        "finished": []
       }
     }
   },

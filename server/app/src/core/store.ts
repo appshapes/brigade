@@ -149,9 +149,9 @@ interface Own {
 const isTwice = ({ act, done }: Sent): boolean =>
   done === undefined && (isDeciding(act) || ["add-requirement", "comment", "comment-project", "comment-requirement"].includes(act.do) || (act.do === "edit" && !!act.demand));
 
-/** The projects of which a work item that changed tells something that it did not: how it stands, what it is to go out in, what it breaks. */
+/** The projects of which a work item that changed tells something that it did not: how it stands, what it is under, what it is to go out in, what it breaks. */
 function toldOf(had: Item | undefined, item: Item): string[] {
-  const of = (one: Item | undefined) => JSON.stringify([one?.stands, one?.in_project, one?.releases, one?.breaks]);
+  const of = (one: Item | undefined) => JSON.stringify([one?.stands, one?.in_project, one?.roadmap, one?.releases, one?.breaks]);
   return of(had) === of(item) ? [] : [had?.in_project, item.in_project].flatMap((id) => id ?? []);
 }
 

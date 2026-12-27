@@ -1,0 +1,139 @@
+// The work that was finished, put off or dropped, in "What changed" on a project's page (work item 673).
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import type { Locator, Page } from "playwright-core";
+import { atFirst, batchWords, byDay, linesOf, type Day } from "../src/core/changed.ts";
+import type { Changed, Finished, Project, Stands } from "../src/shapes.ts";
+import { LANTERN, withProjects } from "../standin/made.ts";
+import { elsewhere } from "../standin/server.ts";
+import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+
+const project = { ...(JSON.parse(await readFile(new URL("project.json", import.meta.url), "utf8")) as Project), comments: [] };
+const noon = (day: number, minute = 0) => new Date(2026, 11, day, 12, minute).toISOString();
+const goal = { id: "00000000000000a1", number: 180, title: "A note can be read in a browser", stands: "lists" as const };
+const work = (number: number, day: number, stands: Stands, under?: typeof goal, by = "kim"): Finished => ({ item: { id: String(number), number, title: `Work ${number}`, stands }, ...(under && { under }), at: noon(day, number % 60), by });
+
+test("the work of a day is a line for each roadmap item: what is done, then what was put off, then what was dropped", () => {
+  const finished = [work(9, 19, "dropped"), work(8, 19, "later", goal), work(7, 19, "done"), work(6, 19, "done", goal), work(5, 19, "done", goal, "dana"), work(4, 19, "done"), work(3, 18, "done", goal), work(2, 1, "done")];
+  const days = byDay(project, [], "2026-12-10", 0, undefined, finished);
+  assert.deepEqual(days.map(({ day, work }) => [day, work.map((one) => batchWords(one))]), [
+    ["2026-12-19", [
+      { says: "2 work items are done", title: "Under no roadmap item" },
+      { says: "2 work items are done", title: "180 A note can be read in a browser" },
+      { says: "8 was put off", title: "Work 8" },
+      { says: "9 was dropped", title: "Work 9" },
+    ]],
+    ["2026-12-18", [{ says: "3 is done", title: "Work 3" }]],
+  ]);
+  assert.deepEqual(batchWords({ key: "", is: "later", all: finished.slice(0, 3) }), { says: "3 work items were put off", title: "Under no roadmap item" });
+});
+
+test("work takes no place of what else changed in what the list opens with", () => {
+  const news = (day: number, many: number): Changed[] => Array.from({ length: many }, (_, nth) => ({ what: "commented", requirement: project.requirements[nth]!.id, at: noon(day, nth), by: "kim" }));
+  const batches = (day: number, many: number) => Array.from({ length: many }, (_, nth) => work(day * 100 + nth, day, "done", { ...goal, id: `a${nth}` }));
+  const opens = (changed: Changed[], finished: Finished[]) => {
+    const days = byDay(project, changed, "2026-12-01", 0, undefined, finished);
+    return atFirst(days, 6).map(({ day, changed, work }: Day) => [Number(day.slice(8)), changed.length, work.length]);
+  };
+  const many = Math.min(4, project.requirements.length);
+  assert.equal(many, 4, "the project of these tests has four requirements");
+  // The work of the days down to that of the sixth, and none of the days before it.
+  assert.deepEqual(opens([...news(19, 4), ...news(18, 4), ...news(17, 4)], [...batches(19, 3), ...batches(18, 2), ...batches(17, 1)]), [[19, 4, 3], [18, 2, 2]]);
+  // Few of the rest are all there, with the work of their days, and the list is filled to six with work alone.
+  assert.deepEqual(opens(news(18, 1), [...batches(19, 2), ...batches(17, 9)]), [[19, 0, 2], [18, 1, 0], [17, 0, 3]]);
+  assert.deepEqual(opens(news(18, 1), [...batches(19, 9), ...batches(17, 9)]), [[19, 0, 9], [18, 1, 0]]);
+  // Work alone, and a single line more.
+  assert.deepEqual(opens([], [...batches(19, 4), ...batches(18, 9)]), [[19, 0, 4], [18, 0, 2]]);
+  assert.deepEqual(opens([], batches(19, 7)), [[19, 0, 7]]);
+  assert.equal(linesOf(byDay(project, news(19, 2), "2026-12-01", 0, undefined, batches(19, 3))), 5);
+});
+
+const changed = (page: Page): Locator => page.getByRole("region", { name: "What changed", exact: true });
+
+for (const browser of BROWSERS) {
+  const each = (name: string, run: (session: Session, page: Page) => Promise<void>, look: { width?: number; dark?: boolean } = {}) =>
+    test(`${browser}: ${name}`, async () => {
+      const opened = await KINDS[browser].launch();
+      const session = await Session.start({ browser: opened });
+      withProjects(session.board());
+      if (look.width) await session.page.setViewportSize({ width: look.width, height: 800 });
+      if (look.dark) await session.page.emulateMedia({ colorScheme: "dark" });
+      try {
+        await run(session, session.page);
+      } catch (error) {
+        await session.end().catch((faults: Error) => saysToo(error as Error, faults.message));
+        await opened.close();
+        throw error;
+      }
+      await session.end();
+      await opened.close();
+    });
+  /** Work of the project that is on the lists, once the board has been read, under the roadmap item that has the most of it. */
+  const some = (session: Session) => {
+    const all = [...session.board().held.values()].map(({ whole }) => whole);
+    const open = (id: string) => all.filter(({ kind, roadmap, stands }) => !kind && roadmap === id && stands === "lists");
+    const goals = all.filter(({ kind, project, stands }) => kind && project === LANTERN && stands === "lists");
+    const most = goals.sort((a, b) => open(b.id).length - open(a.id).length)[0]!;
+    assert.ok(open(most.id).length >= 3, "a roadmap item with three open work items");
+    return { goal: most, work: open(most.id) };
+  };
+
+  each("what was finished comes in by itself, is one line, and opens to each with who it was by the keyboard", async (session, page) => {
+    await session.open(`projects/${LANTERN}`);
+    const part = changed(page);
+    await part.locator("header").waitFor();
+    const { goal, work: [one, two, three] } = some(session);
+    elsewhere(session.board(), { do: "state", id: one!.id, is: "done" });
+    // One alone is named at once, and a press opens it.
+    const alone = part.getByRole("link", { name: new RegExp(`^${one!.number} is done`) });
+    await alone.click();
+    await panel(page).waitFor();
+    await page.keyboard.press("Escape");
+    await until(() => page.evaluate((id) => !!document.activeElement?.matches(`#what-changed a[data-id="${id}"]`), one!.id), "the focus on what was pressed");
+    elsewhere(session.board(), { do: "state", id: two!.id, is: "done" });
+    const line = part.getByRole("button", { name: new RegExp(`^2 work items are done.* · ${goal.number} `, "s") });
+    await line.waitFor();
+    assert.equal(await line.getAttribute("aria-expanded"), "false");
+    for (const key of ["Enter", "Space"]) {
+      await line.focus();
+      await page.keyboard.press(key);
+      assert.equal(await line.getAttribute("aria-expanded"), "true", key);
+      assert.equal(await line.evaluate((button) => document.activeElement === button), true, "the focus stays on it");
+      assert.deepEqual(await line.locator("xpath=following-sibling::ul").locator("a .number").allInnerTexts(), [String(two!.number), String(one!.number)]);
+      await page.keyboard.press(key);
+      assert.equal(await line.locator("xpath=following-sibling::ul").count(), 0);
+    }
+    // It stays open while a third comes in.
+    await line.click();
+    elsewhere(session.board(), { do: "state", id: three!.id, is: "done" });
+    const more = part.getByRole("button", { name: /^3 work items are done/ });
+    await more.waitFor();
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    // Safari goes from link to link with the option key held.
+    await page.keyboard.press(browser === "webkit" ? "Alt+Tab" : "Tab");
+    await page.keyboard.press("Enter");
+    await panel(page).getByText(three!.title).first().waitFor();
+    await page.keyboard.press("Escape");
+    // What is taken up again is told no more, and what was dropped is a line of its own.
+    elsewhere(session.board(), { do: "state", id: three!.id, is: "open" });
+    await part.getByRole("button", { name: /^2 work items are done/ }).waitFor();
+    elsewhere(session.board(), { do: "state", id: two!.id, is: "dropped" });
+    await part.getByRole("link", { name: new RegExp(`^${two!.number} was dropped`) }).waitFor();
+  });
+
+  for (const look of [{ width: 390 }, { width: 320, dark: true }, { width: 1280, dark: true }]) {
+    each(`the work of a day fits a page of ${look.width} pixels${look.dark ? ", dark" : ""}`, async (session, page) => {
+      await session.open(`projects/${LANTERN}`);
+      await changed(page).locator("header").waitFor();
+      for (const { id } of some(session).work.slice(0, 3)) elsewhere(session.board(), { do: "state", id, is: "done" });
+      const line = changed(page).getByRole("button", { name: /^3 work items are done/ });
+      await line.click();
+      const wide = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, ...[...document.querySelectorAll("#what-changed .batch, #what-changed .batch + ul a")].map((one) => one.scrollWidth - one.clientWidth)]);
+      assert.ok(wide.every((over) => over <= 0), `something runs over the side: ${wide}`);
+      const heights = await changed(page).locator(".batch + ul a").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
+      assert.ok(heights.every((high) => high >= 36), `a line to press is too low: ${heights}`);
+    }, look);
+  }
+}

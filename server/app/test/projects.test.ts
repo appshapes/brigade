@@ -1599,7 +1599,7 @@ for (const browser of BROWSERS) {
     for (const need of one.requirements) delete need.doubt;
     await session.open(AT);
     const part = page.getByRole("region", { name: "What changed", exact: true });
-    await part.getByText(/^Nothing to tell of the project, its requirements, its releases and its roadmap since /).waitFor();
+    await part.getByText(/^Nothing to tell of the project, its requirements, its releases and its work since /).waitFor();
     assert.equal(await page.getByRole("link", { name: /change/ }).count(), 0);
     // Somebody else's word comes in by itself, and so does the end of a roadmap item.
     theirs(session, { do: "mark-requirement", id: requirement(4), is: "does_not_hold" });

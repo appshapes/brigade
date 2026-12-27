@@ -27,6 +27,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Teammates still message you by your label, and `--to`, `--for` and `--given-by` take the name as well where it is one person's alone. Where a line says whose word something
   is, such as a decision, the label stands beside the name. It needs a team on a Brigade server that has it, 0.15.0 or later
   ([Say who is who on the board](docs/team-admin/members/people.md#give-somebody-a-name)).
+- **What changed for a project tells the work that was finished** (work item 673). `brigade project show <project> --since <day>` prints, after the
+  rest of each day, what work was finished, put off or dropped, and by whom: one line for each roadmap item, with the numbers. With `--json` it is
+  in `finished`, with a limit of its own, so it takes no place of a decision or a release
+  ([Projects](docs/team-member/use/projects.md)).
 
 ### Changed
 

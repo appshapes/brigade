@@ -421,15 +421,21 @@ impl Fold {
         let project = self.board.project(id).ok_or_else(Error::no_such_project)?;
         let from = start_of(since).ok_or_else(|| Error::refused_value("since", "a day, as 2026-12-24"))?;
         let (rows, more) = self.board.changed_rows(project, from);
-        let more = if more > 0 {
-            format!(",\"more\":{more}")
-        } else {
-            String::new()
+        let (finished, finished_more) = self.board.finished_rows(project, from);
+        let count = |name: &str, more: usize| {
+            if more > 0 {
+                format!(",\"{name}\":{more}")
+            } else {
+                String::new()
+            }
         };
         Ok(format!(
-            "{{\"position\":{},\"changed\":{}{more}}}",
+            "{{\"position\":{},\"changed\":{}{},\"finished\":{}{}}}",
             self.position,
-            text(&rows)?
+            text(&rows)?,
+            count("more", more),
+            text(&finished)?,
+            count("finished_more", finished_more),
         ))
     }
 
@@ -1560,6 +1566,30 @@ mod tests {
             (&since["changed"][2]["item"]["id"], &since["more"]),
             (&json!(under), &Value::Null)
         );
+        assert_eq!(since["finished"], json!([]));
+        // The work that was finished stands beside it, with the roadmap item it is under and whoever finished it.
+        does(
+            &mut fold,
+            "done",
+            &json!({"do": "state", "id": under, "is": "done"}),
+        )
+        .unwrap();
+        let since = changed("2026-01-01").unwrap();
+        let one = &since["finished"][0];
+        assert_eq!(
+            (&one["item"]["id"], &one["item"]["stands"], &one["under"]["id"]),
+            (&json!(under), &json!("done"), &json!(goal))
+        );
+        assert!(one["by"].is_string() && one["at"].is_string(), "{one}");
+        assert_eq!(since["finished_more"], Value::Null);
+        assert_eq!(changed("2099-01-01").unwrap()["finished"], json!([]));
+        does(
+            &mut fold,
+            "open",
+            &json!({"do": "state", "id": under, "is": "open"}),
+        )
+        .unwrap();
+        assert_eq!(changed("2026-01-01").unwrap()["finished"], json!([]));
         assert_eq!(changed("2099-01-01").unwrap()["changed"], json!([]));
         assert!(changed("yesterday").is_err() && fold.changed("00000000000000ff", "2026-01-01").is_err());
         // An open page is read again after what it shows, and after nothing else.

@@ -35,6 +35,11 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+- **"What changed" on a project's page tells the work that was finished** (work item 673). Each day has, after its decisions, releases and
+  requirements, one line for each roadmap item: "21 work items are done", with who finished them. It opens to each work item with its own
+  person. What was put off or dropped is told the same way, and what was taken up again is not told. The list opens with as many decisions and
+  releases as before, whatever was finished that day
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ### Changed
 
