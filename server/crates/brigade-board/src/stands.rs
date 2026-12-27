@@ -56,6 +56,11 @@ pub struct Wait {
 }
 
 impl Wait {
+    /// Whether it is on a person.
+    pub(crate) fn is_on_somebody(&self) -> bool {
+        !self.member.is_empty() || !self.member_id.is_empty()
+    }
+
     /// Whether two say one thing: a person by whatever name, and anybody else by the label.
     pub(crate) fn same(&self, other: &Self) -> bool {
         self.item == other.item

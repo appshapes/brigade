@@ -5,7 +5,7 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// workItemUrgentAsked is what `urgent` writes (work item 677, ADR 0088):
+// workItemUrgentAsked is what `urgent` writes (work item 677, ADR 0090):
 // nothing when the mark is as asked already. A roadmap item is refused.
 func workItemUrgentAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item, name string) (set *workitem.Fields, done, same string, more []string, err error) {
 	if it.IsRoadmap() {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,7 +72,8 @@ func (f *fixture) workItem(t *testing.T, opts WorkItemOptions, stdin string, arg
 // and a description on stdin, listed, moved, assigned, labelled,
 // commented on, edited, closed and reopened; a verb that finds nothing to
 // change says so and writes nothing. The command reads and writes the
-// board folder alone: not one child is spawned.
+// board folder alone: not one child is spawned, but to tell a teammate of what
+// is theirs now.
 func TestWorkItemLifecycle(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -106,7 +108,7 @@ func TestWorkItemLifecycle(t *testing.T) {
 	}{
 		{args: []string{"move", "1", "doing"}, want: "moved: 1 \"Fix the login redirect\" to Doing\n"},
 		{args: []string{"move", "#1", "Doing"}, want: "unchanged: 1 \"Fix the login redirect\" is already in Doing\n"},
-		{opts: WorkItemOptions{To: "bob@example.com"}, args: []string{"assign", "2"}, want: "assigned: 2 \"Add a board\" to bob@example.com\n"},
+		{opts: WorkItemOptions{To: "bob@example.com"}, args: []string{"assign", "2"}, want: "assigned: 2 \"Add a board\" to bob@example.com\nnobody was told: the roster could not be read (internal)\n"},
 		{opts: WorkItemOptions{To: "BOB@example.com"}, args: []string{"assign", "2"}, want: "unchanged: 2 \"Add a board\" is already assigned to BOB@example.com\n"},
 		{opts: WorkItemOptions{Nobody: true}, args: []string{"assign", "2"}, want: "unassigned: 2 \"Add a board\"\n"},
 		{opts: WorkItemOptions{Nobody: true}, args: []string{"assign", "2"}, want: "unchanged: 2 \"Add a board\" is assigned to nobody\n"},
@@ -170,8 +172,9 @@ func TestWorkItemLifecycle(t *testing.T) {
 		t.Fatalf("show =\n%s\nwant\n%s", got, want)
 	}
 
-	if f.rec.count() != 0 {
-		t.Fatalf("%d children spawned for the board", f.rec.count())
+	// Only the assignment to bob looked at the roster.
+	if got := f.rec.verbs(); !slices.Equal(got, []string{"describe", "session list"}) {
+		t.Fatalf("children spawned for the board: %v", got)
 	}
 	// Six changes of the first work item, each a file of its own, 0600
 	// under 0700 directories (where a file has a mode: on Windows the

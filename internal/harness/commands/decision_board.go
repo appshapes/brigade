@@ -94,6 +94,10 @@ type decisionsResult struct {
 	Decisions []decisionShown `json:"decisions"`
 	More      int             `json:"more,omitzero"`
 	WaitsOn   []workItemWait  `json:"waits_on,omitzero"`
+	// Told is each person that it waits on now and did not before, and how
+	// they were told; given is what they are told of.
+	Told  []workItemTold `json:"told,omitzero"`
+	given []given
 	// NextAsked is true where nobody said what is waited on now.
 	NextAsked  bool                  `json:"next_asked,omitzero"`
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
@@ -142,6 +146,8 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	if err != nil {
 		return err
 	}
+	told, said := inv.tellGiven(res.given, c.board, who, m.BoardExchange)
+	res.Told, lines = told, append(lines, said...)
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
 	}
@@ -1138,6 +1144,14 @@ func (c *boardCall) decide(at *decisionSpot, f workitem.DecisionFields, line str
 			lines = append(lines, "what is next is kept with it, and makes nothing wait: only a work item waits")
 		}
 		return lines, nil
+	}
+	if decides && at.item != nil {
+		had := at.item.WaitsSaid()
+		for _, w := range now.item.WaitsSaid() {
+			if w.Member != "" && !slices.ContainsFunc(had, w.Same) {
+				res.given = append(res.given, given{to: workitem.Member{ID: w.MemberID, Label: w.Member}, named: w.Member, items: []*workitem.Item{now.item}, waits: true, words: []string{w.For}, by: workitem.Member{ID: d.GivenByID, Label: d.GivenBy}})
+			}
+		}
 	}
 	return append(lines, c.waitsNow(now.item, decides && d.Next == nil, res)...), nil
 }

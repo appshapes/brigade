@@ -1,8 +1,8 @@
-# 0088. Mark urgent work with one mark, and no scale
+# 0090. Mark urgent work with one mark, and no scale
 
 - **Status:** Accepted
 - **Date:** 2026-12-27
-- **Supersedes:** none
+- **Supersedes:** [0089](0089-tell-a-person-of-the-work-they-were-given.md) in part: what stands first in "Your work" on Home
 
 ## Context
 
@@ -23,6 +23,7 @@ again when that work is reopened. A roadmap item takes none.
 
 **It moves nothing on the board or in a search.** In two short views, which would otherwise leave urgent work out, it stands first: "Your
 work" on Home, and the work under a roadmap item, where urgent work that nobody has begun is shown too (decision `677 fe06579a`).
+In "Your work" what is new (ADR 0089) comes after it: what is new and does not fit is counted under the list, and urgent work would only be gone.
 
 **It interrupts nobody.** No message is sent, no session is woken. A session reads it, and `brigade:work-item-next` proposes urgent work before the
 other work that nobody has begun, and says who marked it.

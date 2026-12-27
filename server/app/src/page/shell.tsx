@@ -3,7 +3,8 @@
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT } from "../product.ts";
-import { see } from "../core/own.ts";
+import { newWith, placeOn } from "../core/given.ts";
+import { opened, see } from "../core/own.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
@@ -182,25 +183,42 @@ function useNewBuild(over: boolean): void {
   }, [newer, over, holds]);
 }
 
-/** Marks what the person has seen: the comments of the work item that is open, while the page is in sight. */
+/** Marks what the person has seen, while the page is in sight: the comments of the work item that is open, what they were given with it, and the questions there or on the open project. */
 function Seeing() {
   const { byId } = useShown();
-  const { item } = useWhere();
-  return item && byId.has(item) && !item.startsWith("new-") ? <Opened key={item} id={item} /> : null;
+  const { item, project } = useWhere();
+  if (item && byId.has(item) && !item.startsWith("new-")) return <Opened key={item} id={item} />;
+  return project ? <OpenedProject key={project} project={project} /> : null;
+}
+
+/** Does it now, and whenever the page comes back in sight. */
+function inSight(does: () => void): () => void {
+  const now = () => document.visibilityState === "visible" && does();
+  now();
+  document.addEventListener("visibilitychange", now);
+  return () => document.removeEventListener("visibilitychange", now);
+}
+
+function OpenedProject({ project }: { project: string }) {
+  const whose = useWhose();
+  const shown = useShown();
+  const asked = (shown.asked ?? []).filter((one) => !one.in.startsWith("items/") && onProject(placeOn(shown, one.in) ?? "")?.project === project);
+  const all = asked.map((one) => `${one.in} ${one.version}`).join("\n");
+  useEffect(() => inSight(() => all.split("\n").filter(Boolean).map((one) => one.split(" ")).forEach(([place = "", version = ""]) => opened(whose, place, [version]))), [whose, all]);
+  return null;
 }
 
 function Opened({ id }: { id: string }) {
   const whose = useWhose();
   const { store } = useTeam();
   const whole = useWhole(id);
-  const { you } = useShown();
-  useEffect(() => {
-    if (!whole) return;
-    const now = () => document.visibilityState === "visible" && see(whose, [whole], you, store.isAsRead);
-    now();
-    document.addEventListener("visibilitychange", now);
-    return () => document.removeEventListener("visibilitychange", now);
-  }, [store, whose, whole, you]);
+  const shown = useShown();
+  const { you } = shown;
+  const given = newWith(shown, id).join(" ");
+  useEffect(() => (whole ? inSight(() => see(whose, [whole], you, store.isAsRead)) : undefined), [store, whose, whole, you]);
+  // It is read once its texts are there.
+  const isThere = !!whole;
+  useEffect(() => (isThere ? inSight(() => opened(whose, id, given.split(" ").filter(Boolean))) : undefined), [whose, id, given, isThere]);
   return null;
 }
 

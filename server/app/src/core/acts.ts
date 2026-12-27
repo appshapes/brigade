@@ -208,7 +208,10 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     }
     case "assign": {
       const { assignee: _, assignee_id: __, assignee_may_be: ___, ...rest } = item;
-      return { ...rest, ...assigned(act.to, seen) } as Of;
+      const next = { ...rest, ...assigned(act.to, seen) } as Of;
+      // Whoever had it from somebody else has it from this person now.
+      if ("given" in next && next.given) next.given = Object.fromEntries(Object.entries(next.given).map(([id, all]) => [id, all.filter(({ waits }) => waits)]));
+      return next;
     }
     case "tag":
       return { ...item, tags: tagged(item.tags, act) };

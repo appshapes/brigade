@@ -1,4 +1,4 @@
-// urgent.go is the mark "Urgent" of a work item (work item 677, ADR 0088):
+// urgent.go is the mark "Urgent" of a work item (work item 677, ADR 0090):
 // it is on or off, with no steps between, and it moves nothing in a list.
 package workitem
 

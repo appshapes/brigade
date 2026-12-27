@@ -2,15 +2,16 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { Comment, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
+import type { Comment, Given, Item, ItemWhole, OpenQuestion } from "../shapes.ts";
 import { asked, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
-import { ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
+import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
-import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, see, stateOf, waitsIn } from "../core/own.ts";
+import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn } from "../core/own.ts";
 import { countsOf, hasEnded, inWords, isLost, isOf, isWork, lastChanged, personNow, roadmapOf, urgentFirst, waitsOf, written } from "../core/view.ts";
 import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
@@ -123,15 +124,6 @@ function News({ late, take }: { late: number; take: () => void }) {
   );
 }
 
-/** What the page calls the thing that a question is of: nothing for a requirement whose project was not read yet. */
-function placeOn(shown: Shown, place: string): string | undefined {
-  const [kind, id = ""] = place.split("/");
-  if (kind === "items") return id;
-  if (kind === "projects") return ofProject(id);
-  const project = [...shown.pages.values()].find(({ requirements }) => requirements.some((one) => one.id === id));
-  return project && ofRequirement(project.id, id);
-}
-
 /** What waits on this person: work, and questions that ask them. One that comes while the page is open is announced, as a comment is. */
 function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: () => void } {
   const { store } = useTeam();
@@ -162,26 +154,46 @@ function useAskedOfYou(): { shown: Shown; all: AskedLine[]; late: number; take: 
   return { shown, all: next.filter(({ is }) => is !== "gone"), late: isBehind ? 0 : news, take: () => setTaken(takenIn(taken, all)) };
 }
 
+/** Whether something that the person was given is new to them. */
+function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id"> | undefined) => boolean {
+  const whose = useWhose();
+  const seen = useSeen();
+  const { you } = useShown();
+  const [since] = useState(() => newSince(whose));
+  return (on, given) => !!given && isNewTo(you, seen[on], since, given);
+}
+
+const New = () => <span className="fresh-dot"><span className="said">new</span></span>;
+
 function AskedOfYou({ shown, all }: { shown: Shown; all: AskedLine[] }) {
+  const isNew = useIsNew();
   if (all.length === 0) return null;
+  const isFresh = ({ id, words, question, is }: AskedLine): boolean => {
+    if (is !== "waits") return false;
+    if (question) return isNew(keptBy(id), shown.asked?.find(({ version }) => version === question));
+    const item = shown.byId.get(id);
+    return !!item && isNew(id, givenAsWait(item, shown.you, words));
+  };
+  const waits = all.filter(({ is }) => is === "waits").length;
   return (
-    <Part name="Work that waits on you" icon="waits" count={all.filter(({ is }) => is === "waits").length}>
+    <Part name="Work that waits on you" icon="waits" count={withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
-        {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} /> : <Waited key={line.key} shown={shown} line={line} />))}
+        {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>
     </Part>
   );
 }
 
-function Waited({ shown, line: { id, words, is } }: { shown: Shown; line: AskedLine }) {
+function Waited({ shown, line: { id, words, is }, fresh }: { shown: Shown; line: AskedLine; fresh: boolean }) {
   const item = shown.byId.get(id);
   return item && (
-    <Row item={item}>
+    <Row item={item} fresh={fresh}>
       <Face name={item.assignee} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
       </span>
+      {fresh && <New />}
       <span className="quiet small end">{called(shown, item.assignee) ?? "Nobody's"}</span>
     </Row>
   );
@@ -204,8 +216,9 @@ function Answer({ words, open }: { words: string; open: () => void }) {
 }
 
 /** A question that asks them, on whatever it is, and the way to answer it from here. */
-function Question({ shown, line: { id: place, words, is }, version }: { shown: Shown; line: AskedLine; version: string }) {
+function Question({ shown, line: { id: place, words, is }, version, fresh }: { shown: Shown; line: AskedLine; version: string; fresh: boolean }) {
   const ui = useUi();
+  const whose = useWhose();
   const { team } = useWhere();
   const navigate = useNavigate();
   // It is gone from the board once it is answered, and its line says so for as long as somebody looks at it.
@@ -228,16 +241,17 @@ function Question({ shown, line: { id: place, words, is }, version }: { shown: S
           {is === "over" ? <span className="quiet">asks you no longer</span> : <><span className="quiet">{called(shown, asked?.by) ?? "Somebody"} asks{asked?.needed_by && `, by ${dayOf(asked.needed_by, "short")}`}:</span> {words}</>}
         </span>
       </span>
+      {fresh && <New />}
     </>
   );
-  const answer = is === "waits" && id !== undefined && <Answer words={words} open={() => ui.setOver({ is: "answer", id, version })} />;
-  if (item) return <Row item={item} act={answer}>{says}</Row>;
+  const answer = is === "waits" && id !== undefined && <Answer words={words} open={() => (opened(whose, keptBy(place), [version]), ui.setOver({ is: "answer", id, version }))} />;
+  if (item) return <Row item={item} act={answer} fresh={fresh}>{says}</Row>;
   if (!project) return <li><div className="room">{says}</div></li>;
   const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;
   return (
     <li className={answer ? "has-act" : undefined}>
       <a
-        href={`/app/${team}/${address}`}
+        href={`/app/${team}/${address}`} className={fresh ? "fresh" : undefined}
         onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -480,7 +494,7 @@ function Waits({ asks, said, room, isLooking, most, unfold }: Waiting) {
   );
 }
 
-const withNew = (count: number, fresh: number): string => (fresh > 0 ? `${count}, ${fresh} new` : `${count}`);
+const withNew = (count: number, fresh: number): string => (fresh === 0 ? `${count}` : fresh === count ? `${fresh} new` : `${count}, ${fresh} new`);
 
 function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown; line: Line; all: readonly Comment[] | undefined }) {
   const one = last ?? all?.find(({ version }) => version === note?.version);
@@ -494,7 +508,7 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
       </span>
-      {isNew && <span className="fresh-dot"><span className="said">new</span></span>}
+      {isNew && <New />}
       <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>
     </Row>
   );
@@ -522,23 +536,32 @@ function Where({ shown, item }: { shown: Shown; item: Item }) {
   return <span className={isAsked ? "warn small end cut waits" : "quiet small end cut waits"} title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on </span>{waits}</span>;
 }
 
-/** The person's own work: what is urgent, or this short list could leave it out, then what is furthest along, for that is what they are at. */
+/** The person's own work: what is urgent, or this short list could leave it out; then what somebody else gave them and they have not opened; then what is
+    furthest along, for that is what they are at. */
 function Mine({ shown, items }: { shown: Shown; items: Item[] }) {
   const lists = shown.lists.filter(({ key }) => items.some(({ list }) => list === key)).reverse();
   const past = items.filter(({ list }) => !shown.lists.some(({ key }) => key === list));
-  const inLists = urgentFirst([...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past]);
+  const isNew = useIsNew();
+  const isFresh = (item: Item) => isNew(item.id, givenAsTheirs(item, shown.you));
+  // One that is opened keeps its place for as long as the page is there: nothing goes from under the pointer.
+  const wasNew = useRef(new Set<string>());
+  for (const item of items) if (isFresh(item)) wasNew.current.add(item.id);
+  const all = [...lists.flatMap(({ key }) => items.filter(({ list }) => list === key).sort((a, b) => (a.place < b.place ? -1 : 1))), ...past];
+  const inTurn = urgentFirst([...all.filter(({ id }) => wasNew.current.has(id)), ...all.filter(({ id }) => !wasNew.current.has(id))]);
+  const unseen = inTurn.slice(MINE).filter(isFresh).length;
   const isAllOff = items.length === 0 && shown.items.some((item) => isOf(item, shown.you) && !item.kind && item.stands === "later");
   return (
-    <Part name="Your work" icon="mine" count={items.length} to={`board${written({ assignee: shown.you })}`} all="On the board">
+    <Part name="Your work" icon="mine" count={withNew(items.length, items.filter(isFresh).length)} to={`board${written({ assignee: shown.you })}`} all="On the board">
       {items.length === 0 ? <Empty icon="check" title={isAllOff ? "All your work is put off" : "Nothing is assigned to you"}><p className="quiet">{isAllOff ? "What you take up again stands here." : "What somebody assigns to you stands here."}</p></Empty> : (
         <ul className="lines">
-          {inLists.slice(0, MINE).map((item) => (
-            <Row key={item.id} item={item}>
+          {inTurn.slice(0, MINE).map((item) => (
+            <Row key={item.id} item={item} fresh={isFresh(item)}>
               <ListMark shown={shown} list={item.list} /><span className="number">{numbered(item)}</span><Title item={item}>{item.title}</Title>
+              {isFresh(item) && <New />}
               <Where shown={shown} item={item} />
             </Row>
           ))}
-          {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board</li>}
+          {items.length > MINE && <li className="quiet small more">{items.length - MINE} more on the board{unseen > 0 && `, ${unseen} new`}</li>}
         </ul>
       )}
     </Part>
@@ -597,7 +620,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="quiet small cut">{last ? <><b>{called(shown, last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>
       </span>
-      {fresh && <span className="fresh-dot"><span className="said">new</span></span>}
+      {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>
     </Row>
   );

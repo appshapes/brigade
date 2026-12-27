@@ -98,7 +98,7 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "", "hide-list", "review")
 
 	before := boardFiles(t, folder)
-	out := filepath.Join(f.dirs.Root, "board.html")
+	out, spawned := filepath.Join(f.dirs.Root, "board.html"), f.rec.count()
 	got := f.workItem(t, WorkItemOptions{Out: out}, "", "page")
 	want := "wrote: " + fileURL(out) + "\n" +
 		"the Brigade Board as one read-only page: 3 open and 1 closed work items in 3 lists; open it in a browser, and run brigade work-item page again for later changes\n"
@@ -108,8 +108,8 @@ func TestWorkItemPageCarriesTheBoard(t *testing.T) {
 	if after := boardFiles(t, folder); !slices.Equal(before, after) {
 		t.Fatalf("the page changed the board folder:\nbefore %v\nafter  %v", before, after)
 	}
-	if n := f.rec.count(); n != 0 {
-		t.Fatalf("%d adapter spawns, want none", n)
+	if n := f.rec.count(); n != spawned {
+		t.Fatalf("%d adapter spawns, want none", n-spawned)
 	}
 	page, err := os.ReadFile(out)
 	if err != nil {

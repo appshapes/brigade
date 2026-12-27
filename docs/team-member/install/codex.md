@@ -109,7 +109,9 @@ It works: a message sent to an idle Codex session starts a turn there and is ans
 arm64, 2026-11-22: the reply was stored 14 seconds after the send; again on 2026-11-23, on the build that
 follows 0.57.0: 10 seconds). On a team that lives on a Brigade server the same was seen once (2026-11-24, a
 server on the same machine: the session registered, stood on the server's roster and answered another member's
-message; the reply was stored 88 seconds after the send, two approvals included).
+message; the reply was stored 88 seconds after the send, two approvals included). On Codex CLI 0.180.0 a message woke a
+session after five minutes with no key pressed, and its answer was there in 4 seconds (2026-12-27, macOS arm64,
+[the report](../../experiments/idle-wake-on-the-latest-versions.md)).
 
 - **Codex asks you to review Brigade's hooks again once for every release**, and until you trust them the hooks
   stay off. There is no new registration through the provider either. Its trust covers every file of the installed package (measured

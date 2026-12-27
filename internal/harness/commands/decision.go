@@ -456,6 +456,13 @@ func closeDecision(inv Invocation, opts DecisionOptions) error {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: why}
 	}
 	inv.logger().Debug("decision closed")
+	if on != nil && len(on.given) > 0 {
+		// The board has it before anybody hears of it.
+		server.send()
+		var said []string
+		on.Told, said = inv.tellGiven(on.given, on.board, inv.workItemAuthor(m), m.BoardExchange)
+		lines = append(lines, said...)
+	}
 	if inv.JSON {
 		return writeJSON(inv.Out, decisionResult{SelfSessionID: m.BrigadeSessionID, Decision: d, Board: on, Note: DecisionClosedNote})
 	}

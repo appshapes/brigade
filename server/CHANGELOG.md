@@ -14,7 +14,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **Work can be marked as urgent** (work item 677, ADR 0088). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
+- **Work can be marked as urgent** (work item 677, ADR 0090). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
   takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
   work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
   ([Mark work as urgent](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#mark-work-as-urgent)).
@@ -30,6 +30,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
   box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **What somebody gave you is marked as new on Home** (work item 640, ADR 0089). A dot stands at a work item that somebody else, or a session of theirs, assigned to
+  you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands before the rest, after what is urgent, and both headings count it, as in "4, 1 new".
+  What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 
 ### Fixed
 

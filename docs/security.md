@@ -1134,10 +1134,14 @@ Claude Code one, with these differences in what stands between a teammate's mess
   tool on `brigade inbox follow`, which prints the file's records. Whoever can write that file can put text in
   front of the model, exactly as whoever can write the by-pid map can choose the session's team: the state
   directory's permissions are the boundary, as section 10 says. The follower reads and never writes.
-- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor; a model
-  that does not leaves the session a mailbox until the next prompt (the prompt hook's poll still delivers
-  then, if `poll_on_prompt` is on). A monitor the model stops is the same. Nothing outside the session can arm
-  or re-arm it.
+- **The arming is the model's act.** Brigade's SessionStart line asks the model to arm the monitor, and its Stop hook
+  asks once more at the end of the first turn it can, in a session a person has open (ADR 0088). From then on a teammate's
+  message starts a turn with nobody at the prompt. A model that does not arm it leaves the session a mailbox until the
+  next prompt (the prompt hook's poll still delivers then, if `poll_on_prompt` is on). A monitor the model stops is the
+  same. Nothing outside the session can arm or re-arm it.
+- **The Stop hook reads the arguments of the Muse process that runs it**, to leave a headless run (`muse exec`) alone.
+  They can hold a prompt. They are compared in memory, and never logged, kept or sent. macOS hands over the process's
+  environment in the same read, and nothing looks at it.
 - **Identity.** `MUSE_SESSION_ID` is a UUID Muse sets in hooks, in the shell tool and in monitors; Brigade keys
   the session's map by the hook's parent pid and points the UUID at it. It is as strong as `CLAUDE_PID` and no
   stronger — an environment variable a model can unset or set — and section 4's rule holds unchanged: the
@@ -1334,7 +1338,7 @@ adds no control beyond the `sync` option (the folder rides on folder sync, secti
   branch, the host, when it started, last prompted and ended, its inbound policy, the hashes and subjects of the
   commits your git author made since it started, the doing lines it published and the notes and decisions its model
   recorded. It goes into the folder, which folder sync carries to **every teammate's machine**; and from there each
-  subscriber's digest, each decision's ask, and each comment on a work item that is for a person (section 19) go to that person through the team's Slack or mail gateway
+  subscriber's digest, each decision's ask, each comment on a work item that is for a person and each work item that a session gives a person (section 19) go to that person through the team's Slack or mail gateway
   (section 14) or to their own session as a team message, and **from Slack or a mail provider to whatever
   assistant that person lets read them**. Nothing from a prompt, an answer, a tool call or a transcript: the hooks
   read git's own files and the roster, and the model writes a note or a decision on purpose, under the doing line's
@@ -1379,12 +1383,14 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   teammate's session, whatever repository that session is in**: the repository match of section 12 keeps a
   project's listed folders apart and does not apply to the board, so a member who works in one of the team's
   repositories holds the work items of all of them. On Supabase, and on any other backend but the one below, nothing
-  of it goes to the backend, which sees the `sync_peer` it already saw, but for what a session sends of it as a message. Two
+  of it goes to the backend, which sees the `sync_peer` it already saw, but for what a session sends of it as a message. Three
   things are sent that way, on every backend, each when a session says whom it is for: a question that is asked of a person on a work item
-  (`brigade decision --to` with `--card`), and a comment that is for a person (`brigade work-item comment --for`), with the work item's number
-  and title and up to 3,000 characters of the comment. They go to that person through the team's Slack or mail gateway where they
+  (`brigade decision --to` with `--card`); a comment that is for a person (`brigade work-item comment --for`), with the work item's number
+  and title and up to 3,000 characters of the comment; and, when a session assigns work items to a person or makes one wait on them, who did it, the
+  numbers and titles, and what is waited for
+  ([ADR 0089](decisions/0089-tell-a-person-of-the-work-they-were-given.md)). They go to that person through the team's Slack or mail gateway where they
   subscribed, so that text is then with Slack or a mail provider (section 14), and otherwise to a session of theirs. A comment for the member who writes it is sent nowhere,
-  and neither is one that is written in the board's app.
+  nor is what a member's session gives that member, nor anything that is done in the board's app.
 - **On a Brigade server all of it goes to the server** (work item 584,
   [ADR 0058](decisions/0058-keep-every-teams-board-on-its-brigade-server-with-no-switch.md)), from server 0.11.0 and plugin
   releases newer than 0.65.0. A team whose board is on has every change of it on the server, those made before included,

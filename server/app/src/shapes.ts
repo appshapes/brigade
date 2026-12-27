@@ -284,6 +284,14 @@ export interface Item {
   answered_by?: PersonId;
   /** The comments that are for somebody and that they have not answered, by whom each is for, the oldest first. */
   notes?: Record<PersonId, NoteWaiting[]>;
+  /** What somebody else gave people with it, by the person, while it is on the lists: it was assigned to them, or made to wait on them. */
+  given?: Record<PersonId, Given[]>;
+}
+
+/** The change that gave a person something, when it was, and whose: `waits` when it waits on them, and `for` what. */
+export interface Given extends NoteWaiting {
+  waits?: true;
+  for?: string;
 }
 
 /** One comment that is for somebody: its version, when it was written, and who wrote it, where the board knows them. */
@@ -334,7 +342,7 @@ export interface TextVersion {
 }
 
 /** One work item whole, as `brigade work-item show --json` has it. */
-export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes"> {
+export interface ItemWhole extends Omit<Item, "comments" | "commented" | "answered_by" | "notes" | "given"> {
   description?: string;
   /** The versions of the title and the description that are shown. The stand-in server names none. */
   title_version?: string;

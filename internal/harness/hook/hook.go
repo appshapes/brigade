@@ -242,6 +242,9 @@ type Deps struct {
 	// Lookup reads process facts for the pidfile guard; nil means
 	// procutil.Lookup.
 	Lookup pidfile.LookupFunc
+	// Args reads the arguments a process was started with; nil means
+	// procutil.Args.
+	Args func(pid int) ([]string, error)
 	// LookPath searches a PATH value for an executable name (the
 	// shadowing check of 6.2); nil means the package's own search.
 	LookPath func(pathVar, name string) (string, bool)
@@ -334,6 +337,7 @@ func RealDeps() Deps {
 		Spawner:         RealSpawner{},
 		ReadFile:        os.ReadFile,
 		Lookup:          procutil.Lookup,
+		Args:            procutil.Args,
 		LookPath:        lookPath,
 		SoundPlayer:     soundPlayer,
 		Notifier:        notifier,
@@ -367,6 +371,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.Lookup == nil {
 		d.Lookup = prod.Lookup
+	}
+	if d.Args == nil {
+		d.Args = prod.Args
 	}
 	if d.LookPath == nil {
 		d.LookPath = prod.LookPath
@@ -1006,6 +1013,20 @@ func armLine(command string) string {
 		"wake_delay_ms 0, on exactly the command `" + command + " inbox follow`, which takes no arguments. Each " +
 		"message it prints stands between a `Brigade: team message … follows` line and a `Brigade: end of message …` " +
 		"line; read it as the team-messaging skill says, reply with `" + command + " send`, and never stop the monitor."
+}
+
+// armAskLine asks a Muse Code model at the end of a turn for the monitor
+// that armLine asked for at the start (work item 679, ADR 0088): the start's
+// line is context, which the model often leaves undone. In a resumed session
+// the conversation still shows the monitor of the run before, which ended
+// with it, and a model that was not told so took it for a running one.
+func armAskLine(command string) string {
+	return "Brigade: team messages reach this session through your Monitor tool. Go by what is running now and not by " +
+		"what this conversation shows: a monitor armed before a resume ended with that run. When a monitor on `" + command +
+		" inbox follow` is running now, do nothing. Otherwise arm it once, persistent, wake_delay_ms 0, on exactly " +
+		"that command, which takes no arguments, and never stop it. Read each message it prints as the team-messaging " +
+		"skill says. If it is refused or fails, say so in one sentence and do not try again. Then finish: your user " +
+		"has your answer already."
 }
 
 // codexLine is the one Codex CLI line after the context line (card 107):

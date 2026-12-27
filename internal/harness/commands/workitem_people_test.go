@@ -50,6 +50,7 @@ func TestWorkItemPeople(t *testing.T) {
 		f.writeMap(t, m)
 	}
 	const shared = "note: 2 people go by alice@example.com: the work item carries the name alone, and each of them finds it as theirs\n"
+	const nobody = "nobody was told: 2 people go by alice@example.com, and nobody was picked\n"
 
 	as(alice)
 	for _, step := range []struct {
@@ -59,11 +60,11 @@ func TestWorkItemPeople(t *testing.T) {
 		want  string
 	}{
 		{WorkItemOptions{Mine: true}, "Hers", []string{"add"}, "added: 1 \"Hers\" in Todo, assigned to Alice\n"},
-		{WorkItemOptions{To: "alice@example.com"}, "One of the two", []string{"add"}, "added: 2 \"One of the two\" in Todo, assigned to alice@example.com\n" + shared},
-		{WorkItemOptions{To: "bob@example.com"}, "Bob's", []string{"add"}, "added: 3 \"Bob's\" in Todo, assigned to Bob\n"},
-		{WorkItemOptions{To: "alice@example.com"}, "", []string{"assign", "3"}, "assigned: 3 \"Bob's\" to alice@example.com\n" + shared},
+		{WorkItemOptions{To: "alice@example.com"}, "One of the two", []string{"add"}, "added: 2 \"One of the two\" in Todo, assigned to alice@example.com\n" + shared + nobody},
+		{WorkItemOptions{To: "bob@example.com"}, "Bob's", []string{"add"}, "added: 3 \"Bob's\" in Todo, assigned to Bob\nnobody was told: the roster could not be read (internal)\n"},
+		{WorkItemOptions{To: "alice@example.com"}, "", []string{"assign", "3"}, "assigned: 3 \"Bob's\" to alice@example.com\n" + shared + nobody},
 		{WorkItemOptions{To: "alice@example.com"}, "", []string{"assign", "3"}, "unchanged: 3 \"Bob's\" is already assigned to alice@example.com\n" + shared},
-		{WorkItemOptions{To: "Bob"}, "", []string{"assign", "3"}, "assigned: 3 \"Bob's\" to Bob\n"},
+		{WorkItemOptions{To: "Bob"}, "", []string{"assign", "3"}, "assigned: 3 \"Bob's\" to Bob\nnobody was told: the roster could not be read (internal)\n"},
 		{WorkItemOptions{Mine: true}, "", []string{"assign", "2"}, "assigned: 2 \"One of the two\" to alice@example.com\n"},
 		{WorkItemOptions{Mine: true}, "", []string{"assign", "2"}, "unchanged: 2 \"One of the two\" is already assigned to alice@example.com\n"},
 	} {

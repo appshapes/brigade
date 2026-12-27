@@ -17,11 +17,30 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
-- **A work item can be marked as urgent** (work item 677, ADR 0088). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
+- **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
   one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
   urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
   show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
   ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** on Muse Code: the update brings a fourth hook, and `muse plugins approve brigade` approves all four.
+  After it, a team message starts a turn in your idle session more often, with nobody at the prompt. To keep messages
+  waiting instead, set `"team_inbound": "hold"` in `~/.config/brigade/muse-options.json`
+  ([Configure in Muse Code](https://github.com/appshapes/brigade/blob/master/docs/team-member/configure/muse-code.md)).
+  The entry is "A Muse Code session arms its monitor after its first turn". Every other member: nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
+  a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
+  waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
+  one message. Nobody is told of what they did themselves
+  ([Work items](docs/team-member/use/work-items.md)).
 
 ### Changed
 
@@ -29,6 +48,17 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   item, and until now it kept that name for good. It now takes back the name it had before, from your next prompt on; one that had none is named
   after its repository. A name you gave it meanwhile stays
   ([Start a work item](docs/team-member/use/work-items.md#start-a-work-item-alone-or-with-your-other-sessions)).
+- **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
+  and your own keep nobody from writing to you.
+
+### Fixed
+
+- **A Muse Code session arms its monitor after its first turn** (work item 679, ADR 0088). A team message reaches a Muse
+  Code session through a monitor that the model starts. The model often left that undone, and then no message arrived.
+  Brigade now asks once more at the end of the first turn, in a resumed session too. On Muse Code 1.5.5, 5 of 5 new
+  sessions then had the monitor, where 1 of 4 had it before, and a message woke each of them when idle. A headless `muse exec` is not asked and keeps
+  its own answer. The same day's measurements on the latest Codex CLI, Antigravity CLI and Grok Build are in
+  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three.
 
 ## [0.68.0] — 2026-12-27
 
