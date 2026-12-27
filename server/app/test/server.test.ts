@@ -51,6 +51,21 @@ for (const name of BROWSERS) {
       return of;
     };
 
+    test("what a session says of the work is read by somebody who has none, and goes with the session", async () => {
+      const { context, page } = await invited("Rae");
+      const [id, number] = ["00000000000000b2", 3];
+      await column(page, "doing").locator(`[data-id="${id}"]`).click();
+      const said = panel(page).locator(".at-work");
+      await said.getByText(/^In Doing since /).waitFor();
+      const session = await real.session();
+      await session.says(`${number}: half of it is built.`);
+      await said.getByText(`“${number}: half of it is built.”`).waitFor({ timeout: 2000 });
+      assert.match(await said.locator("li .quiet").innerText(), /’s session, just now · In Doing since /);
+      await session.ends();
+      await until(async () => (await said.locator("li").count()) === 0, "gone with its session");
+      await context.close();
+    });
+
     test("a link, a sign-in, and the board is there and follows what members change", async () => {
       const { context, page } = await invited("Kim");
       const id = "00000000000000b2";
