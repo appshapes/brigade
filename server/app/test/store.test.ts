@@ -154,6 +154,7 @@ const undone: [string, (item: Item) => Act][] = [
   ["move", ({ id }) => ({ do: "move", id, list: "review" })],
   ["assign", ({ id }) => ({ do: "assign", id, to: null })],
   ["tag", ({ id, tags }) => ({ do: "tag", id, add: ["one more", ...tags.slice(-1)], remove: [] })],
+  ["urgent", ({ id }) => ({ do: "urgent", id, is: true })],
   ["edit", ({ id, title }) => ({ do: "edit", id, title: { was: title, is: "Other words" } })],
   ["done", ({ id }) => ({ do: "state", id, is: "done" })],
   ["dropped", ({ id }) => ({ do: "state", id, is: "dropped" })],

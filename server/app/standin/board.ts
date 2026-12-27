@@ -341,6 +341,14 @@ export class Board {
         held.whole.tags = tags;
         return this.write(held, by, tags.length > 0 ? `tagged ${tags.join(", ")}` : "tags removed");
       }
+      case "urgent": {
+        const held = this.of(act.id);
+        if (held.whole.kind) refuse("invalid_input", "is_a_roadmap_item", "A roadmap item takes no mark.", "id");
+        if (!!held.whole.urgent === act.is) return held;
+        if (act.is) held.whole.urgent = true;
+        else delete held.whole.urgent;
+        return this.write(held, by, act.is ? "marked this urgent" : "took the mark Urgent off");
+      }
       case "comment": {
         const held = this.of(act.id);
         const text = checked(act.text, LIMITS.comment, "text", block);

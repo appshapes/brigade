@@ -3,7 +3,7 @@ name: work-items
 description: >-
   Show the Brigade Board, the team's board of work items: `/brigade:work-items` prints `brigade work-item list`
   unchanged: the open work items by list, with who each is assigned to. One word after it narrows it: `mine`, `nobody`
-  (the unassigned), `closed` (the ended ones), `later` (what is put off), `waiting` (what waits on something), `all`
+  (the unassigned), `closed` (the ended ones), `later` (what is put off), `waiting` (what waits on something), `urgent`, `all`
   (every list's), `for <member>`, `tag <tag>`, `lists` (the board's lists), `roadmap`, `page` (it as a page in a
   browser), and other words name a list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
   board" or "the board"), so they see what the command
@@ -37,6 +37,7 @@ showing the board.
    | `closed` | `brigade work-item list --closed` |
    | `later` | `brigade work-item list --later` |
    | `waiting` | `brigade work-item list --waiting` |
+   | `urgent` | `brigade work-item list --urgent` |
    | `all` | `brigade work-item list --all` |
    | `lists` | `brigade work-item lists` |
    | `roadmap` | `brigade roadmap` |
@@ -56,7 +57,7 @@ showing the board.
    later one has another now. `no open work items` above the line of counts is a complete answer. A line of counts that ends
    `not shown: <lists>; --all shows them` is part of the output too: the team hid those lists from the listing,
    and `all` shows every list. `later: <n> (--later shows them)` in it is what was put off, and a line under a work item
-   that begins `↳` says what it waits on; both are part of the output. A line of counts that ends `roadmap items, which are no work to pick up: <n>
+   that begins `↳` says that it is urgent and what it waits on; both are part of the output. A line of counts that ends `roadmap items, which are no work to pick up: <n>
    (brigade roadmap shows them)` is part of the output as well: a roadmap item is a goal larger than one work
    item, kept as a work item of another kind, and a listing of work leaves it out. `roadmap` prints the roadmap
    items in up to four parts: `to settle` (nothing of it is left on the lists), `now`, `next` in the team's order, and

@@ -117,6 +117,11 @@ pub enum Act {
         add: Vec<String>,
         remove: Vec<String>,
     },
+    /// Marked as urgent, or no longer.
+    Urgent {
+        id: String,
+        is: bool,
+    },
     /// A comment, and the id of the person it is for: written in the app it is on their Home alone. `answers` is the
     /// comments for its writer that the page showed them, by their versions: one that came while the page was offline is
     /// not among them, and still waits.
@@ -1098,6 +1103,7 @@ impl Act {
             | Self::Move { id, .. }
             | Self::Assign { id, .. }
             | Self::Tag { id, .. }
+            | Self::Urgent { id, .. }
             | Self::Comment { id, .. }
             | Self::State { id, .. }
             | Self::Waits { id, .. }
@@ -1149,6 +1155,7 @@ impl Act {
             | Self::Move { .. }
             | Self::Assign { .. }
             | Self::Tag { .. }
+            | Self::Urgent { .. }
             | Self::Comment { .. }
             | Self::State { .. }
             | Self::Waits { .. }
@@ -1720,6 +1727,14 @@ impl Act {
                     return no(Reason::TooMany, "tags");
                 }
                 set.tags = (next != item.tags).then_some(next);
+                item
+            }
+            Self::Urgent { id, is } => {
+                let item = board.item_of(id)?;
+                if item.is_roadmap() {
+                    return no(Reason::IsARoadmapItem, "id");
+                }
+                set.urgent = (*is != item.urgent).then_some(*is);
                 item
             }
             Self::Comment {

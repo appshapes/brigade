@@ -2,14 +2,15 @@
 
 import type { Assignee, Item } from "../shapes.ts";
 import { assigneeOf, type Act, type Seen } from "./acts.ts";
-import { hasEnded, type Column } from "./view.ts";
+import { canBeUrgent, hasEnded, isUrgent, type Column } from "./view.ts";
 
 /** One thing that is done to every one of them. */
 export type Deed =
   | { do: "state"; is: "open" | "later" | "done" | "dropped" }
   | { do: "move"; list: string }
   | { do: "assign"; to: Assignee }
-  | { do: "put"; roadmap: string | null };
+  | { do: "put"; roadmap: string | null }
+  | { do: "urgent"; is: boolean };
 
 export const manyItems = (count: number): string => (count === 1 ? "1 work item" : `${count} work items`);
 
@@ -42,6 +43,12 @@ export function actsOf(deed: Deed, items: Item[], seen: Seen): { acts: Act[]; ou
       case "put":
         if ((item.roadmap ?? null) === deed.roadmap) leave(deed.roadmap ? "under it already" : "under none already");
         else acts.push({ do: "put", id, roadmap: deed.roadmap });
+        break;
+      case "urgent":
+        // It is not shown on what is over, so nobody means that with it.
+        if (!canBeUrgent(item)) leave("ended already");
+        else if (isUrgent(item) === deed.is) leave(deed.is ? "urgent already" : "not urgent already");
+        else acts.push({ do: "urgent", id, is: deed.is });
     }
   }
   return { acts, out: [...out].map(([why, count]) => `${count} ${why.startsWith("ended") ? "had" : count === 1 ? "was" : "were"} ${why}`) };
@@ -64,6 +71,8 @@ export function doneTo(deed: Deed, seen: Seen): string {
       const goal = deed.roadmap === null ? undefined : seen.byId.get(deed.roadmap);
       return deed.roadmap === null ? "taken off their roadmap items" : `put under ${goal ? `${goal.number || "new"} "${goal.title}"` : "a roadmap item"}`;
     }
+    case "urgent":
+      return deed.is ? "marked as urgent" : "no longer urgent";
   }
 }
 
@@ -168,6 +177,12 @@ export class Choice {
   letGo(): void {
     this.put(new Set(), undefined);
   }
+}
+
+/** What the mark is to be on all that are chosen: on, while one that can have it has it not. Nothing where none can. */
+export function markFor(items: Item[]): boolean | undefined {
+  const can = items.filter(canBeUrgent);
+  return can.length === 0 ? undefined : !can.every(isUrgent);
 }
 
 /** Whether what is chosen has any that can be closed, and any that can be opened again. */

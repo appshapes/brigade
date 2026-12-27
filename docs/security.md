@@ -1432,7 +1432,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
   The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
   shown with them, and such a line is confirmed only by itself.
-- **A person can be shown by a name in place of their label** ([ADR 0090](decisions/0090-show-a-person-by-a-name-of-their-own.md)).
+- **A person can be shown by a name in place of their label** ([ADR 0091](decisions/0091-show-a-person-by-a-name-of-their-own.md)).
   On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
   free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
   goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner

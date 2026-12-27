@@ -4,12 +4,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Item, ItemWhole } from "../shapes.ts";
 import { commentAtMove, type AtMove } from "../core/ending.ts";
 import { dayOf, labelOf } from "../core/project.ts";
-import { above, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, waitsOf } from "../core/view.ts";
+import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, waitName, waitWords, whereWord } from "./looks.tsx";
+import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
@@ -108,6 +108,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           <Fact name="Stands" none={!item.kind && isWork(item)} change={change("state")}>{standing(shown, item)}</Fact>
           {!item.kind && <Fact name="List" change={change("move")}><ListMark shown={shown} list={item.list} />{listName(shown, item.list)}</Fact>}
           <Fact name="Assigned to" change={change("assign")}><Face name={item.assignee} id={item.assignee_id} />{called(shown, item.assignee) ?? "Nobody"}</Fact>
+          {canBeUrgent(item) && <Fact name="Urgency" none={!item.urgent} isOn={!!item.urgent} change={() => act({ do: "urgent", id: item.id, is: !item.urgent })}>{item.urgent ? <Urgent /> : "Not urgent"}</Fact>}
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
@@ -174,11 +175,12 @@ function Beyond() {
 const toFact = (event: MouseEvent, name: string): void =>
   event.currentTarget.closest(".body")?.querySelector<HTMLElement>(`[data-fact="${name}"] button`)?.focus();
 
-function Fact({ name, none, change, children }: { name: string; none?: boolean; change: (event: MouseEvent) => void; children: ReactNode }) {
+/** `isOn`: of one that is on or off, and is turned over at once where the others ask for another value. */
+function Fact({ name, none, isOn, change, children }: { name: string; none?: boolean; isOn?: boolean; change: (event: MouseEvent) => void; children: ReactNode }) {
   return (
     <div className={none ? "none" : undefined} data-fact={name}>
       <dt>{name}</dt>
-      <dd><button type="button" className="plain" aria-haspopup="dialog" onClick={change}><span className="said">{name}: </span>{children}</button></dd>
+      <dd><button type="button" className="plain" {...(isOn === undefined ? { "aria-haspopup": "dialog" } : { "aria-pressed": isOn })} onClick={change}><span className="said">{name}: </span>{children}</button></dd>
     </div>
   );
 }
@@ -230,7 +232,7 @@ function Short({ name, count, items, children }: { name: string; count?: string;
         {items.map((one) => (
           <li key={one.id}>
             <a href={open.address(one.id)} data-id={one.id} className={hasEnded(one) ? "ended" : undefined} onClick={(event) => open.click(event, one.id)}>
-              <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <span className="title">{one.title}</span>
+              <ItemMark shown={shown} item={one} /><span className="number">{numbered(one)}</span> <Title item={one}>{one.title}</Title>
               {standWord(one) ? <span className="quiet small how">{standWord(one)}</span> : <span className="said">, {whereWord(shown, one)}</span>}
             </a>
           </li>
@@ -246,7 +248,7 @@ function Carried({ item }: { item: Item }) {
   const ui = useUi();
   const under = useMemo(() => {
     const all = shown.items.filter((one) => above(shown, one)?.id === item.id).reverse();
-    return (["lists", "later", "ended", "done", "dropped"] as const).flatMap((stands) => all.filter((one) => one.stands === stands));
+    return (["lists", "later", "ended", "done", "dropped"] as const).flatMap((stands) => urgentFirst(all.filter((one) => one.stands === stands)));
   }, [shown, item.id]);
   return (
     <>

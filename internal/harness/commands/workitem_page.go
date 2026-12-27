@@ -383,6 +383,7 @@ type boardPageItem struct {
 	// card: its person's id, those of the people its label may stand for, or
 	// that label's fold key where the board has nobody for it.
 	AssigneeKeys []string `json:"assignee_keys"`
+	Urgent       bool     `json:"urgent"`
 	Tags         []string `json:"tags"`
 	TagKeys      []string `json:"tag_keys"`
 	// Closed is true for an item that ended, and Later for one that is put
@@ -465,6 +466,7 @@ func boardPageFrom(board *workitem.Board, team string, now time.Time) boardPageD
 			Title:       workItemText(it.Title),
 			List:        it.List,
 			Assignee:    labelLine(it.Assignee),
+			Urgent:      board.Urgent(it),
 			Tags:        make([]string, 0, len(it.Tags)),
 			TagKeys:     make([]string, 0, len(it.Tags)),
 			Closed:      board.OffBoard(it),
@@ -649,7 +651,7 @@ const (
 // fails until it does. A watcher writes a page again for its format alone
 // only when the page's number is lower than its own, so two binaries on
 // one machine never rewrite each other's page while the board is quiet.
-const pageFormat = 7
+const pageFormat = 8
 
 const pageAfterState = `">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -719,6 +721,7 @@ h1 { margin: 0 0 8px; font-size: 20px; }
 .title { font-weight: 600; overflow-wrap: anywhere; }
 .meta { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; color: var(--muted); font-size: 12px; }
 .chip { background: var(--chip); border-radius: 10px; padding: 0 8px; }
+.urgent { background: var(--fg); color: var(--bg); border-radius: 10px; padding: 0 8px; font-weight: 600; }
 .who { margin-right: 4px; }
 .closed-flag, .kind-flag { color: var(--accent); }
 .waits { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
@@ -869,6 +872,7 @@ const pageScript = `
     var m = el("div", "meta");
     m.appendChild(el("span", "who", it.assignee !== "" ? it.assignee : "nobody"));
     if (inList) { m.appendChild(el("span", "chip", inList)); }
+    if (it.urgent) { m.appendChild(el("span", "urgent", "! Urgent")); }
     it.tags.forEach(function (t) { m.appendChild(el("span", "chip", t)); });
     if (it.kind === "roadmap") { m.appendChild(el("span", "kind-flag", "roadmap item")); }
     if (it.how) { m.appendChild(el("span", "closed-flag", it.how)); }
