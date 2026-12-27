@@ -329,3 +329,14 @@ test("a page that is printed on narrow paper is as it was after it", { skip: BRO
   await isBeside(page);
   assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Roadmap");
 });
+
+test("a window that got narrow while its page was printed is narrow after it", async () => {
+  const page = await on.open();
+  await page.emulateMedia({ media: "print" });
+  // Playwright's own, which does not wait for the side bar: it goes only when the paper is gone.
+  await Object.getPrototypeOf(page).setViewportSize.call(page, { width: 500, height: 780 });
+  await page.emulateMedia({ media: "screen" });
+  await brings(page).waitFor();
+  await away(page);
+  assert.equal(await left(page), 0);
+});

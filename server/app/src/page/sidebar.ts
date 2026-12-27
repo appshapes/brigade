@@ -7,6 +7,7 @@ import { own, ownIs } from "../core/own.ts";
 export type Side = "beside" | "hidden" | "narrow";
 const KEY = "brigade-side";
 const narrow = matchMedia("(max-width: 760px)");
+const paper = matchMedia("print");
 const listeners = new Set<() => void>();
 let isHidden = own(KEY) === "hidden";
 let isNarrow = narrow.matches;
@@ -26,12 +27,14 @@ function changed(): void {
   show();
   for (const listener of listeners) listener();
 }
-narrow.addEventListener("change", () => {
-  // The window is as wide as it was while its page is printed: the paper is what is narrow, and the style alone sees to that.
-  if (matchMedia("print").matches) return;
+function measured(): void {
+  // While a page is printed the paper is what is narrow, and the style alone sees to that. The window is looked at again after it.
+  if (paper.matches || isNarrow === narrow.matches) return;
   isNarrow = narrow.matches;
   changed();
-});
+}
+narrow.addEventListener("change", measured);
+paper.addEventListener("change", measured);
 
 /** Hides it, or has it stay for good. A narrow window has no room for it, and there this does nothing. */
 export function turnSide(): void {
