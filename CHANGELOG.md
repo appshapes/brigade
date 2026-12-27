@@ -11,21 +11,6 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 **Who must act**
 
-- **Team Member:** nothing.
-- **Team Admin:** nothing.
-- **Project Owner:** nothing.
-
-### Added
-
-- **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
-  one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
-  urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
-  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
-  ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
-## [Unreleased]
-
-**Who must act**
-
 - **Team Member:** on Muse Code: the update brings a fourth hook, and `muse plugins approve brigade` approves all four.
   After it, a team message starts a turn in your idle session more often, with nobody at the prompt. To keep messages
   waiting instead, set `"team_inbound": "hold"` in `~/.config/brigade/muse-options.json`
@@ -36,11 +21,21 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
+- **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
+  one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
+  urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
+  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
+  ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
 - **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
   a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
   waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
   one message. Nobody is told of what they did themselves
   ([Work items](docs/team-member/use/work-items.md)).
+- **A person has a name on the board** (work item 674, ADR 0091). `brigade board name me 'Rjae'`, or "call me Rjae on the board" to your session, shows you as "Rjae" in
+  place of your label, in everything you did too. The team's owner can name anybody: `brigade board name <person> '<name>'`. An empty name gives the label back.
+  Teammates still message you by your label, and `--to`, `--for` and `--given-by` take the name as well where it is one person's alone. Where a line says whose word something
+  is, such as a decision, the label stands beside the name. It needs a team on a Brigade server that has it, 0.15.0 or later
+  ([Say who is who on the board](docs/team-admin/members/people.md#give-somebody-a-name)).
 
 ### Changed
 
@@ -58,7 +53,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Brigade now asks once more at the end of the first turn, in a resumed session too. On Muse Code 1.5.5, 5 of 5 new
   sessions then had the monitor, where 1 of 4 had it before, and a message woke each of them when idle. A headless `muse exec` is not asked and keeps
   its own answer. The same day's measurements on the latest Codex CLI, Antigravity CLI and Grok Build are in
-  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three.
+  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three, and on Linux in
+  all four.
+- **On Windows a session no longer fails to read a file that another session is just writing** (work item 693). Windows refuses to open a file in the
+  moment that another process replaces it. Brigade now waits that moment out, for at most two seconds, as it did already when it writes.
 
 ## [0.68.0] — 2026-12-27
 

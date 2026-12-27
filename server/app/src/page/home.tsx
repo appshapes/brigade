@@ -19,7 +19,7 @@ import { useDraft } from "./drafts.ts";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { called, Face, inShort, ListMark, listName, numbered, Title, waitWords } from "./looks.tsx";
+import { called, Face, inShort, ListMark, listName, numbered, Title, waitWords, whose } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
@@ -178,7 +178,7 @@ function Waited({ shown, line: { id, words, is }, fresh }: { shown: Shown; line:
   const item = shown.byId.get(id);
   return item && (
     <Row item={item} fresh={fresh}>
-      <Face name={item.assignee} />
+      <Face name={item.assignee} id={item.assignee_id} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="small cut">{is === "over" ? <span className="quiet">waits on you no longer</span> : words ? <><span className="quiet">for:</span> {words}</> : <span className="quiet">and nobody said for what</span>}</span>
@@ -213,7 +213,7 @@ function Question({ shown, line: { id: place, words, is }, version, fresh }: { s
   const one = id !== undefined && requirement ? requirementOf(shown.pages, id)?.one : undefined;
   const says = (
     <>
-      <Face name={asked?.by} />
+      <Face name={asked?.by} id={asked?.by_id} />
       <span className="change">
         {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>}
         <span className="small cut the-asked">
@@ -482,10 +482,10 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
   const who = called(shown, by) ?? "Somebody";
   return (
     <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
-      <Face name={by} />
+      <Face name={by} id={one ? one.by_id : note?.by_id} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
+        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? [], (name, id) => whose(shown, name, id)!))}”`}</span>
       </span>
       {isNew && <New />}
       <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>
@@ -591,10 +591,10 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const whole = useSyncExternalStore(store.subscribe, () => store.whole(item.id));
   const last = whole?.history.at(-1);
   const comment = whole?.comments.at(-1);
-  const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? []))}”` : last.what);
+  const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? [], (name, id) => whose(shown, name, id)!))}”` : last.what);
   return (
     <Row item={item} fresh={fresh}>
-      <Face name={last?.by} />
+      <Face name={last?.by} id={last?.by_id} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
         <span className="quiet small cut">{last ? <><b>{called(shown, last.by) ?? "Somebody"}</b> {what}</> : whole === undefined ? " " : ""}</span>

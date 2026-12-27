@@ -29,7 +29,7 @@ use serde_json::{Map, Value, json};
 
 use crate::board::pack;
 use crate::error::Error;
-use crate::execute::{Outcome, confirm_people, join_people, part_people};
+use crate::execute::{Outcome, confirm_people, join_people, part_people, settled};
 use crate::hash::{Entropy, new_credential, sha256_hex};
 use crate::json::Document;
 use crate::people;
@@ -500,7 +500,7 @@ impl Team {
     /// The name that a person is shown with.
     fn person_name(&self, person_id: &str) -> &str {
         let person = self.people.persons.get(self.people.now(person_id));
-        person.map_or("", |person| person.name.as_str())
+        person.map_or("", |person| person.shown_name())
     }
 
     /// Who invited an account, as answers say it.
@@ -933,7 +933,14 @@ pub fn invite(
     }
     let mut name = asked.name.clone();
     let mut person_id = String::new();
-    if !asked.person_id.is_empty() {
+    if asked.person_id.is_empty() {
+        if people::is_given(team, &name) {
+            return Err(Error::conflict(
+                "somebody on the board has that name",
+                "name_taken",
+            ));
+        }
+    } else {
         if !team.is_owner(&maker) {
             return Err(Error::not_member());
         }
@@ -975,6 +982,55 @@ pub fn invite(
         result["person_id"] = json!(person_id);
     }
     Ok(outcome(state, vec![made], result, now))
+}
+
+/// Gives a person the name they are shown with: the person themselves, or the team's owner (ADR 0091).
+///
+/// # Errors
+/// `unauthorized` when it is neither; what [`people::name`] refuses.
+pub fn name(
+    state: &mut State,
+    team_ref: &str,
+    by: &Maker,
+    asked: &people::Naming,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Result<Outcome, Error> {
+    let team = team(state, team_ref)?;
+    let by_person = team.person_of_maker(by).unwrap_or_default().to_owned();
+    // Whoever asks and names nobody means themselves.
+    let person_id = match asked.person_id.as_str() {
+        "" if by_person.is_empty() => {
+            return Err(Error::conflict(
+                "nobody on the board is known as you yet: the team's owner says who you are",
+                "nobody_yet",
+            ));
+        }
+        "" => &by_person,
+        named => named,
+    };
+    let is_own = !by_person.is_empty() && team.people.now(person_id) == by_person;
+    if !is_own && !team.is_owner(by) {
+        return Err(Error::not_yours());
+    }
+    let installation = match by {
+        Maker::Installation(principal_ref) => principal_ref,
+        Maker::Account(_) => "",
+    };
+    let events = people::name(
+        team,
+        (installation, &by_person),
+        (person_id, &asked.name),
+        now,
+        entropy,
+    )?;
+    let changed = !events.is_empty();
+    let mut outcome = settled(state, events, Value::Null, now);
+    let people = &state.teams[team_ref].people;
+    let person_id = people.now(person_id);
+    let shown = people.persons[person_id].shown_name();
+    outcome.result = json!({"team_ref": team_ref, "person_id": person_id, "name": shown, "changed": changed});
+    Ok(outcome)
 }
 
 /// Withdraws an invitation that nobody has opened: its maker, or the team's owner.
@@ -1357,6 +1413,8 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Who is in the team.
     People(String),
+    /// Give a person the name they are shown with.
+    Name(String, people::Naming),
     /// Confirm who is who.
     Confirm(String, people::Confirmation),
     /// One person turns out to be another: the one who stays, and the one who is that one.
@@ -1476,6 +1534,10 @@ pub fn act(
             of_team(state, team_ref)?;
             Ok(Outcome::read(everybody(&state.teams[team_ref], &maker, now)))
         }
+        Act::Name(team_ref, asked) => {
+            of_team(state, team_ref)?;
+            name(state, team_ref, &maker, asked, now, entropy)
+        }
         Act::Confirm(team_ref, asked) => {
             of_owner(state, team_ref)?;
             let mut outcome = confirm_people(state, (team_ref, ""), asked, now, entropy)?;
@@ -1500,8 +1562,9 @@ pub fn act(
 pub struct Reader {
     /// The person of the board they are.
     pub person_id: String,
-    /// The person's name of now.
-    pub name: String,
+    /// The label they go by now, which is what a change of theirs is signed with: a name they were given is shown, and
+    /// written into the person's own file alone.
+    pub label: String,
     /// The account they signed in with.
     pub account: String,
     /// The team's name.
@@ -1518,7 +1581,7 @@ pub fn reader(state: &State, browser: Option<&str>, team_ref: &str, now: Timesta
         let person_id = team.person_of_account(account)?;
         Some(Reader {
             person_id: person_id.to_owned(),
-            name: team.person_name(person_id).to_owned(),
+            label: team.people.label_of(person_id).to_owned(),
             account: account.to_owned(),
             team_name: team.team_name.clone(),
         })

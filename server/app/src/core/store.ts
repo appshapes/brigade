@@ -5,7 +5,8 @@ import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDecidin
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
-import { bareId, onProject, ofRequirement, short } from "./named.ts";
+import { called } from "./called.ts";
+import { bareId, onProject, ofRequirement } from "./named.ts";
 import { causeWords, dayOf, isCause, labelOf, listed, pageOf, projectAfter, requirementOf } from "./project.ts";
 import { Reader, type Read } from "./reader.ts";
 import { actsOf, Choice, doneTo, manyItems, sentences, staysOff, type Deed } from "./several.ts";
@@ -977,7 +978,7 @@ export class Store {
   private alsoGone({ id }: Sent, { gone_with = [] }: ActAnswer): void {
     const found = id ? requirementOf(this.shown?.pages, this.now(id)) : undefined;
     if (!found || gone_with.length === 0) return;
-    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${short(by || "somebody")} on ${dayOf(at)}`))}.`, false);
+    this.say(`With the answer on ${labelOf(found.one)} goes what was said over it: ${listed(gone_with.map(({ by, at }) => `that it is still so, by ${called(this.shown ?? { people: [] }, by || "somebody")} on ${dayOf(at)}`))}.`, false);
   }
 
   private ask({ to_say = [], item }: ActAnswer, { isOfSeveral }: How): void {

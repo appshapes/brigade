@@ -11,7 +11,7 @@ import { atOf, Dialog, Pick, type At } from "./dialog.tsx";
 import { useDragRow } from "./drag.ts";
 import { useWritten, whenAnswered } from "./drafts.ts";
 import { Icon, Mark, type IconName } from "./icons.tsx";
-import { Face, ListMark } from "./looks.tsx";
+import { called, Face, ListMark } from "./looks.tsx";
 import { leaveNothing } from "./stores.ts";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -53,7 +53,8 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
     </li>
   );
   const of = (key: Page) => link(key, PAGES[key].name, PAGES[key].icon, page === key && !(key === "board" && mine));
-  const { account } = me;
+  const address = me.account.address || me.account.name;
+  const you = shown.people.find(({ id }) => id === shown.you);
   return (
     <nav ref={bar} aria-label="The board" className={out ? "side out" : "side"}>
       <div className="its-head">
@@ -81,7 +82,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
       <ul>{of("lists")}{of("people")}</ul>
       <span className="space" />
       <button type="button" className="plain account" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "account", at: atOf(event) })}>
-        <Face name={account.name || account.address} /><span className="said">Your account: </span><span className="cut">{account.name || account.address}</span><Icon is="open" />
+        <Face name={you?.name ?? address} id={you?.id} /><span className="said">Your account: </span><span className="cut">{called(shown, you?.name) ?? address}</span><Icon is="open" />
       </button>
     </nav>
   );
@@ -158,6 +159,9 @@ const THEMES = [["auto", "As the system"], ["light", "Light"], ["dark", "Dark"]]
 
 export function Account({ at, close }: { at?: At | undefined; close: () => void }) {
   const { me: { account } } = useTeam();
+  const shown = useShown();
+  const you = shown.people.find(({ id }) => id === shown.you);
+  const address = account.address || account.name;
   const ui = useUi();
   const { theme, set } = useTheme();
   const [error, setError] = useState("");
@@ -180,7 +184,7 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
   return (
     <Dialog label="Your account" close={close} as="picker" at={at}>
       <div className="account-menu">
-        <p className="who-it-is"><Face name={account.name || account.address} /><span><b>{account.name || account.address}</b>{account.name && <span className="quiet small">{account.address}</span>}</span></p>
+        <p className="who-it-is"><Face name={you?.name ?? address} id={you?.id} /><span><b>{called(shown, you?.name) ?? address}</b>{you && <span className="quiet small">{address}</span>}</span></p>
         <fieldset className="either">
           <legend className="said">Dark or light</legend>
           {THEMES.map(([key, name]) => (
@@ -188,6 +192,7 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
           ))}
         </fieldset>
         <ul>
+          <li><button type="button" className="plain" onClick={() => ui.setOver({ is: "name", person: shown.you })}><Icon is="edit" /><span className="cut">Your name in {shown.team_name}…</span></button></li>
           <li><button type="button" className="plain" onClick={() => ui.setOver({ is: "menu", items: false })}><Icon is="menu" />Commands <Keys keys="mod+k" /></button></li>
           <li><button type="button" className="plain" onClick={() => ui.setOver({ is: "keys" })}><Icon is="keys" />Keys <Keys keys="?" /></button></li>
         </ul>

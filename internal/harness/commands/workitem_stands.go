@@ -103,7 +103,7 @@ type workItemWait struct {
 func workItemWaitsOf(board *workitem.Board, it *workitem.Item) []workItemWait {
 	var out []workItemWait
 	for _, w := range board.Waits(it) {
-		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: w.Member, MemberID: w.MemberID, For: w.For, Decision: w.Decision, Question: w.Question, Apart: w.Apart}
+		wait := workItemWait{Item: w.Item, Release: w.Release, Asks: board.Asks(w), Member: shownName(board, workitem.Member{ID: w.MemberID, Label: w.Member}), MemberID: w.MemberID, For: w.For, Decision: w.Decision, Question: w.Question, Apart: w.Apart}
 		if on := board.ByID(w.Item); on != nil {
 			wait.Number, wait.Title, wait.Stands = on.Number, on.Title, board.Stands(on)
 		}
@@ -355,7 +355,7 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[str
 			if d.Kind == workitem.DecisionQuestion && (d.Reads == workitem.ReadsOpen || d.Reads == workitem.ReadsApart) {
 				line := "left open, and waited for no longer: " + d.Version + " " + strconv.Quote(cutLine(d.Question))
 				if d.Of != "" {
-					line += ", asked of " + labelLine(d.Of)
+					line += ", asked of " + whom(board, d.Of, d.OfID)
 				}
 				out = append(out, line)
 			}

@@ -409,7 +409,7 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
   move to a list the board does not have is refused with the lists there are.
 - **An assignee.** A member, by their label as the roster shows it (`brigade sessions`), or nobody. `--mine` is
   your own label. On a Brigade server that knows people, a work item is assigned to the person, and shows the name they
-  have now. When two people go by one label, `--mine` is still you alone. `--to` with that label then makes the work item
+  have now: the one they or the team's owner [gave them](board-in-a-browser.md#what-you-can-do-there), or their label. `--to` takes either. When two people go by one label, `--mine` is still you alone. `--to` with that label then makes the work item
   either one's and says so: each of the two finds it as theirs
   ([Say who is who on the board](../../team-admin/members/people.md)).
 - **Tags.** Up to twelve words of the team's own, made by using them: `bug`, `web`, a customer, a release.

@@ -1064,11 +1064,22 @@ func workItemMember(ask *workItemAsk, board *workitem.Board) workitem.Member {
 	}
 	to.ID = who.ID
 	// A label the person went by before is written as the one of now, which
-	// is what an older plugin of theirs looks for.
-	if !ask.mine && slices.ContainsFunc(who.Labels, func(l workitem.PersonLabel) bool { return workitem.SameMember(l.Label, who.Name) }) {
-		to.Label = who.Name
+	// is what an older plugin of theirs looks for, and so is one in place of
+	// the name they were given.
+	now := who.Label()
+	if !ask.mine && slices.ContainsFunc(who.Labels, func(l workitem.PersonLabel) bool { return workitem.SameMember(l.Label, now) }) {
+		to.Label = now
 	}
 	return to
+}
+
+// shownName is the name a member was given, or the label the command was
+// told.
+func shownName(board *workitem.Board, m workitem.Member) string {
+	if who := board.Person(m.ID); who != nil && who.Named != nil {
+		return who.Name
+	}
+	return m.Label
 }
 
 // assigns reports whether assigning the work item to that member changes
@@ -1211,7 +1222,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		passes := (only == "" || it.List == only) &&
 			(!ask.nobody || it.Unassigned()) &&
 			(!ask.urgent || board.Urgent(it)) &&
-			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to})) &&
+			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to, Typed: !ask.mine})) &&
 			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) }))
 		if it.IsRoadmap() {
 			// A work item of another kind: the roadmap shows it, whatever
@@ -1526,7 +1537,12 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 // workItemBy names a change's writer after its time: ` by <label>
 // (session <name>)`, either part left out when it is empty.
 func workItemBy(member, session string) string {
-	member, session = labelLine(member), nameLine(session)
+	return byLine(labelLine(member), session)
+}
+
+// byLine is workItemBy for a member who is cleaned already.
+func byLine(member, session string) string {
+	session = nameLine(session)
 	switch {
 	case member != "" && session != "":
 		return " by " + member + " (session " + session + ")"

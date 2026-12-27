@@ -145,6 +145,32 @@ func runC58(t *conformance.T) {
 	if id := personOf(n, "joined"); joined.PersonID != member || id != member {
 		t.Errorf("board join: answers the person joined into %v, and the registration after it %v; want both (4.4.12)", joined.PersonID == member, id == member)
 	}
+	// ---- the name a person is shown with ----
+	name := func(who *conformance.Principal, req *protocol.BoardName) *protocol.BoardNameResult {
+		var res protocol.BoardNameResult
+		t.OK(t.Exec(who, mustMarshal(t, req), "board", "name"), &res)
+		return &res
+	}
+	if res := name(m, &protocol.BoardName{Name: "Dana"}); res.PersonID != member || res.Name != "Dana" || !res.Changed {
+		t.Errorf("board name by a member for themselves: their person %v, name %q, changed %v (4.4.12)", res.PersonID == member, res.Name, res.Changed)
+	}
+	if res := name(o, &protocol.BoardName{PersonID: member, Name: "Dana"}); res.Changed {
+		t.Errorf("board name with the name they have: changed (4.4.12)")
+	}
+	for _, p := range people().People {
+		if is := p.PersonID == member; is != (p.Named != nil) || is && (p.Name != "Dana" || p.Named.ByID != member) {
+			t.Errorf("board people after board name: the member %v, name %q, named %v (4.4.12)", is, p.Name, p.Named != nil)
+		}
+	}
+	if e := t.Fail(t.Exec(m, mustMarshal(t, &protocol.BoardName{PersonID: owner, Name: "Kim"}), "board", "name"), protocol.CodeUnauthorized); e.Details["reason"] != "not_yours" {
+		t.Errorf("board name of somebody else by a member: details.reason %q, want not_yours (4.4.12)", e.Details["reason"])
+	}
+	if e := t.Fail(t.Exec(o, mustMarshal(t, &protocol.BoardName{Name: "DANA"}), "board", "name"), protocol.CodeConflict); e.Details["reason"] != protocol.ReasonNameTaken {
+		t.Errorf("board name with a name somebody has: details.reason %q, want %s (4.4.12)", e.Details["reason"], protocol.ReasonNameTaken)
+	}
+	if res := name(m, &protocol.BoardName{}); res.Name == "Dana" || !res.Changed {
+		t.Errorf("board name with none: name %q, changed %v; want the label (4.4.12)", res.Name, res.Changed)
+	}
 	last := t.Scratch("last")
 	joinTeam(t, last, created.JoinSecret, "c58-member@example.com")
 	personOf(last, "last")

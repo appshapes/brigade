@@ -451,7 +451,7 @@ impl Fold {
         }
         let key = key_of(&reader.person_id);
         let mut author = Author {
-            member: &clean_label(&reader.name),
+            member: &clean_label(&reader.label),
             person: &reader.person_id,
             session: "",
             at: instant(now()),
@@ -1100,7 +1100,7 @@ mod tests {
     fn reader() -> Reader {
         Reader {
             person_id: "00000000000000c1".into(),
-            name: "Kim Ortiz".into(),
+            label: "Kim Ortiz".into(),
             account: "a".into(),
             team_name: "ops".into(),
         }

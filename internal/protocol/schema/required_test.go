@@ -41,6 +41,7 @@ func wireTypes() []any {
 		protocol.BoardChangesRequest{}, protocol.BoardChangesResult{}, protocol.WatchBoard{},
 		protocol.BoardPeopleResult{}, protocol.BoardConfirm{}, protocol.BoardConfirmResult{}, protocol.BoardJoin{},
 		protocol.BoardJoinResult{}, protocol.BoardPart{}, protocol.BoardPartResult{},
+		protocol.BoardName{}, protocol.BoardNameResult{},
 		protocol.BoardOpenResult{}, protocol.BoardInvite{}, protocol.BoardInviteResult{}, protocol.BoardWithdraw{},
 		protocol.BoardWithdrawResult{}, protocol.BoardRemove{}, protocol.BoardRemoveResult{},
 	}

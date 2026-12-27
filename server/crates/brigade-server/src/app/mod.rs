@@ -22,7 +22,7 @@ use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
-use brigade_core::people::Confirmation;
+use brigade_core::people::{Confirmation, Naming};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -731,6 +731,7 @@ impl App {
                 | "star"
                 | "put-away"
                 | "note-away"
+                | "name-person"
                 | "join-persons"
                 | "part-installation"
                 | "confirm-list"
@@ -932,6 +933,7 @@ impl App {
                 Act::Star(asked.must("team_ref")?, asked.must("star")?, place)
             }
             "confirm-list" => Act::Confirm(asked.must("team_ref")?, Confirmation::read(&asked.0)?),
+            "name-person" => Act::Name(asked.must("team_ref")?, Naming::read(&asked.0)?),
             "join-persons" => Act::Join(
                 asked.must("team_ref")?,
                 asked.must("into")?,

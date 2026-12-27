@@ -193,6 +193,19 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: /^The same as/ }).first().click();
       await over(page);
     }, TEAMS.large);
+    await see("your name", "board", async (page) => {
+      await page.locator(".side .account").click();
+      await dialog(page).getByRole("button", { name: /^Your name in/ }).click();
+      await dialog(page).getByRole("textbox").waitFor();
+    });
+    await see("a name for somebody", "people", async (page) => {
+      const board = on.board(TEAMS.large);
+      const one = board.people.find(({ name }) => name === "sam@example.com") ?? board.people[1]!;
+      board.call(one, "Samira", board.people[0]!.id);
+      await page.getByText(/named by you on/).waitFor();
+      await page.getByRole("button", { name: /^Name….*Samira/ }).click();
+      await over(page);
+    }, TEAMS.large);
     await see("people", "people", async (page) => {
       await page.getByLabel("Their name").fill("Robin");
       await page.keyboard.press("Enter");

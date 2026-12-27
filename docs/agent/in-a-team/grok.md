@@ -58,8 +58,8 @@ ordered chunks.
 Retry a clipped page with the same cursor; do not guess content or advance. Keep the EOF cursor for future
 appends. Reads never release held messages or ACK. Dropped intermediate hints do not lose retained records;
 a lost final hint may delay retrieval until another hint or explicit retry. The installed package was accepted
-with this hint and read envelope on macOS arm64; Linux, a 35-minute idle hold of the whole package and a
-deliberate loss of hints are not measured.
+with this hint and read envelope on macOS arm64, and a message was read and answered on Linux. A 35-minute idle hold of
+the whole package and a deliberate loss of hints are not measured.
 
 The generated command restores the native UUID missing from monitor children. The helper is read-only,
 checks registration, actual TUI liveness and bounded process ancestry, and stops on identity replacement or

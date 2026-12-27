@@ -918,8 +918,9 @@ impl Board {
     /// The label and the id that a change gives an assignee: a label that is one person's names that person too.
     fn assignee(&self, to: &To) -> Result<(String, Option<String>), Refusal> {
         let of_person = |who: &Person, label: &str| {
-            // An older plugin of theirs looks for the label they go by.
-            let label = if who.goes_by(&who.name) { &who.name } else { label };
+            // An older plugin of theirs looks for the label they go by, and for no name that they were given.
+            let now = who.label();
+            let label = if who.goes_by(now) { now } else { label };
             (label.to_owned(), Some(who.id.clone()))
         };
         match to {
@@ -1754,7 +1755,8 @@ impl Act {
                 }
                 if who.session.is_empty() {
                     let hand = board.people.who(who.member, who.person, who.at);
-                    note.answers = answered_by_hand(&item.comments, &hand, answers);
+                    let label = board.people.label_now(&hand);
+                    note.answers = answered_by_hand(&item.comments, (&label, &hand.id), answers);
                 }
                 item
             }

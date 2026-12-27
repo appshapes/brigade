@@ -12,7 +12,7 @@ import { useRows } from "./aim.ts";
 import { Empty, isPlain } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
 import { News } from "./home.tsx";
-import { called, numbered } from "./looks.tsx";
+import { numbered, whose } from "./looks.tsx";
 import { areConfirmed, Part } from "./project.tsx";
 import { countWords, inFull, Sign } from "./requirement.tsx";
 import { useLastShown, useTeam, When } from "./team.tsx";
@@ -220,6 +220,6 @@ function Answered({ shown, page, line }: { shown: Shown; page: Project; line: Li
   const one = page.requirements.find(({ id }) => id === onProject(line.id)!.requirement)!;
   const said = answerTo(one, line);
   if (!said) return <span className="quiet small">Asked no more</span>;
-  const who = said.by_id === shown.you ? "you" : (called(shown, said.by) || "somebody");
+  const who = said.by_id === shown.you ? "you" : whose(shown, said.by, said.by_id) || "somebody";
   return <span className="quiet small">{said.isSame ? "Still so" : inFull(standingOf(page, one))}, said by {who} <When at={said.at} /></span>;
 }

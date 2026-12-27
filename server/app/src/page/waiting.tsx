@@ -13,9 +13,9 @@ import { useShown } from "./team.tsx";
 export function peopleOf(shown: Shown): Option[] {
   const you = shown.people.find(({ id }) => id === shown.you);
   const people = [...(you ? [you] : []), ...shown.people.filter((person) => person !== you).sort((a, b) => a.name.localeCompare(b.name))];
-  return people.map(({ id, name }): Option => ({
-    key: id, name: called(shown, name), also: id === shown.you ? `me ${name}` : name, mark: <Face name={name} />,
-    ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? {} : { hint: name }),
+  return people.map(({ id, name, named }): Option => ({
+    key: id, name: called(shown, name), also: id === shown.you ? `me ${name} ${named?.label ?? ""}` : `${name} ${named?.label ?? ""}`, mark: <Face name={name} id={id} />,
+    ...(id === shown.you ? { hint: "you" } : called(shown, name) === name ? (named?.label ? { hint: named.label } : {}) : { hint: name }),
   }));
 }
 

@@ -1,0 +1,119 @@
+{
+  "rule": "A person who was given a name is shown by it in all they did, before it too, and the label it stands in front of is kept beside it.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000018.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"rjae@example.com\",\"labels\":[{\"label\":\"rjae@example.com\"}]}}"
+    },
+    {
+      "path": "people/00000000000000a1/000000002-1767225609000-00000019.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":2,\"at\":\"2026-01-01T00:00:09Z\",\"person\":{\"name\":\"Rjae\",\"labels\":[{\"label\":\"rjae@example.com\"}],\"named\":{\"label\":\"rjae@example.com\",\"by_id\":\"00000000000000a1\",\"at\":\"2026-01-01T00:00:09Z\"}}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-0000001a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\" Dana‮ \",\"labels\":[{\"label\":\"dana\"},{\"label\":\"dana@old\"}],\"named\":{\"label\":\"dana‮\",\"by_id\":\"nobody\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225601000-0000001b.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:01Z\",\"by\":\"rjae@example.com\",\"by_id\":\"00000000000000a1\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"dana\",\"assignee_id\":\"00000000000000b2\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1767225602000-0000001c.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-01-01T00:00:02Z\",\"by\":\"rjae@example.com\",\"set\":{\"assignee\":\"rjae@example.com\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1767225610000-0000001d.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-01-01T00:00:10Z\",\"by\":\"dana\",\"by_id\":\"00000000000000b2\",\"set\":{\"assignee\":\"dana@old\",\"assignee_id\":\"00000000000000b2\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "0000001b",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Dana",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:01Z",
+        "created_by": "Rjae",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:10Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:01Z",
+            "by": "Rjae",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Dana"
+          },
+          {
+            "at": "2026-01-01T00:00:02Z",
+            "by": "Rjae",
+            "by_id": "00000000000000a1",
+            "what": "assigned to Rjae"
+          },
+          {
+            "at": "2026-01-01T00:00:10Z",
+            "by": "Dana",
+            "by_id": "00000000000000b2",
+            "what": "assigned to Dana"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Rjae",
+        "labels": [
+          {
+            "label": "rjae@example.com"
+          }
+        ],
+        "named": {
+          "label": "rjae@example.com",
+          "by_id": "00000000000000a1",
+          "at": "2026-01-01T00:00:09Z"
+        }
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Dana",
+        "labels": [
+          {
+            "label": "dana"
+          },
+          {
+            "label": "dana@old"
+          }
+        ],
+        "named": {
+          "label": "dana"
+        }
+      }
+    ]
+  }
+}

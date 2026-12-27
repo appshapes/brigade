@@ -42,6 +42,16 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   search, and no longer among those of which nothing was said; when its work is done, nobody is asked about it before the release is out.
   `Yes, all 3 are so` on a project's page has an undo too. A team with no project sees nothing of it
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **A person has a name on the board** (work item 674, ADR 0091). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
+  everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
+  A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
+  `/v1/board/name`, and a listed person may have `named`
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-you-can-do-there)).
+
+### Changed
+
+- **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
+  stays when the name changes.
 
 ### Fixed
 

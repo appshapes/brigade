@@ -315,21 +315,21 @@ func (c *boardCall) takeBack(r *workitem.Requirement, version string) ([]string,
 	}
 	c.res.GoneWith = with
 	out, err := c.wroteRequirement(r.ID, func(*workitem.Requirement) string {
-		return "taken back: that " + name + " " + answerSays(m) + ", said " + saidBy(m.Said) + "; it counts for nothing, and stays in the history"
+		return "taken back: that " + name + " " + answerSays(m) + ", said " + c.saidBy(m.Said) + "; it counts for nothing, and stays in the history"
 	})
 	if err != nil {
 		return nil, err
 	}
 	more := make([]string, 0, len(with))
 	for j := range with {
-		more = append(more, "with it goes that it "+answerSays(&with[j])+", said "+saidBy(with[j].Said)+" over it")
+		more = append(more, "with it goes that it "+answerSays(&with[j])+", said "+c.saidBy(with[j].Said)+" over it")
 	}
 	now := c.board.Requirement(r.ID)
 	reads := "nobody has said whether " + name + " holds"
 	if reading := c.board.Reading(now); reading.Reads != workitem.ReadsUnsaid {
 		reads = name + " " + markSays[reading.Reads]
 		if reading.Mark != nil && reading.Reads != workitem.ReadsReplaced {
-			reads += ", as said " + saidBy(reading.Mark.Said)
+			reads += ", as said " + c.saidBy(reading.Mark.Said)
 		}
 	}
 	c.last = "what stands now: " + reads
@@ -415,8 +415,9 @@ func sinceWords(board *workitem.Board, s *workitem.Since) string {
 	return strings.Join(names, " and ")
 }
 
-func saidBy(s workitem.Said) string {
-	return s.At.UTC().Format(workItemStamp) + workItemBy(s.By, s.Session)
+// saidBy is whose word a mark is, and of when.
+func (c *boardCall) saidBy(s workitem.Said) string {
+	return s.At.UTC().Format(workItemStamp) + byLine(c.whom(s.By, s.ByID), s.Session)
 }
 
 // readingLines says how a requirement reads, who said so, and what puts it in
@@ -444,10 +445,10 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 		if reading.Mark.Since != nil {
 			line += ", since " + sinceWords(c.board, reading.Mark.Since)
 		}
-		out = append(out, line+" (said "+saidBy(reading.Mark.Said)+")")
+		out = append(out, line+" (said "+c.saidBy(reading.Mark.Said)+")")
 		out = append(out, inPartLines(reading.Mark)...)
 		if reading.Same != nil {
-			out = append(out, "still so (said "+saidBy(reading.Same.Said)+")")
+			out = append(out, "still so (said "+c.saidBy(reading.Same.Said)+")")
 		}
 		out = append(out, awaited...)
 	}
@@ -455,7 +456,7 @@ func (c *boardCall) readingLines(r requirementShown) []string {
 	if reading.Doubt != nil {
 		out = append(out, "in doubt since "+reading.Doubt.Since.UTC().Format(workItemStamp)+", after:")
 		for _, cause := range reading.Doubt.After {
-			out = append(out, "  "+c.causeWords(cause)+", "+saidBy(cause.Said))
+			out = append(out, "  "+c.causeWords(cause)+", "+c.saidBy(cause.Said))
 		}
 	}
 	return out
@@ -469,7 +470,7 @@ func (c *boardCall) comingLines(reading workitem.Reading) []string {
 		if m.Since != nil {
 			line += ", since " + sinceWords(c.board, m.Since)
 		}
-		out = append(out, line+" (said "+saidBy(m.Said)+")")
+		out = append(out, line+" (said "+c.saidBy(m.Said)+")")
 	}
 	return out
 }
@@ -528,7 +529,7 @@ func (c *boardCall) markLines(r *workitem.Requirement) []string {
 	out := []string{"", "marks:"}
 	for i := range r.Marks {
 		m := &r.Marks[i]
-		line := "  " + saidBy(m.Said) + ": "
+		line := "  " + c.saidBy(m.Said) + ": "
 		switch m.Is {
 		case workitem.MarkTakenBack:
 			out = append(out, line+"took back version "+m.Of)

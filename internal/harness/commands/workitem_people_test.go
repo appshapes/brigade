@@ -26,6 +26,15 @@ func writePerson(t *testing.T, folder, id, name string, labels ...string) {
 	}
 }
 
+// namePerson has the board show somebody by a name in place of their label.
+func namePerson(t *testing.T, folder, id, name, label string) {
+	t.Helper()
+	doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"` + name + `","labels":[{"label":"` + label + `"}],"named":{"label":"` + label + `","by_id":"` + id + `"}}}`
+	if err := os.WriteFile(filepath.Join(folder, workitem.PeopleDir, id, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestWorkItemPeople (work item 585): alice and somebody else go by the
 // same label. A session that knows its person writes and finds by the id;
 // --to with the label writes it alone and says so in one more line; a label
@@ -222,4 +231,107 @@ func boardText(t *testing.T, folder string) string {
 		out.Write(raw)
 	}
 	return out.String()
+}
+
+// TestAGivenName (work item 674, ADR 0091): a person who was given a name is
+// shown by it alone where they are named in passing, and with their label
+// beside it where a line says whose word something is. Every change still
+// says the label, by which an older plugin finds them.
+func TestAGivenName(t *testing.T) {
+	t.Parallel()
+	const (
+		alice = "a11ce00000000001"
+		frank = "f4a2000000000002"
+	)
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	writePerson(t, folder, alice, "alice@example.com", "alice@example.com")
+	writePerson(t, folder, frank, "frank@example.com", "frank@example.com")
+	namePerson(t, folder, alice, "Alice", "alice@example.com")
+	namePerson(t, folder, frank, "Frank", "frank@example.com")
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
+	m.BoardFolder, m.LabelOption, m.PersonID = folder, "alice@example.com", alice
+	f.writeMap(t, m)
+
+	if got := f.workItem(t, WorkItemOptions{To: "frank"}, "His", "add"); !strings.HasPrefix(got, "added: 1 \"His\" in Todo, assigned to Frank\n") {
+		t.Errorf("add --to a name = %q", got)
+	}
+	if it := readBoard(t, folder).Items[0]; it.AssigneeID != frank {
+		t.Errorf("the work item is %q's", it.AssigneeID)
+	}
+	wrote := false
+	changes, err := filepath.Glob(filepath.Join(folder, workitem.ItemsDir, "*", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range changes {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrote = wrote || strings.Contains(string(content), `"assignee":"frank@example.com"`) && strings.Contains(string(content), `"by":"alice@example.com"`)
+	}
+	if !wrote {
+		t.Error("the change does not say the labels")
+	}
+	if got := f.workItem(t, WorkItemOptions{To: "frank@example.com"}, "", "assign", "1"); !strings.HasPrefix(got, "unchanged: ") {
+		t.Errorf("assign by the label = %q", got)
+	}
+	f.workItem(t, WorkItemOptions{Mine: true}, "Hers", "add")
+	if got := f.workItem(t, WorkItemOptions{Mine: true}, "", "list"); !strings.Contains(got, "Hers") || strings.Contains(got, "His") {
+		t.Errorf("her own:\n%s", got)
+	}
+
+	got := f.decision(t, DecisionOptions{GivenBy: "Frank"}, "question: Which licence?\nanswer: MIT\n", "record", "1")
+	hasAll(t, got, "decided by Frank (frank@example.com), written by session", "of Alice (alice@example.com)")
+	got = f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	hasAll(t, got, "decided by Frank (frank@example.com)", "Frank\n")
+	if strings.Contains(got, "assigned to Frank (") {
+		t.Errorf("a name in passing has the label beside it:\n%s", got)
+	}
+	hasAll(t, f.decision(t, DecisionOptions{By: "frank"}, "", "list"), "MIT [decided by Frank (frank@example.com)")
+}
+
+// TestAGivenNameIsNoLabel: a newcomer whose label is a name that a colleague was
+// given is not that colleague, to nothing that asks who somebody is.
+func TestAGivenNameIsNoLabel(t *testing.T) {
+	t.Parallel()
+	f, folder := withGiver(t, false)
+	writeReports(t, f.noteStateFolder(), `{"version":2,"subscribers":[{"label":"Bobby","recipients":["@stranger"]},{"label":"bob@example.com","recipients":["@bob"]}]}`)
+	f.rec.on("session list", okAnswer(rosterWith(true, false)))
+	namePerson(t, folder, noteBob, "Bobby", "bob@example.com")
+
+	// Whoever is given work by that name is told as who they are.
+	if got := f.workItem(t, WorkItemOptions{To: "bobby"}, "", "assign", "1"); !strings.HasPrefix(got, "assigned: 1 \"Export\" to Bobby\ntold: Bobby at @bob through") {
+		t.Errorf("assign printed %q", got)
+	}
+	sendDoc(t, f)
+	out := f.decision(t, DecisionOptions{To: "Bobby", Card: 1}, "Which colour?\n")
+	hasAll(t, out, "sent: to bob@example.com at @bob through", "1 waits on Bobby")
+	asked := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)[0].Ref()
+	f.workItem(t, WorkItemOptions{For: new("Bobby")}, "Please look.", "comment", "2")
+
+	f.asNoter(t, folder, "Bobby", "")
+	if got := f.workItem(t, WorkItemOptions{Mine: true}, "", "list"); strings.Contains(got, "Export") {
+		t.Errorf("the newcomer's own:\n%s", got)
+	}
+	if got := f.workItem(t, WorkItemOptions{To: "Bobby"}, "", "list"); !strings.Contains(got, "Export") {
+		t.Errorf("asked for by the name:\n%s", got)
+	}
+	f.workItem(t, WorkItemOptions{}, "Done.", "comment", "2")
+	board := readBoard(t, folder)
+	bob := workitem.Member{ID: noteBob, Label: "bob@example.com"}
+	stranger := workitem.Member{Label: "Bobby"}
+	item := board.ByNumber(2)[0]
+	if len(item.NotesFor(bob)) != 1 || len(item.NotesFor(stranger)) != 0 {
+		t.Errorf("the note is for %d and %d", len(item.NotesFor(bob)), len(item.NotesFor(stranger)))
+	}
+	if q := board.Decision(asked); q == nil || !board.Asked(q, bob) || board.Asked(q, stranger) {
+		t.Errorf("the question %+v is not Bob's alone", q)
+	}
+	// What the newcomer gives Bob is told to him: it is not his own doing.
+	if got := f.workItem(t, WorkItemOptions{To: "bob@example.com"}, "", "assign", "3"); !strings.Contains(got, "told: Bobby at @bob through") {
+		t.Errorf("the newcomer's assign printed %q", got)
+	}
 }

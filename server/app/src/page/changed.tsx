@@ -10,7 +10,7 @@ import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, inShort } from "./looks.tsx";
+import { called, inShort, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { Sign } from "./requirement.tsx";
 import { useShown, useTeam } from "./team.tsx";
@@ -26,6 +26,7 @@ const PLACE = "what-changed";
 /** What changed since the day that the address names, read now and whenever it is more. */
 function useChanged(project: Project) {
   const { store } = useTeam();
+  const shown = useShown();
   const { since } = useQuery();
   const asked = isDay(since) ? since : undefined;
   const day = asked ?? daysAgo(DAYS);
@@ -33,7 +34,7 @@ function useChanged(project: Project) {
   useEffect(() => store.openedSince(project.id, from), [store, project.id, from]);
   const answer = useSyncExternalStore(store.subscribe, () => store.changedSince(project.id, from));
   // Until the answer is there nothing is told: what the page has itself is a part of it alone.
-  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more) : []), [project, answer, day]);
+  const days = useMemo(() => (answer ? byDay(project, answer.changed, day, answer.more, (name, id) => whose(shown, name, id) ?? "somebody") : []), [project, answer, day, shown]);
   return { answer, asked, day, days, count: days.reduce((sum, { changed }) => sum + changed.length, 0) };
 }
 
@@ -125,13 +126,13 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const who = names.length > 3 ? `${names[0]}, ${names[1]} and ${names.length - 2} others` : listed(names);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
-  const whose = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name) => called(shown, name) ?? "somebody");
+  const word = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody");
   const words = (
     <>
       <Of one={one} />
       <span className="change">
         <span className="title">{"says" in one ? `“${inShort(says)}”` : says}</span>
-        <span className="quiet small">{"says" in one ? `${who} commented on the project` : [one.what === "decided" && whose ? whose : who, title, one.what !== "decided" && whose].filter(Boolean).join(" · ")}</span>
+        <span className="quiet small">{"says" in one ? `${who} commented on the project` : [one.what === "decided" && word ? word : who, title, one.what !== "decided" && word].filter(Boolean).join(" · ")}</span>
       </span>
     </>
   );

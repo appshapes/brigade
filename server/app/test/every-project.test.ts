@@ -169,6 +169,10 @@ for (const browser of BROWSERS) {
     session.board().act("sam 1", { do: "same-requirement", id: ofFour(LANTERN, 9) }, SAM);
     await row(page, LANTERN, 9).getByText(/Still so, said by sam/).waitFor({ timeout: 1500 });
     assert.equal(await top(row(page, PIER, 1)), before);
+    // Whose word it is, by a name that they were given too.
+    const sam = session.board().people.find(({ id }) => id === SAM.person.id)!;
+    session.board().call(sam, "Sam Rivers", sam.id);
+    await row(page, LANTERN, 9).getByText("Still so, said by Sam Rivers (sam@example.com) now").waitFor({ timeout: 1500 });
     // Another one that comes is told of, and is there at a press.
     const work = session.some(({ serves, stands }) => !serves && stands !== "done");
     session.board().act("sam 2", { do: "serves", id: work.id, add: [ofFour(FERRY, 26)], remove: [] }, SAM);

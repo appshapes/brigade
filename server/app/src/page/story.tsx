@@ -8,7 +8,7 @@ import { atOf, isSend, type At } from "./dialog.tsx";
 import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Grows } from "./grows.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face } from "./looks.tsx";
+import { called, Face, whose } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { PutAwayButton, useNotesAway, waitingKey } from "./notes.tsx";
 import { useShown, When } from "./team.tsx";
@@ -88,8 +88,8 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
           <li key={parts.length - seen.length + at} className="comment" tabIndex={-1} data-version={comment.decision?.version} data-sought={(sought && isSought(comment, sought)) || undefined} data-note={note}>
             {isDrawn(comment) ? <Decision one={comment} all={comments} on={on} isFirst={comment === first} {...(isAsked && { isAsked })} /> : (
               <>
-                <div className="by"><Face name={comment.by} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
-                <Marks text={textOf(comment, comments)} level={3} />
+                <div className="by"><Face name={comment.by} id={comment.by_id} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} /></span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
+                <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />
               </>
             )}
           </li>

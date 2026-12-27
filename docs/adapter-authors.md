@@ -961,7 +961,7 @@ first-class answer, not a failure.
 | `team.move` | `team move` / `team moved` (the record of where a team went, at the backend it leaves; shapes in 4.4.10) |
 | `team.take_in` | `team take-in` / `team open-move` / `team close-move` (a team taken in at the backend it goes to, and its move ticket; shapes in 4.4.10) |
 | `board.exchange` | `board push` / `board changes`, the `board_follow` command and the `board` event of `message watch` (the change files of a team's board; shapes in 4.4.11). It owes one thing more: a registration's answer lists `board.exchange` in `server_capabilities` when the backend it reached keeps boards, and that list is what a harness goes by (C-56) |
-| `board.people` | `board people` / `board confirm` / `board join` / `board part` (who each installation is; the team's owner only; shapes in 4.4.12), and `person_id` in a registration's result. A backend with it has `board.exchange` too, and writes the people into the board itself (C-58) |
+| `board.people` | `board people` / `board confirm` / `board join` / `board part` (who each installation is; the team's owner only) and `board name` (what a person is shown with; a member's own, or the owner for anybody; shapes in 4.4.12), and `person_id` in a registration's result. A backend with it has `board.exchange` too, and writes the people into the board itself (C-58) |
 | `board.app` | `board open` / `board invite` / `board withdraw` / `board remove` (who opens the board in a browser; shapes in 4.4.13). A backend with it has `board.people` too, and is the app itself: the pages, the sign-in and the rules by which an account is let in are its own. Name it in `server_capabilities` only where people can sign in (C-59) |
 | **`message.receive`** | `message receive` — **required in v1 and still advertised** (C-18) |
 | `message.watch.push` | events arrive without polling: `ready.mode` is `push` and a message is expected within 5 s. Omit it and you **must** send `ready.mode = "polling"`. 4.4.9 relaxes live delivery to "within two poll intervals" for a polling adapter, but `describe` carries no poll-interval member, so **the suite applies the same 5 s deadline either way** (C-35; C-40's catch-up deadline is 10 s). Poll fast enough to clear both |
@@ -1374,7 +1374,7 @@ in `docs/protocol-v1.md` beside this file and in the schema generated from the s
 | `team move`, `team moved` and their result (capability `team.move`) | 4.4.10, *Moving a team* |
 | `team take-in`, `team open-move`, `team close-move` and their results (capability `team.take_in`) | 4.4.10, *Taking a team in* |
 | `board push`, `board changes`, `board_follow` and the `board` event (capability `board.exchange`) | 4.4.11 and 4.4.9 |
-| `board people`, `board confirm`, `board join`, `board part` and their results (capability `board.people`) | 4.4.12 |
+| `board people`, `board confirm`, `board join`, `board part`, `board name` and their results (capability `board.people`) | 4.4.12 |
 | `board open`, `board invite`, `board withdraw`, `board remove` and their results (capability `board.app`) | 4.4.13 |
 | every member's type, requiredness and cap, machine-readable | `docs/protocol-v1.schema.json` (`make schema` regenerates it from the same Go types the reference adapter uses; JSON convention 6: where the schema and `Validate()` disagree, `Validate()` wins) |
 
