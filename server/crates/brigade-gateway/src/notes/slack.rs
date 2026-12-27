@@ -13,7 +13,9 @@ use crate::connector::Answer;
 use crate::js;
 use crate::json::Json;
 use crate::providers::slack::{Metadata, PostEphemeral, PostMessage, Posted, SlackError, granted_scopes};
-use crate::resolve::{BrigadeBody, Direction, Envelope, SessionRecord, TeamRecipient, ThreadKind, ThreadRow};
+use crate::resolve::{
+    BrigadeBody, Direction, Envelope, How, SessionRecord, TeamRecipient, ThreadKind, ThreadRow,
+};
 use crate::slack::{
     InboundSlack, MessageSource, ParsedRequest, SlackInbound, SlackOutbound, SlackTarget, TargetSource,
     escape_mrkdwn, parse_command_request, parse_events_request,
@@ -348,7 +350,9 @@ pub fn thread_row_in(
 
 /// Says where a person's message went: the session (and its team, when the gateway serves several), and,
 /// when they named a member, why that one and which other sessions of theirs are online, so that a wrong
-/// pick is corrected by sending to one of those.
+/// pick is corrected by sending to one of those. When they named a session by its name, whose session it is
+/// and whether it is there: a name is its owner's own choice, and this is what shows that somebody else's
+/// session has it now.
 #[must_use]
 pub fn sent_note(recipient: &TeamRecipient<'_>, served_teams: usize) -> String {
     let name = |session: &SessionRecord| {
@@ -389,13 +393,25 @@ pub fn sent_note(recipient: &TeamRecipient<'_>, served_teams: usize) -> String {
             ));
         }
     }
+    if found.how == How::Name {
+        let label = found.session.human_label.as_deref().map(js::trim).unwrap_or("");
+        let whose = if label.is_empty() {
+            "of a member with no label".to_owned()
+        } else {
+            format!("of {}", escape_mrkdwn(label))
+        };
+        text.push_str(&match found.session.state.as_str() {
+            "offline" => format!(", a session {whose}, offline; the message waits for it"),
+            state => format!(", an {state} session {whose}"),
+        });
+    }
     format!("{text}. Accepted means stored for that session, not read; its reply will come to you here.")
 }
 
 /// How the person is told that their message was sent on, when they are: a slash command is always
 /// answered with [`sent_note`], in its response; a person who named a member is told which of their
-/// sessions got the message; a person who named a session is not told, and the reaction on their message
-/// is the whole of it.
+/// sessions got the message, and one who named a session by its name which session has that name; a person
+/// who named a session by its id is not told, and the reaction on their message is the whole of it.
 #[must_use]
 pub fn confirmation(
     message: &InboundSlack,
@@ -423,8 +439,8 @@ pub fn confirmation_among(
     connected: usize,
     left_out: usize,
 ) -> Option<Tell> {
-    let named_a_member = recipient.recipient.who.is_some();
-    (message.source == MessageSource::Command || named_a_member || left_out > 0).then(|| {
+    let by_id = matches!(recipient.recipient.how, How::Id | How::Tail);
+    (message.source == MessageSource::Command || !by_id || left_out > 0).then(|| {
         let note = sent_note(recipient, connected + left_out);
         match not_connected(left_out) {
             Some(sentence) => tell(message, &format!("{note}\n\n{sentence}")),

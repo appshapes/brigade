@@ -1025,6 +1025,15 @@ turn email or Slack messages into Brigade messages and back. First mail, then wh
   stamps; the service role still holds nothing in the brigade schema. Its functions use the database connection
   Supabase gives every Edge Function; they add no access the project did not already grant. Its own tables are not on
   the Data API and have no policy and no grant.
+- **A session's name is an address there, and proves nothing.** On a Brigade server from 0.12.0 a person can name the
+  session they write to by its name, which is text its owner chose
+  ([ADR 0084](decisions/0084-let-a-person-write-to-a-session-by-its-name.md)). An id, a label and a principal
+  reference are looked for first, and a name in the form of an id or of an email address is never looked for, so no name
+  takes over one of them. A name that two members' sessions carry is refused, also when one of those sessions is offline.
+  Once a session is gone from the roster, another member's session can take its name, or its member's label where that is
+  no email address, and gets what is then written to it. In Slack the answer says whose session it was, by a label that is
+  unverified text; a mail that was sent on has no answer. The five characters of a session's id are the address to use
+  where it matters who reads the message. `brigade send` takes no name.
 - **A loop is bounded, not prevented.** An auto-responder answering the gateway, and a model answering it back, would
   go on until the protocol's hop cap of 32; the gateway does not yet recognise auto-replies.
 

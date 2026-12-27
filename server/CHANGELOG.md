@@ -18,12 +18,25 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   the key `b`; the page then has the whole width. "Where to go" at the top brings it over the page, as on a phone, and it goes away again
   when you choose a place, press beside it or press Escape. The same button in it, or `b`, keeps it open for good. Your browser keeps
   what you chose. On a phone it is as it was.
+- **From Slack and by mail, a person writes to a session by its name** (work item 635, ADR 0084). `to: Login fix` as the first
+  line, or `/brigade send "Login fix" <text>` in Slack, reaches the session of that name: the whole name, in any case, and in
+  quotes in the command when it has a space. Every address that worked before is looked for first and reaches the same session. When
+  several sessions have the name, the message goes to the one that is not offline if all of them are one member's; otherwise
+  nothing is sent, and the answer lists them by their five characters. A name that could be an id, or that has an email address
+  in it, is not taken. In Slack the answer says which session got the
+  message and whose it is
+  ([What a person does](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-a-person-does)).
 
 ### Fixed
 
 - **The side bar that is brought over the page keeps to the keyboard** (work item 633). When it went away, the focus was lost. It now goes back
   to "Where to go", or on to the page that was chosen. Escape puts it away wherever the focus is, and so does Tab past its end, which
   went on behind it.
+- **Escape that is held down closes one thing** (work item 633). In the board's app it went on from a dialog to close the work item that was open
+  behind it.
+- **A link that Slack makes in a `to:` line no longer hides whom it names** (work item 635). Slack can pass an address in a message
+  on as a link, `<mailto:alice@example.com|alice@example.com>`, and the gateway took all of that for the name. It now
+  reads the address in it.
 
 ## [0.11.1] — 2026-12-26
 
