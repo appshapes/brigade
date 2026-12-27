@@ -4,7 +4,7 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
-## [Unreleased]
+## [0.15.0] — 2026-12-27
 
 **Who must act**
 
@@ -42,6 +42,9 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Changed
 
+- **Going back to 0.14.0** (work item 674): it starts on the directory, after a normal stop and after a kill, and shows everybody by their label again. A
+  name that somebody was given can be lost by it, and has to be given again after the next update
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
 
