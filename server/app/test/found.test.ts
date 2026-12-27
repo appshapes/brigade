@@ -164,6 +164,45 @@ for (const browser of BROWSERS) {
     assert.ok(await isRinged(), "by a key");
   });
 
+  each("a way to a requirement on its own page rings it too, and so does the same one again", async (session, page) => {
+    const isRinged = (nth: number) => until(() => page.evaluate((id) => document.activeElement?.id === id && getComputedStyle(document.activeElement!, "::after").borderTopStyle === "solid", requirement(nth)), `the ring on ${nth}`);
+    await session.open(`projects/${LANTERN}`);
+    const way = (nth: number) => page.locator(`a.label[href="#${requirement(nth)}"]`);
+    await way(6).click();
+    await isRinged(6);
+    await way(11).focus();
+    await page.keyboard.press("Enter");
+    await isRinged(11);
+    await way(11).click();
+    await isRinged(11);
+    // Typed over the address of the page.
+    await page.evaluate((id) => void (location.hash = id), requirement(5));
+    await isRinged(5);
+  });
+
+  each("the name of the project is whole where there is room", async (session, page) => {
+    elsewhere(session.board(), { do: "rename-project", id: LANTERN, name: "The harbour master's office" });
+    elsewhere(session.board(), { do: "drop-project", id: LANTERN, dropped: true });
+    for (const width of [1440, 1000]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("search?words=r7");
+      await found(page, 7).waitFor();
+      const [is, whole] = await found(page, 7).locator(".cut").evaluate((cut) => [cut.clientWidth, cut.scrollWidth]);
+      assert.ok(is! >= whole!, `${width}: ${is} of ${whole}`);
+      // In the menu as well, and what it asks for keeps the most of the row.
+      await page.keyboard.press("Escape");
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press("/");
+      await page.keyboard.type("r7");
+      const option = dialog(page).getByRole("option", { name: titleOf(session, 7) });
+      await option.waitFor();
+      const [cut, name, row] = await option.evaluate((row) => [row.querySelector(".cut")!, row.querySelector(".and-how > span")!, row].map(({ clientWidth, scrollWidth }) => [clientWidth, scrollWidth] as const));
+      assert.ok(cut![0] >= cut![1], `in the menu: ${cut}`);
+      assert.ok(name![0] > row![0] / 2, `${name} of ${row}`);
+      await page.keyboard.press("Escape");
+    }
+  });
+
   each("one that is the first under a heading is shown with it, and another clear of the line over it", async (session, page) => {
     for (const [nth, part] of [[5, "h2"], [6, ".need"]] as const) {
       await session.open(`search?words=lantern r${nth}`);

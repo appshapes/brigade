@@ -134,11 +134,12 @@ function Whole({ project }: { project: Project }) {
   useEffect(() => {
     const goes = () => location.hash && seek(ofRequirement(project.id, location.hash.slice(1)));
     goes();
-    // Or it is typed over the one of this page. To what is there the browser went itself, and this is told later: whoever is elsewhere
-    // by now stays there.
+    // Or it is typed over the one of this page, or pressed there. To what is there the browser went itself, and this is told later:
+    // whoever is there still is shown it, and whoever is elsewhere by now stays there.
     const changes = ({ oldURL, newURL }: HashChangeEvent) => {
       if (oldURL.split("#")[0] !== newURL.split("#")[0]) return;
-      if (document.getElementById(location.hash.slice(1))) setLost(undefined);
+      const row = document.getElementById(location.hash.slice(1));
+      if (row && row !== document.activeElement) setLost(undefined);
       else goes();
     };
     addEventListener("hashchange", changes);
@@ -162,11 +163,19 @@ function Whole({ project }: { project: Project }) {
       // It went elsewhere, or somebody clicked on nothing. When a button goes, nothing else has it; a dialog gives it back.
       onBlur={({ relatedTarget }) => relatedTarget && !relatedTarget.closest("dialog") && (focused.current = undefined)}
       onPointerDown={() => (focused.current = undefined)}
-      onClick={({ target, metaKey, ctrlKey, shiftKey }) => {
+      onClick={(event) => {
+        const { target, metaKey, ctrlKey, shiftKey } = event;
         // Safari gives a link that is clicked no focus.
         if (!metaKey && !ctrlKey && !shiftKey && (target as Element).closest("a[data-id]")) opens(target as Element);
         const to = (target as Element).closest('a[href^="#"]')?.getAttribute("href")?.slice(1);
-        if (to && !document.getElementById(to)) seek(ofRequirement(project.id, to));
+        if (!to || metaKey || ctrlKey || shiftKey) return;
+        const row = document.getElementById(to);
+        if (!row) seek(ofRequirement(project.id, to));
+        // The address has it already, so nothing tells of going there again.
+        else if (row.dataset.requirement && location.hash === `#${to}`) {
+          event.preventDefault();
+          seek(ofRequirement(project.id, to));
+        }
       }}
     >
       <div>

@@ -487,6 +487,10 @@ dialog [role="combobox"] { flex: 1; min-width: 0; min-height: 42px; padding: 0 1
 .options .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .options .box { margin: 0; }
 .options .hint { color: var(--quiet); font-size: var(--small); font-variant-numeric: tabular-nums; }
+/* How a requirement stands and its project: under what it asks for where the two have no room beside each other. */
+.options .and-how { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 9px; }
+.options .and-how > :first-child { flex: 1 1 55%; min-width: 0; }
+.options .and-how .in { max-width: 100%; color: var(--quiet); font-size: var(--small); white-space: nowrap; }
 .options .hint .icon { display: block; width: 14px; height: 14px; }
 .options + p { padding: 4px 14px 16px; }
 .foot { display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-top: 1px solid var(--line); }
@@ -625,11 +629,15 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .handle:empty { cursor: default; }
 [data-part="later"] .goal .title { font-weight: var(--plain); }
 .hits a { display: grid; grid-template-columns: 3rem minmax(0, 1fr) fit-content(11rem); gap: 2px 10px; padding: 9px 10px; border-radius: var(--round); color: var(--text); text-decoration: none; }
+/* What a requirement asks for, and how it stands with the name of its project: each has what it needs, and at least half of the room. */
+.hits a[data-way] { grid-template-columns: 3rem minmax(0, auto) minmax(0, auto); }
+.hits a[data-way] .in { justify-self: end; max-width: 100%; }
+.hits a[data-way] .excerpt { width: 0; min-width: 100%; }
 .hits .title { font-weight: var(--strong); }
 .hits a:hover { background: var(--over); }
 .hits [aria-current] { background: var(--chosen); }
 .hits .in { min-width: 0; white-space: nowrap; }
-.hits .sign ~ .cut { margin-left: -3px; }
+:is(.hits, .options) .sign ~ .cut { margin-left: -3px; }
 /* The label of a requirement can be a word of its document. */
 .hits .number { overflow-wrap: anywhere; }
 .hits .excerpt { grid-column: 2 / -1; }
@@ -842,8 +850,8 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .late { justify-items: end; }
   .quiet-link { display: inline-flex; align-items: center; min-height: var(--control); }
   .when-done button { padding-block: 8px; }
-  .hits a { grid-template-columns: 2.6rem minmax(0, 1fr); }
-  .hits .in { grid-area: 2 / 2; }
+  .hits a, .hits a[data-way] { grid-template-columns: 2.6rem minmax(0, 1fr); }
+  .hits .in, .hits a[data-way] .in { grid-area: 2 / 2; justify-self: start; }
   dialog.picker, dialog.at { width: calc(100vw - 16px); margin: 8px auto auto; }
   .options li, .one-of, .account-menu li > * { min-height: 42px; }
   kbd { display: none; }

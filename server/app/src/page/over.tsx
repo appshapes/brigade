@@ -377,9 +377,13 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
       const one = hit.requirement;
       if (!one) return [];
       const project = projectOf(shown, one);
+      const isTitle = hit.in === "title";
+      const title = <Marked text={one.title} words={words} />;
+      const stands = <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>;
       return [{
-        key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, shows: <Marked text={one.title} words={words} />, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
-        hint: hit.in === "title" ? <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span> · <Marked text={project} words={words} /></span>}</span> : <>{project && <><Marked text={project} words={words} />: </>}<Excerpt of={hit} words={words} /></>,
+        key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
+        shows: isTitle ? <span className="and-how"><span>{title}</span>{stands}</span> : title,
+        ...(!isTitle && { hint: <>{project && <><Marked text={project} words={words} />: </>}<Excerpt of={hit} words={words} /></> }),
       }];
     }),
     ...found.flatMap((hit): Option[] => {
