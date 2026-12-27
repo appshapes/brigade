@@ -74,7 +74,8 @@ be held by a session.
   session's line names it as a work item (`work item 229`, `229:`, `#229`; a release, a plan's row or another
   number is not one), or the session's NAME begins with `<number>-`, unless its line says that work item is
   finished.
-- **Waiting**: one the board says waits: its `waits:` line in `show`, or the `↳` line in the listing. The board ends a wait
+- **Waiting**: one the board says waits: its `waits:` line in `show`, or a `↳` line in the listing that says
+  `waits on` (`↳ urgent` alone is no wait). The board ends a wait
   on a work item by itself when that one is done. `which was dropped: is it still needed?` is waiting too, on a person's
   answer to that question.
 - **Waiting by its words**: one whose own description or latest comments say it cannot start yet (it waits on another

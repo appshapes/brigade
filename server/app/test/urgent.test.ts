@@ -43,7 +43,9 @@ for (const browser of BROWSERS) {
     assert.equal(await fact(page).getAttribute("aria-pressed"), "false");
     // With the keyboard alone, and the focus stays for whoever thinks again.
     await tabTo(page, fact(page));
-    await page.keyboard.press("Enter");
+    // Held down, it is one press.
+    for (let times = 0; times < 4; times++) await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
     await sign(fact(page)).waitFor();
     assert.equal(await dialog(page).count(), 0, "nothing opens");
     assert.equal(await fact(page).getAttribute("aria-pressed"), "true");
@@ -203,7 +205,7 @@ for (const browser of BROWSERS) {
       mark(session, item!.id);
       elsewhere(session.board(), { do: "waits", id: item!.id, on: [{ member: "x", member_id: you, for: "a yes" }] });
       if (other) elsewhere(session.board(), { do: "waits", id: other.id, on: [{ item: item!.id }] });
-      const holds = async (name: string, path: string, within: string) => {
+      const holds = async (name: string, path: string, within: string, isNarrow = width <= 760) => {
         await session.open(path);
         const signs = page.locator(`${within} [data-id="${item!.id}"] .urgent`);
         await signs.first().waitFor();
@@ -222,7 +224,7 @@ for (const browser of BROWSERS) {
         for (const one of found) {
           assert.deepEqual([one.high, one.clips, one.isOneLine], [20, [], true], `${name}: the whole of it is seen`);
           if (one.isUnder === undefined) continue;
-          if (width <= 760) assert.ok(one.isUnder, `${name}: on a line of its own`);
+          if (isNarrow) assert.ok(one.isUnder, `${name}: on a line of its own`);
           // There the words have all the room that a title has.
           else assert.ok(one.wide! > 100, `${name}: the words have room, ${one.wide}`);
         }
@@ -231,8 +233,13 @@ for (const browser of BROWSERS) {
       await holds("Home", "home", '.part[aria-label="Your work"]');
       await holds("what waits on them", "home", '.part[aria-label="Work that waits on you"]');
       await holds("what changed", "home", '.part[aria-label="What changed"]');
+      // The list is narrower there than on a phone, whatever the window is.
+      if (width > 760) await holds("Home beside an open item", `home/${other?.id ?? item!.id}`, '.part[aria-label="Your work"]', true);
       await holds("a card", "board?words=refund", "#main");
       await holds("a row", "board?as=list&words=refund", "#main");
+      // Nor is what stands after it in its row cut at the edge.
+      const cut = await page.locator(".line .about").evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1).length);
+      if (width <= 760) assert.equal(cut, 0, "what a row says about the work is all seen");
       await holds("search", "search?words=refund", ".hits");
       await holds("the roadmap", "roadmap", ".roadmap");
       await holds("under the open roadmap item", `roadmap/${item!.roadmap}`, ".beside");

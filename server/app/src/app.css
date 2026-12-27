@@ -568,7 +568,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .quiet-link { color: var(--quiet); font-size: var(--small); text-decoration: none; }
 .quiet-link:hover { color: var(--text); text-decoration: underline; }
 .part > .empty { border-radius: var(--round-card); background: var(--sunk); }
-.lines { padding: 4px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); }
+.lines { container-type: inline-size; padding: 4px; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); }
 .lines a { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 5px 9px; border-radius: var(--round); color: var(--text); text-decoration: none; }
 .lines a:hover { background: var(--over); }
 .lines a[aria-current] { background: var(--chosen); }
@@ -582,6 +582,13 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .lines .more { padding: 6px 9px; }
 .change { display: grid; flex: 1; min-width: 0; }
 .changes a, .lines a:has(.change), .lines .asked a, .lines .room { min-height: 48px; padding-block: 3px; }
+/* In a narrow list, as beside an open work item, the sign has a line of its own, and the words all of theirs. */
+@container (max-width: 420px) {
+  .lines .signed { display: block; white-space: normal; }
+  .lines .signed .words { display: block; white-space: nowrap; }
+  .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
+  .lines a:has(.change):has(.signed) { padding-block: 7px; }
+}
 /* The end of a list whose room is held while it is filled, as high with words as with a button. */
 .lines .last { display: flex; align-items: center; min-height: var(--control); }
 .lines .last.quiet, .lines .last .more { padding: 0 9px; }
@@ -828,13 +835,14 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .pill { height: 34px; }
   .rows { padding: 0; }
   .line { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
-  .line .about { grid-area: 2 / 2; }
+  .line .about { grid-area: 2 / 2; flex-wrap: wrap; }
   .line :is(.changed, .under) { display: none; }
   .line .who { grid-area: 1 / 3; }
   /* Beside a title there it would leave the words no room. */
   .signed .urgent, .lines .signed .urgent { display: flex; width: fit-content; margin: 3px 0; }
   .lines .signed { display: block; white-space: normal; }
   .lines .signed .words { display: block; white-space: nowrap; }
+  .lines a:has(.change):has(.signed) { padding-block: 7px; }
   .page { padding: 16px 14px 60px; }
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }
