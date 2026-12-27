@@ -1432,9 +1432,11 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
   free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
   goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
-  settles who is who, the label stands beside a given name. Nobody else is shown on the board by a name that a colleague was given, nor
+  settles who is who, the label stands beside a given name. No other person is shown on the board by a name that a colleague was given, nor
   by that name with the colleague's label beside it: whoever joins with such a label waits for the owner, a member who takes it later is still shown by the
-  label they had before, and the server refuses it for an invitation. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
+  label they had before, and the server refuses it for an invitation. **Whoever
+  waits is no person yet, and can write meanwhile**: until the owner has spoken, what they write stands under the label they joined with, and that can read as
+  the colleague's name, or as their label. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
   Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the
   owner's session into it changes what a person is shown as and nothing that they are, and another `name` takes it back.
 - **The owner's session can say who is who** ([ADR 0062](decisions/0062-let-the-owners-session-say-who-is-who.md)):
