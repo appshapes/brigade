@@ -121,11 +121,20 @@ for (const browser of BROWSERS) {
     await row(page, LANTERN, 9).getByText("Still so, said by you now").waitFor();
     await until(async () => (await focused(page)) === ofRequirement(LANTERN, ofFour(LANTERN, 9)), "the focus stays in its row");
     await page.getByRole("button", { name: "Yes, the other 4 are still so" }).waitFor();
-    await row(page, LANTERN, 12).getByRole("button", { name: /^No/ }).click();
+    // By key, because Safari gives a button that is clicked no focus that could be lost.
+    await row(page, LANTERN, 12).getByRole("button", { name: /^No/ }).focus();
+    await page.keyboard.press("Enter");
     await dialog(page).getByText("Does not hold").first().click();
-    await dialog(page).getByRole("button", { name: /^(Say|Save)/ }).click();
+    await dialog(page).getByRole("button", { name: /^(Say|Save)/ }).focus();
+    await page.keyboard.press("Enter");
     await row(page, LANTERN, 12).getByText(/said by you now/).waitFor();
     await until(() => there(session, LANTERN, 12).mark?.is === "does_not_hold", "how it is");
+    await until(async () => (await focused(page)) === ofRequirement(LANTERN, ofFour(LANTERN, 12)), "the focus stays in its row after the dialog too");
+    await row(page, LANTERN, 17).getByRole("button", { name: /^No/ }).focus();
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor();
+    await page.keyboard.press("Escape");
+    await until(async () => (await focused(page)) === ofRequirement(LANTERN, ofFour(LANTERN, 17)), "and when nothing was said");
     // Nobody ever said anything of this one: yes is that it holds.
     await row(page, LANTERN, 38).getByRole("button", { name: /^Yes/ }).click();
     await until(() => there(session, LANTERN, 38).mark?.is === "holds", "it holds");
