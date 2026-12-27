@@ -131,10 +131,29 @@ function assigned(to: Assignee, { people }: Frame): Pick<Item, "assignee" | "ass
   return { assignee: people.find(({ id }) => id === to.person_id)?.name ?? "", assignee_id: to.person_id };
 }
 
+/** The releases still to come that an item is to go out in: what is put off or dropped leaves them. */
+function plannedOf(seen: Pick<Frame, "projects">, { releases = [] }: Pick<Item, "releases">): string[] {
+  return releases.filter((id) => {
+    const release = releaseOf(seen, id);
+    return !!release && !release.published && !release.dropped;
+  });
+}
+
+/** An item in these releases, and in none where there are none. */
+function goingOut<Of extends Item | ItemWhole>({ releases: _, ...item }: Of, releases: string[]): Of {
+  return { ...item, ...(releases.length > 0 && { releases }) } as Of;
+}
+
 /** What a release carried is back on the board with whatever is said of it next. */
 function stated<Of extends Item | ItemWhole>({ shipped: _, ...item }: Of, state: State, seen: Seen): Of {
   const is = { ...item, state } as Of;
   return { ...is, stands: standsOf(seen, is) };
+}
+
+/** An item that goes out in no release still to come once it is put off or dropped. */
+function leaves<Of extends Item | ItemWhole>(item: Of, is: State, seen: Seen): Of {
+  const planned = is === "later" || is === "dropped" ? plannedOf(seen, item) : [];
+  return planned.length === 0 ? item : goingOut(item, item.releases!.filter((id) => !planned.includes(id)));
 }
 
 const commentedBy = (item: Item, you: string | undefined): Item =>
@@ -192,7 +211,11 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
     case "state":
       if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
       // Whoever says how a roadmap item stands takes it out of the list from before.
-      return stated(item.kind ? { ...item, list: "" } : item, act.is, seen);
+      return stated(leaves(item.kind ? { ...item, list: "" } : item, act.is, seen), act.is, seen);
+    case "releases": {
+      const others = (item.releases ?? []).filter((id) => !act.add.includes(id) && !act.remove.includes(id));
+      return goingOut({ ...item }, [...others, ...act.add]);
+    }
     case "waits": {
       const { waits_on: _, ...rest } = item;
       return (act.on.length === 0 ? rest : { ...rest, waits_on: act.on }) as Of;
@@ -233,13 +256,21 @@ export const placeOfNew = (count: number, act_id: string): string => `~${String(
  *
  * What the server gives has digits and letters alone. The two signs here come before them, so there is always room.
  */
-export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen, "byId">, act_id: string): string | undefined {
+export function placeFor({ id, list, place }: ActOn<"move">, { byId }: Pick<Seen, "byId">, act_id: string, ends = new Map<string, string>()): string | undefined {
   if (place === undefined) {
     const item = byId.get(id);
     if (!item || item.list === list) return undefined;
     return (item.number ? `5${String(item.number).padStart(9, "0")}` : item.place) + markOf(act_id);
   }
   if (typeof place === "object" && "back" in place) return place.back;
+  if (place === "bottom") {
+    // `ends` has the last place of each list that others were just moved to the end of: hundreds go there in one change.
+    let last = ends.get(list) ?? "";
+    if (!last) for (const item of byId.values()) if (item.list === list && !item.kind && item.id !== id && item.place > last) last = item.place;
+    const at = last + markOf(act_id);
+    ends.set(list, at);
+    return at;
+  }
   const others = [...byId.values()].filter((item) => item.list === list && !item.kind && item.id !== id).map((item) => item.place).sort();
   const at = (id: string | undefined) => others.indexOf((id !== undefined && byId.get(id)?.place) || "");
   let before = place === "top" ? 0 : others.length;
@@ -310,8 +341,10 @@ function finishing(frame: Frame): Frame {
   return lists.some(({ key }) => key === finished_list) ? frame : { ...frame, finished_list: null };
 }
 
-/** The acts that put an act back, or why nothing can. */
-export type Undo = { acts: Act[] } | { not: string };
+/** The acts that put an act back, and what stays as it is all the same; or why nothing can. */
+export type Undo = { acts: Act[]; but?: string } | { not: string };
+/** Why nothing is put back of what somebody else had to do with since. */
+export const SINCE = "Somebody has changed that since, so nothing was put back.";
 
 /**
  * What puts `act` back, given the board before it and the board now.
@@ -321,7 +354,7 @@ export type Undo = { acts: Act[] } | { not: string };
  */
 export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, version = ""): Undo {
   const [was, is] = [id ? before.byId.get(id) : undefined, id ? now.byId.get(id) : undefined];
-  const since = { not: "Somebody has changed that since, so nothing was put back." };
+  const since = { not: SINCE };
   switch (act.do) {
     case "add":
       return id && is && !hasEnded(is) ? { acts: [{ do: "state", id, is: "dropped" }] } : { not: "It has ended already." };
@@ -403,16 +436,25 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       const remove = act.add.filter((tag) => !hasTag(was.tags, tag) || hasTag(act.remove, tag));
       if (add.length + remove.length === 0) return { not: "It changed nothing, so there is nothing to put back." };
       return { acts: [{ do: "tag", id: act.id, add, remove }] };
-    case "state":
+    case "state": {
       if (!was || is?.state !== act.is) return since;
       if (isByItsList(was) && is.list === "") return { not: "It stood in a list from before, and a roadmap item is in none now. Say how it stands instead." };
       if (was.state === act.is) return { not: "It changed nothing, so there is nothing to put back." };
       if (was.state === "ended") return { not: "It had ended, and nobody had said how. Close it to say so." };
-      return { acts: [{ do: "state", id: act.id, is: was.state }] };
+      const back: Act[] = [{ do: "state", id: act.id, is: was.state }];
+      // It went out of these with it. One that came out meanwhile did so without it.
+      const planned = act.is === "later" || act.is === "dropped" ? plannedOf(now, was) : [];
+      if (planned.length === 0) return { acts: back };
+      // Its list or its roadmap item puts it off, and the server adds nothing that is put off to a release.
+      if (standsOf(now, { ...is, state: was.state }) === "later") return { acts: back, but: `It is no longer to go out in ${listed(planned.map((one) => releaseWords(now, one)))}, because what is put off goes out in no release` };
+      return { acts: [...back, { do: "releases", id: act.id, add: planned, remove: [] }] };
+    }
     case "waits":
       if (!was || !is || !sameWaits(is.waits_on, act.on)) return since;
       if (was.waits_on?.some((wait) => "release" in wait && isLost(now, wait) && !is.waits_on?.some((one) => sameWaits([one], [wait])))) return { not: "That release was dropped, so nothing can wait on it again." };
       return { acts: [{ do: "waits", id: act.id, on: was.waits_on ?? [] }] };
+    case "releases":
+      return { acts: [{ ...act, add: act.remove, remove: act.add }] };
     case "put": {
       if (!was || (is?.roadmap ?? null) !== act.roadmap) return since;
       const above = was.roadmap ? now.byId.get(was.roadmap) : undefined;
@@ -594,6 +636,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (act.heading !== undefined) return `${name} stands ${act.heading ? `under "${act.heading}"` : "under no heading"}`;
       if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;
       return `${name} stands ${act.place.before ? "before" : "after"} ${requirementOf(then.pages, act.place.before ?? act.place.after!)?.one.label || "another one"} now`;
+    case "releases":
+      return `${name} goes out in ${listed([...act.add, ...act.remove].map((id) => releaseWords(then, id)))}${act.add.length > 0 ? "" : " no more"}`;
     case "in-project":
       return `${name} is of ${act.project === null ? "no project of its own" : (then.projects?.find(({ id }) => id === bareId(act.project!))?.name ?? "another project")}`;
     case "serves":

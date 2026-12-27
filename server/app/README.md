@@ -43,7 +43,7 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
 | --- | --- |
 | `src/shapes.ts` | Every request and answer under `/app/api/`, as types. The server's half is held to them. |
 | `examples/` | An example of each as JSON. `files.json` holds the change files that the board in them is folded from, so a test of `crates/brigade-server` can fold them and compare. |
-| `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `marks.ts` reads Markdown. |
+| `src/core/` | What the app does, with nothing of the page in it: `store.ts` lays acts that are not answered yet over what the server said, `line.ts` keeps every tab live with one waiting request, `acts.ts` says what an act does and what undoes it, `view.ts` reads and writes the address, `several.ts` has what is chosen and what one deed is on all of it, `marks.ts` reads Markdown. |
 | `src/page/` | The page, in React. `commands.tsx` has everything that can be done, once: the keys, the command menu and the page of keys read it. |
 | `src/tokens.css`, `src/product.ts` | The look, and the product's name: each is written there and nowhere else. |
 | `src/mark.css` | The product's mark, and which drawing of it goes where. The drawings are the logo's own files in [`brand/`](../../brand/README.md), which `build.ts` puts into the style, as it puts the tab's icon into the pages: there is no copy here ([Change the logo](../../docs/developer/change/logo.md)). |
@@ -93,6 +93,10 @@ The stand-in has made-up boards alone: `lighthouse`, the first, written by hand 
   so are the switch for another one and the ids of those added in a row, whose count is of what is on the board. With
   nothing written none of it is, and the next one begins anew. A
   refusal of an `add` is shown there while it is open, and by the page otherwise, never by both.
+- **Several are chosen in the store, and never by what is drawn** (`core/several.ts`, `page/several.tsx`). A list draws the cards in sight
+  alone, so the choice is held against `columns`, what the filters leave of the whole board, and what that has no more is let go. One deed on
+  them is an act for each, laid over the page in one change (`actOnAll`), told of once and put back as one. Those that are refused are told of
+  together and are chosen again. Only what can be done to one can be done to several, by the same picker; a key that has none does nothing then.
 - **A message belongs to the page where it was caused.** One that a refusal left goes when the person goes to another page,
   unless it holds a text that is nowhere else (`goneTo` in `page/stores.ts`). An undo names what it touched and where that is.
 - **Packages** are pinned exactly, with the lock file, and installed with no install scripts.

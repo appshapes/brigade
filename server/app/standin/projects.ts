@@ -124,6 +124,12 @@ export class Projects {
     return all.filter(({ at }) => at >= `${since}T00:00:00`).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   }
 
+  /** Those of these releases that are still to come. */
+  planned(ids: string[] = []): string[] {
+    const all = [...this.all.values()].flatMap(({ project }) => project.releases);
+    return ids.filter((id) => all.some((one) => one.id === id && !one.published && !one.dropped));
+  }
+
   onRelease(wait: Extract<Wait, { release: string }>): Wait {
     if (![...this.all.values()].some(({ project }) => project.releases.some(({ id, dropped }) => id === wait.release && !dropped))) refuse("not_found", "no_such_release", "The board has no such release.", "waits_on");
     return { release: wait.release };

@@ -2,8 +2,9 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import type { Spot } from "../shapes.ts";
-import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered } from "../core/view.ts";
+import type { Item, Spot } from "../shapes.ts";
+import type { Store } from "../core/store.ts";
+import { besideOf, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
@@ -14,20 +15,23 @@ import { requirementOf } from "../core/project.ts";
 import { isMac } from "./dialog.tsx";
 import { actsOn } from "./requirement.tsx";
 import { spotAt, whyNot } from "./placing.ts";
+import { chosenOn, DEEDS, isWide } from "./several.tsx";
 import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { useOpenItem, useQuery, useSetView, useUi, useView, useWhere, type ChangeOf, type Page, type Writing } from "./ui.tsx";
+import { useOpenItem, useQuery, useSetView, useUi, useView, useWhere, type ChangeOf, type DeedOf, type Page, type Writing } from "./ui.tsx";
 
 export interface Command {
   name: string;
   /** Keys as they are shown: `g b` is one after the other, `mod` is Command or Control. */
   keys?: string;
-  group: "This work item" | "This requirement" | "The board" | "Go to" | "The page";
+  group: "The chosen" | "This work item" | "This requirement" | "The board" | "Go to" | "The page";
   /** Which work item, for one of the first group: it need not be the one that is open. */
   about?: string;
   /** Only a press does it, and not a key that is held: what it did last it would take back, or it would go on to what stands behind. */
   once?: true;
+  /** It is said why nothing is done, and no list of what can be done has it. */
+  isNot?: boolean;
   run(): void;
 }
 
@@ -55,12 +59,28 @@ export function useCommands(): () => Command[] {
     const hasProjects = !!shown.projects?.length;
     const onlyOf = page === "roadmap" ? shown.projects?.find(({ id }) => id === alone)?.id : undefined;
     const to = (page: Page) => () => void navigate({ to: `/$team/${page}` as "/$team/board", params: { team } });
+    const copyAddress = ({ id, kind }: Item) => void navigator.clipboard.writeText(`${location.origin}/app/${team}/${kind ? "roadmap" : "board"}/${id}`);
     const all: Command[] = [];
     if (focused?.requirement) {
       const { requirement } = focused;
       for (const one of actsOn({ store, act }, ui, requirement)) all.push({ ...one, group: "This requirement" });
     }
-    if (item) {
+    // What the keys do to one they do to all that are chosen, but in the work item that is open, which is before the person's eyes.
+    const some = page === "board" ? chosenOn(store, view) : [];
+    const forAll = (name: string, keys: string, run: () => void, once?: true) => all.push({ name, keys, group: "The chosen", about: `The ${some.length} chosen`, run, ...(once && { once }) });
+    const letGo = () => forAll("Let go of them", "Escape", () => store.choice.letGo(), true);
+    if (some.length > 0 && !document.activeElement?.closest(".beside")) {
+      const on = forAll;
+      for (const { what, keys } of DEEDS) on(NAMES[what], keys, () => ui.setOver({ is: "several", what }));
+      on(NAMES.end, "l", () => ui.setOver({ is: "several", what: "end" }));
+      letGo();
+      for (const keys of FOR_ONE) all.push({ name: "", keys, group: "The chosen", isNot: true, run: () => store.say("That is for one work item at a time.", false) });
+      if (item) {
+        const about = `${numbered(item)} ${item.title}`;
+        if (beside !== item.id) all.push({ name: "Open", keys: "Enter", group: "This work item", about, run: () => open.go(item.id) });
+        all.push({ name: "Copy its address", keys: "y", group: "This work item", about, run: () => copyAddress(item) });
+      }
+    } else if (item) {
       const on = (name: string, keys: string, run: () => void) => all.push({
         name, keys, group: "This work item", about: `${numbered(item)} ${item.title}`,
         run: () => {
@@ -141,9 +161,10 @@ export function useCommands(): () => Command[] {
       // The one that asks them is open on the work item, and any other opens over the page.
       if (question) on("Answer the question", "q", () => (asksYou(shown, question) ? write("answer")() : ui.setOver({ is: "answer", id: item.id, version: question.version })));
       on("Write down a decision", "d", () => ui.setOver({ is: "decide", id: item.id }));
-      const address = `${location.origin}/app/${team}/${item.kind ? "roadmap" : "board"}/${item.id}`;
-      on("Copy its address", "y", () => void navigator.clipboard.writeText(address));
+      on("Copy its address", "y", () => copyAddress(item));
+      if (some.length > 0) letGo();
     }
+    if (page === "board" && isWide()) all.push(...choosing(store, view));
     const on = (name: string, keys: string | undefined, run: () => void) =>
       all.push({ name, group: "The board", run, ...(keys ? { keys } : {}) });
     on("Add a work item", "c", () => {
@@ -224,7 +245,7 @@ export function useCommands(): () => Command[] {
     const about = (name: string, keys: string | undefined, run: () => void, once?: true) =>
       all.push({ name, group: "The page", run, ...(keys ? { keys } : {}), ...(once && { once }) });
     if (beside) {
-      about("Hide the work item beside the page", "Escape", () => open.go(undefined), true);
+      about("Hide the work item beside the page", some.length > 0 ? undefined : "Escape", () => open.go(undefined), true);
       const order = {
         // From the top of the page to its end, whichever part each stands in.
         roadmap: () => [Object.values(roadmapOf(shown).parts).flat().filter(({ in_project }) => !onlyOf || in_project === onlyOf).map(({ id }) => id)],
@@ -258,6 +279,36 @@ export function useCommands(): () => Command[] {
   };
 }
 
+const NAMES: Record<DeedOf, string> = { end: "Close, as done, dropped or for later", move: "Move to a list", assign: "Assign to somebody", put: "Put under a roadmap item" };
+/** What these change is one work item's own: they do nothing while several are chosen, lest somebody believe it done to all. */
+const FOR_ONE = ["t", "i", "]", "[", "e", "m", "o", "w", "d", "q", "Shift+P", "Shift+B", "Shift+E", "Alt+ArrowUp", "Alt+ArrowDown", "Alt+Shift+ArrowUp", "Alt+Shift+ArrowDown"];
+
+/** What chooses a card of the board, those after it or before it, and all of its list. A card has to be meant by itself: one that is only open is not. */
+function choosing(store: Store, view: View): Command[] {
+  const at = document.activeElement;
+  if (at?.closest(".beside")) return [];
+  const lists = columns(store.shown!, view);
+  const { choice } = store;
+  const id = aimed(undefined);
+  const item = id === undefined ? undefined : store.shown!.byId.get(store.now(id));
+  const of = at?.closest<HTMLElement>("#main [data-list], #main [data-past]")?.dataset;
+  const here = of ? lists.find(({ list, past }) => list.key === (past ? of.past : of.list)) : lists.find(({ items }) => item && items.includes(item));
+  const all: Command[] = [];
+  if (item && lists.some(({ items }) => items.includes(item))) {
+    const { items } = lists.find(({ items }) => items.includes(item))!;
+    const on = (name: string, keys: string, run: () => void, once?: true) => all.push({ name, keys, group: "This work item", about: `${numbered(item)} ${item.title}`, run, ...(once && { once }) });
+    on(choice.among(lists).includes(item) ? "Let it go" : "Choose it", "Space", () => choice.turn(item.id), true);
+    const beside = (by: 1 | -1) => items[items.indexOf(item) + by];
+    // On a card with the focus the board does these itself, and the focus goes with them.
+    for (const [by, name, keys] of [[1, "Choose the next one too", "Shift+ArrowDown"], [-1, "Choose the one before too", "Shift+ArrowUp"]] as const) {
+      const next = beside(by);
+      if (next) on(name, keys, () => choice.runTo(next.id, lists, item.id));
+    }
+  }
+  if (here && here.items.length > 0) all.push({ name: `Choose all ${here.items.length} in ${here.list.name}`, keys: "mod+a", group: "The board", run: () => choice.addAll(here.items) });
+  return all;
+}
+
 const onPage = (which: string): string[] => [...new Set([...document.querySelectorAll<HTMLElement>(which)].map(({ dataset }) => dataset.id!))];
 
 const SHOWN: Record<string, string> = isMac
@@ -275,7 +326,7 @@ export function Keys({ keys }: { keys: string }) {
 }
 
 function pressed(event: KeyboardEvent): string {
-  const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.key;
+  const letter = /^[a-z]$/i.test(event.key) ? event.key.toLowerCase() : event.key === " " ? "Space" : event.key;
   // How a keyboard comes by `?` or `[` is its own affair: with Shift on one, with Alt or AltGr on another.
   const isSign = letter.length === 1 && !/^[a-z]$/.test(letter);
   const parts = [];
@@ -286,7 +337,7 @@ function pressed(event: KeyboardEvent): string {
 }
 
 const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
+  target instanceof HTMLElement && target.matches("input:not([type=checkbox]), textarea, select, [contenteditable]");
 
 /** Runs the command of each key, unless somebody is writing or something is open over the page. */
 export function useKeys(commands: () => Command[], beside: string | undefined, used: (what: "menu" | "keys") => void): void {
@@ -308,11 +359,13 @@ export function useKeys(commands: () => Command[], beside: string | undefined, u
       if (command) {
         // Enter on a card is its link's, and on a button the button's.
         if (command.keys === "Enter" && (event.target as Element).closest("a, button")) return;
+        // Space is a button's own, and a box's.
+        if (command.keys === "Space" && (event.target as Element).closest("button, input, summary")) return;
         event.preventDefault();
         if (command.once && event.repeat) return;
         // Whoever goes the short way need not be told of it.
         if (command.keys === "mod+k") heard.current("menu");
-        else if (command.group === "This work item" && command.keys !== "Enter") heard.current("keys");
+        else if ((command.group === "This work item" || command.group === "The chosen") && !["Enter", "Escape"].includes(command.keys!)) heard.current("keys");
         command.run();
       } else if (before === undefined && all.some(({ keys }) => keys?.startsWith(`${key} `))) first = { key, at: Date.now() };
     };

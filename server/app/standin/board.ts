@@ -336,7 +336,16 @@ export class Board {
         // The list that a roadmap item had before is over once somebody says how it stands.
         if (held.whole.state === act.is && (act.is !== "open" || !held.whole.kind || held.whole.stands === "lists")) return held;
         if (held.whole.kind) held.whole.list = "";
+        // What is put off or dropped goes out in no release that is still to come.
+        if (act.is === "later" || act.is === "dropped") this.goesOut(held.whole, [], this.projects.planned(held.whole.releases));
         return this.write(held, by, this.state(held.whole, act.is));
+      }
+      case "releases": {
+        const held = this.of(act.id);
+        const isNew = act.add.some((id) => !held.whole.releases?.includes(id));
+        if (isNew && ["later", "dropped"].includes(held.whole.stands)) refuse("invalid_input", "not_on_the_lists", "What is put off or dropped goes out in no release.", "release");
+        const said = this.goesOut(held.whole, act.add, act.remove);
+        return said ? this.write(held, by, "said which releases it is to go out in") : held;
       }
       case "waits": {
         const held = this.of(act.id);
@@ -610,6 +619,15 @@ export class Board {
     if (!whole.kind) refuse("invalid_input", "not_a_roadmap_item", "That is a work item, and no roadmap item.", "roadmap");
     if (hasEnded(whole)) refuse("invalid_input", "roadmap_item_closed", "That roadmap item is closed.", "roadmap");
     return whole;
+  }
+
+  /** The releases it goes out in from now on. Whether that is anything new. */
+  private goesOut(whole: Whole, add: string[], remove: string[]): boolean {
+    const had = whole.releases ?? [];
+    const now = [...had.filter((id) => !remove.includes(id)), ...add.filter((id) => !had.includes(id))];
+    if (now.length > 0) whole.releases = now;
+    else delete whole.releases;
+    return JSON.stringify(now) !== JSON.stringify(had);
   }
 
   /** Says the state, and hands back the history's words for it. */
