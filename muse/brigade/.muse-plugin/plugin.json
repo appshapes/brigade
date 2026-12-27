@@ -22,6 +22,12 @@
         "timeoutMs": 5000
       },
       {
+        "id": "stop",
+        "event": "Stop",
+        "command": ["hooks/stop.sh"],
+        "timeoutMs": 5000
+      },
+      {
         "id": "session-end",
         "event": "SessionEnd",
         "command": ["hooks/session-end.sh"],

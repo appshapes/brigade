@@ -21,8 +21,9 @@
 // that follows an ask (stop_hook_active), never in a quiet session, never
 // where the permission rules would make the call a dialog (the doing
 // line's own gate), never with the `status` option off, never in a
-// non-interactive session. Where a harness has no Stop hook (Muse Code,
-// Codex CLI) the prompt hook prints the same ask as a context line at the
+// non-interactive session. Where a harness has no Stop hook (Codex CLI),
+// or Brigade's asks for the monitor alone (Muse Code, dialect_muse.go),
+// the prompt hook prints the same ask as a context line at the
 // next prompt, under the same gates and the same stamp.
 
 package hook
@@ -149,7 +150,8 @@ func (r *run) writeStopStamp(path string, at time.Time, sessionID, verdict strin
 	return true
 }
 
-// stop is `brigade hook stop` on Claude Code (card 162): the entry's
+// stop is `brigade hook stop` on Claude Code (card 162), and on Muse Code
+// the ask for its monitor (armStop) and nothing else: the entry's
 // git facts refreshed, then the ask when its gates hold. Exit 0 whatever
 // happens; the one stdout document is the ask, as feedback when the
 // version — the session map's harness_version, which SessionStart took
@@ -173,6 +175,10 @@ func (r *run) stop() int {
 		if !errors.Is(err, fs.ErrNotExist) {
 			r.log.Warn("stop: the session map cannot be trusted; nothing done", log.Err(err))
 		}
+		return 0
+	}
+	if f.host.Delivery() == config.DeliverFollowedSink {
+		r.armStop(f, in, m)
 		return 0
 	}
 	if in.PermissionMode != "" {
@@ -385,8 +391,8 @@ func (r *run) stateStop(ctx context.Context, f facts, m *sessionmap.ByPID, now t
 }
 
 // promptStateAsk is the prompt hook's half of the parity rule: on a host
-// with no Stop hook (Muse Code, Codex CLI; Claude Code and Grok Build run
-// one) the same ask, under the same gates and stamp, is printed as a
+// with no Stop hook that carries it (Muse Code, Codex CLI; Claude Code and
+// Grok Build run one) the same ask, under the same gates and stamp, is printed as a
 // context line at the next prompt.
 func (r *run) promptStateAsk(ctx context.Context, f facts, in input, m *sessionmap.ByPID, e *state.Entry) {
 	if hostHasStop(f.host) || e == nil {

@@ -50,8 +50,8 @@ session's start line names the new one. No symlink and no copy: both go stale at
 2. Open `muse` in the checkout and type one prompt, any prompt; `brigade sessions` is a good one.
 
 Muse runs Brigade's SessionStart hook at that first prompt, not at launch. That is when the session registers and
-when its model arms Muse's Monitor tool on `brigade inbox follow`, the instruction Brigade puts in front of it;
-from then on every team message wakes the idle session about 0.2 s after it lands. A session is a mailbox until
+when Brigade asks its model to arm Muse's Monitor tool on `brigade inbox follow`. A model that has not done so by the
+end of that turn is asked once more, so the first answer can have a short second part. With the monitor armed, every team message wakes the idle session about 0.2 s after it lands. A session is a mailbox until
 that prompt, and a resumed session (`muse resume`) needs its first prompt again; `/compact` and `/clear` need
 nothing.
 
@@ -60,15 +60,18 @@ nothing.
 What is proven: a Muse Code session registers, and once its monitor is armed a team message wakes it and it
 answers (Muse Code 1.4.25 on macOS arm64, 2026-11-22: the reply was stored 5 seconds after the send; again on
 2026-11-23, on the build that follows 0.57.0: 13 seconds). On a team that lives on a Brigade server the same was
-seen once (2026-11-24, a server on the same machine: 13 seconds).
+seen once (2026-11-24, a server on the same machine: 13 seconds). On Muse Code 1.5.5 (2026-12-27, macOS arm64) the model
+armed the monitor when it was asked at the end of its first turn, in 5 of 5 new and 3 of 3 resumed sessions. A message
+woke each of the eight when idle ([the report](../../experiments/idle-wake-on-the-latest-versions.md)). That was Brigade's
+code on a developer's machine: the hook of an installed release is not measured yet.
 
 What may not work for you yet:
 
-- **Receiving depends on the model.** A Muse session takes messages only after its model has armed a monitor,
-  which a line in the session's context asks it to do. In the live sessions of 2026-11-22 and 2026-11-23 the
-  model did not do it after a plain first prompt, and the session was a mailbox until it was asked; in one of
-  2026-11-24 it did. If a message you expect does not arrive, tell the session to do what its session-start
-  context asks.
+- **Receiving depends on the model.** A Muse session takes messages only after its model has armed a monitor. Brigade
+  asks for it at the start and again at the end of the first turn. If a message you expect does not arrive, tell the
+  session to do what its session-start context asks.
+- **A headless run is not asked.** `muse exec` keeps its own answer, and takes messages only where its model armed the
+  monitor by itself.
 - **Two faults of the first of those sessions are fixed after 0.57.0, and were seen fixed on 2026-11-23.** The
   arming line had led the model to a command that failed once, and a reminder had named a command the session's
   shell does not have. In the second session, once the model was asked, its arming command succeeded at the
