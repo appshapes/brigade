@@ -166,7 +166,7 @@ func giveWaits(res *workItemResult, board *workitem.Board, it *workitem.Item, wa
 		named := w.Member
 		for _, a := range asked {
 			// As it was typed: a session goes by its label and not by a name.
-			if one := workItemMember(&workItemAsk{to: a.Member}, board); a.For == w.For && one.ID == w.MemberID && workitem.SameMember(one.Label, w.Member) {
+			if one := workItemMember(&workItemAsk{to: a.Member}, board); a.For == w.For && one.ID == w.MemberID && (one.ID != "" || workitem.SameMember(one.Label, w.Member)) {
 				named = a.Member
 			}
 		}

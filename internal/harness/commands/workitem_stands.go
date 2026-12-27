@@ -355,7 +355,7 @@ func workItemAfter(board *workitem.Board, was, it *workitem.Item, before map[str
 			if d.Kind == workitem.DecisionQuestion && (d.Reads == workitem.ReadsOpen || d.Reads == workitem.ReadsApart) {
 				line := "left open, and waited for no longer: " + d.Version + " " + strconv.Quote(cutLine(d.Question))
 				if d.Of != "" {
-					line += ", asked of " + labelLine(d.Of)
+					line += ", asked of " + whom(board, d.Of, d.OfID)
 				}
 				out = append(out, line)
 			}

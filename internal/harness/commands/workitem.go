@@ -1505,7 +1505,12 @@ func (inv Invocation) showWorkItemDescription(ask *workItemAsk, store workitem.S
 // workItemBy names a change's writer after its time: ` by <label>
 // (session <name>)`, either part left out when it is empty.
 func workItemBy(member, session string) string {
-	member, session = labelLine(member), nameLine(session)
+	return byLine(labelLine(member), session)
+}
+
+// byLine is workItemBy for a member who is cleaned already.
+func byLine(member, session string) string {
+	session = nameLine(session)
 	switch {
 	case member != "" && session != "":
 		return " by " + member + " (session " + session + ")"

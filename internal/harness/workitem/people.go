@@ -341,6 +341,16 @@ func (p *people) find(id string) *Person {
 // Person is who the person with that id is by now, or nil.
 func (b *Board) Person(id string) *Person { return b.people.find(id) }
 
+// LabelNow is the label that somebody goes by now, who is shown by that name
+// and has that id: the name itself for one who was given none.
+func (b *Board) LabelNow(name, id string) string {
+	who := b.people.find(id)
+	if who == nil || who.Named == nil || !SameMember(who.Name, name) {
+		return name
+	}
+	return who.Label()
+}
+
 // Unassigned reports whether the item is nobody's.
 func (it *Item) Unassigned() bool { return it.Assignee == "" && it.AssigneeID == "" }
 

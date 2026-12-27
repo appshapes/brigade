@@ -223,3 +223,68 @@ func boardText(t *testing.T, folder string) string {
 	}
 	return out.String()
 }
+
+// TestAGivenName (work item 674, ADR 0089): a person who was given a name is
+// shown by it alone where they are named in passing, and with their label
+// beside it where a line says whose word something is. Every change still
+// says the label, by which an older plugin finds them.
+func TestAGivenName(t *testing.T) {
+	t.Parallel()
+	const (
+		alice = "a11ce00000000001"
+		frank = "f4a2000000000002"
+	)
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	writePerson(t, folder, alice, "alice@example.com", "alice@example.com")
+	writePerson(t, folder, frank, "frank@example.com", "frank@example.com")
+	for id, name := range map[string]string{alice: "Alice", frank: "Frank"} {
+		label := strings.ToLower(name) + "@example.com"
+		doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"` + name + `","labels":[{"label":"` + label + `"}],"named":{"label":"` + label + `","by_id":"` + alice + `"}}}`
+		if err := os.WriteFile(filepath.Join(folder, workitem.PeopleDir, id, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot = "syncthing", filepath.Join(f.dirs.Root, "checkout")
+	m.BoardFolder, m.LabelOption, m.PersonID = folder, "alice@example.com", alice
+	f.writeMap(t, m)
+
+	if got := f.workItem(t, WorkItemOptions{To: "frank"}, "His", "add"); !strings.HasPrefix(got, "added: 1 \"His\" in Todo, assigned to Frank\n") {
+		t.Errorf("add --to a name = %q", got)
+	}
+	if it := readBoard(t, folder).Items[0]; it.AssigneeID != frank {
+		t.Errorf("the work item is %q's", it.AssigneeID)
+	}
+	wrote := false
+	changes, err := filepath.Glob(filepath.Join(folder, workitem.ItemsDir, "*", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range changes {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrote = wrote || strings.Contains(string(content), `"assignee":"frank@example.com"`) && strings.Contains(string(content), `"by":"alice@example.com"`)
+	}
+	if !wrote {
+		t.Error("the change does not say the labels")
+	}
+	if got := f.workItem(t, WorkItemOptions{To: "frank@example.com"}, "", "assign", "1"); !strings.HasPrefix(got, "unchanged: ") {
+		t.Errorf("assign by the label = %q", got)
+	}
+	f.workItem(t, WorkItemOptions{Mine: true}, "Hers", "add")
+	if got := f.workItem(t, WorkItemOptions{Mine: true}, "", "list"); !strings.Contains(got, "Hers") || strings.Contains(got, "His") {
+		t.Errorf("her own:\n%s", got)
+	}
+
+	got := f.decision(t, DecisionOptions{GivenBy: "Frank"}, "question: Which licence?\nanswer: MIT\n", "record", "1")
+	hasAll(t, got, "decided by Frank (frank@example.com), written by session", "of Alice (alice@example.com)")
+	got = f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	hasAll(t, got, "decided by Frank (frank@example.com)", "Frank\n")
+	if strings.Contains(got, "assigned to Frank (") {
+		t.Errorf("a name in passing has the label beside it:\n%s", got)
+	}
+	hasAll(t, f.decision(t, DecisionOptions{By: "frank"}, "", "list"), "MIT [decided by Frank (frank@example.com)")
+}

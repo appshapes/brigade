@@ -346,9 +346,21 @@ func (c *boardCall) refNames(refs []workitem.DecisionRef, in string) string {
 	return strings.Join(out, " and ")
 }
 
-// writer is who wrote something down.
-func writer(s workitem.Said) string {
-	member, session := labelLine(s.By), nameLine(s.Session)
+// whom is a member where a line says whose word something is: for a person
+// who was given a name, the label they go by stands beside it.
+func whom(board *workitem.Board, name, id string) string {
+	shown, label := labelLine(name), labelLine(board.LabelNow(name, id))
+	if shown == "" || workitem.SameMember(shown, label) {
+		return shown
+	}
+	return shown + " (" + label + ")"
+}
+
+func (c *boardCall) whom(name, id string) string { return whom(c.board, name, id) }
+
+// writer is who wrote something down, where the line says whose word it is.
+func (c *boardCall) writer(s workitem.Said) string {
+	member, session := c.whom(s.By, s.ByID), nameLine(s.Session)
 	switch {
 	case member != "" && session != "":
 		return "session " + session + " of " + member
@@ -361,19 +373,19 @@ func writer(s workitem.Said) string {
 }
 
 // decisionWhose is whose word it is, and who wrote it.
-func decisionWhose(d *workitem.Decision) string {
+func (c *boardCall) decisionWhose(d *workitem.Decision) string {
 	if d.BySession {
-		return "decided by " + writer(d.Said()) + decisionDay(d) + "; no person said it"
+		return "decided by " + c.writer(d.Said()) + decisionDay(d) + "; no person said it"
 	}
-	return "decided by " + labelLine(d.GivenBy) + decisionDay(d) + ", written by " + writer(d.Said())
+	return "decided by " + c.whom(d.GivenBy, d.GivenByID) + decisionDay(d) + ", written by " + c.writer(d.Said())
 }
 
 // decisionBy is whose word it is where the line says already who wrote it.
-func decisionBy(d *workitem.Decision) string {
+func (c *boardCall) decisionBy(d *workitem.Decision) string {
 	if d.BySession {
 		return "decided by who wrote it" + decisionDay(d) + "; no person said it"
 	}
-	return "decided by " + labelLine(d.GivenBy) + decisionDay(d)
+	return "decided by " + c.whom(d.GivenBy, d.GivenByID) + decisionDay(d)
 }
 
 // decisionDay is the day it was decided, where that is not the day it was
@@ -445,7 +457,7 @@ func (c *boardCall) decisionHead(d *workitem.Decision, whose func(*workitem.Deci
 	case workitem.DecisionQuestion:
 		line := "question " + d.Version
 		if d.Of != "" {
-			line += ", asked of " + labelLine(d.Of)
+			line += ", asked of " + c.whom(d.Of, d.OfID)
 		}
 		if d.By != "" {
 			line += ", wanted by " + d.By
@@ -542,7 +554,7 @@ func commentLines(board *workitem.Board, comments []workitem.Comment) []string {
 		}
 		head += ":"
 		if d := one.Decision; d != nil {
-			out = append(append(out, head+" "+c.decisionHead(d, decisionBy)), c.decisionLines(d)...)
+			out = append(append(out, head+" "+c.decisionHead(d, c.decisionBy)), c.decisionLines(d)...)
 			if one.Text == "" {
 				continue
 			}
@@ -559,7 +571,7 @@ func commentText(board *workitem.Board, one workitem.Comment) string {
 		return protocol.Sanitize(one.Text)
 	}
 	c := &boardCall{board: board, res: &projectResult{}}
-	lines := []string{c.decisionHead(one.Decision, decisionBy)}
+	lines := []string{c.decisionHead(one.Decision, c.decisionBy)}
 	for _, l := range c.decisionLines(one.Decision) {
 		lines = append(lines, strings.TrimPrefix(l, "    "))
 	}
@@ -634,7 +646,7 @@ func (c *boardCall) showDecision(at *decisionSpot, d *workitem.Decision, res *de
 	for _, one := range thread(at, d) {
 		res.Decisions = append(res.Decisions, c.decisionShown(one))
 		s := one.Said()
-		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+workItemBy(s.By, s.Session)+": "+c.decisionHead(one, decisionBy)), c.decisionLines(one)...)
+		out = append(append(out, "", s.At.UTC().Format(workItemStamp)+workItemBy(s.By, s.Session)+": "+c.decisionHead(one, c.decisionBy)), c.decisionLines(one)...)
 	}
 	return out
 }
@@ -740,7 +752,7 @@ func (c *boardCall) listDecisions(ask *decisionAsk, res *decisionsResult) ([]str
 func (c *boardCall) decisionRow(d *workitem.Decision) string {
 	in := d.Ref().In
 	if d.Kind == workitem.DecisionMade {
-		line := decisionSays(d) + " [" + decisionWhose(d) + "] to: " + cutLine(d.Question)
+		line := decisionSays(d) + " [" + c.decisionWhose(d) + "] to: " + cutLine(d.Question)
 		if d.Reads != workitem.ReadsStands {
 			line += " (" + c.decisionReads(d) + ")"
 		}
@@ -752,9 +764,9 @@ func (c *boardCall) decisionRow(d *workitem.Decision) string {
 		var said []string
 		for _, ref := range d.Settled {
 			if a := c.board.Decision(ref); a != nil {
-				words := decisionSays(a) + " [" + decisionWhose(a)
+				words := decisionSays(a) + " [" + c.decisionWhose(a)
 				if a.Kind == workitem.DecisionWithdrawn || a.Kind == workitem.DecisionEnded {
-					words = map[bool]string{true: "withdrawn", false: "ended with nobody's answer"}[a.Kind == workitem.DecisionWithdrawn] + " [by " + writer(a.Said())
+					words = map[bool]string{true: "withdrawn", false: "ended with nobody's answer"}[a.Kind == workitem.DecisionWithdrawn] + " [by " + c.writer(a.Said())
 				}
 				said = append(said, words+", "+c.refName(ref, in)+"]")
 			}
@@ -766,7 +778,7 @@ func (c *boardCall) decisionRow(d *workitem.Decision) string {
 	case workitem.ReadsOpen:
 		line := c.decisionReads(d)
 		if d.Of != "" {
-			line += ", asked of " + labelLine(d.Of)
+			line += ", asked of " + c.whom(d.Of, d.OfID)
 		}
 		if d.By != "" {
 			line += ", wanted by " + d.By
@@ -830,7 +842,7 @@ func (c *boardCall) decisionFields(ask *decisionAsk, at *decisionSpot, put []wor
 
 // askedOfAPerson refuses a session's own answer to what a person was asked.
 func (c *boardCall) askedOfAPerson(q *workitem.Decision) error {
-	return decisionRefused("given_by", ReasonAskedOfAPerson, c.refName(q.Ref(), "")+" was asked of "+labelLine(q.Of)+", and no session answers for a person: their answer is written down with --given-by when they give it, and a question that is needed no longer is withdrawn; nothing was written")
+	return decisionRefused("given_by", ReasonAskedOfAPerson, c.refName(q.Ref(), "")+" was asked of "+c.whom(q.Of, q.OfID)+", and no session answers for a person: their answer is written down with --given-by when they give it, and a question that is needed no longer is withdrawn; nothing was written")
 }
 
 // askedAPerson is the question to a person that d is, or that d or what it
@@ -903,7 +915,7 @@ func (c *boardCall) follows(word string) error {
 		return err
 	}
 	if d.Kind != workitem.DecisionAnswer && d.Kind != workitem.DecisionMade {
-		return decisionRefused("decided", ReasonNoSuchDecision, "--decided names an answer or a decision, and "+c.refName(d.Ref(), "")+" is none ("+c.decisionHead(d, decisionWhose)+"); nothing was written")
+		return decisionRefused("decided", ReasonNoSuchDecision, "--decided names an answer or a decision, and "+c.refName(d.Ref(), "")+" is none ("+c.decisionHead(d, c.decisionWhose)+"); nothing was written")
 	}
 	if d.Reads != workitem.ReadsStands {
 		return decisionRefused("decided", ReasonDecisionGone, c.refName(d.Ref(), "")+" does not stand ("+c.decisionReads(d)+"): name what does; nothing was written")
@@ -923,7 +935,7 @@ func (c *boardCall) because(ref *workitem.DecisionRef) string {
 	if d == nil {
 		return "by a decision that this machine does not have (" + ref.Version + ")"
 	}
-	return c.refName(*ref, "") + ", " + decisionWhose(d) + ": " + decisionSays(d) + map[bool]string{false: " (" + c.decisionReads(d) + ")"}[d.Reads == workitem.ReadsStands]
+	return c.refName(*ref, "") + ", " + c.decisionWhose(d) + ": " + decisionSays(d) + map[bool]string{false: " (" + c.decisionReads(d) + ")"}[d.Reads == workitem.ReadsStands]
 }
 
 func (c *boardCall) becauseOf(ref *workitem.DecisionRef) string {
@@ -949,7 +961,7 @@ func (c *boardCall) decidedWords(p *workitem.Project, h workitem.Happened, item,
 	if d == nil {
 		return "a decision on " + on
 	}
-	return "on " + on + ": " + c.decisionHead(d, decisionBy) + map[bool]string{true: ": " + decisionSays(d)}[decisionSays(d) != ""]
+	return "on " + on + ": " + c.decisionHead(d, c.decisionBy) + map[bool]string{true: ": " + decisionSays(d)}[decisionSays(d) != ""]
 }
 
 // decisionsFor is why a requirement is what it is, a line each: the decisions
@@ -1058,7 +1070,7 @@ func (c *boardCall) answeredAlready(q *workitem.Decision) error {
 	var said, over []string
 	for _, r := range q.Settled {
 		if d := c.board.Decision(r); d != nil {
-			line := c.decisionHead(d, decisionWhose)
+			line := c.decisionHead(d, c.decisionWhose)
 			if says := decisionSays(d); says != "" {
 				line += ": " + strconv.Quote(says)
 			}
@@ -1136,7 +1148,7 @@ func (c *boardCall) decide(at *decisionSpot, f workitem.DecisionFields, line str
 	lines := []string{line + version}
 	decides := d.Kind == workitem.DecisionAnswer || d.Kind == workitem.DecisionMade
 	if decides {
-		lines[0] += ", " + decisionWhose(d)
+		lines[0] += ", " + c.decisionWhose(d)
 	}
 	lines = append(lines, c.decisionLines(d)...)
 	if now.item == nil {

@@ -113,7 +113,7 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 		lines := append([]string{asked, head}, c.decisionLines(of)...)
 		if leaves(d, of) == frame.AskStandsAgain {
 			if i := slices.IndexFunc(stand, func(s *workitem.Decision) bool { return s.Version == out.Closes }); i >= 0 {
-				lines = append(append(lines, "stands again: "+c.decisionHead(stand[i], decisionWhose)), c.decisionLines(stand[i])...)
+				lines = append(append(lines, "stands again: "+c.decisionHead(stand[i], c.decisionWhose)), c.decisionLines(stand[i])...)
 				summary += "; what stands again: " + out.Outcome
 			}
 		}
@@ -122,13 +122,13 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 			text = protocol.TruncateRunes(text, answerBodyChars) + "\n(cut here; brigade decision show " + on.args + " " + of.Version + " prints it all)"
 		}
 		out.Answers = append(out.Answers, AskAnswer{Place: on.name, Version: d.Version, Frame: frame.BoardAnswer{
-			Ask: ask.ID, Version: d.Version, SessionName: d.Said().Session, HumanLabel: d.Said().By, At: d.Said().At,
+			Ask: ask.ID, Version: d.Version, SessionName: d.Said().Session, HumanLabel: c.board.LabelNow(d.Said().By, d.Said().ByID), At: d.Said().At,
 			Summary: "to your question " + ask.ID + ", on the board: " + summary, Body: text, Leaves: leaves(d, of),
 		}})
 	}
 	for _, d := range c.takenBackOf(ask) {
 		of := c.board.Decision(workitem.DecisionRef{In: d.Ref().In, Version: d.To})
-		add(d, of, "taken back, by "+writer(d.Said())+": "+c.decisionHead(of, decisionWhose), "taken back: "+cmp.Or(decisionSays(of), map[string]string{workitem.DecisionWithdrawn: "the withdrawal of the question", workitem.DecisionEnded: "that it ended with nobody's answer"}[of.Kind]))
+		add(d, of, "taken back, by "+c.writer(d.Said())+": "+c.decisionHead(of, c.decisionWhose), "taken back: "+cmp.Or(decisionSays(of), map[string]string{workitem.DecisionWithdrawn: "the withdrawal of the question", workitem.DecisionEnded: "that it ended with nobody's answer"}[of.Kind]))
 	}
 	// The one that closes the ask goes last, as the others say.
 	if i := slices.IndexFunc(stand, func(d *workitem.Decision) bool { return d.Version == out.Closes }); i >= 0 {
@@ -137,7 +137,7 @@ func (c *boardCall) askOnBoard(at *decisionSpot, q *workitem.Decision, ask *stat
 	}
 	for _, d := range stand {
 		on := &decisionOnBoard{Place: c.spotAt(d.Ref().In).name, Version: d.Version}
-		add(d, d, c.decisionHead(d, decisionWhose), outcomeOf(on, d))
+		add(d, d, c.decisionHead(d, c.decisionWhose), outcomeOf(on, d))
 	}
 	return out
 }
