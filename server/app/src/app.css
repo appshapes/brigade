@@ -21,6 +21,8 @@ h2, h3, legend { font-size: var(--body); }
 a { color: var(--act); text-underline-offset: 2px; }
 :focus-visible { outline: 2px solid var(--act); outline-offset: 1px; }
 [tabindex="-1"]:focus-visible:not(.card, .line, .comment) { outline: none; }
+/* What a press elsewhere on the page led to, by the mouse too. */
+[data-led-to]:focus { outline: 2px solid var(--act); outline-offset: 1px; }
 
 /* Controls */
 
@@ -395,7 +397,6 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 /* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
 .when-done button { display: inline; min-height: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
 .when-done button:hover:not(:disabled) { background: none; }
-.when-done .whole { white-space: nowrap; }
 .description { display: grid; justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
 .beside .head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }

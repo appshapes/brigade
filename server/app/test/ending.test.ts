@@ -85,6 +85,7 @@ function long(session: Session, before: number, after: number): Whole {
 /** The comment has the focus, and its first line is at the top of what the panel shows. */
 async function isThere(page: Page): Promise<void> {
   await until(() => page.evaluate(() => !!document.activeElement?.matches(".comment") && document.activeElement.textContent!.includes("Landed on master")), "the focus on the comment");
+  assert.notEqual(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "none", "it is seen which one was meant, by the mouse and by a tap too");
   const [top, body] = await page.evaluate(() => [document.activeElement!, document.querySelector(".beside .body")!].map((one) => one.getBoundingClientRect().top)) as [number, number];
   assert.ok(top >= body - 1 && top < body + 40, `it stands ${top - body} px below the top of the panel`);
 }
@@ -109,13 +110,13 @@ for (const browser of BROWSERS) {
     const item = long(session, 5, 1);
     await session.open(`board/${item.id}`);
     await way(page).waitFor();
-    assert.match(await line(page).innerText(), /^The comment when it was moved to Done, (30 November|November 30) · 1 comment after it$/);
+    assert.match(await line(page).innerText(), /^The comment when it was moved to Done, (30 November|November 30), and 1 comment after it$/);
     assert.ok(await line(page).evaluate((it) => it.previousElementSibling!.matches("dl") && it.nextElementSibling!.matches(".description")), "it stands between the facts and the description");
     await way(page).click();
     await isThere(page);
     assert.equal(new URL(page.url()).hash, "", "the address is the work item's still");
     elsewhere(session.board(), { do: "comment", id: item.id, text: "And one more" });
-    await line(page).getByText("· 2 comments after it").waitFor();
+    await line(page).getByText("and 2 comments after it").waitFor();
     elsewhere(session.board(), { do: "state", id: item.id, is: "open" });
     elsewhere(session.board(), { do: "move", id: item.id, list: "doing" });
     await until(async () => (await line(page).count()) === 0, "no line on work that is open again");

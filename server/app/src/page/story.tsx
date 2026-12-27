@@ -24,6 +24,12 @@ const THERE: ReadonlySet<string> = new Set([
   "commented", "asked for a decision", "answered a question", "withdrew a question", "ended a question that nobody answered", "ended a question that is needed no longer", "took back a decision", "wrote down a decision",
 ]);
 
+/** It is seen which one was meant, until the focus goes on: a browser draws that by itself only for whoever pressed a key. */
+function show(at: HTMLElement): void {
+  at.dataset.ledTo = "";
+  at.addEventListener("blur", () => delete at.dataset.ledTo, { once: true });
+}
+
 /** What somebody pressed elsewhere on the page, a decision by its version or a comment itself, and what had the focus then. */
 export interface Sought {
   version?: string;
@@ -66,7 +72,7 @@ export function Story({ on, comments, history, isAsked, hasNotes, sought, found 
     const at = list.current!.querySelector<HTMLElement>("[data-sought]");
     // A comment may be longer than the panel, so it is read from its first line.
     if (at && sought.comment) at.scrollIntoView({ block: "start" });
-    if (at) at.focus({ preventScroll: !!sought.comment }), found?.();
+    if (at) at.focus({ preventScroll: !!sought.comment }), show(at), found?.();
     else if (short && comments.some((one) => isSought(one, sought))) setEverything(true);
     // It was read anew just now, and is another object: whoever pressed can press again.
     else if (sought.comment) found?.();

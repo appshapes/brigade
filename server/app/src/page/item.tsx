@@ -130,7 +130,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
 function WhenDone({ comment, after, list, go }: AtMove & { list: string; go: () => void }) {
   return (
     <p className="quiet when-done">
-      <button type="button" className="quiet-link how-much" onClick={go}>The comment when it was moved to {list}</button>, {dayOf(comment.at)} <span className="whole">· {after === 1 ? "1 comment" : `${after} comments`} after it</span>
+      <button type="button" className="quiet-link how-much" onClick={go}>The comment when it was moved to {list}</button>, {dayOf(comment.at)}, and {after === 1 ? "1 comment" : `${after} comments`} after it
     </p>
   );
 }
