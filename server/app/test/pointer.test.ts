@@ -73,7 +73,7 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
       const own = ownMouse(page);
       const { move, down, up } = own;
       const begun = Date.now();
-      const changes = () => [[0, 700], [900, 1900]].some(([from, to]) => Date.now() - begun >= from! && Date.now() - begun < to!);
+      const changes = () => [[0, 850], [900, 1900]].some(([from, to]) => Date.now() - begun >= from! && Date.now() - begun < to!);
       own.move = async (x, y, options) => (changes() ? step === "move" ? move(x + 300, y, options) : undefined : move(x, y, options));
       own.down = async (options) => (changes() ? undefined : down(options));
       own.up = up;
@@ -83,6 +83,49 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
       assert.ok(Date.now() - begun >= 1900, "both were waited for");
       assert.equal(mock.callCount(), 1, "it was sent again once, and said");
     });
+  test("nothing that strays reaches the app between a step that did not arrive and the next try", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    const own = ownMouse(page);
+    const { move, down } = own;
+    let begun = 0;
+    let strays: Promise<void> | undefined;
+    own.down = async (options) => {
+      if (begun && Date.now() - begun >= 700) return down(options);
+      if (begun) return;
+      begun = Date.now();
+      strays = (async () => { for (let nth = 0; Date.now() - begun < 700; nth++) await move(700, 230 + (nth % 2)); })();
+    };
+    await page.mouse.down();
+    await strays;
+    assert.deepEqual([(await app("pointermove 70")).length, await app("pointerdown")], [0, ["pointerdown 400,230"]]);
+  });
+  test("a letting go during a change of desktop still makes its click", async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    await page.mouse.down();
+    const own = ownMouse(page);
+    const { move, down, up } = own;
+    const begun = Date.now();
+    const isOff = () => Date.now() - begun < 700;
+    own.move = (x, y, options) => move(isOff() ? x + 300 : x, y, options);
+    own.down = async (options) => (isOff() && (await move(700, 230)), down(options));
+    own.up = async (options) => (isOff() && (await move(700, 230)), up(options));
+    await page.mouse.up();
+    assert.deepEqual([await app("pointerdown"), await app("pointerup"), await isOn()], [["pointerdown 400,230"], ["pointerup 400,230"], true]);
+  });
+  test("a step whose page has gone is not made again on the next one, and does not hang", { timeout: 20_000 }, async (t) => {
+    t.mock.method(console, "log", () => {});
+    await page.mouse.move(400, 230);
+    let nth = 0;
+    let goes: Promise<unknown> | undefined;
+    ownMouse(page).down = async () => {
+      if (nth++ === 0) goes = new Promise((over) => setTimeout(over, 600)).then(() => page.goto("http://bare.test/second"));
+    };
+    const over = await Promise.race([page.mouse.down().then(() => "over"), new Promise((then) => setTimeout(then, 5000, "hangs"))]);
+    await goes;
+    assert.deepEqual([over, nth, new URL(page.url()).pathname], ["over", 1, "/second"]);
+  });
   test("a step that is lost while the page's clock stands is made again, and nothing hangs", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
     await page.clock.install();
