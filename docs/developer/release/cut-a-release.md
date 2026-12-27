@@ -176,11 +176,25 @@ plugin has nothing to download.
 
 A work item stays open in Done until a release of this repository closes it (work item 569,
 [ADR 0046](../../decisions/0046-a-release-closes-the-done-work-items-it-carries.md)). Once the release is
-published, whoever cut it closes them. `make release` prints the step at its end (in `scripts/release-pin.sh`,
+published, whoever cut it says so on the board, which takes the work it carried off the lists, and closes the
+others by hand. `make release` prints the step at its end (in `scripts/release-pin.sh`,
 which `make release-pin` also runs) and so does `make server-tag`; neither runs it, because which release
 carries a work item's work is read from its landing comment, and a runner has no board. It is the last line
 each prints. A `make release-pin` run again after the pin is already on `master` says so and ends without it:
 the run that pushed the pin printed it.
+
+```sh
+brigade release add Brigade <v> --line <line>        # the line is `plugin` or `server`; before the release or after it
+brigade work-item release <n> Brigade '<line> <v>'   # one per work item that goes out in it
+brigade release publish Brigade '<line> <v>'         # it is out: what it carried leaves the lists, with no close
+```
+
+- `publish` is refused while a work item named for the release is not in Done. Wait for it: a server release is
+  published on the board once the hosted server runs it and its work items are in Done.
+- `publish` prints a line `in doubt:` for each requirement that the release may have changed. What is so is the
+  owner's to say; a session passes the question on with what it checked, and marks nothing on its own reading.
+
+The rest is closed by hand:
 
 ```sh
 brigade work-item list --list done --tag brigade     # the work items in Done
@@ -190,7 +204,8 @@ brigade work-item show <n>                           # a roadmap item's tags and
 brigade work-item close <n> done                     # one per work item
 ```
 
-- Close each work item whose landing comment says that this release carries its work, or that nothing ships.
+- Close each work item whose landing comment says that nothing ships. One that this release carried, and that was not
+  named for it, is named afterwards and so leaves the lists too: `brigade release carried Brigade '<line> <v>' <n>`.
 - Leave one whose work waits for the other release: a server change at a plugin release, or a plugin change at
   a server release. That release closes it.
 - A work item that also carries another repository's tag (`cavalry`, `muster`, …) closes here when nothing of
@@ -199,7 +214,5 @@ brigade work-item close <n> done                     # one per work item
   before ([ADR 0070](../../decisions/0070-keep-a-projects-prd-on-the-board-apart-from-its-roadmap.md)), once every work item under
   it is closed, the ones closed in this pass included. `brigade roadmap` counts a work item in Done as done, so its count with
   0 on the lists is not the test: one under it may wait for the other release.
-- Once the board has the project Brigade with its releases, `brigade release publish Brigade '<line> <v>'` says what the
-  release carried, and that work leaves the lists with no close. The first release after that writes it into this page.
 - A pre-release closes nothing. The standing work items 434, 435 and 436 are closed already and never reopened.
 - Outside a release, closing is the owner's word.
