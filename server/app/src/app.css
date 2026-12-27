@@ -725,9 +725,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 :where([data-side-away]) .side.out { visibility: visible; transform: none; transition: transform var(--opens); }
 .behind { position: fixed; z-index: 6; inset: 0; background: var(--veil); }
 :where([data-side-away]) .brings { display: inline-flex; }
+:where([data-side-away="narrow"]) .turns { display: none; }
 :where([data-side-away]) main { margin-left: 8px; }
 :where([data-side-away]) .top { padding-left: 8px; }
-/* Paper can be as narrow as a phone, and no script is told of that. */
+/* Paper can be as narrow as a phone, and `page/sidebar.ts` goes by the window. */
 @media print and (max-width: 760px) {
   .app { grid-template-columns: minmax(0, 1fr); }
   .side, .behind { display: none; }

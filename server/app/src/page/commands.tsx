@@ -26,7 +26,7 @@ export interface Command {
   group: "This work item" | "This requirement" | "The board" | "Go to" | "The page";
   /** Which work item, for one of the first group: it need not be the one that is open. */
   about?: string;
-  /** Its key held down does it once: again it would only take it back. */
+  /** Only a press does it, and not a key that is held: what it did last it would take back, or it would go on to what stands behind. */
   once?: true;
   run(): void;
 }
@@ -221,10 +221,10 @@ export function useCommands(): () => Command[] {
       const { team_ref } = me.teams[(at + 1) % me.teams.length]!;
       go("The next team", "g t", () => void navigate({ to: "/$team", params: { team: team_ref } }));
     }
-    const about = (name: string, keys: string | undefined, run: () => void) =>
-      all.push({ name, group: "The page", run, ...(keys ? { keys } : {}) });
+    const about = (name: string, keys: string | undefined, run: () => void, once?: true) =>
+      all.push({ name, group: "The page", run, ...(keys ? { keys } : {}), ...(once && { once }) });
     if (beside) {
-      about("Hide the work item beside the page", "Escape", () => open.go(undefined));
+      about("Hide the work item beside the page", "Escape", () => open.go(undefined), true);
       const order = {
         // From the top of the page to its end, whichever part each stands in.
         roadmap: () => [Object.values(roadmapOf(shown).parts).flat().filter(({ in_project }) => !onlyOf || in_project === onlyOf).map(({ id }) => id)],
@@ -247,9 +247,10 @@ export function useCommands(): () => Command[] {
       if (rows[at + 1]) about("The next requirement", "j", step(rows[at + 1]!));
       if (rows[at - 1]) about("The requirement before", "k", step(rows[at - 1]!));
     }
-    // In a narrow window it has no other place than over the page.
+    // In a narrow window it has no other place than over the page. The menu, when it is asked for there, closes first:
+    // what had the focus before gets it back while it is still there, and from there it goes on.
     const side = sideNow();
-    if (side !== "narrow") all.push({ name: side === "hidden" ? "Show the side bar" : "Hide the side bar", keys: "b", group: "The page", once: true, run: turnSide });
+    if (side !== "narrow") about(side === "hidden" ? "Show the side bar" : "Hide the side bar", "b", () => (document.querySelector("dialog[open]") ? void setTimeout(turnSide) : turnSide()), true);
     about("Every command", "mod+k", () => ui.setOver({ is: "menu", items: false }));
     about("The keys", "?", () => ui.setOver({ is: "keys" }));
     about({ auto: "Dark or light: as the system", light: "Dark or light: light", dark: "Dark or light: dark" }[theme], "g d", next);

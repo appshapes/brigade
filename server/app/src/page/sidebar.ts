@@ -9,12 +9,15 @@ const KEY = "brigade-side";
 const narrow = matchMedia("(max-width: 760px)");
 const listeners = new Set<() => void>();
 let isHidden = own(KEY) === "hidden";
+let isNarrow = narrow.matches;
 
-export const sideNow = (): Side => (narrow.matches ? "narrow" : isHidden ? "hidden" : "beside");
+export const sideNow = (): Side => (isNarrow ? "narrow" : isHidden ? "hidden" : "beside");
 
 /** The style has one set of rules for a side bar that is away, whichever of the two it is, and goes by this alone. */
 function show(): void {
-  document.documentElement.toggleAttribute("data-side-away", sideNow() !== "beside");
+  const side = sideNow();
+  if (side === "beside") delete document.documentElement.dataset.sideAway;
+  else document.documentElement.dataset.sideAway = side;
 }
 // Before anything is drawn: a page that comes with it hidden never shows it.
 show();
@@ -23,11 +26,16 @@ function changed(): void {
   show();
   for (const listener of listeners) listener();
 }
-narrow.addEventListener("change", changed);
+narrow.addEventListener("change", () => {
+  // The window is as wide as it was while its page is printed: the paper is what is narrow, and the style alone sees to that.
+  if (matchMedia("print").matches) return;
+  isNarrow = narrow.matches;
+  changed();
+});
 
 /** Hides it, or has it stay for good. A narrow window has no room for it, and there this does nothing. */
 export function turnSide(): void {
-  if (narrow.matches) return;
+  if (isNarrow) return;
   isHidden = !isHidden;
   ownIs(KEY, isHidden ? "hidden" : "beside");
   changed();

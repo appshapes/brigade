@@ -106,6 +106,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Keep the side bar open" }).waitFor();
     });
     await on.page.keyboard.press("b");
+    await on.page.getByRole("button", { name: "Hide the side bar" }).waitFor();
     await see("teams", "board", async (page) => {
       await page.locator(".side .team").click();
       await over(page);

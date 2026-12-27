@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
-import { card, dialog, panel, until } from "./browser.ts";
+import { BROWSERS, card, dialog, panel, until } from "./browser.ts";
 import { on } from "./chromium.ts";
 
 const bar = (page: Page) => page.locator(".side");
@@ -148,20 +148,50 @@ describe("on a wide screen", () => {
     const page = await hidden();
     await brings(page).click();
     await bar(page).locator(".account").focus();
-    // Safari goes from link to link only with Alt, and to a button in any case.
     await page.keyboard.press("Tab");
+    await away(page);
+    // Beside its rows there is nothing that takes the focus, and in Safari the next Tab goes to a card.
+    await brings(page).click();
+    await until(async () => (await bar(page).boundingBox())!.x === 0, "all of it");
+    await bar(page).click({ position: { x: 100, y: 700 } });
+    for (let nth = 0; nth < 3 && (await page.evaluate(() => document.activeElement === document.body || !!document.activeElement!.closest(".side"))); nth++) await page.keyboard.press("Tab");
     await away(page);
     assert.equal(await page.evaluate(() => !document.activeElement!.closest(".side")), true);
   });
 
-  test("hidden by a command that was asked for from it, it leaves the focus nowhere either", async () => {
-    const page = await on.open();
-    await bar(page).getByRole("link", { name: "Roadmap" }).focus();
-    await page.keyboard.press("ControlOrMeta+k");
-    await dialog(page).getByRole("combobox").fill("hide the side bar");
-    await page.keyboard.press("Enter");
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`a command that hides it or brings it back loses no focus, with movement: ${reducedMotion}`, async () => {
+      await on.page.emulateMedia({ reducedMotion });
+      const page = await on.open();
+      const asks = async (words: string) => {
+        await page.keyboard.press("ControlOrMeta+k");
+        await dialog(page).getByRole("combobox").fill(words);
+        await page.keyboard.press("Enter");
+      };
+      await bar(page).getByRole("link", { name: "Roadmap" }).focus();
+      await asks("hide the side bar");
+      await away(page);
+      await isAt(page, "Where to go");
+      await asks("show the side bar");
+      await isBeside(page);
+      await isAt(page, "Hide the side bar");
+      // By the key as well.
+      await page.keyboard.press("b");
+      await away(page);
+      await isAt(page, "Where to go");
+    });
+  }
+
+  test("Escape held down closes it and nothing behind it", async () => {
+    const page = await hidden(`board/${on.some(({ list }) => list === "todo").id}`);
+    await brings(page).click();
+    await bar(page).waitFor();
+    for (let nth = 0; nth < 4; nth++) await page.keyboard.down("Escape");
+    await page.keyboard.up("Escape");
     await away(page);
-    await isAt(page, "Where to go");
+    await panel(page).waitFor();
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
   });
 
   test("Escape lets go of a star that is held, and leaves the side bar out", async () => {
@@ -274,4 +304,28 @@ test("in a narrow window nothing of it is there, and one that is made wide again
   await page.setViewportSize({ width: 1440, height: 900 });
   await until(async () => (await left(page)) === 8, "a wide one");
   await away(page);
+});
+
+test("a window that gets narrow takes no focus with the button that it has no room for", async () => {
+  const page = await on.open();
+  const wide = () => page.setViewportSize({ width: 1440, height: 900 });
+  await hides(page).focus();
+  await page.setViewportSize({ width: 700, height: 780 });
+  await isAt(page, "Where to go");
+  await wide();
+  await isAt(page, "Hide the side bar");
+  await page.keyboard.press("b");
+  await away(page);
+  await brings(page).click();
+  await keeps(page).focus();
+  await page.setViewportSize({ width: 700, height: 780 });
+  await until(() => page.evaluate(() => document.activeElement!.matches(".side.out .team")), "the first thing in it");
+});
+
+test("a page that is printed on narrow paper is as it was after it", { skip: BROWSERS[0] !== "chromium" && "only Chromium prints for a test" }, async () => {
+  const page = await on.open();
+  await bar(page).getByRole("link", { name: "Roadmap" }).focus();
+  await page.pdf({ format: "A5" });
+  await isBeside(page);
+  assert.equal(await page.evaluate(() => document.activeElement!.textContent), "Roadmap");
 });

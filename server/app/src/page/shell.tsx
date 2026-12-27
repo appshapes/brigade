@@ -37,7 +37,8 @@ const none = () => [];
  * left in it when it goes, nor on the button that brings it when it stays for good.
  */
 function useDrawer() {
-  const isAway = useSide() !== "beside";
+  const where = useSide();
+  const isAway = where !== "beside";
   const [isOver, setOver] = useState(false);
   // Shown for good it is over nothing, and hidden once more it does not come by itself.
   if (isOver && !isAway) setOver(false);
@@ -56,28 +57,30 @@ function useDrawer() {
   const address = useLocation({ select: ({ href }) => href });
   useEffect(leave, [address]);
   useLayoutEffect(() => {
-    if (isAway && isIn()) menu.current?.focus();
-    if (!isAway && document.activeElement === menu.current) side.current?.querySelector<HTMLElement>(".turns")?.focus();
-  }, [isAway]);
+    const in_ = (what: string) => side.current?.querySelector<HTMLElement>(what);
+    if (!isAway && document.activeElement === menu.current) in_(".turns")?.focus();
+    if (isAway && !out && isIn()) menu.current?.focus();
+    // A narrow window takes the button away from the one that is over the page.
+    if (where === "narrow" && out && document.activeElement === in_(".turns")) in_(".team")?.focus();
+  }, [where]);
   // Wherever the focus is. Before the page's own keys, and after what holds a star, which Escape lets go of first.
   useEffect(() => {
     if (!out) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.isComposing || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || event.repeat || event.isComposing || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       event.stopPropagation();
       putAway();
     };
     // Nobody goes on with the keys behind it. A dialog that was opened from it gives the focus back.
-    const onFocusOut = ({ relatedTarget: to }: FocusEvent) => {
+    const onFocusIn = ({ target: to }: FocusEvent) => {
       if (to instanceof Element && !side.current?.contains(to) && !to.closest("dialog")) setOver(false);
     };
-    const bar = side.current;
     document.addEventListener("keydown", onKeyDown, true);
-    bar?.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", onFocusIn);
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
-      bar?.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", onFocusIn);
     };
   }, [out]);
   return { out, side, menu, bring: () => setOver(true), putAway, leave };

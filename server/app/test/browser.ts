@@ -42,6 +42,20 @@ function tellsOfLocks(): void {
   }) as typeof locks.request;
 }
 
+/**
+ * The page hears of another width with its next frame, and only then is its side bar where it belongs (`page/sidebar.ts`). Nobody sees
+ * it before, but a test that measures at once would.
+ */
+function settles(page: Page): void {
+  const sets = page.setViewportSize.bind(page);
+  page.setViewportSize = async (size) => {
+    await sets(size);
+    // A page that is not the board's, or is on its way to another, has nothing to wait for.
+    const isSettled = () => page.evaluate(() => !document.querySelector(".app") || (document.documentElement.dataset.sideAway === "narrow") === matchMedia("(max-width: 760px)").matches).catch(() => true);
+    await until(isSettled, "the side bar where this width has it");
+  };
+}
+
 /** One server and one browser session, with nothing left of any other test's. */
 export class Session {
   server!: StandIn;
@@ -79,6 +93,7 @@ export class Session {
 
   private watch(page: Page): void {
     steady(page);
+    settles(page);
     const nth = this.context.pages().length;
     const note = (what: string) => void this.record.push([Date.now(), `page ${nth} ${what}`]);
     const calledBy = (request: Request) => `${request.method()} ${new URL(request.url()).pathname.split("/").slice(-2).join("/")}`;
