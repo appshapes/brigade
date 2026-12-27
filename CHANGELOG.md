@@ -39,7 +39,8 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   Brigade now asks once more at the end of the first turn, in a resumed session too. On Muse Code 1.5.5, 5 of 5 new
   sessions then had the monitor, where 1 of 4 had it before, and a message woke each of them when idle. A headless `muse exec` is not asked and keeps
   its own answer. The same day's measurements on the latest Codex CLI, Antigravity CLI and Grok Build are in
-  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three.
+  [the report](docs/experiments/idle-wake-on-the-latest-versions.md): an idle session wakes in all three, and on Linux in
+  all four.
 
 ## [0.68.0] — 2026-12-27
 

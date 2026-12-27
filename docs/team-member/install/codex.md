@@ -127,8 +127,9 @@ session after five minutes with no key pressed, and its answer was there in 4 se
   that profile's sandbox does to Brigade was not measured.
 - **A quit is not an end.** The session stays `idle` on the roster for up to 30 minutes after `/quit`, and a
   message sent meanwhile waits for your `codex resume`.
-- **One platform.** The measurements are on macOS arm64; Linux is not measured, and the package does not run on
-  Windows.
+- **Linux is measured in part.** On Ubuntu 24.04 (x86_64, Codex CLI 0.180.0, 2026-12-27) the install, the hooks review and
+  the wake of an idle session worked, with a `brigade` built from `master` ([the report](../../experiments/idle-wake-on-the-latest-versions.md#4-linux)). The other measurements are on macOS
+  arm64. The package does not run on Windows.
 
 ## What differs from Claude Code
 
