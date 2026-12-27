@@ -52,8 +52,8 @@ session's start line names the new one. No symlink and no copy: both go stale at
 Muse runs Brigade's SessionStart hook at that first prompt, not at launch. That is when the session registers and
 when Brigade asks its model to arm Muse's Monitor tool on `brigade inbox follow`. A model that has not done so by the
 end of that turn is asked once more, so the first answer can have a short second part. With the monitor armed, every team message wakes the idle session about 0.2 s after it lands. A session is a mailbox until
-that prompt, and a resumed session (`muse resume`) needs its first prompt again; `/compact` and `/clear` need
-nothing.
+that prompt, and a resumed session (`muse resume`) needs its first prompt again, and so does one after `/clear`;
+`/compact` needs nothing.
 
 ## In trial
 

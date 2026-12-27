@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PRODUCT } from "../product.ts";
 import { see } from "../core/own.ts";
-import { ofProject, ofRequirement, onProject } from "../core/named.ts";
+import { ofProject, onProject } from "../core/named.ts";
 import { isDone, labelOf, requirementOf } from "../core/project.ts";
 import { inOrder } from "../core/view.ts";
 import { asked, useAsks } from "./asks.ts";
@@ -20,7 +20,7 @@ import { useSide } from "./sidebar.ts";
 import { listName, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { UiContext, useOpenItem, useSetView, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
+import { UiContext, useOpenItem, useSetView, useToProject, useUi, useView, useWhere, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
   const [over, setOver] = useState<Open>();
@@ -327,14 +327,11 @@ function Told() {
 
 /** The way to a project, or to a requirement on its page. One that was added just now is known by its name: no two of a team have one. */
 function OpenProject({ name, id, requirement }: { name?: string; id?: string; requirement?: string | undefined }) {
-  const { team, project: here } = useWhere();
-  const { seek } = useUi();
-  const navigate = useNavigate();
+  const to = useToProject();
   const project = useShown().projects?.find((one) => (id ? one.id === id : one.name === name))?.id;
   const go = () => {
     read.done();
-    if (requirement && here && project === here) return seek(ofRequirement(here, requirement));
-    void navigate({ to: "/$team/projects/$project", params: { team, project: project! }, ...(requirement && { hash: requirement }) });
+    to(project!, requirement);
   };
   return project && <button type="button" className="plain" onClick={go}>Open it</button>;
 }

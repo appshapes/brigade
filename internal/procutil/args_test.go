@@ -20,7 +20,7 @@ func TestArgs(t *testing.T) {
 	if err != nil || !slices.Equal(got, os.Args) {
 		t.Fatalf("Args(self) = %q, %v; want %q", got, err, os.Args)
 	}
-	child := exec.Command("/bin/sleep", "60")
+	child := exec.CommandContext(t.Context(), "/bin/sleep", "60")
 	child.Args = []string{"a name", "60", ""}
 	if err := child.Start(); err != nil {
 		t.Fatal(err)

@@ -62,6 +62,11 @@ result.
 A resumed conversation still shows the monitor of the run before. The model took it for a running one, so the first
 text did nothing there. The hook has the second text.
 
+**After `/clear`** the same process has a new conversation id, and Muse runs the SessionStart hook with the source
+`clear`. The monitor of the conversation before ends with its id. So the ask is kept once for each conversation, and
+not once for each process. Seen live: the monitor ended at the `/clear`, the model armed a new one after the next turn, and
+a message then woke the session.
+
 **The package.** In a throwaway Muse root with the `echo` provider, a copy of the package with a stub in place of the
 binary was installed and approved. Muse ran its `Stop` hook from the manifest, and went on with the turn after a block.
 So each half is measured: Muse with the packaged hook, and the model with Brigade's answer. The two together, in a
