@@ -82,7 +82,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: false
   bot_user:
-    display_name: brigade
+    display_name: Brigade
     always_online: false
   slash_commands:
     - command: /brigade
@@ -122,10 +122,41 @@ settings:
   token_rotation_enabled: false
 ```
 
-It is the manifest of the Slack gateway of a Supabase project with the server's address in it, and
+It is the manifest of the Slack gateway of a Supabase project with the server's address in it and a capital in the
+bot's name, and
 [what its scopes allow](../configure/slack-gateway.md#the-scopes-said-plainly) is said there. An app that already
 serves a Supabase project is moved by changing the two `url` lines in its manifest; its token and signing secret
 stay the same.
+
+People see the bot as Brigade and type `@brigade`. An app installed with another name keeps it, whatever its settings say
+later. A workspace's administrator changes it on the app's page in the workspace's own Slack Marketplace: Configuration,
+then Bot User, Edit, Edit bot name.
+
+### One app for the server's notices too
+
+A second machine can tell you in Slack that [a copy failed](keep-the-server.md#hear-when-a-copy-fails) or that
+[the server stopped answering](keep-the-server.md#watch-its-certificate). It needs an address to post to, an incoming webhook, and
+the app you have just made can have one. So there is one Brigade in Slack, for the messages and for the notices.
+
+1. At <https://api.slack.com/apps>, open the app, then Incoming Webhooks, and turn on Activate Incoming Webhooks. If the
+   switch still says Off, load the page again and do not press it twice. A yellow line about reinstalling the app is
+   answered by step 2.
+2. Click Add New Webhook to Workspace, pick the channel for the notices, and click Authorize. Slack asks for nothing but
+   the channel.
+3. Copy the new address under Webhook URLs for Your Workspace. On the second machine, put it on the first line of the
+   file that the notice reads its address from.
+
+Then check both. Start the notice once by hand, and its line arrives in the channel. And write `sessions` to the bot
+in a direct message, not as `/brigade sessions`, which answers even when the bot can no longer post. When the list
+comes, in the thread of your message, the gateway works as before; the bot's token stayed the same when we did this on
+2026-12-27. When nothing comes, copy the Bot User OAuth Token into its file again and restart the server.
+
+Each time you install the app again, Slack adds one more address for the channel you pick. The one in use goes on
+working; remove the spare one with the bin in its row on the Incoming Webhooks page.
+
+If you do not want notices, leave this out. The address is a secret: whoever has it can post to that channel, and can read
+nothing. If you made a second app for the notices earlier, put the new address in place of the old one, see a notice
+arrive, and delete that app.
 
 ### The bot's reaction
 
