@@ -556,6 +556,40 @@ fn inbound_an_untagged_channel_reply_is_carried_inside_a_brigade_thread_and_igno
 }
 
 #[test]
+fn a_to_line_is_read_as_it_was_typed_where_slack_made_links_of_it() {
+    for (written, target) in [
+        ("<mailto:sam@example.com|sam@example.com>", "sam@example.com"),
+        (
+            "Deploy <http://brigade.example|brigade.example> now",
+            "Deploy brigade.example now",
+        ),
+        (
+            "\"<https://a.example/x|a.example/x> and <http://b.example|b.example>\"",
+            "\"a.example/x and b.example\"",
+        ),
+        ("<mailto:sam@example.com>", "sam@example.com"),
+        ("<https://a.example/x>", "https://a.example/x"),
+        // Anything else between angle brackets stays.
+        ("<@U0ABCDEF|sam>", "<@U0ABCDEF|sam>"),
+        ("a <b|c> d", "a <b|c> d"),
+    ] {
+        assert_eq!(
+            resolve_slack_inbound(
+                &msg_with(&format!("to: {written}\n\nhi <http://c.example|c.example>")),
+                &threads(&[])
+            ),
+            message(
+                target,
+                None,
+                "hi <http://c.example|c.example>",
+                TargetSource::Block
+            ),
+            "{written}"
+        );
+    }
+}
+
+#[test]
 fn inbound_slash_commands() {
     let command = |text: &str| InboundSlack {
         source: MessageSource::Command,
@@ -565,6 +599,38 @@ fn inbound_slash_commands() {
         resolve_slack_inbound(&command("send 3f9a2 please retest the login"), &threads(&[])),
         message("3f9a2", None, "please retest the login", TargetSource::Command)
     );
+    // A target in quotes, straight or curly, goes on to the closing one and keeps them for the resolver.
+    for (text, target, said) in [
+        (
+            "send \"Login fix\" please retest",
+            "\"Login fix\"",
+            "please retest",
+        ),
+        (
+            "send “Login fix”  please   retest",
+            "“Login fix”",
+            "please retest",
+        ),
+        ("send „Login fix“ go", "„Login fix“", "go"),
+        ("SEND \"3f9a2\" go", "\"3f9a2\"", "go"),
+        // A quote that nothing closes, and one inside a word, are characters like any other.
+        ("send \"Login fix please", "\"Login", "fix please"),
+        ("send billing \"now\" please", "billing", "\"now\" please"),
+        ("send \"5\"x7 fix\" go", "\"5\"x7 fix\"", "go"),
+    ] {
+        assert_eq!(
+            resolve_slack_inbound(&command(text), &threads(&[])),
+            message(target, None, said, TargetSource::Command),
+            "{text}"
+        );
+    }
+    // With no text there is nothing to send, quotes or not.
+    for text in ["send \"Login fix\"", "send billing", "send"] {
+        assert!(matches!(
+            resolve_slack_inbound(&command(text), &threads(&[])),
+            SlackInbound::Command { command, .. } if command == "send"
+        ));
+    }
     assert_eq!(
         resolve_slack_inbound(&command(""), &threads(&[])),
         SlackInbound::Command {

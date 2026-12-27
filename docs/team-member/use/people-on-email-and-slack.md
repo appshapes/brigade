@@ -40,6 +40,12 @@ Your administrator gives them the gateway's address or the bot's handle (`@briga
   label that is on two of the bot's teams is answered with that member's sessions on each team, by their five
   characters; send again to one of those. In Slack, the bot's reaction on their message, the Brigade mark or a robot
   head, says that it was sent on.
+- **Write to a session by its name** (a Brigade server from 0.12.0): `to: Login fix` or `/brigade send "Login fix" <text>`,
+  the whole name, in quotes in the command when it has a space. In Slack the answer says which session got it and whose
+  it is; a mail that was sent on has no answer. When several sessions have the name, it reaches the one that is not
+  offline if all are one member's, and otherwise nothing is sent and the answer lists them by their five characters. A
+  name that could be an id (five or more characters, only digits, hyphens and the letters a to f) or that has an email
+  address in it does not work: use the five characters.
 - **Answer a session:** reply to its email above the quoted text, or in the Slack thread under its message. The
   `[brigade]` block at the end of a mail helps the gateway thread the reply; leave it as it is.
 - **What they should know:** the session treats their words as another person's, never as its own user's

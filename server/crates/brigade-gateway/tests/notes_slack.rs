@@ -581,6 +581,43 @@ fn the_confirmation_says_which_session_and_for_a_member_why_that_one() {
 }
 
 #[test]
+fn the_confirmation_of_a_name_says_whose_session_has_it_and_is_always_given() {
+    let told = |session: &SessionRecord, served: usize| {
+        let teams = [TeamSessions {
+            team_id: "t1",
+            team_name: "ops",
+            sessions: vec![session],
+        }];
+        let found = resolve_recipient_across("night shift", &teams).unwrap();
+        let note = sent_note(&found, served);
+        for message in [direct(), mention(), slash()] {
+            assert_eq!(
+                confirmation(&message, &found, served),
+                Some(tell(&message, &note))
+            );
+        }
+        note
+    };
+    let idle = session(S1, "Night shift", "p1", Some("Sam & co"), "idle");
+    assert_eq!(
+        told(&idle, 1),
+        format!("Sent to *Night shift* (`…3f9a2`), an idle session of Sam &amp; co. {ACCEPTED}")
+    );
+    let offline = session(S3, "Night shift", "p1", Some("Sam & co"), "offline");
+    assert_eq!(
+        told(&offline, 2),
+        format!(
+            "Sent to *Night shift* (`…000c3`) on team *ops*, a session of Sam &amp; co, offline; the message waits for it. {ACCEPTED}"
+        )
+    );
+    let unlabelled = session(S2, "Night shift", "p1", None, "active");
+    assert_eq!(
+        told(&unlabelled, 1),
+        format!("Sent to *Night shift* (`…7b1c4`), an active session of a member with no label. {ACCEPTED}")
+    );
+}
+
+#[test]
 fn a_person_is_told_of_the_send_when_they_used_a_slash_command_or_named_a_member() {
     let frank = session(S1, "frank", "p1", Some("sam"), "idle");
     let teams = [TeamSessions {

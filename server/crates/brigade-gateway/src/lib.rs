@@ -11,7 +11,8 @@
 //! Every text here reaches a person by mail or on Slack, or a session as a message, so each is the
 //! TypeScript's, byte for byte, and so is what the TypeScript took from JavaScript without saying so: its
 //! white space, its string lengths, its numbers, its dates and the order it lists things in. Where the port
-//! could not follow, the module says where.
+//! could not follow, the module says where; and so it does where the server's gateways have come to do more
+//! than the TypeScript's.
 //!
 //! - [`block`] reads the directives at the top of a text and writes the envelope block.
 //! - [`mail`] holds the two mail shapes and the text rules every provider shares.

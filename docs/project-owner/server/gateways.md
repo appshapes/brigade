@@ -3,8 +3,8 @@
 The mail and Slack gateways let people without a session take part: a person's mail or Slack message becomes a
 Brigade message to the session they name, and a session's message to the gateway becomes a mail or a post. On a
 Brigade server they are part of `brigade-server` itself, from 0.2.0: there is nothing more to install, and they
-stay off until you name a configuration file. What people and sessions do is the same as with a Supabase project
-([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
+stay off until you name a configuration file. What people and sessions do is on one page for these and for the gateways
+of a Supabase project ([People on email and Slack](../../team-member/use/people-on-email-and-slack.md)). For a team that moved here
 from a Supabase project, open them here first and then take them out of that project
 ([After the move](move-from-supabase.md#after-the-move)).
 
@@ -155,6 +155,9 @@ restart: a server that found no such emoji looks for it again after ten minutes.
 The server says when each gateway has joined its team. `brigade sessions` in a checkout of the team then lists
 `slack-gateway` and `mail-gateway`, each with a line that says how to write to it. A direct message `sessions` to
 the bot is answered with the roster, and so is a mail whose only text is `sessions`.
+
+From 0.12.0 people can also write to a session by its name, on Slack and by mail; there is nothing to set
+([What a person does](../../team-member/use/people-on-email-and-slack.md#what-a-person-does)).
 
 ## After the join secret is rotated
 

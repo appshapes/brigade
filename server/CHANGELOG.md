@@ -4,6 +4,31 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **From Slack and by mail, a person writes to a session by its name** (work item 635, ADR 0084). `to: Login fix` as the first
+  line, or `/brigade send "Login fix" <text>` in Slack, reaches the session of that name: the whole name, in any case, and in
+  quotes in the command when it has a space. Every address that worked before is looked for first and reaches the same session. When
+  several sessions have the name, the message goes to the one that is not offline if all of them are one member's; otherwise
+  nothing is sent, and the answer lists them by their five characters. A name that could be an id, or that has an email address
+  in it, is not taken. In Slack the answer says which session got the
+  message and whose it is
+  ([What a person does](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/people-on-email-and-slack.md#what-a-person-does)).
+
+### Fixed
+
+- **A link that Slack makes in a `to:` line no longer hides whom it names** (work item 635). Slack can pass an address in a message
+  on as a link, `<mailto:alice@example.com|alice@example.com>`, and the gateway took all of that for the name. It now
+  reads the address in it.
+
 ## [0.11.1] — 2026-12-26
 
 **Who must act**

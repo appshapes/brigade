@@ -742,7 +742,7 @@ fn a_person_on_slack_reaches_a_session_and_its_answer_lands_in_their_thread() {
             json!({
                 "response_type": "ephemeral",
                 "text": format!(
-                    "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{}`  payments-api  _active_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`.",
+                    "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{}`  payments-api  _active_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes).",
                     world.tail
                 ),
             })
@@ -1106,7 +1106,7 @@ fn mail_reaches_a_session_through_postmark_and_a_session_reaches_a_person() {
     assert_eq!(
         mail["TextBody"],
         json!(format!(
-            "Your email was not delivered to a Brigade session.\n\nNo session was named. Start your email with a line \"to: <session>\" (see the list below), or reply to an email a session sent you.\n\nSessions on Brigade team ops right now (names and labels are their owners' own words):\n\n  {}  payments-api  active  alice@example.com\n\nTo write to one, send an email to ops@example.com whose first line is:\n\n  to: <the five characters in the first column, or a member's label>\n",
+            "Your email was not delivered to a Brigade session.\n\nNo session was named. Start your email with a line \"to: <session>\" (see the list below), or reply to an email a session sent you.\n\nSessions on Brigade team ops right now (names and labels are their owners' own words):\n\n  {}  payments-api  active  alice@example.com\n\nTo write to one, send an email to ops@example.com whose first line is:\n\n  to: <the five characters in the first column, the session's name, or a member's label>\n",
             world.tail
         ))
     );

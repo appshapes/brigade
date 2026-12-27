@@ -428,7 +428,7 @@ mod tests {
     fn roster(world: &World) -> String {
         let tail = &world.ops.session[world.ops.session.len() - 5..];
         format!(
-            "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{tail}`  payments-api  _idle_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`."
+            "Sessions on Brigade team *ops* right now (names and labels are their owners' own words):\n\n• `{tail}`  payments-api  _idle_ · alice@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes)."
         )
     }
 
@@ -664,6 +664,22 @@ mod tests {
                 "Slack message from @Pat (U0PERSON01, unverified name) in #general:\n\nship it\n\n[brigade]\nvia: slack\nfrom: U0PERSON01\nfrom-name: Pat\nchannel: C0GENERAL1\nchannel-name: general\n[/brigade]"
             )
         );
+        // By its name, in any case and in quotes, and the person is told whose session has that name.
+        let (status, said) = asked(&world, &command("send+%22Payments-API%22+ship+it+now")).await;
+        assert_eq!(status, 200);
+        assert_eq!(
+            said["text"],
+            json!(format!(
+                "Sent to *payments-api* (`…{tail}`), an idle session of alice@example.com. Accepted means stored for that session, not read; its reply will come to you here."
+            ))
+        );
+        let inbox = world.ops.inbox().await;
+        assert!(
+            inbox[1]["body"]
+                .as_str()
+                .unwrap()
+                .contains(":\n\nship it now\n\n[brigade]")
+        );
         // A command with Slack's own trigger id is one command however often it comes.
         let with_trigger = signed(
             "application/x-www-form-urlencoded",
@@ -736,7 +752,7 @@ mod tests {
         assert_eq!(
             said["text"],
             json!(format!(
-                "Sessions on the 2 Brigade teams this gateway serves right now (names and labels are their owners' own words):\n\n*ops*\n• `{ops_tail}`  payments-api  _idle_ · alice@example.com\n\n*web*\n• `{web_tail}`  storefront  _idle_ · bob@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`."
+                "Sessions on the 2 Brigade teams this gateway serves right now (names and labels are their owners' own words):\n\n*ops*\n• `{ops_tail}`  payments-api  _idle_ · alice@example.com\n\n*web*\n• `{web_tail}`  storefront  _idle_ · bob@example.com\n\nTo write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes)."
             ))
         );
         let (_, said) = asked_of(&both, &form(&format!("send+{ops_tail}+ship+it"))).await;
@@ -747,6 +763,18 @@ mod tests {
             ))
         );
         assert_eq!(ops.inbox().await.len(), 1);
+
+        // By a session's name, found on its team; the person is told in the direct message as well.
+        let named_in_a_line = dm("Ev2", "1700000002.000100", "to: Storefront\n\nby name");
+        let (status, said) = asked_of(&both, &named_in_a_line).await;
+        assert_eq!((status, &said["team"]), (200, &json!("web")), "{said}");
+        assert_eq!(web.inbox().await.len(), 2);
+        assert_eq!(
+            named(&slack, "POST /api/chat.postMessage").pop().unwrap().json()["text"],
+            json!(format!(
+                "Sent to *storefront* (`…{web_tail}`) on team *web*, an idle session of bob@example.com. Accepted means stored for that session, not read; its reply will come to you here."
+            ))
+        );
         let _ = std::fs::remove_dir_all(&data);
     }
 
@@ -782,7 +810,7 @@ mod tests {
                 &format!("user_id=U0PERSON01&channel_id=D0PERSON01&channel_name=directmessage&text={text}"),
             )
         };
-        let how = "To write to one: message @brigade with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`.";
+        let how = "To write to one: message @brigade with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes).";
         let ops_row = format!("• `{ops_tail}`  payments-api  _idle_ · alice@example.com");
         let web_row = format!("• `{web_tail}`  storefront  _idle_ · bob@example.com");
         let both_teams = format!(
@@ -854,7 +882,7 @@ mod tests {
         // the words they always were, with the same roster and its sentence: in the command's own answer,
         // and in the direct message.
         let not_sent = format!(
-            "The message was not sent: no session ends with \"{web_tail}\", and no member has that label.\n\n{ops_alone}"
+            "The message was not sent: no session ends with \"{web_tail}\", no session has that name, and no member has that label.\n\n{ops_alone}"
         );
         let (status, said) = asked_of(&both, &form(&format!("send+{web_tail}+is+anyone+there"))).await;
         assert_eq!(status, 200);

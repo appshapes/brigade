@@ -16,7 +16,7 @@
 use std::sync::LazyLock;
 
 use brigade_core::Timestamp;
-use regex::Regex;
+use regex::{Captures, Regex};
 use ring::hmac;
 
 use crate::block::{escape_block_lines, is_bare_command, parse_leading, render_block};
@@ -25,7 +25,7 @@ use crate::json::{Json, text_of};
 use crate::mail::is_address;
 use crate::resolve::{
     BrigadeBody, Direction, Envelope, MAX_BODY_BYTES, MAX_SUMMARY_CHARS, SessionRecord, TeamSessions,
-    ThreadKind, ThreadLookup, ThreadRow, decision_view, is_gateway_session,
+    ThreadKind, ThreadLookup, ThreadRow, decision_view, is_gateway_session, quoted,
 };
 use crate::text::{cut_chars, excerpt, one_line, truncate_utf8};
 use crate::{js, time};
@@ -59,6 +59,11 @@ static AT_NAME: LazyLock<Regex> = LazyLock::new(|| js::regex(&format!(r"^@([^{s}
 
 /// `/^#([^\s@#]+)$/`.
 static HASH_NAME: LazyLock<Regex> = LazyLock::new(|| js::regex(&format!(r"^#([^{s}@#]+)$", s = js::SPACE)));
+
+/// A link Slack made of an address somebody typed: a mail address or a web address, and after the bar what
+/// they typed, where it is another text.
+static LINK: LazyLock<Regex> =
+    LazyLock::new(|| js::regex(r"<(?:mailto:([^<>|]+)|(https?://[^<>|]+))(?:\|([^<>|]+))?>"));
 
 /// `/&lt;((?:@[UW]|#[CG])[A-Z0-9]+(?:\|[^&<>|]*)?)&gt;/g`.
 static ESCAPED_MARKUP: LazyLock<Regex> =
@@ -545,7 +550,8 @@ pub enum SlackInbound {
 
 /// Decides what a person's message is and where it goes: their explicit `to:` line or block first, then
 /// the thread they replied in. A slash command's text is `sessions`, `help`, or
-/// `send <session or member> <text>`; what names a session is [`crate::resolve_recipient`]'s business. A
+/// `send <session or member> <text>`, where a name with a space in it stands in quotes; what names a session
+/// is [`crate::resolve_recipient`]'s business. A
 /// channel reply that did not mention the bot is carried only inside a thread the gateway is part of (a
 /// session's post, or a person's earlier message to one) and is otherwise ignored, not answered: the bot
 /// would else speak in every thread of every channel it has joined.
@@ -556,12 +562,22 @@ pub fn resolve_slack_inbound(message: &InboundSlack, threads: &dyn SlackThreads)
         // word: `send 3f9a2 ` is a message with no text.
         let words = js::split_space(&message.text);
         let (verb, rest) = (words[0].to_lowercase(), &words[1..]);
-        if verb == "send" && rest.len() >= 2 {
+        // A target that begins with a quote goes on to the quote that closes it, and keeps both: what they
+        // mean is the resolver's. A quote that nothing closes is a character of the first word, like any
+        // other.
+        let sent = if verb != "send" {
+            None
+        } else if let Some((target, _, after)) = quoted(js::trim(&message.text[words[0].len()..])) {
+            (!after.is_empty()).then(|| (target, js::split_space(js::trim(after)).join(" ")))
+        } else {
+            (rest.len() >= 2).then(|| (rest[0], rest[1..].join(" ")))
+        };
+        if let Some((target, text)) = sent {
             return SlackInbound::Message {
-                target: rest[0].to_owned(),
+                target: target.to_owned(),
                 reply_to: None,
                 summary: None,
-                text: rest[1..].join(" "),
+                text,
                 source: TargetSource::Command,
             };
         }
@@ -616,7 +632,7 @@ pub fn resolve_slack_inbound(message: &InboundSlack, threads: &dyn SlackThreads)
         };
     }
     // An empty `to:` names nobody, so the message is resolved as if it had none.
-    let mut target = filled("to").map(str::to_owned);
+    let mut target = filled("to").map(unlinked);
     let mut reply_to = fields.get("reply-to").cloned();
     let mut source = TargetSource::Block;
     if target.is_none()
@@ -638,6 +654,19 @@ pub fn resolve_slack_inbound(message: &InboundSlack, threads: &dyn SlackThreads)
         },
         None => SlackInbound::Unaddressed { text },
     }
+}
+
+/// A `to:` line's value as the person wrote it. Slack makes a link of a web or mail address in a message,
+/// `<http://example.com|example.com>`, and a label or a session's name may be one or hold one.
+fn unlinked(value: &str) -> String {
+    LINK.replace_all(value, |link: &Captures<'_>| {
+        [3, 1, 2]
+            .iter()
+            .find_map(|&at| link.get(at))
+            .map_or("", |typed| typed.as_str())
+            .to_owned()
+    })
+    .into_owned()
 }
 
 /// What the gateway learned from Slack about a person's message, for the body it becomes.
@@ -1060,7 +1089,7 @@ pub fn slack_roster<S: AsRef<str>>(
     }
     lines.push(String::new());
     lines.push(format!(
-        "To write to one: message @{bot_handle} with a first line `to: <the five characters, or a member's label>`, or `/brigade send <five characters or label> <text>`."
+        "To write to one: message @{bot_handle} with a first line `to: <the five characters, the session's name, or a member's label>`, or `/brigade send <five characters, name or label> <text>` (a name with a space in quotes)."
     ));
     lines.join("\n")
 }
