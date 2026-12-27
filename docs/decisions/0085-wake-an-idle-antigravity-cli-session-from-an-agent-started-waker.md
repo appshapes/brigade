@@ -156,6 +156,9 @@ notice as a notice rather than an instruction, and offering an opt-out option. T
 - After `/new` the old conversation keeps its waker, and a message to it starts a turn that is not shown in front.
 - `agy` does not run `Stop` when the person cancels a turn with Escape (measured), so a message then waits up to 10
   minutes, until `turn-active` expires, or for the next prompt.
+- With one conversation open in two `agy` processes, a waker that starts late in the first is refused, and `agy` can start
+  a turn there to report it. That turn takes the session back, and Brigade does not ask that process again: until its
+  agent starts the waker, a message waits for the next prompt.
 - Revisit if Antigravity gives hooks access to `agentapi` (eliminating the agent-started waker) or adds a native
   idle-wake / session-end hook.
 
