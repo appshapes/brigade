@@ -653,7 +653,11 @@ func roadmapPartLines(entries []roadmapEntry, part, head, none string) []string 
 			if w.Assignee != "" {
 				assigned = labelLine(w.Assignee)
 			}
-			rows = append(rows, []string{"     ", itoa(w.Number), workItemText(list), assigned, protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell)})
+			list = workItemText(list)
+			if w.Urgent {
+				list += ", urgent"
+			}
+			rows = append(rows, []string{"     ", itoa(w.Number), list, assigned, protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell)})
 		}
 		for _, row := range padTable(rows) {
 			out = append(out, tableRow(row))

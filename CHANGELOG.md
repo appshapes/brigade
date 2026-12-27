@@ -21,12 +21,17 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
+- **A work item can be marked as urgent** (work item 677, ADR 0090). `brigade work-item urgent <number>`, or "41 is urgent" to your session, puts
+  one mark on it, and `--not` takes it off. `list` and `show` say it, `list --urgent` lists those alone, and `/brigade:work-item-next` offers an
+  urgent one before the other work that nobody has begun, and says why. It moves nothing in a list and tells nobody. What is done or dropped does not
+  show it. A teammate's older Brigade shows no mark and takes none off. The sign in the board's app needs a Brigade server newer than 0.14.0
+  ([Mark it as urgent](docs/team-member/use/work-items.md#mark-it-as-urgent)).
 - **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
   a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
   waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
   one message. Nobody is told of what they did themselves
   ([Work items](docs/team-member/use/work-items.md)).
-- **A person has a name on the board** (work item 674, ADR 0090). `brigade board name me 'Rjae'`, or "call me Rjae on the board" to your session, shows you as "Rjae" in
+- **A person has a name on the board** (work item 674, ADR 0091). `brigade board name me 'Rjae'`, or "call me Rjae on the board" to your session, shows you as "Rjae" in
   place of your label, in everything you did too. The team's owner can name anybody: `brigade board name <person> '<name>'`. An empty name gives the label back.
   Teammates still message you by your label, and `--to`, `--for` and `--given-by` take the name as well where it is one person's alone. Where a line says whose word something
   is, such as a decision, the label stands beside the name. It needs a team on a Brigade server that has it, 0.15.0 or later
@@ -38,6 +43,10 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Changed
 
+- **A session gets its own name back when its work item is finished** (work item 683). `/brigade:work-item-start` names a session after the work
+  item, and until now it kept that name for good. It now takes back the name it had before, from your next prompt on; one that had none is named
+  after its repository. A name you gave it meanwhile stays
+  ([Start a work item](docs/team-member/use/work-items.md#start-a-work-item-alone-or-with-your-other-sessions)).
 - **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
   and your own keep nobody from writing to you.
 

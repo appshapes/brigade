@@ -159,13 +159,18 @@ impl Person {
     /// beside it, as a line has it that says whose word something is. It is so with each label they have: they may go by
     /// any of them again.
     fn given_keys(&self) -> Vec<String> {
-        let Some(called) = &self.called else {
-            return Vec::new();
-        };
+        self.called
+            .as_ref()
+            .map(|called| self.keys_as(&called.name))
+            .unwrap_or_default()
+    }
+
+    /// The same for a name that they may be given.
+    fn keys_as(&self, name: &str) -> Vec<String> {
         let labels = self.labels.iter().map(|label| &label.label);
         let labels = labels.chain([&self.name]);
-        let wholes = labels.map(|label| shown_whole(&called.name, label));
-        let shown = wholes.chain([called.name.clone()]);
+        let wholes = labels.map(|label| shown_whole(name, label));
+        let shown = wholes.chain([name.to_owned()]);
         shown.map(|shown| without_case(&clean_label(&shown))).collect()
     }
 
@@ -959,7 +964,13 @@ impl<'a> Work<'a> {
         let moves = called.as_ref().is_some_and(|called| {
             let into_person = self.people.persons.get(into);
             into_person.is_some_and(|person| {
-                person.called.is_none() && !self.is_whole_of_another(into, &called.name, &person.name)
+                let mut labels = person
+                    .labels
+                    .iter()
+                    .map(|label| &label.label)
+                    .chain([&person.name]);
+                person.called.is_none()
+                    && !labels.any(|label| self.is_whole_of_another(into, &called.name, label))
             })
         });
         if moves {
@@ -1249,9 +1260,8 @@ pub fn name(
     }
     let mut work = Work::new(team, now);
     let person_id = team.people.now(person_id);
-    // The name, and as a line has it that says whose word something is.
-    let whole = shown_whole(name, &team.people.persons[person_id].name);
-    let keys = [name, whole.as_str()].map(|shown| without_case(&clean_label(shown)));
+    // The name, and as a line has it that says whose word something is, with each label they may go by again.
+    let keys = team.people.persons[person_id].keys_as(name);
     let is_one = |had: &str| keys.contains(&without_case(had));
     let has = |person: &Person| {
         let labels = person.labels.iter().map(|label| &label.label);

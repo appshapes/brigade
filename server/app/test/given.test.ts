@@ -52,6 +52,21 @@ for (const browser of BROWSERS) {
     assert.equal(await part(page, YOURS).locator(".more").innerText(), "4 more on the board, 2 new");
   });
 
+  each("what is urgent stands before what is new, and neither hides that the other is there", async (session, page, you) => {
+    const [first, given] = [session.some(({ assignee_id }) => assignee_id === you), session.some(({ assignee_id }) => !assignee_id)];
+    await session.open("home");
+    await until(async () => (await heading(page, YOURS)).trim() === "Your work 2", "what was there");
+    elsewhere(session.board(), { do: "assign", id: given.id, to: { person_id: you } });
+    elsewhere(session.board(), { do: "urgent", id: first.id, is: true });
+    await until(async () => (await ids(page, YOURS)).slice(0, 2).join() === [first.id, given.id].join(), "the urgent one, then the new one");
+    assert.equal(await heading(page, YOURS), "Your work 3, 1 new");
+    elsewhere(session.board(), { do: "urgent", id: given.id, is: true });
+    await until(async () => (await ids(page, YOURS)).slice(0, 2).join() === [given.id, first.id].join(), "of two urgent ones, the new one first");
+    const line = part(page, YOURS).locator(`a[data-id="${given.id}"]`);
+    assert.equal(await line.locator(".urgent").count(), 1);
+    assert.equal(await part(page, YOURS).locator(`li:has(a[data-id="${given.id}"]) .fresh-dot`).count(), 1);
+  });
+
   each("a work item that somebody assigned to them stands first and is new until they open it", async (session, page, you) => {
     const item = session.some(({ assignee_id }) => !assignee_id);
     await session.open("home");

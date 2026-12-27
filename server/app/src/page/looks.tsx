@@ -1,11 +1,12 @@
 // The small marks that say what something is at a glance. Each has its word beside it or in its name.
 
+import type { ReactNode } from "react";
 import { called } from "../core/called.ts";
 import type { Item, List, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { above, hasEnded, isAsked, isLost, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
+import { above, hasEnded, isAsked, isLost, isUrgent, PART_NAMES, partOf, personNow, releaseOf, waitsOf } from "../core/view.ts";
 import { Icon } from "./icons.tsx";
 
 export { called };
@@ -56,6 +57,15 @@ export function Dot({ tag }: { tag: string }) {
 
 export function Tag({ tag }: { tag: string }) {
   return <span className="tag"><Dot tag={tag} />{tag}</span>;
+}
+
+/** The sign "!" and the word carry it, and the colour only helps. */
+export const Urgent = () => <span className="urgent"><b aria-hidden="true">!</b>Urgent</span>;
+
+/** The title of an item in a line that has no tags, and after it the sign. The words are cut before the sign is, so they are an element of their own. */
+export function Title({ item, children }: { item: Item; children: ReactNode }) {
+  if (!isUrgent(item)) return <span className="title">{children}</span>;
+  return <span className="title signed"><span className="words">{children}</span> <Urgent /></span>;
 }
 
 export const listName = ({ lists, past_lists }: Pick<Shown, "lists" | "past_lists">, key: string): string =>

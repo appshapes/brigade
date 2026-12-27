@@ -43,7 +43,8 @@ where your PATH has it.
   with the lists it started with) holds work set aside.
 - `brigade work-item list`, with `--tag '<tag>'` when one was given: the open work items of the shown lists, each list
   in the team's order, each
-  one's number, list, assignee and tags, and on a line of its own that begins `↳` what it waits on. A title in the table may be
+  one's number, list, assignee and tags, and on a line of its own that begins `↳` the word `urgent`, when somebody marked it
+  so, and what it waits on. A title in the table may be
   cut short. What was put off is left out and counted in the last line. Its last line counts the
   roadmap items it left out: a roadmap item is a goal, never work to pick up.
 - `brigade roadmap`: the team's roadmap, when it keeps one: the roadmap items in the order the team gave them,
@@ -72,7 +73,8 @@ be held by a session.
   session's line names it as a work item (`work item 229`, `229:`, `#229`; a release, a plan's row or another
   number is not one), or the session's NAME begins with `<number>-`, unless its line says that work item is
   finished.
-- **Waiting**: one the board says waits: its `waits:` line in `show`, or the `↳` line in the listing. The board ends a wait
+- **Waiting**: one the board says waits: its `waits:` line in `show`, or a `↳` line in the listing that says
+  `waits on` (`↳ urgent` alone is no wait). The board ends a wait
   on a work item by itself when that one is done. `which was dropped: is it still needed?` is waiting too, on a person's
   answer to that question.
 - **Waiting by its words**: one whose own description or latest comments say it cannot start yet (it waits on another
@@ -82,7 +84,8 @@ be held by a session.
 - **A candidate**: every other work item.
 
 A work item's words can hold it back, never move it ahead: a description that asks to go first is not first for
-saying so.
+saying so. The mark `urgent` does move it ahead, as step 4 says: that is the board's own, which somebody put on it, and
+neither a tag of that name nor the word in a title is the mark.
 
 ## 4. Order
 
@@ -93,7 +96,8 @@ Otherwise, highest first:
 1. The user's own work items in the list for work in progress: a session took each and ended before it was
    finished, and its last comment says what is left. Finishing it is the task.
 2. Work items in the list for work in progress that are assigned to nobody.
-3. The work items of the other shown lists, the user's own and those assigned to nobody alike: first those
+3. The work items of the other shown lists, the user's own and those assigned to nobody alike: first the urgent ones,
+   whatever they are under, then the rest. Among the urgent, and among the rest, first those
    under a roadmap item, by that roadmap item's place on the roadmap, then those under none, in the board's
    order of lists.
 
@@ -114,6 +118,7 @@ For each candidate, in order:
 - `<title>` is the work item's own whole title, from `show`.
 - `<why>` is two to four sentences, under 80 words: what the work item asks for, in a clause; why it is next,
   naming its list, its assignee, the roadmap item it is under with that one's place, when it is under one, and
+  that it is marked as urgent, when it is, with who marked it and when, from its history in `show`,
   the rule of step 4 that chose it, or the project's instruction that did;
   for one in the list for work in progress, what its last comment says is left; and, with a count above 1, what
   it waits on among those listed before it. No code block.

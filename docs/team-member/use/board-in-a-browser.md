@@ -34,8 +34,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
   The same dot stands at a work item that somebody else, or a session of theirs, assigned to you, at one that waits on you, and at a question that asks you, until you open it.
-  In your own work what is new stands first, and the heading counts it: "4, 1 new". The line under the first eight says how many more are new. A browser that is new to you marks what you were given in the last week.
-- **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
+  In your own work what is urgent stands first and what is new after it, and the heading counts what is new: "4, 1 new". The line under the first eight says how many more are new. A browser that is new to you marks what you were given in the last week.
+- **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item, what is urgent or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
   is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order
@@ -159,6 +159,21 @@ there is dragged by all of it, and on a phone by its handle.
   In a session it is `brigade board name me 'Rjae'`. The team's owner can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
 - **You can invite somebody** under `People`. The team's owner also removes people there, and says who is who: while something
   waits for the owner, every page of the app says so.
+
+## Mark work as urgent
+
+This needs a Brigade server newer than 0.14.0.
+
+- **Press `Not urgent`** beside `Urgency` on the open work item, or `u` on a card. The same again takes the mark off, and `z` takes
+  back what you did last. With several chosen, `u` marks all of them, and takes the mark off when all have it.
+- **The sign `! Urgent` stands wherever the work item does**: first among its tags on the board, and after its title on Home, on the
+  roadmap and in a search. The history says who put the mark on or took it off, and when.
+- **Show the urgent ones alone** with `Filter`, `Urgent`, or with `Shift+U`. The number beside it is how many there are. The filter is in the
+  address and can be starred.
+- **Nothing moves on the board or in a search.** Urgent work stands first in `Your work` on Home and under its roadmap item, there
+  also when nobody has begun it.
+- **What is done or dropped shows no mark**, and has it again when you reopen it. A roadmap item takes none: mark the work under it.
+- Nobody is told. To reach somebody, write a comment that is for them.
 
 ## When it does not let you in
 

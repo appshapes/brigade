@@ -984,7 +984,7 @@ pub fn invite(
     Ok(outcome(state, vec![made], result, now))
 }
 
-/// Gives a person the name they are shown with: the person themselves, or the team's owner (ADR 0090).
+/// Gives a person the name they are shown with: the person themselves, or the team's owner (ADR 0091).
 ///
 /// # Errors
 /// `unauthorized` when it is neither; what [`people::name`] refuses.

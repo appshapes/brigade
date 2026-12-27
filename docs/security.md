@@ -1432,14 +1432,14 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   the persons is taken for that person until the owner parts the two. In a team that moved in, a label ties nobody at all until the owner has confirmed it.
   The name a line of that list shows is the board's, which a member can change; a person who goes by other labels is
   shown with them, and such a line is confirmed only by itself.
-- **A person can be shown by a name in place of their label** ([ADR 0090](decisions/0090-show-a-person-by-a-name-of-their-own.md)).
+- **A person can be shown by a name in place of their label** ([ADR 0091](decisions/0091-show-a-person-by-a-name-of-their-own.md)).
   On a Brigade server each person gives themselves one, and the team's owner gives anybody one; the server refuses it to anyone else. It is
   free text, as a label is, and says nothing of who somebody is: the server refuses only what somebody else on the board is shown as or
   goes by, or did, and not a name that merely looks like another's. So where the board says whose word a decision or a mark is, and where the owner
   settles who is who, the label stands beside a given name. No other person is shown on the board by a name that a colleague was given, nor
   by that name with one of the colleague's labels beside it: whoever joins with such a label waits for the owner, a member who takes it later is still shown by the
   label they had before, the server refuses it for an invitation, and the app does not cut an address down to it. A colleague who takes a label with which they would
-  read as somebody who is there already is shown with the label before, too. **Whoever
+  read as somebody who is there already is shown with the label before, too. Where the owner says that two persons are one, only the labels of the one that stays count for this. **Whoever
   waits is no person yet, and can write meanwhile**: until the owner has spoken, what they write stands under the label they joined with, and that can read as
   the colleague's name, or as their label. The roster and team messages show every label as it is. Who gave a name and when is told to everybody who reads the board, and the label with it.
   Team messages and the roster have the label alone. `brigade board name` runs inside a session as in a terminal: a message that talks the

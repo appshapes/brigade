@@ -14,6 +14,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
+- **Work can be marked as urgent** (work item 677, ADR 0090). One press on `Urgency` of the open work item, or `u` on a card, puts the mark on, and the same
+  takes it off. The sign `! Urgent` stands wherever the work item does, and `Filter` finds those alone. On the board and in a search nothing moves; `Your
+  work` on Home and the work under a roadmap item have urgent work first. A session marks work with a Brigade plugin newer than 0.68.0
+  ([Mark work as urgent](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#mark-work-as-urgent)).
 - **A long work item that is done says where its ending is** (work item 668). In the board's app one line above the description leads to the comment that was
   written when the work item was moved to the list for finished work, and says how many came after it. It stands on one with five comments or
   more, where that comment is not the last and was written by the same session or person within ten minutes of the move
@@ -27,10 +31,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **What somebody gave you is marked as new on Home** (work item 640, ADR 0089). A dot stands at a work item that somebody else, or a session of theirs, assigned to
-  you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands first, and both headings count it, as in "4, 1 new".
+  you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands before the rest, after what is urgent, and both headings count it, as in "4, 1 new".
   What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
   ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
-- **A person has a name on the board** (work item 674, ADR 0090). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
+- **A person has a name on the board** (work item 674, ADR 0091). `Your name in <team>…`, in the menu at your own name, shows you by it in place of your label,
   everywhere on the board and in what you did before too. The team's owner names anybody with `Name…` under `People`, which also says who gave a name and when.
   A name that somebody else on the board has or goes by, or did, is refused. The label stands beside the name where a line says whose word something is. The contract gains
   `/v1/board/name`, and a listed person may have `named`
@@ -45,6 +49,12 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 - **The colour of a person's face comes from who they are and not from what they are called** (work item 674): it changes once with this release, and then
   stays when the name changes.
+
+### Fixed
+
+- **Home shows its titles beside an open work item in a narrow window** (work item 684). In a window of about 900 pixels, as with two windows side by side,
+  its lines had no room for a title. Home now has one column there, and where that has no room either the open work item stands alone, as on a phone, until
+  you close it. Closing one gives the focus back to its line on Home, as every other page did already.
 
 ## [0.14.0] — 2026-12-27
 

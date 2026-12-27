@@ -70,7 +70,7 @@ test("every request has an example, and every act", async () => {
   const all = (await examples()).map(([, one]) => one);
   assert.deepEqual(new Set(all.map((one) => one.request)), new Set(Object.keys(requests)));
   const acts = [
-    "add", "edit", "move", "assign", "tag", "comment", "state", "waits", "put", "order", "lists", "rename-list",
+    "add", "edit", "move", "assign", "tag", "urgent", "comment", "state", "waits", "put", "order", "lists", "rename-list",
     "hide-list", "unhide-list", "add-project", "rename-project", "edit-project", "drop-project", "comment-project", "add-requirement",
     "edit-requirement", "mark-requirement", "same-requirement", "take-back-mark", "place-requirement", "comment-requirement", "in-project", "serves", "breaks",
     "add-decision", "answer-decision", "withdraw-decision", "take-back-decision",
