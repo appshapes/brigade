@@ -93,7 +93,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0083. Let the session that moves a team propose the secret file by its name](0083-let-the-session-that-moves-a-team-propose-the-secret-file.md)
 - [0084. Let a person write to a session by its name](0084-let-a-person-write-to-a-session-by-its-name.md)
 - [0085. Wake an idle Antigravity CLI session from an agent-started waker](0085-wake-an-idle-antigravity-cli-session-from-an-agent-started-waker.md)
-- [0086. Let a comment be for somebody, and stand on their Home until they put it away](0086-let-a-comment-be-for-somebody.md)
+- [0086. Offer early Codex registration through the status line](0086-offer-early-codex-registration-through-the-status-line.md)
+- [0087. Let a comment be for somebody, and stand on their Home until they put it away](0087-let-a-comment-be-for-somebody.md)
 
 ## Record a decision
 

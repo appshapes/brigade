@@ -6,7 +6,7 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// A note is a comment that is for somebody (work item 639, ADR 0086): it
+// A note is a comment that is for somebody (work item 639, ADR 0087): it
 // stands on their Home in the board's app until they put it away or answer.
 // The board holds whom it is for and whether it was answered. Who opened it
 // and who put it away is a person's own, and no file of the board has it.

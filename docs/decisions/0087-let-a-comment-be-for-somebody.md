@@ -1,4 +1,4 @@
-# 0086. Let a comment be for somebody, and stand on their Home until they put it away
+# 0087. Let a comment be for somebody, and stand on their Home until they put it away
 
 - **Status:** Accepted
 - **Date:** 2026-12-27

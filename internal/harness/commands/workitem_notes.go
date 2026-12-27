@@ -16,7 +16,7 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// A comment that is for somebody (work item 639, ADR 0086): `brigade work-item
+// A comment that is for somebody (work item 639, ADR 0087): `brigade work-item
 // comment <number> --for <label>` writes it and tells the person as a question
 // is told; `--answers` says that a comment is the answer of this session's user.
 

@@ -43,6 +43,7 @@ type shared struct {
 	// none: the file the command writer reads for the heartbeat's model
 	// and context facts. It is local state and never logged.
 	transcriptPath string
+	model          string
 	// nativeID is the map's claude_session_id: the host's own id of the
 	// session, which a Codex CLI watcher queues into (`codex queue
 	// --thread`, card 107) and which `/new` changes under a running TUI,
@@ -80,6 +81,7 @@ type sharedSnapshot struct {
 	labelOption    string
 	doingMode      string
 	transcriptPath string
+	model          string
 	nativeID       string
 }
 
@@ -87,7 +89,7 @@ func (s *shared) snapshot() sharedSnapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return sharedSnapshot{target: s.target, name: s.name, activity: s.activity, inbound: s.inbound,
-		workspaceLabel: s.workspaceLabel, labelOption: s.labelOption, doingMode: s.doingMode, transcriptPath: s.transcriptPath,
+		workspaceLabel: s.workspaceLabel, labelOption: s.labelOption, doingMode: s.doingMode, transcriptPath: s.transcriptPath, model: s.model,
 		nativeID: s.nativeID}
 }
 
@@ -212,6 +214,11 @@ func (w *watcher) refreshMap() string {
 	w.banner.apply(m.MessageNotification, m.Interval())
 	w.state.mu.Lock()
 	w.state.inbound = pol.String()
+	// A footer registration has no model. The real hook supplies it later.
+	if m.Model != "" && m.Model != w.state.model {
+		w.state.model = m.Model
+		w.state.shown = true
+	}
 	// The roster shows the policy, so a change is heartbeated at once like
 	// an activity flip rather than at the next interval (card 53).
 	w.state.shown = w.state.shown || polChanged

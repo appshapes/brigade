@@ -1,4 +1,4 @@
-// A comment that is for somebody (work item 639, ADR 0086): it stands on their Home until they put it away or answer. Which ones a
+// A comment that is for somebody (work item 639, ADR 0087): it stands on their Home until they put it away or answer. Which ones a
 // person put away the server keeps for them alone.
 
 import { useSyncExternalStore } from "react";

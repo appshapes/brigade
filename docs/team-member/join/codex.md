@@ -33,7 +33,8 @@ names, asks you to confirm before you type anything, then reads the secret witho
 with several Claude profiles, add `--label '<label>'`: a terminal sends the address of the profile it names, the
 default profile's when it names none ([Choose your label](your-label.md#join-from-a-terminal)). Then open `codex`
 in the checkout and type one prompt; the session registers at that prompt. A resumed session (`codex resume`) and
-the new thread `/new` opens each register at their first prompt.
+the new thread `/new` opens each register at their first prompt by default. For idle terminals see
+[Register before the first prompt](../install/codex.md#register-before-the-first-prompt).
 
 ## What to know
 

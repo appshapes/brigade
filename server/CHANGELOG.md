@@ -14,7 +14,7 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
 ### Added
 
-- **A comment can be for somebody, and stands on their Home until they put it away** (work item 639, ADR 0086). `For…` under the box of a
+- **A comment can be for somebody, and stands on their Home until they put it away** (work item 639, ADR 0087). `For…` under the box of a
   comment, or `@` in the empty box, says whom it is for: a teammate, or yourself. It stands on that person's Home, whoever has the work item, until they write a comment there or
   put it away with `Put away` or the key `h`; `z` brings it back, and it is away in each of their browsers. What a session writes for somebody with a Brigade plugin newer than 0.67.0
   stands there too. The app sends nothing to Slack or mail, and says so before you send

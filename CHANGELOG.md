@@ -23,12 +23,16 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 
 ### Added
 
+- **Codex CLI can register before the first prompt** (work item 662, ADR 0086). The optional
+  [Brigade status line](docs/team-member/install/codex.md#register-before-the-first-prompt) runs locally before
+  hook trust. Once it verifies trust, a teammate can start the first turn. The default stays the same.
+
 - **An idle Antigravity CLI session wakes when a team message arrives** (work item 533, ADR 0085). The agent starts
   `brigade inbox wake` in the background when Brigade's line at the start asks for it. When a message comes and no turn
   runs, it wakes the session with a short fixed notice, and the message follows as it does on any turn. The waker
   ends with its `agy` process. `"antigravity_wake": "off"` turns it off
   ([Security, section 22](docs/security.md)).
-- **A comment on a work item can be for one person** (work item 639, ADR 0086). `brigade work-item comment <number> --for <label>`, or
+- **A comment on a work item can be for one person** (work item 639, ADR 0087). `brigade work-item comment <number> --for <label>`, or
   "tell Dana on 41 that the link works" to your session, writes a comment that stands on that person's Home of the board's app until
   they put it away or answer it, whoever has the work item. It also goes out to them, by Slack or mail where they subscribed to the digest, or else to a
   session of theirs, and the command says which, or that nobody was told. `--for me` leaves one for yourself, and sends nothing. The whole team can read it, like any

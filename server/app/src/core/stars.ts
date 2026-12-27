@@ -1,4 +1,4 @@
-// What a person starred in a team, and which comments that are for them they put away (ADR 0086). The server keeps it, for the person alone (ADR 0072), so it is there in each of their
+// What a person starred in a team, and which comments that are for them they put away (ADR 0087). The server keeps it, for the person alone (ADR 0072), so it is there in each of their
 // browsers. A star is an address in the team, from its page on: `board?tag=web`, or `board/0123456789abcdef`. What it is
 // called is the board's to say.
 

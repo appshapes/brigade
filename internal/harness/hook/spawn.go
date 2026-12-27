@@ -82,7 +82,9 @@ func (RealSpawner) Spawn(ctx context.Context, spec SpawnSpec) (int, error) {
 		return 0, err
 	}
 	pid := cmd.Process.Pid
-	_ = cmd.Process.Release()
+	// A normal hook exits immediately, but the Codex provider can live
+	// longer than its watcher. Reap the child if that happens.
+	go func() { _ = cmd.Wait() }()
 	return pid, nil
 }
 
@@ -153,6 +155,9 @@ func watcherEnviron(environ []string, w config.WatcherEnv, socket, token, logLev
 // not an error: the next prompt hook respawns it. It reports whether a
 // watcher was spawned.
 func (r *run) spawnWatcher(ctx context.Context, f facts, m *sessionmap.ByPID, pidfileWait time.Duration) bool {
+	if r.codexEnded != nil && r.codexEnded() {
+		return false
+	}
 	if !r.canInject(f) {
 		r.log.Info("no inbox socket in this session; the watcher is not started (poll_on_prompt is the fallback)")
 		return false

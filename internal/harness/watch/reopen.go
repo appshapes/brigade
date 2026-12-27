@@ -198,8 +198,8 @@ func (w *watcher) reopen(s *session) {
 			model = &m
 		}
 	}
-	if model == nil && w.model != "" {
-		m := w.model
+	if model == nil && snap.model != "" {
+		m := snap.model
 		model = &m
 	}
 	reg := &protocol.SessionRegistration{
