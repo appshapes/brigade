@@ -392,6 +392,10 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .beside dl > div { display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); align-items: center; }
 .beside dt { color: var(--quiet); }
 .beside dd button { flex-wrap: wrap; flex: 0 1 auto; max-width: 100%; margin-left: -8px; padding-block: 3px; font-weight: var(--strong); white-space: normal; text-align: left; overflow-wrap: anywhere; }
+/* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
+.when-done button { display: inline; min-height: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
+.when-done button:hover:not(:disabled) { background: none; }
+.when-done .whole { white-space: nowrap; }
 .description { display: grid; justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
 .beside .head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }
@@ -827,6 +831,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .home-parts { grid-template-columns: minmax(0, 1fr); }
   .late { justify-items: end; }
   .quiet-link { display: inline-flex; align-items: center; min-height: var(--control); }
+  .when-done button { padding-block: 8px; }
   .hits a { grid-template-columns: 2.6rem minmax(0, 1fr); }
   .hits .in { grid-area: 2 / 2; }
   dialog.picker, dialog.at { width: calc(100vw - 16px); margin: 8px auto auto; }

@@ -38,7 +38,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
   an address you send shows the same to a colleague who is let in. Each list is in the team's own order
   ([Order a list](work-items.md#order-a-list)), and the list for finished work has the last changed first. A click opens a work item with its description, its
-  comments and its history.
+  comments and its history. One that is done and has five comments or more says above its description where the comment stands that was
+  written when it was moved to the list for finished work, and how many came after it.
 - **How work stands**: `Open`, `Later`, `Ended` and `All` over the board choose between what is on the lists, what is put off,
   what is done or dropped, and everything. The bar says how many more are put off; in a narrow window its words
   give way to signs, and the number stands on `Later`.

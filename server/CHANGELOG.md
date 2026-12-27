@@ -4,6 +4,21 @@ The server, `brigade-server`, is released apart from the Brigade plugin, with it
 (`server-v<version>`). The plugin's changes are in [the repository's changelog](../CHANGELOG.md). The contract
 between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Added
+
+- **A long work item that is done says where its ending is** (work item 668). In the board's app one line above the description leads to the comment that was
+  written when the work item was moved to the list for finished work, and says how many came after it. It stands on one with five comments or
+  more, where that comment is not the last and was written by the same session or person within ten minutes of the move
+  ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+
 ## [0.14.0] — 2026-12-27
 
 **Who must act**
