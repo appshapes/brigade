@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and is frozen at BAP/1 ([`docs/protocol-v1.md`](docs/protocol-v1.md)); a protocol change that an existing
 conforming adapter would fail is a new protocol major, not a Brigade release.
 
-## [Unreleased]
+## [0.68.0] — 2026-12-27
 
 **Who must act**
 
@@ -37,7 +37,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
   they put it away or answer it, whoever has the work item. It also goes out to them, by Slack or mail where they subscribed to the digest, or else to a
   session of theirs, and the command says which, or that nobody was told. `--for me` leaves one for yourself, and sends nothing. The whole team can read it, like any
   comment. When you have told your session what you answer, it writes that with `--answers`, and the comment leaves your Home.
-  Home needs a Brigade server newer than 0.13.0; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
+  Home needs a Brigade server of 0.14.0 or later; without one the comment says whom it is for and is sent all the same. A teammate's older Brigade shows the comment
   without the name ([Work items](docs/team-member/use/work-items.md)).
 
 ## [0.67.0] — 2026-12-26
