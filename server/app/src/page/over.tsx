@@ -358,7 +358,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   // What two keys do stands here once.
   const [all] = useState(() => commands().filter(({ isNot }) => !isNot).filter((one, at, every) => every.findIndex(({ name, group }) => name === one.name && group === one.group) === at));
   const [words, setWords] = useState("");
-  const { found } = useSearch(words);
+  const { found, state } = useSearch(words);
   const options = useMemo(() => {
     const run = items ? [] : all.map((command, at): Option => ({
       key: `do ${at}`, name: command.name, group: command.about ?? command.group, ...(command.keys ? { hint: <Keys keys={command.keys} /> } : {}),
@@ -377,8 +377,8 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
       if (!one) return [];
       const project = shown.projects?.find(({ id }) => id === one.project)?.name;
       return [{
-        key: ofRequirement(one.project, hit.id), name: [one.label, one.title].filter(Boolean).join(" "), shows: <Marked text={one.title} words={words} />, group: "Requirements", mark: <span className="number">{one.label}</span>,
-        hint: hit.in === "title" ? <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && ` · ${project}`}</span> : <>{project && `${project}: `}<Excerpt of={hit} words={words} /></>,
+        key: ofRequirement(one.project, hit.id), name: `${one.label} ${one.title}`, shows: <Marked text={one.title} words={words} />, group: "Requirements", mark: <span className="number"><Marked text={one.label} words={words} /></span>,
+        hint: hit.in === "title" ? <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span> · <Marked text={project} words={words} /></span>}</span> : <>{project && <><Marked text={project} words={words} />: </>}<Excerpt of={hit} words={words} /></>,
       }];
     }),
     ...found.flatMap((hit): Option[] => {
@@ -393,7 +393,7 @@ function Menu({ items, commands, close }: { items: boolean; commands: () => Comm
   };
   return (
     <Pick
-      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} words={setWords}
+      label={items ? "Search by title, number or any text" : "What do you want to do?"} close={close} options={options} found={texts} isDue={state === "asks"} words={setWords}
       none={words ? "Nothing has these words." : "Type a word or a number."}
       pick={(key) => (key.startsWith("do ") ? all[Number(key.slice(3))]!.run() : go(key))}
     />

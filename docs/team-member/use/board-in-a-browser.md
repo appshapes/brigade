@@ -49,7 +49,7 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   it or that a session decided it by itself, and what is waited on since. One that was taken back, or that something else took the
   place of, stays there and says so first.
 - **The roadmap, the lists, who is in the team, and a search** over titles, descriptions and comments, of the work items and of what the projects are to do: `R17`, or a
-  project's name and `R17`, finds that requirement first, and a press leads to it on its project's page. Every word you typed is
+  project's name and `R17`, finds that requirement first on the page `Search`, and a press leads to it on its project's page. Every word you typed is
   marked in what was found; the down arrow goes from the words into it, Enter opens one, and Escape comes back to it.
 - **The roadmap as Now, Next and Later.** A roadmap item is under Now while work under it is in progress, with that work beneath
   it; under Next, in the roadmap's order, until then; and under Later when it is put off. Nobody has to say which: it follows from

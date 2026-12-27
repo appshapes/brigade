@@ -276,6 +276,34 @@ fn a_search_finds_requirements_of_every_project_that_is_not_dropped() {
         ["e2", "e1"],
         "the beginning of a label is in the label"
     );
+    // Of two projects that share a word, first the one that has more of what was typed, though its name comes later.
+    let shared = made(&[
+        project(lantern, "Brigade app"),
+        project(harbour, "Brigade server"),
+        requirement(
+            "00000000000000e1",
+            3,
+            lantern,
+            "R17",
+            "Shows what the server said",
+            "",
+        ),
+        requirement("00000000000000e2", 4, harbour, "R17", "Answers in time", ""),
+        file(
+            "requirements",
+            "00000000000000e2",
+            2,
+            5,
+            json!({"requirement": {"label": "P3"}}),
+        ),
+    ]);
+    let (found, _) = shared.search("brigade server r17", 50);
+    let ids_of: Vec<&str> = found.iter().map(|one| one.id).collect();
+    assert_eq!(
+        ids_of,
+        ["00000000000000e2", "00000000000000e1"],
+        "and by a label that it had before"
+    );
     // Among the work items by one rule.
     assert_eq!(ids("printed"), ["e3", "e1", "a2"]);
     assert_eq!(ids("paper"), ["e1"]);

@@ -41,7 +41,7 @@ for (const browser of BROWSERS) {
     await box(page).fill("r7");
     await found(page, 7).waitFor();
     assert.equal(await hits(page).first().getAttribute("href"), await found(page, 7).getAttribute("href"), "it stands first");
-    assert.equal(await found(page, 7).locator(".number").innerText(), "R7");
+    assert.equal(await found(page, 7).locator(".number mark").innerText(), "R7", "what was typed is marked");
     assert.equal(await found(page, 7).locator(".title").innerText(), titleOf(session, 7));
     assert.equal(await found(page, 7).locator(".in").innerText().then((text) => text.replace(/\s+/g, " ")), "Not yet · Lantern");
     await found(page, 7).click();
@@ -111,6 +111,35 @@ for (const browser of BROWSERS) {
     await page.keyboard.type("lantern r1");
     await dialog(page).getByRole("option", { name: titleOf(session, 1) }).first().click();
     await isAt(page, 1);
+  });
+
+  each("Enter in the menu waits for what the words as they are find", async (session, page) => {
+    await session.open("board");
+    await page.keyboard.press("/");
+    await page.keyboard.type("lantern r");
+    await dialog(page).getByRole("option").first().waitFor();
+    const first = await dialog(page).getByRole("option").first().innerText();
+    assert.ok(!first.includes(titleOf(session, 7)), "another one stands first until then");
+    await page.keyboard.type("7");
+    await page.keyboard.press("Enter");
+    await isAt(page, 7);
+  });
+
+  each("a click that left the focus on a requirement does not take a key from the work item that is pointed at", async (session, page) => {
+    const item = session.some(({ list }) => list === "doing");
+    elsewhere(session.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Say what R7 is" } });
+    await session.open("search?words=r7");
+    await found(page, 7).waitFor();
+    // A press that goes nowhere here, as one that opens another tab.
+    await page.evaluate(() => addEventListener("click", (event) => (event.preventDefault(), event.stopPropagation()), { capture: true, once: true }));
+    const box = (await found(page, 7).boundingBox())!;
+    await page.mouse.click(box.x + 80, box.y + 10);
+    await found(page, 7).evaluate((row) => (row as HTMLElement).focus());
+    const other = (await page.locator(`.hits [data-id="${item.id}"]`).boundingBox())!;
+    await page.mouse.move(other.x + 60, other.y + 8);
+    await page.mouse.move(other.x + 80, other.y + 10);
+    await page.keyboard.press("a");
+    await dialog(page).waitFor();
   });
 
   each("on a phone the end of a row is cut in the project's name and never in how it stands", async (session, page) => {

@@ -498,16 +498,17 @@ struct Hit<'a> {
     id: &'a str,
     updated_at: Instant,
     requirement: Option<&'a Requirement>,
-    /// Before everything else stands a requirement that was asked for by its project and its label, then one by its label
-    /// alone, in the order of the projects.
-    rank: (u8, usize),
+    /// Before everything else stand the requirements whose label is one of the words: the more of the words the name of
+    /// its project has the sooner, and else in the order of the projects.
+    rank: Rank,
     place: Place,
     text: &'a str,
     at: usize,
     length: usize,
 }
 
-const NOT_NAMED: (u8, usize) = (2, 0);
+type Rank = (bool, std::cmp::Reverse<usize>, usize);
+const NOT_NAMED: Rank = (true, std::cmp::Reverse(0), 0);
 
 /// The texts that a search looks in: the title's, the description's and each comment's.
 fn texts_of<'a>(titles: &[&'a str], description: &'a str, comments: &'a [Comment]) -> Vec<(Place, &'a str)> {
@@ -1081,8 +1082,8 @@ impl Board {
 
     /// The work items and the requirements that have every word of `query`, letter case aside, in the title, the
     /// description or the comments: `most` of them, those found in a title first, then in a description, then in a
-    /// comment, and the last changed first among each. A requirement whose label is one of the words is before them all, and
-    /// first the one whose project is named with it. The name of its project counts for each: "Lantern R17" is one. Those of a dropped project,
+    /// comment, and the last changed first among each. A requirement whose label is one of the words, or
+    /// was, is before them all, and first the one whose project's name has the most of the others. The name of its project counts for each: "Lantern R17" is one. Those of a dropped project,
     /// whose page nothing leads to, are left out. It says too whether there are more.
     #[must_use]
     pub fn search(&self, query: &str, most: usize) -> (Vec<Found<'_>>, bool) {
@@ -1119,25 +1120,25 @@ impl Board {
             let Some((nth, project)) = projects.get(one.project.as_str()) else {
                 continue;
             };
-            let texts = texts_of(
-                &[&one.label, &one.title.text],
-                &one.text.text,
-                &one.record.comments,
-            );
+            let mut titles = vec![one.label.as_str()];
+            titles.extend(one.former_labels.iter().map(String::as_str));
+            let is_named = titles
+                .iter()
+                .any(|label| words.contains(&without_case(label).as_str()));
+            titles.push(&one.title.text);
+            let texts = texts_of(&titles, &one.text.text, &one.record.comments);
             if let Some((place, text, at, length)) = first_of(&texts, &words, project) {
                 hits.push(Hit {
                     id: &one.record.id,
                     updated_at: one.record.updated_at,
                     requirement: Some(one),
-                    rank: if !words.contains(&without_case(&one.label).as_str()) {
-                        NOT_NAMED
-                    } else if without_case(project)
-                        .split_whitespace()
-                        .any(|name| words.contains(&name))
-                    {
-                        (0, *nth)
+                    rank: if is_named {
+                        let name = without_case(project);
+                        let names: Vec<&str> = name.split_whitespace().collect();
+                        let named = words.iter().filter(|word| names.contains(word)).count();
+                        (false, std::cmp::Reverse(named), *nth)
                     } else {
-                        (1, *nth)
+                        NOT_NAMED
                     },
                     place,
                     text,

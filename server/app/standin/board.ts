@@ -134,8 +134,8 @@ export class Board {
   search(query: string): SearchAnswer {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return { found: [] };
-    const hits: (Found & { rank: number; place: number; updated: string })[] = [];
-    const look = (id: string, titles: string[], description: string, comments: Comment[], updated: string, project = "", more?: Pick<Found, "requirement"> & { rank: number }) => {
+    const hits: (Found & { rank: number[]; place: number; updated: string })[] = [];
+    const look = (id: string, titles: string[], description: string, comments: Comment[], updated: string, project = "", more?: Pick<Found, "requirement"> & { rank: number[] }) => {
       const texts = [...titles, description, ...comments.map(({ text }) => text)];
       const lower = texts.map((text) => text.toLowerCase());
       if (!words.every((word) => project.includes(word) || lower.some((text) => text.includes(word)))) return;
@@ -154,7 +154,7 @@ export class Board {
           text.slice(start, start + word.length),
           flat(text.slice(start + word.length, start + 100)),
         ],
-        rank: Infinity,
+        rank: [1, 0, 0],
         place,
         updated,
         ...more,
@@ -163,13 +163,14 @@ export class Board {
     for (const { whole } of this.held.values()) look(whole.id, [whole.title], whole.description ?? "", whole.comments, whole.updated_at);
     this.projects.wholes().forEach(({ name, requirements }, nth) => {
       const project = name.toLowerCase();
-      for (const { id, label, title, text, comments, history, ...one } of requirements) {
-        const isNamed = words.includes(label.toLowerCase());
-        const rank = !isNamed ? Infinity : project.split(" ").some((word) => words.includes(word)) ? nth - 1000 : nth;
-        look(id, [label, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads } });
+      const named = words.filter((word) => project.split(/\s+/).includes(word)).length;
+      for (const { id, label, former_labels = [], title, text, comments, history, ...one } of requirements) {
+        const labels = [label, ...former_labels];
+        const rank = labels.some((label) => words.includes(label.toLowerCase())) ? [0, -named, nth] : [1, 0, 0];
+        look(id, [...labels, title.text], text.text, comments, history.at(-1)?.at ?? "", project, { rank, requirement: { project: one.project, label, title: title.text, reads: one.reads } });
       }
     });
-    hits.sort((a, b) => (a.rank === b.rank ? 0 : a.rank - b.rank) || a.place - b.place || (a.updated < b.updated ? 1 : -1));
+    hits.sort((a, b) => a.rank.reduce((so, one, nth) => so || one - b.rank[nth]!, 0) || a.place - b.place || (a.updated < b.updated ? 1 : -1));
     const found = hits.slice(0, 50).map(({ rank: _, place: __, updated: ___, ...hit }) => hit);
     return hits.length > 50 ? { found, more: true } : { found };
   }

@@ -98,9 +98,9 @@ function RequirementHit({ id, one, excerpt, words }: { id: string; one: FoundReq
   return (
     <li>
       <a href={`/app/${team}/projects/${one.project}#${id}`} data-way={ofRequirement(one.project, id)} onClick={click}>
-        <span className="number">{one.label}</span>
+        <span className="number"><Marked text={one.label} words={words} /></span>
         <span className="title"><Marked text={one.title} words={words} /></span>
-        <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· {project}</span>}</span>
+        <span className="in"><Sign is={one.reads} />{READS[one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>
         {excerpt && <Excerpt of={excerpt} words={words} />}
       </a>
     </li>
