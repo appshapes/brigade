@@ -14,7 +14,7 @@ import { atOf } from "./dialog.tsx";
 import { News } from "./home.tsx";
 import { called, numbered } from "./looks.tsx";
 import { areConfirmed, Part } from "./project.tsx";
-import { countWords, READS, Sign } from "./requirement.tsx";
+import { countWords, inFull, Sign } from "./requirement.tsx";
 import { useLastShown, useTeam, When } from "./team.tsx";
 import { useFocusAfter, useReads, useToProject, useUi, useWhere } from "./ui.tsx";
 
@@ -221,5 +221,5 @@ function Answered({ shown, page, line }: { shown: Shown; page: Project; line: Li
   const said = answerTo(one, line);
   if (!said) return <span className="quiet small">Asked no more</span>;
   const who = said.by_id === shown.you ? "you" : (called(shown, said.by) || "somebody");
-  return <span className="quiet small">{said.isSame ? "Still so" : READS[standingOf(page, one)]}, said by {who} <When at={said.at} /></span>;
+  return <span className="quiet small">{said.isSame ? "Still so" : inFull(standingOf(page, one))}, said by {who} <When at={said.at} /></span>;
 }

@@ -99,6 +99,25 @@ for (const browser of BROWSERS) {
     await until(() => [4, 9, 12, 17, 21].every((nth) => there(session, LANTERN, nth).doubt), "all five in doubt again");
     await page.getByRole("button", { name: "Yes, all 5 are still so" }).waitFor();
     await count(page, 30);
+    // The page asks each again, and nothing beside it asks the same.
+    await page.getByRole("status").getByText("5 put back").waitFor();
+    assert.equal(await page.getByText("What you did may change").count(), 0);
+  });
+
+  each("what was said ahead is confirmed for all of a release, as on the project's own page", async (session, page) => {
+    const all = (session.board().projects as unknown as { all: Map<string, { requirements: Requirement[] }> }).all.get(LANTERN)!.requirements;
+    const since = { releases: ["00000000000000f2"] };
+    for (const nth of [35, 36, 37]) all[nth - 1]!.coming = [{ version: "7b1c22d9", is: "holds", since, at: "2026-12-26T09:00:00Z", by: "dana@example.com" } as never];
+    await session.open("projects");
+    await count(page, 33);
+    await page.getByText("These 3 were expected with it. Are they so?").waitFor();
+    await row(page, LANTERN, 35).getByText("Said to hold with server 0.13.0").waitFor();
+    await page.getByRole("button", { name: "Yes, all 3 are so" }).click();
+    await page.getByRole("status").getByText("All 3 are confirmed for server 0.13.0").waitFor();
+    await until(() => [35, 36, 37].every((nth) => there(session, LANTERN, nth).mark?.is === "holds"), "all three hold");
+    await page.keyboard.press("z");
+    await until(() => [35, 36, 37].every((nth) => !there(session, LANTERN, nth).mark), "one undo for the three");
+    await page.getByRole("button", { name: "Yes, all 3 are so" }).waitFor();
   });
 
   each("one that is refused says which, and waits as before", async (session, page) => {
@@ -241,5 +260,8 @@ for (const browser of BROWSERS) {
     await row(page, LANTERN, 4).getByRole("button", { name: /^Yes/ }).click();
     await row(page, LANTERN, 4).getByText("Still so, said by you now").waitFor();
     assert.equal((await row(page, LANTERN, 4).boundingBox())!.height, height);
+    await row(page, LANTERN, 9).getByRole("button", { name: /^No/ }).click();
+    const over = await dialog(page).evaluate((box) => [box, ...box.querySelectorAll("*")].filter((one) => one.getBoundingClientRect().right > box.getBoundingClientRect().right + 0.5 || (one instanceof HTMLElement && one.matches("dialog, .inside, form") && one.scrollWidth > one.clientWidth)).map((one) => one.className));
+    assert.deepEqual(over, [], "nothing of the dialog is cut off");
   }, { context: { viewport: { width: 320, height: 700 } } });
 }

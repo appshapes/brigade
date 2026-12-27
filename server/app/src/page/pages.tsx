@@ -13,7 +13,7 @@ import { Icon } from "./icons.tsx";
 import { ofRequirement } from "../core/named.ts";
 import { Face, ItemMark, ListMark, numbered, standWord, Title, whereWord } from "./looks.tsx";
 import { Excerpt, Marked, projectOf, useSearch } from "./over.tsx";
-import { READS, Sign } from "./requirement.tsx";
+import { inFull, Sign } from "./requirement.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useOpenItem, useQuery, useToProject, useWhere, useWords } from "./ui.tsx";
 
@@ -104,7 +104,7 @@ function RequirementHit({ id, one, excerpt, words }: { id: string; one: FoundReq
       <a href={`/app/${team}/projects/${one.project}#${id}`} data-way={ofRequirement(one.project, id)} onClick={click}>
         <span className="number"><Marked text={one.label} words={words} /></span>
         <span className="title"><Marked text={one.title} words={words} /></span>
-        <span className="in"><Sign is={one.awaits ? "awaits" : one.reads} />{READS[one.awaits ? "awaits" : one.reads]}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>
+        <span className="in"><Sign is={one.awaits ? "awaits" : one.reads} />{inFull(one.awaits ? "awaits" : one.reads)}{project && <span className="cut">· <Marked text={project} words={words} /></span>}</span>
         {excerpt && <Excerpt of={excerpt} words={words} />}
       </a>
     </li>

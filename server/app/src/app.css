@@ -730,8 +730,9 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .tally h2 { flex: 1 0 auto; }
 .project .tally button { padding: 0 7px; }
 .tally [aria-pressed="true"] { background: var(--chosen); }
-.tally .to-answer { position: relative; margin-left: 12px; color: var(--warn); font-weight: var(--strong); }
-.tally .to-answer::before { content: ""; position: absolute; left: -7px; height: 16px; border-left: 1px solid var(--line); }
+.tally .to-answer { margin: 0 8px 0 0; color: var(--warn); font-weight: var(--strong); }
+/* Together, so that none stands alone on a second line. */
+.tally .counts-of { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -7px; }
 .page.project .needs h2 { margin-top: 30px; color: var(--quiet); font-size: var(--body); }
 .need { display: grid; grid-template-columns: 6.4rem minmax(0, 1fr); gap: 4px 12px; padding: 14px 0 16px; }
 /* Room for the ring of one that was gone to. */
@@ -793,7 +794,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .need .acts button { min-height: 26px; padding: 0 8px; color: var(--quiet); font-size: var(--small); }
 .its-comments { display: grid; gap: 8px; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--line); }
 .of-goal.breaks, .of-goal.breaks .icon { color: var(--bad); }
-.mark-it { display: grid; gap: 10px; padding: 10px; }
+.mark-it { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 10px; }
 .mark-it fieldset { display: grid; border: 0; padding: 0; margin: 0; }
 .mark-it fieldset label { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: var(--round); }
 .mark-it fieldset label:hover { background: var(--over); }
@@ -804,6 +805,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .mark-it label:has(:focus-visible) { outline: 2px solid var(--act); outline-offset: 1px; }
 .mark-it label { position: relative; }
 .mark-it .tick, .mark-it .since { display: flex; align-items: center; gap: 8px; }
+.mark-it .since { flex-wrap: wrap; }
 .mark-it .either { display: inline-flex; padding: 2px; gap: 2px; }
 .mark-it .either label { min-height: 26px; padding: 0 8px; }
 .mark-it .either label:hover { background: none; }
@@ -968,7 +970,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .of-goal { flex-wrap: wrap; row-gap: 0; }
   .of-goal .cut { flex: 1; white-space: normal; }
   .of-goal .quiet { flex: 1 0 calc(100% - 20px); margin-left: 20px; }
-  .tally h2 { flex: 1 0 100%; }
+  .side h2 a { min-height: var(--control); }
 }
 
 /* A question and what was decided. */
@@ -1044,6 +1046,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .waits-for .has-act a .end { display: none; }
   .projects .lines .unsure { flex-wrap: wrap; gap: 0 8px; }
   .projects .lines .unsure > a { flex: 1 0 100%; }
+  .projects .unsure .acts button { min-width: var(--control); }
   .projects .lines .unsure > .acts, .projects .lines .unsure > .quiet { padding: 0 0 8px 34px; }
   /* As high as the buttons that stood there: the next row stays under the finger that pressed one. */
   .projects .lines .unsure > .quiet { display: flex; align-items: center; gap: .35em; min-height: calc(var(--control) + 8px); }

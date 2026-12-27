@@ -26,6 +26,8 @@ import { useOpenItem, useUi, type Ui } from "./ui.tsx";
 export const READS: Record<Standing, string> = {
   holds: "Holds", in_part: "In part", not_yet: "Not yet", no_longer: "No longer", awaits: "Awaits", dropped: "Dropped", replaced: "Replaced", unsaid: "Not said",
 };
+/** The same where there is room to say what it awaits. */
+export const inFull = (is: Standing): string => (is === "awaits" ? "Awaits a release" : READS[is]);
 /** How many stand so, as the counts say it. */
 export const countWords = (is: Standing, count: number): string =>
   `${count} ${is === "holds" ? (count === 1 ? "holds" : "hold") : is === "awaits" ? (count === 1 ? "awaits a release" : "await a release") : READS[is].toLowerCase()}`;

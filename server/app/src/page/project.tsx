@@ -188,11 +188,13 @@ function Whole({ project }: { project: Project }) {
         <div className="on-narrow"><Waits project={project} /></div>
         <div ref={overRows} className="tally" role="group" aria-label="Show only">
           <h2>What it must do</h2>
-          {SHOWN.flatMap((is) => {
-            const count = requirements.filter((one) => standingOf(project, one) === is).length;
-            return count > 0 ? [pick(is, <Sign is={is} />, countWords(is, count))] : [];
-          })}
           {answers > 0 && pick("answer", null, `${answers} to answer`)}
+          <div className="counts-of">
+            {SHOWN.flatMap((is) => {
+              const count = requirements.filter((one) => standingOf(project, one) === is).length;
+              return count > 0 ? [pick(is, <Sign is={is} />, countWords(is, count))] : [];
+            })}
+          </div>
         </div>
         {requirements.length === 0 && (
           <Empty icon="check" title="What will be true when it is done?">

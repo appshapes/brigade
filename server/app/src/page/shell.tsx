@@ -227,7 +227,7 @@ function ToSay() {
   const { store, act } = useTeam();
   const shown = useShown();
   const ui = useUi();
-  const { project } = useWhere();
+  const { page, project } = useWhere();
   const { toSay } = useTelling();
   // Its project is read for as long as it is asked: somebody may have answered, or have opened the work again.
   const projects = [...new Set(toSay.flatMap((one) => (one.store === store ? [onProject(one.id)!.project] : [])))].join();
@@ -238,8 +238,8 @@ function ToSay() {
   const all = toSay.filter((one) => {
     const now = requirementOf(shown.pages, one.id)?.one;
     const its = shown.pages.get(onProject(one.id)!.project);
-    // Its own page asks it already.
-    return one.store === store && onProject(one.id)!.project !== project && !!now && !!its && ("done" in one.asks ? isDone(its, now) : !!now.doubt);
+    // Its own page asks it already, and the page of all projects asks of every one.
+    return one.store === store && !(page === "projects" && !project) && onProject(one.id)!.project !== project && !!now && !!its && ("done" in one.asks ? isDone(its, now) : !!now.doubt);
   });
   // What was done to many asks many things: they are on their project's page, and this says that they are.
   const of = projects.split(",").map((project) => [project, all.filter((one) => one.isOfSeveral && onProject(one.id)!.project === project)] as const);

@@ -148,7 +148,7 @@ export function headOf(project: Project, { first, lines }: Group): string {
 export function asksOf({ first: { kind, cause, mark }, lines: { length } }: Group): string {
   const [these, still, so] = length === 1 ? ["this", "Is it still so?", "Is it so?"] : [`these ${length}`, "Are they still so?", "Are they so?"];
   const These = these[0]!.toUpperCase() + these.slice(1);
-  if (kind === "confirm") return `${These} ${length === 1 ? "was" : "were"} said ahead for ${mark!.since && "releases" in mark!.since && mark!.since.releases.length > 1 ? "them" : "it"}. ${so}`;
+  if (kind === "confirm") return `${These} ${length === 1 ? "was" : "were"} expected with ${mark!.since && "releases" in mark!.since && mark!.since.releases.length > 1 ? "them" : "it"}. ${so}`;
   if (kind === "done") return `Nobody has said whether ${these} ${length === 1 ? "holds. Does it?" : "hold. Do they?"}`;
   switch (cause!.cause) {
     case "released": return `It carried work for ${these}. ${still}`;
