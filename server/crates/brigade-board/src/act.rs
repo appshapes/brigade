@@ -117,11 +117,15 @@ pub enum Act {
         add: Vec<String>,
         remove: Vec<String>,
     },
-    /// A comment, and the id of the person it is for: written in the app it is on their Home alone.
+    /// A comment, and the id of the person it is for: written in the app it is on their Home alone. `answers` is the
+    /// comments for its writer that the page showed them, by their versions: one that came while the page was offline is
+    /// not among them, and still waits.
     Comment {
         id: String,
         text: String,
         r#for: Option<String>,
+        #[serde(default)]
+        answers: Vec<String>,
     },
     /// How it is said to stand: open, put off, done or dropped.
     State {
@@ -1717,7 +1721,12 @@ impl Act {
                 set.tags = (next != item.tags).then_some(next);
                 item
             }
-            Self::Comment { id, text, r#for } => {
+            Self::Comment {
+                id,
+                text,
+                r#for,
+                answers,
+            } => {
                 note.text = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
                 let item = board.item_of(id)?;
                 if let Some(person) = r#for {
@@ -1730,7 +1739,7 @@ impl Act {
                 }
                 if who.session.is_empty() {
                     let hand = board.people.who(who.member, who.person, who.at);
-                    note.answers = answered_by_hand(&item.comments, &hand);
+                    note.answers = answered_by_hand(&item.comments, &hand, answers);
                 }
                 item
             }

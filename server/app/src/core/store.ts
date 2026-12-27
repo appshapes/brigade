@@ -1,7 +1,7 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
 import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, RequirementWhole, ToSay } from "../shapes.ts";
-import { actOf, added, after, answeredBy, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
+import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
 import type { KeptAct } from "./kept.ts";
@@ -567,7 +567,7 @@ export class Store {
         const comment: Comment = { at, text: act.text, ...(you ? { by: you.name, by_id: you.id } : {}) };
         const whom = this.frame.people.find((person) => person.id === act.for);
         if (whom) Object.assign(comment, { for: whom.name, for_id: whom.id });
-        whole = { ...whole, comments: [...answeredBy(whole.comments, you?.id), comment] };
+        whole = { ...whole, comments: [...answeredBy(whole.comments, act.answers), comment] };
       }
     }
     this.laid.set(id, { of: had.one, sent: key, whole });
@@ -583,6 +583,11 @@ export class Store {
   /** Hands back what the act is on, which for something new is the name that this tab gave it. */
   act(act: Act, how: How = {}): string | undefined {
     if (!this.shown) return undefined;
+    if (act.do === "comment") {
+      // What they had before them when they wrote it, which can be long before the server hears of it.
+      const answers = answersOf(this.whole(this.now(act.id))?.comments ?? [], this.team?.you);
+      if (answers.length > 0) act = { ...act, answers };
+    }
     if (act.do === "answer-decision" || act.do === "withdraw-decision") this.back.delete(this.now(act.version));
     const sent = this.toSend(act, how);
     const { id } = sent;

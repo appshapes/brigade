@@ -125,10 +125,11 @@ func noteStanding(it *workitem.Item, self workitem.Member) string {
 	return what + ": this one leaves that as it is (--answers, only when your user has answered in words)"
 }
 
-// tellNote sends a comment to the person it is for, the way a question is
+// tellNote sends a comment to the person it is for, whom the command was
+// given by that name, the way a question is
 // sent (sendDecision), and says how, or why nobody was told. The comment is
 // on the board already, so a send that fails is no error of the command.
-func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, who workitem.Author, text string, home bool) (*decisionSent, string) {
+func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to workitem.Member, given string, who workitem.Author, text string, home bool) (*decisionSent, string) {
 	t, err := inv.resolveSession("")
 	if err != nil {
 		inv.logger().Warn("work-item: the comment was not sent", log.Err(err))
@@ -139,15 +140,9 @@ func (inv Invocation) tellNote(it *workitem.Item, board *workitem.Board, to work
 		inv.logger().Warn("work-item: the roster could not be read", log.Err(err))
 		return nil, "the roster could not be read (" + string(codeOf(err)) + ")"
 	}
-	// The person by the name that was given, and by each label of theirs.
-	names := []string{to.Label}
-	if p := board.Person(to.ID); p != nil {
-		for _, l := range slices.Backward(p.Labels) {
-			if l.SharedFrom.IsZero() && !slices.ContainsFunc(names, func(had string) bool { return workitem.SameMember(had, l.Label) }) {
-				names = append(names, l.Label)
-			}
-		}
-	}
+	// The person by the name that was given, by the one the board shows, and by
+	// each label of theirs.
+	names := append([]string{given, to.Label}, board.LabelsOf(to.ID)...)
 	var recipients []string
 	if t.session.StateFolder != "" {
 		reports, err := state.ReadReports(t.session.StateFolder)

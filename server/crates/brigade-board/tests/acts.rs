@@ -218,7 +218,7 @@ fn what_only_the_app_can_ask() {
     }
 }
 
-/// A comment by a person's own hand names the comments for them that stand there, but for what they wrote to themselves.
+/// A comment by a person's own hand names the comments for them that stand there and that their page showed them, but for what they wrote to themselves.
 #[test]
 fn a_comment_answers_what_stands_there_for_its_writer() {
     let (id, kim) = ("00000000000000a1", "00000000000000c5");
@@ -238,8 +238,10 @@ fn a_comment_answers_what_stands_there_for_its_writer() {
         change(4, json!({"by_id": "00000000000000c1", "comment": "For nobody."})),
     ];
     let board = Board::of(files.iter().map(|(path, text)| (path.as_str(), text.as_bytes())));
-    let answers = |session| {
-        let act: Act = serde_json::from_value(json!({"do": "comment", "id": id, "text": "Yes."})).unwrap();
+    let answers = |session, showed: Value| {
+        let act: Act =
+            serde_json::from_value(json!({"do": "comment", "id": id, "text": "Yes.", "answers": showed}))
+                .unwrap();
         let mut who = Author {
             member: "Kim Ortiz",
             person: kim,
@@ -253,8 +255,11 @@ fn a_comment_answers_what_stands_there_for_its_writer() {
             .get("answers")
             .cloned()
     };
-    assert_eq!(answers(""), Some(json!(["00000002"])));
-    assert_eq!(answers("worker"), None);
+    let all = json!(["00000002", "00000003", "00000004", "00000009"]);
+    assert_eq!(answers("", all.clone()), Some(json!(["00000002"])));
+    assert_eq!(answers("worker", all), None);
+    // One that came while their page was offline: it had not shown them that one.
+    assert_eq!(answers("", json!([])), None);
 }
 
 /// Whoever renames says the name they read: another name by now is somebody else's, and the same name is no conflict.

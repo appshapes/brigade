@@ -330,7 +330,7 @@ export class Board {
         const held = this.of(act.id);
         const text = checked(act.text, LIMITS.comment, "text", block);
         const whom = act.for === undefined ? undefined : this.people.find(({ id }) => id === act.for) ?? refuse("invalid_input", "no_such_person", "That person is not in the team.", "for");
-        answers(held.whole.comments, by);
+        answers(held.whole.comments, by, act.answers);
         held.whole.comments.push({ at: now(), ...said(by), text, ...(whom && { version: randomBytes(4).toString("hex"), for: whom.name, for_id: whom.id }) });
         return this.write(held, by, "commented");
       }
@@ -722,9 +722,9 @@ function itemOf(whole: Whole): Item {
   return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }) };
 }
 
-/** What somebody's own hand answers with a comment: what is for them there, but for what they wrote themselves. */
-function answers(comments: Comment[], { person, session }: Author): void {
-  for (const one of comments) if (person && !session && one.version && one.for_id === person.id && one.by_id !== person.id) one.answered = true;
+/** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */
+function answers(comments: Comment[], { person, session }: Author, showed: string[] = []): void {
+  for (const one of comments) if (person && !session && one.version && showed.includes(one.version) && one.for_id === person.id && one.by_id !== person.id) one.answered = true;
 }
 
 export function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {

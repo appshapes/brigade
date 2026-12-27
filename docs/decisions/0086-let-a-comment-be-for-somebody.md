@@ -22,14 +22,16 @@ and a wait on a member, which holds a work item up. A comment for somebody is ne
   being new and nothing else.
 - A comment that they write on the work item in the app with their own hand is an answer. A session's comment is one only with `--answers`, which its skill allows
   when its user has answered in words. A note of the writer's own goes only by being put away or by `--answers`.
-- An answer names the notes that it answers, those that stood there when it was written. A note that reaches the board late, from a machine that was
-  offline, is thus not answered by what was said without it. A decision answers no note.
+- An answer names the notes that it answers: those that its writer's page showed them when they wrote it, or that stood on the board of their session's machine. A note
+  that reaches the board late, from a machine that was offline, is thus not answered by what was said without it, and neither is one that came while the
+  writer's browser was offline. A decision answers no note.
 - That a comment is for somebody, and that it was answered, are in the board's change files, so every machine folds them alike. Each such comment is named by
   its work item and the version of its change. An older Brigade leaves both members out of what it shows and keeps them in the files.
 - That it was put away is the person's own: the server keeps it beside their stars (ADR 0078), so it is away in every browser, and the board does not
   have it. It keeps the last 2,000 of a person in a team.
 - That it was opened is kept by the browser, as for every comment.
-- Written by a session, it goes out the way a question does: to Slack or mail where the person subscribed, else to a session of theirs. The
+- Written by a session, it goes out the way a question does: to Slack or mail where the person subscribed, else to a session of theirs,
+  by the label that was given and by every label of theirs, those of somebody who was joined into them too. The
   command says which, or that nobody was told. Written in the app it is sent nowhere, and the box says so before it is sent.
 - The command refuses the eleventh in a day for one person.
 

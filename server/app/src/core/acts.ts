@@ -156,12 +156,15 @@ function leaves<Of extends Item | ItemWhole>(item: Of, is: State, seen: Seen): O
   return planned.length === 0 ? item : goingOut(item, item.releases!.filter((id) => !planned.includes(id)));
 }
 
-const commentedBy = (item: Item, you: string | undefined): Item =>
-  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you, ...(item.notes?.[you] && { notes: { ...item.notes, [you]: item.notes[you].filter(({ by_id }) => by_id === you) } }) }) });
+const commentedBy = (item: Item, you: string | undefined, answers: string[] = []): Item =>
+  ({ ...item, comments: item.comments + 1, ...(you && { commented: { ...item.commented, [you]: (item.commented?.[you] ?? 0) + 1 }, answered_by: you, ...(item.notes?.[you] && { notes: { ...item.notes, [you]: item.notes[you].filter(({ version }) => !answers.includes(version)) } }) }) });
 
-/** The comments with one more by the person's own hand: it answers what is for them there, unless they wrote that themselves. */
-export const answeredBy = (comments: Comment[], you: string | undefined): Comment[] =>
-  comments.map((one) => (you && one.version && one.for_id === you && one.by_id !== you && !one.answered ? { ...one, answered: true } : one));
+/** What a comment by the person's own hand answers of these: what is for them there and waits, unless they wrote that themselves. */
+export const answersOf = (comments: Comment[], you: string | undefined): string[] =>
+  comments.flatMap(({ version, for_id, by_id, answered }) => (you && version && for_id === you && by_id !== you && !answered ? [version] : []));
+/** The comments once one more has answered those. */
+export const answeredBy = (comments: Comment[], answers: string[] = []): Comment[] =>
+  comments.map((one) => (one.version && answers.includes(one.version) ? { ...one, answered: true } : one));
 
 /** What an item waits on after an act on a decision, whose version stands for it until the server gives it one. */
 function waitsAfter(waits: Wait[], act: Deciding, version: string): Wait[] {
@@ -211,7 +214,7 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       return { ...item, tags: tagged(item.tags, act) };
     case "comment":
       if (typeof item.comments !== "number") return item;
-      return commentedBy(item as Item, seen.you) as Of;
+      return commentedBy(item as Item, seen.you, act.answers) as Of;
     case "state":
       if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
       // Whoever says how a roadmap item stands takes it out of the list from before.

@@ -733,7 +733,8 @@ export type Act =
   /** On the tags it has by then: one to add that is there and one to remove that is not change nothing. */
   | { do: "tag"; id: ItemId; add: string[]; remove: string[] }
   /** `for`: whose Home it stands on, until they put it away or answer. */
-  | { do: "comment"; id: ItemId; text: string; for?: PersonId }
+  /** `answers`: the comments for its writer that the page showed them, by their versions. One it had not yet still waits. */
+  | { do: "comment"; id: ItemId; text: string; for?: PersonId; answers?: string[] }
   /** How it is said to stand: work, put off, or ended and how. */
   | { do: "state"; id: ItemId; is: Exclude<State, "ended"> }
   /**

@@ -252,6 +252,23 @@ func (b *Board) Called(name string) []string {
 	return slices.Compact(out)
 }
 
+// LabelsOf is every label that is now that person's alone, the latest first:
+// their own, and those of everybody who was joined into them.
+func (b *Board) LabelsOf(id string) []string {
+	var out []string
+	for _, who := range b.people.list() {
+		if b.people.now(who).ID != id {
+			continue
+		}
+		for _, l := range slices.Backward(who.Labels) {
+			if l.SharedFrom.IsZero() && !slices.ContainsFunc(out, func(had string) bool { return SameMember(had, l.Label) }) {
+				out = append(out, l.Label)
+			}
+		}
+	}
+	return out
+}
+
 // Means is who a change of now with that label alone is by or for: the
 // person's id, or none when it is no one person's.
 func (b *Board) Means(label string, now time.Time) string {

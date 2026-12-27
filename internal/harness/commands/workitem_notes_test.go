@@ -224,6 +224,36 @@ func TestWorkItemCommentOfAJoinedMember(t *testing.T) {
 	}
 }
 
+// TestWorkItemCommentForAJoinedMember: a person into whom another was joined is
+// told by what the other goes by, whichever name of theirs is given.
+func TestWorkItemCommentForAJoinedMember(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, reports, to, told string }{
+		{"by the label of their session", "", "bob@example.com", "told: Kim Ortiz at their session " + bobSessionID[:5]},
+		{"by the name the board shows", "", "Kim Ortiz", "told: Kim Ortiz at their session " + bobSessionID[:5]},
+		{"subscribed", reportsDoc, "Kim Ortiz", "told: Kim Ortiz at @bob through the slack gateway"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, folder := withNotes(t)
+			const kim = "c0b000000000c0b0"
+			writePerson(t, folder, kim, "Kim Ortiz")
+			doc := `{"v":1,"item":"` + noteBob + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"Bob Berg","labels":[{"label":"bob@example.com"}],"into":"` + kim + `"}}`
+			if err := os.WriteFile(filepath.Join(folder, workitem.PeopleDir, noteBob, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if tc.reports != "" {
+				writeReports(t, f.noteStateFolder(), tc.reports)
+			}
+			f.rec.on("session list", okAnswer(rosterWith(true, false)))
+			f.rec.on("message send", okAnswer(sendResultTo("msg-1", bobSessionID, false)))
+			if got := f.workItem(t, WorkItemOptions{For: new(tc.to)}, "It works.", "comment", "1"); !strings.Contains(got, tc.told) {
+				t.Fatalf("printed %q", got)
+			}
+		})
+	}
+}
+
 // TestNoteMessage: a team whose board has an app hears of its Home, and a
 // comment that is too long for a message says where the rest is.
 func TestNoteMessage(t *testing.T) {

@@ -193,6 +193,26 @@ for (const browser of BROWSERS) {
     assert.equal(await lines(page).count(), 0);
   });
 
+  each("a comment written while the page was offline answers nothing that came meanwhile", async (session, page) => {
+    const [, item] = two(session);
+    const [you] = session.board().people;
+    elsewhere(session.board(), { do: "comment", id: item.id, text: "The first", for: you!.id });
+    await session.open(`board/${item.id}`);
+    await panel(page).locator(".comment[data-note]").waitFor();
+    await page.context().setOffline(true);
+    await box(page).fill("Yes, that one");
+    await panel(page).getByRole("button", { name: "Comment", exact: true }).click();
+    await until(async () => (await panel(page).locator(".comment[data-note]").count()) === 0, "the one that they had read is answered");
+    elsewhere(session.board(), { do: "comment", id: item.id, text: "The second", for: you!.id });
+    await page.context().setOffline(false);
+    await until(() => session.there(item.id).comments.some(({ text }) => text === "Yes, that one"), "it went out");
+    assert.deepEqual(session.there(item.id).comments.map(({ text, answered }) => [text, answered]).slice(-3), [["The first", true], ["The second", undefined], ["Yes, that one", undefined]]);
+    await panel(page).locator(".comment[data-note]").filter({ hasText: "The second" }).waitFor();
+    await session.open("home");
+    await lines(page).filter({ hasText: "The second" }).waitFor();
+    assert.equal(await lines(page).count(), 1);
+  });
+
   each("what the server does not take comes back to the box with whom it is for", async (session, page) => {
     const [, item] = two(session);
     const [, dana] = session.board().people;

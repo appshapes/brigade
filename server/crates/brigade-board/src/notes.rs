@@ -80,13 +80,14 @@ pub(crate) fn read_notes(comments: &mut [Comment]) {
     }
 }
 
-/// The notes that a comment by the person's own hand answers: those for them that wait, but for what they wrote to
-/// themselves. They are the one who comments there next, and those would be gone without a word.
-pub(crate) fn answered_by_hand(comments: &[Comment], who: &Who) -> Vec<String> {
+/// The notes that a comment by the person's own hand answers: of those that their page `showed` them the ones for them that
+/// wait, but for what they wrote to themselves. They are the one who comments there next, and those would be gone without a word.
+pub(crate) fn answered_by_hand(comments: &[Comment], who: &Who, showed: &[String]) -> Vec<String> {
     let who = (who.name.as_str(), who.id.as_str());
     let theirs = comments.iter().filter(|one| {
         one.is_note()
             && !one.answered
+            && showed.contains(&one.version)
             && is_member(&one.r#for, &one.for_id, who)
             && !is_member(&one.by, &one.by_id, who)
     });
