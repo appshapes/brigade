@@ -213,6 +213,31 @@ for (const browser of BROWSERS) {
     assert.equal(await lines(page).count(), 1);
   });
 
+  for (const [width, context] of [[1280, {}], [390, PHONE]] as const) {
+    each(`a long name is cut in the box, and what puts a note away stands at the end of its first line, at ${width}`, async (session, page) => {
+      const [, item] = two(session);
+      const [you, dana] = session.board().people;
+      dana!.name = "Dana Alexandra Field-Montgomery of the Northern Harbour Office";
+      elsewhere(session.board(), { do: "comment", id: item.id, text: "Both keys are at the desk", for: you!.id }, you!.name);
+      await session.open("home");
+      await waiting(page, "Your session’s note:");
+      await session.open(`board/${item.id}`);
+      const by = panel(page).locator(".comment[data-note] .by");
+      const [line, put] = [(await by.boundingBox())!, (await by.getByRole("button", { name: /^Put away/ }).boundingBox())!];
+      assert.ok(put.y < line.y + 8 && put.height >= (width === 390 ? 38 : 28), `the button at ${put.y}, ${put.height} high, the line at ${line.y}`);
+      const over = await by.evaluate((it) => {
+        const end = it.querySelector("button")!.getBoundingClientRect().left;
+        return [...it.querySelectorAll(":scope > :not(button)")].filter((one) => one.getBoundingClientRect().right > end + 8).length;
+      });
+      assert.equal(over, 0, "nothing under the button");
+      await panel(page).getByRole("button", { name: "For…" }).click();
+      await dialog(page).getByRole("option", { name: /Dana Alexandra/ }).click();
+      await panel(page).getByRole("button", { name: /^Not for Dana/ }).waitFor();
+      const past = await panel(page).evaluate((aside) => [...aside.querySelectorAll(".write, .write *")].filter((one) => one.getBoundingClientRect().right > aside.getBoundingClientRect().right).map((one) => one.className || one.tagName));
+      assert.deepEqual(past, [], "nothing past the side of the panel");
+    }, context);
+  }
+
   each("what the server does not take comes back to the box with whom it is for", async (session, page) => {
     const [, item] = two(session);
     const [, dana] = session.board().people;

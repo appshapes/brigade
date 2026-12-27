@@ -411,7 +411,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .story .event button { margin-left: -8px; font-size: inherit; }
 .story .comment { padding: 12px 14px; margin: 8px 0; border-radius: var(--round-card); background: var(--raised); box-shadow: var(--rests); font-size: var(--read); }
 .by { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin-bottom: 7px; font-size: var(--body); }
-.write { display: grid; gap: 8px; justify-items: end; }
+.write { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: end; }
 .write label { width: 100%; }
 
 /* Descriptions and comments */
@@ -939,9 +939,11 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .decision.over :is(.became, .the-question) { opacity: .7; }
 .beside-write { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: 100%; }
 .beside-write .for { margin-right: auto; }
-.for-whom { display: grid; justify-self: stretch; justify-items: start; gap: 5px; }
+.for-whom { display: grid; grid-template-columns: minmax(0, 1fr); justify-self: stretch; justify-items: start; gap: 5px; }
 .for-whom .pill button b { font-weight: var(--strong); }
-.by .put-away { margin-left: auto; min-height: 0; padding-block: 0; }
+/* At the end of the first line, however long what the line says is. */
+.by:has(.put-away) { position: relative; padding-right: 72px; }
+.by .put-away { position: absolute; top: -4px; right: -8px; min-height: 28px; }
 .decides .more { justify-self: start; margin-left: -8px; }
 .decides .its-one { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .decides .its-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 10px; align-items: start; }
@@ -955,5 +957,6 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .decides .its-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .decides .its-name { min-height: 0; }
   .waits-for .has-act a .end { display: none; }
+  .by .put-away { top: -9px; min-height: 38px; }
   .cut.the-asked { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }

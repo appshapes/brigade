@@ -483,7 +483,7 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
       <Face name={by} />
       <span className="change">
         <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>
-        <span className="quiet small cut">{isOwn ? <b>Your note:</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
+        <span className="quiet small cut">{isOwn ? <b>{one?.session ? "Your session’s note:" : "Your note:"}</b> : <><b>{who}</b>{note && " for you:"}</>} {one && `“${inShort(textOf(one, all ?? []))}”`}</span>
       </span>
       {isNew && <span className="fresh-dot"><span className="said">new</span></span>}
       <span className="quiet small end"><When at={one?.at ?? note!.at} /></span>
