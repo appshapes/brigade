@@ -18,6 +18,11 @@ func (c *Comment) IsNote() bool { return c.For != "" || c.ForID != "" }
 // one and by the label otherwise.
 func (c *Comment) IsFor(m Member) bool { return c.IsNote() && isMember(c.For, c.ForID, m) }
 
+// IsOwn reports whether the note is for whoever wrote it.
+func (c *Comment) IsOwn() bool {
+	return c.IsNote() && isMember(c.By, c.ByID, Member{ID: c.ForID, Label: c.For})
+}
+
 // isMember reports whether a name and an id of the board are m's.
 func isMember(label, id string, m Member) bool {
 	if id != "" && m.ID != "" {

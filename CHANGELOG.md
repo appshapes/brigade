@@ -19,6 +19,19 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 - **Team Admin:** nothing.
 - **Project Owner:** nothing.
 
+### Added
+
+- **Whoever is given a work item is told** (work item 640, ADR 0089). When your session assigns a work item to a teammate, or makes one wait on them, that person gets
+  a message: by Slack or mail where they subscribed to the digest, or else at a session of theirs. It has who did it, the numbers and titles, and what is
+  waited for. The command says how they were told, or that nobody was. `brigade work-item assign 41 42 43 --to <label>` takes several work items and sends
+  one message. Nobody is told of what they did themselves
+  ([Work items](docs/team-member/use/work-items.md)).
+
+### Changed
+
+- **A comment you leave for yourself does not count toward the ten in a day** (work item 640). Others' ten for you no longer refuse your own `--for me`,
+  and your own keep nobody from writing to you.
+
 ### Fixed
 
 - **A Muse Code session arms its monitor after its first turn** (work item 679, ADR 0088). A team message reaches a Muse

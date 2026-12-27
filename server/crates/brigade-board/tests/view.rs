@@ -517,6 +517,158 @@ fn a_decision_is_a_line_where_it_is_listed() {
     assert!(lines.iter().all(|line| line.get("took").is_none()));
 }
 
+#[test]
+fn a_row_says_what_a_person_was_given_by_somebody_else() {
+    let (dana, sam) = ("0123456789abcdef", "fedcba9876543210");
+    let person = |id: &str, name: &str| {
+        let person = json!({"name": name, "labels": [{"label": name}]});
+        let text = json!({"v": 1, "item": id, "seq": 1, "at": "2026-12-01T08:00:00Z", "person": person});
+        (
+            format!("people/{id}/000000001-1796112000000-00000001.json"),
+            text.to_string(),
+        )
+    };
+    let people = [person(dana, "dana"), person(sam, "sam")];
+    let by = |id: &str, name: &str, mut more: Value| {
+        (more["by"], more["by_id"]) = (json!(name), json!(id));
+        more
+    };
+    let to_sam = json!({"assignee": "sam", "assignee_id": sam});
+    let on = |words: &str| json!({"member": "sam", "member_id": sam, "for": words});
+    let first = by(
+        dana,
+        "dana",
+        json!({"set": {"number": 1, "title": "One", "list": "todo", "assignee": "sam", "assignee_id": sam}}),
+    );
+    // How each was given: whether it waits, by whom, and at which change.
+    let given = |changes: &[Value]| -> Vec<(String, String, u64)> {
+        let mut files = people.to_vec();
+        let changes = changes.iter().enumerate();
+        files.extend(changes.map(|(n, more)| change("00000000000000b1", n + 1, n + 1, more)));
+        let board = made(&files);
+        let row = &rows(&board)[0];
+        let all = row["given"][sam].as_array().cloned().unwrap_or_default();
+        assert!(row["given"].get(dana).is_none(), "{row}");
+        let told = all.iter().map(|one| {
+            let what = if one["waits"] == true { "for:" } else { "" };
+            let words = one["for"].as_str().unwrap_or_default();
+            let version = u64::from_str_radix(one["version"].as_str().unwrap(), 16).unwrap();
+            (
+                format!("{what}{words}"),
+                one["by_id"].as_str().unwrap_or_default().to_owned(),
+                version,
+            )
+        });
+        told.collect()
+    };
+    let version = |files: usize| {
+        let (path, _) = change("00000000000000b1", files, files, &json!({}));
+        let name = path.trim_end_matches(".json").rsplit('-').next().unwrap();
+        u64::from_str_radix(name, 16).unwrap()
+    };
+    let one = |what: &str, at: usize| (what.to_owned(), dana.to_owned(), version(at));
+
+    assert_eq!(given(std::slice::from_ref(&first)), [one("", 1)]);
+    // Said again it is no news, and neither is what they take themselves.
+    let again = by(dana, "dana", json!({"set": to_sam}));
+    assert_eq!(given(&[first.clone(), again.clone()]), [one("", 1)]);
+    let none = by(dana, "dana", json!({"set": {"assignee": "", "assignee_id": ""}}));
+    assert_eq!(given(&[first.clone(), none.clone(), again]), [one("", 3)]);
+    let own = by(sam, "sam", json!({"set": to_sam}));
+    assert_eq!(given(&[first.clone(), none.clone(), own]), []);
+    // A wait is new when it was not there before.
+    let asks = by(dana, "dana", json!({"set": {"waits_on": [on("a yes")]}}));
+    let more = by(
+        dana,
+        "dana",
+        json!({"set": {"waits_on": [on("a yes"), on("a day")]}}),
+    );
+    assert_eq!(
+        given(&[first.clone(), none.clone(), asks.clone(), more]),
+        [one("for:a yes", 3), one("for:a day", 4)]
+    );
+    let own = by(sam, "sam", json!({"set": {"waits_on": [on("a yes")]}}));
+    assert_eq!(given(&[first.clone(), none, own]), []);
+    // What is put off or has ended gives nobody anything.
+    for state in ["later", "done", "dropped"] {
+        let ends = by(dana, "dana", json!({"set": {"state": state}}));
+        assert_eq!(given(&[first.clone(), asks.clone(), ends]), [], "{state}");
+    }
+    // A decision that leaves it waiting gives it, and a list that names the same goes on from there.
+    let decided = by(
+        dana,
+        "dana",
+        json!({"decision": {"kind": "record", "question": "Which?", "answer": "This", "given_by": "dana", "given_by_id": dana, "next": [on("a look")]}}),
+    );
+    let first = by(
+        dana,
+        "dana",
+        json!({"set": {"number": 1, "title": "One", "list": "todo"}}),
+    );
+    assert_eq!(given(&[first.clone(), decided.clone()]), [one("for:a look", 2)]);
+    let said = by(dana, "dana", json!({"set": {"waits_on": [on("a look")]}}));
+    let changes = [first.clone(), decided.clone(), said.clone()];
+    assert_eq!(given(&changes), [one("for:a look", 2)]);
+    // Taken off and asked for again it is new again.
+    let off = by(
+        dana,
+        "dana",
+        json!({"set": {"waits_on": [], "over": {"next": ["00000002"]}}}),
+    );
+    let changes = [first.clone(), decided.clone(), off, said];
+    assert_eq!(given(&changes), [one("for:a look", 4)]);
+    // Another decision in its place that leaves the same waiting is no news. One that comes after it was taken back is.
+    let place = "items/00000000000000b1";
+    let mut instead = decided.clone();
+    instead["decision"]["replaces"] = json!([{"in": place, "version": "00000002"}]);
+    let changes = [first.clone(), decided.clone(), instead];
+    assert_eq!(given(&changes), [one("for:a look", 2)]);
+    let back = by(
+        dana,
+        "dana",
+        json!({"decision": {"kind": "taken_back", "taken_back": "00000002"}}),
+    );
+    let changes = [first.clone(), decided.clone(), back.clone()];
+    assert_eq!(given(&changes), []);
+    let changes = [first.clone(), decided.clone(), back, decided];
+    assert_eq!(given(&changes), [one("for:a look", 4)]);
+    // Whoever decided it themselves knows of it, though somebody else wrote it down.
+    let own = by(
+        dana,
+        "dana",
+        json!({"decision": {"kind": "record", "question": "Which?", "answer": "This", "given_by": "sam", "given_by_id": sam, "next": [on("a look")]}}),
+    );
+    assert_eq!(given(&[first, own]), []);
+}
+
+#[test]
+fn what_a_label_of_two_people_was_given_is_new_to_each() {
+    let person = |id: &str, name: &str| {
+        let labels = json!([{"label": "pat", "shared_from": "2026-11-01T00:00:00Z"}]);
+        let person = json!({"name": name, "labels": labels});
+        let text = json!({"v": 1, "item": id, "seq": 1, "at": "2026-11-01T08:00:00Z", "person": person});
+        (
+            format!("people/{id}/000000001-1796112000000-00000001.json"),
+            text.to_string(),
+        )
+    };
+    let (one, two) = ("0123456789abcdef", "fedcba9876543210");
+    let set = json!({"number": 1, "title": "One", "list": "todo", "assignee": "pat"});
+    let mut files = vec![person(one, "Pat One"), person(two, "Pat Two")];
+    files.push(change(
+        "00000000000000b1",
+        1,
+        1,
+        &json!({"set": set, "by": "kim"}),
+    ));
+    let board = made(&files);
+    let row = &rows(&board)[0];
+    assert_eq!(row["assignee_may_be"].as_array().map(Vec::len), Some(2), "{row}");
+    for id in [one, two] {
+        assert_eq!(row["given"][id].as_array().map(Vec::len), Some(1), "{row}");
+    }
+}
+
 /// What was said for a release to come is counted apart from what nobody ever said, until that release is out or dropped.
 #[test]
 fn a_project_counts_what_awaits_a_release() {
@@ -526,8 +678,7 @@ fn a_project_counts_what_awaits_a_release() {
     };
     let (lantern, next, other) = ("00000000000000d1", "00000000000000f1", "00000000000000f2");
     let requirement = |nth: usize| {
-        let more =
-            json!({"requirement": {"project": lantern, "label": format!("R{nth}"), "title": "One", "place": "5"}});
+        let more = json!({"requirement": {"project": lantern, "label": format!("R{nth}"), "title": "One", "place": "5"}});
         file("requirements", &format!("00000000000000e{nth}"), 1, 2, more)
     };
     let mark = |nth: usize, n: usize, mark: Value| {
@@ -540,7 +691,13 @@ fn a_project_counts_what_awaits_a_release() {
         )
     };
     let release = |id: &str, name: &str| {
-        file("releases", id, 1, 1, json!({"release": {"project": lantern, "name": name}}))
+        file(
+            "releases",
+            id,
+            1,
+            1,
+            json!({"release": {"project": lantern, "name": name}}),
+        )
     };
     let mut changes = vec![
         file("projects", lantern, 1, 1, json!({"project": {"name": "Lantern"}})),
@@ -569,8 +726,18 @@ fn a_project_counts_what_awaits_a_release() {
         6,
         &json!({"set": {"number": 1, "title": "Serves R6", "list": "todo", "serves": {"add": ["00000000000000e6"]}}}),
     ));
-    changes.push(change("00000000000000a1", 2, 7, &json!({"set": {"state": "done"}})));
-    changes.push(change("00000000000000a1", 3, 9, &json!({"comment": "Well done."})));
+    changes.push(change(
+        "00000000000000a1",
+        2,
+        7,
+        &json!({"set": {"state": "done"}}),
+    ));
+    changes.push(change(
+        "00000000000000a1",
+        3,
+        9,
+        &json!({"comment": "Well done."}),
+    ));
     let row = |changes: &[(String, String)]| {
         let row = json!(made(changes).frame().projects[0]);
         ["does_not_hold", "no_longer", "unsaid", "awaits"].map(|count| row[count].as_u64().unwrap_or(0))
@@ -588,10 +755,22 @@ fn a_project_counts_what_awaits_a_release() {
     );
     // One of the two releases is out: what was said for it alone is asked about, and what names both waits still.
     let mut out = changes.clone();
-    out.push(file("releases", next, 2, 8, json!({"release": {"published": "2026-12-01"}})));
+    out.push(file(
+        "releases",
+        next,
+        2,
+        8,
+        json!({"release": {"published": "2026-12-01"}}),
+    ));
     assert_eq!(row(&out), [2, 1, 5, 1]);
     // What names a release that was dropped can be confirmed by nobody.
     let mut dropped = changes.clone();
-    dropped.push(file("releases", other, 2, 8, json!({"release": {"dropped": true}})));
+    dropped.push(file(
+        "releases",
+        other,
+        2,
+        8,
+        json!({"release": {"dropped": true}}),
+    ));
     assert_eq!(row(&dropped), [2, 1, 5, 1]);
 }

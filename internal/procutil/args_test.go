@@ -1,6 +1,7 @@
 package procutil
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -20,12 +21,29 @@ func TestArgs(t *testing.T) {
 	if err != nil || !slices.Equal(got, os.Args) {
 		t.Fatalf("Args(self) = %q, %v; want %q", got, err, os.Args)
 	}
-	child := exec.CommandContext(t.Context(), "/bin/sleep", "60")
-	child.Args = []string{"a name", "60", ""}
+	// cat waits on its standard input and never comes to the empty argument; Linux's sleep refuses one and ends at once.
+	child := exec.CommandContext(t.Context(), "/bin/cat")
+	child.Args = []string{"a name", "-", ""}
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := child.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := child.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	// Start returns while the exec is still under way, and until its end Linux shows no arguments: the byte that comes
+	// back says that cat runs.
+	if _, err := stdin.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(stdout, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
 	if got, err := Args(child.Process.Pid); err != nil || !slices.Equal(got, child.Args) {
 		t.Errorf("Args(child) = %q, %v; want %q", got, err, child.Args)
 	}

@@ -1087,17 +1087,20 @@ fn told(item: &Value) -> Value {
         counts.sort_unstable();
         *commented = counts.into();
     }
-    if let Some(notes) = item.get_mut("notes") {
-        let all: Vec<Value> = notes.as_object().unwrap().values().cloned().collect();
-        *notes = all.into();
-        for note in notes
-            .as_array_mut()
+    for of in ["notes", "given"] {
+        let Some(people) = item.get_mut(of) else {
+            continue;
+        };
+        let mut all: Vec<Value> = people
+            .as_object()
             .unwrap()
-            .iter_mut()
-            .flat_map(|of| of.as_array_mut().unwrap())
-        {
-            note.as_object_mut().unwrap().remove("by_id");
+            .values()
+            .flat_map(|of| of.as_array().unwrap().clone())
+            .collect();
+        for one in &mut all {
+            one.as_object_mut().unwrap().remove("by_id");
         }
+        *people = all.into();
     }
     item
 }

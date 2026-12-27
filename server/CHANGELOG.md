@@ -26,6 +26,10 @@ between the two is [`docs/backend-rest-v1.md`](../docs/backend-rest-v1.md).
   leads to a requirement, the one that was meant has a ring, also where the page cannot bring it to its top; and with the server out of reach the
   box says that, where it said that nothing has the words. A team with no project has the search it had
   ([What the app shows](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
+- **What somebody gave you is marked as new on Home** (work item 640, ADR 0089). A dot stands at a work item that somebody else, or a session of theirs, assigned to
+  you, at one that waits on you, and at a question that asks you, until you open it. In "Your work" what is new stands first, and both headings count it, as in "4, 1 new".
+  What was given before counts from your last look at Home in that browser, or, in a new one, from a week back
+  ([The board in a browser](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/board-in-a-browser.md#what-the-app-shows)).
 - **Every project on one page, with all that waits for an answer** (work item 667). `Projects` in the side bar of the board's app is a link now, to a page that
   has each project with how many of its requirements hold, hold in part, do not hold, await a release or were never spoken of, its last release and the
   next, and what is in progress. Below stands every requirement of every project that waits for an answer, under what caused the question, the newest

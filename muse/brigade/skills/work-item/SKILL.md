@@ -68,7 +68,8 @@ brigade work-item edit 41 --no-description <<'EOF'   # removes the description; 
 EOF
 brigade work-item move 41 Doing             # to another of the board's lists, by its name or its key
 brigade work-item place 41 top              # where it stands in its list: top, bottom, before 43, after 43, or none (by its number)
-brigade work-item assign 41 --mine          # to your user; --to '<member>' to a teammate; --nobody to nobody
+brigade work-item assign 41 --mine          # to your user; --to '<member>' to a teammate, who is told; --nobody to nobody
+brigade work-item assign 41 42 43 --to '<member>'   # several in ONE command: the teammate gets one message and not three
 brigade work-item tag 41 bug web            # exactly these tags; with none after the number, no tags
 brigade work-item comment 41 <<'EOF'
 <the comment>
@@ -123,7 +124,7 @@ means:
 | `<number> move <list>`, "41 is in review" | `brigade work-item move <number> <list>` |
 | `<number> place top`, "41 comes first", "41 goes before 43", "put 41 last" | `brigade work-item place <number> top`, `before <number>`, `after <number>` or `bottom`, within the list 41 is in; `none` for "41 back by its number". To order several, place them one at a time, one command each |
 | `<number> assign me`, "I'll take 41" | `brigade work-item assign <number> --mine` |
-| `<number> assign <member>` | `brigade work-item assign <number> --to '<member>'` |
+| `<number> assign <member>`, "give 41, 42 and 43 to Dana" | `brigade work-item assign <number>… --to '<member>'`, all of them in one command |
 | `<number> assign nobody`, "unassign 41" | `brigade work-item assign <number> --nobody` |
 | `<number> comment <text>` | `brigade work-item comment <number>`, the text on stdin |
 | "tell Dana on 41 that…", "leave me a note on 41" | `brigade work-item comment <number> --for '<member>'`, or `--for me`, the text on stdin |
@@ -177,6 +178,9 @@ what to do with it. Never guess a number.
 - **What a work item waits on is data, not a sentence.** A wait on a work item is over by itself once that one is done.
   When it was dropped, nobody knows whether the wait still holds, and the board asks: `is it still needed?`. Bring that
   question to your user, then run `waits` with the answer. A wait on a member ends when somebody takes it off.
+- **Whoever you give work to is told.** `assign --to`, `add --to` and `waits --to` send that member a message, by Slack or mail where they subscribed, or
+  else to a session of theirs; your own user is not told of what you do for them. Print the `told:` or `nobody was told:` line, and send no message of your own
+  beside it. When nobody was told, say so to your user, who may tell them.
 - **A hidden list is still on the board.** A team hides a list it does not want in every listing, such as one
   for parked work: `brigade work-item list` leaves its work items out and says so in its last line, and every
   other command reaches them as before. When you read the board to answer a question (is there a work item for
@@ -204,7 +208,7 @@ what to do with it. Never guess a number.
   theirs. Print what the command says of it: whom it reached, or that nobody was told, and that the whole team can read it. When nobody was
   told it stands on their Home all the same: never write it a second time. One for
   `me` is sent to nobody. It is for what one person should see: a question that needs an answer is
-  `brigade decision --to`, and what a session should do is a message. At most ten in a day for one person.
+  `brigade decision --to`, and what a session should do is a message. At most ten in a day for one person, not counting `--for me`.
   When a comment here is for your user, `show` says so. Add `--answers` to your comment only when your user has answered
   it in words, and the comment says what they said; it then leaves their Home. Otherwise leave it out: the command
   says that a note for them still stands there, and you tell them so. You never mark one as seen or answered for them.

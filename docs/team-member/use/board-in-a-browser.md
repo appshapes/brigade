@@ -33,6 +33,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   your own work and what it waits on, what changed last, and how far each roadmap item is. A comment waits
   until you open its work item or answer it. In a browser that is new to you, that is every comment since your own last one.
   A comment that is for you stays there when you have opened it, until you put it away or answer it. A dot says what you have not opened yet.
+  The same dot stands at a work item that somebody else, or a session of theirs, assigned to you, at one that waits on you, and at a question that asks you, until you open it.
+  In your own work what is new stands first, and the heading counts it: "4, 1 new". The line under the first eight says how many more are new. A browser that is new to you marks what you were given in the last week.
 - **The board**, as columns or as rows (`Display`). `Filter`, or `f`, finds a list, a person, a tag, a roadmap item or words in
   the title as you type, and each filter stands above the board, where you change it or take it off. Beside each value
   is how many work items it leaves, or how many more it brings (`+12`) when another value of its kind is on. The filters are in the address, so
@@ -115,7 +117,7 @@ there is dragged by all of it, and on a phone by its handle.
 - **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
-  then on that person's Home.
+  then on that person's Home, marked as new, as is a work item that you assign to them. Nothing of it is sent to Slack or mail.
 - **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its
   options, or `Something else` for your own words; say why if you like, and what it waits on now. `q` goes to the question, 1 to 8 choose,
   and Cmd+Enter or Ctrl+Enter sends it. The session that asked hears your answer. When somebody was faster, the page shows their

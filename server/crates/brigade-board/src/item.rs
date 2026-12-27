@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::board::Extent;
 use crate::change::{Change, Fields, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
+use crate::given::{Asking, Giving};
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
 use crate::notes::read_notes;
@@ -140,6 +141,12 @@ pub struct Item {
     /// The decisions whose next a later list of what it waits on took the place of.
     #[serde(skip)]
     pub(crate) settled_next: Vec<String>,
+    /// Which change gave it to whom it is assigned to, and which made it wait on each person of its own list
+    /// ([`crate::given`]).
+    #[serde(skip)]
+    pub(crate) given: Option<Giving>,
+    #[serde(skip)]
+    pub(crate) asked: Vec<Asking>,
 }
 
 fn shown(lists: &[List], key: &str) -> String {
@@ -189,6 +196,7 @@ impl Item {
         for (index, change) in changes.iter().enumerate() {
             item.updated_at = item.updated_at.max(change.at);
             let by = people.who(&change.by, &change.by_id, change.at);
+            let giving = Giving::of(change, &by);
             let mut what = change.set.as_ref().map_or_else(Vec::new, |set| {
                 let id = set.assignee_id.as_deref().unwrap_or_default();
                 let to = set
@@ -197,7 +205,11 @@ impl Item {
                     .map(|label| people.who(label, id, change.at));
                 let waits = set.waits_on.as_ref();
                 let waits = waits.map(|waits| people.name_each(waits, change.at));
-                item.apply(set, lists, to, waits)
+                if let Some(waits) = &waits {
+                    let settled = set.over.as_ref().map_or(&[][..], |over| &over.next);
+                    item.ask(waits, settled, &giving);
+                }
+                item.apply(set, lists, to, waits, &giving)
             });
             if let Some(set) = &change.set {
                 let Over {
@@ -228,6 +240,9 @@ impl Item {
                 what.push("commented".to_owned());
             }
             if let Some((comment, said)) = Decision::of(change, &format!("items/{id}"), people) {
+                if let Some(decision) = &comment.decision {
+                    item.ask_next(decision, &giving);
+                }
                 item.comments.push(comment);
                 what.push(said.to_owned());
             }
@@ -290,6 +305,7 @@ impl Item {
         lists: &[List],
         to: Option<Who>,
         waits: Option<Vec<Wait>>,
+        giving: &Giving,
     ) -> Vec<String> {
         let mut what = Vec::new();
         let was = self.number;
@@ -328,6 +344,9 @@ impl Item {
                 to.id != self.assignee_id
             };
             (self.assignee, self.assignee_id, self.assignee_may_be) = (to.name, to.id, to.may_be);
+            if another {
+                self.given = Some(giving.clone());
+            }
             if another && self.unassigned() {
                 what.push("unassigned".to_owned());
             } else if another {

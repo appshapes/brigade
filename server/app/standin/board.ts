@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
-  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Item, ItemAnswer, ItemWhole, Limits, List,
+  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
   Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, RequirementAnswer, SearchAnswer, Spot, Stands, Wait,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
@@ -564,6 +564,7 @@ export class Board {
 
   private write(held: Held, by: Author, what: string): Held {
     held.whole.updated_at = now();
+    gives(held.whole, by);
     held.whole.history.push({ at: held.whole.updated_at, ...said(by), what });
     this.moved();
     held.at = this.position;
@@ -587,7 +588,9 @@ export class Board {
   }
 
   private of(id: string): Held {
-    return this.held.get(id) ?? refuse("not_found", "no_such_work_item", "The board has no such work item.");
+    const held = this.held.get(id) ?? refuse("not_found", "no_such_work_item", "The board has no such work item.");
+    isBegun(held.whole);
+    return held;
   }
 
   private nextNumber(): number {
@@ -725,6 +728,42 @@ export class Board {
 export const byNumber = (number: number): string => `5${String(number).padStart(9, "0")}`;
 const standing = ({ whole, put }: Held, list: string): string => (put?.list === list ? put.at : byNumber(whole.number)) + whole.id;
 
+/** Who gave a work item to whom it is assigned to, and to each person it waits on: `Item::given` and `Item::asked` of the crate. */
+const givings = new WeakMap<Whole, { to: string | undefined; on: string; all: (Given & { person: string })[] }>();
+const waitsOnPeople = (whole: Whole): { person: string; for: string }[] =>
+  (whole.waits_on ?? []).flatMap((wait) => ("member" in wait && !wait.question && wait.member_id ? [{ person: wait.member_id, for: wait.for ?? "" }] : []));
+
+const nameOfWait = (one: { person: string; for: string }): string => JSON.stringify([one.person, one.for]);
+
+/** What a board began with was given by nobody. */
+function isBegun(whole: Whole): Whole {
+  if (!givings.has(whole)) givings.set(whole, { to: whole.assignee_id, on: waitsOnPeople(whole).map(nameOfWait).join(), all: [] });
+  return whole;
+}
+
+function gives(whole: Whole, by: Author): void {
+  const had = givings.get(whole);
+  const giving = { version: randomBytes(4).toString("hex"), at: whole.updated_at, ...(by.person && { by_id: by.person.id }) };
+  const all = waitsOnPeople(whole).flatMap((one) => {
+    const was = had?.all.find((was) => was.waits && was.person === one.person && was.for === one.for);
+    return was ?? (had?.on.includes(nameOfWait(one)) ? [] : { ...giving, waits: true as const, ...one });
+  });
+  const to = whole.assignee_id;
+  const own = had && had.to === to ? had.all.filter(({ waits }) => !waits) : to ? [{ ...giving, person: to }] : [];
+  givings.set(whole, { to, on: waitsOnPeople(whole).map(nameOfWait).join(), all: [...own, ...all] });
+}
+
+/** Has what was given with a work item be from that time. */
+export function gaveAt(whole: Whole, at: string): void {
+  for (const one of givings.get(whole)?.all ?? []) one.at = at;
+}
+
+function givenOf(whole: Whole): Pick<Item, "given"> {
+  const given: Record<string, Given[]> = {};
+  if (whole.stands === "lists") for (const { person, ...one } of givings.get(whole)?.all ?? []) if (one.by_id !== person) (given[person] ??= []).push(one);
+  return Object.keys(given).length > 0 ? { given } : {};
+}
+
 /** A work item without its texts. */
 function itemOf(whole: Whole): Item {
   const { description: _, list_name: __, created_by: ___, created_by_id: ____, history: _____, ...item } = whole;
@@ -734,7 +773,7 @@ function itemOf(whole: Whole): Item {
   for (const { version, for_id, answered, at, by_id } of whole.comments) if (version && for_id && !answered) (notes[for_id] ??= []).push({ version, at, ...(by_id && { by_id }) });
   const last = whole.comments.at(-1);
   const answered_by = last?.session ? undefined : last?.by_id;
-  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }) };
+  return { ...structuredClone(item), comments: whole.comments.length, ...(Object.keys(commented).length > 0 && { commented }), ...(answered_by && { answered_by }), ...(Object.keys(notes).length > 0 && { notes }), ...givenOf(whole) };
 }
 
 /** What somebody's own hand answers with a comment: what is for them there and was shown them, but for what they wrote themselves. */

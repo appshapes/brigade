@@ -136,6 +136,12 @@ type workItemResult struct {
 	Changed bool `json:"changed"`
 	// NoteFor is whom a comment is for and how they were told.
 	NoteFor *workItemNoteResult `json:"note_for,omitzero"`
+	// Told is each person the verb gave work, and how they were told; given is
+	// what they are told of.
+	Told  []workItemTold `json:"told,omitzero"`
+	given []given
+	// stopped is why only some of several were written.
+	stopped *protocol.Error
 	// Renumbered is the work items this call gave another number, because
 	// two machines had taken one number at the same moment.
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
@@ -260,7 +266,7 @@ const (
 	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
-		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number> --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
+		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
 		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
@@ -321,6 +327,8 @@ type workItemAsk struct {
 	verb    string
 	drops   []string
 	number  int
+	// numbers is every work item that assign names, number the first.
+	numbers []int
 	// title and description are add's and edit's; comment is comment's.
 	title, description, comment string
 	// list is add's --list, move's and rename-list's list, or the
@@ -426,6 +434,9 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	if err != nil {
 		return err
 	}
+	// It is theirs now, whatever goes wrong after this.
+	told, toldLines := inv.tellGiven(res.given, board, who, m.BoardExchange)
+	res.Told = told
 	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
 		if err != nil {
@@ -438,6 +449,18 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 			n.Sent, n.NotSent = inv.tellNote(res.Item, board, workitem.Member{ID: n.ForID, Label: n.For}, ask.noteFor, who, ask.comment, m.BoardExchange)
 		}
 		lines = append(lines, noteLines(n, m.BoardExchange)...)
+	}
+	lines = append(lines, toldLines...)
+	if res.stopped != nil {
+		if !inv.JSON {
+			if err := writeLines(inv.Out, lines...); err != nil {
+				return err
+			}
+		} else if len(toldLines) > 0 {
+			// The error is all that --json prints.
+			res.stopped.Details["told"] = strings.Join(toldLines, "\n")
+		}
+		return res.stopped
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
@@ -688,6 +711,9 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	case workItemAdd:
 		return inv.addWorkItem(ask, store, board, who, res)
 	}
+	if len(ask.numbers) > 1 {
+		return inv.assignSeveral(ask, store, board, who, res)
+	}
 	it, err := workItemByNumber(board, ask.number)
 	if err != nil {
 		return nil, err
@@ -821,17 +847,10 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		done, same = "placed: "+name+" "+where, "unchanged: "+name+" is already "+where
 	case workItemAssign:
 		to := workItemMember(ask, board)
-		if inv.assigns(it, to, ask, board) {
-			set = &workitem.Fields{Assignee: &to.Label}
-			if to.ID != "" {
-				set.AssigneeID = &to.ID
-			}
-		}
+		set, done, same = inv.assignment(ask, board, it, to)
 		more = workItemSharedLines(ask, board)
-		if ask.to == "" {
-			done, same = "unassigned: "+name, "unchanged: "+name+" is assigned to nobody"
-		} else {
-			done, same = "assigned: "+name+" to "+labelLine(to.Label), "unchanged: "+name+" is already assigned to "+labelLine(to.Label)
+		if set != nil && ask.to != "" && !ask.mine {
+			res.given = append(res.given, given{to: to, named: ask.to, items: []*workitem.Item{it}})
 		}
 	case workItemTag:
 		if !slices.Equal(ask.tags, it.Tags) {
@@ -885,6 +904,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		waited := it.WaitsSaid()
 		if !slices.EqualFunc(waits, waited, workitem.Wait.Same) {
 			set = &workitem.Fields{WaitsOn: &waits}
+			giveWaits(res, board, it, waits, ask.from)
 		}
 		words := workItemWaitWords(workItemWaitsOf(board, it.Waiting(waits)))
 		if words == "" {
@@ -1121,6 +1141,9 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	}
 	if it.Assignee != "" {
 		line += ", assigned to " + labelLine(it.Assignee)
+		if !ask.mine {
+			res.given = append(res.given, given{to: workItemMember(ask, board), named: ask.to, items: []*workitem.Item{it}})
+		}
 	}
 	return slices.Concat(c.notes, []string{line + in}, workItemSharedLines(ask, board)), nil
 }
@@ -1956,8 +1979,19 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 			}
 		}
 	case workItemAssign:
-		if err := cmp.Or(uses("to", "mine", "nobody"), numbered(false), assignee()); err != nil {
+		if err := cmp.Or(uses("to", "mine", "nobody"), numbered(true), assignee()); err != nil {
 			return nil, err
+		}
+		ask.numbers = []int{ask.number}
+		for _, word := range args {
+			n, err := workItemNumber(word)
+			if err != nil {
+				return nil, err
+			}
+			ask.numbers = append(ask.numbers, n)
+		}
+		if len(ask.numbers) > maxAssigned {
+			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "assign takes at most " + itoa(maxAssigned) + " work items at once; nothing was changed", Details: map[string]string{"field": "number", "reason": ReasonTooMany}}
 		}
 		if !ask.assignee {
 			return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "name the assignee: --to <label>, --mine for this session's member, or --nobody", Details: map[string]string{"field": "to", "reason": ReasonAssigneeNeeded}}
